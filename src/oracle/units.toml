@@ -313,6 +313,51 @@ renamed = [
 variables = ["g_worldCups"]
 statics = ["s_real"]
 
+# A world's UEFA coefficients (M5 #9b8b): the league phases' points, a club's coefficient, the
+# pot key, the associations' ranking, the season's close (`close_season` through the oracle's
+# accessor). The functions the oracle's stubs answer the other units with are renamed
+# `upstream_*`; the qualifying (`UefaQual_*`) is the career's (M7).
+[[unit]]
+path = "src/uefa_coef.c"
+functions = [
+    "UefaCoef_Reset",
+    "UefaCoef_AssociationRank",
+    "UefaCoef_On",
+    "UefaCoef_Club",
+    "UefaCoef_PotKey",
+    "UefaCoef_StageStart",
+    "UefaCoef_Result",
+    "UefaCoef_PhaseEnd",
+    "UefaCoef_Draw",
+]
+renamed = [
+    "UefaCoef_On",
+    "UefaCoef_Club",
+    "UefaCoef_PotKey",
+    "UefaCoef_StageStart",
+    "UefaCoef_Result",
+    "UefaCoef_PhaseEnd",
+    "UefaCoef_Draw",
+    "UefaQual_TieDecided",
+    "UefaQual_RoundStringIndex",
+]
+variables = [
+    "g_uefaCoef",
+    "_euroCupTitleHolderTeamId",
+    "_cupWinnersCupTitleHolderTeamId",
+    "_uefaCupTitleHolderTeamId",
+]
+statics = ["close_season", "s_rankC", "s_rankN"]
+
+# The SWOS 96/97 Mod's qualifying rounds (MIT): `uefa_coef.c`'s season close reads their
+# points (`uq_coef`, the career's qualifying: M7), which the oracle's stub gives as a test sets
+# them; the rest is the career's (M7).
+[[unit]]
+path = "src/uefa_access.c"
+functions = []
+renamed = ["uq_coef"]
+variables = ["UQ_CP", "UQ_NCP"]
+
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the
 # next loaded); its other functions are the career's (M7).
 [[unit]]

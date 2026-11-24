@@ -237,6 +237,14 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   two-legged one by its return leg, `round_arranged` after the winners move on,
   `round_sized` after the next round's pairs are halved); a world of none passes
   `NoComponents`.
+- `uefa_coef`: a world's UEFA coefficients (upstream's uefa_coef.c, the Mod's uefacoef.py). Its
+  seeds (`UefaSeeds`) and its state (`Coefficients`, upstream's `UefaCoefState`: made from the
+  seeds at its first use): the league phases' points (`stage_start`, `result`, `phase_end`,
+  `draw`, as the league phase's host reports them), a club's coefficient, the pot key, an
+  association's rank, and the season's close (`close_season`: the finals' winners, the
+  qualifying ties' points the career's qualifying gives, the ranking taken before the season
+  enters the 5-season ring). The world around it is a `CoefWorld` (the seeds, whether it plays
+  league phases, the numbering: a club's association its file's country).
 - `national_cups`: a world's national and league cups (upstream's world_cups.c). Their state
   (`CupsState`: the seasons, the league cup's winner, last season's kept places, `keep_place`);
   a cup's clubs this season (`entrants`, `enter`, `plays`: the real list the first season,

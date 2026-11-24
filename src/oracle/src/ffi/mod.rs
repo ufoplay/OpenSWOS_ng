@@ -26,6 +26,7 @@ pub(crate) mod style;
 pub(crate) mod table;
 pub(crate) mod tables;
 pub(crate) mod tournament;
+pub(crate) mod uefa_coef;
 pub(crate) mod unpack;
 
 use std::hint::black_box;
@@ -231,6 +232,16 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/world_cups_c.rs"));
     }
 
+    /// src/uefa_coef.c.
+    pub(crate) mod uefa_coef_c {
+        include!(concat!(env!("OUT_DIR"), "/uefa_coef_c.rs"));
+    }
+
+    /// src/uefa_access.c.
+    pub(crate) mod uefa_access_c {
+        include!(concat!(env!("OUT_DIR"), "/uefa_access_c.rs"));
+    }
+
     /// src/swos_globals.c (data): the career's European candidates' grids.
     pub(crate) mod swos_globals_c {
         include!(concat!(env!("OUT_DIR"), "/swos_globals_c.rs"));
@@ -253,6 +264,7 @@ pub(crate) fn reset() {
     league_split::reset();
     league_playoffs::reset();
     league_phase::reset();
+    uefa_coef::reset();
     sim_play::reset();
     rng::reset();
     style::reset();

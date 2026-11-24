@@ -397,10 +397,25 @@ pub(crate) extern "C-unwind" fn Conti_RoundStringIndex(_comp_id: u8) -> i32 {
     -1
 }
 
-/// The country a team file's clubs play for (src/world.c `World_FileCountry`): the file.
+/// The second team files a test sets: each one's country and file.
+static mut SECOND_FILES: Vec<(u8, u8)> = Vec::new();
+
+/// `second_files` as [`World_FileCountry`] answers them.
+pub(crate) fn set_second_files(second_files: &[(u8, u8)]) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { *(&raw mut SECOND_FILES).as_mut().expect("a global") = second_files.to_vec() };
+}
+
+/// The country a team file's clubs play for (src/world_baked.c `World_FileCountry`): a second
+/// file's (a test's) its country, else the file.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn World_FileCountry(file: u8) -> u8 {
-    file
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let second_files = unsafe { (&raw const SECOND_FILES).as_ref() }.expect("a global");
+    second_files
+        .iter()
+        .find(|&&(_, second)| second == file)
+        .map_or(file, |&(country, _)| country)
 }
 
 /// A club's slot in its country (src/world.c `World_Slot`): its ordinal.
@@ -1250,6 +1265,7 @@ pub(crate) fn reset() {
         LEAGUE_CUP_WINNER = 0;
         PLACES_KEPT = Vec::new();
         ARRIVALS = Vec::new();
+        SECOND_FILES = Vec::new();
     }
     // SAFETY: a plain write to a global the lock's holder owns.
     unsafe { STAGE_ENDED = None };
