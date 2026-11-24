@@ -8,12 +8,14 @@ pub mod country_details;
 pub mod draws;
 pub mod file;
 pub mod fixtures;
+pub mod league_groups;
 pub mod league_playoffs;
 pub mod league_splits;
 pub mod rules;
 pub mod season;
 pub mod strings;
 pub mod team_files;
+pub mod team_pools;
 
 pub use calendar::Calendar;
 pub use competition_classes::CompetitionClasses;
@@ -21,6 +23,7 @@ pub use country_details::{CountryDetail, CountryDetails};
 pub use draws::{BestPlaced, Draws, OwnDraw, Pattern, Ranking, StageDraw};
 pub use file::{RulesFile, read, write};
 pub use fixtures::{CompetitionSchedule, Fixtures, Schedule};
+pub use league_groups::{GroupClub, GroupLeague, GroupLevel, LeagueGroups};
 pub use league_playoffs::{
     FixedTiers, LeaguePlayoffs, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, WinnersLine,
 };
@@ -29,3 +32,4 @@ pub use rules::{Rules, RulesError, RulesFileKind};
 pub use season::{Season, SeasonEnd};
 pub use strings::Strings;
 pub use team_files::{SecondFile, TeamFiles};
+pub use team_pools::{TeamPool, TeamPools};

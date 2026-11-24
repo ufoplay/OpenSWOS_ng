@@ -9,8 +9,8 @@ use openswos_common::{TeamFileNumber, TeamId};
 use openswos_competitions_json_resource::Continent;
 use openswos_world_package_resource::RULES_FOLDER;
 use openswos_world_rules_resource::{
-    Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeaguePlayoffs, LeagueSplits,
-    Rules, RulesFile, Season, SeasonEnd, SecondFile, Strings, TeamFiles,
+    Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeagueGroups, LeaguePlayoffs,
+    LeagueSplits, Rules, RulesFile, Season, SeasonEnd, SecondFile, Strings, TeamFiles, TeamPools,
 };
 
 use super::countries::Countries;
@@ -69,6 +69,10 @@ pub(crate) struct RulesFiles<'a> {
     pub(crate) league_splits: Option<&'a LeagueSplits>,
     /// `league_playoffs.json` (optional).
     pub(crate) league_playoffs: Option<&'a LeaguePlayoffs>,
+    /// `league_groups.json` (optional).
+    pub(crate) league_groups: Option<&'a LeagueGroups>,
+    /// `team_pools.json` (optional).
+    pub(crate) team_pools: Option<&'a TeamPools>,
 }
 
 /// The path of a rules file.
@@ -110,6 +114,8 @@ pub(crate) fn pick<'a>(rules: &'a Rules, problems: &mut Problems) -> Option<Rule
         draws: draws?,
         league_splits: rules.league_splits.as_ref(),
         league_playoffs: rules.league_playoffs.as_ref(),
+        league_groups: rules.league_groups.as_ref(),
+        team_pools: rules.team_pools.as_ref(),
     })
 }
 
@@ -488,6 +494,8 @@ mod tests {
             }),
             league_splits: None,
             league_playoffs: None,
+            league_groups: None,
+            team_pools: None,
         };
         let picked = checked(|problems| pick(&rules, problems)).expect("picked");
         assert!(picked.fixtures.odd_tournament_groups);

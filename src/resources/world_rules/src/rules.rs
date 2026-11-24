@@ -8,11 +8,13 @@ use crate::country_details::CountryDetails;
 use crate::draws::Draws;
 use crate::file::{RulesFile, read, write};
 use crate::fixtures::Fixtures;
+use crate::league_groups::LeagueGroups;
 use crate::league_playoffs::LeaguePlayoffs;
 use crate::league_splits::LeagueSplits;
 use crate::season::Season;
 use crate::strings::Strings;
 use crate::team_files::TeamFiles;
+use crate::team_pools::TeamPools;
 
 /// A file of `rules/` this crate reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -37,11 +39,15 @@ pub enum RulesFileKind {
     LeagueSplits,
     /// `league_playoffs.json`.
     LeaguePlayoffs,
+    /// `league_groups.json`.
+    LeagueGroups,
+    /// `team_pools.json`.
+    TeamPools,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -52,6 +58,8 @@ impl RulesFileKind {
         Self::Draws,
         Self::LeagueSplits,
         Self::LeaguePlayoffs,
+        Self::LeagueGroups,
+        Self::TeamPools,
     ];
 
     /// Its file name in `rules/`.
@@ -68,6 +76,8 @@ impl RulesFileKind {
             Self::Draws => Draws::FILE_NAME,
             Self::LeagueSplits => LeagueSplits::FILE_NAME,
             Self::LeaguePlayoffs => LeaguePlayoffs::FILE_NAME,
+            Self::LeagueGroups => LeagueGroups::FILE_NAME,
+            Self::TeamPools => TeamPools::FILE_NAME,
         }
     }
 
@@ -111,6 +121,10 @@ pub struct Rules {
     pub league_splits: Option<LeagueSplits>,
     /// `league_playoffs.json` (optional: none, the original's play-offs).
     pub league_playoffs: Option<LeaguePlayoffs>,
+    /// `league_groups.json` (optional: none, no parallel groups).
+    pub league_groups: Option<LeagueGroups>,
+    /// `team_pools.json` (optional: none, no pool).
+    pub team_pools: Option<TeamPools>,
 }
 
 impl Rules {
@@ -143,6 +157,10 @@ impl Rules {
             RulesFileKind::LeaguePlayoffs => {
                 self.league_playoffs = Some(read(bytes).map_err(error)?);
             }
+            RulesFileKind::LeagueGroups => {
+                self.league_groups = Some(read(bytes).map_err(error)?);
+            }
+            RulesFileKind::TeamPools => self.team_pools = Some(read(bytes).map_err(error)?),
         }
         Ok(())
     }
@@ -169,6 +187,8 @@ impl Rules {
             RulesFileKind::Draws => self.draws.as_ref().map(write),
             RulesFileKind::LeagueSplits => self.league_splits.as_ref().map(write),
             RulesFileKind::LeaguePlayoffs => self.league_playoffs.as_ref().map(write),
+            RulesFileKind::LeagueGroups => self.league_groups.as_ref().map(write),
+            RulesFileKind::TeamPools => self.team_pools.as_ref().map(write),
         }
     }
 }

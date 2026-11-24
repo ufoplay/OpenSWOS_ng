@@ -168,6 +168,14 @@ pub enum ExtractError {
         /// What.
         what: &'static str,
     },
+    /// A baked league's groups the groups file cannot hold as they are.
+    #[error("the groups of country {country}: {what}")]
+    Groups {
+        /// Its country.
+        country: u8,
+        /// What.
+        what: &'static str,
+    },
     /// The package a world is laid over lacks a rules file.
     #[error("the base package has no rules/{0}")]
     NoBaseRules(&'static str),

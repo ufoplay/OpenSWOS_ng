@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::{CountriesFile, SymbolId};
-use openswos_oracle::tables::{BakedPlayoffs, BakedPromedio, BakedSplit, BakedWorld};
+use openswos_oracle::tables::{BakedGroups, BakedPlayoffs, BakedPromedio, BakedSplit, BakedWorld};
 use openswos_team_json_resource::TeamJsonDocument;
 use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{
@@ -14,7 +14,8 @@ use openswos_world_rules_resource::{
     Season, SeasonEnd, SecondFile, Strings, TeamFiles,
 };
 use openswos_world_rules_resource::{
-    FixedTiers, LeaguePlayoffs, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, WinnersLine,
+    FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePlayoffs, PlayOffTexts,
+    PlayoffLeague, PromedioClub, SecondTeam, TeamPool, TeamPools, WinnersLine,
 };
 
 use super::GLOBAL_TEAM_NUMBERS;
@@ -108,7 +109,66 @@ pub(super) fn world_2627(
         draws: Some(draws),
         league_splits: Some(league_splits(&baked.league_splits)?),
         league_playoffs: Some(league_playoffs(&baked.league_playoffs, &baked.promedio)?),
+        league_groups: Some(league_groups(&baked.league_groups)?),
+        team_pools: Some(TeamPools {
+            pools: baked
+                .team_pools
+                .iter()
+                .map(|pool| TeamPool {
+                    country: pool.country,
+                    file: pool.file,
+                    roster: pool.roster.clone(),
+                    areas: pool.areas.clone(),
+                })
+                .collect(),
+        }),
     })
+}
+
+/// The world's leagues with parallel groups (`rules/league_groups.json`), each its install
+/// lists (`kWorld2627Groups`), in their order: a level's sizes its groups'.
+fn league_groups(baked: &[BakedGroups]) -> Result<LeagueGroups, ExtractError> {
+    let leagues = baked
+        .iter()
+        .map(|league| {
+            let refused = |what| ExtractError::Groups {
+                country: league.country,
+                what,
+            };
+            let levels = league
+                .levels
+                .iter()
+                .map(|(first, groups, sizes, name)| {
+                    let groups = usize::from(*groups);
+                    if groups == 0 || groups > sizes.len() {
+                        return Err(refused("a level of no group, or of more than nine"));
+                    }
+                    if sizes[groups..].iter().any(|&size| size != 0) {
+                        return Err(refused("a size past a level's groups"));
+                    }
+                    Ok(GroupLevel {
+                        first: *first,
+                        sizes: sizes[..groups].to_vec(),
+                        name: name.clone(),
+                    })
+                })
+                .collect::<Result<_, _>>()?;
+            Ok::<_, ExtractError>(GroupLeague {
+                country: league.country,
+                levels,
+                clubs: league
+                    .clubs
+                    .iter()
+                    .map(|&(slot, division, areas)| GroupClub {
+                        slot,
+                        division,
+                        areas,
+                    })
+                    .collect(),
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(LeagueGroups { leagues })
 }
 
 /// A byte upstream's data states none by (an ordinal, a level).
@@ -308,7 +368,9 @@ fn fit_national_files(
 
 #[cfg(test)]
 mod tests {
-    use openswos_oracle::tables::{BakedPlayoffs, BakedPromedio, CountryEntry, FixtureSchedule};
+    use openswos_oracle::tables::{
+        BakedPlayoffs, BakedPool, BakedPromedio, CountryEntry, FixtureSchedule,
+    };
     use openswos_world_rules_resource::{
         CompetitionSchedule, LeagueSplit, OwnDraw, Ranking, Schedule, StageDraw,
     };
@@ -376,6 +438,25 @@ mod tests {
                 table: table::encode(&split(), 0).expect("a table"),
             }],
             league_playoffs: vec![playoffs()],
+            league_groups: vec![BakedGroups {
+                country: 47,
+                levels: vec![
+                    (0, 1, [18, 0, 0, 0, 0, 0, 0, 0, 0], None),
+                    (
+                        1,
+                        2,
+                        [10, 12, 0, 0, 0, 0, 0, 0, 0],
+                        Some("LIGA B".to_owned()),
+                    ),
+                ],
+                clubs: vec![(300, 1, [0x21, 0xFF])],
+            }],
+            team_pools: vec![BakedPool {
+                country: 47,
+                file: 190,
+                roster: "X_POOL.json".to_owned(),
+                areas: vec![[0xFF, 0xFF]],
+            }],
             promedio: vec![(
                 47,
                 vec![BakedPromedio {
@@ -484,6 +565,8 @@ mod tests {
             draws: None,
             league_splits: None,
             league_playoffs: None,
+            league_groups: None,
+            team_pools: None,
         }
     }
 
@@ -608,6 +691,42 @@ mod tests {
             }),
             "the install's"
         );
+        assert_eq!(
+            rules.league_groups,
+            Some(LeagueGroups {
+                leagues: vec![GroupLeague {
+                    country: 47,
+                    levels: vec![
+                        GroupLevel {
+                            first: 0,
+                            sizes: vec![18],
+                            name: None,
+                        },
+                        GroupLevel {
+                            first: 1,
+                            sizes: vec![10, 12],
+                            name: Some("LIGA B".to_owned()),
+                        },
+                    ],
+                    clubs: vec![GroupClub {
+                        slot: 300,
+                        division: 1,
+                        areas: [0x21, 0xFF],
+                    }],
+                }],
+            })
+        );
+        assert_eq!(
+            rules.team_pools,
+            Some(TeamPools {
+                pools: vec![TeamPool {
+                    country: 47,
+                    file: 190,
+                    roster: "X_POOL.json".to_owned(),
+                    areas: vec![[0xFF, 0xFF]],
+                }],
+            })
+        );
         let classes = rules.competition_classes.expect("classes");
         assert_eq!(classes.national_teams, [id("_worldCup")]);
         assert_eq!(
@@ -659,6 +778,30 @@ mod tests {
             ),
             (None, Some(2), false)
         );
+    }
+
+    #[test]
+    fn groups_the_file_cannot_hold_are_named() {
+        let rules = |level: (u8, u8, [u8; 9], Option<String>)| {
+            let mut baked = baked(vec![(8, entry(0)), (47, entry(0))]);
+            baked.league_groups[0].levels = vec![level];
+            world_2627(
+                &countries(&[8, 47]),
+                &BTreeMap::new(),
+                &baked,
+                &base(),
+                Vec::new(),
+                own_draws(),
+            )
+        };
+        let error = rules((0, 0, [0; 9], None)).expect_err("no group");
+        assert!(error.to_string().contains("a level of no group"), "{error}");
+        let error = rules((0, 1, [5, 6, 0, 0, 0, 0, 0, 0, 0], None)).expect_err("a size past");
+        assert_eq!(
+            error.to_string(),
+            "the groups of country 47: a size past a level's groups"
+        );
+        assert!(rules((0, 9, [1; 9], None)).is_ok());
     }
 
     #[test]

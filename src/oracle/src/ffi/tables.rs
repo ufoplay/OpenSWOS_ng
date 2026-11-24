@@ -12,9 +12,9 @@ use super::bindings::{
 };
 use super::stubs::{self, LIST_END};
 use crate::tables::{
-    BakedPlayoffs, BakedPromedio, BakedSplit, BakedWorld, CompetitionBase, CompetitionLists,
-    CompiledString, CountryEntry, CupRecord, DefaultNames, FixtureSchedule, ListedRecord,
-    OwnDrawTables, TournamentRecord, WorldCupEntry,
+    BakedGroups, BakedPlayoffs, BakedPool, BakedPromedio, BakedSplit, BakedWorld, CompetitionBase,
+    CompetitionLists, CompiledString, CountryEntry, CupRecord, DefaultNames, FixtureSchedule,
+    ListedRecord, OwnDrawTables, TournamentRecord, WorldCupEntry,
 };
 
 /// The entries of `_countriesTable` (src/strings_data.c).
@@ -397,7 +397,64 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
         league_splits: league_splits(),
         league_playoffs: league_playoffs(),
         promedio: promedio(),
+        league_groups: league_groups(),
+        team_pools: team_pools(),
     })
+}
+
+/// World 2026-27's leagues with parallel groups, in their order, none outside a world.
+pub(crate) fn league_groups() -> Vec<BakedGroups> {
+    let mut count = 0;
+    // SAFETY: the accessor writes its count and returns the static array of that many leagues
+    // (or null); each league's arrays hold as many levels and clubs as it states, each name a
+    // compiled string or null.
+    unsafe {
+        let leagues = world_data_c::WorldData2627_LeagueGroups(&raw mut count);
+        if leagues.is_null() {
+            return Vec::new();
+        }
+        (0..usize::try_from(count).unwrap_or_default())
+            .map(|index| {
+                let league = leagues.add(index).read();
+                BakedGroups {
+                    country: league.country,
+                    levels: std::slice::from_raw_parts(league.level, usize::from(league.levels))
+                        .iter()
+                        .map(|level| (level.first, level.groups, level.sizes, text(level.name)))
+                        .collect(),
+                    clubs: std::slice::from_raw_parts(league.club, usize::from(league.clubs))
+                        .iter()
+                        .map(|club| (club.slot, club.base, club.area))
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+}
+
+/// World 2026-27's off-file pools, in their order, none outside a world.
+pub(crate) fn team_pools() -> Vec<BakedPool> {
+    let mut count = 0;
+    // SAFETY: the accessor writes its count and returns the static array of that many pools
+    // (or null); each pool's areas hold as many clubs as it states, its roster's name a
+    // compiled string.
+    unsafe {
+        let pools = world_data_c::WorldData2627_TeamPools(&raw mut count);
+        if pools.is_null() {
+            return Vec::new();
+        }
+        (0..usize::try_from(count).unwrap_or_default())
+            .map(|index| {
+                let pool = pools.add(index).read();
+                BakedPool {
+                    country: pool.country,
+                    file: pool.file,
+                    roster: text(pool.json).unwrap_or_default(),
+                    areas: std::slice::from_raw_parts(pool.area, usize::from(pool.count)).to_vec(),
+                }
+            })
+            .collect()
+    }
 }
 
 /// The play-offs a spec walk reads at most (upstream league_playoffs.c `spec_bytes`).

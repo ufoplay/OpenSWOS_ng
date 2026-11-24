@@ -15,6 +15,7 @@ mod competitions;
 mod countries;
 mod draws;
 mod files;
+mod groups;
 mod ids;
 mod playoffs;
 mod rules;
@@ -53,6 +54,7 @@ use crate::competition::league_playoffs::PlayoffRules;
 use crate::competition::schedule::Schedules;
 use crate::competition::tournament::OwnDraw;
 use crate::validation::{Invalid, Problems};
+use openswos_world_rules_resource::{GroupLeague, TeamPool};
 
 /// A world, valid.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +107,10 @@ pub struct World {
     splits: Vec<Split>,
     /// Its leagues' play-off rules (`rules/league_playoffs.json`), in their order.
     play_off_rules: Vec<PlayoffRules>,
+    /// Its leagues with parallel groups (`rules/league_groups.json`), in their order.
+    league_groups: Vec<GroupLeague>,
+    /// Its off-file pools (`rules/team_pools.json`), in their order.
+    team_pools: Vec<TeamPool>,
     /// The competitions it plays: those its career index, its country tables or its
     /// qualifying groups name, and the play-offs and blocks their leagues lead to.
     played: BTreeSet<CompetitionRef>,
@@ -350,6 +356,25 @@ impl World {
         &self.play_off_rules
     }
 
+    /// `country`'s league with parallel groups, none for a chain of single divisions
+    /// (`rules/league_groups.json`; upstream `LeagueGroups_ForCountry`: the first of the
+    /// country's).
+    #[must_use]
+    pub fn league_groups(&self, country: TeamFileNumber) -> Option<&GroupLeague> {
+        self.league_groups
+            .iter()
+            .find(|league| league.country == country.0)
+    }
+
+    /// The off-file pool serving `country`'s team file, none for none (`rules/team_pools.json`;
+    /// upstream `pool_for`: the first of the country's).
+    #[must_use]
+    pub fn team_pool(&self, country: TeamFileNumber) -> Option<&TeamPool> {
+        self.team_pools
+            .iter()
+            .find(|pool| pool.country == country.0)
+    }
+
     /// Whether `competition`, played from `source`, is a contest of the continental
     /// suspensions' track (`rules/competition_classes.json`).
     #[must_use]
@@ -507,6 +532,8 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let splits = splits::splits(rules.league_splits, problems);
     let team_numbering = team_numbering?;
     let play_off_rules = playoffs::playoffs(rules.league_playoffs, &team_numbering, problems);
+    let league_groups = groups::league_groups(rules.league_groups, problems);
+    let team_pools = groups::team_pools(rules.team_pools, &package.teams, problems);
     let (leagues, league_blocks) = (leagues?, league_blocks?);
     let (cups, tournaments) = (cups?, tournaments?);
     let played = played(&Parts {
@@ -553,6 +580,8 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         own_draws: own_draws?,
         splits: splits?,
         play_off_rules: play_off_rules?,
+        league_groups: league_groups?,
+        team_pools: team_pools?,
         played,
         countries,
         ids,
@@ -969,6 +998,97 @@ mod tests {
                 "rules/league_playoffs.json: leagues[0].promoted: 1 entries, where the league has 2",
                 "rules/league_playoffs.json: leagues[0].rounds: 11 entries, where the league has 12",
                 "rules/league_playoffs.json: leagues[0].combined: 3 entries, where the league has 32",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_league_s_groups_and_a_pool_are_the_first_of_their_country_s() {
+        let level = |first, sizes: Vec<u8>| rules_file::GroupLevel {
+            first,
+            sizes,
+            name: None,
+        };
+        let league = |country, levels| rules_file::GroupLeague {
+            country,
+            levels,
+            clubs: Vec::new(),
+        };
+        let mut package = package();
+        let world = World::from_package(&package).expect("a valid world");
+        assert!(
+            world.league_groups(TeamFileNumber(0)).is_none(),
+            "no file: none"
+        );
+        assert!(
+            world.team_pool(TeamFileNumber(0)).is_none(),
+            "no file: none"
+        );
+        package.teams = crate::fixture::teams();
+        let roster = package.teams.keys().next().expect("a roster").clone();
+        package.rules.league_groups = Some(rules_file::LeagueGroups {
+            leagues: vec![
+                league(0, vec![level(0, vec![4]), level(1, vec![4, 4])]),
+                league(0, vec![level(0, vec![4])]),
+            ],
+        });
+        package.rules.team_pools = Some(rules_file::TeamPools {
+            pools: vec![
+                rules_file::TeamPool {
+                    country: 0,
+                    file: 190,
+                    roster: roster.clone(),
+                    areas: vec![[0xFF, 0xFF]],
+                },
+                rules_file::TeamPool {
+                    country: 0,
+                    file: 191,
+                    roster,
+                    areas: Vec::new(),
+                },
+            ],
+        });
+        let world = World::from_package(&package).expect("a valid world");
+        let groups = world.league_groups(TeamFileNumber(0)).expect("served");
+        assert_eq!(groups.levels.len(), 2, "the first");
+        assert_eq!(
+            world.team_pool(TeamFileNumber(0)).map(|pool| pool.file),
+            Some(190),
+            "the first"
+        );
+        assert!(world.league_groups(TeamFileNumber(1)).is_none());
+        // At the library's 8 levels: a league.
+        package.rules.league_groups = Some(rules_file::LeagueGroups {
+            leagues: vec![league(
+                0,
+                (0..8).map(|first| level(first, vec![4])).collect(),
+            )],
+        });
+        assert!(World::from_package(&package).is_ok());
+        // Past the library's levels and groups, a pool's roster not the package's: named.
+        package.rules.league_groups = Some(rules_file::LeagueGroups {
+            leagues: vec![
+                league(0, Vec::new()),
+                league(0, vec![level(0, vec![1; 10]), level(1, Vec::new())]),
+                league(0, (0..9).map(|first| level(first, vec![4])).collect()),
+            ],
+        });
+        package.rules.team_pools = Some(rules_file::TeamPools {
+            pools: vec![rules_file::TeamPool {
+                country: 0,
+                file: 190,
+                roster: "NONE_POOL.json".to_owned(),
+                areas: Vec::new(),
+            }],
+        });
+        assert_eq!(
+            problems(&package),
+            [
+                "rules/league_groups.json: leagues[0].levels: 0 levels: 1 to 8",
+                "rules/league_groups.json: leagues[1].levels[0].sizes: 10 groups at a level: 1 to 9",
+                "rules/league_groups.json: leagues[1].levels[1].sizes: 0 groups at a level: 1 to 9",
+                "rules/league_groups.json: leagues[2].levels: 9 levels: 1 to 8",
+                "rules/team_pools.json: pools[0].roster: no roster teams/NONE_POOL.json",
             ]
         );
     }

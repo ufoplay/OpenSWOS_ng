@@ -76,6 +76,15 @@ const ITALY: u8 = 20;
 /// Serie C's groups.
 const ITALY_GROUPS: u8 = 3;
 
+/// Its leagues with parallel groups (`kWorld2627Groups`).
+const GROUP_LEAGUES: usize = 4;
+
+/// Serie D's groups.
+const SERIE_D_GROUPS: usize = 9;
+
+/// Its off-file pools (`kWorld2627Pools`).
+const POOLS: usize = 6;
+
 /// Argentina's team file: its promedio.
 const ARGENTINA: u8 = 43;
 
@@ -315,6 +324,39 @@ fn world_2627_completes_into_a_valid_world() {
     assert_eq!(wales.stages()[0].groups.len(), 2);
     each_split_starts(world);
     play_off_rules(world, &baked);
+    groups_and_pools(world, &baked);
+}
+
+/// World 2026-27's leagues with parallel groups and its pools: its install's, each served by
+/// its country; Italy's four levels, Serie D's nine groups; each pool's roster the package's.
+fn groups_and_pools(world: &World, baked: &BakedWorld) {
+    for league in &baked.league_groups {
+        let served = world
+            .league_groups(TeamFileNumber(league.country))
+            .unwrap_or_else(|| panic!("country {}: its groups", league.country));
+        assert_eq!(served.levels.len(), league.levels.len());
+        assert_eq!(served.clubs.len(), league.clubs.len());
+    }
+    assert_eq!(baked.league_groups.len(), GROUP_LEAGUES);
+    let italy = world.league_groups(TeamFileNumber(ITALY)).expect("Italy's");
+    assert_eq!(
+        italy
+            .levels
+            .iter()
+            .map(|level| level.sizes.len())
+            .collect::<Vec<_>>(),
+        [1, 1, 3, SERIE_D_GROUPS]
+    );
+    assert_eq!(baked.team_pools.len(), POOLS);
+    for pool in &baked.team_pools {
+        let served = world
+            .team_pool(TeamFileNumber(pool.country))
+            .unwrap_or_else(|| panic!("country {}: its pool", pool.country));
+        assert_eq!(
+            (served.file, served.areas.len()),
+            (pool.file, pool.areas.len())
+        );
+    }
 }
 
 /// World 2026-27's leagues' play-off rules: its install's 35, each served by its country,

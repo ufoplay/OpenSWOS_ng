@@ -239,6 +239,15 @@ pub enum Problem {
     /// A split division its play cannot read.
     #[error(transparent)]
     Split(SplitError),
+    /// A league with groups of no level or more than the rules library's 8.
+    #[error("{0} levels: 1 to 8")]
+    GroupLevels(usize),
+    /// A level of no group or more than the rules library's 9.
+    #[error("{0} groups at a level: 1 to 9")]
+    LevelGroups(usize),
+    /// A pool whose roster is not one of the package's.
+    #[error("no roster teams/{0}")]
+    PoolRoster(String),
     /// A league's play-off count that is not its divisions' or its play-offs'.
     #[error("{found} entries, where the league has {expected}")]
     PlayoffCount {

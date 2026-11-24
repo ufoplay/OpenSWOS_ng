@@ -156,6 +156,10 @@ so the package is self-contained:
     flag as the fixed tiers, the bytes that mean none (0xFF) as none, a play-off's `then` less
     one; a league with fixed tiers' divisions but not the Italian rules, or second teams'
     flags past the two, is refused. World 1996-97 has none (no file).
+  - `league_groups.json` and `team_pools.json`: its 4 leagues with parallel groups and its 6
+    off-file pools (`WorldData2627_LeagueGroups`, `WorldData2627_TeamPools`, through the
+    oracle): a level's sizes its groups' (a level of no group, or a size past its groups, is
+    refused). World 1996-97 has neither (no files).
 
 The result is checked before it is written: a valid world with valid game data
 (`openswos_core`: its 107 rosters, its pool of 900, the built-in tactics; every seeded team of

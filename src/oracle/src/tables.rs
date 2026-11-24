@@ -55,6 +55,36 @@ pub struct BakedWorld {
     /// Each league's promedio history at a new career (`WorldData2627_Promedio`), by country:
     /// the leagues of [`Self::league_playoffs`] that have one.
     pub promedio: Vec<(u8, Vec<BakedPromedio>)>,
+    /// Its leagues with parallel groups (`WorldData2627_LeagueGroups`), in their order.
+    pub league_groups: Vec<BakedGroups>,
+    /// Its off-file pools (`WorldData2627_TeamPools`), in their order.
+    pub team_pools: Vec<BakedPool>,
+}
+
+/// A league with parallel groups as upstream lists it (include/league_groups.h
+/// `LeagueGroups`): its country, its `levels` levels, its `clubs` clubs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedGroups {
+    /// `country`.
+    pub country: u8,
+    /// `level`: each level's first division, groups, nine sizes, name (none for null).
+    pub levels: Vec<(u8, u8, [u8; 9], Option<String>)>,
+    /// `club`: each club's slot, division base, two area bytes.
+    pub clubs: Vec<(u16, u8, [u8; 2])>,
+}
+
+/// A pool as upstream lists it (include/team_pool.h `TeamPool`): the team file it serves, its
+/// own file, its roster's name, its `count` clubs' area bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedPool {
+    /// `country`.
+    pub country: u8,
+    /// `file`.
+    pub file: u8,
+    /// `json`.
+    pub roster: String,
+    /// `area`, `count` of them.
+    pub areas: Vec<[u8; 2]>,
 }
 
 /// A league's play-off rules as upstream lists them (include/league_playoffs.h

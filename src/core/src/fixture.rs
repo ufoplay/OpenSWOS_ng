@@ -283,6 +283,8 @@ pub(crate) fn rules() -> Rules {
         }),
         league_splits: None,
         league_playoffs: None,
+        league_groups: None,
+        team_pools: None,
     }
 }
 
