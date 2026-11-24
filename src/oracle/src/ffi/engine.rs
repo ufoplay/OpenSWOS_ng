@@ -156,6 +156,26 @@ pub(crate) extern "C-unwind" fn ModMatch_KeeperHighDive(
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModMatch_Header(_player: *const std::ffi::c_void) {}
 
+/// Whether an online match is played, for the contest's ratings (src/netplay_match.c
+/// `NetplayMatch_Enabled`): never in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn NetplayMatch_Enabled() -> i32 {
+    0
+}
+
+/// The contest log's lines (src/contest_log.c `ContestLog_NoRoll`, `_Roll`, `_Turn`): never
+/// written, the log off.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ContestLog_NoRoll() {}
+
+/// See [`ContestLog_NoRoll`].
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ContestLog_Roll() {}
+
+/// See [`ContestLog_NoRoll`].
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ContestLog_Turn() {}
+
 /// A gameplay mod's match without injuries (src/mod_match.c `ModMatch_NoInjuries`): no mod, 0.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModMatch_NoInjuries() -> i32 {

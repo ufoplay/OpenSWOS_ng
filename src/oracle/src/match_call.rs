@@ -167,7 +167,20 @@ pub enum MatchFn {
     AttemptStaticHeader(u16, u16),
     /// `PlayerAttemptingJumpHeader` of a direction, the sprite of a slot.
     PlayerAttemptingJumpHeader(u16, u16),
+    /// A possession's function of [`POSSESSION_FUNCTIONS`] by index, of the sprite of a slot, of
+    /// a team.
+    Possession(u8, u16, u8),
+    /// `CalculateIfPlayerWinsBall` of a direction, the sprite of a slot, a team.
+    CalculateIfPlayerWinsBall(u16, u16, u8),
 }
+
+/// The possession's functions [`MatchFn::Possession`] calls, by index.
+pub const POSSESSION_FUNCTIONS: [&str; 4] = [
+    "DoPass",
+    "PlayerKickingBall",
+    "UpdatePlayerSpeed",
+    "UpdatePlayerShotChanceTable",
+];
 
 /// The tackles' functions [`MatchFn::Tackle`] calls, by index.
 pub const TACKLE_FUNCTIONS: [&str; 7] = [

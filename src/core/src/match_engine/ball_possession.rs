@@ -1,7 +1,12 @@
-//! The ball's possession (upstream src/ball_possession.c). Today its leaves: the ball's
-//! destinations by the restart, a team's nearest player facing a direction.
+//! The ball's possession (upstream src/ball_possession.c): the ball's destinations by the
+//! restart, a team's nearest player facing a direction; and its play (`play`): passes, kicks, a
+//! contest for the ball, a player's speed, a team's shot-chance table.
 
 use thiserror::Error;
+
+mod play;
+
+pub use play::*;
 
 use super::game_types::{GameState, PlayerState};
 use super::portable::{Pointer, TeamSide};
@@ -31,6 +36,18 @@ pub enum PossessionError {
     /// The team's sprites' table holds no 11 sprites (upstream reads through it).
     #[error("the team's sprites' table holds no 11 sprites")]
     NoSprites,
+    /// A team pointer (the opponents, a record) is no team (upstream reads through it).
+    #[error("a team pointer is no team")]
+    NoTeam,
+    /// A player's ordinal is no place of his team's 16.
+    #[error("player ordinal {0} is no place of a team's 16")]
+    NoPlace(i16),
+    /// A player pointer upstream reads through is the -1 sentinel.
+    #[error("a player pointer is the -1 sentinel")]
+    SentinelPlayer,
+    /// A direction, a skill or a difference of skills is past its table.
+    #[error("{0} is past its table")]
+    PastTable(i32),
 }
 
 /// The table of where a kick sends the ball by its direction, by the restart (upstream

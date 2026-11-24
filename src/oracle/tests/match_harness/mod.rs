@@ -171,6 +171,9 @@ const TWEAK_MORE_FOULS: u32 = 1 << 3;
 /// `TWEAK_STRONGER_GOALKEEPER_AI`.
 const TWEAK_STRONGER_KEEPERS: u32 = 1 << 5;
 
+/// `TWEAK_CONTEST_OWN_RATINGS`.
+const TWEAK_CONTEST_OWN_RATINGS: u32 = 1 << 7;
+
 /// `WRULE_CPU_CARDS`'s bit.
 const WRULE_CPU_CARDS: u32 = 1 << 1;
 
@@ -286,6 +289,10 @@ pub fn alike_answer(
             0
         } | if rules.stronger_keepers {
             TWEAK_STRONGER_KEEPERS
+        } else {
+            0
+        } | if rules.contest_own_ratings {
+            TWEAK_CONTEST_OWN_RATINGS
         } else {
             0
         },

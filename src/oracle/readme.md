@@ -88,7 +88,7 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
 | `src/move_camera.c`, `src/camera.c` | `match_call` | the camera: `MoveCamera`, `Sim_DrawCameraX`, `Sim_DrawHeight`, `Sim_DrawCameraY`, run on a loaded match state in a `MatchSetup`'s view (`_sim_view_width`, `_sim_view_height`, `_sim_draw_width`); stubbed: src/display.c's `SetCameraCoordinates` (its simulation half, upstream's: the whole parts set, x within 336), the pitch drawn (`DrawChunkyPitch`), the clock (`Platform_NowMs` 0), a `.SRP` loaded (`ReplayV2_Loaded` 0) |
 | `src/stoppage.c` | `match_call` | stoppage time: `Stoppage_Reset`, `_Delta`, `_MinuteRoll`, `_Check`, `_Whistle`, `_DeadBall`, `_ClockOnes`, `_ClockPlus`, `_GoalMinute`, run on a loaded match state in a `MatchSetup`'s world (stubs `WorldRules_World`, `World_FirstYear`), game type (`_gameType`) and training match (`_trainingGame`); stubbed: the arcade (`_gArcadeMode` 0) and an online match (`NetplayMatch_IsLive` 0, `NetplayMatch_HostSwitches` -1) |
 | `src/ai.c` | `match_call` | the computer's leaves: `AI_SetDirectionTowardOpponentsGoal`, `AI_Kick`, `AI_DecideWhetherToTriggerFire`, `FindClosestPlayerToBallFacing` (a sprite answered by its slot, upstream's `0xFFFFFFFF` as -1), run on a loaded match state |
-| `src/ball_possession.c` | `match_call` | the possession's leaves: `GetBallDestCoordinatesTable` (a table answered by its index of the 8 bound), `GetClosestNonControlledPlayerInDirection`, run on a loaded match state |
+| `src/ball_possession.c` | `match_call` | the possession: `GetBallDestCoordinatesTable` (a table answered by its index of the 8 bound), `GetClosestNonControlledPlayerInDirection`, its play by `POSSESSION_FUNCTIONS` (`MatchFn::Possession`), `CalculateIfPlayerWinsBall`, run on a loaded match state; stubbed: an online match (`NetplayMatch_Enabled` 0), the contest log's lines |
 | `src/ball_physics.c` | `match_call` | the ball's physics: `ResetBothTeamSpinTimers`, `GetPlayerPointerFromShirtNumber` (answering the record's team and place), `UpdateControllingPlayer`, `UpdateBallWithControllingGoalkeeper`, `UpdatePlayerWithBall`, `SetThrowInPlayerDestinationCoordinates`, `CalculateNextBallPosition`, `UpdateBallVariables`, `CalculateBallNextGroundXYPositions`, `ApplyBallAfterTouch`, run on a loaded match state; `sim_state.c`'s bindings of `_topTeamInGame`, `_bottomTeamInGame` |
 | `src/team_control.c` | `match_call` | a team's players: `UpdateControlledPlayer`, `UpdatePlayerBeingPassedTo` (a team by its info's code), run on a loaded match state |
 | `src/match_setup.c`, `src/referee.c` | `match_call` | the setup's leaves (`SetBallPosition`, `ResetBothTeamsPlayerPassingKicking`, `StopAllPlayers`, `RemoveReferee`, `InitAnimatedPatterns`) and the referee's table (`InitRefereeAnimationTable`, a table by its index of the 33: `sim_state.c`'s bindings of them), run on a loaded match state, a game style applied (`Gameplay_SetStyle`, `ApplyGameStyle`) |
@@ -240,6 +240,10 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   match state on both sides (`tests/match_harness`: random states of the registry's layout, the
   states after alike): the small steps, the halves played over random cards and halves, the
   highlight ring's start from its start or a scene's base within it.
+- `tests/possession_play.rs`, the possession's play: passes (team-mates facing the way, botched
+  by the tick, the speed bands' edges), kicks (shots at their places' edges), contests (both
+  ratings, fixed draws at the chances' edges) and the ball taken (its nudge, a turn's loss),
+  speeds (the breaks, the run slower, injuries, onto a pass), the shot-chance table.
 - `tests/headers.rs`, `openswos_core::match_engine::headers`: every header on random players (the
   hit's moment at its edges, every turn of the controls and none, every skill, both releases'
   aim, every style's down time).

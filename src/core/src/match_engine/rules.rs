@@ -38,6 +38,10 @@ pub struct MatchRules {
     /// The stronger keepers tweak: the Amiga's goalkeepers reach a step further (`[tweaks]
     /// stronger_goalkeeper_ai`, `TWEAK_STRONGER_GOALKEEPER_AI`; `GameStyle::dive_deltas`).
     pub stronger_keepers: bool,
+    /// The contest own ratings tweak: a contested ball rates each side by its man at it, not
+    /// the original's rating of this side by the opponent's man's place in its record (`[tweaks]
+    /// contest_own_ratings`, `TWEAK_CONTEST_OWN_RATINGS`; never online).
+    pub contest_own_ratings: bool,
 }
 
 /// The view a match is simulated in (upstream display.h `_sim_view_width`, `_sim_view_height`,

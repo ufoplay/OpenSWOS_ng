@@ -146,6 +146,8 @@ pub enum DosEvent {
     DangerousPlay = 28,
     /// `DOS_EV_GOOD_TACKLE`.
     GoodTackle = 29,
+    /// `DOS_EV_PASS`.
+    Pass = 30,
     /// `DOS_EV_YELLOW_CARD`.
     YellowCard = 33,
     /// `DOS_EV_RED_CARD`.

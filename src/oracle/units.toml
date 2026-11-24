@@ -819,7 +819,15 @@ variables = []
 # The ball's possession (M6 #3f): run on a loaded match state; its destination tables.
 [[unit]]
 path = "src/ball_possession.c"
-functions = ["GetBallDestCoordinatesTable", "GetClosestNonControlledPlayerInDirection"]
+functions = [
+    "GetBallDestCoordinatesTable",
+    "GetClosestNonControlledPlayerInDirection",
+    "DoPass",
+    "PlayerKickingBall",
+    "CalculateIfPlayerWinsBall",
+    "UpdatePlayerSpeed",
+    "UpdatePlayerShotChanceTable",
+]
 variables = [
     "_kDefaultDestinations",
     "_kLeftThrowInBallDestDelta",

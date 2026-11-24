@@ -274,6 +274,25 @@ pub(crate) fn call(
             }
             MatchFn::MovePlayers => player_anim::MovePlayers(),
             MatchFn::Sound(index) => sound(index),
+            MatchFn::Possession(index, slot, team) => {
+                let functions: [unsafe extern "C-unwind" fn(
+                    *mut possession::Sprite,
+                    *mut possession::TeamGeneralInfo,
+                ); 4] = [
+                    possession::DoPass,
+                    possession::PlayerKickingBall,
+                    possession::UpdatePlayerSpeed,
+                    possession::UpdatePlayerShotChanceTable,
+                ];
+                functions[usize::from(index)](sprite(slot).cast(), team_pointer(team + 1).cast());
+            }
+            MatchFn::CalculateIfPlayerWinsBall(direction, slot, team) => {
+                possession::CalculateIfPlayerWinsBall(
+                    direction,
+                    sprite(slot).cast(),
+                    team_pointer(team + 1).cast(),
+                );
+            }
             MatchFn::SetJumpHeaderHitAnimTable(slot) => {
                 headers::SetJumpHeaderHitAnimTable(sprite(slot).cast())
             }
