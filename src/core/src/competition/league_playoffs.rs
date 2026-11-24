@@ -1,12 +1,17 @@
 //! A world's play-offs and play-outs at the season end (upstream src/league_playoffs.c, the
-//! game's side of the rules library): docs/PLAN.md M5 #9b3 brings a league's stage tables, kept
-//! through the season (`LeaguePlayoffs_StageTable`, `LeaguePlayoffs_KeepStage`,
+//! game's side of the rules library): a league's stage tables, kept through the season
+//! (docs/PLAN.md M5 #9b3: `LeaguePlayoffs_StageTable`, `LeaguePlayoffs_KeepStage`,
 //! `LeaguePlayoffs_ResetStages`: the Mod's `GP_SS` banks, gplay.c `gp_stage`, `gp_keep`), which
 //! a split league's stages write ([`league::split`](super::league::split)) and the season end
-//! reads; the season end itself comes with M5 #9b5.
+//! reads; each league's rules (M5 #9b5a: `rules/league_playoffs.json`, upstream
+//! `LeaguePlayoffs`, as the rules library's [`League`], `league_of`); the season end itself
+//! comes with M5 #9b5.
+
+use openswos_common::TeamFileNumber;
+use openswos_world_rules_resource::PlayoffLeague;
 
 use super::league::{PlayError, place_row};
-use super::rules_library::{CLUBS, Row, STAGE_TABLES, StageBank};
+use super::rules_library::{CLUBS, League, Row, STAGE_TABLES, StageBank};
 use super::running::RunningCompetition;
 use super::table::TableTeams;
 
@@ -21,6 +26,48 @@ const KEPT_FEWEST: usize = 2;
 
 /// The annual table's index among a bank's (`r[2]`): the season's stage tables summed.
 const ANNUAL: usize = 2;
+
+/// A league's play-off rules (`rules/league_playoffs.json`, upstream `LeaguePlayoffs`): as the
+/// rules library reads them (upstream `league_of`), and as its file states them (what the game
+/// shows of them).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayoffRules {
+    /// Its country.
+    country: TeamFileNumber,
+    /// Its rules, the library's.
+    league: League,
+    /// Its file's.
+    data: PlayoffLeague,
+}
+
+impl PlayoffRules {
+    /// The rules of `data`, `league` the library's of them.
+    pub(crate) fn new(data: PlayoffLeague, league: League) -> Self {
+        Self {
+            country: TeamFileNumber(data.country),
+            league,
+            data,
+        }
+    }
+
+    /// Its country.
+    #[must_use]
+    pub fn country(&self) -> TeamFileNumber {
+        self.country
+    }
+
+    /// Its rules, as the rules library reads them.
+    #[must_use]
+    pub fn league(&self) -> &League {
+        &self.league
+    }
+
+    /// Its rules as its file states them.
+    #[must_use]
+    pub fn data(&self) -> &PlayoffLeague {
+        &self.data
+    }
+}
 
 /// Every league's stage tables (`g_leagueStages`), kept through the seasons and saved with the
 /// career: a bank a country, made as its first table is kept, while one is free.

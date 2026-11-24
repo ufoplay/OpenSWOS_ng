@@ -239,6 +239,14 @@ pub enum Problem {
     /// A split division its play cannot read.
     #[error(transparent)]
     Split(SplitError),
+    /// A league's play-off count that is not its divisions' or its play-offs'.
+    #[error("{found} entries, where the league has {expected}")]
+    PlayoffCount {
+        /// The count it should be.
+        expected: usize,
+        /// The count it is.
+        found: usize,
+    },
     /// A team identity held twice.
     #[error("team ({}, {}) is in the rosters again (first at {first})", team.file.0, team.ordinal.0)]
     DuplicateTeam {

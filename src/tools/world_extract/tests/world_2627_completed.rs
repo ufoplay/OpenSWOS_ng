@@ -10,6 +10,7 @@ use openswos_core::World;
 use openswos_core::competition::league::split::{SPLIT_MAGIC, SplitState};
 use openswos_core::competition::league::{LeagueRules, WorldDivision, play_result, start_division};
 use openswos_core::competition::results::{MatchResults, MatchSetup, Sides};
+use openswos_core::competition::rules_library::league_check;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::schedule::Pair;
 use openswos_core::competition::start::{LoadedTeam, Pitch};
@@ -17,7 +18,7 @@ use openswos_core::competition::table::{Score, TableTeams, TeamNumbers};
 use openswos_core::competition::tournament::TournamentState;
 use openswos_core::sim::SimError;
 use openswos_core::world::{CompetitionRef, LeagueLink, Source, TableContent};
-use openswos_oracle::tables::world_2627;
+use openswos_oracle::tables::{BakedWorld, world_2627};
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 use openswos_test_utils::tactics_path;
@@ -65,6 +66,21 @@ const EURO_GROUP: u8 = 4;
 
 /// Its split divisions (`kWorld2627Splits`).
 const SPLITS: usize = 38;
+
+/// Its leagues with play-off rules (`kWorld2627Playoffs`).
+const PLAYOFF_LEAGUES: usize = 35;
+
+/// Italy's team file: its play-offs the fixed tiers' (Serie B, Serie C's groups).
+const ITALY: u8 = 20;
+
+/// Serie C's groups.
+const ITALY_GROUPS: u8 = 3;
+
+/// Argentina's team file: its promedio.
+const ARGENTINA: u8 = 43;
+
+/// The clubs of Argentina's promedio history (`kWorld2627Promedio43`).
+const PROMEDIO_CLUBS: usize = 30;
 
 /// The league slots a division's start reads its clubs from (at most a table's rows).
 const LEAGUE_SLOTS: u8 = 64;
@@ -298,6 +314,34 @@ fn world_2627_completes_into_a_valid_world() {
     assert_eq!((wales.days_before(), wales.days().len()), (33, 5));
     assert_eq!(wales.stages()[0].groups.len(), 2);
     each_split_starts(world);
+    play_off_rules(world, &baked);
+}
+
+/// World 2026-27's leagues' play-off rules: its install's 35, each served by its country,
+/// its spec upstream's bytes, each taken by the rules library's own check; Italy's fixed tiers;
+/// Argentina's promedio history of 30 clubs.
+fn play_off_rules(world: &World, baked: &BakedWorld) {
+    assert_eq!(world.play_off_rules().len(), PLAYOFF_LEAGUES);
+    for league in &baked.league_playoffs {
+        let what = format!("country {}", league.country);
+        let rules = world
+            .league_playoffs(TeamFileNumber(league.country))
+            .unwrap_or_else(|| panic!("{what}: its play-offs"));
+        assert_eq!(rules.data().spec, league.spec, "{what}: its spec");
+        assert_eq!(rules.data().play_offs.len(), league.names.len(), "{what}");
+        league_check(rules.league()).unwrap_or_else(|error| panic!("{what}: {error:?}"));
+    }
+    let italy = world
+        .league_playoffs(TeamFileNumber(ITALY))
+        .expect("Italy's");
+    assert_eq!(
+        italy.league().fixed_tiers.map(|tiers| tiers.lower_groups),
+        Some(ITALY_GROUPS)
+    );
+    let argentina = world
+        .league_playoffs(TeamFileNumber(ARGENTINA))
+        .expect("Argentina's");
+    assert_eq!(argentina.league().promedio_seeds.len(), PROMEDIO_CLUBS);
 }
 
 /// Each of `world`'s split divisions starts as its split states (its country's league, the

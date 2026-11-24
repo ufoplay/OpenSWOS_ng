@@ -150,6 +150,12 @@ so the package is self-contained:
     tables read through the oracle), decoded (`world_rules`' `league_splits::table`): a table
     the Mod's compiler does not write is refused, and so is one listed under another country
     or division than it states. World 1996-97 has none (no file).
+  - `league_playoffs.json`: its 35 leagues' play-off rules (`WorldData2627_LeaguePlayoffs`,
+    `kWorld2627Playoffs`, and Argentina's promedio history, `WorldData2627_Promedio`, read
+    through the oracle: each spec as many bytes as upstream's walk gives): the Italian rules'
+    flag as the fixed tiers, the bytes that mean none (0xFF) as none, a play-off's `then` less
+    one; a league with fixed tiers' divisions but not the Italian rules, or second teams'
+    flags past the two, is refused. World 1996-97 has none (no file).
 
 The result is checked before it is written: a valid world with valid game data
 (`openswos_core`: its 107 rosters, its pool of 900, the built-in tactics; every seeded team of

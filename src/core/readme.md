@@ -35,6 +35,7 @@ files come (docs/WORLD_INVENTORY.md §4; M4 #5c, M5, M7).
 | `is_national_teams`, `is_continental`, `name_prefix` | `rules/competition_classes.json` | the national teams' competitions and the continental suspensions' contests, each played from its record or from the career's copy (`Source`); the adjective a competition's name takes (its record's country's, none for a national teams' one) |
 | `own_draw` | `rules/draws.json` | the tournaments whose stages are drawn by their own tables (upstream picks the World Cup and the European Championships by id): each stage's draw (`OwnDraw`: places kept, an order, or the order the best placed's groups set) and how its stages of groups rank |
 | `league_split` | `rules/league_splits.json` | a division's split by its country, division and clubs (`competition::league::split::Split`: its matches, groups, places, members, host matrices and weeks within its clubs and days, at most 32 clubs and 48 days, 255 matches a day, 4 groups a stage, a stage table within the bank's 4, head-to-head points in 8 clubs at most; of two the last, as upstream's `LeagueSplit_Init`); none without the file |
+| `league_playoffs` | `rules/league_playoffs.json` | each league's play-off rules by country (`competition::league_playoffs::PlayoffRules`: its counts checked against its divisions and play-offs, its rules the rules library's `League` as upstream's `league_playoffs.c` `league_of` makes them; of two of a country the last, as `playoffs_of`); none without the file |
 | `Schedules` | `rules/fixtures.json` | the round robins (`competition::schedule`): each size's pairs in playing order and whether it plays real rounds, and the competitions that play their own (`Schedules::of`: a competition's own, else its size's); whether tournament groups may be odd-sized |
 
 References become typed handles (`LeagueRef`, `CupRef`, `CompetitionRef`, `GroupRef`,
@@ -185,7 +186,8 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   identity's name, and its team word and global number for a kept table).
 - `league_playoffs`: a world's play-offs and play-outs at the season end. Today a league's
   stage tables (`StageBanks`, upstream's `g_leagueStages`): a stage's table kept, an annual
-  table summed, a 'keep' stage's table, every bank reset; a split's stages write them.
+  table summed, a 'keep' stage's table, every bank reset; a split's stages write them. And
+  each league's rules (`PlayoffRules`, a world's `rules/league_playoffs.json`).
 - `world_playoff`: the career club's own play-off. Today the stage knockout due as a split
   league's stage ends (`stage_ended`, a `StageKnockout`), for the career to build.
 - `cup`: a cup started. `start_cup` makes a `CupRecord` (a `cups.json` knockout, or a

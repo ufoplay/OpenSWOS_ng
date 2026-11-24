@@ -12,9 +12,9 @@ use super::bindings::{
 };
 use super::stubs::{self, LIST_END};
 use crate::tables::{
-    BakedSplit, BakedWorld, CompetitionBase, CompetitionLists, CompiledString, CountryEntry,
-    CupRecord, DefaultNames, FixtureSchedule, ListedRecord, OwnDrawTables, TournamentRecord,
-    WorldCupEntry,
+    BakedPlayoffs, BakedPromedio, BakedSplit, BakedWorld, CompetitionBase, CompetitionLists,
+    CompiledString, CountryEntry, CupRecord, DefaultNames, FixtureSchedule, ListedRecord,
+    OwnDrawTables, TournamentRecord, WorldCupEntry,
 };
 
 /// The entries of `_countriesTable` (src/strings_data.c).
@@ -395,7 +395,156 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
         league_phase_cups: league_phase_cups(),
         cups: world_cups(),
         league_splits: league_splits(),
+        league_playoffs: league_playoffs(),
+        promedio: promedio(),
     })
+}
+
+/// The play-offs a spec walk reads at most (upstream league_playoffs.c `spec_bytes`).
+const SPEC_WALK: usize = 4096;
+
+/// A spec's play-off kind that has no entrants' rounds (the promedio).
+const PROMEDIO_KIND: u8 = 7;
+
+/// A spec's bytes, as upstream's `spec_bytes` walks them: its play-offs, its closing 0 included.
+///
+/// # Safety
+///
+/// `spec` points at a spec upstream compiled.
+unsafe fn spec_bytes(spec: *const u8) -> Vec<u8> {
+    // SAFETY: the caller's.
+    let byte = |at: usize| unsafe { spec.add(at).read() };
+    let mut at = 0;
+    while at < SPEC_WALK && byte(at) != 0 {
+        let mut next = at + 6 + 4 * usize::from(byte(at + 1));
+        if byte(at) != PROMEDIO_KIND {
+            for _ in 0..byte(at + 2) {
+                if next >= SPEC_WALK {
+                    break;
+                }
+                next += 6 + 2 * usize::from(byte(next));
+            }
+        }
+        at = next;
+    }
+    // SAFETY: the caller's: the walk's bytes and the closing 0 are the spec's.
+    unsafe { std::slice::from_raw_parts(spec, at + 1) }.to_vec()
+}
+
+/// A C string's text, none for null.
+///
+/// # Safety
+///
+/// `text` is null or a string upstream compiled.
+unsafe fn text(text: *const c_char) -> Option<String> {
+    // SAFETY: the caller's.
+    (!text.is_null()).then(|| {
+        unsafe { CStr::from_ptr(text) }
+            .to_string_lossy()
+            .into_owned()
+    })
+}
+
+/// The lines a league's combined stage titles hold.
+const COMBINED: usize = 32;
+
+/// World 2026-27's leagues' play-off rules, in their order, none outside a world.
+pub(crate) fn league_playoffs() -> Vec<BakedPlayoffs> {
+    let mut count = 0;
+    // SAFETY: the accessor writes its count and returns the static array of that many leagues
+    // (or null); each array a league points at holds as many entries as its count states (a
+    // division each, a play-off each, 32 combined lines), each string a compiled one.
+    unsafe {
+        let leagues = world_data_c::WorldData2627_LeaguePlayoffs(&raw mut count);
+        if leagues.is_null() {
+            return Vec::new();
+        }
+        (0..usize::try_from(count).unwrap_or_default())
+            .map(|index| {
+                let league = leagues.add(index).read();
+                let divisions = usize::from(league.divisions);
+                let play_offs = usize::from(league.nnames);
+                let bytes =
+                    |at: *const u8, len: usize| std::slice::from_raw_parts(at, len).to_vec();
+                BakedPlayoffs {
+                    country: league.country,
+                    divisions: league.divisions,
+                    promoted: bytes(league.promoted, divisions),
+                    relegated: bytes(league.relegated, divisions),
+                    italy: league.italy,
+                    serie_b: league.serieB,
+                    group_first: league.groupFirst,
+                    groups: league.groups,
+                    spec: (!league.spec.is_null()).then(|| spec_bytes(league.spec)),
+                    seconds: std::slice::from_raw_parts(league.second, usize::from(league.seconds))
+                        .to_vec(),
+                    second_top: league.secondTop,
+                    second_flags: league.secondFlags,
+                    names: (0..play_offs)
+                        .map(|play_off| {
+                            let [long, short] = league.names.add(play_off).read();
+                            (
+                                text(long).unwrap_or_default(),
+                                text(short).unwrap_or_default(),
+                            )
+                        })
+                        .collect(),
+                    then: bytes(league.then, play_offs),
+                    rounds: std::slice::from_raw_parts(league.rounds, play_offs).to_vec(),
+                    records: (0..play_offs)
+                        .map(|play_off| text(league.records.add(play_off).read()))
+                        .collect(),
+                    combined: (!league.combined.is_null()).then(|| {
+                        (0..COMBINED)
+                            .map(|line| text(league.combined.add(line).read()))
+                            .collect()
+                    }),
+                    winners: (0..usize::from(league.nwinners))
+                        .map(|line| {
+                            let entry = league.winners.add(line).read();
+                            (
+                                entry.division,
+                                text(entry.title),
+                                text(entry.src).unwrap_or_default(),
+                            )
+                        })
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+}
+
+/// World 2026-27's leagues' promedio histories, by the play-off leagues' countries that have one.
+pub(crate) fn promedio() -> Vec<(u8, Vec<BakedPromedio>)> {
+    league_playoffs()
+        .into_iter()
+        .filter_map(|league| {
+            let mut count = 0;
+            // SAFETY: the accessor writes its count and returns the static array of that many
+            // clubs (or null).
+            let clubs = unsafe {
+                let clubs = world_data_c::WorldData2627_Promedio(league.country, &raw mut count);
+                if clubs.is_null() {
+                    return None;
+                }
+                std::slice::from_raw_parts(clubs, usize::try_from(count).unwrap_or_default())
+            };
+            Some((
+                league.country,
+                clubs
+                    .iter()
+                    .map(|club| BakedPromedio {
+                        ordinal: club.ordinal,
+                        matches_two: club.matches2,
+                        matches_one: club.matches1,
+                        points_two: club.points2,
+                        points_one: club.points1,
+                    })
+                    .collect(),
+            ))
+        })
+        .collect()
 }
 
 /// The byte of a split table's word that states its length.

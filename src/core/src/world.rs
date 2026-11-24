@@ -16,6 +16,7 @@ mod countries;
 mod draws;
 mod files;
 mod ids;
+mod playoffs;
 mod rules;
 mod schedules;
 mod splits;
@@ -48,6 +49,7 @@ pub(crate) use self::files::Slot;
 use self::ids::Ids;
 use self::rules::Details;
 use crate::competition::league::split::Split;
+use crate::competition::league_playoffs::PlayoffRules;
 use crate::competition::schedule::Schedules;
 use crate::competition::tournament::OwnDraw;
 use crate::validation::{Invalid, Problems};
@@ -101,6 +103,8 @@ pub struct World {
     own_draws: BTreeMap<TournamentRef, OwnDraw>,
     /// Its split divisions (`rules/league_splits.json`), in their order.
     splits: Vec<Split>,
+    /// Its leagues' play-off rules (`rules/league_playoffs.json`), in their order.
+    play_off_rules: Vec<PlayoffRules>,
     /// The competitions it plays: those its career index, its country tables or its
     /// qualifying groups name, and the play-offs and blocks their leagues lead to.
     played: BTreeSet<CompetitionRef>,
@@ -329,6 +333,23 @@ impl World {
         })
     }
 
+    /// The play-off rules of `country`'s league, none for the original's play-offs
+    /// (`rules/league_playoffs.json`). Faithful to the original: of two of one country the last
+    /// (upstream `playoffs_of`).
+    #[must_use]
+    pub fn league_playoffs(&self, country: TeamFileNumber) -> Option<&PlayoffRules> {
+        self.play_off_rules
+            .iter()
+            .rev()
+            .find(|rules| rules.country() == country)
+    }
+
+    /// Every league's play-off rules (`rules/league_playoffs.json`), in their order.
+    #[must_use]
+    pub fn play_off_rules(&self) -> &[PlayoffRules] {
+        &self.play_off_rules
+    }
+
     /// Whether `competition`, played from `source`, is a contest of the continental
     /// suspensions' track (`rules/competition_classes.json`).
     #[must_use]
@@ -484,6 +505,8 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let classes = classes::classes(rules.competition_classes, &ids, &career, problems);
     let own_draws = draws::own_draws(rules.draws, &ids, problems);
     let splits = splits::splits(rules.league_splits, problems);
+    let team_numbering = team_numbering?;
+    let play_off_rules = playoffs::playoffs(rules.league_playoffs, &team_numbering, problems);
     let (leagues, league_blocks) = (leagues?, league_blocks?);
     let (cups, tournaments) = (cups?, tournaments?);
     let played = played(&Parts {
@@ -521,7 +544,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         seed_buckets: seed_buckets?,
         first_year: rules.calendar.first_year,
         details: details?,
-        team_numbering: team_numbering?,
+        team_numbering,
         season_end: season_end?,
         schedules: schedules?,
         odd_tournament_groups: rules.fixtures.odd_tournament_groups,
@@ -529,6 +552,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         classes: classes?,
         own_draws: own_draws?,
         splits: splits?,
+        play_off_rules: play_off_rules?,
         played,
         countries,
         ids,
@@ -848,6 +872,104 @@ mod tests {
         assert_eq!(
             problems(&package),
             ["rules/league_splits.json: splits[1]: 40 clubs: at most 32"]
+        );
+    }
+
+    /// Country `country`'s play-off rules of two divisions: one promoted by place, a play-off
+    /// of the given spec, a second team, an Argentine promedio club.
+    fn playoff_league(country: u8, spec: Vec<u8>) -> rules_file::PlayoffLeague {
+        rules_file::PlayoffLeague {
+            country,
+            divisions: 2,
+            promoted: vec![0, 1],
+            relegated: vec![1, 0],
+            fixed_tiers: None,
+            spec: Some(spec),
+            second_teams: vec![rules_file::SecondTeam {
+                ordinal: 5,
+                first: Some(1),
+            }],
+            second_top: Some(1),
+            second_play_offs: true,
+            second_leave_lowest: false,
+            play_offs: vec![rules_file::PlayOffTexts {
+                name: "PLAY-OFF".to_owned(),
+                short: "PO".to_owned(),
+                then: None,
+                rounds: vec![None; 12],
+                record: None,
+            }],
+            combined: None,
+            winners: Vec::new(),
+            promedio: vec![rules_file::PromedioClub {
+                ordinal: 2,
+                points: [40, 50],
+                matches: [30, 31],
+            }],
+        }
+    }
+
+    #[test]
+    fn a_league_s_play_off_rules_are_the_last_of_its_country_as_the_library_reads_them() {
+        let mut package = package();
+        let world = World::from_package(&package).expect("a valid world");
+        assert!(
+            world.league_playoffs(TeamFileNumber(0)).is_none(),
+            "no file: none"
+        );
+        package.rules.league_playoffs = Some(rules_file::LeaguePlayoffs {
+            leagues: vec![playoff_league(0, vec![1, 0]), playoff_league(0, vec![2, 0])],
+        });
+        let world = World::from_package(&package).expect("a valid world");
+        let rules = world.league_playoffs(TeamFileNumber(0)).expect("served");
+        assert_eq!(world.play_off_rules().len(), 2);
+        assert_eq!(rules.data().spec, Some(vec![2, 0]), "the last");
+        let league = rules.league();
+        assert_eq!(
+            (league.divisions, &league.promoted, &league.relegated),
+            (2, &vec![0, 1], &vec![1, 0])
+        );
+        assert!(league.team_file_high);
+        assert_eq!(league.second_teams.teams[0].team, 5);
+        assert_eq!(league.second_teams.top, Some(1));
+        assert!(league.second_teams.play_offs && league.second_teams.words.is_none());
+        assert!(!league.second_teams.leave_lowest);
+        let seed = league.promedio_seeds[0];
+        assert_eq!(
+            (
+                seed.glob,
+                seed.points_two,
+                seed.points_one,
+                seed.matches_two,
+                seed.matches_one
+            ),
+            (
+                world.team_numbering().global_number(TeamId {
+                    file: TeamFileNumber(0),
+                    ordinal: TeamOrdinal(2)
+                }),
+                40,
+                50,
+                30,
+                31
+            )
+        );
+        assert!(world.league_playoffs(TeamFileNumber(1)).is_none());
+        // Counts that are not the divisions' or the play-offs': named.
+        let mut wrong = playoff_league(0, vec![0]);
+        wrong.promoted = vec![0];
+        wrong.play_offs[0].rounds = vec![None; 11];
+        wrong.combined = Some(vec![None; 3]);
+        package.rules.league_playoffs = Some(rules_file::LeaguePlayoffs {
+            leagues: vec![wrong],
+        });
+        assert_eq!(
+            problems(&package),
+            [
+                "rules/league_playoffs.json: leagues[0].promoted: 1 entries, where the league has 2",
+                "rules/league_playoffs.json: leagues[0].rounds: 11 entries, where the league has 12",
+                "rules/league_playoffs.json: leagues[0].combined: 3 entries, where the league has 32",
+            ]
         );
     }
 

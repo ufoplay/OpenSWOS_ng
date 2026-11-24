@@ -160,6 +160,14 @@ pub enum ExtractError {
         /// The division it is listed under.
         division: u8,
     },
+    /// A baked league's play-off rules the play-offs file cannot hold as they are.
+    #[error("the play-offs of country {country}: {what}")]
+    Playoffs {
+        /// Its country.
+        country: u8,
+        /// What.
+        what: &'static str,
+    },
     /// The package a world is laid over lacks a rules file.
     #[error("the base package has no rules/{0}")]
     NoBaseRules(&'static str),

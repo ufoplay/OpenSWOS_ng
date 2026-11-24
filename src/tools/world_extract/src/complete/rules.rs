@@ -6,12 +6,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::{CountriesFile, SymbolId};
-use openswos_oracle::tables::{BakedSplit, BakedWorld};
+use openswos_oracle::tables::{BakedPlayoffs, BakedPromedio, BakedSplit, BakedWorld};
 use openswos_team_json_resource::TeamJsonDocument;
 use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{
     Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeagueSplits, Rules, RulesFile,
     Season, SeasonEnd, SecondFile, Strings, TeamFiles,
+};
+use openswos_world_rules_resource::{
+    FixedTiers, LeaguePlayoffs, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, WinnersLine,
 };
 
 use super::GLOBAL_TEAM_NUMBERS;
@@ -104,7 +107,112 @@ pub(super) fn world_2627(
         competition_classes: Some(classes),
         draws: Some(draws),
         league_splits: Some(league_splits(&baked.league_splits)?),
+        league_playoffs: Some(league_playoffs(&baked.league_playoffs, &baked.promedio)?),
     })
+}
+
+/// A byte upstream's data states none by (an ordinal, a level).
+const NONE_BYTE: u8 = 0xFF;
+
+/// A second teams' flag: they may go up through the play-offs.
+const SECOND_PLAY_OFFS: u8 = 1;
+
+/// A second teams' flag: they may leave the league from its lowest division.
+const SECOND_LEAVE_LOWEST: u8 = 2;
+
+/// `byte`, none for [`NONE_BYTE`].
+fn some(byte: u8) -> Option<u8> {
+    (byte != NONE_BYTE).then_some(byte)
+}
+
+/// The world's play-off rules (`rules/league_playoffs.json`), each league its install lists
+/// (`kWorld2627Playoffs`), in their order, with its promedio history (`kWorld2627Promedio43`).
+fn league_playoffs(
+    baked: &[BakedPlayoffs],
+    promedio: &[(u8, Vec<BakedPromedio>)],
+) -> Result<LeaguePlayoffs, ExtractError> {
+    let leagues = baked
+        .iter()
+        .map(|league| {
+            let refused = |what| ExtractError::Playoffs {
+                country: league.country,
+                what,
+            };
+            let fixed_tiers = if league.italy != 0 {
+                Some(FixedTiers {
+                    upper: league.serie_b,
+                    lower_first: league.group_first,
+                    lower_groups: league.groups,
+                })
+            } else if (league.serie_b, league.group_first, league.groups) != (0, 0, 0) {
+                return Err(refused("fixed tiers' divisions without the Italian rules"));
+            } else {
+                None
+            };
+            if league.second_flags & !(SECOND_PLAY_OFFS | SECOND_LEAVE_LOWEST) != 0 {
+                return Err(refused("a second teams' flag past play-offs and the pool"));
+            }
+            let play_offs = league
+                .names
+                .iter()
+                .zip(&league.then)
+                .zip(&league.rounds)
+                .zip(&league.records)
+                .map(|((((name, short), &then), rounds), record)| PlayOffTexts {
+                    name: name.clone(),
+                    short: short.clone(),
+                    then: then.checked_sub(1),
+                    rounds: rounds.iter().map(|&round| some(round)).collect(),
+                    record: record.clone(),
+                })
+                .collect();
+            let promedio = promedio
+                .iter()
+                .find(|(country, _)| *country == league.country)
+                .map_or_else(Vec::new, |(_, clubs)| {
+                    clubs
+                        .iter()
+                        .map(|club| PromedioClub {
+                            ordinal: club.ordinal,
+                            points: [club.points_two, club.points_one],
+                            matches: [club.matches_two, club.matches_one],
+                        })
+                        .collect()
+                });
+            Ok(PlayoffLeague {
+                country: league.country,
+                divisions: league.divisions,
+                promoted: league.promoted.clone(),
+                relegated: league.relegated.clone(),
+                fixed_tiers,
+                spec: league.spec.clone(),
+                second_teams: league
+                    .seconds
+                    .iter()
+                    .map(|&[ordinal, first]| SecondTeam {
+                        ordinal,
+                        first: some(first),
+                    })
+                    .collect(),
+                second_top: some(league.second_top),
+                second_play_offs: league.second_flags & SECOND_PLAY_OFFS != 0,
+                second_leave_lowest: league.second_flags & SECOND_LEAVE_LOWEST != 0,
+                play_offs,
+                combined: league.combined.clone(),
+                winners: league
+                    .winners
+                    .iter()
+                    .map(|(division, title, source)| WinnersLine {
+                        division: *division,
+                        title: title.clone(),
+                        source: source.clone(),
+                    })
+                    .collect(),
+                promedio,
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(LeaguePlayoffs { leagues })
 }
 
 /// The world's split divisions (`rules/league_splits.json`), each table its install lists
@@ -200,7 +308,7 @@ fn fit_national_files(
 
 #[cfg(test)]
 mod tests {
-    use openswos_oracle::tables::{CountryEntry, FixtureSchedule};
+    use openswos_oracle::tables::{BakedPlayoffs, BakedPromedio, CountryEntry, FixtureSchedule};
     use openswos_world_rules_resource::{
         CompetitionSchedule, LeagueSplit, OwnDraw, Ranking, Schedule, StageDraw,
     };
@@ -267,6 +375,47 @@ mod tests {
                 division: 0,
                 table: table::encode(&split(), 0).expect("a table"),
             }],
+            league_playoffs: vec![playoffs()],
+            promedio: vec![(
+                47,
+                vec![BakedPromedio {
+                    ordinal: 3,
+                    matches_two: 27,
+                    matches_one: 26,
+                    points_two: 50,
+                    points_one: 44,
+                }],
+            )],
+        }
+    }
+
+    /// Country 47's play-offs: two divisions, the Italian rules, a spec of one play-off, a
+    /// second team, two titles.
+    fn playoffs() -> BakedPlayoffs {
+        let mut rounds = [0xFF; 12];
+        rounds[0] = 8;
+        BakedPlayoffs {
+            country: 47,
+            divisions: 2,
+            promoted: vec![0, 2],
+            relegated: vec![2, 0],
+            italy: 1,
+            serie_b: 1,
+            group_first: 2,
+            groups: 3,
+            spec: Some(vec![1, 0]),
+            seconds: vec![[30, 0xFF], [31, 2]],
+            second_top: 0xFF,
+            second_flags: 3,
+            names: vec![("PLAY-OFF".to_owned(), "PO".to_owned())],
+            then: vec![3],
+            rounds: vec![rounds],
+            records: vec![None],
+            combined: None,
+            winners: vec![
+                (0, None, "S2".to_owned()),
+                (0xFE, Some("STATE".to_owned()), "K0".to_owned()),
+            ],
         }
     }
 
@@ -334,6 +483,7 @@ mod tests {
             }),
             draws: None,
             league_splits: None,
+            league_playoffs: None,
         }
     }
 
@@ -400,12 +550,114 @@ mod tests {
             }),
             "the install's, decoded"
         );
+        let mut rounds = vec![None; 12];
+        rounds[0] = Some(8);
+        assert_eq!(
+            rules.league_playoffs,
+            Some(LeaguePlayoffs {
+                leagues: vec![PlayoffLeague {
+                    country: 47,
+                    divisions: 2,
+                    promoted: vec![0, 2],
+                    relegated: vec![2, 0],
+                    fixed_tiers: Some(FixedTiers {
+                        upper: 1,
+                        lower_first: 2,
+                        lower_groups: 3,
+                    }),
+                    spec: Some(vec![1, 0]),
+                    second_teams: vec![
+                        SecondTeam {
+                            ordinal: 30,
+                            first: None,
+                        },
+                        SecondTeam {
+                            ordinal: 31,
+                            first: Some(2),
+                        },
+                    ],
+                    second_top: None,
+                    second_play_offs: true,
+                    second_leave_lowest: true,
+                    play_offs: vec![PlayOffTexts {
+                        name: "PLAY-OFF".to_owned(),
+                        short: "PO".to_owned(),
+                        then: Some(2),
+                        rounds,
+                        record: None,
+                    }],
+                    combined: None,
+                    winners: vec![
+                        WinnersLine {
+                            division: 0,
+                            title: None,
+                            source: "S2".to_owned(),
+                        },
+                        WinnersLine {
+                            division: 0xFE,
+                            title: Some("STATE".to_owned()),
+                            source: "K0".to_owned(),
+                        },
+                    ],
+                    promedio: vec![PromedioClub {
+                        ordinal: 3,
+                        points: [50, 44],
+                        matches: [27, 26],
+                    }],
+                }],
+            }),
+            "the install's"
+        );
         let classes = rules.competition_classes.expect("classes");
         assert_eq!(classes.national_teams, [id("_worldCup")]);
         assert_eq!(
             classes.continental,
             [id("_euroCup"), id("_copaLibertadores"), id("_contiTie")],
             "the base's, and the world's records of upstream's ids once"
+        );
+    }
+
+    #[test]
+    fn play_offs_the_file_cannot_hold_are_named() {
+        let rules = |change: fn(&mut BakedPlayoffs)| {
+            let mut baked = baked(vec![(8, entry(0)), (47, entry(0))]);
+            change(&mut baked.league_playoffs[0]);
+            world_2627(
+                &countries(&[8, 47]),
+                &BTreeMap::new(),
+                &baked,
+                &base(),
+                Vec::new(),
+                own_draws(),
+            )
+            .map(|rules| rules.league_playoffs)
+        };
+        let error = rules(|league| league.second_flags = 4).expect_err("a flag past");
+        assert_eq!(
+            error.to_string(),
+            "the play-offs of country 47: a second teams' flag past play-offs and the pool"
+        );
+        let error = rules(|league| league.italy = 0).expect_err("tiers without the rules");
+        assert!(
+            error.to_string().contains("without the Italian rules"),
+            "{error}"
+        );
+        let plain = rules(|league| {
+            league.italy = 0;
+            (league.serie_b, league.group_first, league.groups) = (0, 0, 0);
+            league.second_flags = 0;
+            league.second_top = 2;
+        })
+        .expect("rules")
+        .expect("play-offs");
+        let league = &plain.leagues[0];
+        assert_eq!(
+            (
+                league.fixed_tiers,
+                league.second_top,
+                league.second_play_offs
+            ),
+            (None, Some(2), false)
         );
     }
 

@@ -50,6 +50,70 @@ pub struct BakedWorld {
     pub cups: Vec<WorldCupEntry>,
     /// Its split divisions (`WorldData2627_LeagueSplits`), in their order.
     pub league_splits: Vec<BakedSplit>,
+    /// Its leagues' play-off rules (`WorldData2627_LeaguePlayoffs`), in their order.
+    pub league_playoffs: Vec<BakedPlayoffs>,
+    /// Each league's promedio history at a new career (`WorldData2627_Promedio`), by country:
+    /// the leagues of [`Self::league_playoffs`] that have one.
+    pub promedio: Vec<(u8, Vec<BakedPromedio>)>,
+}
+
+/// A league's play-off rules as upstream lists them (include/league_playoffs.h
+/// `LeaguePlayoffs`): each array as many entries as its count, a spec as many bytes as its walk
+/// gives (its closing 0 included).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedPlayoffs {
+    /// `country`.
+    pub country: u8,
+    /// `divisions`.
+    pub divisions: u8,
+    /// `promoted`, a division each.
+    pub promoted: Vec<u8>,
+    /// `relegated`, a division each.
+    pub relegated: Vec<u8>,
+    /// `italy`.
+    pub italy: u8,
+    /// `serieB`.
+    pub serie_b: u8,
+    /// `groupFirst`.
+    pub group_first: u8,
+    /// `groups`.
+    pub groups: u8,
+    /// `spec`'s bytes (its closing 0 included), none for null.
+    pub spec: Option<Vec<u8>>,
+    /// `second`, `seconds` of them: each one's ordinal and its first team's.
+    pub seconds: Vec<[u8; 2]>,
+    /// `secondTop`.
+    pub second_top: u8,
+    /// `secondFlags`.
+    pub second_flags: u8,
+    /// `names`, `nnames` of them: each play-off's long and short names.
+    pub names: Vec<(String, String)>,
+    /// `then`, a play-off each.
+    pub then: Vec<u8>,
+    /// `rounds`, a play-off each.
+    pub rounds: Vec<[u8; 12]>,
+    /// `records`, a play-off each (none for null).
+    pub records: Vec<Option<String>>,
+    /// `combined`'s 32 lines (none for null), none for a null array.
+    pub combined: Option<Vec<Option<String>>>,
+    /// `winners`, `nwinners` of them: each title's division, title (none for null) and source.
+    pub winners: Vec<(u8, Option<String>, String)>,
+}
+
+/// A club's promedio history as upstream lists it (include/world.h `WorldPromedio`): its
+/// ordinal, its matches and points two seasons ago and last season.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BakedPromedio {
+    /// `ordinal`.
+    pub ordinal: u8,
+    /// `matches2`.
+    pub matches_two: u8,
+    /// `matches1`.
+    pub matches_one: u8,
+    /// `points2`.
+    pub points_two: u16,
+    /// `points1`.
+    pub points_one: u16,
 }
 
 /// A world's split division as upstream lists it (include/league_split.h `LeagueSplit`): its

@@ -125,6 +125,8 @@ functions = [
     "WorldData2627_LeaguePhaseCups",
     "WorldData2627_Cups",
     "WorldData2627_LeagueSplits",
+    "WorldData2627_LeaguePlayoffs",
+    "WorldData2627_Promedio",
 ]
 variables = []
 # A world cup's record, behind `WorldCup.record` (a `void *`).

@@ -282,6 +282,7 @@ pub(crate) fn rules() -> Rules {
             own_draws: Vec::new(),
         }),
         league_splits: None,
+        league_playoffs: None,
     }
 }
 
