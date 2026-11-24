@@ -29,6 +29,7 @@
   "rules/strings.json": "4913d863aa0323d672d7f7560589ecc6a0eb6e6bd7e692e66db922ce3fd52bd2",
   "rules/team_files.json": "753c18fdfb5d2ace9dabbdd57974abfc66d43388e9444d8700fe8ebc89dfb08c",
   "rules/team_pools.json": "9349583f053d7aca0ae3c43a428bde87f26c3ba80a7f7644fd5271f0aadb88e3",
+  "rules/uefa_seeds.json": "b1a6365359cec839fe010b9f8264f3d94624e84b5b43cd56c51e8952348f6b90",
   "teams/AFRICA.json": "904fe33dd0c6300b3996cae0767313413d573768138a185f2f50805bc2fa08f2",
   "teams/ALBANIA.json": "70ec44e468fdfe28050d53b77351e80117b1b42b707e57477d3402e532493570",
   "teams/ALGERIA.json": "27d7fdaaa2a1be814fe5c0c988a9aa07de1333bcf4df24394055a3ee03c5c064",

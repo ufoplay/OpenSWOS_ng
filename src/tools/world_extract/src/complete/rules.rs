@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::{CountriesFile, SymbolId};
-use openswos_oracle::tables::{BakedGroups, BakedPlayoffs, BakedPromedio, BakedSplit, BakedWorld};
+use openswos_oracle::tables::{
+    BakedGroups, BakedPlayoffs, BakedPromedio, BakedSplit, BakedUefaSeeds, BakedWorld,
+};
 use openswos_team_json_resource::TeamJsonDocument;
 use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{
@@ -16,7 +18,7 @@ use openswos_world_rules_resource::{
 use openswos_world_rules_resource::{
     FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePhases, LeaguePlayoffs,
     PhaseContest, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, TeamPool, TeamPools,
-    WinnersLine,
+    UefaAssociation, UefaClub, UefaSeeds, WinnersLine,
 };
 
 use super::GLOBAL_TEAM_NUMBERS;
@@ -125,7 +127,30 @@ pub(super) fn world_2627(
         }),
         league_phases: baked.league_phases.then(league_phases),
         national_cups: None,
+        uefa_seeds: baked.uefa_seeds.as_ref().map(uefa_seeds),
     })
+}
+
+/// The world's UEFA coefficients' seeds (`rules/uefa_seeds.json`): its install's, field for
+/// field.
+fn uefa_seeds(baked: &BakedUefaSeeds) -> UefaSeeds {
+    UefaSeeds {
+        associations: baked
+            .countries
+            .iter()
+            .map(|&(country, seasons)| UefaAssociation { country, seasons })
+            .collect(),
+        clubs: baked
+            .clubs
+            .iter()
+            .map(|&(country, ordinal, units)| UefaClub {
+                country,
+                ordinal,
+                units,
+            })
+            .collect(),
+        cup_only: baked.cup_only,
+    }
 }
 
 /// The European cups a world installs as league phases, by competition id: the Champions
@@ -493,6 +518,11 @@ mod tests {
                 roster: "X_POOL.json".to_owned(),
                 areas: vec![[0xFF, 0xFF]],
             }],
+            uefa_seeds: Some(BakedUefaSeeds {
+                countries: vec![(47, [1500, 666, 1666, 1000, 2000])],
+                clubs: vec![(47, 3, 12)],
+                cup_only: 8,
+            }),
             promedio: vec![(
                 47,
                 vec![BakedPromedio {
@@ -605,6 +635,7 @@ mod tests {
             team_pools: None,
             league_phases: None,
             national_cups: None,
+            uefa_seeds: None,
         }
     }
 
@@ -763,6 +794,21 @@ mod tests {
                     roster: "X_POOL.json".to_owned(),
                     areas: vec![[0xFF, 0xFF]],
                 }],
+            })
+        );
+        assert_eq!(
+            rules.uefa_seeds,
+            Some(UefaSeeds {
+                associations: vec![UefaAssociation {
+                    country: 47,
+                    seasons: [1500, 666, 1666, 1000, 2000],
+                }],
+                clubs: vec![UefaClub {
+                    country: 47,
+                    ordinal: 3,
+                    units: 12,
+                }],
+                cup_only: 8,
             })
         );
         let classes = rules.competition_classes.expect("classes");

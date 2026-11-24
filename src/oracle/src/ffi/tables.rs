@@ -12,9 +12,9 @@ use super::bindings::{
 };
 use super::stubs::{self, LIST_END};
 use crate::tables::{
-    BakedGroups, BakedPlayoffs, BakedPool, BakedPromedio, BakedSplit, BakedWorld, CompetitionBase,
-    CompetitionLists, CompiledString, CountryEntry, CupRecord, DefaultNames, FixtureSchedule,
-    ListedRecord, OwnDrawTables, TournamentRecord, WorldCupEntry,
+    BakedGroups, BakedPlayoffs, BakedPool, BakedPromedio, BakedSplit, BakedUefaSeeds, BakedWorld,
+    CompetitionBase, CompetitionLists, CompiledString, CountryEntry, CupRecord, DefaultNames,
+    FixtureSchedule, ListedRecord, OwnDrawTables, TournamentRecord, WorldCupEntry,
 };
 
 /// The entries of `_countriesTable` (src/strings_data.c).
@@ -399,7 +399,33 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
         promedio: promedio(),
         league_groups: league_groups(),
         team_pools: team_pools(),
+        uefa_seeds: uefa_seeds(),
     })
+}
+
+/// World 2026-27's UEFA coefficients' seeds, none outside a world.
+pub(crate) fn uefa_seeds() -> Option<BakedUefaSeeds> {
+    // SAFETY: the accessor returns the static seeds (or null), whose arrays hold as many
+    // countries and clubs as they state.
+    unsafe {
+        let seeds = world_data_c::WorldData2627_UefaSeeds();
+        if seeds.is_null() {
+            return None;
+        }
+        let seeds = seeds.read();
+        let slice = |count: i32| usize::try_from(count).unwrap_or_default();
+        Some(BakedUefaSeeds {
+            countries: std::slice::from_raw_parts(seeds.countries, slice(seeds.nCountries))
+                .iter()
+                .map(|country| (country.country, country.seasons))
+                .collect(),
+            clubs: std::slice::from_raw_parts(seeds.clubs, slice(seeds.nClubs))
+                .iter()
+                .map(|club| (club.country, club.ordinal, club.units))
+                .collect(),
+            cup_only: seeds.cupOnly,
+        })
+    }
 }
 
 /// World 2026-27's leagues with parallel groups, in their order, none outside a world.

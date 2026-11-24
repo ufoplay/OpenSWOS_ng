@@ -94,6 +94,15 @@ const ARGENTINA: u8 = 43;
 /// The clubs of Argentina's promedio history (`kWorld2627Promedio43`).
 const PROMEDIO_CLUBS: usize = 30;
 
+/// World 2026-27's UEFA associations seeded.
+const UEFA_ASSOCIATIONS: usize = 54;
+
+/// World 2026-27's clubs seeded.
+const UEFA_CLUBS: usize = 376;
+
+/// World 2026-27's association with a cup winner and no league (Liechtenstein).
+const CUP_ONLY: u8 = 90;
+
 /// The league slots a division's start reads its clubs from (at most a table's rows).
 const LEAGUE_SLOTS: u8 = 64;
 
@@ -329,6 +338,35 @@ fn world_2627_completes_into_a_valid_world() {
     play_off_rules(world, &baked);
     groups_and_pools(world, &baked);
     national_cups(world, &baked);
+    uefa_seeds(world, &baked);
+}
+
+/// World 2026-27's UEFA coefficients' seeds: its install's 54 associations and 376 clubs, each
+/// served field for field in its order; Liechtenstein its cup-only association.
+fn uefa_seeds(world: &World, baked: &BakedWorld) {
+    let seeds = world.uefa_seeds().expect("seeds");
+    let installed = baked.uefa_seeds.as_ref().expect("the install's");
+    assert_eq!(
+        (
+            seeds.associations.len(),
+            seeds.clubs.len(),
+            seeds.cup_only.0
+        ),
+        (UEFA_ASSOCIATIONS, UEFA_CLUBS, CUP_ONLY)
+    );
+    assert_eq!(installed.cup_only, CUP_ONLY);
+    let associations: Vec<_> = seeds
+        .associations
+        .iter()
+        .map(|association| (association.country.0, association.seasons))
+        .collect();
+    assert_eq!(associations, installed.countries);
+    let clubs: Vec<_> = seeds
+        .clubs
+        .iter()
+        .map(|club| (club.team.file.0, club.team.ordinal.0, club.units))
+        .collect();
+    assert_eq!(clubs, installed.clubs);
 }
 
 /// World 2026-27's national and league cups' draws: each of its install's served in its order,

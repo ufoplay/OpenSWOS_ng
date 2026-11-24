@@ -11,7 +11,7 @@ use openswos_world_package_resource::RULES_FOLDER;
 use openswos_world_rules_resource::{
     Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeagueGroups, LeaguePhases,
     LeaguePlayoffs, LeagueSplits, NationalCups, Rules, RulesFile, Season, SeasonEnd, SecondFile,
-    Strings, TeamFiles, TeamPools,
+    Strings, TeamFiles, TeamPools, UefaSeeds,
 };
 
 use super::countries::Countries;
@@ -139,6 +139,8 @@ pub(crate) struct RulesFiles<'a> {
     pub(crate) league_phases: Option<&'a LeaguePhases>,
     /// `national_cups.json` (optional).
     pub(crate) national_cups: Option<&'a NationalCups>,
+    /// `uefa_seeds.json` (optional).
+    pub(crate) uefa_seeds: Option<&'a UefaSeeds>,
 }
 
 /// The path of a rules file.
@@ -184,6 +186,7 @@ pub(crate) fn pick<'a>(rules: &'a Rules, problems: &mut Problems) -> Option<Rule
         team_pools: rules.team_pools.as_ref(),
         league_phases: rules.league_phases.as_ref(),
         national_cups: rules.national_cups.as_ref(),
+        uefa_seeds: rules.uefa_seeds.as_ref(),
     })
 }
 
@@ -589,6 +592,7 @@ mod tests {
             team_pools: None,
             league_phases: None,
             national_cups: None,
+            uefa_seeds: None,
         };
         let picked = checked(|problems| pick(&rules, problems)).expect("picked");
         assert!(picked.fixtures.odd_tournament_groups);

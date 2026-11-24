@@ -25,6 +25,7 @@ mod schedules;
 mod splits;
 mod tables;
 mod texts;
+mod uefa_seeds;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -57,6 +58,7 @@ use crate::competition::league_playoffs::PlayoffRules;
 use crate::competition::national_cups::NationalCup;
 use crate::competition::schedule::Schedules;
 use crate::competition::tournament::OwnDraw;
+use crate::competition::uefa_coef::UefaSeeds;
 use crate::validation::{Invalid, Problems};
 use openswos_world_rules_resource::{GroupLeague, TeamPool};
 
@@ -119,6 +121,8 @@ pub struct World {
     league_phases: PhaseContests,
     /// Its national and league cups' draws (`rules/national_cups.json`), in their order.
     national_cups: Vec<NationalCup>,
+    /// Its UEFA coefficients' seeds, none for none.
+    uefa_seeds: Option<UefaSeeds>,
     /// The competitions it plays: those its career index, its country tables or its
     /// qualifying groups name, and the play-offs and blocks their leagues lead to.
     played: BTreeSet<CompetitionRef>,
@@ -394,6 +398,13 @@ impl World {
         &self.national_cups
     }
 
+    /// Its UEFA coefficients' seeds (`rules/uefa_seeds.json`; upstream `World_UefaSeeds`), none
+    /// when it keeps no coefficients.
+    #[must_use]
+    pub fn uefa_seeds(&self) -> Option<&UefaSeeds> {
+        self.uefa_seeds.as_ref()
+    }
+
     /// The off-file pool serving `country`'s team file, none for none (`rules/team_pools.json`;
     /// upstream `pool_for`: the first of the country's).
     #[must_use]
@@ -566,6 +577,8 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let national_cups = cups
         .as_deref()
         .map(|cups| national_cups::national_cups(rules.national_cups, (&ids, cups), problems));
+    let uefa_seeds =
+        uefa_seeds::uefa_seeds(rules.uefa_seeds, (&countries, &team_numbering), problems);
     let (leagues, league_blocks) = (leagues?, league_blocks?);
     let (cups, tournaments) = (cups?, tournaments?);
     let played = played(&Parts {
@@ -616,6 +629,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         team_pools: team_pools?,
         league_phases: league_phases?,
         national_cups: national_cups??,
+        uefa_seeds: uefa_seeds?,
         played,
         countries,
         ids,
@@ -635,6 +649,7 @@ mod tests {
     use crate::competition::national_cups::CupSlot;
     use crate::competition::schedule::{Pair, Schedule};
     use crate::competition::tournament::Ranking;
+    use crate::competition::uefa_coef::{SeedAssociation, SeedClub};
     use crate::fixture::{ALBANIA, ENGLAND, package, package_with};
 
     fn id(text: &str) -> SymbolId {
@@ -1182,6 +1197,72 @@ mod tests {
                 "rules/national_cups.json: cups[1].order1: 2 entries, not 1",
                 "rules/national_cups.json: cups[1].flips: 0 entries, not 1",
             ]
+        );
+    }
+
+    #[test]
+    fn a_world_s_uefa_seeds_are_of_its_countries() {
+        let mut package = package();
+        let world = World::from_package(&package).expect("valid");
+        assert_eq!(world.uefa_seeds(), None, "none without the file");
+        let association = |country| rules_file::UefaAssociation {
+            country,
+            seasons: [1, 2, 3, 4, 5],
+        };
+        let club = |country, ordinal| rules_file::UefaClub {
+            country,
+            ordinal,
+            units: 12,
+        };
+        package.rules.uefa_seeds = Some(rules_file::UefaSeeds {
+            associations: vec![association(8), association(0)],
+            clubs: vec![club(8, 3)],
+            cup_only: 0,
+        });
+        let world = World::from_package(&package).expect("valid");
+        let seeds = world.uefa_seeds().expect("seeds");
+        assert_eq!(
+            seeds.associations[0],
+            SeedAssociation {
+                country: TeamFileNumber(8),
+                seasons: [1, 2, 3, 4, 5]
+            }
+        );
+        assert_eq!(
+            seeds.clubs,
+            [SeedClub {
+                team: TeamId {
+                    file: TeamFileNumber(8),
+                    ordinal: TeamOrdinal(3)
+                },
+                units: 12
+            }]
+        );
+        assert_eq!(seeds.cup_only, TeamFileNumber(0));
+        package.rules.uefa_seeds = Some(rules_file::UefaSeeds {
+            associations: vec![association(8), association(5), association(8)],
+            clubs: vec![club(8, 3), club(6, 0)],
+            cup_only: 9,
+        });
+        assert_eq!(
+            problems(&package),
+            [
+                "rules/uefa_seeds.json: associations[1].country: country 5 is not a country of \
+                 the world",
+                "rules/uefa_seeds.json: associations[2].country: country 8 is listed again \
+                 (first at rules/uefa_seeds.json: associations[0].country)",
+                "rules/uefa_seeds.json: clubs[1].country: country 6 is not a country of the world",
+                "rules/uefa_seeds.json: cup_only: country 9 is not a country of the world",
+            ]
+        );
+        package.rules.uefa_seeds = Some(rules_file::UefaSeeds {
+            associations: vec![association(8); 65],
+            clubs: Vec::new(),
+            cup_only: 0,
+        });
+        assert_eq!(
+            problems(&package).first().map(String::as_str),
+            Some("rules/uefa_seeds.json: associations: 65 associations: at most 64")
         );
     }
 

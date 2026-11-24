@@ -59,6 +59,20 @@ pub struct BakedWorld {
     pub league_groups: Vec<BakedGroups>,
     /// Its off-file pools (`WorldData2627_TeamPools`), in their order.
     pub team_pools: Vec<BakedPool>,
+    /// Its UEFA coefficients' seeds (`WorldData2627_UefaSeeds`), none for none.
+    pub uefa_seeds: Option<BakedUefaSeeds>,
+}
+
+/// A world's UEFA coefficients' seeds as upstream lists them (include/uefa_coef.h
+/// `WorldUefaSeeds`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedUefaSeeds {
+    /// `countries`, `nCountries` of them: each one's `country` and `seasons`.
+    pub countries: Vec<(u8, [u32; 5])>,
+    /// `clubs`, `nClubs` of them: each one's `country`, `ordinal` and `units`.
+    pub clubs: Vec<(u8, u8, u16)>,
+    /// `cupOnly`.
+    pub cup_only: u8,
 }
 
 /// A league with parallel groups as upstream lists it (include/league_groups.h

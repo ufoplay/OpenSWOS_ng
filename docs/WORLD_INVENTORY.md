@@ -176,7 +176,7 @@ default. The sources are upstream files. The
 | file | holds | 96/97 | 2026-27 | 1984-85 |
 |---|---|---|---|---|
 | `europe.json` | the three cups (career contests 0..2) and their format; the qualification component and its data; how holders enter; candidates (division 0's top 9, the cup's 3, the league cup's winner); the first season's clubs; `no_same_country_rounds` | seeded draw: competition_data.c seed lists, take counts in swos_amiga_ptr_imports.c (16: 4/5/5/2; 32: 4/6/11/11; UEFA 10/10/8/4 over `seed_buckets.json`); holders swapped in; first season from EUROCUP/EUROCWC/UEFACUP.TMD | league phases `kWorld2627LeaguePhases`, places `kWorld2627EuropePlaces` (54), the access list; holders appended [0,0,1] | knockout records and places `kWorld8485EuropeKO` (32 countries); holders appended [0,1,2]; 2 rounds without a same-country tie |
-| `uefa_coefficients.json` | associations' last 5 seasons, clubs' units, the cup-only association | absent | `kWorld2627UefaSeeds` (54, 376 clubs, 90) | absent |
+| `uefa_seeds.json` | the coefficients' seeds: associations' last 5 seasons, clubs' units, the cup-only association (M5 #9b8a) | absent | `kWorld2627UefaSeeds` (54, 376 clubs, 90) | absent |
 | `continental_cups.json` | `copa` (leagues, places each) or `conti` (the confederations' spec and cups) | `copa`: career_copa.c (10 leagues × 2) | `conti`: `kWorld2627ContiSpec`, `kWorld2627ContiCups` (12) | absent |
 
 **National teams**

@@ -18,6 +18,7 @@ pub mod season;
 pub mod strings;
 pub mod team_files;
 pub mod team_pools;
+pub mod uefa_seeds;
 
 pub use calendar::Calendar;
 pub use competition_classes::CompetitionClasses;
@@ -37,3 +38,4 @@ pub use season::{Season, SeasonEnd};
 pub use strings::Strings;
 pub use team_files::{SecondFile, TeamFiles};
 pub use team_pools::{TeamPool, TeamPools};
+pub use uefa_seeds::{UEFA_SEASONS, UefaAssociation, UefaClub, UefaSeeds};
