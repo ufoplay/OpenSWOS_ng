@@ -409,6 +409,10 @@ Today the state's records and their encoding:
   half's end the half's events and dead-ball ticks give the minutes added, played at the
   10-minute match's pace; its era (`rules::StoppageEra`: the caps, the base, the dead-ball
   rate) is the match's, none without stoppage time. The clock's "+N" picture is the view's.
+- `camera`: the match's camera (upstream's move_camera.c, camera.c's and display.c's simulation
+  halves): its move each frame by its priorities, aimed with the release's view; its position
+  set; the origin and height the simulation's draw width sees. The view a match is simulated
+  in is `rules::SimView` (the original's 336 by 272, the DOS view's 320 by 200, a wider draw).
 - `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
   the statistics' overlay, the goals' save flags, the players' halves played, the highlight
   ring's start (`init_current_goal_highlight`, refused when its base is not the ring or a scene

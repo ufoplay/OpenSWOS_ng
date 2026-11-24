@@ -816,8 +816,11 @@ variables = [
 [[data]]
 path = "src/bench_subs.c"
 
-[[data]]
+# The camera's simulation helpers (M6 #3h): the simulation view's globals bound.
+[[unit]]
 path = "src/camera.c"
+functions = ["Sim_DrawCameraX", "Sim_DrawHeight", "Sim_DrawCameraY"]
+variables = ["_sim_view_width", "_sim_view_height", "_sim_draw_width", "_cameraX", "_cameraY"]
 
 [[data]]
 path = "src/game_init.c"
@@ -843,8 +846,11 @@ path = "src/highlight.c"
 [[data]]
 path = "src/match_step.c"
 
-[[data]]
+# The camera's move (M6 #3h): run on a loaded match state.
+[[unit]]
 path = "src/move_camera.c"
+functions = ["MoveCamera"]
+variables = []
 
 [[data]]
 path = "src/player_anim.c"

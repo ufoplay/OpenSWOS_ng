@@ -186,15 +186,13 @@ pub struct Setting {
 }
 
 /// The world a match is played in and how: its first year (none for 1996-97's game), the
-/// game's type, a training match, the world's stoppage time rule.
+/// game's type, the world's stoppage time rule.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct WorldSetting {
     /// The world's first year, none for 1996-97's game.
     pub first_year: Option<u16>,
     /// The game's type (`_gameType`).
     pub game_type: u16,
-    /// A training match.
-    pub training: bool,
     /// The world's STOPPAGE TIME rule on.
     pub stoppage_rule: bool,
 }
@@ -287,7 +285,8 @@ pub fn alike_answer(
         no_injuries_cards: rules.no_injuries_cards,
         world: setting.world.first_year,
         game_type: setting.world.game_type,
-        training: setting.world.training,
+        training: rules.training,
+        view: (rules.view.width, rules.view.height, rules.view.draw_width),
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)

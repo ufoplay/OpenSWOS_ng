@@ -3,8 +3,10 @@
 use super::bindings::ai_c as ai;
 use super::bindings::ball_physics_c as ball;
 use super::bindings::ball_possession_c as possession;
+use super::bindings::camera_c as camera;
 use super::bindings::game_state_c as game_state;
 use super::bindings::match_setup_c as setup;
+use super::bindings::move_camera_c as move_camera;
 use super::bindings::referee_c as referee;
 use super::bindings::sim_state_c as sim;
 use super::bindings::sprites_c as sprites;
@@ -108,6 +110,11 @@ pub(crate) fn call(
         tackle::_plgD3Param = setup.cards_track.cast_signed();
         stubs::_gameType = setup.game_type;
         data::_trainingGame = [u16::from(setup.training)];
+        (
+            camera::_sim_view_width,
+            camera::_sim_view_height,
+            camera::_sim_draw_width,
+        ) = setup.view;
     }
     sim_state::load(state, ALL_TIERS, setup.shape)?;
     // SAFETY: upstream's functions over the globals the load wrote; a plain write of a global.
@@ -235,6 +242,11 @@ pub(crate) fn call(
             MatchFn::StoppageGoalMinute => {
                 return answered(i64::from(stoppage::Stoppage_GoalMinute()));
             }
+            MatchFn::SimDrawCameraX => return answered(i64::from(camera::Sim_DrawCameraX())),
+            MatchFn::SimDrawHeight => return answered(i64::from(camera::Sim_DrawHeight())),
+            MatchFn::SimDrawCameraY => return answered(i64::from(camera::Sim_DrawCameraY())),
+            MatchFn::SetCameraCoordinates(x, y) => engine::SetCameraCoordinates(x, y),
+            MatchFn::MoveCamera => move_camera::MoveCamera(),
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(
                     sprite(slot),

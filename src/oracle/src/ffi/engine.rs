@@ -4,6 +4,8 @@
 //! and aarch64 targets, 0 in the return register is any integer's or pointer's 0, and a void
 //! function's caller reads nothing); a global is zeroed, as large as upstream's.
 
+use super::bindings::camera_c as camera;
+
 /// The highlight ring's bytes (`GOAL_RING_BYTES`, the SDL build's).
 const GOAL_RING_BYTES: usize = 38_000;
 
@@ -51,6 +53,44 @@ pub(crate) extern "C-unwind" fn World_FirstYear() -> u16 {
 
 /// 1996-97's game's first year.
 const GAME_FIRST_YEAR: u16 = 1996;
+
+/// The camera set at (`x`, `y`) (src/display.c `SetCameraCoordinates`, which the oracle does not
+/// compile): upstream's simulation half, its whole parts set, x kept within the Amiga's pan of
+/// 336; the scroll's counters, render state, left alone.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SetCameraCoordinates(x: i16, y: i16) {
+    /// The Amiga's pan (`0x2A0 - SCREEN_WIDTH`).
+    const PAN: i16 = 336;
+    /// A whole part's shift in 16.16.
+    const WHOLE: u32 = 16;
+    /// A fraction's bits.
+    const FRACTION: u32 = 0xFFFF;
+    let whole = |raw: i32, whole: i16| {
+        ((u32::from(whole.cast_unsigned()) << WHOLE) | (raw.cast_unsigned() & FRACTION))
+            .cast_signed()
+    };
+    // SAFETY: plain reads and writes of the union's whole word.
+    unsafe {
+        camera::_cameraX.raw = whole(camera::_cameraX.raw, x.clamp(0, PAN));
+        camera::_cameraY.raw = whole(camera::_cameraY.raw, y);
+    }
+}
+
+/// The pitch drawn (src/pitch.c `DrawChunkyPitch`): nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn DrawChunkyPitch() {}
+
+/// The platform's clock (src/platform_sdl.c `Platform_NowMs`): 0 in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Platform_NowMs() -> u64 {
+    0
+}
+
+/// Whether a `.SRP` replay is loaded (src/replay_v2.c `ReplayV2_Loaded`): never in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayV2_Loaded() -> i32 {
+    0
+}
 
 /// Whether the arcade's match is played (src/arcade.c `_gArcadeMode`): never in the oracle.
 #[unsafe(no_mangle)]

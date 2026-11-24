@@ -69,7 +69,7 @@ fn case(max_cards: i16) -> impl Strategy<Value = Case> {
                     cards_track,
                     cpu_cards,
                     no_injuries_cards,
-                    stoppage: None,
+                    ..MatchRules::default()
                 },
                 by_world,
                 player,

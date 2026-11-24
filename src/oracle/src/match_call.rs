@@ -107,6 +107,16 @@ pub enum MatchFn {
     StoppageClockPlus,
     /// `Stoppage_GoalMinute`: answers it.
     StoppageGoalMinute,
+    /// `Sim_DrawCameraX`: answers it.
+    SimDrawCameraX,
+    /// `Sim_DrawHeight`: answers it.
+    SimDrawHeight,
+    /// `Sim_DrawCameraY`: answers it.
+    SimDrawCameraY,
+    /// `SetCameraCoordinates` of a position (the oracle's stub of upstream's simulation half).
+    SetCameraCoordinates(i16, i16),
+    /// `MoveCamera`.
+    MoveCamera,
 }
 
 /// What a call is set up with: the match's shape and game style, the rules it is played by.
@@ -131,6 +141,9 @@ pub struct MatchSetup {
     pub game_type: u16,
     /// A training match (`_trainingGame`).
     pub training: bool,
+    /// The view the match is simulated in: its width, its height, the width it draws
+    /// (`_sim_view_width`, `_sim_view_height`, `_sim_draw_width`).
+    pub view: (i16, i16, i32),
 }
 
 /// What the match keeps outside the registry that it reads back.

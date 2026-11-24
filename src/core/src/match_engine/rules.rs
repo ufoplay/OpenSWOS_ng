@@ -1,6 +1,6 @@
 //! A match's rules that do not change in play (upstream's settings read by the engine): the
 //! competition's suspensions' track, whether the computer's sides are booked, the testers' rule,
-//! a world's stoppage time.
+//! a world's stoppage time, a training match, the view the match is simulated in.
 
 /// The rules a match is played by.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -16,6 +16,40 @@ pub struct MatchRules {
     /// A world's stoppage time and its era, none without (`Stoppage_Wanted`: a world's STOPPAGE
     /// TIME rule, not in a training match; the era by the world, `Stoppage_Reset`).
     pub stoppage: Option<StoppageEra>,
+    /// A training match (`_trainingGame`).
+    pub training: bool,
+    /// The view the match is simulated in.
+    pub view: SimView,
+}
+
+/// The view a match is simulated in (upstream display.h `_sim_view_width`, `_sim_view_height`,
+/// `_sim_draw_width`): what the camera aims and is clamped by, and the width the match's
+/// draw-dependent decisions measure from (both online peers agree it). The Amiga's and a 4:3
+/// display's: 336 by 272, drawn 336 wide; the DOS view's 320 by 200.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SimView {
+    /// The view's width.
+    pub width: i16,
+    /// The view's height.
+    pub height: i16,
+    /// The width the match's draw-dependent decisions measure from.
+    pub draw_width: i32,
+}
+
+/// The original's view: the Amiga's buffer's width (display.h `SCREEN_WIDTH`).
+pub const SCREEN_WIDTH: i16 = 336;
+
+/// Its height (`SCREEN_HEIGHT`).
+pub const SCREEN_HEIGHT: i16 = 272;
+
+impl Default for SimView {
+    fn default() -> Self {
+        Self {
+            width: SCREEN_WIDTH,
+            height: SCREEN_HEIGHT,
+            draw_width: i32::from(SCREEN_WIDTH),
+        }
+    }
 }
 
 /// A stoppage time's era (the SWOS 96/97 Mod's `era(y)`): the most minutes each half may add,

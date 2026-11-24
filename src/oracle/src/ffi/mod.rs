@@ -250,6 +250,16 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/referee_c.rs"));
     }
 
+    /// src/camera.c.
+    pub(crate) mod camera_c {
+        include!(concat!(env!("OUT_DIR"), "/camera_c.rs"));
+    }
+
+    /// src/move_camera.c.
+    pub(crate) mod move_camera_c {
+        include!(concat!(env!("OUT_DIR"), "/move_camera_c.rs"));
+    }
+
     /// src/stoppage.c.
     pub(crate) mod stoppage_c {
         include!(concat!(env!("OUT_DIR"), "/stoppage_c.rs"));

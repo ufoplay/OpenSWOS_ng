@@ -54,9 +54,9 @@ const TENS: u16 = 10;
 
 /// The era upstream plays in `world`: on in a world other than 1996-97's game, not in training,
 /// by its rule; today's in a career from 2000.
-fn era(world: WorldSetting) -> Option<StoppageEra> {
+fn era(world: WorldSetting, training: bool) -> Option<StoppageEra> {
     let first_year = world.first_year?;
-    (!world.training && world.stoppage_rule).then_some(
+    (!training && world.stoppage_rule).then_some(
         if world.game_type == CAREER && first_year >= TODAY_FROM {
             ERA_TODAY
         } else {
@@ -72,17 +72,13 @@ fn world() -> impl Strategy<Value = WorldSetting> {
             prop::sample::select(vec![1984u16, 1999, 2000, 2026]).prop_map(Some),
         ],
         prop_oneof![Just(CAREER), 0u16..=5],
-        prop::bool::weighted(0.2),
         any::<bool>(),
     )
-        .prop_map(
-            |(first_year, game_type, training, stoppage_rule)| WorldSetting {
-                first_year,
-                game_type,
-                training,
-                stoppage_rule,
-            },
-        )
+        .prop_map(|(first_year, game_type, stoppage_rule)| WorldSetting {
+            first_year,
+            game_type,
+            stoppage_rule,
+        })
 }
 
 /// A minute's game time digits.
@@ -131,7 +127,7 @@ proptest! {
     #[test]
     fn stoppage_time_is_upstream_s(
         seed in 1..u64::MAX,
-        world in world(),
+        (world, training) in (world(), prop::bool::weighted(0.2)),
         (bytes, words, longs) in stoppage(),
         minute in prop_oneof![prop::sample::select(MINUTES.to_vec()), 0u16..=130],
         game_seconds in prop_oneof![Just(0u16), any::<u16>()],
@@ -161,9 +157,9 @@ proptest! {
             stats[STATS_BOOKINGS] = bookings;
             stats[STATS_SENDINGS_OFF] = off;
         }
-        let era = era(world);
+        let era = era(world, training);
         let setting = Setting {
-            rules: MatchRules { stoppage: era, ..MatchRules::default() },
+            rules: MatchRules { stoppage: era, training, ..MatchRules::default() },
             world,
             ..Setting::default()
         };
