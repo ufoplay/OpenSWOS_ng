@@ -144,6 +144,17 @@ pub enum MatchFn {
     Tackle(u8, u16, u8),
     /// `PlayerBeginTackling` of a direction, the sprite of a slot, a team.
     BeginTackling(i16, u16, u8),
+    /// `ShouldGoalkeeperDive` of the keeper's slot, the ball's, a team: answers it.
+    ShouldGoalkeeperDive(u16, u16, u8),
+    /// `GoalkeeperDeflectedBall` of the ball's slot, a team.
+    GoalkeeperDeflectedBall(u16, u8),
+    /// `GoalkeeperClaimedTheBall` of the keeper's slot, the ball's, a team.
+    GoalkeeperClaimedTheBall(u16, u16, u8),
+    /// `CheckIfGoalkeeperClaimedTheBall`.
+    CheckIfGoalkeeperClaimedTheBall,
+    /// `GoalkeeperJumping` of a dive's direction, a speed's variant, a destination's direction,
+    /// the keeper's slot, the ball's, a team.
+    GoalkeeperJumping((i16, i16, i16), u16, u16, u8),
 }
 
 /// The tackles' functions [`MatchFn::Tackle`] calls, by index.

@@ -132,6 +132,26 @@ pub(crate) extern "C-unwind" fn ContestLog_Down(
 ) {
 }
 
+/// A gameplay mod's keeper's dive speed (src/mod_match.c `ModMatch_KeeperDiveSpeed`): no mod,
+/// the speed unchanged.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_KeeperDiveSpeed(
+    _team: *const std::ffi::c_void,
+    speed: i16,
+) -> i16 {
+    speed
+}
+
+/// A gameplay mod's keeper's high dive (`ModMatch_KeeperHighDive`): no mod, -1 (the ball's
+/// height decides).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_KeeperHighDive(
+    _team: *const std::ffi::c_void,
+    _ball_not_high_z: i16,
+) -> i16 {
+    -1
+}
+
 /// A gameplay mod's match without injuries (src/mod_match.c `ModMatch_NoInjuries`): no mod, 0.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModMatch_NoInjuries() -> i32 {

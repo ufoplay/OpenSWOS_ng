@@ -6,6 +6,7 @@ use super::bindings::ball_possession_c as possession;
 use super::bindings::camera_c as camera;
 use super::bindings::game_hud_c as hud;
 use super::bindings::game_state_c as game_state;
+use super::bindings::goalkeeper_c as keeper;
 use super::bindings::match_setup_c as setup;
 use super::bindings::move_camera_c as move_camera;
 use super::bindings::player_anim_c as player_anim;
@@ -106,8 +107,8 @@ pub(crate) fn call(
     function: MatchFn,
 ) -> Option<(Vec<u8>, MatchExtra, i64)> {
     style::set_style(i32::from(setup.style));
-    style::apply_game_style();
     style::set_tweaks(setup.tweaks);
+    style::apply_game_style();
     engine::set_world_rules(setup.world_rules);
     engine::set_world(setup.world);
     engine::set_shirt_numbers_made(setup.shirt_numbers_made);
@@ -272,6 +273,37 @@ pub(crate) fn call(
             }
             MatchFn::MovePlayers => player_anim::MovePlayers(),
             MatchFn::Sound(index) => sound(index),
+            MatchFn::ShouldGoalkeeperDive(slot, ball_slot, team) => {
+                return answered(i64::from(keeper::ShouldGoalkeeperDive(
+                    sprite(slot).cast(),
+                    sprite(ball_slot).cast(),
+                    team_pointer(team + 1).cast(),
+                )));
+            }
+            MatchFn::GoalkeeperDeflectedBall(ball_slot, team) => {
+                keeper::GoalkeeperDeflectedBall(
+                    sprite(ball_slot).cast(),
+                    team_pointer(team + 1).cast(),
+                );
+            }
+            MatchFn::GoalkeeperClaimedTheBall(slot, ball_slot, team) => {
+                keeper::GoalkeeperClaimedTheBall(
+                    sprite(slot).cast(),
+                    sprite(ball_slot).cast(),
+                    team_pointer(team + 1).cast(),
+                )
+            }
+            MatchFn::CheckIfGoalkeeperClaimedTheBall => keeper::CheckIfGoalkeeperClaimedTheBall(),
+            MatchFn::GoalkeeperJumping((dive, variant, dest), slot, ball_slot, team) => {
+                keeper::GoalkeeperJumping(
+                    dive,
+                    variant,
+                    dest,
+                    sprite(slot).cast(),
+                    sprite(ball_slot).cast(),
+                    team_pointer(team + 1).cast(),
+                );
+            }
             MatchFn::Tackle(index, slot, team) => {
                 let functions: [unsafe extern "C-unwind" fn(
                     *mut tackle::Sprite,

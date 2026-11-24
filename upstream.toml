@@ -519,7 +519,7 @@ checkout = [
 "src/general_data.c" = { area = "core", status = "todo", notes = "match engine" }
 "src/gfx.c" = { area = "view", status = "todo", notes = "rendering" }
 "src/goal_scored.c" = { area = "core", status = "todo", notes = "match engine" }
-"src/goalkeeper.c" = { area = "core", status = "todo", notes = "match engine" }
+"src/goalkeeper.c" = { area = "core", status = "partial", migrated_at = "df643c28354d454cfe2788613b38b7b142282d1a", rust = ["src/core/src/match_engine/goalkeeper.rs", "src/core/src/match_engine/shot_chance.rs"], functions_done = ["getFramesNeededToCoverDistance", "ShouldGoalkeeperDive", "GoalkeeperDeflectedBall", "GoalkeeperClaimedTheBall", "CheckIfGoalkeeperClaimedTheBall", "GoalkeeperJumping"], notes = "match engine. M6 #3m: core::match_engine::goalkeeper (the save, deflection and jump constants as consts; the save distance and the reach by the GameStyle, the stronger keepers tweak in MatchRules; _goalkeeperDiveAttemptCount, which nothing reads, dropped). NextPenalty with InitTeamsData and the game's end (its layer); GoalkeeperForceDiveAnim and the ModMatch_* hooks are the mods'" }
 "src/gpu_native.h" = { area = "out_of_scope", status = "not_ported", notes = "platform/render/audio/input backend (out of scope)" }
 "src/gpu_present.c" = { area = "out_of_scope", status = "not_ported", notes = "platform/render/audio/input backend (out of scope)" }
 "src/gpu_slang.c" = { area = "out_of_scope", status = "not_ported", notes = "platform/render/audio/input backend (out of scope)" }

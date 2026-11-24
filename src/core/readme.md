@@ -389,6 +389,9 @@ Today the state's records and their encoding:
   track's own), a player sent away; refused where upstream reads past its tables or records.
   Its `tackles`: the ball tackled, a tackler down, a player tackled and injured, the foul test
   and its cards and restart, a goalkeeper's catch, a tackle begun.
+- `goalkeeper`: the goalkeepers (upstream's goalkeeper.c): whether one dives, his deflection,
+  his claim and its re-check, his jump. `shot_chance`: the tables a team's shot-chance pointer
+  reaches (the goalkeepers' by skill, the outfield's).
 - `team_control`: a team's players (upstream's team_control.c): the one it controls (its
   players' ball distances kept, the squares' sum wrapping; its nearest who may play the ball
   while it is out of play for the team, upstream's unsigned compare, the first of equal ones)

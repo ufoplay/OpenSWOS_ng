@@ -852,8 +852,17 @@ path = "src/game_timers.c"
 [[data]]
 path = "src/goal_scored.c"
 
-[[data]]
+# The goalkeepers (M6 #3m): run on a loaded match state.
+[[unit]]
 path = "src/goalkeeper.c"
+functions = [
+    "ShouldGoalkeeperDive",
+    "GoalkeeperDeflectedBall",
+    "GoalkeeperClaimedTheBall",
+    "CheckIfGoalkeeperClaimedTheBall",
+    "GoalkeeperJumping",
+]
+variables = []
 
 [[data]]
 path = "src/headers.c"

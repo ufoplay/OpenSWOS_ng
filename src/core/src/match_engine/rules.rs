@@ -35,6 +35,9 @@ pub struct MatchRules {
     /// The more fouls tweak: one borderline tackle in 16 a foul (`[tweaks] more_fouls`,
     /// `TWEAK_MORE_FOULS`).
     pub more_fouls: bool,
+    /// The stronger keepers tweak: the Amiga's goalkeepers reach a step further (`[tweaks]
+    /// stronger_goalkeeper_ai`, `TWEAK_STRONGER_GOALKEEPER_AI`; `GameStyle::dive_deltas`).
+    pub stronger_keepers: bool,
 }
 
 /// The view a match is simulated in (upstream display.h `_sim_view_width`, `_sim_view_height`,
