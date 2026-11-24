@@ -117,6 +117,13 @@ pub enum MatchFn {
     SetCameraCoordinates(i16, i16),
     /// `MoveCamera`.
     MoveCamera,
+    /// `SetPlayerAnimationTable` of an animation table by its index of the 33, of the sprite of a
+    /// slot.
+    SetPlayerAnimationTable(u8, u16),
+    /// `SetPlayerAnimationTableAndPictureIndex`, as [`MatchFn::SetPlayerAnimationTable`].
+    SetPlayerAnimationTableAndPicture(u8, u16),
+    /// `MovePlayers`.
+    MovePlayers,
 }
 
 /// What a call is set up with: the match's shape and game style, the rules it is played by.

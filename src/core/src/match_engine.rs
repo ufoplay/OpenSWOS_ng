@@ -14,6 +14,7 @@ pub mod game_state;
 pub mod game_types;
 pub mod ids;
 pub mod match_setup;
+pub mod player_anim;
 pub mod portable;
 pub mod records;
 pub mod referee;

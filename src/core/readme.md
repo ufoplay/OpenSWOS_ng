@@ -413,6 +413,10 @@ Today the state's records and their encoding:
   halves): its move each frame by its priorities, aimed with the release's view; its position
   set; the origin and height the simulation's draw width sees. The view a match is simulated
   in is `rules::SimView` (the original's 336 by 272, the DOS view's 320 by 200, a wider draw).
+- `player_anim`: the players' animation and movement (upstream's player_anim.c): an animation
+  table set by the player's slot (team or goalkeeper, direction), his frames advanced through
+  their frame-index words' commands and a goal's celebration, his move towards his
+  destination, both teams' players each frame.
 - `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
   the statistics' overlay, the goals' save flags, the players' halves played, the highlight
   ring's start (`init_current_goal_highlight`, refused when its base is not the ring or a scene

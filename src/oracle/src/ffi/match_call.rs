@@ -7,6 +7,7 @@ use super::bindings::camera_c as camera;
 use super::bindings::game_state_c as game_state;
 use super::bindings::match_setup_c as setup;
 use super::bindings::move_camera_c as move_camera;
+use super::bindings::player_anim_c as player_anim;
 use super::bindings::referee_c as referee;
 use super::bindings::sim_state_c as sim;
 use super::bindings::sprites_c as sprites;
@@ -247,6 +248,16 @@ pub(crate) fn call(
             MatchFn::SimDrawCameraY => return answered(i64::from(camera::Sim_DrawCameraY())),
             MatchFn::SetCameraCoordinates(x, y) => engine::SetCameraCoordinates(x, y),
             MatchFn::MoveCamera => move_camera::MoveCamera(),
+            MatchFn::SetPlayerAnimationTable(table, slot) => {
+                player_anim::SetPlayerAnimationTable(anim_table(table).cast(), sprite(slot).cast());
+            }
+            MatchFn::SetPlayerAnimationTableAndPicture(table, slot) => {
+                player_anim::SetPlayerAnimationTableAndPictureIndex(
+                    anim_table(table).cast(),
+                    sprite(slot).cast(),
+                );
+            }
+            MatchFn::MovePlayers => player_anim::MovePlayers(),
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(
                     sprite(slot),

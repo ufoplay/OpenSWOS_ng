@@ -250,6 +250,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/referee_c.rs"));
     }
 
+    /// src/player_anim.c.
+    pub(crate) mod player_anim_c {
+        include!(concat!(env!("OUT_DIR"), "/player_anim_c.rs"));
+    }
+
     /// src/camera.c.
     pub(crate) mod camera_c {
         include!(concat!(env!("OUT_DIR"), "/camera_c.rs"));

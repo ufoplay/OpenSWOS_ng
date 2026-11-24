@@ -852,8 +852,11 @@ path = "src/move_camera.c"
 functions = ["MoveCamera"]
 variables = []
 
-[[data]]
+# The players' animation and movement (M6 #3i): run on a loaded match state.
+[[unit]]
 path = "src/player_anim.c"
+functions = ["SetPlayerAnimationTable", "SetPlayerAnimationTableAndPictureIndex", "MovePlayers"]
+variables = []
 
 [[data]]
 path = "src/sfx_crowd.c"
