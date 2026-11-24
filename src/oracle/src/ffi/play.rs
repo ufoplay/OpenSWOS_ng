@@ -23,7 +23,7 @@ fn len_of<T, const N: usize>(_array: *const [T; N]) -> usize {
 }
 
 /// `image` written into `_diyCompetitionStart`.
-fn write_competition(image: &[u8; IMAGE_LEN]) {
+pub(super) fn write_competition(image: &[u8; IMAGE_LEN]) {
     // SAFETY: a plain write of the struct's size to a global the lock's holder owns.
     unsafe {
         (&raw mut diy::_diyCompetitionStart)

@@ -7,6 +7,7 @@
 //! ([`play`], M5 #9b2b).
 
 mod play;
+pub mod zones;
 
 use openswos_common::TeamFileNumber;
 use openswos_world_rules_resource::{LeagueSplit, PointsRule, SplitPair, SplitStage};

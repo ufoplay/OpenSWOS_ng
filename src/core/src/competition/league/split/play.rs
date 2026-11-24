@@ -12,6 +12,7 @@
 use openswos_world_rules_resource::{PointsRule, SplitPair, SplitStage};
 
 use super::super::play::{CAREER_CLUB, PlayError, ROW_BYTES, entry_row, sort_table, walked};
+use super::zones::ZonePlace;
 use super::{SPLIT_CLUBS, SPLIT_MAGIC, Split};
 use crate::competition::league::place_row;
 use crate::competition::league_playoffs::StageBanks;
@@ -35,8 +36,9 @@ const DAY_BEFORE_SPLIT: i32 = -1;
 /// What upstream's split keeps outside the competition, for every league of the session
 /// (src/league_split.c's globals): the head-to-head points, the career league's and a simulated
 /// league's; between a match's progress and its result, the stage due and the stage ended; the
-/// career calendar's walk; and what its stages' ends keep: every league's stage tables
-/// (league_playoffs.c's), the career league's stage knockout due (world_playoff.c's).
+/// career calendar's walk; what its stages' ends keep: every league's stage tables
+/// (league_playoffs.c's), the career league's stage knockout due (world_playoff.c's); the career
+/// club's last zone place found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SplitState {
     /// The career league's head-to-head points (`g_leagueSplitH2H`, saved with the career).
@@ -55,6 +57,9 @@ pub struct SplitState {
     /// The career league's stage knockout due (`s_pendStage`), for the career's calendar to
     /// build (M7).
     pub stage_knockout: Option<StageKnockout>,
+    /// The career club's place in its zone, as the last zone place found left it (`s_zone`:
+    /// none when it was not in zones).
+    pub zone: Option<ZonePlace>,
 }
 
 impl Default for SplitState {
@@ -68,13 +73,17 @@ impl Default for SplitState {
             walking: false,
             stages: StageBanks::default(),
             stage_knockout: None,
+            zone: None,
         }
     }
 }
 
 /// The split `competition` plays now, of `splits` (upstream `active_of`): a league's, its state
 /// marked, its number one of `splits`, its league's id and clubs the competition's.
-fn active<'a>(competition: &RunningCompetition, splits: &'a [Split]) -> Option<&'a Split> {
+pub(super) fn active<'a>(
+    competition: &RunningCompetition,
+    splits: &'a [Split],
+) -> Option<&'a Split> {
     if competition.competition_type() != 0
         || competition.split_magic() != SPLIT_MAGIC
         || competition.split_comp_id() != competition.comp_id()
@@ -88,12 +97,12 @@ fn active<'a>(competition: &RunningCompetition, splits: &'a [Split]) -> Option<&
 }
 
 /// The day after the split the league plays: below 0, a day before it.
-fn day_of(competition: &RunningCompetition, split: &Split) -> i32 {
+pub(super) fn day_of(competition: &RunningCompetition, split: &Split) -> i32 {
     i32::from(competition.league_match_progress()) - i32::from(split.days_before())
 }
 
 /// The stage of day `day` after the split: the last whose first day it has reached.
-fn stage_of(split: &Split, day: usize) -> usize {
+pub(super) fn stage_of(split: &Split, day: usize) -> usize {
     let stages = split.stages();
     (1..stages.len())
         .rev()

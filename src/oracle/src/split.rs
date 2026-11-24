@@ -4,6 +4,7 @@
 use crate::Oracle;
 use crate::ffi;
 use crate::knockouts::BankSetup;
+use crate::running::IMAGE_LEN;
 
 /// The bytes of a split's head-to-head points (`LEAGUE_SPLIT_H2H`).
 pub const HEAD_TO_HEAD: usize = 64;
@@ -67,6 +68,40 @@ impl Oracle {
     #[must_use]
     pub fn stage_knockout_due(&mut self) -> Option<(u8, u16, i32, u8)> {
         ffi::stubs::stage_ended()
+    }
+
+    /// `LeagueSplit_ZoneFind` of `image` (written as the competition under way), place
+    /// `place`: the place as the career judges it, and the zone place it noted (its place and
+    /// scaled place, none unless it gave one).
+    #[must_use]
+    pub fn zone_find(&mut self, image: &[u8; IMAGE_LEN], place: u16) -> (u16, Option<(u16, u16)>) {
+        let found = ffi::league_split::zone_find(image, place);
+        (found, ffi::league_split::zone_state())
+    }
+
+    /// `LeagueSplit_ZoneOfTeam` of `image`, team `team` (its team word): its row and the
+    /// zones, when it is in zones.
+    #[must_use]
+    pub fn zone_of_team(&mut self, image: &[u8; IMAGE_LEN], team: u16) -> Option<(i32, Vec<u8>)> {
+        ffi::league_split::zone_of_team(image, team)
+    }
+
+    /// `LeagueSplit_ZoneScale` of `zones`, row `row` (one of them), count `count`.
+    #[must_use]
+    pub fn zone_scale(&mut self, zones: &[u8], row: i32, count: u16) -> u16 {
+        ffi::league_split::zone_scale(zones, row, count)
+    }
+
+    /// `LeagueSplit_ZoneRecord` of code `code`, after the last zone place found.
+    #[must_use]
+    pub fn zone_record(&mut self, code: i8) -> i8 {
+        ffi::league_split::zone_record(code)
+    }
+
+    /// `LeagueSplit_InZones` of `image`.
+    #[must_use]
+    pub fn in_zones(&mut self, image: &[u8; IMAGE_LEN]) -> bool {
+        ffi::league_split::in_zones(image)
     }
 
     /// World 2026-27's split divisions as upstream compiles them (`WorldData2627_LeagueSplits`,

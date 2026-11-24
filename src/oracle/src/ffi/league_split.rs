@@ -4,7 +4,10 @@
 
 use std::ffi::c_void;
 
+use super::bindings::diy_competition_c as diy;
 use super::bindings::league_split_c as split;
+use super::play::write_competition;
+use super::running::IMAGE_LEN;
 use super::{stubs, tables};
 use crate::split::{HEAD_TO_HEAD, SplitStatics};
 
@@ -21,6 +24,77 @@ unsafe extern "C" {
     /// The address of `s_walking` (`uint8_t`).
     #[link_name = "oracle_static_league_split_s_walking"]
     fn walking() -> *mut c_void;
+    /// The address of `s_zone` ([`ZoneStatic`]).
+    #[link_name = "oracle_static_league_split_s_zone"]
+    fn zone() -> *mut c_void;
+}
+
+/// `s_zone`'s layout: whether the last zone place found gave one, its place, its scaled place.
+#[repr(C)]
+struct ZoneStatic {
+    /// `ok`.
+    ok: u8,
+    /// `place`.
+    place: u16,
+    /// `scaled`.
+    scaled: u16,
+}
+
+/// The last zone place found: its place and its scaled place, none unless it gave one.
+pub(crate) fn zone_state() -> Option<(u16, u16)> {
+    // SAFETY: a plain read of a global the lock's holder owns, of `s_zone`'s layout.
+    let zone = unsafe { zone().cast::<ZoneStatic>().read() };
+    (zone.ok != 0).then_some((zone.place, zone.scaled))
+}
+
+/// `LeagueSplit_ZoneFind` of `image` (as `_diyCompetitionStart`), place `place`.
+pub(crate) fn zone_find(image: &[u8; IMAGE_LEN], place: u16) -> u16 {
+    write_competition(image);
+    // SAFETY: the function reads the global just written and the world's splits.
+    unsafe { split::LeagueSplit_ZoneFind((&raw const diy::_diyCompetitionStart).cast(), place) }
+}
+
+/// `LeagueSplit_ZoneOfTeam` of `image` (as `_diyCompetitionStart`), team `team`: its row and
+/// the zones, when it is in zones.
+pub(crate) fn zone_of_team(image: &[u8; IMAGE_LEN], team: u16) -> Option<(i32, Vec<u8>)> {
+    write_competition(image);
+    let mut zones: *const u8 = std::ptr::null();
+    let mut count: i32 = 0;
+    // SAFETY: the function reads the global just written and the world's splits, and writes
+    // the two outputs, read after it: the zones a split table's `count` bytes.
+    unsafe {
+        let row = split::LeagueSplit_ZoneOfTeam(
+            (&raw const diy::_diyCompetitionStart).cast(),
+            team,
+            &raw mut zones,
+            &raw mut count,
+        );
+        (row >= 0).then(|| {
+            let count = usize::try_from(count).expect("a few clubs");
+            (row, std::slice::from_raw_parts(zones, count).to_vec())
+        })
+    }
+}
+
+/// `LeagueSplit_ZoneScale` of `zones`, row `row`, count `count`.
+pub(crate) fn zone_scale(zones: &[u8], row: i32, count: u16) -> u16 {
+    let clubs = i32::try_from(zones.len()).expect("a few clubs");
+    assert!((0..clubs).contains(&row), "a row of the zones");
+    // SAFETY: the function reads `zones`' bytes, the row among them.
+    unsafe { split::LeagueSplit_ZoneScale(zones.as_ptr(), clubs, row, count) }
+}
+
+/// `LeagueSplit_ZoneRecord` of code `code`.
+pub(crate) fn zone_record(code: i8) -> i8 {
+    // SAFETY: the function reads a static the lock's holder owns.
+    unsafe { split::LeagueSplit_ZoneRecord(code) }
+}
+
+/// `LeagueSplit_InZones` of `image` (as `_diyCompetitionStart`).
+pub(crate) fn in_zones(image: &[u8; IMAGE_LEN]) -> bool {
+    write_competition(image);
+    // SAFETY: the function reads the global just written and the world's splits.
+    unsafe { split::LeagueSplit_InZones((&raw const diy::_diyCompetitionStart).cast()) != 0 }
 }
 
 /// The statics now.
@@ -50,6 +124,11 @@ pub(crate) fn set_statics(statics: &SplitStatics) {
         pending().cast::<u8>().write(statics.pending);
         ended().cast::<u8>().write(statics.ended);
         walking().cast::<u8>().write(statics.walking);
+        zone().cast::<ZoneStatic>().write(ZoneStatic {
+            ok: 0,
+            place: 0,
+            scaled: 0,
+        });
     }
 }
 

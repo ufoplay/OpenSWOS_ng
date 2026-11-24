@@ -178,8 +178,10 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   qualifiers), `sort_table` (a split's table in its groups), `update_qualifiers` (the winner
   and the play-offs' qualifiers), `season_moves` (the promoted and relegated, by identity).
   What upstream's split keeps outside the competition (its head-to-head points, the stage
-  due, the calendar's walk, the stage tables and the stage knockout due) is the caller's
-  `split::SplitState`, one a session. A table's teams come as `table::TableTeams` (each
+  due, the calendar's walk, the stage tables, the stage knockout due, the last zone place
+  found) is the caller's `split::SplitState`, one a session. A league in zones by membership
+  (`split::zones`) gives the career its club's place and dearer clubs in its zone, scaled to
+  the league. A table's teams come as `table::TableTeams` (each
   identity's name, and its team word and global number for a kept table).
 - `league_playoffs`: a world's play-offs and play-outs at the season end. Today a league's
   stage tables (`StageBanks`, upstream's `g_leagueStages`): a stage's table kept, an annual

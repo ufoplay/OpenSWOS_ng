@@ -20,7 +20,7 @@ use std::sync::LazyLock;
 
 use given::Given;
 use openswos_core::World;
-use openswos_core::competition::league::split::{HEAD_TO_HEAD, Split, SplitState};
+use openswos_core::competition::league::split::{HEAD_TO_HEAD, Split, SplitState, zones};
 use openswos_core::competition::league::{
     DivisionStart, LeagueRecord, LeagueRules, PlayError, advance, fixture, play_result,
     start_division,
@@ -351,6 +351,74 @@ fn alike(
     Ok(())
 }
 
+/// The zones of `ours` as the career judges its club (`league::split::zones`) alike with
+/// upstream's of the same image: whether it is in zones, each place's zone place and what it
+/// notes, the season record's codes after it, each club's zone and its counts scaled.
+fn zones_alike(
+    oracle: &mut Oracle,
+    ours: &RunningCompetition,
+    splits: &[Split],
+    case: &Case,
+    what: &str,
+) -> Result<(), TestCaseError> {
+    let image = ours.image();
+    prop_assert_eq!(
+        zones::in_zones(ours, splits),
+        oracle.in_zones(image),
+        "{}: in zones",
+        what
+    );
+    let mut state = SplitState::default();
+    for place in 0..=u16::from(case.clubs) {
+        let found = zones::zone_find(ours, splits, &mut state, place)
+            .map_err(|error| TestCaseError::fail(format!("{what}: {error}")))?;
+        let noted = state.zone.map(|zone| (zone.place, zone.scaled));
+        prop_assert_eq!(
+            (found, noted),
+            oracle.zone_find(image, place),
+            "{}: place {}",
+            what,
+            place
+        );
+        for code in 0..=i8::try_from(case.clubs).expect("32") + 1 {
+            prop_assert_eq!(
+                zones::zone_record(&state, code),
+                oracle.zone_record(code),
+                "{}: place {}, code {}",
+                what,
+                place,
+                code
+            );
+        }
+    }
+    for ordinal in 0..case.clubs {
+        let team = [case.country, ordinal];
+        let ours = zones::zone_of_team(ours, splits, team);
+        let theirs = oracle.zone_of_team(image, u16::from_be_bytes(team));
+        prop_assert_eq!(
+            ours.map(|(row, zones)| (i32::try_from(row).expect("32"), zones.to_vec())),
+            theirs.clone(),
+            "{}: team {}",
+            what,
+            ordinal
+        );
+        if let Some((row, zones)) = theirs {
+            for count in [0, 1, u16::from(case.clubs) / 2, u16::from(case.clubs)] {
+                let at = usize::try_from(row).expect("a row");
+                prop_assert_eq!(
+                    zones::zone_scale(&zones, at, count),
+                    oracle.zone_scale(&zones, row, count),
+                    "{}: team {}, count {}",
+                    what,
+                    ordinal,
+                    count
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Whether a refusal is the port's where upstream reads its split's table past its pairs (a
 /// last day of no match).
 fn refused_past_pairs(error: &PlayError) -> bool {
@@ -388,6 +456,7 @@ fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
         walking,
         stages: StageBanks::default(),
         stage_knockout: None,
+        zone: None,
     };
     let mut oracle = Oracle::lock();
     oracle.set_team_words(&teams);
@@ -461,6 +530,7 @@ fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
             "{}: the stage knockout due",
             what
         );
+        zones_alike(&mut oracle, &ours, &splits, case, &what)?;
         number += 1;
     }
     Ok(())
