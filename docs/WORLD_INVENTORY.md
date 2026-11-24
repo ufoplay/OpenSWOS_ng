@@ -159,6 +159,7 @@ default. The sources are upstream files. The
 | `league_splits.json` | per (country, division, clubs): cycles, the days before the split, each day after it (its pairs, the host from the matrix), the days' weeks, stages (first day, groups and their points rules, reset, keep, rows, wins tie-break, host matrix, places, members, stage title, stage table, annual): the Mod's `SP_TAB` bytes as fields (M5 #9b1) | absent | `kWorld2627Splits` (38) | absent |
 | `league_groups.json` | leagues with parallel groups: levels, clubs and their areas | absent | `kWorld2627Groups` (4 countries) | absent |
 | `team_pools.json` | clubs off the team files, below the lowest division | absent | `kWorld2627Pools` (6; rosters `teams/<X>_POOL.json`) | absent |
+| `league_phases.json` | the contests played as 36-club league phases: each competition id and its pots (4 or 6) (M5 #9b6b) | absent | the European cups as installed (`LeaguePhase_InstallCups`): ids 0, 1 of 4 pots, 2 of 6 | absent |
 | `state_championships.json` | state tables, pools, contests (calendars, draws) | absent | `kWorld2627States46` (Brazil) | absent |
 
 **Cups**

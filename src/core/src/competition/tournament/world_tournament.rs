@@ -6,9 +6,10 @@
 //! odd.
 
 use super::own_draw::OwnDraw;
-use super::record::{RecordError, TournamentRecord};
+use super::record::{RecordError, SeedRoom, TournamentRecord};
 use super::start::{ResetNames, TournamentStart};
 use crate::competition::league::split::Split;
+use crate::competition::league_phase::PhaseContests;
 use crate::competition::start::Pitch;
 use crate::world::{CompetitionRef, Source, World};
 
@@ -31,6 +32,8 @@ pub struct WorldTournament {
     odd_groups: bool,
     /// The world's splits, which its stages' sorts run.
     splits: Vec<Split>,
+    /// The contests the world plays as league phases.
+    phases: PhaseContests,
 }
 
 impl WorldTournament {
@@ -61,7 +64,16 @@ impl WorldTournament {
             .iter()
             .map(|seed| seed.to_bytes())
             .collect();
-        let record = TournamentRecord::from_tournament(&tournament.record, &seeds)?;
+        let room = if world
+            .league_phases()
+            .format(tournament.record.comp.comp_id.byte())
+            .is_some()
+        {
+            SeedRoom::LeaguePhase
+        } else {
+            SeedRoom::Tournament
+        };
+        let record = TournamentRecord::from_tournament(&tournament.record, &seeds, room)?;
         let texts = world.texts();
         let name = match tournament.names.first() {
             Some(Some(name)) => name.clone(),
@@ -80,6 +92,7 @@ impl WorldTournament {
             own_draw: world.own_draw(competition).cloned(),
             odd_groups: world.odd_tournament_groups(),
             splits: world.splits().to_vec(),
+            phases: world.league_phases().clone(),
         })
     }
 
@@ -101,6 +114,7 @@ impl WorldTournament {
             own_draw: self.own_draw.as_ref(),
             odd_groups: self.odd_groups,
             splits: &self.splits,
+            phases: &self.phases,
             pitch,
         }
     }

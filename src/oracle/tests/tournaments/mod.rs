@@ -13,8 +13,8 @@ use openswos_competitions_json_resource::{
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::start::{LoadedTeam, Pitch};
 use openswos_core::competition::tournament::{
-    OwnDraw, STAGES, StartError, TEAMS, TournamentRecord, TournamentState, WorldTournament,
-    start_tournament,
+    OwnDraw, STAGES, SeedRoom, StartError, TEAMS, TournamentRecord, TournamentState,
+    WorldTournament, start_tournament,
 };
 use openswos_core::world::{CompetitionRef, Source, World};
 use openswos_oracle::Oracle;
@@ -192,6 +192,12 @@ pub(crate) fn selected() -> impl Strategy<Value = SelectedTeam> {
 
 /// The core's record of `bytes`, through the competition files' model.
 pub(crate) fn core_record(bytes: &TournamentBytes) -> TournamentRecord {
+    core_record_in(bytes, SeedRoom::Tournament)
+}
+
+/// The core's record of `bytes`, through the competition files' model, its seeds' list of
+/// `room`.
+pub(crate) fn core_record_in(bytes: &TournamentBytes, room: SeedRoom) -> TournamentRecord {
     let [id, kind, team, begin, end, a, b, c, d] = bytes.header;
     let byte = |value: i8| JsonByte::from(value.cast_unsigned());
     let nibble = |value: u8| Nibble::try_from(value).expect("a nibble");
@@ -234,7 +240,7 @@ pub(crate) fn core_record(bytes: &TournamentBytes) -> TournamentRecord {
         name: Vec::new(),
         team_seed_list: Vec::new(),
     };
-    TournamentRecord::from_tournament(&tournament, &bytes.seeds).expect("a record")
+    TournamentRecord::from_tournament(&tournament, &bytes.seeds, room).expect("a record")
 }
 
 /// The core's view of a selected team.
@@ -521,7 +527,14 @@ pub(crate) fn start_9697(
     rng.secondary = Generator::default();
     let mut ours = TournamentState::from_image(&before);
     let mut ours_competition = RunningCompetition::from_image(&competition);
-    let result = start_tournament(&mut ours, &mut ours_competition, &start, loader, &mut rng);
+    let result = start_tournament(
+        &mut ours,
+        &mut ours_competition,
+        &start,
+        (loader, &|_: i32| None),
+        &mut super::phase_host::Quiet,
+        &mut rng,
+    );
     BothStarted {
         resolved,
         state: ours,

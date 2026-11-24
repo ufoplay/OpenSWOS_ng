@@ -140,7 +140,7 @@ proptest! {
 
     #[test]
     fn the_table_is_upstream_s(
-        rows in vec(row(), CLUBS),
+        rows in prop_oneof![vec(row(), CLUBS), templated()],
         matches in vec((0u8..36, 0u8..36), 0..=144),
         finished in any::<bool>(),
     ) {
@@ -245,4 +245,43 @@ fn rematched(matches: &mut [[u8; 2]], club: u8, pot_clubs: usize) {
     };
     matches[other][1] = guest;
     matches[hosted][1] = visited;
+}
+
+/// Rows of a few templates' figures, so the clubs tie on the table's first criteria: each club
+/// its template's, maybe raised past the bytes and nibbles the keys keep (its goals both ways by
+/// 256s, its wins and away wins by 16s: the same keys), its discipline, name rank and
+/// coefficient its own (any coefficient past the 24 bits kept).
+fn templated() -> impl Strategy<Value = Vec<PhaseRowSetup>> {
+    (1..=4usize).prop_flat_map(|count| {
+        (
+            vec(row(), count),
+            vec(
+                (
+                    0..count,
+                    0u16..3,
+                    0u8..3,
+                    0u8..36,
+                    prop_oneof![0u32..3, any::<u32>()],
+                ),
+                CLUBS,
+            ),
+        )
+            .prop_map(|(templates, clubs)| {
+                clubs
+                    .into_iter()
+                    .map(|(template, raised, discipline, name_rank, coefficient)| {
+                        let mut row = templates[template];
+                        row.goals_for = row.goals_for.wrapping_add(raised * 256);
+                        row.goals_against = row.goals_against.wrapping_add(raised * 256);
+                        row.wins = row.wins.wrapping_add(raised * 16);
+                        let [raised_byte, ..] = raised.to_le_bytes();
+                        row.away_wins = row.away_wins.wrapping_add(raised_byte * 16);
+                        row.discipline = discipline;
+                        row.name_rank = name_rank;
+                        row.coefficient = coefficient;
+                        row
+                    })
+                    .collect()
+            })
+    })
 }

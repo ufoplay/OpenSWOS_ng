@@ -36,6 +36,7 @@ files come (docs/WORLD_INVENTORY.md §4; M4 #5c, M5, M7).
 | `own_draw` | `rules/draws.json` | the tournaments whose stages are drawn by their own tables (upstream picks the World Cup and the European Championships by id): each stage's draw (`OwnDraw`: places kept, an order, or the order the best placed's groups set) and how its stages of groups rank |
 | `league_split` | `rules/league_splits.json` | a division's split by its country, division and clubs (`competition::league::split::Split`: its matches, groups, places, members, host matrices and weeks within its clubs and days, at most 32 clubs and 48 days, 255 matches a day, 4 groups a stage, a stage table within the bank's 4, head-to-head points in 8 clubs at most; of two the last, as upstream's `LeagueSplit_Init`); none without the file |
 | `league_playoffs` | `rules/league_playoffs.json` | each league's play-off rules by country (`competition::league_playoffs::PlayoffRules`: its counts checked against its divisions and play-offs, its rules the rules library's `League` as upstream's `league_playoffs.c` `league_of` makes them; of two of a country the last, as `playoffs_of`); none without the file |
+| `league_phases` | `rules/league_phases.json` | the contests played as league phases, each its format (`competition::league_phase::PhaseContests`: 4 or 6 pots; of two of an id the first, as upstream's `ours_id`); none without the file |
 | `league_groups`, `team_pool` | `rules/league_groups.json`, `rules/team_pools.json` | a country's league with parallel groups (its levels within the rules library's 8, 1 to 9 groups a level) and its off-file pool (its roster one of the package's), each the first of its country's as upstream's lookups; none without the files |
 | `Schedules` | `rules/fixtures.json` | the round robins (`competition::schedule`): each size's pairs in playing order and whether it plays real rounds, and the competitions that play their own (`Schedules::of`: a competition's own, else its size's); whether tournament groups may be odd-sized |
 
@@ -197,9 +198,17 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   slot relegated out of the lowest division taking its pool's next identity. What the career
   takes (the places, the champions, the swaps, the pools' refresh, its club's move) is a
   `Decision`.
-- `league_phase`: a world's European cups' 36-club league phase (the Mod's lp36.py). Today its
-  pots (`pots`), its draw (`draw`: four pots of 9 or six of 6, its own generator, the country
-  rules relaxed when no draw fits), the draw's rules (`check`) and the table of the 36 (`rank`).
+- `league_phase`: a world's European cups' 36-club league phase (the Mod's lp36.py): its pots
+  (`pots`), its draw (`draw`: four pots of 9 or six of 6, its own generator, the country rules
+  relaxed when no draw fits), the draw's rules (`check`) and the table of the 36 (`rank`); in
+  the engine, a contest of the world's `PhaseContests` whose stage is 2 groups of 18: its
+  matchdays (`stage_days`), its start (`stage_start`: the pots by the clubs' prices or pot
+  keys, the draw), its pairs (`pair`), its results' away figures and cards (`after_result`),
+  its one table (`sort`), its end (`final_table`, `seed_knockouts`: the play-off ties and the
+  round of 16's seeds) and its knockouts' order (`knockout_drawn`). The coefficients, prizes,
+  records, a team file's country and the season are the caller's `PhaseHost`; a club's prices
+  and coefficient its `TableTeams`'. A league-phase cup's record holds 36 seeds
+  (`tournament::SeedRoom`).
 - `team_pool`: a world's off-file pools (`TeamPools`, upstream's `g_teamPool`): a slot's swap
   for the queue's next identity, a state pool's assignment, the swaps' end (the slots to
   refresh), a slot's area by its identity.

@@ -20,7 +20,7 @@ mod world_tournament;
 pub use advance::{Advance, NextStageError, next_stage};
 pub use own_draw::{BestPlaced, OwnDraw, Ranking, StageDraw};
 pub(crate) use own_draw::{ORDER_PLACES, PATTERN_GROUPS};
-pub use record::{RecordError, TournamentRecord};
+pub use record::{PHASE_SEEDS, RecordError, SEEDS, SeedRoom, TournamentRecord};
 pub use stage::{LoadError, StageRules};
 pub use start::{ResetNames, StartError, TournamentStart, start_tournament};
 pub use state::{STAGES, STATE_LEN, TEAMS, TournamentState};
@@ -28,6 +28,7 @@ pub use world_tournament::WorldTournament;
 
 use thiserror::Error;
 
+use super::league_phase::{self, PhaseContests};
 use super::running::{RunningCompetition, TeamBytes};
 use super::start::{LoadedTeam, copied, defaults as common, low_word, months};
 use super::value::strength;
@@ -157,9 +158,9 @@ pub fn reset(state: &mut TournamentState, default_name: &[u8]) {
 
 /// Each stage's matches, their months and the teams' strength (upstream
 /// `DIYTournament_RecalculateMatchesPerTeam`): the tournament under way from its first stage,
-/// and `competition`, the stage under way, not yet. A world's league phase and state
-/// championships count their own matches (`LeaguePhase_StageDays`, `States_StageDays`): they
-/// join with World 2026-27's components (M5 #9).
+/// and `competition`, the stage under way, not yet. A stage of `phases`' league phase counts its
+/// own matchdays ([`league_phase::stage_days`], `LeaguePhase_StageDays`); a world's state
+/// championships (`States_StageDays`) join with their component (M5 #9).
 ///
 /// # Errors
 ///
@@ -169,6 +170,7 @@ pub fn reset(state: &mut TournamentState, default_name: &[u8]) {
 pub fn recalculate(
     state: &mut TournamentState,
     competition: &mut RunningCompetition,
+    phases: &PhaseContests,
     teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
 ) -> Result<(), StagesError> {
     let stage_count = state.total_matches_in_round();
@@ -177,8 +179,21 @@ pub fn recalculate(
         .filter(|stages| (1..=STAGES).contains(stages))
         .ok_or(StagesError::Stages(stage_count))?;
     let matches = (0..stages)
-        .map(|stage| stage_matches(state, stage))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|stage| {
+            let matches = stage_matches(state, stage)?;
+            let days = (state.slot_is_league_format(stage) != 0)
+                .then(|| {
+                    league_phase::stage_days(
+                        phases,
+                        state.comp_id(),
+                        state.slot_groups(stage),
+                        state.slot_teams_per_group(stage),
+                    )
+                })
+                .flatten();
+            Ok(days.unwrap_or(matches))
+        })
+        .collect::<Result<Vec<_>, StagesError>>()?;
     let months = stage_months(state, &matches)?;
     let num_teams = state.num_teams();
     let count = usize::try_from(num_teams)
@@ -284,6 +299,9 @@ mod tests {
 
     use super::*;
 
+    /// No league phase.
+    const NO_PHASES: &PhaseContests = &PhaseContests::none();
+
     /// Each team `[0, n]` priced `n` throughout.
     fn teams(team: TeamBytes) -> Option<LoadedTeam> {
         let [_, ordinal] = team;
@@ -350,7 +368,7 @@ mod tests {
         state.set_end_month(0x58);
         let mut competition = RunningCompetition::default();
         competition.set_is_active(1);
-        recalculate(&mut state, &mut competition, teams).expect("counted");
+        recalculate(&mut state, &mut competition, NO_PHASES, teams).expect("counted");
         let matches: Vec<u16> = (0..4).map(|stage| state.slot_matches(stage)).collect();
         assert_eq!(matches, [3, 2, 1, 2]);
         assert_eq!(competition.is_active(), 0, "the stage not yet under way");
@@ -380,7 +398,13 @@ mod tests {
         state.set_slot_teams_per_group(0, 6);
         state.set_slot_play_each_team(0, 2);
         state.set_total_matches_in_round(1);
-        recalculate(&mut state, &mut RunningCompetition::default(), teams).expect("counted");
+        recalculate(
+            &mut state,
+            &mut RunningCompetition::default(),
+            NO_PHASES,
+            teams,
+        )
+        .expect("counted");
         // Fifteen pairs, three a day, twice.
         assert_eq!(state.slot_matches(0), 10);
     }
@@ -393,7 +417,13 @@ mod tests {
         state.set_total_matches_in_round(2);
         state.set_start_month(0x40);
         state.set_end_month(0x48);
-        recalculate(&mut state, &mut RunningCompetition::default(), teams).expect("counted");
+        recalculate(
+            &mut state,
+            &mut RunningCompetition::default(),
+            NO_PHASES,
+            teams,
+        )
+        .expect("counted");
         assert_eq!(state.slot_matches(0), 0);
         // The knockout's two months, in the first stage's table.
         assert_eq!(
@@ -408,8 +438,13 @@ mod tests {
             let mut state = state();
             change(&mut state);
             let before = state.clone();
-            let error = recalculate(&mut state, &mut RunningCompetition::default(), teams)
-                .expect_err("refused");
+            let error = recalculate(
+                &mut state,
+                &mut RunningCompetition::default(),
+                NO_PHASES,
+                teams,
+            )
+            .expect_err("refused");
             assert_eq!(state, before, "nothing written");
             error
         };
@@ -449,8 +484,13 @@ mod tests {
             StagesError::Teams(-1)
         );
         let mut state = state();
-        let error = recalculate(&mut state, &mut RunningCompetition::default(), |_| None)
-            .expect_err("no teams");
+        let error = recalculate(
+            &mut state,
+            &mut RunningCompetition::default(),
+            NO_PHASES,
+            |_| None,
+        )
+        .expect_err("no teams");
         assert_eq!(error, StagesError::UnknownTeam([0, 0]));
     }
 }

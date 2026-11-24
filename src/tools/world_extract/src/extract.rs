@@ -142,10 +142,11 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
         // The original splits no division (no `rules/league_splits.json`).
         league_splits: None,
         // Nor plays a world's play-offs (no `rules/league_playoffs.json`), nor parallel groups,
-        // nor has a pool.
+        // nor has a pool, nor plays league phases.
         league_playoffs: None,
         league_groups: None,
         team_pools: None,
+        league_phases: None,
     })
 }
 

@@ -246,6 +246,7 @@ pub(crate) fn reset() {
     stubs::reset();
     league_split::reset();
     league_playoffs::reset();
+    league_phase::reset();
     sim_play::reset();
     rng::reset();
     style::reset();

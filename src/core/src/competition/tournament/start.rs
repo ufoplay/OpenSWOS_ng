@@ -8,12 +8,14 @@ use openswos_rng::Rng;
 use thiserror::Error;
 
 use super::own_draw::OwnDraw;
-use super::record::{SEEDS, TournamentRecord};
+use super::record::TournamentRecord;
 use super::stage::{LoadError, StageRules, load};
 use super::{STAGES, StagesError, TEAMS, TournamentState, recalculate, reset};
 use crate::competition::league::split::Split;
+use crate::competition::league_phase::{PhaseContests, PhaseHost};
 use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::start::{LoadedTeam, NIBBLE_MASK, NIBBLE_SHIFT, Pitch, named};
+use crate::competition::table::TableTeams;
 
 /// How far a round rule byte's legs are shifted (its bits 7-6).
 const LEGS_SHIFT: u8 = 6;
@@ -62,6 +64,8 @@ pub struct TournamentStart<'a> {
     pub odd_groups: bool,
     /// The world's splits, which its stages' sorts run ([`StageRules`]).
     pub splits: &'a [Split],
+    /// The contests the world plays as league phases ([`StageRules`]).
+    pub phases: &'a PhaseContests,
     /// The session's pitch.
     pub pitch: Pitch,
 }
@@ -74,6 +78,7 @@ impl<'a> TournamentStart<'a> {
             reset_names: self.reset_names,
             own_draw: self.own_draw,
             splits: self.splits,
+            phases: self.phases,
         }
     }
 }
@@ -96,7 +101,7 @@ pub enum StartError {
     },
     /// A first stage ordered by its seeds with more teams than the seeds' list (upstream reads
     /// past the record).
-    #[error("a first stage of {0} teams ordered by 32 seeds")]
+    #[error("a first stage of {0} teams ordered by fewer seeds")]
     SeedsPastList(i8),
     /// The stages cannot be counted.
     #[error(transparent)]
@@ -109,7 +114,8 @@ pub enum StartError {
 /// Starts `start`'s tournament (upstream `InitDIYLeagueFromRecord`): the reset of `state`,
 /// the record's fields, its seeds ordering the first stage's teams (`state`'s team slots, set
 /// before, found by `teams`) when it says so, its stages into the slots, the stages counted
-/// ([`recalculate`]), then its first stage loaded into `competition`, drawn by `rng`.
+/// ([`recalculate`]), then its first stage loaded into `competition`, drawn by `rng` (a league
+/// phase's by its own draw, its clubs read from `table_teams`, `host` told).
 ///
 /// # Errors
 ///
@@ -120,7 +126,8 @@ pub fn start_tournament(
     state: &mut TournamentState,
     competition: &mut RunningCompetition,
     start: &TournamentStart<'_>,
-    teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
+    (teams, table_teams): (impl Fn(TeamBytes) -> Option<LoadedTeam>, &impl TableTeams),
+    host: &mut dyn PhaseHost,
     rng: &mut Rng,
 ) -> Result<(), StartError> {
     let record = start.record;
@@ -141,7 +148,7 @@ pub fn start_tournament(
     }
     let [first, ..] = record.stage(0);
     let first_teams = first.cast_signed();
-    let seeds = i8::try_from(SEEDS).expect("32 seeds");
+    let seeds = i8::try_from(record.seeds.len()).unwrap_or(i8::MAX);
     if record.seed_reorder != 0 && first_teams > seeds {
         return Err(StartError::SeedsPastList(first_teams));
     }
@@ -177,8 +184,15 @@ pub fn start_tournament(
     if stages != STAGES {
         state.set_slot_num_teams(stages, state.slot_division_factor(stages - 1));
     }
-    recalculate(state, competition, &teams)?;
-    load(state, competition, &start.stage_rules(), &teams, rng)?;
+    recalculate(state, competition, start.phases, &teams)?;
+    load(
+        state,
+        competition,
+        &start.stage_rules(),
+        (&teams, table_teams),
+        host,
+        rng,
+    )?;
     Ok(())
 }
 
@@ -235,8 +249,17 @@ mod tests {
     use openswos_team_resource::TeamControls;
 
     use super::*;
+    use crate::competition::league_phase::testing::Quiet;
     use crate::competition::tournament::own_draw::{Ranking, StageDraw};
-    use crate::competition::tournament::record::STAGES_BYTES;
+
+    /// No league phase.
+    const NO_PHASES: &PhaseContests = &PhaseContests::none();
+
+    /// The teams' names for the tables, by identity.
+    fn names(identity: i32) -> Option<Vec<u8>> {
+        Some(identity.to_string().into_bytes())
+    }
+    use crate::competition::tournament::record::{SEEDS, STAGES_BYTES};
 
     /// One leg settled on penalties.
     const ONE_LEG: u8 = 0x54;
@@ -247,7 +270,7 @@ mod tests {
         let mut stages = [0; STAGES_BYTES];
         stages[..9].copy_from_slice(&[8, 2, 4, 4, 0, 4, 2, 0, 2]);
         stages[9] = 1;
-        let mut seeds = [[0; 2]; SEEDS];
+        let mut seeds = vec![[0; 2]; SEEDS];
         seeds[0] = [1, 7];
         seeds[1] = [1, 6];
         TournamentRecord {
@@ -281,6 +304,7 @@ mod tests {
             own_draw: None,
             odd_groups: false,
             splits: &[],
+            phases: NO_PHASES,
             pitch: Pitch::Seasonal,
         }
     }
@@ -313,7 +337,8 @@ mod tests {
             &mut state,
             &mut competition,
             start,
-            teams,
+            (teams, &names),
+            &mut Quiet,
             &mut Rng::default(),
         )?;
         Ok((state, competition))

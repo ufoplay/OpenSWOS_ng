@@ -1,6 +1,7 @@
 //! What the engine reads of a tournament's record (docs/PLAN.md M5 #4d2): upstream's
 //! `CompetitionTournament` (`CompTournamentHeader`, its round rules, its seeds), its bytes as
-//! `InitDIYLeagueFromRecord` reads them.
+//! `InitDIYLeagueFromRecord` reads them; a world's league-phase cup's (`CompetitionLeaguePhase`,
+//! M5 #9b6b) the same, its seeds' list 36 long.
 
 use openswos_competitions_json_resource::{CompetitionType, Tournament};
 use thiserror::Error;
@@ -22,6 +23,30 @@ pub const ROUND_RULES: usize = 6;
 
 /// The seeds a record holds (`teamSeedList[32]`).
 pub const SEEDS: usize = 32;
+
+/// The seeds a league-phase cup's record holds (`CompetitionLeaguePhase`'s `teamSeedList[36]`).
+pub const PHASE_SEEDS: usize = 36;
+
+/// The seeds' list of a record: a tournament's, a league-phase cup's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SeedRoom {
+    /// A tournament's 32 (`CompetitionTournament`).
+    Tournament,
+    /// A league-phase cup's 36 (`CompetitionLeaguePhase`: a world's contest played as a league
+    /// phase).
+    LeaguePhase,
+}
+
+impl SeedRoom {
+    /// The seeds it holds.
+    #[must_use]
+    pub const fn seeds(self) -> usize {
+        match self {
+            Self::Tournament => SEEDS,
+            Self::LeaguePhase => PHASE_SEEDS,
+        }
+    }
+}
 
 /// What the engine reads of a tournament's record, in upstream's layout.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -53,9 +78,9 @@ pub struct TournamentRecord {
     pub stages: [u8; STAGES_BYTES],
     /// Each stage's rules (legs, extra time and penalties in bits 7-6, 5-4 and 3-2).
     pub round_rules: [u8; ROUND_RULES],
-    /// The teams its first stage is ordered by, those its file leaves out `[0, 0]`
-    /// (`teamSeedList[32]`).
-    pub seeds: [TeamBytes; SEEDS],
+    /// The teams its first stage is ordered by, those its file leaves out `[0, 0]`, as many as
+    /// its list holds (`teamSeedList[32]`, a league-phase cup's 36).
+    pub seeds: Vec<TeamBytes>,
 }
 
 /// A record no tournament is started from.
@@ -80,7 +105,7 @@ pub enum RecordError {
 
 impl TournamentRecord {
     /// The record of `tournament` (`tournaments.json`), its seeds `seeds` (the world's
-    /// identities of its `team_seed_list`).
+    /// identities of its `team_seed_list`) in a list of `room`.
     ///
     /// # Errors
     ///
@@ -89,6 +114,7 @@ impl TournamentRecord {
     pub fn from_tournament(
         tournament: &Tournament,
         seeds: &[TeamBytes],
+        room: SeedRoom,
     ) -> Result<Self, RecordError> {
         let id = tournament.id.as_str();
         match tournament.comp.kind {
@@ -113,8 +139,8 @@ impl TournamentRecord {
                 ROUND_RULES,
             ));
         }
-        if seeds.len() > SEEDS {
-            return Err(past("seeds", seeds.len(), SEEDS));
+        if seeds.len() > room.seeds() {
+            return Err(past("seeds", seeds.len(), room.seeds()));
         }
         let mut stages = [0; STAGES_BYTES];
         for (bytes, round) in stages
@@ -134,7 +160,7 @@ impl TournamentRecord {
         for (byte, &rules) in round_rules.iter_mut().zip(&tournament.round_rule_flags) {
             *byte = u8::from(rules);
         }
-        let mut seed_list = [[0; 2]; SEEDS];
+        let mut seed_list = vec![[0; 2]; room.seeds()];
         seed_list[..seeds.len()].copy_from_slice(seeds);
         Ok(Self {
             comp_id: tournament.comp.comp_id.byte(),
@@ -201,7 +227,8 @@ mod tests {
     fn a_tournament_record_is_its_bytes() {
         let euro_cup = &tournaments(EURO_CUP)[0];
         let record =
-            TournamentRecord::from_tournament(euro_cup, &[[15, 1], [21, 0]]).expect("a record");
+            TournamentRecord::from_tournament(euro_cup, &[[15, 1], [21, 0]], SeedRoom::Tournament)
+                .expect("a record");
         assert_eq!(
             (record.comp_id, record.seed_reorder, record.stage_count),
             (0, 1, 4)
@@ -235,7 +262,8 @@ mod tests {
     fn a_record_past_upstream_s_is_refused() {
         let euro_cup = &tournaments(EURO_CUP)[0];
         let error =
-            TournamentRecord::from_tournament(euro_cup, &[[0, 0]; 33]).expect_err("33 seeds");
+            TournamentRecord::from_tournament(euro_cup, &[[0, 0]; 33], SeedRoom::Tournament)
+                .expect_err("33 seeds");
         assert_eq!(
             error.to_string(),
             "_euroCup states 33 seeds, more than the 32 its record holds"
@@ -243,7 +271,7 @@ mod tests {
         let mut seven = euro_cup.clone();
         seven.rounds.push(seven.rounds[0].clone());
         assert!(matches!(
-            TournamentRecord::from_tournament(&seven, &[]),
+            TournamentRecord::from_tournament(&seven, &[], SeedRoom::Tournament),
             Err(RecordError::PastRecord {
                 what: "stages",
                 count: 7,
@@ -253,7 +281,7 @@ mod tests {
         let mut cup = euro_cup.clone();
         cup.comp.kind = CompetitionType::Cup;
         assert_eq!(
-            TournamentRecord::from_tournament(&cup, &[]),
+            TournamentRecord::from_tournament(&cup, &[], SeedRoom::Tournament),
             Err(RecordError::NotATournament("_euroCup".to_owned()))
         );
     }

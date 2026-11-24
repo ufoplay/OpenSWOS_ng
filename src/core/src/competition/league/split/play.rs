@@ -11,7 +11,7 @@
 
 use openswos_world_rules_resource::{PointsRule, SplitPair, SplitStage};
 
-use super::super::play::{CAREER_CLUB, PlayError, ROW_BYTES, entry_row, sort_table, walked};
+use super::super::play::{CAREER_CLUB, PlayError, ROW_BYTES, entry_row, sort_split_table, walked};
 use super::zones::ZonePlace;
 use super::{SPLIT_CLUBS, SPLIT_MAGIC, Split};
 use crate::competition::league::place_row;
@@ -211,7 +211,7 @@ fn freeze(
     let stage = stage(split, index)?;
     let clubs = usize::from(split.clubs());
     let career = career_league(competition)?;
-    sort_table(competition, splits, teams)?;
+    sort_split_table(competition, splits, teams)?;
     if stage.keep {
         state
             .stages
@@ -292,7 +292,7 @@ fn freeze(
     // Faithful to the original: the stage (+ 1) a byte.
     let [frozen, ..] = (index + 1).to_le_bytes();
     competition.set_split_frozen(frozen);
-    sort_table(competition, splits, teams)
+    sort_split_table(competition, splits, teams)
 }
 
 /// Day `day`'s stage frozen, unless it is or the calendar walks the season (upstream
@@ -481,7 +481,7 @@ pub(in crate::competition::league) fn after_result(
         state.ended = 0;
         let country = split.country().0;
         if let Some(table) = ended.table {
-            sort_table(competition, splits, teams)?;
+            sort_split_table(competition, splits, teams)?;
             state.stages.stage_table(
                 competition,
                 teams,

@@ -12,6 +12,15 @@ mod given;
 mod sim_setup;
 mod simulated;
 
+mod phase_host;
+
+use openswos_core::competition::league::Components;
+use openswos_core::competition::league_phase::PhaseContests;
+use phase_host::Quiet;
+
+/// No league phase.
+const NO_PHASES: &PhaseContests = &PhaseContests::none();
+
 use std::sync::LazyLock;
 
 use given::Given;
@@ -257,8 +266,8 @@ proptest! {
         let played = play_result(
             &mut ours,
             &mut our_state,
-            &LeagueRules { schedule: Some(&schedule), splits: &[] },
-            &mut SplitState::default(),
+            &LeagueRules { schedule: Some(&schedule), splits: &[], phases: NO_PHASES },
+            &mut Components { split: &mut SplitState::default(), phase: &mut Quiet },
             &mut Given::goals(goals),
             &name_of(&teams),
             &mut Rng::default(),
@@ -287,7 +296,7 @@ proptest! {
     ) {
         let state: [u8; STATE_LEN] = state.try_into().expect("a state");
         let mut ours = RunningCompetition::from_image(&image);
-        let updated = update_qualifiers(&mut ours, &TournamentState::from_image(&state), &[], &name_of(&teams));
+        let updated = update_qualifiers(&mut ours, &TournamentState::from_image(&state), &LeagueRules { schedule: None, splits: &[], phases: NO_PHASES }, &name_of(&teams));
         prop_assume!(!matches!(&updated, Err(error) if refused_as_garbage(error)), "{:?}", updated);
         prop_assert!(updated.is_ok(), "{:?}", updated);
         let theirs = Oracle::lock().update_qualifiers(&image, &state, &teams);
@@ -461,6 +470,7 @@ fn world_1996_97s_leagues_play_their_seasons_as_upstream_s() {
         let rules = LeagueRules {
             schedule: Some(&schedule),
             splits: world.splits(),
+            phases: world.league_phases(),
         };
         let mut number = 0;
         while ours.min_substitutes() != 0 {
@@ -469,7 +479,10 @@ fn world_1996_97s_leagues_play_their_seasons_as_upstream_s() {
                 &mut ours,
                 &mut our_state,
                 &rules,
-                &mut split_state,
+                &mut Components {
+                    split: &mut split_state,
+                    phase: &mut Quiet,
+                },
                 &mut Given::goals(goals),
                 &name_of(&teams),
                 &mut rng,
@@ -573,6 +586,7 @@ fn world_1996_97s_leagues_simulate_their_seasons_as_upstream_s() {
         let rules = LeagueRules {
             schedule: Some(&schedule),
             splits: world.splits(),
+            phases: world.league_phases(),
         };
         let mut number = 0;
         while ours.min_substitutes() != 0 {
@@ -582,7 +596,10 @@ fn world_1996_97s_leagues_simulate_their_seasons_as_upstream_s() {
                 &mut ours,
                 &mut our_state,
                 &rules,
-                &mut split_state,
+                &mut Components {
+                    split: &mut split_state,
+                    phase: &mut Quiet,
+                },
                 &mut recorded,
                 &name_of(&names),
                 &mut rng,

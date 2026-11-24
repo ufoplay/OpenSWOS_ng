@@ -244,8 +244,10 @@ functions = ["LeagueGroups_Enter", "LeagueGroups_Apply"]
 variables = []
 statics = ["s_enter", "s_entering"]
 
-# A world's league phase (M5 #9b6a): its pots, draw, rules and table. Its hooks in the engine
-# are renamed `upstream_*`: the oracle's stubs of their names answer the other units (none).
+# A world's league phase (M5 #9b6a, #9b6b): its pots, draw, rules and table; its hooks in the
+# engine renamed `upstream_*`: the oracle's stubs of their names answer the other units (none),
+# or run upstream's in a league-phase world a test sets (`Oracle::set_phase_world`: its
+# `s_installed` set, the coefficients', prizes' and records' calls stubbed and recorded).
 [[unit]]
 path = "src/league_phase.c"
 functions = [
@@ -254,7 +256,15 @@ functions = [
     "LeaguePhase_Relaxed",
     "LeaguePhase_Check",
     "LeaguePhase_Rank",
+    "LeaguePhase_StageDays",
+    "LeaguePhase_StageStart",
+    "LeaguePhase_Pair",
+    "LeaguePhase_Result",
+    "LeaguePhase_Sort",
+    "LeaguePhase_GroupsEnd",
+    "LeaguePhase_KnockoutDraw",
 ]
+statics = ["s_installed"]
 renamed = [
     "LeaguePhase_InstallCups",
     "LeaguePhase_Sort",

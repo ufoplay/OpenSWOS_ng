@@ -17,6 +17,7 @@ mod draws;
 mod files;
 mod groups;
 mod ids;
+mod phases;
 mod playoffs;
 mod rules;
 mod schedules;
@@ -50,6 +51,7 @@ pub(crate) use self::files::Slot;
 use self::ids::Ids;
 use self::rules::Details;
 use crate::competition::league::split::Split;
+use crate::competition::league_phase::PhaseContests;
 use crate::competition::league_playoffs::PlayoffRules;
 use crate::competition::schedule::Schedules;
 use crate::competition::tournament::OwnDraw;
@@ -111,6 +113,8 @@ pub struct World {
     league_groups: Vec<GroupLeague>,
     /// Its off-file pools (`rules/team_pools.json`), in their order.
     team_pools: Vec<TeamPool>,
+    /// The contests it plays as league phases (`rules/league_phases.json`).
+    league_phases: PhaseContests,
     /// The competitions it plays: those its career index, its country tables or its
     /// qualifying groups name, and the play-offs and blocks their leagues lead to.
     played: BTreeSet<CompetitionRef>,
@@ -372,6 +376,13 @@ impl World {
         &self.team_pools
     }
 
+    /// The contests it plays as league phases (`rules/league_phases.json`; upstream
+    /// src/league_phase.c `ours_id`).
+    #[must_use]
+    pub fn league_phases(&self) -> &PhaseContests {
+        &self.league_phases
+    }
+
     /// The off-file pool serving `country`'s team file, none for none (`rules/team_pools.json`;
     /// upstream `pool_for`: the first of the country's).
     #[must_use]
@@ -540,6 +551,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let play_off_rules = playoffs::playoffs(rules.league_playoffs, &team_numbering, problems);
     let league_groups = groups::league_groups(rules.league_groups, problems);
     let team_pools = groups::team_pools(rules.team_pools, &package.teams, problems);
+    let league_phases = phases::league_phases(rules.league_phases, problems);
     let (leagues, league_blocks) = (leagues?, league_blocks?);
     let (cups, tournaments) = (cups?, tournaments?);
     let played = played(&Parts {
@@ -588,6 +600,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         play_off_rules: play_off_rules?,
         league_groups: league_groups?,
         team_pools: team_pools?,
+        league_phases: league_phases?,
         played,
         countries,
         ids,
@@ -603,6 +616,7 @@ mod tests {
     use openswos_world_rules_resource::{Pattern, StageDraw};
 
     use super::*;
+    use crate::competition::league_phase::Format;
     use crate::competition::schedule::{Pair, Schedule};
     use crate::competition::tournament::Ranking;
     use crate::fixture::{ALBANIA, ENGLAND, package, package_with};
@@ -1096,6 +1110,37 @@ mod tests {
                 "rules/league_groups.json: leagues[2].levels: 9 levels: 1 to 8",
                 "rules/team_pools.json: pools[0].roster: no roster teams/NONE_POOL.json",
             ]
+        );
+    }
+
+    #[test]
+    fn a_world_s_league_phases_are_its_contests_of_4_or_6_pots() {
+        let mut package = package();
+        let world = World::from_package(&package).expect("valid");
+        assert_eq!(
+            world.league_phases(),
+            &PhaseContests::none(),
+            "none without the file"
+        );
+        let contest = |competition, pots| rules_file::PhaseContest { competition, pots };
+        package.rules.league_phases = Some(rules_file::LeaguePhases {
+            contests: vec![contest(0, 4), contest(2, 6), contest(0, 6)],
+        });
+        let world = World::from_package(&package).expect("valid");
+        let phases = world.league_phases();
+        assert_eq!(
+            phases.format(0),
+            Some(Format::FourPots),
+            "the first of an id's"
+        );
+        assert_eq!(phases.format(2), Some(Format::SixPots));
+        assert_eq!(phases.format(1), None);
+        package.rules.league_phases = Some(rules_file::LeaguePhases {
+            contests: vec![contest(0, 5)],
+        });
+        assert_eq!(
+            problems(&package),
+            ["rules/league_phases.json: contests[0].pots: 5 pots: 4 or 6"]
         );
     }
 

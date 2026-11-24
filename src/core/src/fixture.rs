@@ -285,6 +285,7 @@ pub(crate) fn rules() -> Rules {
         league_playoffs: None,
         league_groups: None,
         team_pools: None,
+        league_phases: None,
     }
 }
 

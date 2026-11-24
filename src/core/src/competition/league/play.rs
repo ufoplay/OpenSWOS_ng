@@ -7,13 +7,15 @@
 //! into its calendar (`recordLeagueFixtures`) with M7.
 //!
 //! A world's league split pairs, counts, records and sorts its own way where its division has
-//! one ([`split`](super::split), `LeagueSplit_*`, M5 #9b2b). A world's league phase and state
-//! championships (`LeaguePhase_*`, `States_Pair`) join with World 2026-27's components (M5 #9).
+//! one ([`split`](super::split), `LeagueSplit_*`, M5 #9b2b), and so does a world's league phase
+//! ([`league_phase`](crate::competition::league_phase), `LeaguePhase_*`, M5 #9b6b). A world's
+//! state championships (`States_Pair`) join with their component (M5 #9).
 
 use openswos_rng::Rng;
 use thiserror::Error;
 
 use super::split::{self, Split, SplitState};
+use crate::competition::league_phase::{self, PhaseContests, PhaseError, PhaseHost};
 use crate::competition::results::{MatchResults, MatchSetup, Sides, Venue};
 use crate::competition::running::{IMAGE_LEN, PHASE_MONTHS, RunningCompetition, STANDINGS_ROWS};
 use crate::competition::schedule::Schedule;
@@ -45,6 +47,18 @@ pub struct LeagueRules<'a> {
     pub schedule: Option<&'a Schedule>,
     /// The world's splits ([`World::splits`](crate::World::splits)).
     pub splits: &'a [Split],
+    /// The contests the world plays as league phases
+    /// ([`World::league_phases`](crate::World::league_phases)).
+    pub phases: &'a PhaseContests,
+}
+
+/// What the world's components keep or are told of a league's play (D6): a split league's state
+/// outside the competition, the world around a league phase.
+pub struct Components<'a> {
+    /// A split league's state ([`split`](super::split)).
+    pub split: &'a mut SplitState,
+    /// The world around a league phase ([`league_phase`](crate::competition::league_phase)).
+    pub phase: &'a mut dyn PhaseHost,
 }
 
 /// A match of the league: its two sides' standings rows, the side at home first.
@@ -83,6 +97,9 @@ pub struct Moves {
 /// Why a league cannot be played on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PlayError {
+    /// A league phase's team or match unknown.
+    #[error(transparent)]
+    Phase(#[from] PhaseError),
     /// A round robin of another size than the league's groups.
     #[error("a round robin of {schedule} clubs for groups of {groups}")]
     WrongSchedule {
@@ -159,6 +176,9 @@ pub fn fixture(
     teams: &impl TableTeams,
 ) -> Result<Fixture, PlayError> {
     if let Some((home, away)) = split::pair(competition, rules.splits, state, teams)? {
+        return Ok(Fixture { home, away });
+    }
+    if let Some((home, away)) = league_phase::pair(competition, rules.phases)? {
         return Ok(Fixture { home, away });
     }
     let groups = competition.total_matches_in_round();
@@ -283,9 +303,11 @@ pub fn advance(
 /// league played once each way round, the benches the league's (`leagueMinSubstitutes`,
 /// `leagueMaxSubstitutes`); the progress advanced ([`advance`]), the career club's part noted
 /// and kept, the match counted, the result in the table, a split's part after it (its
-/// head-to-head points, a stage's end and start, `split_state`), and once the season is played
-/// the table sorted and its winner and qualifiers found ([`update_qualifiers`], the teams named
-/// by `teams`). The career's own records of the match are M7's.
+/// head-to-head points, a stage's end and start, `components`' split), a league phase's (its
+/// away figures and disciplinary points, the result told to `components`' phase host), and once
+/// the season is played the table sorted and its winner and qualifiers found
+/// ([`update_qualifiers`], the teams named by `teams`). The career's own records of the match are
+/// M7's.
 ///
 /// # Errors
 ///
@@ -295,12 +317,12 @@ pub fn play_result(
     competition: &mut RunningCompetition,
     tournament: &mut TournamentState,
     rules: &LeagueRules<'_>,
-    split_state: &mut SplitState,
+    components: &mut Components<'_>,
     results: &mut impl MatchResults,
     teams: &impl TableTeams,
     rng: &mut Rng,
 ) -> Result<Fixture, PlayError> {
-    let fixture = fixture(competition, rules, split_state, teams)?;
+    let fixture = fixture(competition, rules, components.split, teams)?;
     competition.set_match_started(1);
     keep_progress(competition, tournament);
     let venue = if competition.play_each_team() == NEUTRAL_ROUNDS {
@@ -318,7 +340,7 @@ pub fn play_result(
         away: competition.row(fixture.away).team,
     };
     let score: Score = results.normal_time(competition, sides, &setup, rng)?;
-    advance(competition, fixture, rules.splits, split_state)?;
+    advance(competition, fixture, rules.splits, components.split)?;
     let career = [fixture.home, fixture.away]
         .into_iter()
         .any(|row| competition.row(row).team == CAREER_CLUB);
@@ -344,13 +366,21 @@ pub fn play_result(
     split::after_result(
         competition,
         rules.splits,
-        split_state,
+        components.split,
         (fixture.home, fixture.away),
         score,
         teams,
     )?;
+    league_phase::after_result(
+        competition,
+        rules.phases,
+        (fixture.home, fixture.away),
+        score,
+        (teams, &mut *components.phase),
+        rng,
+    )?;
     if competition.min_substitutes() == 0 {
-        update_qualifiers(competition, tournament, rules.splits, teams)?;
+        update_qualifiers(competition, tournament, rules, teams)?;
     }
     Ok(fixture)
 }
@@ -408,20 +438,25 @@ pub(super) fn walked(count: i16) -> usize {
     usize::try_from(count).unwrap_or_default()
 }
 
-/// The table sorted, group by group (upstream `DIY_SortLeagueTableByStandings`): each group's
+/// The table sorted, group by group (upstream `DIY_SortLeagueTableByStandings`): a league phase
+/// of `rules`' its own way, its one table of 36 ([`league_phase::sort`]); otherwise each group's
 /// places by points, goal difference, goals, then name (`teams`', by the team's identity), as
-/// [`sort_groups`] orders them; then, a split of `splits` frozen, in its groups
+/// [`sort_groups`] orders them; then, a split of `rules`' frozen, in its groups
 /// ([`split`](super::split)).
 ///
 /// # Errors
 ///
 /// [`PlayError`] when the groups' places are past the order, a place's entry is no row's, a
-/// team has no name, or a split's frozen stage is not one of its own.
+/// team has no name, a split's frozen stage is not one of its own, or a league phase's team or
+/// match is unknown.
 pub fn sort_table(
     competition: &mut RunningCompetition,
-    splits: &[Split],
+    rules: &LeagueRules<'_>,
     teams: &impl TableTeams,
 ) -> Result<(), PlayError> {
+    if league_phase::sort(competition, rules.phases, teams)? {
+        return Ok(());
+    }
     let groups = walked(competition.match_pairs_per_round());
     let per_group = walked(competition.total_matches_in_round());
     let places = groups * per_group;
@@ -445,10 +480,26 @@ pub fn sort_table(
         let entry = u16::try_from(row).expect("64 rows") * ROW_BYTES;
         competition.set_team_entry_offset(place, entry);
     }
-    split::sort(competition, splits)
+    split::sort(competition, rules.splits)
 }
 
-/// The table sorted (a split of `splits` in its groups), then its winner and its play-offs'
+/// A split league's table sorted ([`sort_table`] by `splits`): a split's league is one group,
+/// never a league phase's 2 of 18, so no league phase sorts it.
+pub(super) fn sort_split_table(
+    competition: &mut RunningCompetition,
+    splits: &[Split],
+    teams: &impl TableTeams,
+) -> Result<(), PlayError> {
+    let none = PhaseContests::none();
+    let rules = LeagueRules {
+        schedule: None,
+        splits,
+        phases: &none,
+    };
+    sort_table(competition, &rules, teams)
+}
+
+/// The table sorted by `rules` ([`sort_table`]), then its winner and its play-offs'
 /// qualifiers (upstream `DIY_UpdateLeagueQualifiers`): the winner, the top of the table, unless
 /// the league is a
 /// tournament's stage before its last (`tournament`, the state, tells); the places after the
@@ -462,10 +513,10 @@ pub fn sort_table(
 pub fn update_qualifiers(
     competition: &mut RunningCompetition,
     tournament: &TournamentState,
-    splits: &[Split],
+    rules: &LeagueRules<'_>,
     teams: &impl TableTeams,
 ) -> Result<(), PlayError> {
-    sort_table(competition, splits, teams)?;
+    sort_table(competition, rules, teams)?;
     // Faithful to the original: the next stage's index is an int, past a word.
     let last_stage = u32::from(tournament.round_complete().cast_unsigned()) + 1
         == u32::from(tournament.total_matches_in_round().cast_unsigned());
@@ -530,6 +581,7 @@ pub fn season_moves(competition: &RunningCompetition) -> Result<Moves, PlayError
 
 #[cfg(test)]
 mod tests {
+    use crate::competition::league_phase::testing::Quiet;
     use std::collections::BTreeMap;
 
     use openswos_rng::Rng;
@@ -623,11 +675,24 @@ mod tests {
         schedules().of_size(4).expect("4").clone()
     }
 
-    /// The rules of a league of `schedule`, of a world without splits.
+    /// The rules of a league of `schedule`, of a world without splits or league phases.
     fn rules(schedule: &Schedule) -> LeagueRules<'_> {
         LeagueRules {
             schedule: Some(schedule),
             splits: &[],
+            phases: NO_PHASES,
+        }
+    }
+
+    /// No league phase.
+    const NO_PHASES: &PhaseContests = &PhaseContests::none();
+
+    /// The rules of a league of no round robin, split or league phase.
+    fn plain() -> LeagueRules<'static> {
+        LeagueRules {
+            schedule: None,
+            splits: &[],
+            phases: NO_PHASES,
         }
     }
 
@@ -765,7 +830,10 @@ mod tests {
                     &mut competition,
                     &mut tournament,
                     &rules(&schedule),
-                    &mut SplitState::default(),
+                    &mut Components {
+                        split: &mut SplitState::default(),
+                        phase: &mut Quiet,
+                    },
                     &mut given,
                     &name,
                     &mut rng,
@@ -788,7 +856,10 @@ mod tests {
             &mut once,
             &mut TournamentState::default(),
             &rules(&schedule),
-            &mut SplitState::default(),
+            &mut Components {
+                split: &mut SplitState::default(),
+                phase: &mut Quiet,
+            },
             &mut given,
             &name,
             &mut rng,
@@ -838,10 +909,10 @@ mod tests {
         let mut tournament = TournamentState::default();
         tournament.set_round_complete(0);
         tournament.set_total_matches_in_round(2);
-        update_qualifiers(&mut competition, &tournament, &[], &name).expect("updated");
+        update_qualifiers(&mut competition, &tournament, &plain(), &name).expect("updated");
         assert_eq!(competition.result_code(), -1, "a stage before the last");
         tournament.set_round_complete(1);
-        update_qualifiers(&mut competition, &tournament, &[], &name).expect("updated");
+        update_qualifiers(&mut competition, &tournament, &plain(), &name).expect("updated");
         assert_ne!(competition.result_code(), -1, "the last stage");
         competition.set_match_started(1);
         competition.set_career_team_involved(1);
@@ -879,11 +950,11 @@ mod tests {
         let mut broken = competition.clone();
         broken.set_team_entry_offset(1, 19);
         assert_eq!(
-            sort_table(&mut broken, &[], &name),
+            sort_table(&mut broken, &plain(), &name),
             Err(PlayError::EntryNotRow(19))
         );
         assert_eq!(
-            sort_table(&mut competition.clone(), &[], &|_: i32| None),
+            sort_table(&mut competition.clone(), &plain(), &|_: i32| None),
             Err(PlayError::UnknownTeam(0))
         );
         let mut broken = competition.clone();
@@ -953,6 +1024,7 @@ mod tests {
         let rules = LeagueRules {
             schedule: None,
             splits: &splits,
+            phases: NO_PHASES,
         };
         let mut state = SplitState::default();
         let mut given = Given {
@@ -966,7 +1038,10 @@ mod tests {
                 &mut competition,
                 &mut TournamentState::default(),
                 &rules,
-                &mut state,
+                &mut Components {
+                    split: &mut state,
+                    phase: &mut Quiet,
+                },
                 &mut given,
                 &name,
                 &mut Rng::default(),
@@ -983,15 +1058,7 @@ mod tests {
         assert_eq!(order, [0, 3, 1, 2]);
         // No split: no round robin to play.
         assert_eq!(
-            fixture(
-                &mut started(),
-                &LeagueRules {
-                    schedule: None,
-                    splits: &[],
-                },
-                &mut SplitState::default(),
-                &name,
-            ),
+            fixture(&mut started(), &plain(), &mut SplitState::default(), &name,),
             Err(PlayError::NoSchedule(4))
         );
     }

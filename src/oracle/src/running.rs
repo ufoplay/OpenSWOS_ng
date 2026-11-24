@@ -137,6 +137,21 @@ pub struct CompetitionFields {
     pub standings: Vec<(i32, [u16; 7])>,
     /// `leagueSplit`, in the rows past a split league's 32.
     pub league_split: SplitFields,
+    /// `leaguePhase`, in the rows past a league phase's 36.
+    pub league_phase: PhaseFields,
+}
+
+/// A world's league phase's state as the C reads it (`LeaguePhaseState`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhaseFields {
+    /// `cal`: each match's home row and away row.
+    pub calendar: Vec<[u8; 2]>,
+    /// `awayGoals`.
+    pub away_goals: [u8; 36],
+    /// `awayWins`.
+    pub away_wins: [u8; 36],
+    /// `discipline`.
+    pub discipline: [u8; 36],
 }
 
 /// A world league's split's state as the C reads it (`LeagueSplitState`).

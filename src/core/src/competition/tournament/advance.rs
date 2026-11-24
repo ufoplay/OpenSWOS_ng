@@ -4,10 +4,11 @@
 //! `DIY_BuildSeededBracketAndUpdateScores`, or a world's ranking:
 //! `DIY_AdjustWorldCupBracketScores`), a knockout's winners first
 //! (`DIY_CopyTeamGridFromCompToDIY`), then the next stage loaded ([`super::stage`]), or the
-//! tournament ended after its last. A world's league phase, other confederations' main rounds
-//! and state championships end their stages their own way (`LeaguePhase_GroupsEnd`,
-//! `Conti_GroupsEnd`, `States_GroupsEnd`, `States_KnockoutEnd`): with World 2026-27's
-//! components (M5 #9). The career then records the new stage into its calendar
+//! tournament ended after its last. A world's league phase ends its stage its own way: its final
+//! table before the ranking, the knockouts' ties and seeds from it after
+//! ([`league_phase`](crate::competition::league_phase), `LeaguePhase_GroupsEnd`, M5 #9b6b);
+//! other confederations' main rounds and state championships (`Conti_GroupsEnd`,
+//! `States_GroupsEnd`, `States_KnockoutEnd`) join with their components (M5 #9). The career then records the new stage into its calendar
 //! (`DIY_PostLoadCompetitionDispatch`, M7).
 
 use openswos_rng::Rng;
@@ -17,8 +18,9 @@ use super::TournamentState;
 use super::own_draw::Ranking;
 use super::stage::{LoadError, StageRules, load, slot};
 use crate::competition::cup::{CupPlayError, winners_first};
-use crate::competition::league::split::Split;
+use crate::competition::league::LeagueRules;
 use crate::competition::league::{PlayError, place_row, sort_table};
+use crate::competition::league_phase::{self, PhaseError, PhaseHost};
 use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::start::LoadedTeam;
 use crate::competition::table::TableTeams;
@@ -110,13 +112,17 @@ pub enum NextStageError {
     /// The next stage does not load.
     #[error(transparent)]
     Load(#[from] LoadError),
+    /// A league phase's final table cannot be ranked.
+    #[error(transparent)]
+    Phase(#[from] PhaseError),
 }
 
 /// The tournament of `state` moved on after its current stage (upstream
 /// `DIY_AdvanceToNextCompetitionSlot`): nothing once it has ended; ended after its last stage;
 /// otherwise the stage's teams ranked (a stage of groups, by the own draw's ranking of `rules`,
 /// else by place; the tables sorted by `table_teams`' names, by the team's identity) or its winners put
-/// first (a knockout), into the order the next stage draws from, then that stage loaded into
+/// first (a knockout), into the order the next stage draws from (a league phase's final table
+/// told to `host` before, its knockouts' ties and seeds after), then that stage loaded into
 /// `competition` (its draw from `rng`, its teams found by `teams`). The career copies the
 /// stage's progress into `state` before (`Career_UpdateHybridCompetitionProgressAndMaybeAdvanceSlot`,
 /// M7).
@@ -131,6 +137,7 @@ pub fn next_stage(
     rules: &StageRules<'_>,
     teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
     table_teams: &impl TableTeams,
+    host: &mut dyn PhaseHost,
     rng: &mut Rng,
 ) -> Result<Advance, NextStageError> {
     if state.current_round_index() != 0 {
@@ -146,27 +153,18 @@ pub fn next_stage(
     let ranking = rules
         .own_draw
         .map_or(Ranking::ByPlace, |draw| draw.ranking());
+    let league = rules.league();
     if state.slot_is_league_format(stage) != 0 {
-        groups_end(
-            state,
-            competition,
-            stage,
-            ranking,
-            rules.splits,
-            table_teams,
-        )?;
+        let final_table = league_phase::final_table(competition, rules.phases, table_teams, host)?;
+        groups_end(state, competition, stage, ranking, &league, table_teams)?;
+        if let Some(final_table) = final_table {
+            league_phase::seed_knockouts(state, &final_table, rng);
+        }
     } else {
-        knockout_end(
-            state,
-            competition,
-            stage,
-            ranking,
-            rules.splits,
-            table_teams,
-        )?;
+        knockout_end(state, competition, stage, ranking, &league, table_teams)?;
     }
     state.set_round_complete(current.wrapping_add(1).cast_signed());
-    load(state, competition, rules, &teams, rng)?;
+    load(state, competition, rules, (&teams, table_teams), host, rng)?;
     Ok(Advance::Loaded)
 }
 
@@ -207,12 +205,12 @@ fn through(state: &TournamentState, stage: usize) -> Result<(u16, u16), NextStag
 /// The table made one group of every team, then sorted.
 fn sort_as_one(
     competition: &mut RunningCompetition,
-    splits: &[Split],
+    league: &LeagueRules<'_>,
     teams: &impl TableTeams,
 ) -> Result<(), NextStageError> {
     competition.set_match_pairs_per_round(1);
     competition.set_total_matches_in_round(competition.num_teams());
-    sort_table(competition, splits, teams)?;
+    sort_table(competition, league, teams)?;
     Ok(())
 }
 
@@ -241,12 +239,12 @@ fn groups_end(
     competition: &mut RunningCompetition,
     stage: usize,
     ranking: Ranking,
-    splits: &[Split],
+    league: &LeagueRules<'_>,
     teams: &impl TableTeams,
 ) -> Result<(), NextStageError> {
     match ranking {
-        Ranking::ByPlace => by_place(state, competition, stage, splits, teams)?,
-        Ranking::ByGroup => by_group(state, competition, stage, splits, teams)?,
+        Ranking::ByPlace => by_place(state, competition, stage, league, teams)?,
+        Ranking::ByGroup => by_group(state, competition, stage, league, teams)?,
     }
     let count = walked(competition.num_teams());
     if count > 0 && !TournamentState::has_team_index(count - 1) {
@@ -277,7 +275,7 @@ fn by_place(
     state: &TournamentState,
     competition: &mut RunningCompetition,
     stage: usize,
-    splits: &[Split],
+    league: &LeagueRules<'_>,
     teams: &impl TableTeams,
 ) -> Result<(), NextStageError> {
     let (quotient, remainder) = through(state, stage)?;
@@ -299,7 +297,7 @@ fn by_place(
         }
         first = first.wrapping_sub(GROUP_STEP);
     }
-    sort_as_one(competition, splits, teams)?;
+    sort_as_one(competition, league, teams)?;
     if remainder != 0 {
         let skipped = usize::from(quotient.wrapping_mul(state.slot_groups(stage)));
         group_bonuses(
@@ -309,7 +307,7 @@ fn by_place(
             PLACE_GROUPS,
             PLACE_GROUP_BONUS,
         )?;
-        sort_table(competition, splits, teams)?;
+        sort_table(competition, league, teams)?;
     }
     Ok(())
 }
@@ -322,7 +320,7 @@ fn by_group(
     state: &TournamentState,
     competition: &mut RunningCompetition,
     stage: usize,
-    splits: &[Split],
+    league: &LeagueRules<'_>,
     teams: &impl TableTeams,
 ) -> Result<(), NextStageError> {
     if state.round_complete() != 0 {
@@ -345,7 +343,7 @@ fn by_group(
             }
         }
     }
-    sort_as_one(competition, splits, teams)?;
+    sort_as_one(competition, league, teams)?;
     group_bonuses(
         state,
         competition,
@@ -353,7 +351,7 @@ fn by_group(
         GROUP_GROUPS,
         GROUP_GROUP_BONUS,
     )?;
-    sort_table(competition, splits, teams)?;
+    sort_table(competition, league, teams)?;
     Ok(())
 }
 
@@ -366,7 +364,7 @@ fn knockout_end(
     competition: &mut RunningCompetition,
     stage: usize,
     ranking: Ranking,
-    splits: &[Split],
+    league: &LeagueRules<'_>,
     teams: &impl TableTeams,
 ) -> Result<(), NextStageError> {
     let through = state.slot_division_factor(stage);
@@ -385,7 +383,7 @@ fn knockout_end(
             }
         }
         if ranking == Ranking::ByGroup {
-            by_group(state, competition, stage, splits, teams)?;
+            by_group(state, competition, stage, league, teams)?;
         }
     }
     let mut count = competition.num_teams().cast_unsigned();
@@ -410,6 +408,9 @@ mod tests {
 
     use super::*;
     use crate::competition::league::split::SPLIT_MAGIC;
+    use crate::competition::league::split::Split;
+    use crate::competition::league_phase::PhaseContests;
+    use crate::competition::league_phase::testing::Quiet;
     use crate::competition::running::StandingsRow;
     use crate::competition::table::Line;
 
@@ -429,6 +430,19 @@ mod tests {
             },
             own_draw: None,
             splits: &[],
+            phases: NO_PHASES,
+        }
+    }
+
+    /// No league phase.
+    const NO_PHASES: &PhaseContests = &PhaseContests::none();
+
+    /// The league rules of `splits`, no league phase.
+    fn league(splits: &[Split]) -> LeagueRules<'_> {
+        LeagueRules {
+            schedule: None,
+            splits,
+            phases: NO_PHASES,
         }
     }
 
@@ -444,6 +458,7 @@ mod tests {
             &rules(),
             |_| None,
             &name,
+            &mut Quiet,
             &mut rng,
         );
         assert_eq!(advanced, Ok(Advance::Ended));
@@ -454,6 +469,7 @@ mod tests {
             &rules(),
             |_| None,
             &name,
+            &mut Quiet,
             &mut rng,
         );
         assert_eq!(advanced, Ok(Advance::Over));
@@ -471,6 +487,7 @@ mod tests {
             &rules(),
             |_| None,
             &name,
+            &mut Quiet,
             &mut rng,
         );
         assert_eq!(advanced, Err(NextStageError::StagePastState(7)));
@@ -483,6 +500,7 @@ mod tests {
             &rules(),
             |_| None,
             &name,
+            &mut Quiet,
             &mut rng,
         );
         assert_eq!(advanced, Err(NextStageError::NoGroups(0)));
@@ -518,7 +536,7 @@ mod tests {
                 },
             );
         }
-        by_place(&state, &mut competition, 0, &[], &name).expect("ranked");
+        by_place(&state, &mut competition, 0, &league(&[]), &name).expect("ranked");
         let order: Vec<u16> = (0..4)
             .map(|place| competition.team_entry_offset(place) / ROW_BYTES)
             .collect();
@@ -626,8 +644,12 @@ mod tests {
             let ranked = |marked: bool| {
                 let (state, mut competition) = groups_of_two(through, marked);
                 match ranking {
-                    Ranking::ByPlace => by_place(&state, &mut competition, 0, &splits, &name),
-                    Ranking::ByGroup => by_group(&state, &mut competition, 0, &splits, &name),
+                    Ranking::ByPlace => {
+                        by_place(&state, &mut competition, 0, &league(&splits), &name)
+                    }
+                    Ranking::ByGroup => {
+                        by_group(&state, &mut competition, 0, &league(&splits), &name)
+                    }
                 }
                 .expect("ranked");
                 first_two(&competition)
@@ -657,7 +679,7 @@ mod tests {
             &mut competition,
             0,
             Ranking::ByPlace,
-            &[],
+            &league(&[]),
             &name,
         )
         .expect("ended");
@@ -673,7 +695,7 @@ mod tests {
             &mut competition,
             0,
             Ranking::ByPlace,
-            &[],
+            &league(&[]),
             &name,
         )
         .expect("ended");

@@ -16,8 +16,8 @@ mod world_division;
 use self::split::Split;
 
 pub use play::{
-    Fixture, LeagueRules, Moves, PlayError, advance, fixture, play_result, season_moves,
-    sort_table, update_qualifiers,
+    Components, Fixture, LeagueRules, Moves, PlayError, advance, fixture, play_result,
+    season_moves, sort_table, update_qualifiers,
 };
 pub(super) use play::{keep_progress, place_row};
 pub use world_division::{ResolveError, WorldDivision};

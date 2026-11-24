@@ -109,10 +109,27 @@ pub(crate) fn recalculate(
     (read(), image())
 }
 
-/// The record `bytes` describes, its names in `strings`.
-fn record(bytes: &TournamentBytes, strings: &mut Vec<CString>) -> Box<CompetitionTournament> {
+/// The seeds a league-phase cup's record holds past a tournament's 32
+/// (`CompetitionLeaguePhase`'s `teamSeedList[36]`).
+const PHASE_EXTRA_SEEDS: usize = 4;
+
+/// A tournament's record with a league-phase cup's longer seeds' list after it (upstream's
+/// `CompetitionLeaguePhase`: the same layout, its list 36 long): every record so, its extra
+/// seeds `{0, 0}` unless given.
+#[repr(C, packed)]
+struct LongRecord {
+    /// The tournament's record.
+    record: CompetitionTournament,
+    /// The seeds past its 32.
+    extra: [TeamId; PHASE_EXTRA_SEEDS],
+}
+
+/// The record `bytes` describes, its names in `strings` (its seeds' list 36 long, a league-phase
+/// cup's).
+fn record(bytes: &TournamentBytes, strings: &mut Vec<CString>) -> Box<LongRecord> {
     // SAFETY: a record of zeroed bytes is a valid one (integers and null pointers).
-    let mut record: Box<CompetitionTournament> = Box::new(unsafe { std::mem::zeroed() });
+    let mut long: Box<LongRecord> = Box::new(unsafe { std::mem::zeroed() });
+    let mut record: CompetitionTournament = long.record;
     record.header = CompTournamentHeader {
         comp: competition(bytes.header),
         seedingType: bytes.seeding_type,
@@ -135,14 +152,17 @@ fn record(bytes: &TournamentBytes, strings: &mut Vec<CString>) -> Box<Competitio
     }
     record.name = names;
     let mut seeds = record.teamSeedList;
-    for (slot, &[country, ordinal]) in seeds.iter_mut().zip(&bytes.seeds) {
+    let mut extra = long.extra;
+    for (slot, &[country, ordinal]) in seeds.iter_mut().chain(extra.iter_mut()).zip(&bytes.seeds) {
         *slot = TeamId {
             countryNumber: country,
             teamOrdinal: ordinal,
         };
     }
     record.teamSeedList = seeds;
-    record
+    long.record = record;
+    long.extra = extra;
+    long
 }
 
 /// `InitDIYLeagueFromRecord` of the record at `address`, the world `World_Current` answers

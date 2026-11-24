@@ -248,6 +248,9 @@ pub enum Problem {
     /// A pool whose roster is not one of the package's.
     #[error("no roster teams/{0}")]
     PoolRoster(String),
+    /// A league phase of pots other than 4 or 6.
+    #[error("{0} pots: 4 or 6")]
+    PhasePots(u8),
     /// A league's play-off count that is not its divisions' or its play-offs'.
     #[error("{found} entries, where the league has {expected}")]
     PlayoffCount {

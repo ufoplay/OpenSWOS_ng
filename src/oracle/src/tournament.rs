@@ -85,7 +85,7 @@ pub struct TournamentBytes {
     pub round_rules: [i8; 6],
     /// `name`, none for a null pointer.
     pub names: [Option<Vec<u8>>; 2],
-    /// `teamSeedList` (32 at most; the rest `{0, 0}`).
+    /// `teamSeedList` (32 at most, a league-phase cup's 36; the rest `{0, 0}`).
     pub seeds: Vec<[u8; 2]>,
 }
 

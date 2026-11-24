@@ -1,7 +1,7 @@
 //! `DIYCompetitionEx` read through bindgen's declaration of it.
 
 use super::bindings::diy_competition_c::{self as diy, DIYCompetition, DIYCompetitionEx};
-use crate::running::{CompetitionFields, HeaderFields, SplitFields};
+use crate::running::{CompetitionFields, HeaderFields, PhaseFields, SplitFields};
 
 /// The bytes of the struct in upstream's 64-bit build.
 pub const IMAGE_LEN: usize = 2640;
@@ -99,6 +99,15 @@ pub(crate) fn fields(image: &[u8; IMAGE_LEN]) -> CompetitionFields {
                     place_row: split.placeRow,
                     group: split.group,
                     pre: split.pre,
+                }
+            },
+            league_phase: {
+                let phase = { c.__bindgen_anon_2.__bindgen_anon_1 }.leaguePhase;
+                PhaseFields {
+                    calendar: phase.cal.to_vec(),
+                    away_goals: phase.awayGoals,
+                    away_wins: phase.awayWins,
+                    discipline: phase.discipline,
                 }
             },
         }

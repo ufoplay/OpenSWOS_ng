@@ -2,6 +2,7 @@
 //! with their upstream values (docs/PLAN.md §7.3). Each global is reset by [`reset`]. A
 //! function stub records what the tests need to see, or panics as upstream halts.
 
+use super::bindings::league_phase_c as phase;
 use std::ffi::{c_int, c_void};
 use std::panic::panic_any;
 
@@ -105,12 +106,20 @@ pub(crate) extern "C-unwind" fn LeaguePhase_InstallCups(_cups: *mut std::ffi::c_
     unsafe { LEAGUE_PHASES = true };
 }
 
-/// A world's league phase sorts its own table (src/league_phase.c): none here, so upstream's
-/// sort runs.
+/// A world's league phase sorts its own table (src/league_phase.c): upstream's in a
+/// league-phase world a test sets, else none, so upstream's sort runs.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn LeaguePhase_Sort() -> i32 {
-    0
+    if !super::league_phase::on() {
+        return 0;
+    }
+    // SAFETY: upstream's; the lock's holder calls.
+    unsafe { phase::upstream_LeaguePhase_Sort() }
 }
+
+/// The season being played (src/career_settings.c `_seasonPlaying`): a league-phase world's.
+#[unsafe(no_mangle)]
+pub(crate) static mut _seasonPlaying: u8 = 0;
 
 /// A world's split division as upstream lists it (include/league_split.h `LeagueSplit`).
 #[repr(C)]
@@ -473,14 +482,18 @@ pub(crate) static mut _viewRandomPhase: u8 = 0;
 pub(crate) const LIST_END: usize = 0xFFFF_FFFF;
 
 /// A world's league phase counts its stage's own matches (src/league_phase.c
-/// `LeaguePhase_StageDays`): none here.
+/// `LeaguePhase_StageDays`): upstream's in a league-phase world a test sets, else none.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn LeaguePhase_StageDays(
-    _comp_id: u8,
-    _groups: u16,
-    _per_group: u16,
+    comp_id: u8,
+    groups: u16,
+    per_group: u16,
 ) -> i32 {
-    0
+    if !super::league_phase::on() {
+        return 0;
+    }
+    // SAFETY: upstream's, its arguments passed on; the lock's holder calls.
+    unsafe { phase::upstream_LeaguePhase_StageDays(comp_id, groups, per_group) }
 }
 
 /// A world's state championship counts its stage's own matches (src/states.c
@@ -495,15 +508,26 @@ pub(crate) extern "C-unwind" fn States_StageDays(
 }
 
 /// A world's league phase starts its stage of groups (src/league_phase.c
-/// `LeaguePhase_StageStart`: its draw): none here.
+/// `LeaguePhase_StageStart`: its draw): upstream's in a league-phase world a test sets, else
+/// none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeaguePhase_StageStart() {}
+pub(crate) extern "C-unwind" fn LeaguePhase_StageStart() {
+    if super::league_phase::on() {
+        // SAFETY: upstream's; the lock's holder calls.
+        unsafe { phase::upstream_LeaguePhase_StageStart() }
+    }
+}
 
 /// A world's league phase draws its knockout its own way (src/league_phase.c
-/// `LeaguePhase_KnockoutDraw`): none here, so upstream's draw runs.
+/// `LeaguePhase_KnockoutDraw`): upstream's in a league-phase world a test sets, else none, so
+/// upstream's draw runs.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeaguePhase_KnockoutDraw(_diy: *mut u8, _teams: u16) -> i32 {
-    0
+pub(crate) extern "C-unwind" fn LeaguePhase_KnockoutDraw(diy: *mut u8, teams: u16) -> i32 {
+    if !super::league_phase::on() {
+        return 0;
+    }
+    // SAFETY: upstream's, its arguments passed on; the lock's holder calls.
+    unsafe { phase::upstream_LeaguePhase_KnockoutDraw(diy, teams) }
 }
 
 /// A world's state championship starts its stage of groups (src/states.c
@@ -517,9 +541,15 @@ pub(crate) extern "C-unwind" fn States_StageStart() {}
 pub(crate) extern "C-unwind" fn States_KnockoutStart() {}
 
 /// A world's league phase at a stage of groups' end (src/league_phase.c
-/// `LeaguePhase_GroupsEnd`: its play-off ties): none here.
+/// `LeaguePhase_GroupsEnd`: its play-off ties): upstream's in a league-phase world a test sets,
+/// else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeaguePhase_GroupsEnd(_diy: *mut u8, _after: i32) {}
+pub(crate) extern "C-unwind" fn LeaguePhase_GroupsEnd(diy: *mut u8, after: i32) {
+    if super::league_phase::on() {
+        // SAFETY: upstream's, its arguments passed on; the lock's holder calls.
+        unsafe { phase::upstream_LeaguePhase_GroupsEnd(diy, after) }
+    }
+}
 
 /// Another confederation's main round at a stage of groups' end (src/conti_season.c
 /// `Conti_GroupsEnd`): none here.
@@ -914,13 +944,15 @@ pub(crate) extern "C-unwind" fn InitializeInGameTeamsAndStartGame(
 }
 
 /// A world's league phase and state championships pair and record their own matches
-/// (src/league_phase.c, src/states.c): none here.
+/// (src/league_phase.c, src/states.c): a league phase's upstream's in a league-phase world a
+/// test sets, else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeaguePhase_Pair(
-    _team1: *mut *mut u8,
-    _team2: *mut *mut u8,
-) -> i32 {
-    0
+pub(crate) extern "C-unwind" fn LeaguePhase_Pair(team1: *mut *mut u8, team2: *mut *mut u8) -> i32 {
+    if !super::league_phase::on() {
+        return 0;
+    }
+    // SAFETY: upstream's, its arguments passed on; the lock's holder calls.
+    unsafe { phase::upstream_LeaguePhase_Pair(team1, team2) }
 }
 
 /// See [`LeaguePhase_Pair`].
@@ -932,11 +964,15 @@ pub(crate) extern "C-unwind" fn States_Pair(_team1: *mut *mut u8, _team2: *mut *
 /// See [`LeaguePhase_Pair`].
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn LeaguePhase_Result(
-    _team1: *mut u8,
-    _team2: *mut u8,
-    _goals1: u16,
-    _goals2: u16,
+    team1: *mut u8,
+    team2: *mut u8,
+    goals1: u16,
+    goals2: u16,
 ) {
+    if super::league_phase::on() {
+        // SAFETY: upstream's, its arguments passed on; the lock's holder calls.
+        unsafe { phase::upstream_LeaguePhase_Result(team1, team2, goals1, goals2) }
+    }
 }
 
 /// A simulated extra time (src/match_sim.c `ExtraTimeSecondPhaseScoring`): the oracle's

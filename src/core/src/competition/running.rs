@@ -47,6 +47,25 @@ const LEAGUE_SPLIT: usize = STANDINGS + SPLIT_ROWS * ROW_LEN;
 /// league, then its places' rows, its rows' groups and their points before rounding, 32 each.
 pub const LEAGUE_SPLIT_LEN: usize = 6 + 3 * SPLIT_ROWS;
 
+/// The standings rows a world's league phase plays in (`LEAGUE_PHASE_CLUBS`): its state after
+/// them.
+const PHASE_ROWS: usize = 36;
+
+/// The offset of a world's league phase's state (`leaguePhase`, in the rows past its 36).
+const LEAGUE_PHASE: usize = STANDINGS + PHASE_ROWS * ROW_LEN;
+
+/// The bytes of a league phase's matches (`cal[144][2]`).
+const PHASE_CALENDAR_LEN: usize = 144 * 2;
+
+/// The offset of a league phase's away goals (`awayGoals[36]`).
+const PHASE_AWAY_GOALS: usize = LEAGUE_PHASE + PHASE_CALENDAR_LEN;
+
+/// The offset of a league phase's away wins (`awayWins[36]`).
+const PHASE_AWAY_WINS: usize = PHASE_AWAY_GOALS + PHASE_ROWS;
+
+/// The offset of a league phase's disciplinary points (`discipline[36]`).
+const PHASE_DISCIPLINE: usize = PHASE_AWAY_WINS + PHASE_ROWS;
+
 /// The offset of the competition's name buffer (`competitionName`).
 pub(super) const NAME: usize = 4;
 
@@ -481,6 +500,15 @@ impl RunningCompetition {
         split_group, set_split_group: u8 = LEAGUE_SPLIT + 6 + SPLIT_ROWS;
         /// A split's points before rounding: each row's, a tie-break (`pre[32]`).
         split_pre, set_split_pre: u8 = LEAGUE_SPLIT + 6 + 2 * SPLIT_ROWS;
+        /// A league phase's matches, matchday by matchday (`leaguePhase.cal[144][2]`): match
+        /// `m`'s home row at `2 * m`, its away row at `2 * m + 1`.
+        phase_calendar, set_phase_calendar: u8 = LEAGUE_PHASE;
+        /// A league phase's away goals: each row's (`awayGoals[36]`).
+        phase_away_goals, set_phase_away_goals: u8 = PHASE_AWAY_GOALS;
+        /// A league phase's away wins: each row's (`awayWins[36]`).
+        phase_away_wins, set_phase_away_wins: u8 = PHASE_AWAY_WINS;
+        /// A league phase's disciplinary points: each row's (`discipline[36]`).
+        phase_discipline, set_phase_discipline: u8 = PHASE_DISCIPLINE;
     }
 }
 

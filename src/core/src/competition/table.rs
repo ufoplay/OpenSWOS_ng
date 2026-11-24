@@ -4,6 +4,8 @@
 //! phase and split leagues order theirs by their own data (#9: `LeaguePhase_Sort`,
 //! `LeagueSplit_Sort`).
 
+use super::value::Prices;
+
 /// The points of a draw, to each side (upstream diy_competition.c
 /// `DIY_PlayOrSimulateLeagueFixture`: the competition's record states a win's, not a draw's).
 const DRAW_POINTS: u16 = 1;
@@ -57,13 +59,26 @@ pub struct TeamNumbers {
 
 /// What a competition reads of its table's teams, by their identity (a standings row's
 /// `team`): the name its sort orders a tie by, the numbers a kept table holds (upstream
-/// `diy_resolve_team`'s record).
+/// `diy_resolve_team`'s record); a world's league phase also its valued players' prices (its
+/// pots) and its club coefficient (its table's tenth criterion).
 pub trait TableTeams {
     /// The name of the team of `identity`.
     fn name(&self, identity: i32) -> Option<Vec<u8>>;
 
     /// The numbers of the team of `identity`.
     fn numbers(&self, identity: i32) -> Option<TeamNumbers>;
+
+    /// The valued players' prices of the team of `identity` (its record's first 16 players'),
+    /// none when unknown (a table that reads none).
+    fn prices(&self, _identity: i32) -> Option<Prices> {
+        None
+    }
+
+    /// The club coefficient of the team of word `word` (upstream `UefaCoef_Club`), none
+    /// while the world keeps none (`UefaCoef_On`).
+    fn coefficient(&self, _word: u16) -> Option<u32> {
+        None
+    }
 }
 
 /// A function of each team's name: the names alone, no numbers (a table no stage keeps).

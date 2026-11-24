@@ -5,12 +5,22 @@
 //! home and one away from each of 4 pots of 9 (the Conference League: 6, one from each of 6 pots
 //! of 6, 3 at home), never a club of its own country, at most 2 of one country, on matchdays of
 //! 18 matches ([`draw`]); one table of 36 ([`rank`]). The draw's rules are checked by [`check`].
+//! In the engine (#9b6b), a contest the world plays so has its stage of 2 groups of 18 played as
+//! the league phase ([`stage_start`], [`pair`], [`after_result`], [`sort`], [`final_table`],
+//! [`seed_knockouts`], [`knockout_drawn`], [`stage_days`]).
 
 mod draw;
+mod engine;
 
 use thiserror::Error;
 
 pub use draw::{Drawn, Relaxation, draw};
+#[cfg(test)]
+pub(crate) use engine::testing;
+pub use engine::{
+    Cards, CareerResult, PhaseContests, PhaseError, PhaseHost, after_result, final_table,
+    knockout_drawn, pair, seed_knockouts, sort, stage_days, stage_start,
+};
 
 /// The clubs of a league phase (`LEAGUE_PHASE_CLUBS`).
 pub const CLUBS: usize = 36;

@@ -15,6 +15,15 @@ mod sim_setup;
 mod simulated;
 mod tournaments;
 
+mod phase_host;
+
+use openswos_core::competition::league::Components;
+use openswos_core::competition::league_phase::PhaseContests;
+use phase_host::Quiet;
+
+/// No league phase.
+const NO_PHASES: &PhaseContests = &PhaseContests::none();
+
 use given::Given;
 use openswos_competitions_json_resource::SymbolId;
 use openswos_core::competition::cup::{CupPlayError, next_round, play_cup_match};
@@ -363,6 +372,7 @@ fn play_groups(
     let rules = LeagueRules {
         schedule: Some(&schedule),
         splits: &[],
+        phases: NO_PHASES,
     };
     let mut split_state = SplitState::default();
     while sides.competition.min_substitutes() != 0 {
@@ -374,7 +384,10 @@ fn play_groups(
                 &mut sides.competition,
                 &mut sides.state,
                 &rules,
-                &mut split_state,
+                &mut Components {
+                    split: &mut split_state,
+                    phase: &mut Quiet,
+                },
                 simulation,
                 &names,
                 rng,
@@ -383,7 +396,10 @@ fn play_groups(
                 &mut sides.competition,
                 &mut sides.state,
                 &rules,
-                &mut split_state,
+                &mut Components {
+                    split: &mut split_state,
+                    phase: &mut Quiet,
+                },
                 &mut Given::goals(goals),
                 &names,
                 rng,
@@ -521,6 +537,7 @@ fn play_through(
             &play.rules,
             play.loader,
             &name_of(play.names),
+            &mut Quiet,
             rng,
         );
         let what = format!("stage {current}'s end");
@@ -622,6 +639,7 @@ proptest! {
             own_draw: own_draw(record.header[0]),
             odd_groups: true,
             splits: &[],
+            phases: NO_PHASES,
             pitch: Pitch::Seasonal,
         };
         let (rand_seed, xor_index, xor_key) = rand;
@@ -633,7 +651,8 @@ proptest! {
             &mut state,
             &mut competition,
             &start,
-            selected_loader(&teams, &career_team),
+            (selected_loader(&teams, &career_team), &|_: i32| None),
+            &mut Quiet,
             &mut rng,
         );
         // Refused where upstream runs past its memory: not run (the start's check).

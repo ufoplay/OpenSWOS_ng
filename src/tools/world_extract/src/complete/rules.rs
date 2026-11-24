@@ -14,8 +14,9 @@ use openswos_world_rules_resource::{
     Season, SeasonEnd, SecondFile, Strings, TeamFiles,
 };
 use openswos_world_rules_resource::{
-    FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePlayoffs, PlayOffTexts,
-    PlayoffLeague, PromedioClub, SecondTeam, TeamPool, TeamPools, WinnersLine,
+    FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePhases, LeaguePlayoffs,
+    PhaseContest, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, TeamPool, TeamPools,
+    WinnersLine,
 };
 
 use super::GLOBAL_TEAM_NUMBERS;
@@ -122,7 +123,41 @@ pub(super) fn world_2627(
                 })
                 .collect(),
         }),
+        league_phases: baked.league_phases.then(league_phases),
     })
+}
+
+/// The European cups a world installs as league phases, by competition id: the Champions
+/// League's, the Cup Winners' Cup's (the Europa League) and the UEFA Cup's (the Conference
+/// League: upstream src/league_phase.c `ours_id`, `compId <= CONFERENCE`).
+const PHASE_CONTESTS: [u8; 3] = [0, 1, 2];
+
+/// The European cup whose league phase is of 6 pots (`CONFERENCE`).
+const SIX_POT_CONTEST: u8 = 2;
+
+/// A league phase's pots, and the Conference League's (`six`).
+const FOUR_POTS: u8 = 4;
+
+/// See [`FOUR_POTS`].
+const SIX_POTS: u8 = 6;
+
+/// The world's league phases (`rules/league_phases.json`): its European cups, the Conference
+/// League's of 6 pots, the others' of 4 (upstream src/league_phase.c `LeaguePhase_StageDays`,
+/// `LeaguePhase_StageStart`).
+fn league_phases() -> LeaguePhases {
+    LeaguePhases {
+        contests: PHASE_CONTESTS
+            .into_iter()
+            .map(|competition| PhaseContest {
+                competition,
+                pots: if competition == SIX_POT_CONTEST {
+                    SIX_POTS
+                } else {
+                    FOUR_POTS
+                },
+            })
+            .collect(),
+    }
 }
 
 /// The world's leagues with parallel groups (`rules/league_groups.json`), each its install
@@ -567,6 +602,7 @@ mod tests {
             league_playoffs: None,
             league_groups: None,
             team_pools: None,
+            league_phases: None,
         }
     }
 

@@ -14,6 +14,9 @@ use proptest::collection::vec;
 use proptest::prelude::*;
 
 /// The places of the league's order (`teamEntryOffsets[64]`).
+/// The rows a league phase's state follows (`LEAGUE_PHASE_CLUBS`).
+const PHASE_ROWS: usize = 36;
+
 const PLACES: usize = 64;
 
 /// The league's team slots (`leagueTeamIds[14]`).
@@ -136,6 +139,19 @@ proptest! {
             prop_assert_eq!(
                 (ours.split_place_row(row), ours.split_group(row), ours.split_pre(row)),
                 (split.place_row[row], split.group[row], split.pre[row])
+            );
+        }
+        let phase = &c.league_phase;
+        for (index, &[home, away]) in phase.calendar.iter().enumerate() {
+            prop_assert_eq!(
+                (ours.phase_calendar(2 * index), ours.phase_calendar(2 * index + 1)),
+                (home, away)
+            );
+        }
+        for row in 0..PHASE_ROWS {
+            prop_assert_eq!(
+                (ours.phase_away_goals(row), ours.phase_away_wins(row), ours.phase_discipline(row)),
+                (phase.away_goals[row], phase.away_wins[row], phase.discipline[row])
             );
         }
         for (index, &(team, words)) in c.standings.iter().enumerate().take(STANDINGS_ROWS) {

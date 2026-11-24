@@ -103,3 +103,67 @@ impl Oracle {
         ffi::league_phase::rank(rows, calendar, finished)
     }
 }
+
+/// A league-phase world for upstream's hooks to run in (src/league_phase.c's engine part): the
+/// season, the coefficients (`UefaCoef_On`, `UefaCoef_Club`: none, none kept), each club's pot
+/// key (`UefaCoef_PotKey`: else its squad's value), the career club the prizes are paid to
+/// (`UefaPrize_On`, `_selTeamNumber`: none, none paid).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PhaseWorld {
+    /// The season (`_seasonPlaying`).
+    pub season: u8,
+    /// Each club's coefficient by team word, none while none are kept.
+    pub coefficients: Option<Vec<(u16, u32)>>,
+    /// Each club's pot key by team word (the others' their squad's value).
+    pub pot_keys: Vec<(u16, u32)>,
+    /// The career club's team word, while the prizes are paid.
+    pub prized_club: Option<u16>,
+}
+
+/// A call out of the league phase's hooks, as upstream makes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PhaseCall {
+    /// `UefaCoef_PotKey`: the competition, the team word, the squad's value.
+    PotKey(u8, u16, u32),
+    /// `UefaCoef_StageStart`: the competition, its clubs in the contest's order.
+    StageStarted(u8, Vec<u16>),
+    /// `UefaCoef_Result`: the competition, the home side, the away side, their goals.
+    Result(u8, u16, u16, u16, u16),
+    /// `UefaPrize_Result`: the career club's result.
+    PrizeResult {
+        /// The competition.
+        comp_id: u8,
+        /// Its row.
+        row: i32,
+        /// Its games, wins and draws.
+        line: [u16; 3],
+        /// Whether it won, whether it drew.
+        outcome: [i32; 2],
+        /// Every row's team word.
+        teams: Vec<u16>,
+    },
+    /// `UefaCoef_PhaseEnd`: the competition, the final table's team words.
+    CoefficientsPhaseEnd(u8, Vec<u16>),
+    /// `UefaPrize_PhaseEnd`: the same.
+    PrizesPhaseEnd(u8, Vec<u16>),
+    /// `CupRecord_LeaguePhaseEnd`: the competition, the team words and their points.
+    RecordPhaseEnd(u8, Vec<u16>, Vec<u16>),
+    /// `UefaCoef_Draw`: the competition, the stage, its clubs.
+    CoefficientsDraw(u8, i32, Vec<u16>),
+    /// `UefaPrize_Stage`: the same.
+    PrizesStage(u8, i32, Vec<u16>),
+}
+
+impl Oracle {
+    /// Sets the league-phase world `world`: upstream's hooks run (each European cup's league
+    /// phase played, its calls out recorded); none after the lock.
+    pub fn set_phase_world(&mut self, world: &PhaseWorld) {
+        ffi::league_phase::set_world(world);
+    }
+
+    /// The calls out of the league phase's hooks since the world was set or last read.
+    #[must_use]
+    pub fn phase_calls(&mut self) -> Vec<PhaseCall> {
+        ffi::league_phase::calls()
+    }
+}

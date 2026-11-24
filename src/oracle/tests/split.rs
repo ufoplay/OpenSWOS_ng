@@ -16,6 +16,15 @@
 mod given;
 mod splits;
 
+mod phase_host;
+
+use openswos_core::competition::league::Components;
+use openswos_core::competition::league_phase::PhaseContests;
+use phase_host::Quiet;
+
+/// No league phase.
+const NO_PHASES: &PhaseContests = &PhaseContests::none();
+
 use std::sync::LazyLock;
 
 use given::Given;
@@ -465,6 +474,7 @@ fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
     let rules = LeagueRules {
         schedule: WORLD.schedules().of_size(case.clubs),
         splits: &splits,
+        phases: NO_PHASES,
     };
     let mut tournament = TournamentState::default();
     let mut number = 0;
@@ -493,7 +503,10 @@ fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
                 &mut ours,
                 &mut tournament,
                 &rules,
-                &mut state,
+                &mut Components {
+                    split: &mut state,
+                    phase: &mut Quiet,
+                },
                 &mut Given::goals(goals),
                 &Numbered(&teams),
                 &mut Rng::default(),

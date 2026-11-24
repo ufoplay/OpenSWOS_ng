@@ -8,7 +8,10 @@ use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_competitions_json_resource::{Continent, SymbolId};
 use openswos_core::World;
 use openswos_core::competition::league::split::{SPLIT_MAGIC, SplitState};
-use openswos_core::competition::league::{LeagueRules, WorldDivision, play_result, start_division};
+use openswos_core::competition::league::{
+    Components, LeagueRules, WorldDivision, play_result, start_division,
+};
+use openswos_core::competition::league_phase::{CLUBS, Cards, CareerResult, PhaseHost};
 use openswos_core::competition::results::{MatchResults, MatchSetup, Sides};
 use openswos_core::competition::rules_library::league_check;
 use openswos_core::competition::running::RunningCompetition;
@@ -470,6 +473,7 @@ fn each_split_starts(world: &World) {
                 .schedules()
                 .of(CompetitionRef::League(league), split.clubs()),
             splits,
+            phases: world.league_phases(),
         };
         let mut state = SplitState::default();
         let mut results = Results::default();
@@ -482,7 +486,10 @@ fn each_split_starts(world: &World) {
                 &mut ours,
                 &mut TournamentState::default(),
                 &rules,
-                &mut state,
+                &mut Components {
+                    split: &mut state,
+                    phase: &mut Quiet,
+                },
                 &mut results,
                 &Clubs {
                     world,
@@ -508,4 +515,40 @@ fn each_split_starts(world: &World) {
             "{what}: its last stage played"
         );
     }
+}
+
+/// The world around a league phase, for a country's league (which plays none: nothing is
+/// asked of it).
+struct Quiet;
+
+impl PhaseHost for Quiet {
+    fn file_country(&self, file: u8) -> u8 {
+        file
+    }
+
+    fn season(&self) -> u8 {
+        0
+    }
+
+    fn pot_key(&mut self, _competition: u8, _team: u16, value: u32) -> u32 {
+        value
+    }
+
+    fn stage_started(&mut self, _competition: u8, _teams: &[u16; CLUBS]) {}
+
+    fn played_cards(&mut self, _home: u16, _away: u16) -> Option<[Cards; 2]> {
+        None
+    }
+
+    fn result(&mut self, _competition: u8, _home: u16, _away: u16, _score: Score) {}
+
+    fn prized_club(&self) -> Option<u16> {
+        None
+    }
+
+    fn career_result(&mut self, _result: CareerResult<'_>) {}
+
+    fn phase_ended(&mut self, _competition: u8, _order: &[u16; CLUBS], _points: &[u16; CLUBS]) {}
+
+    fn knockout_drawn(&mut self, _competition: u8, _stage: i16, _teams: &[u16]) {}
 }

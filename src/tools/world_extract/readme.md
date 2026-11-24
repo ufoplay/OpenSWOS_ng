@@ -160,6 +160,10 @@ so the package is self-contained:
     off-file pools (`WorldData2627_LeagueGroups`, `WorldData2627_TeamPools`, through the
     oracle): a level's sizes its groups' (a level of no group, or a size past its groups, is
     refused). World 1996-97 has neither (no files).
+  - `league_phases.json`: its European cups played as league phases, as its install puts them
+    in the career's contests (`LeaguePhase_InstallCups`): competition ids 0 and 1 of 4 pots, 2
+    (the Conference League) of 6 (src/league_phase.c `ours_id`, `CONFERENCE`). World 1996-97
+    has none (no file).
 
 The result is checked before it is written: a valid world with valid game data
 (`openswos_core`: its 107 rosters, its pool of 900, the built-in tactics; every seeded team of

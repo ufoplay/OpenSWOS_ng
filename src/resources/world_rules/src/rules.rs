@@ -9,6 +9,7 @@ use crate::draws::Draws;
 use crate::file::{RulesFile, read, write};
 use crate::fixtures::Fixtures;
 use crate::league_groups::LeagueGroups;
+use crate::league_phases::LeaguePhases;
 use crate::league_playoffs::LeaguePlayoffs;
 use crate::league_splits::LeagueSplits;
 use crate::season::Season;
@@ -43,11 +44,13 @@ pub enum RulesFileKind {
     LeagueGroups,
     /// `team_pools.json`.
     TeamPools,
+    /// `league_phases.json`.
+    LeaguePhases,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -60,6 +63,7 @@ impl RulesFileKind {
         Self::LeaguePlayoffs,
         Self::LeagueGroups,
         Self::TeamPools,
+        Self::LeaguePhases,
     ];
 
     /// Its file name in `rules/`.
@@ -78,6 +82,7 @@ impl RulesFileKind {
             Self::LeaguePlayoffs => LeaguePlayoffs::FILE_NAME,
             Self::LeagueGroups => LeagueGroups::FILE_NAME,
             Self::TeamPools => TeamPools::FILE_NAME,
+            Self::LeaguePhases => LeaguePhases::FILE_NAME,
         }
     }
 
@@ -125,6 +130,8 @@ pub struct Rules {
     pub league_groups: Option<LeagueGroups>,
     /// `team_pools.json` (optional: none, no pool).
     pub team_pools: Option<TeamPools>,
+    /// `league_phases.json` (optional: none, no league phase).
+    pub league_phases: Option<LeaguePhases>,
 }
 
 impl Rules {
@@ -161,6 +168,9 @@ impl Rules {
                 self.league_groups = Some(read(bytes).map_err(error)?);
             }
             RulesFileKind::TeamPools => self.team_pools = Some(read(bytes).map_err(error)?),
+            RulesFileKind::LeaguePhases => {
+                self.league_phases = Some(read(bytes).map_err(error)?);
+            }
         }
         Ok(())
     }
@@ -189,6 +199,7 @@ impl Rules {
             RulesFileKind::LeaguePlayoffs => self.league_playoffs.as_ref().map(write),
             RulesFileKind::LeagueGroups => self.league_groups.as_ref().map(write),
             RulesFileKind::TeamPools => self.team_pools.as_ref().map(write),
+            RulesFileKind::LeaguePhases => self.league_phases.as_ref().map(write),
         }
     }
 }

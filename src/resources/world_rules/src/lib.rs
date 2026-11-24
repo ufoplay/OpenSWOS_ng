@@ -9,6 +9,7 @@ pub mod draws;
 pub mod file;
 pub mod fixtures;
 pub mod league_groups;
+pub mod league_phases;
 pub mod league_playoffs;
 pub mod league_splits;
 pub mod rules;
@@ -24,6 +25,7 @@ pub use draws::{BestPlaced, Draws, OwnDraw, Pattern, Ranking, StageDraw};
 pub use file::{RulesFile, read, write};
 pub use fixtures::{CompetitionSchedule, Fixtures, Schedule};
 pub use league_groups::{GroupClub, GroupLeague, GroupLevel, LeagueGroups};
+pub use league_phases::{LeaguePhases, PhaseContest};
 pub use league_playoffs::{
     FixedTiers, LeaguePlayoffs, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, WinnersLine,
 };

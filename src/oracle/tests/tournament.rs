@@ -15,6 +15,14 @@
 mod header;
 mod tournaments;
 
+mod phase_host;
+
+use openswos_core::competition::league_phase::PhaseContests;
+use phase_host::Quiet;
+
+/// No league phase.
+const NO_PHASES: &PhaseContests = &PhaseContests::none();
+
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::start::{LoadedTeam, Pitch};
 use openswos_core::competition::tournament::{
@@ -164,7 +172,7 @@ proptest! {
         }
         let before = *ours.image();
         let mut ours_competition = RunningCompetition::from_image(&competition);
-        let counted = recalculate(&mut ours, &mut ours_competition, loader(&teams, &career_team));
+        let counted = recalculate(&mut ours, &mut ours_competition, NO_PHASES, loader(&teams, &career_team));
         // Stages of no match in all: upstream's months run on past its memory.
         prop_assume!(counted.is_ok(), "{:?}", counted);
         let (after, competition_after) = Oracle::lock().recalculate_tournament(&RecalculateSetup {
@@ -214,6 +222,7 @@ proptest! {
             own_draw: own_draw(record.header[0]),
             odd_groups,
             splits: &[],
+            phases: NO_PHASES,
             pitch: if pitch_type == SEASONAL { Pitch::Seasonal } else { Pitch::Type(pitch_type.cast_signed()) },
         };
         let (seed, xor_index, xor_key) = rand;
@@ -225,7 +234,8 @@ proptest! {
             &mut ours,
             &mut ours_competition,
             &start,
-            selected_loader(&teams, &career_team),
+            (selected_loader(&teams, &career_team), &|_: i32| None),
+            &mut Quiet,
             &mut rng,
         );
         // Refused where upstream runs past its memory or divides by zero: not run.

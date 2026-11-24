@@ -5,7 +5,10 @@
 //! `DIY_ShuffleTeamsAndBuildCompTeamList`, `DIY_InitCupBracketState`), each with its draw: the
 //! first stage's from the seeds, a later one's from the order the stage before left (its
 //! groups' ranking, its winners), a world's own draw from its tables (`buildCompSpecificTeamList`,
-//! `buildCompSpecificTeamShuffle`).
+//! `buildCompSpecificTeamShuffle`). A world's league phase draws its stage of groups its own way
+//! after the league's start, and keeps its knockouts' order
+//! ([`league_phase`](crate::competition::league_phase), `LeaguePhase_StageStart`,
+//! `LeaguePhase_KnockoutDraw`, M5 #9b6b).
 
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
@@ -15,9 +18,12 @@ use super::own_draw::OwnDraw;
 use super::start::ResetNames;
 use super::{TEAMS, TournamentState};
 use crate::competition::draw::{Pots, seed_by_value, shuffle};
+use crate::competition::league::LeagueRules;
 use crate::competition::league::split::Split;
+use crate::competition::league_phase::{self, PhaseContests, PhaseError, PhaseHost};
 use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::start::{LoadedTeam, copy_string};
+use crate::competition::table::TableTeams;
 use crate::competition::value::average_price;
 use crate::competition::{cup, league};
 
@@ -43,6 +49,22 @@ pub struct StageRules<'a> {
     pub own_draw: Option<&'a OwnDraw>,
     /// The world's splits ([`World::splits`](crate::World::splits)).
     pub splits: &'a [Split],
+    /// The contests the world plays as league phases
+    /// ([`World::league_phases`](crate::World::league_phases)).
+    pub phases: &'a PhaseContests,
+}
+
+impl<'a> StageRules<'a> {
+    /// What a stage's league play and sorts take: the splits and league phases (the round
+    /// robin the play's own).
+    #[must_use]
+    pub fn league(&self) -> LeagueRules<'a> {
+        LeagueRules {
+            schedule: None,
+            splits: self.splits,
+            phases: self.phases,
+        }
+    }
 }
 
 /// Why a tournament's stage does not load.
@@ -106,18 +128,23 @@ pub enum LoadError {
     /// A team of the tournament that is not loaded.
     #[error("team {0:?} is not loaded")]
     UnknownTeam(TeamBytes),
+    /// A league phase's club whose record is unknown.
+    #[error(transparent)]
+    Phase(#[from] PhaseError),
 }
 
 /// Loads the current stage of `state` (its `roundComplete`) into `competition` (upstream
-/// `DIY_LoadCurrentCompetitionSlot`), its draw from `rng`, by `rules`. A world's league phase
-/// and state championships start their stages their own way (`LeaguePhase_StageStart`,
-/// `LeaguePhase_KnockoutDraw`, `States_StageStart`, `States_KnockoutStart`): with World
-/// 2026-27's components (M5 #9).
+/// `DIY_LoadCurrentCompetitionSlot`), its draw from `rng`, by `rules`, its teams found by
+/// `teams` (by their bytes) and `table_teams` (by their rows' identity). A world's league phase
+/// starts its stage of groups and keeps its knockouts' order its own way, telling `host`
+/// (`LeaguePhase_StageStart`, `LeaguePhase_KnockoutDraw`); a world's state championships
+/// (`States_StageStart`, `States_KnockoutStart`) join with their component (M5 #9).
 pub(super) fn load(
     state: &mut TournamentState,
     competition: &mut RunningCompetition,
     rules: &StageRules<'_>,
-    teams: &impl Fn(TeamBytes) -> Option<LoadedTeam>,
+    (teams, table_teams): (&impl Fn(TeamBytes) -> Option<LoadedTeam>, &impl TableTeams),
+    host: &mut dyn PhaseHost,
     rng: &mut Rng,
 ) -> Result<(), LoadError> {
     let stage = slot(state.round_complete().cast_unsigned())?;
@@ -130,9 +157,17 @@ pub(super) fn load(
     }
     state.set_competition_finished(0);
     if state.slot_is_league_format(stage) != 0 {
-        group_stage(state, competition, stage, rules, teams, rng)
+        group_stage(
+            state,
+            competition,
+            stage,
+            rules,
+            (teams, table_teams),
+            host,
+            rng,
+        )
     } else {
-        knockout_stage(state, competition, stage, rules, teams, rng)
+        knockout_stage(state, competition, stage, rules, teams, host, rng)
     }
 }
 
@@ -146,13 +181,14 @@ pub(super) fn slot(stage: u16) -> Result<usize, LoadError> {
     }
 }
 
-/// A stage of groups started as a league.
+/// A stage of groups started as a league, then a league phase's draw.
 fn group_stage(
     state: &mut TournamentState,
     competition: &mut RunningCompetition,
     stage: usize,
     rules: &StageRules<'_>,
-    teams: &impl Fn(TeamBytes) -> Option<LoadedTeam>,
+    (teams, table_teams): (&impl Fn(TeamBytes) -> Option<LoadedTeam>, &impl TableTeams),
+    host: &mut dyn PhaseHost,
     rng: &mut Rng,
 ) -> Result<(), LoadError> {
     let groups = state.slot_groups(stage);
@@ -204,6 +240,7 @@ fn group_stage(
     }
     competition.set_comp_id(state.comp_id());
     competition.set_num_teams_in_stage(state.num_teams());
+    league_phase::stage_start(competition, rules.phases, table_teams, host)?;
     Ok(())
 }
 
@@ -214,6 +251,7 @@ fn knockout_stage(
     stage: usize,
     rules: &StageRules<'_>,
     teams: &impl Fn(TeamBytes) -> Option<LoadedTeam>,
+    host: &mut dyn PhaseHost,
     rng: &mut Rng,
 ) -> Result<(), LoadError> {
     let stage_teams = state.slot_num_teams(stage);
@@ -239,7 +277,7 @@ fn knockout_stage(
     for team in 0..stored_teams(state) {
         competition.set_cup_team(team, state.team(team));
     }
-    knockout_draw(state, competition, stage, rules.own_draw, teams, rng)?;
+    knockout_draw(state, competition, stage, rules, teams, host, rng)?;
     competition.set_start_month(state.slot_month(stage, 0).cast_signed());
     cup::bracket(competition, teams)?;
     competition.set_round_iterator(state.has_groups());
@@ -457,7 +495,8 @@ fn deal(
 }
 
 /// The knockout's draw and bracket list (upstream `DIY_ShuffleTeamsAndBuildCompTeamList`): the
-/// world's own draw, or its order kept, shuffled, or each pair's home side drawn (seeded by
+/// world's own draw, a league phase's order kept ([`league_phase::knockout_drawn`], its clubs
+/// told to `host`), or its order kept, shuffled, or each pair's home side drawn (seeded by
 /// value into quarters first, unless the stage before was of groups or seeded: its order
 /// kept); its places (doubled, a doubled bracket) into the pairings; the teams no computer
 /// controls counted.
@@ -465,15 +504,18 @@ fn knockout_draw(
     state: &mut TournamentState,
     competition: &mut RunningCompetition,
     stage: usize,
-    own_draw: Option<&OwnDraw>,
+    rules: &StageRules<'_>,
     teams: &impl Fn(TeamBytes) -> Option<LoadedTeam>,
+    host: &mut dyn PhaseHost,
     rng: &mut Rng,
 ) -> Result<(), LoadError> {
     let count = state.slot_num_teams(stage);
     let places = usize::from(count);
-    if let Some(own_draw) = own_draw {
+    if let Some(own_draw) = rules.own_draw {
         let drawn = own_drawn(state, own_draw, stage)?;
         set_order(state, &drawn);
+    } else if league_phase::knockout_drawn(state, rules.phases, count, host) {
+        // A league phase's knockouts keep their order.
     } else if !seeds_kept(state, stage) {
         let mut drawn = order(state, places);
         if state.slot_seeding_type(stage) == 0 {
