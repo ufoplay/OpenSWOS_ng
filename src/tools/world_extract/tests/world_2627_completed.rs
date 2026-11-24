@@ -6,11 +6,24 @@
 
 use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_competitions_json_resource::{Continent, SymbolId};
+use openswos_core::World;
+use openswos_core::competition::league::split::{SPLIT_MAGIC, SplitState};
+use openswos_core::competition::league::{LeagueRules, WorldDivision, play_result, start_division};
+use openswos_core::competition::results::{MatchResults, MatchSetup, Sides};
+use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::schedule::Pair;
-use openswos_core::world::{CompetitionRef, LeagueLink, TableContent};
+use openswos_core::competition::start::{LoadedTeam, Pitch};
+use openswos_core::competition::table::Score;
+use openswos_core::competition::tournament::TournamentState;
+use openswos_core::sim::SimError;
+use openswos_core::world::{CompetitionRef, LeagueLink, Source, TableContent};
+use openswos_oracle::tables::world_2627;
+use openswos_rng::Rng;
+use openswos_team_resource::TeamControls;
 use openswos_test_utils::tactics_path;
 use openswos_world_extract::check::{builtin_tactics, game_data};
 use openswos_world_package_resource::WorldPackage;
+use openswos_world_rules_resource::league_splits::table;
 
 mod common;
 use common::completed;
@@ -49,6 +62,57 @@ const ENGLISH_CUP_CLUBS: usize = 64;
 
 /// The European Championships' groups' clubs.
 const EURO_GROUP: u8 = 4;
+
+/// Its split divisions (`kWorld2627Splits`).
+const SPLITS: usize = 38;
+
+/// The league slots a division's start reads its clubs from (at most a table's rows).
+const LEAGUE_SLOTS: u8 = 64;
+
+/// The most matches a split division's season plays (World 2026-27's: 480 at most).
+const MAX_MATCHES: usize = 1000;
+
+/// The goals a home side scores here: its match's number modulo this.
+const HOME_GOALS: usize = 3;
+
+/// The goals an away side scores here: its match's number modulo this.
+const AWAY_GOALS: usize = 2;
+
+/// A season's results: each match's goals by its number, draws among them.
+#[derive(Default)]
+struct Results {
+    /// The matches given.
+    given: usize,
+}
+
+impl MatchResults for Results {
+    fn normal_time(
+        &mut self,
+        _competition: &RunningCompetition,
+        _sides: Sides,
+        _setup: &MatchSetup,
+        _rng: &mut Rng,
+    ) -> Result<Score, SimError> {
+        let goals = |modulo: usize| u16::try_from(self.given % modulo).expect("a few goals");
+        let score = Score {
+            home: goals(HOME_GOALS),
+            away: goals(AWAY_GOALS),
+        };
+        self.given += 1;
+        Ok(score)
+    }
+
+    fn extra_time(&mut self, _sides: Sides, _rng: &mut Rng) -> Result<Score, SimError> {
+        Ok(Score { home: 0, away: 0 })
+    }
+
+    fn penalties(&mut self, _sides: Sides, _rng: &mut Rng) -> Result<Score, SimError> {
+        Ok(Score { home: 0, away: 0 })
+    }
+}
+
+/// The clubs of the Welsh league, which splits.
+const WALES_CLUBS: u8 = 12;
 
 #[test]
 fn world_2627_completes_into_a_valid_world() {
@@ -180,4 +244,152 @@ fn world_2627_completes_into_a_valid_world() {
     };
     assert!(world.is_played(english));
     assert_eq!(world.cup(cup).seeds.len(), ENGLISH_CUP_CLUBS);
+
+    // Its split divisions: the Mod's tables decoded into `rules/league_splits.json`, each
+    // encoded back byte for byte as its compiler lays it out, each one the world serves.
+    let baked = world_2627().expect("the install, run once");
+    assert_eq!(baked.league_splits.len(), SPLITS);
+    for split in &baked.league_splits {
+        let decoded = table::decode(&split.table).expect("a table the compiler writes");
+        assert_eq!(
+            table::encode(&decoded, split.table[0]).expect("a table"),
+            split.table,
+            "country {}, division {}",
+            split.country,
+            split.division
+        );
+        let served = world
+            .league_split(TeamFileNumber(split.country), split.division, decoded.clubs)
+            .expect("served");
+        assert_eq!(served.data(), &decoded);
+    }
+    // Wales: two groups of six after three meetings, a single round robin each, hosted by the
+    // matrix.
+    let wales = world
+        .league_split(TeamFileNumber(37), 0, WALES_CLUBS)
+        .expect("Wales' split");
+    assert_eq!((wales.days_before(), wales.days().len()), (33, 5));
+    assert_eq!(wales.stages()[0].groups.len(), 2);
+    each_split_starts(world);
+}
+
+/// Each of `world`'s split divisions starts as its split states (its country's league, the
+/// division of its clubs, its own cycles, and with stages the split's days and its state), and
+/// with stages plays its season through the port: every day, its split's stages played.
+fn each_split_starts(world: &World) {
+    let mut before = RunningCompetition::default();
+    for ordinal in 0..LEAGUE_SLOTS {
+        before.set_league_team(usize::from(ordinal), [0, ordinal]);
+    }
+    let splits = world.splits();
+    for (index, split) in splits.iter().enumerate() {
+        let what = format!(
+            "country {}, division {}",
+            split.country().0,
+            split.division()
+        );
+        let league = world
+            .country_tables()
+            .iter()
+            .find_map(|table| match &table.content {
+                TableContent::Own { leagues, .. } if table.number == split.country() => {
+                    leagues.first().copied()
+                }
+                TableContent::Own { .. } | TableContent::Region(_) => None,
+            })
+            .unwrap_or_else(|| panic!("{what}: its country's league"));
+        let division = usize::from(split.division());
+        let resolved = WorldDivision::resolve(
+            world,
+            CompetitionRef::League(league),
+            Source::Record,
+            division,
+        )
+        .unwrap_or_else(|error| panic!("{what}: {error}"));
+        let mut ours = before.clone();
+        start_division(
+            &mut ours,
+            &resolved.start(Pitch::Seasonal),
+            world.schedules(),
+            splits,
+            |[_, ordinal]| {
+                Some(LoadedTeam {
+                    identity: i32::from(ordinal),
+                    controls: TeamControls::Computer,
+                    prices: [0; 16],
+                })
+            },
+            &mut Rng::default(),
+        )
+        .unwrap_or_else(|error| panic!("{what}: {error}"));
+        assert_eq!(
+            ours.num_teams(),
+            i16::from(split.clubs()),
+            "{what}: its clubs"
+        );
+        assert_eq!(
+            ours.play_each_team(),
+            i16::from(split.cycles()),
+            "{what}: its cycles"
+        );
+        if split.stages().is_empty() {
+            assert_eq!(ours.split_magic(), 0, "{what}: no split");
+            continue;
+        }
+        let days = usize::from(split.days_before()) + split.days().len();
+        assert_eq!(
+            usize::from(ours.league_total_matches()),
+            days,
+            "{what}: its days"
+        );
+        let entry = u8::try_from(index + 1).expect("38 splits");
+        assert_eq!(
+            (ours.split_magic(), ours.split_entry(), ours.split_clubs()),
+            (SPLIT_MAGIC, entry, split.clubs()),
+            "{what}: its state"
+        );
+        if let Some(weeks) = split.weeks() {
+            let started: Vec<u8> = (0..days).map(|day| ours.phase_start_month(day)).collect();
+            assert_eq!(started, weeks, "{what}: its weeks");
+        }
+        let rules = LeagueRules {
+            schedule: world
+                .schedules()
+                .of(CompetitionRef::League(league), split.clubs()),
+            splits,
+        };
+        let mut state = SplitState::default();
+        let mut results = Results::default();
+        while ours.min_substitutes() != 0 {
+            assert!(
+                results.given < MAX_MATCHES,
+                "{what}: a season that never ends"
+            );
+            play_result(
+                &mut ours,
+                &mut TournamentState::default(),
+                &rules,
+                &mut state,
+                &mut results,
+                |identity| Some(identity.to_string().into_bytes()),
+                &mut Rng::default(),
+            )
+            .unwrap_or_else(|error| panic!("{what}, match {}: {error}", results.given));
+        }
+        assert_eq!(
+            usize::from(ours.league_match_progress()),
+            days,
+            "{what}: every day played"
+        );
+        let last = split
+            .stages()
+            .iter()
+            .rposition(|stage| usize::from(stage.first_day) < split.days().len())
+            .expect("a stage played");
+        assert_eq!(
+            usize::from(ours.split_frozen()),
+            last + 1,
+            "{what}: its last stage played"
+        );
+    }
 }

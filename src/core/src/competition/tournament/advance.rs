@@ -17,6 +17,7 @@ use super::TournamentState;
 use super::own_draw::Ranking;
 use super::stage::{LoadError, StageRules, load, slot};
 use crate::competition::cup::{CupPlayError, winners_first};
+use crate::competition::league::split::Split;
 use crate::competition::league::{PlayError, place_row, sort_table};
 use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::start::LoadedTeam;
@@ -145,9 +146,9 @@ pub fn next_stage(
         .own_draw
         .map_or(Ranking::ByPlace, |draw| draw.ranking());
     if state.slot_is_league_format(stage) != 0 {
-        groups_end(state, competition, stage, ranking, &name)?;
+        groups_end(state, competition, stage, ranking, rules.splits, &name)?;
     } else {
-        knockout_end(state, competition, stage, ranking, &name)?;
+        knockout_end(state, competition, stage, ranking, rules.splits, &name)?;
     }
     state.set_round_complete(current.wrapping_add(1).cast_signed());
     load(state, competition, rules, &teams, rng)?;
@@ -191,11 +192,12 @@ fn through(state: &TournamentState, stage: usize) -> Result<(u16, u16), NextStag
 /// The table made one group of every team, then sorted.
 fn sort_as_one(
     competition: &mut RunningCompetition,
+    splits: &[Split],
     name: &impl Fn(i32) -> Option<Vec<u8>>,
 ) -> Result<(), NextStageError> {
     competition.set_match_pairs_per_round(1);
     competition.set_total_matches_in_round(competition.num_teams());
-    sort_table(competition, name)?;
+    sort_table(competition, splits, name)?;
     Ok(())
 }
 
@@ -224,11 +226,12 @@ fn groups_end(
     competition: &mut RunningCompetition,
     stage: usize,
     ranking: Ranking,
+    splits: &[Split],
     name: &impl Fn(i32) -> Option<Vec<u8>>,
 ) -> Result<(), NextStageError> {
     match ranking {
-        Ranking::ByPlace => by_place(state, competition, stage, name)?,
-        Ranking::ByGroup => by_group(state, competition, stage, name)?,
+        Ranking::ByPlace => by_place(state, competition, stage, splits, name)?,
+        Ranking::ByGroup => by_group(state, competition, stage, splits, name)?,
     }
     let count = walked(competition.num_teams());
     if count > 0 && !TournamentState::has_team_index(count - 1) {
@@ -259,6 +262,7 @@ fn by_place(
     state: &TournamentState,
     competition: &mut RunningCompetition,
     stage: usize,
+    splits: &[Split],
     name: &impl Fn(i32) -> Option<Vec<u8>>,
 ) -> Result<(), NextStageError> {
     let (quotient, remainder) = through(state, stage)?;
@@ -280,7 +284,7 @@ fn by_place(
         }
         first = first.wrapping_sub(GROUP_STEP);
     }
-    sort_as_one(competition, name)?;
+    sort_as_one(competition, splits, name)?;
     if remainder != 0 {
         let skipped = usize::from(quotient.wrapping_mul(state.slot_groups(stage)));
         group_bonuses(
@@ -290,7 +294,7 @@ fn by_place(
             PLACE_GROUPS,
             PLACE_GROUP_BONUS,
         )?;
-        sort_table(competition, name)?;
+        sort_table(competition, splits, name)?;
     }
     Ok(())
 }
@@ -303,6 +307,7 @@ fn by_group(
     state: &TournamentState,
     competition: &mut RunningCompetition,
     stage: usize,
+    splits: &[Split],
     name: &impl Fn(i32) -> Option<Vec<u8>>,
 ) -> Result<(), NextStageError> {
     if state.round_complete() != 0 {
@@ -325,7 +330,7 @@ fn by_group(
             }
         }
     }
-    sort_as_one(competition, name)?;
+    sort_as_one(competition, splits, name)?;
     group_bonuses(
         state,
         competition,
@@ -333,7 +338,7 @@ fn by_group(
         GROUP_GROUPS,
         GROUP_GROUP_BONUS,
     )?;
-    sort_table(competition, name)?;
+    sort_table(competition, splits, name)?;
     Ok(())
 }
 
@@ -346,6 +351,7 @@ fn knockout_end(
     competition: &mut RunningCompetition,
     stage: usize,
     ranking: Ranking,
+    splits: &[Split],
     name: &impl Fn(i32) -> Option<Vec<u8>>,
 ) -> Result<(), NextStageError> {
     let through = state.slot_division_factor(stage);
@@ -364,7 +370,7 @@ fn knockout_end(
             }
         }
         if ranking == Ranking::ByGroup {
-            by_group(state, competition, stage, name)?;
+            by_group(state, competition, stage, splits, name)?;
         }
     }
     let mut count = competition.num_teams().cast_unsigned();
@@ -383,7 +389,12 @@ fn knockout_end(
 
 #[cfg(test)]
 mod tests {
+    use openswos_world_rules_resource::{
+        LeagueSplit, PointsRule, SplitGroup, SplitPair, SplitStage,
+    };
+
     use super::*;
+    use crate::competition::league::split::SPLIT_MAGIC;
     use crate::competition::running::StandingsRow;
     use crate::competition::table::Line;
 
@@ -402,6 +413,7 @@ mod tests {
                 cup: b"C",
             },
             own_draw: None,
+            splits: &[],
         }
     }
 
@@ -491,7 +503,7 @@ mod tests {
                 },
             );
         }
-        by_place(&state, &mut competition, 0, &name).expect("ranked");
+        by_place(&state, &mut competition, 0, &[], &name).expect("ranked");
         let order: Vec<u16> = (0..4)
             .map(|place| competition.team_entry_offset(place) / ROW_BYTES)
             .collect();
@@ -499,6 +511,119 @@ mod tests {
         assert_eq!(order, [0, 2, 3, 1]);
         assert_eq!(competition.row(0).line.points, 32_000);
         assert_eq!(competition.row(3).line.points, 2001);
+    }
+
+    /// Two groups of two, `through` of them through, row `r` the team `r`, row 3 a point;
+    /// marked as a split league of four would leave it (its stage frozen: rows 1 and 2 its
+    /// first group) when `marked`.
+    fn groups_of_two(through: u16, marked: bool) -> (TournamentState, RunningCompetition) {
+        let mut state = TournamentState::default();
+        state.set_slot_groups(0, 2);
+        state.set_slot_division_factor(0, through);
+        let mut competition = RunningCompetition::default();
+        competition.set_comp_id(40);
+        competition.set_match_pairs_per_round(2);
+        competition.set_total_matches_in_round(2);
+        competition.set_num_teams(4);
+        for row in 0..4u16 {
+            let place = usize::from(row);
+            competition.set_team_entry_offset(place, row * ROW_BYTES);
+            let line = Line {
+                played: 0,
+                won: 0,
+                drawn: 0,
+                lost: 0,
+                goals_for: 0,
+                goals_against: 0,
+                points: u16::from(row == 3),
+            };
+            competition.set_row(
+                place,
+                StandingsRow {
+                    team: i32::from(row),
+                    line,
+                },
+            );
+        }
+        if marked {
+            competition.set_split_magic(SPLIT_MAGIC);
+            competition.set_split_entry(1);
+            competition.set_split_clubs(4);
+            competition.set_split_comp_id(40);
+            competition.set_split_frozen(1);
+            for (row, group) in [1, 0, 0, 1].into_iter().enumerate() {
+                competition.set_split_group(row, group);
+            }
+        }
+        (state, competition)
+    }
+
+    #[test]
+    fn a_split_s_state_left_in_the_competition_orders_a_stage_s_tables() {
+        let group = |first| SplitGroup {
+            first,
+            size: 2,
+            points: PointsRule::Kept,
+        };
+        let split = Split::new(LeagueSplit {
+            country: 0,
+            division: 0,
+            clubs: 4,
+            cycles: 1,
+            days_before: 1,
+            days: vec![vec![SplitPair {
+                home: 0,
+                away: 1,
+                matrix: false,
+            }]],
+            weeks: None,
+            stages: vec![SplitStage {
+                first_day: 0,
+                groups: vec![group(0), group(2)],
+                reset: false,
+                keep: false,
+                rows: false,
+                wins: false,
+                hosts: None,
+                places: None,
+                members: Some(vec![1, 0, 0, 1]),
+                stage_title: None,
+                table: None,
+                annual: false,
+            }],
+        })
+        .expect("a split");
+        let splits = [split];
+        let first_two = |competition: &RunningCompetition| {
+            let mut rows: Vec<u16> = (0..2)
+                .map(|place| competition.team_entry_offset(place) / ROW_BYTES)
+                .collect();
+            rows.sort_unstable();
+            rows
+        };
+        // By place (two through: one sort; three: a second for the place some go through on),
+        // and by group (two sorts): each sort the split's, rows 1 and 2 its first group.
+        for (through, ranking) in [
+            (2, Ranking::ByPlace),
+            (3, Ranking::ByPlace),
+            (2, Ranking::ByGroup),
+        ] {
+            let ranked = |marked: bool| {
+                let (state, mut competition) = groups_of_two(through, marked);
+                match ranking {
+                    Ranking::ByPlace => by_place(&state, &mut competition, 0, &splits, &name),
+                    Ranking::ByGroup => by_group(&state, &mut competition, 0, &splits, &name),
+                }
+                .expect("ranked");
+                first_two(&competition)
+            };
+            assert_eq!(ranked(true), [1, 2], "{through} through, {ranking:?}");
+            assert_ne!(
+                ranked(false),
+                [1, 2],
+                "{through} through, {ranking:?}: no split"
+            );
+        }
     }
 
     #[test]
@@ -512,7 +637,15 @@ mod tests {
             competition.set_grid_pairing(usize::from(place), place);
         }
         competition.set_cup_round_result(0, crate::competition::cup::ResultFlags::AWAY_WON);
-        knockout_end(&mut state, &mut competition, 0, Ranking::ByPlace, &name).expect("ended");
+        knockout_end(
+            &mut state,
+            &mut competition,
+            0,
+            Ranking::ByPlace,
+            &[],
+            &name,
+        )
+        .expect("ended");
         let order: Vec<u8> = (0..4).map(|place| state.team_index(place)).collect();
         assert_eq!(order, [1, 2, 0, 3]);
         // A doubled next bracket swaps the first two ties.
@@ -520,7 +653,15 @@ mod tests {
         for place in 0..4u8 {
             competition.set_grid_pairing(usize::from(place), place);
         }
-        knockout_end(&mut state, &mut competition, 0, Ranking::ByPlace, &name).expect("ended");
+        knockout_end(
+            &mut state,
+            &mut competition,
+            0,
+            Ranking::ByPlace,
+            &[],
+            &name,
+        )
+        .expect("ended");
         let order: Vec<u8> = (0..4).map(|place| state.team_index(place)).collect();
         assert_eq!(order, [0, 3, 1, 2]);
     }

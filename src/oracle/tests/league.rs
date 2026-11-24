@@ -7,6 +7,8 @@
 //! not built and these tests are not either (`tests/available.rs` says so).
 #![cfg(not(oracle_unavailable))]
 
+mod splits;
+
 use std::sync::LazyLock;
 
 use openswos_common::Nibble;
@@ -14,6 +16,7 @@ use openswos_common::json::JsonByte;
 use openswos_competitions_json_resource::{
     CompetitionHeader, CompetitionType, Cup, CupKind, Division, League, RoundRules, SymbolId,
 };
+use openswos_core::competition::league::split::Split;
 use openswos_core::competition::league::{
     DivisionStart, LeagueRecord, StartError, WorldDivision, start_division,
 };
@@ -30,8 +33,11 @@ use openswos_rng::{Generator, Rng};
 use openswos_team_resource::TeamControls;
 use openswos_test_utils::world_1996_97_path;
 use openswos_world_package_resource::{PackageFiles, WorldPackage};
+use openswos_world_rules_resource::LeagueSplit;
+use openswos_world_rules_resource::league_splits::table;
 use proptest::collection::vec;
 use proptest::prelude::*;
+use splits::split;
 
 /// The name pointer's bytes in the image (an address: the C's own, not compared).
 const NAME_POINTER: std::ops::Range<usize> = 40..48;
@@ -60,9 +66,9 @@ const CUP_IDS: std::ops::RangeInclusive<u8> = 0..=35;
 /// The divisions a record has here: four at most, as the default names.
 const MAX_DIVISIONS: usize = 4;
 
-/// The clubs of a division here: 1 to 24, the sizes upstream has round robins of (an odd one
-/// halts).
-const CLUBS: std::ops::RangeInclusive<i8> = 1..=24;
+/// The clubs of a division here: 1 to the table's 64 rows. Upstream has round robins of 2 to
+/// 24 (an odd one halts); a bigger even size starts without one (a split's days may play it).
+const CLUBS: std::ops::RangeInclusive<i8> = 1..=64;
 
 /// A `WORLD.ini` for the committed package, which holds none (its fingerprint, which covers
 /// the rosters, is not read here).
@@ -160,6 +166,33 @@ fn record() -> impl Strategy<Value = (RecordBytes, u16)> {
             },
         );
     prop_oneof![league, cup]
+}
+
+/// The clubs of `record`'s division `division` as upstream's start reads them.
+fn division_clubs(record: &RecordBytes, division: u16) -> i8 {
+    match record {
+        RecordBytes::League { divisions, .. } => divisions[usize::from(division)][0],
+        RecordBytes::Cup {
+            round_string_base, ..
+        } => *round_string_base,
+    }
+}
+
+/// A record, a division of it, and the world's splits: some of its own division (its country,
+/// its division, its clubs), some of others.
+fn record_and_splits() -> impl Strategy<Value = (RecordBytes, u16, Vec<LeagueSplit>)> {
+    record().prop_flat_map(|(record, division)| {
+        let country = header_of(&record)[2];
+        let clubs = division_clubs(&record, division).cast_unsigned() % 33;
+        let own = split(country, u8::try_from(division).expect("4 divisions"), clubs);
+        let other = (any::<u8>(), 0..4u8, 0..=32u8)
+            .prop_flat_map(|(country, division, clubs)| split(country, division, clubs));
+        (
+            Just(record),
+            Just(division),
+            vec(prop_oneof![3 => own, 1 => other], 0..=3),
+        )
+    })
 }
 
 /// The core's record of `bytes`, through the competition files' models.
@@ -273,7 +306,7 @@ proptest! {
     #[test]
     fn a_division_starts_as_upstream_starts_it(
         before in vec(any::<u8>(), IMAGE_LEN),
-        (record, division) in record(),
+        (record, division, splits) in record_and_splits(),
         defaults in [name(), name(), name(), name()],
         (national, continental) in any::<(bool, bool)>(),
         pitch_type in prop_oneof![Just(SEASONAL), any::<u16>()],
@@ -298,7 +331,13 @@ proptest! {
         let (seed, xor_index, xor_key) = state;
         let mut oracle = Oracle::lock();
         oracle.set_rand2_state(RandState { seed, xor_index, xor_key });
+        let tables: Vec<(u8, u8, Vec<u8>)> = splits
+            .iter()
+            .map(|split| (split.country, split.division, table::encode(split, 0).expect("a table")))
+            .collect();
+        oracle.set_league_splits(&tables);
         let upstream = oracle.start_division(&setup);
+        let splits: Vec<Split> = splits.into_iter().map(|split| Split::new(split).expect("a split")).collect();
         let mut rng = Rng::default();
         rng.secondary = Generator { seed, xor_index, xor_key };
         let core_record = core_record(&record);
@@ -314,7 +353,7 @@ proptest! {
             pitch: if pitch_type == SEASONAL { Pitch::Seasonal } else { Pitch::Type(pitch_type.cast_signed()) },
         };
         let mut ours = RunningCompetition::from_image(&before);
-        let started = start_division(&mut ours, &start, &SCHEDULES, |team| {
+        let started = start_division(&mut ours, &start, &SCHEDULES, &splits, |team| {
             let [country, ordinal] = team;
             Some(if country == CAREER_COUNTRY {
                 LoadedTeam { identity: -1, controls: TeamControls::Computer, prices: career_team }
@@ -465,6 +504,7 @@ fn world_1996_97s_leagues_start_as_upstreams_compiled_records() {
                 &mut ours,
                 &resolved.start(Pitch::Seasonal),
                 world.schedules(),
+                world.splits(),
                 |[country, ordinal]| {
                     Some(if country == CAREER_COUNTRY {
                         LoadedTeam {

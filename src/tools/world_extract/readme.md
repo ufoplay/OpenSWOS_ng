@@ -129,7 +129,7 @@ so the package is self-contained:
     checked against the oracle's. The cups' draws (the real bracket, the quotas, the
     European place) join `rules/national_cups.json` with M5.
 - **96/97's career params** (D12).
-- **The seven rules files**:
+- **The eight rules files**:
   - `calendar.json`: 2026;
   - `country_details.json`: each country's continent and adjective, from the countries'
     table the install leaves;
@@ -145,7 +145,11 @@ so the package is self-contained:
     and lists, which name 96/97's records and copies: the world keeps them), the world's
     records of `continental_record`'s ids joining the continental class;
   - `draws.json`: the world's tournament records of the ids upstream's own draws name (the
-    same as World 1996-97's: the world keeps them).
+    same as World 1996-97's: the world keeps them);
+  - `league_splits.json`: its 38 split divisions (`WorldData2627_LeagueSplits`, the Mod's
+    tables read through the oracle), decoded (`world_rules`' `league_splits::table`): a table
+    the Mod's compiler does not write is refused, and so is one listed under another country
+    or division than it states. World 1996-97 has none (no file).
 
 The result is checked before it is written: a valid world with valid game data
 (`openswos_core`: its 107 rosters, its pool of 900, the built-in tactics; every seeded team of
@@ -200,8 +204,11 @@ does:
   rosters, a pool of 900; Italy's 256 clubs, Europe's 55 national teams, the season's 91
   countries, the new countries' continents, England's play-off links kept; the league phases
   in the career, 96/97's European cups unplayed; 126 cups, Italy's and Wales' tables with
-  their league cups, Andorra's with its cup, the English cup's 64 clubs). Skipped without the
-  oracle or the network.
+  their league cups, Andorra's with its cup, the English cup's 64 clubs; its 38 split
+  divisions, each table decoded and encoded back byte for byte, each served by the world,
+  Wales' two groups of six; each started through the core as its split states, its own
+  cycles, days, weeks and state, and with a stage played through its season to its last
+  stage, the 30-club ones without a round robin). Skipped without the oracle or the network.
 - `tests/committed.rs`: `data/worlds/1996-97/` is the extraction from the pinned checkout,
   file for file, byte for byte (after an upstream bump that changes it,
   `just world_extract_9697_data`). Skipped without the oracle.

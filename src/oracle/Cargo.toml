@@ -31,6 +31,7 @@ openswos_tac_resource = { workspace = true }
 openswos_team_resource = { workspace = true }
 openswos_test_utils = { workspace = true }
 openswos_world_package_resource = { workspace = true }
+openswos_world_rules_resource = { workspace = true }
 proptest = { workspace = true }
 
 # The workspace's lints, but `unsafe_code` denied rather than forbidden: the FFI module, and

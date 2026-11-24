@@ -1,0 +1,447 @@
+//! `openswos_core::competition::league::split` against upstream's src/league_split.c: a split
+//! division of any even number of clubs, its split any that plays (`splits::split`: a stage at
+//! least, and their rules; its days before, within the engine's season, and after, empty days
+//! among them; other splits before it), started
+//! by the port (`start_division`, the start `league.rs` checks), the split's state outside the
+//! competition any, then played through its season on both sides match by match
+//! (`DIY_PlayOrSimulateLeagueFixture`: the split's pairs, its days counted, its stages frozen,
+//! its head-to-head points, its table in its groups, the qualifiers at the end), the image and
+//! the split's statics alike after each; or walked through it as the career calendar walks a
+//! season (`DIY_GetCurrentFixtureTeamPtrs`, `DIY_AdvanceLeagueProgressAfterMatch` in the walk:
+//! no stage frozen, the places the rows). And World 2026-27's split divisions, upstream's own
+//! tables, each played and walked through a season alike. Without upstream's checkout the
+//! oracle is not built and these tests are not either (`tests/available.rs` says so).
+#![cfg(not(oracle_unavailable))]
+
+mod given;
+mod splits;
+
+use std::sync::LazyLock;
+
+use given::Given;
+use openswos_core::World;
+use openswos_core::competition::league::split::{HEAD_TO_HEAD, Split, SplitState};
+use openswos_core::competition::league::{
+    DivisionStart, LeagueRecord, LeagueRules, PlayError, advance, fixture, play_result,
+    start_division,
+};
+use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
+use openswos_core::competition::start::{LoadedTeam, Pitch};
+use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
+use openswos_oracle::Oracle;
+use openswos_oracle::play::{ResultSetup, Teams};
+use openswos_oracle::split::SplitStatics;
+use openswos_rng::Rng;
+use openswos_team_resource::TeamControls;
+use openswos_test_utils::world_1996_97_path;
+use openswos_world_package_resource::{PackageFiles, WorldPackage};
+use openswos_world_rules_resource::league_splits::table;
+use openswos_world_rules_resource::{LeagueSplit, SplitPair, SplitStage};
+use proptest::collection::vec;
+use proptest::prelude::*;
+use splits::{split, split_stage};
+
+/// The identity of the career club in a standings row.
+const CAREER_CLUB: i32 = -1;
+
+/// The career club's global team number here.
+const CAREER_NUMBER: u16 = 1000;
+
+/// Half the clubs of a split division here: an even number of clubs (World 1996-97's odd round
+/// robins play no real rounds), 2 to 32 (past 24, no round robin: the split plays every day).
+const HALF_CLUBS: std::ops::RangeInclusive<u8> = 1..=16;
+
+/// World 2026-27's split divisions (`kWorld2627Splits`).
+const WORLD_2627_SPLITS: usize = 38;
+
+/// Its split divisions compared here: all but its 3 of no stage (only their cycles: the
+/// engine's) and its odd one (Gibraltar's 11 clubs, whose real rounds World 1996-97's round
+/// robins have not).
+const WORLD_2627_COMPARED: usize = 34;
+
+/// The letters of a team's name.
+const LETTERS: u8 = 26;
+
+/// Half the clubs of a small one: up to 8, whose groups may count head-to-head points.
+const HALF_SMALL: std::ops::RangeInclusive<u8> = 1..=4;
+
+/// The country of the split division here, and of the other splits (another country).
+const COUNTRY: u8 = 31;
+
+/// The other splits' country.
+const OTHER_COUNTRY: u8 = 32;
+
+/// The league's competition id here (a league's: below the continental contests).
+const COMP_ID: u8 = 40;
+
+/// The league's first month and last (`beginMonth`, `endMonth`): a season's.
+const MONTHS: (i8, i8) = (0x40, 0x20);
+
+/// A win's points here.
+const WIN_POINTS: std::ops::RangeInclusive<i8> = 2..=3;
+
+/// The most matches a season plays here.
+const MAX_MATCHES: usize = 4000;
+
+/// The goals a side scores here: below this.
+const GOALS: u64 = 4;
+
+/// A multiplier mixing a season's seed with a match's number (Knuth's MMIX LCG's).
+const MIX: u64 = 6_364_136_223_846_793_005;
+
+/// The high bits of the mix the goals are drawn from.
+const MIX_SHIFT: u32 = 33;
+
+/// The name pointer's bytes (an address: the C's own).
+const NAME_POINTER: std::ops::Range<usize> = 40..48;
+
+/// A `WORLD.ini` for the committed package, which holds none.
+const WORLD_INI: &str = "tag = 9697\nname = World 1996-97\nfingerprint = 0000000000000000\n";
+
+/// World 1996-97, from its committed package: its round robins are the ones upstream compiles.
+static WORLD: LazyLock<World> = LazyLock::new(|| {
+    let mut files = PackageFiles::read_dir(&world_1996_97_path()).expect("the committed package");
+    files
+        .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
+        .expect("a safe path");
+    let opened = WorldPackage::from_files(&files).expect("the package opens");
+    World::from_package(&opened.package).expect("a valid world")
+});
+
+/// A split league's case: its country, division and clubs, the world's splits (the division's
+/// last), whether the career club is its first row, the teams' names, the state outside the
+/// competition, the season's seed, a win's points.
+#[derive(Debug, Clone)]
+struct Case {
+    country: u8,
+    division: u8,
+    clubs: u8,
+    splits: Vec<LeagueSplit>,
+    career: bool,
+    names: Vec<Vec<u8>>,
+    head_to_head: (Vec<u8>, Vec<u8>),
+    seed: u64,
+    win: i8,
+}
+
+/// The division's split made one that plays: a stage at least (`stage` when it has none), its
+/// split within the engine's season (its cycles of `clubs - 1` days; from the first day for a
+/// size of no round robin), its last day a match at least (upstream reads past its pairs for
+/// none: the port refuses, `split::play`'s tests), its weeks as many as its days.
+fn playing(mut split: LeagueSplit, stage: SplitStage, clubs: u8) -> LeagueSplit {
+    if split.stages.is_empty() {
+        split.stages.push(stage);
+    }
+    while split.days.last().is_some_and(Vec::is_empty) {
+        split.days.pop();
+    }
+    let season = if WORLD.schedules().of_size(clubs).is_some() {
+        u16::from(split.cycles) * u16::from(clubs - 1)
+    } else {
+        0
+    };
+    split.days_before = u8::try_from(u16::from(split.days_before) % (season + 1)).expect("a day");
+    if split.days.is_empty() {
+        split.days_before = split.days_before.max(1);
+        if season == 0 {
+            split.days.push(vec![SplitPair {
+                home: 0,
+                away: 1,
+                matrix: false,
+            }]);
+            split.days_before = 0;
+        }
+    }
+    let days = usize::from(split.days_before) + split.days.len();
+    if let Some(weeks) = &mut split.weeks {
+        weeks.resize(days, 0);
+    }
+    split
+}
+
+/// Any case.
+fn case() -> impl Strategy<Value = Case> {
+    prop_oneof![HALF_SMALL, HALF_CLUBS].prop_flat_map(|half| {
+        let clubs = half * 2;
+        (
+            (split(COUNTRY, 0, clubs), split_stage(clubs))
+                .prop_map(move |(own, stage)| playing(own, stage, clubs)),
+            vec(split(OTHER_COUNTRY, 0, clubs), 0..=2),
+            any::<bool>(),
+            vec(vec(b'A'..=b'C', 1..=3), usize::from(clubs)),
+            (
+                vec(any::<u8>(), HEAD_TO_HEAD),
+                vec(any::<u8>(), HEAD_TO_HEAD),
+            ),
+            any::<u64>(),
+            WIN_POINTS,
+        )
+            .prop_map(
+                move |(own, others, career, names, head_to_head, seed, win)| Case {
+                    country: COUNTRY,
+                    division: 0,
+                    clubs,
+                    splits: others.into_iter().chain([own]).collect(),
+                    career,
+                    names,
+                    head_to_head,
+                    seed,
+                    win,
+                },
+            )
+    })
+}
+
+/// Match `number`'s goals in the season of `seed`.
+fn result(seed: u64, number: usize) -> (u16, u16) {
+    let mixed = seed
+        .wrapping_add(u64::try_from(number).expect("a few matches"))
+        .wrapping_mul(MIX)
+        >> MIX_SHIFT;
+    let goals = |value: u64| u16::try_from(value % GOALS).expect("a few goals");
+    (goals(mixed), goals(mixed / GOALS))
+}
+
+/// The identity of the league's team `ordinal`: the career club the first when it plays.
+fn identity(career: bool, ordinal: u8) -> i32 {
+    if career && ordinal == 0 {
+        CAREER_CLUB
+    } else {
+        i32::from(ordinal)
+    }
+}
+
+/// The teams upstream names: each club its name and its ordinal as its number, the career
+/// club the first's name.
+fn teams(case: &Case) -> Teams {
+    Teams {
+        selected: case.names.iter().cloned().zip(0..).collect(),
+        career: (case.names[0].clone(), CAREER_NUMBER),
+    }
+}
+
+/// The core's name of identity `identity`.
+fn name_of(teams: &Teams) -> impl Fn(i32) -> Option<Vec<u8>> + '_ {
+    |identity| match identity {
+        CAREER_CLUB => Some(teams.career.0.clone()),
+        _ => usize::try_from(identity)
+            .ok()
+            .and_then(|index| teams.selected.get(index))
+            .map(|(name, _)| name.clone()),
+    }
+}
+
+/// The division of `case` started by the port with the world's splits `splits`, or why not.
+fn started(case: &Case, splits: &[Split]) -> Result<RunningCompetition, String> {
+    let clubs = i8::try_from(case.clubs).expect("16 clubs");
+    let record = LeagueRecord {
+        comp_id: COMP_ID,
+        country: case.country,
+        begin_month: MONTHS.0,
+        end_month: MONTHS.1,
+        rounds: 1,
+        points_for_win: case.win,
+        substitutes: 0x35,
+        divisions: vec![[clubs, 1, 0, 1, 0, 0]; usize::from(case.division) + 1],
+    };
+    let start = DivisionStart {
+        record: &record,
+        division: usize::from(case.division),
+        name: b"SPLIT",
+        prefix: None,
+        default_name: b"DIY LEAGUE",
+        continental: false,
+        pitch: Pitch::Seasonal,
+    };
+    let mut competition = RunningCompetition::default();
+    for ordinal in 0..case.clubs {
+        competition.set_league_team(usize::from(ordinal), [case.country, ordinal]);
+    }
+    let career = case.career;
+    start_division(
+        &mut competition,
+        &start,
+        WORLD.schedules(),
+        splits,
+        |[_, ordinal]| {
+            Some(LoadedTeam {
+                identity: identity(career, ordinal),
+                controls: TeamControls::Computer,
+                prices: [ordinal; 16],
+            })
+        },
+        &mut Rng::default(),
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(competition)
+}
+
+/// `state` as upstream's statics.
+fn statics(state: &SplitState) -> SplitStatics {
+    SplitStatics {
+        career: state.career,
+        simulated: state.simulated,
+        pending: state.pending,
+        ended: state.ended,
+        walking: u8::from(state.walking),
+    }
+}
+
+/// The images alike, the name pointer aside.
+fn alike(
+    ours: &[u8; IMAGE_LEN],
+    theirs: &[u8; IMAGE_LEN],
+    what: &str,
+) -> Result<(), TestCaseError> {
+    for (offset, (&mine, &upstream)) in ours.iter().zip(theirs.iter()).enumerate() {
+        if !NAME_POINTER.contains(&offset) {
+            prop_assert_eq!(mine, upstream, "{}: byte {}", what, offset);
+        }
+    }
+    Ok(())
+}
+
+/// Whether a refusal is the port's where upstream reads its split's table past its pairs (a
+/// last day of no match).
+fn refused_past_pairs(error: &PlayError) -> bool {
+    matches!(error, PlayError::SplitPairPastDays { .. })
+}
+
+/// The case's split league played (or walked) through its season on both sides.
+fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
+    let splits: Vec<Split> = case
+        .splits
+        .iter()
+        .map(|split| Split::new(split.clone()).expect("a split"))
+        .collect();
+    let started = started(case, &splits);
+    prop_assume!(started.is_ok(), "{:?}", started);
+    let mut ours = started.expect("started");
+    let tables: Vec<(u8, u8, Vec<u8>)> = case
+        .splits
+        .iter()
+        .map(|split| {
+            (
+                split.country,
+                split.division,
+                table::encode(split, 0).expect("a table"),
+            )
+        })
+        .collect();
+    let teams = teams(case);
+    let (career, simulated) = &case.head_to_head;
+    let mut state = SplitState {
+        career: career.as_slice().try_into().expect("64 points"),
+        simulated: simulated.as_slice().try_into().expect("64 points"),
+        pending: 0,
+        ended: 0,
+        walking,
+    };
+    let mut oracle = Oracle::lock();
+    oracle.set_league_splits(&tables);
+    oracle.set_split_statics(&statics(&state));
+    let rules = LeagueRules {
+        schedule: WORLD.schedules().of_size(case.clubs),
+        splits: &splits,
+    };
+    let mut tournament = TournamentState::default();
+    let mut number = 0;
+    while ours.min_substitutes() != 0 {
+        prop_assert!(number < MAX_MATCHES, "a season that never ends");
+        let what = format!("match {number}");
+        let before = *ours.image();
+        if walking {
+            let next = fixture(&mut ours, &rules, &state, name_of(&teams));
+            if let Err(error) = &next {
+                prop_assert!(refused_past_pairs(error), "{}: {:?}", what, error);
+                return Ok(());
+            }
+            let next = next.expect("a fixture");
+            let (theirs, rows) = oracle.fixture(&before, &teams);
+            alike(ours.image(), &theirs, &what)?;
+            prop_assert_eq!((next.home(), next.away()), rows, "{}", what);
+            let before = *ours.image();
+            advance(&mut ours, next, &splits, &mut state)
+                .map_err(|error| TestCaseError::fail(format!("{what}: {error}")))?;
+            let theirs = oracle.advance(&before, next.home(), next.away());
+            alike(ours.image(), &theirs, &what)?;
+        } else {
+            let goals = result(case.seed, number);
+            let played = play_result(
+                &mut ours,
+                &mut tournament,
+                &rules,
+                &mut state,
+                &mut Given::goals(goals),
+                name_of(&teams),
+                &mut Rng::default(),
+            );
+            if let Err(error) = &played {
+                prop_assert!(refused_past_pairs(error), "{}: {:?}", what, error);
+                return Ok(());
+            }
+            let (theirs, _) = oracle.play_result(&ResultSetup {
+                competition: Box::new(before),
+                state: Box::new([0; STATE_LEN]),
+                teams: teams.clone(),
+                goals: Some(goals),
+            });
+            alike(ours.image(), &theirs, &what)?;
+        }
+        prop_assert_eq!(statics(&state), oracle.split_statics(), "{}", what);
+        number += 1;
+    }
+    Ok(())
+}
+
+proptest! {
+    #[test]
+    fn a_split_league_plays_its_season_as_upstream_s(case in case()) {
+        season(&case, false)?;
+    }
+
+    #[test]
+    fn the_calendar_walks_a_split_league_s_season_as_upstream_s(case in case()) {
+        season(&case, true)?;
+    }
+}
+
+/// World 2026-27's split divisions, as upstream compiles them (decoded as its completion
+/// decodes them): each of a stage at least played and walked through a season against
+/// upstream, its record of its own country, division and clubs, its world's splits all 38.
+#[test]
+fn world_2026_27s_splits_play_their_seasons_as_upstream_s() {
+    let tables = Oracle::lock().world_2627_league_splits();
+    assert_eq!(tables.len(), WORLD_2627_SPLITS);
+    let splits: Vec<LeagueSplit> = tables
+        .iter()
+        .map(|(_, _, bytes)| table::decode(bytes).expect("a table upstream compiles"))
+        .collect();
+    let mut compared = 0;
+    for (index, split) in splits.iter().enumerate() {
+        if split.stages.is_empty() {
+            continue;
+        }
+        let what = format!("country {}, division {}", split.country, split.division);
+        let case = Case {
+            country: split.country,
+            division: split.division,
+            clubs: split.clubs,
+            splits: splits.clone(),
+            career: index % 2 == 0,
+            names: (0..split.clubs)
+                .map(|ordinal| vec![b'A' + ordinal / LETTERS, b'A' + ordinal % LETTERS])
+                .collect(),
+            head_to_head: (vec![0; HEAD_TO_HEAD], vec![0; HEAD_TO_HEAD]),
+            seed: u64::try_from(index).expect("38"),
+            win: *WIN_POINTS.end(),
+        };
+        let played = [false, true].map(|walking| season(&case, walking));
+        match played {
+            [Ok(()), Ok(())] => compared += 1,
+            [Err(TestCaseError::Reject(_)), Err(TestCaseError::Reject(_))] => {}
+            [first, second] => panic!("{what}: {first:?}, walked {second:?}"),
+        }
+    }
+    assert_eq!(compared, WORLD_2627_COMPARED);
+}

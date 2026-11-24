@@ -7,7 +7,7 @@
 //! module).
 
 use super::play::{ABSENT, Club, NONE, Play, club_at, place, tier};
-use super::{ENTRANT, ENTRANTS, HEADER, TITLES};
+use super::{ENTRANT, ENTRANTS, HEADER, PLAY_OUT, TITLES};
 use crate::competition::rules_library::season::{KnockoutResult, NO_CLUB};
 use crate::competition::rules_library::table::{DIVISIONS, RulesError};
 
@@ -16,20 +16,17 @@ use crate::competition::rules_library::table::{DIVISIONS, RulesError};
 /// club by team word.
 pub(super) const BY_PLACE: u8 = 0;
 /// See [`BY_PLACE`].
-const STAGE: u8 = 3;
+pub(super) const STAGE_PLACE: u8 = 3;
 /// See [`BY_PLACE`].
 const PREVIOUS_LOSER: u8 = 4;
 /// See [`BY_PLACE`].
-const FINALIST: u8 = 5;
+pub(super) const FINALIST: u8 = 5;
 /// See [`BY_PLACE`].
-const SPLIT_SEED: u8 = 6;
+pub(super) const SPLIT_SEED: u8 = 6;
 /// See [`BY_PLACE`].
 const TITLE_SEED: u8 = 7;
 /// See [`BY_PLACE`].
 pub(super) const BY_TEAM: u8 = 8;
-
-/// The play-out's kind: its entrants by place, second teams and all.
-pub(super) const PLAY_OUT: u8 = 4;
 
 /// The kept tables (`GS`): the frozen one and a second, never filled.
 const KEPT_TABLES: i32 = 2;
@@ -515,7 +512,7 @@ impl Play<'_, '_> {
 
     /// A play-off's entrant `entrant` (its four bytes) as a club (upstream `ent_code`), in a
     /// play-off of kind `kind`, the previous play-off's loser `previous`.
-    fn entrant_club(
+    pub(super) fn entrant_club(
         &mut self,
         entrant: &[u8],
         previous: Club,
@@ -528,7 +525,7 @@ impl Play<'_, '_> {
             entrant[3],
         );
         Ok(match kind_of {
-            STAGE => self.stage_club(division, i32::from(extra), at),
+            STAGE_PLACE => self.stage_club(division, i32::from(extra), at),
             PREVIOUS_LOSER => previous,
             FINALIST => self.title_club(division, at)?,
             SPLIT_SEED => self.split_seed(division, i32::from(extra), at),
@@ -1023,7 +1020,7 @@ mod tests {
                 Ok(club_at(1, 1))
             );
             assert_eq!(
-                play.entrant_club(&[STAGE, 0, 2, 4], NONE, 1),
+                play.entrant_club(&[STAGE_PLACE, 0, 2, 4], NONE, 1),
                 Ok(club_at(0, 1))
             );
             assert_eq!(

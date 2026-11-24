@@ -9,8 +9,9 @@
 //! the grouped cup's season end and later rounds (`sr_cupd_*`) from any season end or none. The
 //! fixed tiers' brackets (`sr_italy`) and held rules, the checks of a spec and of a league
 //! (M5 #9a2); the season's check (`sr_season_check`) of any counts near their limits (M5 #9a3;
-//! the knockouts are `knockouts.rs`'). Inputs the port refuses because upstream reads past its
-//! memory are not run. Without
+//! the knockouts are `knockouts.rs`'); a play-off's bytes by its number (`sr_spec_at`) in any
+//! spec, cut or not (M5 #9a4). Inputs the port refuses because upstream reads past its memory
+//! are not run. Without
 //! upstream's checkout the oracle is not built and these tests are not either
 //! (`tests/available.rs` says so).
 #![cfg(not(oracle_unavailable))]
@@ -22,7 +23,7 @@ use openswos_core::competition::rules_library::{
     GroupedCup, GroupedCupEnd, KnockoutSeason, Levels, Move, MoveRule, PlayedTie, Promedio, Quota,
     RulesError, StageBank, Wants, Winners, cup_entrants, final_moves, fixed_tier_brackets,
     grouped_cup_rounds, league_check, parallel_groups, play_off_held, play_out_held, season_check,
-    second_team_moves, spec_check,
+    second_team_moves, spec_at, spec_check,
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::rules_library::{
@@ -713,6 +714,19 @@ proptest! {
         prop_assert_eq!((ours.0, ours.1, ours.2), (theirs.0, theirs.1, theirs.2));
         if ours.1 >= 0 || ours.0 != 3 {
             prop_assert_eq!(ours.3, theirs.3);
+        }
+    }
+
+    #[test]
+    fn a_play_off_s_bytes_are_upstream_s(
+        spec in proptest::option::weighted(0.9, spec()),
+        index in prop_oneof![9 => 0..=4i32, 1 => -2..=8i32],
+    ) {
+        let league = core_league(&LeagueSetup { spec: spec.clone(), ..LeagueSetup::default() });
+        // A walk past the spec's bytes: refused, upstream reads past them.
+        if let Ok(found) = spec_at(&league, index) {
+            let ours = found.map(|play_off| spec.as_ref().map_or(0, Vec::len) - play_off.len());
+            prop_assert_eq!(ours, Oracle::lock().spec_at(spec.as_deref(), index));
         }
     }
 

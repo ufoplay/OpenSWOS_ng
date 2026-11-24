@@ -20,6 +20,7 @@
   "rules/country_details.json": "e4c2a7d0f2c6723ecd2d1fafc57dda4457a460439585addeefc63a182203605d",
   "rules/draws.json": "882e6608a11f78a3a1fd6747b3d8eb8a7f1a358bd999bc4b036c77582fbbd0c4",
   "rules/fixtures.json": "266d775c9c2e2930ad59739f4b256f6ef304c126ddf7b5cf8beac8010a2ee3c0",
+  "rules/league_splits.json": "339275051fecbc27819ed9831542fd57e3fe1fb62bc7f0a3b7ce55755f40fc76",
   "rules/season.json": "8ad3e930b3e2193e9f8466571149297261323f15771062180e266c0e188ffc1b",
   "rules/strings.json": "4913d863aa0323d672d7f7560589ecc6a0eb6e6bd7e692e66db922ce3fd52bd2",
   "rules/team_files.json": "753c18fdfb5d2ace9dabbdd57974abfc66d43388e9444d8700fe8ebc89dfb08c",

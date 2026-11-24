@@ -52,15 +52,20 @@ pub struct MovesCounted {
 }
 
 impl Oracle {
-    /// `DIY_GetCurrentFixtureTeamPtrs` of `image`: each side's standings row, home first (its
-    /// record's offset in the image, 18 bytes a row).
+    /// `DIY_GetCurrentFixtureTeamPtrs` of `image`, the teams `teams`: the image after (a
+    /// split's stage frozen, its table sorted by the teams' names), and each side's standings
+    /// row, home first (its record's offset in the image, 18 bytes a row).
     ///
-    /// The league's round robin is upstream's compiled one of its groups' size (the European
-    /// Championships' by their id): the image must state a size of 2 to 24 and a match within
-    /// it.
+    /// Unless a split pairs the match ([`Oracle::set_league_splits`]), the league's round robin
+    /// is upstream's compiled one of its groups' size (the European Championships' by their
+    /// id): the image must state a size of 2 to 24 and a match within it.
     #[must_use]
-    pub fn fixture(&mut self, image: &[u8; IMAGE_LEN]) -> (usize, usize) {
-        ffi::play::fixture(image)
+    pub fn fixture(
+        &mut self,
+        image: &[u8; IMAGE_LEN],
+        teams: &Teams,
+    ) -> (Box<[u8; IMAGE_LEN]>, (usize, usize)) {
+        ffi::play::fixture(image, teams)
     }
 
     /// `DIY_AdvanceLeagueProgressAfterMatch` of `image` after the match of rows `home` and

@@ -16,13 +16,15 @@
 mod rules;
 
 use openswos_core::competition::rules_library::{
-    GroupFigures, KnockoutHost, KnockoutResult, KnockoutSeason, Knockouts, Levels, Move, MoveRule,
-    PlayedTie, Promedio, PromedioClub, Row, RulesError, StageBank, Winners, WinnersEntry,
+    ContestTable, GroupFigures, GroupShape, KnockoutHost, KnockoutResult, KnockoutSeason,
+    Knockouts, Levels, Move, MoveRule, PlayedTie, Promedio, PromedioClub, Row, RulesError,
+    StageBank, Winners, WinnersEntry, group_shape_of, spec_at,
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::knockouts::{
-    BankSetup, FiguresSetup, HostAnswers, KnockoutsAfter, KnockoutsRun, KnockoutsSeason,
-    PROMEDIO_CLUBS, PromedioSetup, ResultSetup, RowSetup, STAGE_TABLES, WINNERS, WinnersSetup,
+    BankSetup, ContestAfter, ContestCall, ContestSeason, FiguresSetup, GroupShapeSetup,
+    HostAnswers, KnockoutsAfter, KnockoutsRun, KnockoutsSeason, PROMEDIO_CLUBS, PromedioSetup,
+    ResultSetup, RowSetup, STAGE_TABLES, WINNERS, WinnersSetup,
 };
 use openswos_oracle::rules_library::{CLUBS, DIVISIONS, LeagueSetup, RulesTables};
 use openswos_test_utils::cache::{RULES_SPECS, fetch_into, rules_specs_path};
@@ -82,6 +84,9 @@ const DRAWN_POT: u8 = 8;
 const SKIP_SECONDS: u8 = 0x80;
 /// See [`BY_RECORD`].
 const WINNERS_SHIFT: u8 = 4;
+
+/// A play-off's header's bytes, and a round's.
+const HEADER_BYTES: usize = 6;
 
 /// A round's flags: a group (its legs' byte), a club drawn against itself through (its host's),
 /// a draw (its pairing's).
@@ -608,9 +613,82 @@ fn play_off(layout: &Layout) -> impl Strategy<Value = Vec<u8>> + use<> {
         )
 }
 
+/// A title of groups then knockout stages (a group contest), slightly off now and then (two
+/// members swapped, a group meeting more, a first stage taking too many): `groups` groups of
+/// `members` entrants found in the tables, a ranking round of the winners now and then, then one
+/// or two knockout stages of one or two legs and any level.
+fn group_contest(layout: &Layout) -> impl Strategy<Value = Vec<u8>> + use<> {
+    (
+        (1..=4usize, 2..=4usize, 1..=2u8, prop::bool::weighted(0.3)),
+        vec((1..=2u8, 0..=5u8, 0..=3u8), 1..=2),
+        vec(clean_entrant(layout), 16),
+        (prop_oneof![6 => Just(0u8), 1 => 1..=3u8], 0..=4usize),
+    )
+        .prop_map(
+            |((groups, members, meetings, ranking), stages, entrants, (off, runners_up))| {
+                let byte = |value: usize| u8::try_from(value).expect("a byte's");
+                let count = groups * members;
+                let mut rounds: Vec<Vec<u8>> = Vec::new();
+                for group in 0..groups {
+                    let mut round = vec![byte(members), GROUP | meetings, 0, 0, 0, 0];
+                    round.extend((0..members).map(|at| byte(group * members + at)));
+                    round.extend(vec![0; members]);
+                    rounds.push(round);
+                }
+                let winners: Vec<u8> = (0..groups)
+                    .map(|group| PLACING | byte(group * members))
+                    .collect();
+                if ranking {
+                    let mut round = vec![byte(groups), GROUP, 0, 0, 0, 0];
+                    round.extend(&winners);
+                    round.extend(vec![0; groups]);
+                    rounds.push(round);
+                }
+                // The first stage: the winners and some runners-up, an even count.
+                let mut first: Vec<u8> = winners.clone();
+                first.extend(
+                    (0..groups.min(runners_up)).map(|group| PLACING | byte(group * members + 1)),
+                );
+                if off == 3 {
+                    first.extend((0..groups).map(|group| PLACING | byte(group * members + 1)));
+                    first.push(PLACING);
+                }
+                if first.len() % 2 == 1 {
+                    first.push(PLACING | byte(members - 1));
+                }
+                let mut ties_so_far = 0;
+                for (stage, &(legs, level, host)) in stages.iter().enumerate() {
+                    let members: Vec<u8> = if stage == 0 {
+                        first.clone()
+                    } else {
+                        (0..ties_so_far).map(|tie| WINNER_OF | byte(tie)).collect()
+                    };
+                    let ties = members.len() / 2;
+                    if ties == 0 {
+                        break;
+                    }
+                    let mut round = vec![byte(ties), legs, host, level, 0, 0];
+                    round.extend(&members[..2 * ties]);
+                    rounds.push(round);
+                    ties_so_far = ties;
+                }
+                if off == 1 && members > 2 {
+                    rounds[0].swap(HEADER_BYTES, HEADER_BYTES + 1);
+                } else if off == 2 && groups > 1 {
+                    rounds[1][1] = GROUP | (meetings + 1);
+                }
+                let mut bytes = vec![TITLE, byte(count), byte(rounds.len()), 0, 0, 0];
+                bytes.extend(entrants[..count].iter().flatten());
+                bytes.extend(rounds.iter().flatten());
+                bytes
+            },
+        )
+}
+
 /// A spec of a few play-offs of `layout`'s league (none now and then).
 fn spec(layout: &Layout) -> impl Strategy<Value = Option<Vec<u8>>> + use<> {
-    prop_oneof![1 => Just(None), 12 => vec(play_off(layout), 1..=4).prop_map(|play_offs| {
+    let play_off = prop_oneof![8 => play_off(layout), 2 => group_contest(layout)];
+    prop_oneof![1 => Just(None), 12 => vec(play_off, 1..=4).prop_map(|play_offs| {
         let mut bytes: Vec<u8> = play_offs.into_iter().flatten().collect();
         bytes.push(0);
         Some(bytes)
@@ -732,26 +810,229 @@ fn season(layout: &Layout) -> impl Strategy<Value = KnockoutsSeason> + use<> {
         )
 }
 
+/// Division `division`'s final table at a league's end: its clubs in a rotated order, points
+/// falling by small steps, any record; fewer or more rows than its clubs now and then.
+fn division_rows(layout: &Layout, division: usize) -> impl Strategy<Value = Vec<RowSetup>> + use<> {
+    let layout = layout.clone();
+    let count = layout
+        .counts
+        .get(division)
+        .map_or(0, |&count| usize::from(count));
+    (
+        0..CLUBS,
+        vec(
+            (
+                prop_oneof![2 => Just(0u16), 3 => 1..=3u16],
+                any::<[u8; 3]>(),
+            ),
+            CLUBS + 1,
+        ),
+        prop_oneof![8 => Just(count), 1 => 0..=2usize, 1 => Just(CLUBS + 1)],
+    )
+        .prop_map(move |(shift, records, rows)| {
+            let mut points = 70u16;
+            (0..rows)
+                .map(|place| {
+                    let club = if count == 0 {
+                        place
+                    } else {
+                        (place + shift) % count
+                    };
+                    let (drop, record) = records[place];
+                    points = points.saturating_sub(drop);
+                    let [won, gf, ga] = record.map(u16::from);
+                    [
+                        layout.team(division, club),
+                        Layout::glob(division, club),
+                        won % 20,
+                        gf % 60,
+                        ga % 60,
+                        points,
+                    ]
+                })
+                .collect()
+        })
+}
+
+/// A contest call's season: the career club (none now and then), the second teams in the
+/// knockouts, the base, the levels, the host.
+fn contest_season(layout: &Layout) -> impl Strategy<Value = ContestSeason> + use<> {
+    (
+        prop_oneof![1 => Just(0u16), 3 => prop::sample::select(layout.teams())],
+        0..=1u8,
+        prop_oneof![9 => Just(0u16), 1 => 0..=40u16],
+        prop_oneof![4 => Just(None), 1 => vec(0..=4u8, 1..=3).prop_map(Some)],
+        prop_oneof![1 => Just(None), 1 => host(layout).prop_map(Some)],
+    )
+        .prop_map(|(manager, seconds_in, base, levels, host)| ContestSeason {
+            manager,
+            seconds_in,
+            base,
+            levels,
+            host,
+        })
+}
+
+/// The play-offs of `spec` (as far as it is sound) and their entrants by place: each one's
+/// number, division and place.
+fn spec_entrants(spec: Option<&Vec<u8>>) -> (Vec<i32>, Vec<(usize, u8)>) {
+    let league = core_league(&LeagueSetup {
+        spec: spec.cloned(),
+        ..LeagueSetup::default()
+    });
+    let (mut indices, mut places) = (Vec::new(), Vec::new());
+    let mut index = 0;
+    while let Ok(Some(play_off)) = spec_at(&league, index) {
+        indices.push(index);
+        let entrants = usize::from(play_off.get(1).copied().unwrap_or_default());
+        for entrant in play_off
+            .get(HEADER_BYTES..)
+            .unwrap_or_default()
+            .chunks(4)
+            .take(entrants)
+        {
+            if let &[BY_PLACE, division, place, _] = entrant {
+                places.push((usize::from(division), place));
+            }
+        }
+        index += 1;
+    }
+    (indices, places)
+}
+
+/// A call about the career club's contest: its play-off from its division's table (a club at
+/// a place the spec names mostly, any club of it, or none; a division past the tables now and
+/// then); a contest of one of the spec's play-offs mostly, from the tables of every division
+/// (the first any) or a few, its ties at the build.
+fn contest_call(
+    layout: &Layout,
+    spec: Option<&Vec<u8>>,
+) -> impl Strategy<Value = ContestCall> + use<> {
+    let divisions = layout.counts.len();
+    let (indices, places) = spec_entrants(spec);
+    let division = prop_oneof![9 => 0..divisions, 1 => 16..=17usize];
+    let named = if places.is_empty() {
+        division
+            .clone()
+            .prop_map(|division| (division, None))
+            .boxed()
+    } else {
+        prop_oneof![
+            2 => prop::sample::select(places).prop_map(|(division, place)| (division, Some(place))),
+            1 => division.clone().prop_map(|division| (division, None)),
+        ]
+        .boxed()
+    };
+    let layout_rows = layout.clone();
+    let club_play_off = (
+        contest_season(layout),
+        named,
+        any::<prop::sample::Index>(),
+        prop::bool::weighted(0.9),
+    )
+        .prop_flat_map(move |(season, (division, place), club, found)| {
+            (
+                Just(season),
+                Just(division),
+                division_rows(&layout_rows, division),
+                Just((place, club, found)),
+            )
+        })
+        .prop_map(|(season, division, table, (place, club, found))| {
+            let picked = match place {
+                Some(place) => table.get(usize::from(place).saturating_sub(1)),
+                None if found && !table.is_empty() => Some(&table[club.index(table.len())]),
+                None => None,
+            };
+            ContestCall::ClubPlayOff {
+                season,
+                division: i32::try_from(division).expect("a few"),
+                table: table.clone(),
+                club: picked.map_or(1, |row| row[0]),
+            }
+        });
+    let layout_tables = layout.clone();
+    let tie = (
+        prop_oneof![9 => 0..=5i32, 1 => -1..=8i32],
+        0..=5i32,
+        1..=3i32,
+        0..=3i32,
+        0..=5i32,
+    )
+        .prop_map(|(a, b, legs, host, level)| [a, b, legs, host, level]);
+    let every = (0..divisions).collect::<Vec<_>>();
+    let tables = prop_oneof![
+        3 => (0..divisions).prop_map(move |first| {
+            let mut all = vec![first];
+            all.extend(every.iter().copied().filter(|&division| division != first));
+            all
+        }),
+        1 => vec(division.clone(), 1..=4),
+        1 => vec(division, 0..=11),
+    ];
+    let index = if indices.is_empty() {
+        (-1..=7i32).boxed()
+    } else {
+        prop_oneof![4 => prop::sample::select(indices), 1 => -1..=7i32].boxed()
+    };
+    let contest = (
+        contest_season(layout),
+        tables,
+        index,
+        prop_oneof![3 => Just(None), 1 => any::<i32>().prop_map(Some)],
+        vec(tie, 0..=6),
+    )
+        .prop_flat_map(move |(season, divisions, index, seed, ties)| {
+            let tables: Vec<_> = divisions
+                .iter()
+                .map(|&division| {
+                    (
+                        Just(i32::try_from(division).expect("a few")),
+                        division_rows(&layout_tables, division),
+                    )
+                })
+                .collect();
+            (Just(season), tables, Just(index), Just(seed), Just(ties))
+        })
+        .prop_map(|(season, tables, index, seed, ties)| ContestCall::Contest {
+            season,
+            tables,
+            index,
+            seed: seed.unwrap_or(index),
+            ties,
+        });
+    prop_oneof![club_play_off, contest]
+}
+
 /// A league's season ends over `layout` and `spec`: its stage tables kept or not, the
-/// promedio history and the SEASON WINNERS page at first, one to three seasons.
+/// promedio history and the SEASON WINNERS page at first, one to three seasons; then a few
+/// calls about the career club's contests.
 fn run_of<S>(layout: &Layout, spec: S) -> impl Strategy<Value = KnockoutsRun> + use<S>
 where
     S: Strategy<Value = Option<Vec<u8>>>,
 {
-    (
-        league(layout, spec),
-        prop::bool::weighted(0.7),
-        prop_oneof![1 => Just(None), 2 => promedio(layout).prop_map(Some)],
-        prop_oneof![1 => Just(None), 2 => winners().prop_map(Some)],
-        vec(season(layout), 1..=3),
-    )
-        .prop_map(|(league, bank, promedio, winners, seasons)| KnockoutsRun {
-            league,
-            bank,
-            promedio,
-            winners,
-            seasons,
-        })
+    let layout = layout.clone();
+    league(&layout, spec).prop_flat_map(move |league| {
+        let contests = vec(contest_call(&layout, league.spec.as_ref()), 0..=4);
+        (
+            Just(league),
+            prop::bool::weighted(0.7),
+            prop_oneof![1 => Just(None), 2 => promedio(&layout).prop_map(Some)],
+            prop_oneof![1 => Just(None), 2 => winners().prop_map(Some)],
+            vec(season(&layout), 1..=3),
+            contests,
+        )
+            .prop_map(|(league, bank, promedio, winners, seasons, contests)| {
+                KnockoutsRun {
+                    league,
+                    bank,
+                    promedio,
+                    winners,
+                    seasons,
+                    contests,
+                }
+            })
+    })
 }
 
 /// A random league's season ends.
@@ -943,16 +1224,29 @@ fn core_moves(moves: &[(u16, i8, u8)]) -> Vec<Move> {
         .collect()
 }
 
+/// What the port's run left: each season end's, each contest call's, and why it stopped
+/// (upstream reads past its memory) if it did.
+type Ours = (Vec<KnockoutsAfter>, Vec<ContestAfter>, Option<RulesError>);
+
 /// The port's season ends of `run`, one after another on one state, until one it refuses
-/// (upstream reads past its memory: the error) or one reading a round not played.
-fn ours(run: &KnockoutsRun) -> (Vec<KnockoutsAfter>, Option<RulesError>) {
+/// (upstream reads past its memory: the error) or one reading a round not played (the state
+/// as before it); then its contest calls on that state, until one upstream reads past its
+/// memory for.
+fn ours(run: &KnockoutsRun) -> Ours {
     let league = core_league(&run.league);
     let mut state = Knockouts::default();
     let mut bank = run.bank.then(StageBank::default);
     let mut promedio = run.promedio.as_ref().map(core_promedio);
     let mut winners = run.winners.as_ref().map(core_winners);
     let mut after = Vec::new();
+    let mut refused = None;
     for season in &run.seasons {
+        let before = (
+            state.clone(),
+            bank.clone(),
+            promedio.clone(),
+            winners.clone(),
+        );
         if let (Some(bank), Some(setup)) = (bank.as_mut(), &season.bank) {
             *bank = core_bank(setup);
         }
@@ -975,14 +1269,15 @@ fn ours(run: &KnockoutsRun) -> (Vec<KnockoutsAfter>, Option<RulesError>) {
             levels: levels.as_ref(),
         };
         let code = match state.season(&tables, &league, &mut knockouts, &mut moves) {
-            Ok(outcome) => {
-                if outcome.read_unplayed {
-                    break;
-                }
+            Ok(outcome) if !outcome.read_unplayed => {
                 i32::try_from(outcome.moves).expect("48 moves")
             }
             Err(RulesError::Check(_)) => -1,
-            Err(error) => return (after, Some(error)),
+            stopped => {
+                refused = stopped.err();
+                (state, bank, promedio, winners) = before;
+                break;
+            }
         };
         let (members, placings) = state.figures();
         after.push(KnockoutsAfter {
@@ -1000,24 +1295,191 @@ fn ours(run: &KnockoutsRun) -> (Vec<KnockoutsAfter>, Option<RulesError>) {
             winners: winners.as_ref().map(winners_setup),
         });
     }
-    (after, None)
+    let mut called = Vec::new();
+    for call in &run.contests {
+        let setup = match call {
+            ContestCall::ClubPlayOff { season, .. } | ContestCall::Contest { season, .. } => season,
+        };
+        let levels = setup.levels.clone().map(|first| Levels { first });
+        let mut host = setup.host.clone().map(Host);
+        let mut season = KnockoutSeason {
+            manager: setup.manager,
+            played: PlayedTie::default(),
+            bank: bank.as_mut(),
+            promedio: promedio.as_mut(),
+            winners: winners.as_mut(),
+            host: host.as_mut().map(|host| host as &mut dyn KnockoutHost),
+            preview: false,
+            own_play_offs: [0; 2],
+            second_teams_in_knockouts: setup.seconds_in != 0,
+            base: setup.base,
+            levels: levels.as_ref(),
+        };
+        let returned = match call {
+            ContestCall::ClubPlayOff {
+                division,
+                table,
+                club,
+                ..
+            } => {
+                let rows: Vec<Row> = table.iter().map(core_row).collect();
+                let division = u8::try_from(*division).expect("a division");
+                let table = ContestTable {
+                    division,
+                    rows: &rows,
+                };
+                match state.club_play_off(&league, &mut season, table, *club) {
+                    Ok(Some(found)) => {
+                        let index = if found.group {
+                            -2 - found.index
+                        } else {
+                            found.index
+                        };
+                        ContestAfter::ClubPlayOff(index, found.others)
+                    }
+                    Ok(None) | Err(RulesError::Check(_) | RulesError::ContestTables) => {
+                        ContestAfter::ClubPlayOff(-1, Vec::new())
+                    }
+                    Err(error) => {
+                        refused = Some(error);
+                        break;
+                    }
+                }
+            }
+            ContestCall::Contest {
+                tables,
+                index,
+                seed,
+                ties,
+                ..
+            } => {
+                let rows: Vec<(u8, Vec<Row>)> = tables
+                    .iter()
+                    .map(|(division, rows)| {
+                        (
+                            u8::try_from(*division).expect("a division"),
+                            rows.iter().map(core_row).collect(),
+                        )
+                    })
+                    .collect();
+                let tables: Vec<ContestTable<'_>> = rows
+                    .iter()
+                    .map(|(division, rows)| ContestTable {
+                        division: *division,
+                        rows,
+                    })
+                    .collect();
+                match state.contest(&league, &mut season, &tables, *index) {
+                    Ok(Some(contest)) => {
+                        let entrants = contest.entrants();
+                        let teams: Vec<u16> = entrants.iter().map(|entrant| entrant.team).collect();
+                        let mut won = Vec::new();
+                        if !entrants.is_empty() {
+                            let mut draw = contest.draw(*seed, &teams);
+                            let byte = |value: i32| u8::try_from(value).expect("a byte");
+                            for &[a, b, legs, host, level] in ties {
+                                won.push(draw.tie(a, b, byte(legs), byte(host), byte(level)));
+                            }
+                        }
+                        let spec = run.league.spec.as_ref().expect("a spec").len();
+                        ContestAfter::Contest {
+                            count: i32::try_from(entrants.len()).expect("32"),
+                            entrants: entrants
+                                .iter()
+                                .map(|entrant| {
+                                    (entrant.team, entrant.glob, entrant.rank, entrant.points)
+                                })
+                                .collect(),
+                            spec: Some(spec - contest.spec().len()),
+                            ties: won,
+                        }
+                    }
+                    Ok(None) | Err(RulesError::Check(_) | RulesError::ContestTables) => {
+                        ContestAfter::Contest {
+                            count: 0,
+                            entrants: Vec::new(),
+                            spec: None,
+                            ties: Vec::new(),
+                        }
+                    }
+                    Err(error) => {
+                        refused = Some(error);
+                        break;
+                    }
+                }
+            }
+        };
+        called.push(returned);
+    }
+    (after, called, refused)
 }
 
-/// The port's season ends of `run` are upstream's.
+/// The port's season ends of `run` and its contest calls after them are upstream's.
 fn check(run: &KnockoutsRun) -> Result<(), TestCaseError> {
-    let (ours, _refused) = ours(run);
-    let theirs = Oracle::lock().knockouts(run, ours.len());
+    let (ours, our_calls, _refused) = ours(run);
+    let (theirs, their_calls) = Oracle::lock().knockouts(run, ours.len(), our_calls.len());
     prop_assert_eq!(ours.len(), theirs.len());
     for (season, (ours, theirs)) in ours.iter().zip(&theirs).enumerate() {
         prop_assert_eq!(ours, theirs, "season {}", season);
     }
+    prop_assert_eq!(our_calls, their_calls);
     Ok(())
+}
+
+/// A group contest's bytes, damaged now and then: a byte overwritten, the bytes cut.
+fn group_contest_bytes() -> impl Strategy<Value = Vec<u8>> {
+    (
+        layout().prop_flat_map(|layout| group_contest(&layout)),
+        proptest::option::weighted(0.3, (any::<prop::sample::Index>(), any::<u8>())),
+        proptest::option::weighted(0.2, any::<prop::sample::Index>()),
+    )
+        .prop_map(|(mut bytes, overwrite, cut)| {
+            if let Some((at, value)) = overwrite {
+                let at = at.index(bytes.len());
+                bytes[at] = value;
+            }
+            if let Some(at) = cut {
+                bytes.truncate(at.index(bytes.len() + 1));
+            }
+            bytes
+        })
+}
+
+/// A group contest's shape as upstream writes it.
+fn shape_setup(shape: &GroupShape) -> GroupShapeSetup {
+    let (mut ties, mut rounds) = ([0; 4], [0; 4]);
+    for (at, stage) in shape.stages.iter().enumerate() {
+        ties[at] = stage.ties;
+        rounds[at] = stage.round_byte();
+    }
+    let stages = u8::try_from(shape.stages.len()).expect("4 stages");
+    (
+        shape.groups,
+        shape.members,
+        shape.meetings,
+        stages,
+        shape.qualified,
+        ties,
+        rounds,
+    )
 }
 
 proptest! {
     #[test]
     fn the_knockouts_are_upstream_s(run in run()) {
         check(&run)?;
+    }
+
+    #[test]
+    fn a_group_contest_s_shape_is_upstream_s(bytes in group_contest_bytes()) {
+        // Bytes read past: refused, upstream reads past them.
+        if let Ok(shape) = group_shape_of(&bytes) {
+            let (code, theirs) = Oracle::lock().group_shape_of(&bytes);
+            prop_assert_eq!(code, i32::from(shape.is_some()));
+            if let Some(shape) = shape {
+                prop_assert_eq!(shape_setup(&shape), theirs);
+            }
+        }
     }
 }
 

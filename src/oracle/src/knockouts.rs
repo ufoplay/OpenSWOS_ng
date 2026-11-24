@@ -2,7 +2,9 @@
 //! Davide Lorigliola's, src/rules/LICENSE-MIT; M5 #9a3), compiled as upstream builds it: seasons
 //! one after another over one library state, the league's stage tables, its promedio history
 //! and the SEASON WINNERS page kept between them as the caller keeps them, the host answering
-//! from the season's tables.
+//! from the season's tables; then the career club's contests (`sr_club_playoff`,
+//! `sr_contest_entrants`, `sr_contest_seed`, `sr_contest_tie`; M5 #9a4) on that state. A
+//! play-off's bytes and a group contest's shape (`sr_spec_at`, `sr_group_shape_of`).
 
 use crate::Oracle;
 use crate::ffi;
@@ -159,7 +161,77 @@ pub struct KnockoutsRun {
     pub winners: Option<WinnersSetup>,
     /// The seasons.
     pub seasons: Vec<KnockoutsSeason>,
+    /// The career club's contests after them, on the same state.
+    pub contests: Vec<ContestCall>,
 }
+
+/// What a contest call's season holds beside the run's bank, history and page (`sr_season`'s
+/// fields the contests read).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContestSeason {
+    /// `mgr`.
+    pub manager: u16,
+    /// `b_in_ko`.
+    pub seconds_in: u8,
+    /// `base`.
+    pub base: u16,
+    /// `levels`: each level's first division (none: a null pointer).
+    pub levels: Option<Vec<u8>>,
+    /// `host` (none: a null pointer).
+    pub host: Option<HostAnswers>,
+}
+
+/// A call about the career club's contest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContestCall {
+    /// `sr_club_playoff` of division `division`'s `table` and the club `club`.
+    ClubPlayOff {
+        /// The season.
+        season: ContestSeason,
+        /// `d`.
+        division: i32,
+        /// `table` (`n` its rows).
+        table: Vec<RowSetup>,
+        /// `club`.
+        club: u16,
+    },
+    /// `sr_contest_entrants` of play-off `index` from `tables`; when it has entrants,
+    /// `sr_contest_seed` of `seed` and their team words, then `sr_contest_tie` of each tie.
+    Contest {
+        /// The season.
+        season: ContestSeason,
+        /// `divs`, `tables`, `ns`: each table's division and rows.
+        tables: Vec<(i32, Vec<RowSetup>)>,
+        /// `pidx`.
+        index: i32,
+        /// `sr_contest_seed`'s `pidx`.
+        seed: i32,
+        /// `sr_contest_tie`'s `a`, `b`, `legs`, `host`, `level`.
+        ties: Vec<[i32; 5]>,
+    },
+}
+
+/// What a contest call returned.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContestAfter {
+    /// `sr_club_playoff`'s return and `other[..nother]`.
+    ClubPlayOff(i32, Vec<u8>),
+    /// `sr_contest_entrants`' return, its entrants (`team`, `glob`, `prio`, `pts`), the offset
+    /// of `*spec` in the league's spec; each tie's winner.
+    Contest {
+        /// The return.
+        count: i32,
+        /// The entrants.
+        entrants: Vec<(u16, u16, u8, u16)>,
+        /// The play-off's offset (none: not written).
+        spec: Option<usize>,
+        /// The ties' winners.
+        ties: Vec<i32>,
+    },
+}
+
+/// A group contest's shape (`sr_group_shape`): `g`, `m`, `meet`, `nk`, `q`, `kt`, `kb`.
+pub type GroupShapeSetup = (u8, u8, u8, u8, u8, [u8; 4], [u8; 4]);
 
 /// What a season end left: its return, the state's moves, results, stage titles and groups'
 /// figures, the bank, the promedio history, the SEASON WINNERS page.
@@ -186,15 +258,35 @@ pub struct KnockoutsAfter {
 }
 
 impl Oracle {
-    /// `sr_knockouts` over the first `seasons` of `run`, one after another on one state: what
-    /// each left.
+    /// `sr_knockouts` over the first `seasons` of `run`, one after another on one state, then the
+    /// first `contests` of its contest calls on that state: what each season left, what each
+    /// call returned.
     ///
     /// # Panics
     ///
     /// When the league's counts by place or second teams' words are fewer than it reads, or
     /// the tables past the state's.
     #[must_use]
-    pub fn knockouts(&mut self, run: &KnockoutsRun, seasons: usize) -> Vec<KnockoutsAfter> {
-        ffi::rules_library::knockouts(run, seasons)
+    pub fn knockouts(
+        &mut self,
+        run: &KnockoutsRun,
+        seasons: usize,
+        contests: usize,
+    ) -> (Vec<KnockoutsAfter>, Vec<ContestAfter>) {
+        ffi::rules_library::knockouts(run, seasons, contests)
+    }
+
+    /// `sr_spec_at` of a league of `spec` (none: a null pointer) and play-off `index`: the
+    /// play-off's offset in the spec, none for a null pointer.
+    #[must_use]
+    pub fn spec_at(&mut self, spec: Option<&[u8]>, index: i32) -> Option<usize> {
+        ffi::rules_library::spec_at(spec, index)
+    }
+
+    /// `sr_group_shape_of` of play-off bytes `spec`: its return and the shape it wrote (zeroed
+    /// otherwise).
+    #[must_use]
+    pub fn group_shape_of(&mut self, spec: &[u8]) -> (i32, GroupShapeSetup) {
+        ffi::rules_library::group_shape_of(spec)
     }
 }

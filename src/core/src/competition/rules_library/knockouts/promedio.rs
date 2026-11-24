@@ -8,7 +8,8 @@
 //! Copyright (c) 2026 Davide Lorigliola, Ben Baker. MIT licence (`LICENSE-MIT` beside this
 //! module).
 
-use super::play::{HOST_NEUTRAL, LEVEL_EXTRA_TIME_PENALTIES, ONE_LEG, Play};
+use super::play::Play;
+use super::ties::{HOST_NEUTRAL, LEVEL_EXTRA_TIME_PENALTIES, ONE_LEG};
 use crate::competition::rules_library::season::{PROMEDIO_CLUBS, Promedio, PromedioClub};
 
 /// The bank's annual table.
@@ -192,7 +193,7 @@ impl Play<'_, '_> {
 mod tests {
     use super::super::Knockouts;
     use super::super::fixture::{glob, league, rows, season, tables, tables_of, with_play};
-    use super::super::play::{ONE_LEG, club_at};
+    use super::super::play::club_at;
     use super::*;
     use crate::competition::rules_library::moves::{Move, MoveRule};
     use crate::competition::rules_library::season::{PromedioSeed, StageBank};

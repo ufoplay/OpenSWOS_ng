@@ -18,7 +18,8 @@ mod tournaments;
 use given::Given;
 use openswos_competitions_json_resource::SymbolId;
 use openswos_core::competition::cup::{CupPlayError, next_round, play_cup_match};
-use openswos_core::competition::league::{PlayError, play_result};
+use openswos_core::competition::league::split::SplitState;
+use openswos_core::competition::league::{LeagueRules, PlayError, play_result};
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::schedule::Schedule;
 use openswos_core::competition::start::{LoadedTeam, Pitch};
@@ -358,6 +359,12 @@ fn play_groups(
     let Some(schedule) = size.and_then(play.schedule) else {
         return Ok(Some(Ended::Refused("no round robin".to_owned())));
     };
+    // No world's splits here: the oracle's are none (`Oracle::set_league_splits`).
+    let rules = LeagueRules {
+        schedule: Some(&schedule),
+        splits: &[],
+    };
+    let mut split_state = SplitState::default();
     while sides.competition.min_substitutes() != 0 {
         prop_assert!(*number < MAX_MATCHES, "a tournament that never ends");
         let goals = results_of(play.seed, *number).normal;
@@ -366,7 +373,8 @@ fn play_groups(
             Some(simulation) => play_result(
                 &mut sides.competition,
                 &mut sides.state,
-                &schedule,
+                &rules,
+                &mut split_state,
                 simulation,
                 names,
                 rng,
@@ -374,7 +382,8 @@ fn play_groups(
             None => play_result(
                 &mut sides.competition,
                 &mut sides.state,
-                &schedule,
+                &rules,
+                &mut split_state,
                 &mut Given::goals(goals),
                 names,
                 rng,
@@ -612,6 +621,7 @@ proptest! {
             continental: false,
             own_draw: own_draw(record.header[0]),
             odd_groups: true,
+            splits: &[],
             pitch: Pitch::Seasonal,
         };
         let (rand_seed, xor_index, xor_key) = rand;

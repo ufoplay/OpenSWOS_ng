@@ -135,6 +135,23 @@ pub struct CompetitionFields {
     pub scratch_tail: Vec<u8>,
     /// `leagueStandings`: each row's `teamSelOffset`, then its seven words.
     pub standings: Vec<(i32, [u16; 7])>,
+    /// `leagueSplit`, in the rows past a split league's 32.
+    pub league_split: SplitFields,
+}
+
+/// A world league's split's state as the C reads it (`LeagueSplitState`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SplitFields {
+    /// `magic`.
+    pub magic: u16,
+    /// `entry`, `frozen`, `n`, `compId`.
+    pub bytes: [u8; 4],
+    /// `placeRow`.
+    pub place_row: [u8; 32],
+    /// `group`.
+    pub group: [u8; 32],
+    /// `pre`.
+    pub pre: [u8; 32],
 }
 
 impl Oracle {

@@ -12,8 +12,9 @@ use super::bindings::{
 };
 use super::stubs::{self, LIST_END};
 use crate::tables::{
-    BakedWorld, CompetitionBase, CompetitionLists, CompiledString, CountryEntry, CupRecord,
-    DefaultNames, FixtureSchedule, ListedRecord, OwnDrawTables, TournamentRecord, WorldCupEntry,
+    BakedSplit, BakedWorld, CompetitionBase, CompetitionLists, CompiledString, CountryEntry,
+    CupRecord, DefaultNames, FixtureSchedule, ListedRecord, OwnDrawTables, TournamentRecord,
+    WorldCupEntry,
 };
 
 /// The entries of `_countriesTable` (src/strings_data.c).
@@ -393,7 +394,40 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
         league_phases,
         league_phase_cups: league_phase_cups(),
         cups: world_cups(),
+        league_splits: league_splits(),
     })
+}
+
+/// The byte of a split table's word that states its length.
+const SPLIT_LENGTH: usize = 14;
+
+/// World 2026-27's split divisions, in their order, none outside a world.
+pub(crate) fn league_splits() -> Vec<BakedSplit> {
+    let mut count = 0;
+    // SAFETY: the accessor writes its count and returns the static array of that many splits
+    // (or null); each table is a static array of as many bytes as its little-endian word at 14
+    // states.
+    unsafe {
+        let splits = world_data_c::WorldData2627_LeagueSplits(&raw mut count);
+        if splits.is_null() {
+            return Vec::new();
+        }
+        (0..usize::try_from(count).unwrap_or_default())
+            .map(|index| {
+                let split = splits.add(index).read();
+                let table = split.table;
+                let length = usize::from(u16::from_le_bytes([
+                    table.add(SPLIT_LENGTH).read(),
+                    table.add(SPLIT_LENGTH + 1).read(),
+                ]));
+                BakedSplit {
+                    country: split.country,
+                    division: split.division,
+                    table: std::slice::from_raw_parts(table, length).to_vec(),
+                }
+            })
+            .collect()
+    }
 }
 
 /// A record's base as upstream compiles it.

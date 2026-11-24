@@ -5,34 +5,21 @@
 //! Copyright (c) 2026 Davide Lorigliola, Ben Baker. MIT licence (`LICENSE-MIT` beside this
 //! module).
 
-use super::entrants::{DIVISION_SHIFT, PLAY_OUT, STAGE_BITS, STAGE_TITLES, emptied};
-use super::play::{ABSENT, Club, DIVISIONS_I32, HOST_NEUTRAL, NONE, Play, tier};
+use super::entrants::{DIVISION_SHIFT, STAGE_BITS, STAGE_TITLES, emptied};
+use super::play::{ABSENT, Club, DIVISIONS_I32, NONE, Play, tier};
 use super::promedio::{ANNUAL, ANNUAL_FRESH};
-use super::{DRAWN_POT, ENTRANT, ENTRANTS, GROUP, HEADER, LOW_BITS, PAIR};
+use super::ties::{HOST_NEUTRAL, SERIES};
+use super::{
+    BEST_LOSER, BY_RECORD, CONTINENTAL, DRAWN_POT, ENTRANT, ENTRANTS, GROUP, HEADER, LOW_BITS,
+    PAIR, PLACINGS, PLAY_OUT, PROMEDIO, PROMOTION, STAGE, SUPERCUP, TITLE, WINNERS_OF,
+};
 use crate::competition::rules_library::moves::MOVES;
 use crate::competition::rules_library::season::{
     KnockoutResult, NO_CLUB, ResultKind, WINNERS, WinnersEntry,
 };
 use crate::competition::rules_library::table::{CLUBS, RulesError};
 
-/// The play-off kinds played at the season end: promotion, title, continental, promedio,
-/// stage title (and the play-out, [`PLAY_OUT`]).
-const PROMOTION: u8 = 1;
-/// See [`PROMOTION`].
-const TITLE: u8 = 5;
-/// See [`PROMOTION`].
-const CONTINENTAL: u8 = 6;
-/// See [`PROMOTION`].
-const PROMEDIO: u8 = 7;
-/// See [`PROMOTION`].
-const STAGE: u8 = 8;
-
-/// A play-off's flags: the better record hosts (`by_rec`); the next season's supercup, not
-/// played now (`PO_SUPER`); its placings taken past the second teams (`PO_SKIP2`).
-const BY_RECORD: u8 = 2;
-/// See [`BY_RECORD`].
-const SUPERCUP: u8 = 4;
-/// See [`BY_RECORD`].
+/// A play-off's flag: its placings taken past the second teams (`PO_SKIP2`).
 const SKIP_SECONDS: u8 = 0x80;
 
 /// How far a play-off's flags hold its final group's winners, and their bits.
@@ -46,17 +33,7 @@ const SKIP_SAME: u8 = 0x80;
 /// See [`SKIP_SAME`].
 const DRAW: u8 = 0x80;
 
-/// The legs of a best of three.
-const SERIES: u8 = 3;
-
-/// A member code: the previous round's best placed loser (`BEST_LOSER`); below it an
-/// entrant; from the next a group's placing, then a tie's winner, then a tie's loser.
-const BEST_LOSER: u8 = 0x3F;
-/// See [`BEST_LOSER`].
-const PLACINGS: u8 = 0x40;
-/// See [`BEST_LOSER`].
-const WINNERS_OF: u8 = 0x80;
-/// See [`BEST_LOSER`].
+/// A member code past a group's placings and a tie's winners: a tie's loser.
 const LOSERS_OF: u8 = 0xC0;
 /// The bits of a member code's index.
 const MEMBER_INDEX: u8 = 0x3F;
@@ -868,7 +845,8 @@ fn result_kind(kind: u8) -> ResultKind {
 #[cfg(test)]
 mod tests {
     use super::super::fixture::{Host, glob, league, season, tables, team, with_play};
-    use super::super::play::{LEVEL_BETTER, club_at};
+    use super::super::play::club_at;
+    use super::super::ties::LEVEL_BETTER;
     use super::super::{GroupFigures, Knockouts, KnockoutsOutcome};
     use super::*;
     use crate::competition::rules_library::moves::{Move, MoveRule};

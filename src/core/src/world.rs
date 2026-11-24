@@ -18,6 +18,7 @@ mod files;
 mod ids;
 mod rules;
 mod schedules;
+mod splits;
 mod tables;
 mod texts;
 
@@ -46,6 +47,7 @@ use self::competitions::{Resolver, competition_ref};
 pub(crate) use self::files::Slot;
 use self::ids::Ids;
 use self::rules::Details;
+use crate::competition::league::split::Split;
 use crate::competition::schedule::Schedules;
 use crate::competition::tournament::OwnDraw;
 use crate::validation::{Invalid, Problems};
@@ -97,6 +99,8 @@ pub struct World {
     classes: Classes,
     /// Its tournaments drawn by their own tables, with the places a first stage keeps.
     own_draws: BTreeMap<TournamentRef, OwnDraw>,
+    /// Its split divisions (`rules/league_splits.json`), in their order.
+    splits: Vec<Split>,
     /// The competitions it plays: those its career index, its country tables or its
     /// qualifying groups name, and the play-offs and blocks their leagues lead to.
     played: BTreeSet<CompetitionRef>,
@@ -308,6 +312,23 @@ impl World {
         }
     }
 
+    /// Its split divisions (`rules/league_splits.json`), in their order: a running split league
+    /// names its own by its place among them.
+    #[must_use]
+    pub fn splits(&self) -> &[Split] {
+        &self.splits
+    }
+
+    /// The split of `country`'s league division `division` when it has `clubs` clubs, none
+    /// for none (`rules/league_splits.json`). Faithful to the original: of two splits of one
+    /// division the last (upstream `LeagueSplit_Init`).
+    #[must_use]
+    pub fn league_split(&self, country: TeamFileNumber, division: u8, clubs: u8) -> Option<&Split> {
+        self.splits.iter().rev().find(|split| {
+            split.country() == country && split.division() == division && split.clubs() == clubs
+        })
+    }
+
     /// Whether `competition`, played from `source`, is a contest of the continental
     /// suspensions' track (`rules/competition_classes.json`).
     #[must_use]
@@ -462,6 +483,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         (career?, country_tables?, qualifying_groups?);
     let classes = classes::classes(rules.competition_classes, &ids, &career, problems);
     let own_draws = draws::own_draws(rules.draws, &ids, problems);
+    let splits = splits::splits(rules.league_splits, problems);
     let (leagues, league_blocks) = (leagues?, league_blocks?);
     let (cups, tournaments) = (cups?, tournaments?);
     let played = played(&Parts {
@@ -506,6 +528,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         texts,
         classes: classes?,
         own_draws: own_draws?,
+        splits: splits?,
         played,
         countries,
         ids,
@@ -777,6 +800,54 @@ mod tests {
                 "rules/draws.json: own_draws[1].competitions[0]: the tournament has an own draw \
                  already (at rules/draws.json: own_draws[0].competitions[0])",
             ]
+        );
+    }
+
+    /// A split of `country`'s division `division` of `clubs` clubs, of no stage and `cycles`
+    /// cycles.
+    fn split(country: u8, division: u8, clubs: u8, cycles: u8) -> rules_file::LeagueSplit {
+        rules_file::LeagueSplit {
+            country,
+            division,
+            clubs,
+            cycles,
+            days_before: 0,
+            days: Vec::new(),
+            weeks: None,
+            stages: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_division_s_split_is_the_last_of_its_country_division_and_clubs() {
+        let mut package = package();
+        assert!(package.rules.league_splits.is_none(), "no file: no split");
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.league_split(TeamFileNumber(0), 0, 4), None);
+        package.rules.league_splits = Some(rules_file::LeagueSplits {
+            splits: vec![
+                split(0, 0, 4, 3),
+                split(0, 0, 4, 5),
+                split(0, 1, 4, 2),
+                split(0, 0, 6, 2),
+            ],
+        });
+        let world = World::from_package(&package).expect("a valid world");
+        let cycles = |division, clubs| {
+            world
+                .league_split(TeamFileNumber(0), division, clubs)
+                .map(Split::cycles)
+        };
+        assert_eq!(
+            (cycles(0, 4), cycles(1, 4), cycles(0, 6), cycles(2, 4)),
+            (Some(5), Some(2), Some(2), None)
+        );
+        package.rules.league_splits = Some(rules_file::LeagueSplits {
+            splits: vec![split(0, 0, 4, 3), split(0, 0, 40, 3)],
+        });
+        assert_eq!(
+            problems(&package),
+            ["rules/league_splits.json: splits[1]: 40 clubs: at most 32"]
         );
     }
 

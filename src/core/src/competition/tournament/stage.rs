@@ -15,6 +15,7 @@ use super::own_draw::OwnDraw;
 use super::start::ResetNames;
 use super::{TEAMS, TournamentState};
 use crate::competition::draw::{Pots, seed_by_value, shuffle};
+use crate::competition::league::split::Split;
 use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::start::{LoadedTeam, copy_string};
 use crate::competition::value::average_price;
@@ -31,14 +32,17 @@ const ROW_BYTES: i16 = 18;
 /// fewer).
 const MIN_KNOCKOUT_TEAMS: u16 = 2;
 
-/// What a stage's load takes from the world: the names the resets write first, the
-/// tournament's own draw.
+/// What a stage's load and end take from the world: the names the resets write first, the
+/// tournament's own draw, the world's splits (a table's sort runs a split's, whose state a
+/// league before may have left).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StageRules<'a> {
     /// The names the resets write first.
     pub reset_names: ResetNames<'a>,
     /// The tournament's own draw (`rules/draws.json`): none for the engine's.
     pub own_draw: Option<&'a OwnDraw>,
+    /// The world's splits ([`World::splits`](crate::World::splits)).
+    pub splits: &'a [Split],
 }
 
 /// Why a tournament's stage does not load.

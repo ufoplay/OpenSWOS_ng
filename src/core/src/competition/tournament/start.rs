@@ -11,6 +11,7 @@ use super::own_draw::OwnDraw;
 use super::record::{SEEDS, TournamentRecord};
 use super::stage::{LoadError, StageRules, load};
 use super::{STAGES, StagesError, TEAMS, TournamentState, recalculate, reset};
+use crate::competition::league::split::Split;
 use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::start::{LoadedTeam, NIBBLE_MASK, NIBBLE_SHIFT, Pitch, named};
 
@@ -59,6 +60,8 @@ pub struct TournamentStart<'a> {
     /// Whether its groups may hold an odd number of teams (`rules/fixtures.json`; upstream
     /// halts in the original's world).
     pub odd_groups: bool,
+    /// The world's splits, which its stages' sorts run ([`StageRules`]).
+    pub splits: &'a [Split],
     /// The session's pitch.
     pub pitch: Pitch,
 }
@@ -70,6 +73,7 @@ impl<'a> TournamentStart<'a> {
         StageRules {
             reset_names: self.reset_names,
             own_draw: self.own_draw,
+            splits: self.splits,
         }
     }
 }
@@ -276,6 +280,7 @@ mod tests {
             continental: false,
             own_draw: None,
             odd_groups: false,
+            splits: &[],
             pitch: Pitch::Seasonal,
         }
     }

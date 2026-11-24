@@ -418,4 +418,4 @@ pub(crate) fn season_check(setup: &SeasonCheckSetup) -> CheckOutcome {
 
 mod knockouts;
 
-pub(crate) use knockouts::knockouts;
+pub(crate) use knockouts::{group_shape_of, knockouts, spec_at};

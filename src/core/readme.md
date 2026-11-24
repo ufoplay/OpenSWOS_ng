@@ -34,6 +34,7 @@ files come (docs/WORLD_INVENTORY.md §4; M4 #5c, M5, M7).
 | `Texts` | `rules/strings.json` | the texts the records' names name (a name is its symbol's text, or itself, a byte a character), the names a league's, a cup's and a tournament's resets write first, the default division names and the cup's and tournament's names |
 | `is_national_teams`, `is_continental`, `name_prefix` | `rules/competition_classes.json` | the national teams' competitions and the continental suspensions' contests, each played from its record or from the career's copy (`Source`); the adjective a competition's name takes (its record's country's, none for a national teams' one) |
 | `own_draw` | `rules/draws.json` | the tournaments whose stages are drawn by their own tables (upstream picks the World Cup and the European Championships by id): each stage's draw (`OwnDraw`: places kept, an order, or the order the best placed's groups set) and how its stages of groups rank |
+| `league_split` | `rules/league_splits.json` | a division's split by its country, division and clubs (`competition::league::split::Split`: its matches, groups, places, members, host matrices and weeks within its clubs and days, at most 32 clubs and 48 days, 255 matches a day, 4 groups a stage, a stage table within the bank's 4, head-to-head points in 8 clubs at most; of two the last, as upstream's `LeagueSplit_Init`); none without the file |
 | `Schedules` | `rules/fixtures.json` | the round robins (`competition::schedule`): each size's pairs in playing order and whether it plays real rounds, and the competitions that play their own (`Schedules::of`: a competition's own, else its size's); whether tournament groups may be odd-sized |
 
 References become typed handles (`LeagueRef`, `CupRef`, `CompetitionRef`, `GroupRef`,
@@ -77,8 +78,8 @@ competitions/cups.json: competitions[1] (_cupWinnersCup).team_seed_list[0].count
   tournament's groups; a cup played as a league draws its groups, a knockout plays none),
   each competition once.
 
-Not checked yet: whether every division has the round robin it plays (M5 #5: World
-2026-27's leagues in zones play their own pairs). Which team file a competition plays with (`team_number`): the European
+Not checked yet: whether every division has the round robin it plays (World 2026-27's
+30-club divisions have none: their split's own days play every day, M5 #9b2b). Which team file a competition plays with (`team_number`): the European
 pool's first season joins `rules/europe.json` (M4 #5c), and the custom teams are the
 player's.
 
@@ -160,16 +161,24 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   `leagues.json` league, or a `cups.json` cup played as a league, read through the league's
   layout as upstream reads it) the competition under way, as upstream's
   `InitDIYCompetitionFromTableEntry` does: the reset, the record's fields, the name, the
-  derived counts and months, each team's identity and the strength, the places shuffled. Its
+  derived counts and months, each team's identity and the strength, the places shuffled; a
+  division the world splits (`World::splits`, `league::split`) with its own cycles and, with
+  a split, its days, their weeks and its split's state (`LeagueSplit_Init`); an even size of
+  up to 64 clubs without a round robin (upstream's `FixtureRounds_Real`: a split's own days
+  may play every day), an odd one only in real rounds. Its
   texts and classes (the division's name, the country's adjective, the default name, the
   continental track) come in resolved (`DivisionStart`); `WorldDivision::resolve` resolves
   them from a world, for a league or a cup played as one, a division, and the record it is
-  played from (`Source`). A league is played: `fixture` (the next pair, from the round robin
-  its groups play), `advance` (the progress after a match), `play_result` (a match's result
-  asked of a `MatchResults` source at upstream's point and recorded: the progress, the
-  table, and at the season's end the qualifiers),
-  `sort_table`, `update_qualifiers` (the winner and the play-offs' qualifiers),
-  `season_moves` (the promoted and relegated, by identity).
+  played from (`Source`). A league is played, by `LeagueRules` (its round robin, none for a
+  size of none, and the world's splits): `fixture` (the next pair, from the round robin its
+  groups play or from a split's days, a split's stage frozen as it starts), `advance` (the
+  progress after a match, a split's days counted), `play_result` (a match's result asked of
+  a `MatchResults` source at upstream's point and recorded: the progress, the table, a
+  split's head-to-head points and its stages' ends and starts, and at the season's end the
+  qualifiers), `sort_table` (a split's table in its groups), `update_qualifiers` (the winner
+  and the play-offs' qualifiers), `season_moves` (the promoted and relegated, by identity).
+  What upstream's split keeps outside the competition (its head-to-head points, the stage
+  due, the calendar's walk) is the caller's `split::SplitState`, one a session.
 - `cup`: a cup started. `start_cup` makes a `CupRecord` (a `cups.json` knockout, or a
   `playoffs.json` play-off, read through the cup's layout as upstream reads it) the
   competition under way, as upstream's `InitDIYCupFromRecord` does: the reset
@@ -222,7 +231,9 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   (`Knockouts::season`: every play-off kind, entrant and round, the moves and results, the
   stage titles, the promedio, the SEASON WINNERS page; what the season keeps, `StageBank`,
   `Promedio`, `Winners`, checked by `season_check`; the career club's own through a
-  `KnockoutHost`). Refusals are `RulesError`s.
+  `KnockoutHost`); the career club's own play-off as a contest at its league's end
+  (`Knockouts::club_play_off`, `Knockouts::contest`: its entrants and the ties drawn at its
+  build; `spec_at`, `group_shape_of`). Refusals are `RulesError`s.
 - `start`: what both starts share: the session's `Pitch`, a `LoadedTeam` as upstream's
   loader finds it (its identity, who controls it, its prices), the name written into its
   buffer, the months a competition's matches are played in.

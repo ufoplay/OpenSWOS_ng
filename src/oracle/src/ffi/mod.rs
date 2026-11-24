@@ -8,6 +8,7 @@ pub(crate) mod cup;
 pub(crate) mod cup_play;
 pub(crate) mod draw;
 pub(crate) mod league;
+pub(crate) mod league_split;
 pub(crate) mod math;
 pub(crate) mod play;
 pub(crate) mod rng;
@@ -17,7 +18,7 @@ pub(crate) mod sim;
 pub(crate) mod sim_play;
 pub(crate) mod sim_result;
 pub(crate) mod stage;
-mod stubs;
+pub(crate) mod stubs;
 pub(crate) mod style;
 pub(crate) mod table;
 pub(crate) mod tables;
@@ -196,6 +197,11 @@ mod bindings {
     pub(crate) mod swos_data_bulk_imports_c {
         include!(concat!(env!("OUT_DIR"), "/swos_data_bulk_imports_c.rs"));
     }
+
+    /// src/league_split.c.
+    pub(crate) mod league_split_c {
+        include!(concat!(env!("OUT_DIR"), "/league_split_c.rs"));
+    }
 }
 
 /// Calls `call`, turning upstream's halt into its reason code.
@@ -211,6 +217,7 @@ fn halting(call: impl FnOnce()) -> Result<(), u16> {
 /// Resets the globals the units touch to upstream's values, and keeps every stub linked.
 pub(crate) fn reset() {
     stubs::reset();
+    league_split::reset();
     sim_play::reset();
     rng::reset();
     style::reset();
@@ -225,9 +232,11 @@ pub(crate) fn reset() {
     black_box(stubs::LeaguePhase_InstallCups as extern "C-unwind" fn(_));
     black_box(stubs::World_SyncSecondFiles as extern "C-unwind" fn());
     black_box(stubs::LeaguePhase_Sort as extern "C-unwind" fn() -> _);
-    black_box(stubs::LeagueSplit_Sort as extern "C-unwind" fn());
+    black_box(stubs::World_LeagueSplits as unsafe extern "C-unwind" fn(_) -> _);
+    black_box(stubs::LeaguePlayoffs_StageTable as extern "C-unwind" fn(_, _, _));
+    black_box(stubs::LeaguePlayoffs_KeepStage as extern "C-unwind" fn(_, _));
+    black_box(stubs::WorldPlayoff_StageEnded as extern "C-unwind" fn(_, _, _, _));
     black_box(stubs::VerifyTeamLoaded as extern "C-unwind" fn(_) -> _);
-    black_box(stubs::LeagueSplit_Init as extern "C-unwind" fn(_, _, _));
     black_box(stubs::SuperCup_UefaTie as extern "C-unwind" fn() -> _);
     black_box(stubs::WorldCups_CupMade as extern "C-unwind" fn(_));
     black_box(stubs::WorldEurope_DrawMade as extern "C-unwind" fn(_));
@@ -250,11 +259,8 @@ pub(crate) fn reset() {
     black_box(
         stubs::InitializeInGameTeamsAndStartGame as extern "C-unwind" fn(_, _, _, _, _, _, _),
     );
-    black_box(stubs::LeagueSplit_Pair as extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::LeaguePhase_Pair as extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::States_Pair as extern "C-unwind" fn(_, _) -> _);
-    black_box(stubs::LeagueSplit_Count as extern "C-unwind" fn() -> _);
-    black_box(stubs::LeagueSplit_AfterResult as extern "C-unwind" fn(_, _, _, _));
     black_box(stubs::LeaguePhase_Result as extern "C-unwind" fn(_, _, _, _));
     black_box(stubs::ExtraTimeSecondPhaseScoring as unsafe extern "C-unwind" fn(_, _));
     black_box(stubs::PenaltyShootoutScorerPair as unsafe extern "C-unwind" fn(_, _));
@@ -279,7 +285,6 @@ pub(crate) fn reset() {
     black_box(stubs::States_GroupsEnd as extern "C-unwind" fn(_, _));
     black_box(stubs::States_KnockoutEnd as extern "C-unwind" fn());
     black_box(stubs::LeaguePhase_Showing as extern "C-unwind" fn() -> _);
-    black_box(stubs::LeagueSplit_Walking as extern "C-unwind" fn(_));
     black_box(bindings::match_sim_c::CalcTeamViewOffset as unsafe extern "C-unwind" fn(_) -> _);
     black_box(
         bindings::match_sim_c::CalcTeamPriceRankPercentOffset
@@ -303,9 +308,6 @@ pub(crate) fn reset() {
     black_box(stubs::WorldRules_GkAfterSim as extern "C-unwind" fn(_, _));
     black_box(stubs::Career_ApplyPostMatchPlayerStatModsIfCareerTeam as extern "C-unwind" fn(_, _));
     black_box(bindings::menus_c::InitializeTacticsPositions as unsafe extern "C-unwind" fn());
-    black_box(stubs::LeagueSplit_ZoneFind as extern "C-unwind" fn(_, _) -> _);
-    black_box(stubs::LeagueSplit_ZoneOfTeam as extern "C-unwind" fn(_, _, _, _) -> _);
-    black_box(stubs::LeagueSplit_ZoneScale as extern "C-unwind" fn(_, _, _, _) -> _);
     black_box(stubs::LongBench_FrOrder as extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::SquadExtras_BenchRecord as extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::WorldRules_CpuOpen as extern "C-unwind" fn(_) -> _);

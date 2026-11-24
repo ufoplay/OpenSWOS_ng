@@ -124,6 +124,7 @@ functions = [
     "WorldData2627_SquadNumbers",
     "WorldData2627_LeaguePhaseCups",
     "WorldData2627_Cups",
+    "WorldData2627_LeagueSplits",
 ]
 variables = []
 # A world cup's record, behind `WorldCup.record` (a `void *`).
@@ -181,6 +182,17 @@ variables = [
 # The tournament's state the shuffles take behind a byte pointer; the league and cup records a
 # league is started from; the play-off records a cup is started from; the tournament records.
 types = ["DIYTournamentState", "CompetitionLeague", "CompetitionCup", "Playoffs", "CompetitionTournament"]
+
+# A world league division's mid-season split (M5 #9b2): its start, its days, its freeze, its
+# order, called by `diy_competition.c`'s league; the world's tables are the ones a test sets
+# (`ffi::stubs::World_LeagueSplits`), its stage tables and stage titles stubbed (M5 #9b3). Its
+# statics (a simulated league's head-to-head points, the stage due and the stage ended once a
+# result is in) read and written by the tests; the calendar's walk set by its function.
+[[unit]]
+path = "src/league_split.c"
+functions = ["LeagueSplit_Init", "LeagueSplit_Pair", "LeagueSplit_Count", "LeagueSplit_AfterResult", "LeagueSplit_Sort", "LeagueSplit_Walking"]
+variables = ["g_leagueSplitH2H"]
+statics = ["s_simH2H", "s_pend", "s_end", "s_walking"]
 
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the
 # next loaded); its other functions are the career's (M7).
@@ -274,10 +286,12 @@ path = "src/swos_rules_check.c"
 functions = ["sr_spec_check", "sr_league_check", "sr_season_check"]
 variables = []
 
-# The pack's knockouts at the season end (`sr_gplay`'s `sr_knockouts`) (M5 #9a3).
+# The pack's knockouts at the season end (`sr_gplay`'s `sr_knockouts`) (M5 #9a3) and the career
+# club's contests (`sr_spec_at`, `sr_club_playoff`, `sr_contest_entrants`, `sr_contest_seed`,
+# `sr_contest_tie`, `sr_group_shape_of`) (M5 #9a4).
 [[unit]]
 path = "src/swos_rules_gplay.c"
-functions = ["sr_knockouts"]
+functions = ["sr_knockouts", "sr_spec_at", "sr_club_playoff", "sr_contest_entrants", "sr_contest_seed", "sr_contest_tie", "sr_group_shape_of"]
 variables = []
 
 # Upstream's RNC unpacker (the game's own, SWOS2.s): World 2026-27's foreign pool is packed, and

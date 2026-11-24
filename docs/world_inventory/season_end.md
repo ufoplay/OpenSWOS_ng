@@ -102,7 +102,7 @@ Gate: `World_LeagueSplits()` (l.72, 115). 96/97: NULL; 8485: count 0; 2627: 38 t
 
 | line(s) | function | what is decided | 9697 | 2627 | 8485 | class | mapping |
 |---|---|---|---|---|---|---|---|
-| 25-33 | LeagueSplit (struct), World_LeagueSplits | Per (country, division) split table = the Mod's SP_TAB bytes. | none | 38 | empty | DATA | `rules/league_splits.json` (structured fields rather than raw bytes, unsure). |
+| 25-33 | LeagueSplit (struct), World_LeagueSplits | Per (country, division) split table = the Mod's SP_TAB bytes. | none | 38 | empty | DATA | `rules/league_splits.json`: the bytes as structured fields, read and written back byte for byte by `world_rules`' `league_splits::table` (M5 #9b1). |
 | 81-83 | LEAGUE_SPLIT_H2H 64, g_leagueSplitH2H | Head-to-head points of the career league (saved). | unused | used | unused | SAVE | Cap 64 = 8x8 clubs (head-to-head groups only in small leagues). |
 
 ## src/league_groups.c

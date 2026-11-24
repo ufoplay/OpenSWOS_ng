@@ -142,6 +142,24 @@ pub enum ExtractError {
     /// No round robin of a size.
     #[error("no round robin of {0} clubs")]
     NoSchedule(u8),
+    /// A baked split table that is not one the Mod's compiler writes.
+    #[error("the split table of country {country}, division {division}: {source}")]
+    SplitTable {
+        /// Its country.
+        country: u8,
+        /// Its division.
+        division: u8,
+        /// Why.
+        source: openswos_world_rules_resource::league_splits::table::TableError,
+    },
+    /// A baked split listed under another country or division than its table states.
+    #[error("a split listed as country {country}, division {division} states another")]
+    SplitListedElsewhere {
+        /// The country it is listed under.
+        country: u8,
+        /// The division it is listed under.
+        division: u8,
+    },
     /// The package a world is laid over lacks a rules file.
     #[error("the base package has no rules/{0}")]
     NoBaseRules(&'static str),

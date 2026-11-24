@@ -25,6 +25,9 @@ const WORLD_CUPS: usize = 101;
 /// Its league cups: those in slot 2.
 const LEAGUE_CUPS: usize = 14;
 
+/// World 2026-27's split divisions (`kWorld2627Splits`).
+const SPLITS: usize = 38;
+
 /// The slot of a league cup (include/world_cups.h `WorldCup.slot`).
 const LEAGUE_CUP_SLOT: u8 = 2;
 
@@ -136,6 +139,20 @@ fn the_install_resizes_adds_renames_and_switches() {
         Some(&(8, 12)),
         "the list continues past the record"
     );
+    // Its split divisions: each table as long as it states, its country and division its own.
+    assert_eq!(baked.league_splits.len(), SPLITS);
+    for split in &baked.league_splits {
+        let stated = usize::from(u16::from_le_bytes([split.table[14], split.table[15]]));
+        assert_eq!(split.table.len(), stated);
+        assert_eq!(
+            (split.table[1], split.table[2]),
+            (split.country, split.division)
+        );
+    }
+    let [first, ..] = baked.league_splits.as_slice() else {
+        panic!("the world's splits");
+    };
+    assert_eq!((first.country, first.division), (0, 0), "Albania's");
     assert_eq!(world_2627().expect("remembered"), baked, "installed once");
     let locked = std::panic::catch_unwind(|| drop(Oracle::lock()));
     assert!(

@@ -10,11 +10,14 @@
 //! data (M5 #4b2). A league is then played ([`play_result`], M5 #5).
 
 mod play;
+pub mod split;
 mod world_division;
 
+use self::split::Split;
+
 pub use play::{
-    Fixture, Moves, PlayError, advance, fixture, play_result, season_moves, sort_table,
-    update_qualifiers,
+    Fixture, LeagueRules, Moves, PlayError, advance, fixture, play_result, season_moves,
+    sort_table, update_qualifiers,
 };
 pub(super) use play::{keep_progress, place_row};
 pub use world_division::{ResolveError, WorldDivision};
@@ -39,6 +42,9 @@ const DIVISION_BYTES: usize = 6;
 
 /// The places the reset lays out in order (`shuffleAndPad[64]`, `teamEntryOffsets[64]`).
 const PLACES: usize = 64;
+
+/// The fewest clubs of a round robin: a pair.
+const FEWEST_CLUBS: usize = 2;
 
 /// The bytes of a standings row: a place's entry offset counts in them.
 const ROW_BYTES: u16 = 18;
@@ -65,6 +71,8 @@ mod defaults {
 pub struct LeagueRecord {
     /// Its competition id (`compId`).
     pub comp_id: u8,
+    /// Its country (`teamNumber`): a world's split divisions are found by it.
+    pub country: u8,
     /// Its first month (`beginMonth`).
     pub begin_month: i8,
     /// Its last month (`endMonth`).
@@ -91,6 +99,7 @@ impl LeagueRecord {
     pub fn from_league(league: &League) -> Self {
         Self {
             comp_id: league.comp.comp_id.byte(),
+            country: league.comp.team_number.byte(),
             begin_month: league.comp.begin_month.byte().cast_signed(),
             end_month: league.comp.end_month.byte().cast_signed(),
             rounds: league.rounds.byte().cast_signed(),
@@ -136,6 +145,7 @@ impl LeagueRecord {
         };
         Ok(Self {
             comp_id: cup.comp.comp_id.byte(),
+            country: cup.comp.team_number.byte(),
             begin_month: cup.comp.begin_month.byte().cast_signed(),
             end_month: cup.comp.end_month.byte().cast_signed(),
             rounds: cup.teams.byte().cast_signed(),
@@ -181,7 +191,8 @@ pub enum StartError {
     /// The record has no such division.
     #[error("the league has no division {0}")]
     NoDivision(usize),
-    /// The world has no round robin of the division's size.
+    /// The world has no round robin of the division's size, which is odd (upstream halts,
+    /// 0x1313) or past the table's rows (upstream reads past them).
     #[error("no round robin of {0} clubs")]
     NoSchedule(i8),
     /// Its size's round robin is no real rounds, which a career's calendar cannot play
@@ -203,17 +214,20 @@ pub enum StartError {
 /// Starts `start`'s division in `competition` (upstream `InitDIYCompetitionFromTableEntry`):
 /// the reset, the record's and the division's fields, the name, the derived fields from the
 /// league's teams (its `league_team` slots, set before, found by `teams`), then the places
-/// shuffled by `rng`. A world league's split (upstream `LeagueSplit_Init`) joins with its data
-/// (M5 #9).
+/// shuffled by `rng`. A division the world splits (one of `splits`, the world's, by its country,
+/// division and clubs: upstream `LeagueSplit_Init`) plays its own cycles, and with a split its
+/// days, their weeks and its split's state ([`split`]).
 ///
 /// # Errors
 ///
-/// [`StartError`] when the division is not the record's, its size has no round robin or none
-/// in real rounds, it has fewer than two teams, or a team is not loaded.
+/// [`StartError`] when the division is not the record's, its size is odd without a round
+/// robin, or past the table's rows without one, or its round robin plays no real rounds, it
+/// has fewer than two teams, a team is not loaded, or a split's days are none.
 pub fn start_division(
     competition: &mut RunningCompetition,
     start: &DivisionStart<'_>,
     schedules: &Schedules,
+    splits: &[Split],
     teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
     rng: &mut Rng,
 ) -> Result<(), StartError> {
@@ -223,11 +237,15 @@ pub fn start_division(
         .get(start.division)
         .ok_or(StartError::NoDivision(start.division))?;
     let [clubs, promoted, promoted_po, relegated, relegated_po, _] = division;
-    let schedule = schedules
-        .of_size(clubs.cast_unsigned())
-        .ok_or(StartError::NoSchedule(clubs))?;
-    if !schedule.rounds() {
-        return Err(StartError::NotRounds(clubs));
+    // Upstream `FixtureRounds_Real`: an even size is real rounds without a round robin (the
+    // start reads none: a split's own days may play every day), an odd one only through its
+    // round robin's.
+    match schedules.of_size(clubs.cast_unsigned()) {
+        Some(schedule) if !schedule.rounds() => return Err(StartError::NotRounds(clubs)),
+        Some(_) => {}
+        None if clubs & 1 == 0
+            && (FEWEST_CLUBS..=STANDINGS_ROWS).contains(&usize::from(clubs.cast_unsigned())) => {}
+        None => return Err(StartError::NoSchedule(clubs)),
     }
     reset(competition, start.default_name);
     competition.set_substitutes_count(i16::from(!start.continental));
@@ -257,7 +275,9 @@ pub fn start_division(
     competition.set_play_each_team(i16::from(rounds));
     competition.set_league_min_substitutes(u16::from(record.substitutes >> NIBBLE_SHIFT));
     competition.set_league_max_substitutes(u16::from(record.substitutes & NIBBLE_MASK));
+    split::begin(competition, splits, record.country, start.division);
     derive(competition, &teams)?;
+    split::start(competition, splits, record.country, start.division)?;
     shuffle_places(competition, rng);
     Ok(())
 }
@@ -462,6 +482,7 @@ mod tests {
     /// A league of one division of `clubs`: 3 points a win, twice, subs 3 to 5.
     fn record(clubs: i8) -> LeagueRecord {
         LeagueRecord {
+            country: 0,
             comp_id: 40,
             begin_month: 0x40,
             end_month: 0x20,
@@ -562,6 +583,7 @@ mod tests {
             &mut competition,
             &start(&record),
             &schedules(),
+            &[],
             teams,
             &mut rng,
         )
@@ -607,6 +629,97 @@ mod tests {
     }
 
     #[test]
+    fn a_split_division_starts_with_its_cycles_then_its_split_s_days() {
+        use openswos_world_rules_resource::{
+            LeagueSplit, PointsRule, SplitGroup, SplitPair, SplitStage,
+        };
+
+        use super::split::SPLIT_MAGIC;
+        // Country 31's 4 clubs: 3 meetings, then (with a stage) 7 days and 1 after.
+        let split = |stages: bool| {
+            let stage = SplitStage {
+                first_day: 0,
+                groups: vec![SplitGroup {
+                    first: 0,
+                    size: 4,
+                    points: PointsRule::Kept,
+                }],
+                reset: false,
+                keep: false,
+                rows: false,
+                wins: false,
+                hosts: None,
+                places: None,
+                members: None,
+                stage_title: None,
+                table: None,
+                annual: false,
+            };
+            let pair = |home, away| SplitPair {
+                home,
+                away,
+                matrix: false,
+            };
+            Split::new(LeagueSplit {
+                country: 31,
+                division: 0,
+                clubs: 4,
+                cycles: 3,
+                days_before: 7,
+                days: vec![vec![pair(0, 1), pair(2, 3)]],
+                weeks: None,
+                stages: if stages { vec![stage] } else { Vec::new() },
+            })
+            .expect("a split")
+        };
+        let record = LeagueRecord {
+            country: 31,
+            ..record(4)
+        };
+        let started = |splits: &[Split]| {
+            let mut competition = competition();
+            start_division(
+                &mut competition,
+                &start(&record),
+                &schedules(),
+                splits,
+                teams,
+                &mut Rng::default(),
+            )
+            .expect("started");
+            competition
+        };
+        // Its cycles only: 3 cycles of 3 days (a cycle 6 matches), its derived fields of them.
+        let cycles = started(&[split(false)]);
+        assert_eq!(
+            (
+                cycles.play_each_team(),
+                cycles.league_total_matches(),
+                cycles.total_matches_per_section()
+            ),
+            (3, 9, 6)
+        );
+        assert_eq!(cycles.split_magic(), 0);
+        // With a stage: its days the split's, the rest of the derived fields its cycles'.
+        let split = started(&[split(true)]);
+        assert_eq!(
+            (
+                split.play_each_team(),
+                split.league_total_matches(),
+                split.total_matches_per_section()
+            ),
+            (3, 8, 6)
+        );
+        assert_eq!((split.split_magic(), split.split_entry()), (SPLIT_MAGIC, 1));
+        // Another country's division: none of it.
+        let plain = started(&[]);
+        assert_eq!(
+            (plain.play_each_team(), plain.league_total_matches()),
+            (2, 6)
+        );
+    }
+
+    #[test]
     fn the_name_keeps_what_the_default_left_past_its_end() {
         let record = record(2);
         let mut start = start(&record);
@@ -617,6 +730,7 @@ mod tests {
             &mut competition,
             &start,
             &schedules(),
+            &[],
             teams,
             &mut Rng::default(),
         )
@@ -632,6 +746,7 @@ mod tests {
             &mut competition,
             &start,
             &schedules(),
+            &[],
             teams,
             &mut Rng::default(),
         )
@@ -648,22 +763,46 @@ mod tests {
             let record = record(clubs);
             let mut start = start(&record);
             start.division = division;
-            start_division(&mut competition, &start, &schedules(), teams, &mut rng)
+            start_division(&mut competition, &start, &schedules(), &[], teams, &mut rng)
                 .expect_err("refused")
         };
         assert_eq!(refused(4, 1), StartError::NoDivision(1));
-        assert_eq!(refused(6, 0), StartError::NoSchedule(6));
+        // No round robin: an odd size, or one past the table's 64 rows (or below 2).
+        assert_eq!(refused(5, 0), StartError::NoSchedule(5));
+        assert_eq!(refused(66, 0), StartError::NoSchedule(66));
+        assert_eq!(refused(0, 0), StartError::NoSchedule(0));
+        assert_eq!(refused(-2, 0), StartError::NoSchedule(-2));
         assert_eq!(refused(3, 0), StartError::NotRounds(3));
         let record = record(4);
         let error = start_division(
             &mut competition,
             &start(&record),
             &schedules(),
+            &[],
             |_| None,
             &mut rng,
         )
         .expect_err("no teams");
         assert_eq!(error, StartError::UnknownTeam([0, 3]));
+    }
+
+    #[test]
+    fn an_even_size_starts_without_a_round_robin() {
+        // Upstream's start reads no table for an even size (a split's own days may play it).
+        let mut competition = competition();
+        for clubs in [6, 64] {
+            let record = record(clubs);
+            start_division(
+                &mut competition,
+                &start(&record),
+                &schedules(),
+                &[],
+                teams,
+                &mut Rng::default(),
+            )
+            .unwrap_or_else(|error| panic!("{clubs} clubs: {error}"));
+            assert_eq!(competition.num_teams(), i16::from(clubs));
+        }
     }
 
     #[test]
@@ -685,6 +824,7 @@ mod tests {
             &mut competition,
             &start,
             &schedules(),
+            &[],
             teams,
             &mut Rng::default(),
         )

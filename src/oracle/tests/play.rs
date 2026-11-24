@@ -16,8 +16,10 @@ use std::sync::LazyLock;
 
 use given::Given;
 use openswos_competitions_json_resource::SymbolId;
+use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::league::{
-    Moves, PlayError, WorldDivision, play_result, season_moves, start_division, update_qualifiers,
+    LeagueRules, Moves, PlayError, WorldDivision, play_result, season_moves, start_division,
+    update_qualifiers,
 };
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition, STANDINGS_ROWS};
 use openswos_core::competition::schedule::Schedule;
@@ -255,7 +257,8 @@ proptest! {
         let played = play_result(
             &mut ours,
             &mut our_state,
-            &schedule,
+            &LeagueRules { schedule: Some(&schedule), splits: &[] },
+            &mut SplitState::default(),
             &mut Given::goals(goals),
             name_of(&teams),
             &mut Rng::default(),
@@ -284,7 +287,7 @@ proptest! {
     ) {
         let state: [u8; STATE_LEN] = state.try_into().expect("a state");
         let mut ours = RunningCompetition::from_image(&image);
-        let updated = update_qualifiers(&mut ours, &TournamentState::from_image(&state), name_of(&teams));
+        let updated = update_qualifiers(&mut ours, &TournamentState::from_image(&state), &[], name_of(&teams));
         prop_assume!(!matches!(&updated, Err(error) if refused_as_garbage(error)), "{:?}", updated);
         prop_assert!(updated.is_ok(), "{:?}", updated);
         let theirs = Oracle::lock().update_qualifiers(&image, &state, &teams);
@@ -433,6 +436,7 @@ fn world_1996_97s_leagues_play_their_seasons_as_upstream_s() {
             &mut ours,
             &resolved.start(Pitch::Seasonal),
             world.schedules(),
+            world.splits(),
             |[_, ordinal]| {
                 let index = usize::from(ordinal) % SELECTED_TEAMS;
                 Some(LoadedTeam {
@@ -453,13 +457,19 @@ fn world_1996_97s_leagues_play_their_seasons_as_upstream_s() {
             .expect("its round robin")
             .clone();
         let mut our_state = TournamentState::from_image(&state);
+        let mut split_state = SplitState::default();
+        let rules = LeagueRules {
+            schedule: Some(&schedule),
+            splits: world.splits(),
+        };
         let mut number = 0;
         while ours.min_substitutes() != 0 {
             let goals = result(number);
             play_result(
                 &mut ours,
                 &mut our_state,
-                &schedule,
+                &rules,
+                &mut split_state,
                 &mut Given::goals(goals),
                 name_of(&teams),
                 &mut rng,
@@ -538,6 +548,7 @@ fn world_1996_97s_leagues_simulate_their_seasons_as_upstream_s() {
             &mut ours,
             &resolved.start(Pitch::Seasonal),
             world.schedules(),
+            world.splits(),
             england.loader(),
             &mut rng,
         )
@@ -558,6 +569,11 @@ fn world_1996_97s_leagues_simulate_their_seasons_as_upstream_s() {
             england.loader(),
         );
         let mut our_state = TournamentState::from_image(&state);
+        let mut split_state = SplitState::default();
+        let rules = LeagueRules {
+            schedule: Some(&schedule),
+            splits: world.splits(),
+        };
         let mut number = 0;
         while ours.min_substitutes() != 0 {
             let what = format!("{id} {division}, match {number}");
@@ -565,7 +581,8 @@ fn world_1996_97s_leagues_simulate_their_seasons_as_upstream_s() {
             play_result(
                 &mut ours,
                 &mut our_state,
-                &schedule,
+                &rules,
+                &mut split_state,
                 &mut recorded,
                 name_of(&names),
                 &mut rng,

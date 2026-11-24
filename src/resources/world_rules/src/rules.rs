@@ -8,6 +8,7 @@ use crate::country_details::CountryDetails;
 use crate::draws::Draws;
 use crate::file::{RulesFile, read, write};
 use crate::fixtures::Fixtures;
+use crate::league_splits::LeagueSplits;
 use crate::season::Season;
 use crate::strings::Strings;
 use crate::team_files::TeamFiles;
@@ -31,11 +32,13 @@ pub enum RulesFileKind {
     CompetitionClasses,
     /// `draws.json`.
     Draws,
+    /// `league_splits.json`.
+    LeagueSplits,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -44,6 +47,7 @@ impl RulesFileKind {
         Self::Strings,
         Self::CompetitionClasses,
         Self::Draws,
+        Self::LeagueSplits,
     ];
 
     /// Its file name in `rules/`.
@@ -58,6 +62,7 @@ impl RulesFileKind {
             Self::Strings => Strings::FILE_NAME,
             Self::CompetitionClasses => CompetitionClasses::FILE_NAME,
             Self::Draws => Draws::FILE_NAME,
+            Self::LeagueSplits => LeagueSplits::FILE_NAME,
         }
     }
 
@@ -97,6 +102,8 @@ pub struct Rules {
     pub competition_classes: Option<CompetitionClasses>,
     /// `draws.json`.
     pub draws: Option<Draws>,
+    /// `league_splits.json` (optional: none, no split).
+    pub league_splits: Option<LeagueSplits>,
 }
 
 impl Rules {
@@ -123,6 +130,9 @@ impl Rules {
                 self.competition_classes = Some(read(bytes).map_err(error)?);
             }
             RulesFileKind::Draws => self.draws = Some(read(bytes).map_err(error)?),
+            RulesFileKind::LeagueSplits => {
+                self.league_splits = Some(read(bytes).map_err(error)?);
+            }
         }
         Ok(())
     }
@@ -147,6 +157,7 @@ impl Rules {
             RulesFileKind::Strings => self.strings.as_ref().map(write),
             RulesFileKind::CompetitionClasses => self.competition_classes.as_ref().map(write),
             RulesFileKind::Draws => self.draws.as_ref().map(write),
+            RulesFileKind::LeagueSplits => self.league_splits.as_ref().map(write),
         }
     }
 }

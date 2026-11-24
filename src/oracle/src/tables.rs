@@ -48,6 +48,21 @@ pub struct BakedWorld {
     /// Its national and league cups (`WorldData2627_Cups`), in the order `WorldCups_Install`
     /// installs them.
     pub cups: Vec<WorldCupEntry>,
+    /// Its split divisions (`WorldData2627_LeagueSplits`), in their order.
+    pub league_splits: Vec<BakedSplit>,
+}
+
+/// A world's split division as upstream lists it (include/league_split.h `LeagueSplit`): its
+/// country, its league record's division, its table (the Mod's `SP_TAB` entry: as many bytes as
+/// its word at 14 states).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedSplit {
+    /// `country`.
+    pub country: u8,
+    /// `division`.
+    pub division: u8,
+    /// `table`'s bytes.
+    pub table: Vec<u8>,
 }
 
 /// A round robin as upstream's table points at it (`_fixtureSchedulePtrTable[teams - 2]`): its

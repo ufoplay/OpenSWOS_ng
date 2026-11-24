@@ -259,6 +259,15 @@ pub enum RulesError {
     /// A final group's placing past the 64 (upstream reads past its placings).
     #[error("placing {0}, past a play-off's 64")]
     PlacingPastGroups(usize),
+    /// A play-off's or a spec's bytes fewer than read (upstream reads past them; a checked
+    /// spec's never are).
+    #[error("byte {0}, past the play-off's bytes")]
+    PlayOffPastBytes(usize),
+    /// The tables a contest is built from refused (upstream's refusal): none or more than 10, a
+    /// division past the 16, fewer than 2 clubs in the career club's or none in another, more
+    /// than 32 in one.
+    #[error("the tables of a contest: none or more than 10, or one past its limits")]
+    ContestTables,
 }
 
 #[cfg(test)]

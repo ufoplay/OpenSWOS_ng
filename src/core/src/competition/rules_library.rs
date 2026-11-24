@@ -16,7 +16,12 @@
 //! - The fixed tiers' brackets ([`fixed_tier_brackets`], M5 #9a2): an upper tier's play-off
 //!   and play-out, a lower tier of groups' play-off.
 //!
-//! The pack's knockouts and the career club's contests come with M5 #9a3 and #9a4.
+//! - The pack's knockouts at the season end ([`Knockouts::season`], M5 #9a3): every play-off
+//!   kind, entrant and round, the moves, results, stage titles, promedio and SEASON WINNERS
+//!   page, over the stage tables and the history the season keeps.
+//! - The career club's own play-off as a contest at its league's end ([`Knockouts::club_play_off`],
+//!   [`Knockouts::contest`], [`spec_at`], [`group_shape_of`], M5 #9a4): which it is, its
+//!   entrants, the ties drawn at its build.
 //!
 //! Copyright (c) 2026 Davide Lorigliola, Ben Baker. The library's code is under the MIT licence,
 //! kept with its port in `LICENSE-MIT` beside this module (upstream src/rules/LICENSE-MIT); the
@@ -41,7 +46,11 @@ pub use grouped_cup::{
     FIRST_ROUND_TIES, GroupedCup, GroupedCupEnd, GroupedCupRounds, PRELIMINARY_TIES, SIDES,
     grouped_cup_rounds,
 };
-pub use knockouts::{GroupFigures, Knockouts, KnockoutsOutcome};
+pub use knockouts::{
+    CONTEST_CLUBS, ClubPlayOff, Contest, ContestDraw, ContestEntrant, ContestTable, GroupFigures,
+    GroupShape, KnockoutStage, Knockouts, KnockoutsOutcome, StageLegs, StageLevel, group_shape_of,
+    spec_at,
+};
 pub use league::{FixedTiers, League, SecondTeam, SecondTeams};
 pub use moves::{MOVES, Move, MoveRule, Wants, final_moves, second_team_moves};
 pub use parallel_groups::{

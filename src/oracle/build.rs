@@ -108,12 +108,35 @@ struct Unit {
     /// alone), so a stub of the name may call upstream's.
     #[serde(default)]
     renamed: Vec<String>,
+    /// Its file's `static` variables the tests read and write, by name: the unit is compiled
+    /// through a file of the oracle's that includes it unchanged and gives each one's address
+    /// ([`statics_file`]).
+    #[serde(default)]
+    statics: Vec<String>,
 }
 
 /// What a renamed function's name begins with.
 const RENAMED_PREFIX: &str = "upstream_";
 
+/// What the function giving a static's address is called: this, the unit's file stem, `_`, the
+/// static's name (`oracle_static_league_split_s_pend`).
+const STATIC_PREFIX: &str = "oracle_static_";
+
+/// What the file giving a unit's statics' addresses is called after: the unit's file stem, then
+/// this, in `OUT_DIR`.
+const STATICS_SUFFIX: &str = "_statics.c";
+
 impl Unit {
+    /// The file compiled for it, of the checkout in `upstream`: its own, or with statics the one
+    /// [`statics_file`] writes into `out`.
+    fn source(&self, upstream: &Path, out: &Path) -> PathBuf {
+        if self.statics.is_empty() {
+            upstream.join(&self.path)
+        } else {
+            statics_file(upstream, out, self)
+        }
+    }
+
     /// The defines that rename its functions.
     fn renames(&self) -> Vec<String> {
         self.renamed
@@ -163,26 +186,20 @@ fn main() {
         },
         PathBuf::from,
     );
-    let mut sources: Vec<PathBuf> = units
+    let out = PathBuf::from(env::var_os("OUT_DIR").expect("set by cargo"));
+    let checked: Vec<PathBuf> = units
         .unit
         .iter()
         .map(|unit| &unit.path)
         .chain(units.data.iter().map(|data| &data.path))
         .map(|path| upstream.join(path))
         .collect();
-    // The units that rename functions, compiled apart with their defines.
-    let renaming: Vec<(PathBuf, Vec<String>)> = units
-        .unit
-        .iter()
-        .filter(|unit| !unit.renamed.is_empty())
-        .map(|unit| (upstream.join(&unit.path), unit.renames()))
-        .collect();
     let headers: Vec<PathBuf> = units
         .header
         .iter()
         .map(|header| upstream.join(&header.path))
         .collect();
-    if let Some(missing) = sources
+    if let Some(missing) = checked
         .iter()
         .chain(&headers)
         .find(|source| !source.is_file())
@@ -196,10 +213,22 @@ fn main() {
         println!("cargo::rustc-cfg={UNAVAILABLE_CFG}");
         return;
     }
-    for source in sources.iter().chain(&headers) {
+    for source in checked.iter().chain(&headers) {
         println!("cargo::rerun-if-changed={}", source.display());
     }
-    let out = PathBuf::from(env::var_os("OUT_DIR").expect("set by cargo"));
+    let mut sources: Vec<PathBuf> = units
+        .unit
+        .iter()
+        .map(|unit| unit.source(&upstream, &out))
+        .chain(units.data.iter().map(|data| upstream.join(&data.path)))
+        .collect();
+    // The units that rename functions, compiled apart with their defines.
+    let renaming: Vec<(PathBuf, Vec<String>)> = units
+        .unit
+        .iter()
+        .filter(|unit| !unit.renamed.is_empty())
+        .map(|unit| (unit.source(&upstream, &out), unit.renames()))
+        .collect();
     let shim = sdl_shim(&out);
     for unit in &units.unit {
         let binding = Binding {
@@ -262,6 +291,31 @@ fn main() {
     let mut library = compiler.base();
     library.files(&sources).objects(&objects);
     library.compile(LIBRARY);
+}
+
+/// Writes into `out` the file `unit` is compiled through when it has statics, and returns it: the
+/// unit's file of the checkout in `upstream` included unchanged, then for each static a function
+/// giving its address ([`STATIC_PREFIX`], the file stem, the name).
+fn statics_file(upstream: &Path, out: &Path, unit: &Unit) -> PathBuf {
+    let source = upstream.join(&unit.path);
+    let stem = source
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .expect("a unit's file name");
+    let mut text = format!(
+        "/* The oracle's way to {}'s statics (src/oracle/build.rs): the file, unchanged, then each\n \
+         * static's address. */\n#include \"{}\"\n",
+        unit.path,
+        source.display()
+    );
+    for name in &unit.statics {
+        text.push_str(&format!(
+            "void *{STATIC_PREFIX}{stem}_{name}(void);\nvoid *{STATIC_PREFIX}{stem}_{name}(void) {{ return (void *)&{name}; }}\n"
+        ));
+    }
+    let file = out.join(format!("{stem}{STATICS_SUFFIX}"));
+    fs::write(&file, text).expect("the statics' file written");
+    file
 }
 
 /// Writes the SDL shim into `out`, and returns its folder.

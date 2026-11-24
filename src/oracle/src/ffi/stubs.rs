@@ -112,9 +112,77 @@ pub(crate) extern "C-unwind" fn LeaguePhase_Sort() -> i32 {
     0
 }
 
-/// A world league's split reorders its table after the sort (src/league_split.c): none here.
+/// A world's split division as upstream lists it (include/league_split.h `LeagueSplit`).
+#[repr(C)]
+pub(crate) struct LeagueSplitEntry {
+    /// `country`.
+    country: u8,
+    /// `division`.
+    division: u8,
+    /// `table`.
+    table: *const u8,
+}
+
+/// The world's split divisions' tables a test sets (`set_league_splits`), each its country,
+/// division and bytes; none by default.
+pub(crate) static mut SPLIT_TABLES: Vec<(u8, u8, Vec<u8>)> = Vec::new();
+
+/// The world's split divisions' tables from now on (until the lock is dropped).
+pub(crate) fn set_league_splits(splits: &[(u8, u8, Vec<u8>)]) {
+    // SAFETY: a plain write to a global the lock's holder owns.
+    unsafe { SPLIT_TABLES = splits.to_vec() };
+}
+
+/// [`SPLIT_TABLES`] as upstream lists them, pointing at their bytes.
+static mut SPLIT_LIST: Vec<LeagueSplitEntry> = Vec::new();
+
+/// The world's split divisions (src/world_baked.c `World_LeagueSplits`): the tables a test
+/// sets.
+///
+/// # Safety
+///
+/// `count` is an integer to write.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeagueSplit_Sort() {}
+pub(crate) unsafe extern "C-unwind" fn World_LeagueSplits(
+    count: *mut i32,
+) -> *const LeagueSplitEntry {
+    // SAFETY: plain reads and writes of globals the lock's holder owns; the list points at the
+    // tables' bytes, which live until the next set or reset; `count` is the caller's.
+    unsafe {
+        let tables = (&raw const SPLIT_TABLES).as_ref().expect("a static");
+        SPLIT_LIST = tables
+            .iter()
+            .map(|(country, division, table)| LeagueSplitEntry {
+                country: *country,
+                division: *division,
+                table: table.as_ptr(),
+            })
+            .collect();
+        let list = (&raw const SPLIT_LIST).as_ref().expect("a static");
+        *count = i32::try_from(list.len()).expect("a few splits");
+        list.as_ptr()
+    }
+}
+
+/// A split's stage table kept (src/league_playoffs.c `LeaguePlayoffs_StageTable`): none here
+/// (M5 #9b3).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn LeaguePlayoffs_StageTable(_country: u8, _k: u32, _annual: u32) {}
+
+/// A split's table before a stage kept (`LeaguePlayoffs_KeepStage`): none here (M5 #9b3).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn LeaguePlayoffs_KeepStage(_country: u8, _division: u16) {}
+
+/// A split's stage-title knockout due (src/world_playoff.c `WorldPlayoff_StageEnded`): none here
+/// (M5 #9b3).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_StageEnded(
+    _country: u8,
+    _division: u16,
+    _play_off: i32,
+    _week: u8,
+) {
+}
 
 /// The selected teams `VerifyTeamLoaded` gives (upstream `SELECTED_TEAMS_MAX`).
 pub(crate) const SELECTED_TEAMS: usize = 160;
@@ -157,10 +225,6 @@ pub(crate) static mut _viewRandomPhase: u8 = 0;
 
 /// What ends upstream's lists of records: a pointer-sized 0xFFFFFFFF.
 pub(crate) const LIST_END: usize = 0xFFFF_FFFF;
-
-/// A world league's split (src/league_split.c `LeagueSplit_Init`): none here.
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeagueSplit_Init(_country: u8, _division: u16, _after: i32) {}
 
 /// A world's league phase counts its stage's own matches (src/league_phase.c
 /// `LeaguePhase_StageDays`): none here.
@@ -280,36 +344,6 @@ pub(crate) static mut _playerPositions: [u8; 32] = [0; 32];
 #[unsafe(no_mangle)]
 pub(crate) static mut _primaryCompetitionBuf: [u8; 8192] = [0; 8192];
 
-/// A world's league in zones: the place in its zone (src/league_split.c
-/// `LeagueSplit_ZoneFind`): none here, the place itself.
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeagueSplit_ZoneFind(_league: *const c_void, place: u16) -> u16 {
-    place
-}
-
-/// A world's league in zones: a team's zone (`LeagueSplit_ZoneOfTeam`): none here.
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeagueSplit_ZoneOfTeam(
-    _league: *const c_void,
-    _team: u16,
-    _zones: *mut *const u8,
-    _rows: *mut i32,
-) -> i32 {
-    -1
-}
-
-/// A world's league in zones: a count scaled to the league (`LeagueSplit_ZoneScale`): none
-/// here, the count itself.
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeagueSplit_ZoneScale(
-    _zones: *const u8,
-    _rows: i32,
-    _row: i32,
-    count: u16,
-) -> u16 {
-    count
-}
-
 /// A friendly club's long bench (src/long_bench.c `LongBench_FrOrder`): none here.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn LongBench_FrOrder(_team: u16, _count: *mut u16) -> *const u8 {
@@ -393,11 +427,6 @@ pub(crate) extern "C-unwind" fn Rollback_Enabled() -> c_int {
 pub(crate) extern "C-unwind" fn LeaguePhase_Showing() -> i32 {
     0
 }
-
-/// A world's split told the career's calendar walk is on (src/league_split.c
-/// `LeagueSplit_Walking`, M7): none here.
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeagueSplit_Walking(_on: i32) {}
 
 /// The match engine's and the career's globals a league match reads and writes
 /// (src/diy_competition.c `DIY_PlayOrSimulateLeagueFixture` and the career updates after it):
@@ -638,17 +667,8 @@ pub(crate) extern "C-unwind" fn InitializeInGameTeamsAndStartGame(
     unreachable!("the oracle's league matches are simulated");
 }
 
-/// A world's league split, league phase and state championships pair, count and record their
-/// own matches (src/league_split.c, src/league_phase.c, src/states.c): none here.
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeagueSplit_Pair(
-    _team1: *mut *mut u8,
-    _team2: *mut *mut u8,
-) -> i32 {
-    0
-}
-
-/// See [`LeagueSplit_Pair`].
+/// A world's league phase and state championships pair and record their own matches
+/// (src/league_phase.c, src/states.c): none here.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn LeaguePhase_Pair(
     _team1: *mut *mut u8,
@@ -657,29 +677,13 @@ pub(crate) extern "C-unwind" fn LeaguePhase_Pair(
     0
 }
 
-/// See [`LeagueSplit_Pair`].
+/// See [`LeaguePhase_Pair`].
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn States_Pair(_team1: *mut *mut u8, _team2: *mut *mut u8) -> i32 {
     0
 }
 
-/// See [`LeagueSplit_Pair`].
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeagueSplit_Count() -> i32 {
-    0
-}
-
-/// See [`LeagueSplit_Pair`].
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeagueSplit_AfterResult(
-    _team1: *mut u8,
-    _team2: *mut u8,
-    _goals1: u16,
-    _goals2: u16,
-) {
-}
-
-/// See [`LeagueSplit_Pair`].
+/// See [`LeaguePhase_Pair`].
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn LeaguePhase_Result(
     _team1: *mut u8,
@@ -879,5 +883,7 @@ pub(crate) fn reset() {
         LEAGUE_PHASES = false;
         ASSIGNED = [None; SELECTED_TEAMS];
         UPSTREAM_SIMULATION = false;
+        SPLIT_TABLES = Vec::new();
+        SPLIT_LIST = Vec::new();
     }
 }

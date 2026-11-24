@@ -8,6 +8,7 @@
 use super::own_draw::OwnDraw;
 use super::record::{RecordError, TournamentRecord};
 use super::start::{ResetNames, TournamentStart};
+use crate::competition::league::split::Split;
 use crate::competition::start::Pitch;
 use crate::world::{CompetitionRef, Source, World};
 
@@ -28,6 +29,8 @@ pub struct WorldTournament {
     own_draw: Option<OwnDraw>,
     /// Whether its groups may hold an odd number of teams.
     odd_groups: bool,
+    /// The world's splits, which its stages' sorts run.
+    splits: Vec<Split>,
 }
 
 impl WorldTournament {
@@ -76,6 +79,7 @@ impl WorldTournament {
             continental: world.is_continental(competition, source),
             own_draw: world.own_draw(competition).cloned(),
             odd_groups: world.odd_tournament_groups(),
+            splits: world.splits().to_vec(),
         })
     }
 
@@ -96,6 +100,7 @@ impl WorldTournament {
             continental: self.continental,
             own_draw: self.own_draw.as_ref(),
             odd_groups: self.odd_groups,
+            splits: &self.splits,
             pitch,
         }
     }

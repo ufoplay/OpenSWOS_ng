@@ -43,6 +43,9 @@ const PROG: usize = 12;
 /// The bracket scratch's tail (`scratchTail[0x184]`).
 const TAIL: usize = 388;
 
+/// A split league's rows (`LEAGUE_SPLIT_MAX_CLUBS`): its state's arrays.
+const SPLIT_ROWS: usize = 32;
+
 /// The port's team bytes as the native word the C reads.
 fn word(team: [u8; 2]) -> u16 {
     u16::from_ne_bytes(team)
@@ -122,6 +125,18 @@ proptest! {
         }
         for byte in 0..TAIL {
             prop_assert_eq!(ours.scratch_tail(byte), c.scratch_tail[byte]);
+        }
+        let split = &c.league_split;
+        prop_assert_eq!(ours.split_magic(), split.magic);
+        prop_assert_eq!(
+            [ours.split_entry(), ours.split_frozen(), ours.split_clubs(), ours.split_comp_id()],
+            split.bytes
+        );
+        for row in 0..SPLIT_ROWS {
+            prop_assert_eq!(
+                (ours.split_place_row(row), ours.split_group(row), ours.split_pre(row)),
+                (split.place_row[row], split.group[row], split.pre[row])
+            );
         }
         for (index, &(team, words)) in c.standings.iter().enumerate().take(STANDINGS_ROWS) {
             let row = ours.row(index);

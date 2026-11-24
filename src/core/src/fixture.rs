@@ -281,6 +281,7 @@ pub(crate) fn rules() -> Rules {
         draws: Some(Draws {
             own_draws: Vec::new(),
         }),
+        league_splits: None,
     }
 }
 

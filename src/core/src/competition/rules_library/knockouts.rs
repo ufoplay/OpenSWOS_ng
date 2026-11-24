@@ -11,6 +11,14 @@
 //! The state the season ends keep ([`Knockouts`]: the results, the stage titles, the groups'
 //! figures) is the caller's, as upstream's library state is.
 //!
+//! The career club's own play-off, played as a contest at its league's end (upstream
+//! `sr_club_playoff`, `sr_contest_entrants`, `sr_contest_seed`, `sr_contest_tie`,
+//! `sr_group_shape_of`, `sr_spec_at`; M5 #9a4): which play-off it is
+//! ([`Knockouts::club_play_off`]), its entrants as the season end will resolve them from the
+//! tables the career has then ([`Knockouts::contest`]), the ties drawn at its build
+//! ([`Contest::draw`]); a title of groups then knockouts as a group contest
+//! ([`group_shape_of`]). The tie model is the season end's.
+//!
 //! Where a play-off not played reads a round it did not play (its placings, ties or best losers:
 //! the C's locals, never written) and the value counts (a group's member, a placing's figures, a
 //! row read, a final group's placing), the port reads none and says so
@@ -19,11 +27,19 @@
 //! Copyright (c) 2026 Davide Lorigliola, Ben Baker. MIT licence (`LICENSE-MIT` beside this
 //! module).
 
+mod contests;
 mod entrants;
 mod groups;
 mod play;
 mod play_offs;
 mod promedio;
+mod shape;
+mod ties;
+
+pub use self::contests::{
+    CONTEST_CLUBS, ClubPlayOff, Contest, ContestDraw, ContestEntrant, ContestTable,
+};
+pub use self::shape::{GroupShape, KnockoutStage, StageLegs, StageLevel, group_shape_of, spec_at};
 
 use self::play::{NONE, Play};
 use super::check::league_check;
@@ -55,6 +71,34 @@ const DRAWN_POT: u8 = 8;
 
 /// The bits under a flag's high bit (a round's host, a group's meetings, a draw's count).
 const LOW_BITS: u8 = 0x7F;
+
+/// The play-off kinds: promotion, play-out, title, continental, promedio, stage title (2 and 3,
+/// placement and the next season's supercup, the season end does not play).
+const PROMOTION: u8 = 1;
+/// See [`PROMOTION`].
+const PLAY_OUT: u8 = 4;
+/// See [`PROMOTION`].
+const TITLE: u8 = 5;
+/// See [`PROMOTION`].
+const CONTINENTAL: u8 = 6;
+/// See [`PROMOTION`].
+const PROMEDIO: u8 = 7;
+/// See [`PROMOTION`].
+const STAGE: u8 = 8;
+
+/// A play-off's flags: the better record hosts (`by_rec`); the next season's supercup, not
+/// played now (`PO_SUPER`).
+const BY_RECORD: u8 = 2;
+/// See [`BY_RECORD`].
+const SUPERCUP: u8 = 4;
+
+/// A member code: the previous round's best placed loser (`BEST_LOSER`); below it an entrant;
+/// from the next a group's placing, then a tie's winner (a tie's loser past them).
+const BEST_LOSER: u8 = 0x3F;
+/// See [`BEST_LOSER`].
+const PLACINGS: u8 = 0x40;
+/// See [`BEST_LOSER`].
+const WINNERS_OF: u8 = 0x80;
 
 /// A group table's row (`sr_gs`): its club, points, goal difference and goals.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]

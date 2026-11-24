@@ -213,6 +213,7 @@ proptest! {
             continental,
             own_draw: own_draw(record.header[0]),
             odd_groups,
+            splits: &[],
             pitch: if pitch_type == SEASONAL { Pitch::Seasonal } else { Pitch::Type(pitch_type.cast_signed()) },
         };
         let (seed, xor_index, xor_key) = rand;

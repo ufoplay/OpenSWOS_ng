@@ -35,6 +35,18 @@ pub const PHASE_MONTHS: usize = 470;
 /// The bytes of a standings row (`DIYTeamStats`).
 const ROW_LEN: usize = 18;
 
+/// The standings rows a split league plays in (`LEAGUE_SPLIT_MAX_CLUBS`): its split's state
+/// after them.
+const SPLIT_ROWS: usize = 32;
+
+/// The offset of a world league's split's state (`leagueSplit`, in the rows a league of 32
+/// leaves unused).
+const LEAGUE_SPLIT: usize = STANDINGS + SPLIT_ROWS * ROW_LEN;
+
+/// The bytes of a split's state (`LeagueSplitState`): its mark, table, stage, clubs and
+/// league, then its places' rows, its rows' groups and their points before rounding, 32 each.
+pub const LEAGUE_SPLIT_LEN: usize = 6 + 3 * SPLIT_ROWS;
+
 /// The offset of the competition's name buffer (`competitionName`).
 pub(super) const NAME: usize = 4;
 
@@ -404,6 +416,21 @@ impl RunningCompetition {
         cur_month_idx, set_cur_month_idx: u16 = 830;
     }
 
+    fields! {
+        /// A world league's split's mark (`leagueSplit.magic`): `LEAGUE_SPLIT_MAGIC` while it
+        /// runs.
+        split_magic, set_split_magic: u16 = LEAGUE_SPLIT;
+        /// Its table, the world's split's index plus 1 (`entry`).
+        split_entry, set_split_entry: u8 = LEAGUE_SPLIT + 2;
+        /// The stage whose groups are set, plus 1; 0 before the split (`frozen`).
+        split_frozen, set_split_frozen: u8 = LEAGUE_SPLIT + 3;
+        /// Its clubs (`n`).
+        split_clubs, set_split_clubs: u8 = LEAGUE_SPLIT + 4;
+        /// Its league's id (`compId`: another competition the struct holds after it leaves
+        /// the mark).
+        split_comp_id, set_split_comp_id: u8 = LEAGUE_SPLIT + 5;
+    }
+
     arrays! {
         /// The league's places by standing (league view `teamEntryOffsets[64]`): each a
         /// standings row's offset, 18 a row.
@@ -448,6 +475,12 @@ impl RunningCompetition {
         team_offset, set_team_offset: i32 = 844;
         /// The bracket scratch's tail (`scratchTail[0x184]`).
         scratch_tail, set_scratch_tail: u8 = 1100;
+        /// A split's table at the split: each place's row (`leagueSplit.placeRow[32]`).
+        split_place_row, set_split_place_row: u8 = LEAGUE_SPLIT + 6;
+        /// A split's groups: each row's (`group[32]`).
+        split_group, set_split_group: u8 = LEAGUE_SPLIT + 6 + SPLIT_ROWS;
+        /// A split's points before rounding: each row's, a tie-break (`pre[32]`).
+        split_pre, set_split_pre: u8 = LEAGUE_SPLIT + 6 + 2 * SPLIT_ROWS;
     }
 }
 

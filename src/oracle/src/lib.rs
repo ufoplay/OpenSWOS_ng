@@ -29,6 +29,8 @@ pub mod sim_play;
 #[cfg(not(oracle_unavailable))]
 pub mod sim_result;
 #[cfg(not(oracle_unavailable))]
+pub mod split;
+#[cfg(not(oracle_unavailable))]
 pub mod stage;
 #[cfg(not(oracle_unavailable))]
 pub mod style;

@@ -6,6 +6,8 @@ use std::fmt;
 use openswos_common::{TeamFileNumber, TeamId};
 use openswos_competitions_json_resource::{CompetitionType, SymbolId};
 use openswos_team_json_resource::EntryError;
+
+use crate::competition::league::split::SplitError;
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -234,6 +236,9 @@ pub enum Problem {
     /// A team entry that does not convert.
     #[error(transparent)]
     Team(EntryError),
+    /// A split division its play cannot read.
+    #[error(transparent)]
+    Split(SplitError),
     /// A team identity held twice.
     #[error("team ({}, {}) is in the rosters again (first at {first})", team.file.0, team.ordinal.0)]
     DuplicateTeam {

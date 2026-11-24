@@ -66,18 +66,24 @@ pub(super) fn set_teams(teams: &Teams) {
     set_team((&raw mut diy::_careerTeam).cast(), name, *number);
 }
 
-/// `DIY_GetCurrentFixtureTeamPtrs` of `image`: the two sides' rows.
-pub(crate) fn fixture(before: &[u8; IMAGE_LEN]) -> (usize, usize) {
+/// `DIY_GetCurrentFixtureTeamPtrs` of `image`, the teams `teams`: the image after, the two
+/// sides' rows.
+pub(crate) fn fixture(
+    before: &[u8; IMAGE_LEN],
+    teams: &Teams,
+) -> (Box<[u8; IMAGE_LEN]>, (usize, usize)) {
+    set_teams(teams);
     write_competition(before);
-    // SAFETY: the function reads the global just written and upstream's round robins; it
-    // writes the two pointers, read by value after it.
-    unsafe {
+    // SAFETY: the function reads and writes the globals just set and upstream's round robins;
+    // it writes the two pointers, read by value after it.
+    let rows = unsafe {
         diy::DIY_GetCurrentFixtureTeamPtrs();
         (
             row_of(diy::_fixtureTeam1CompPtr),
             row_of(diy::_fixtureTeam2CompPtr),
         )
-    }
+    };
+    (image(), rows)
 }
 
 /// `DIY_AdvanceLeagueProgressAfterMatch` of `image` after rows `home` and `away`'s match.

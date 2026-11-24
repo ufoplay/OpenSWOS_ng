@@ -6,11 +6,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::{CountriesFile, SymbolId};
-use openswos_oracle::tables::BakedWorld;
+use openswos_oracle::tables::{BakedSplit, BakedWorld};
 use openswos_team_json_resource::TeamJsonDocument;
+use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{
-    Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, Rules, RulesFile, Season,
-    SeasonEnd, SecondFile, Strings, TeamFiles,
+    Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeagueSplits, Rules, RulesFile,
+    Season, SeasonEnd, SecondFile, Strings, TeamFiles,
 };
 
 use super::GLOBAL_TEAM_NUMBERS;
@@ -102,7 +103,32 @@ pub(super) fn world_2627(
         strings: Some(strings),
         competition_classes: Some(classes),
         draws: Some(draws),
+        league_splits: Some(league_splits(&baked.league_splits)?),
     })
+}
+
+/// The world's split divisions (`rules/league_splits.json`), each table its install lists
+/// decoded from the Mod's bytes (`kWorld2627Splits`), in their order.
+fn league_splits(baked: &[BakedSplit]) -> Result<LeagueSplits, ExtractError> {
+    let splits = baked
+        .iter()
+        .map(|split| {
+            let decoded =
+                table::decode(&split.table).map_err(|source| ExtractError::SplitTable {
+                    country: split.country,
+                    division: split.division,
+                    source,
+                })?;
+            if (decoded.country, decoded.division) != (split.country, split.division) {
+                return Err(ExtractError::SplitListedElsewhere {
+                    country: split.country,
+                    division: split.division,
+                });
+            }
+            Ok(decoded)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(LeagueSplits { splits })
 }
 
 /// Each country of `countries`' details, from the countries' table the install leaves.
@@ -176,7 +202,7 @@ fn fit_national_files(
 mod tests {
     use openswos_oracle::tables::{CountryEntry, FixtureSchedule};
     use openswos_world_rules_resource::{
-        CompetitionSchedule, OwnDraw, Ranking, Schedule, StageDraw,
+        CompetitionSchedule, LeagueSplit, OwnDraw, Ranking, Schedule, StageDraw,
     };
 
     use super::*;
@@ -236,6 +262,25 @@ mod tests {
             league_phases: true,
             league_phase_cups: Vec::new(),
             cups: Vec::new(),
+            league_splits: vec![BakedSplit {
+                country: 47,
+                division: 0,
+                table: table::encode(&split(), 0).expect("a table"),
+            }],
+        }
+    }
+
+    /// Country 47's split: four clubs, no stage, three meetings of their own.
+    fn split() -> LeagueSplit {
+        LeagueSplit {
+            country: 47,
+            division: 0,
+            clubs: 4,
+            cycles: 3,
+            days_before: 9,
+            days: Vec::new(),
+            weeks: None,
+            stages: Vec::new(),
         }
     }
 
@@ -288,6 +333,7 @@ mod tests {
                 continental: vec![id("_euroCup"), id("_copaLibertadores")],
             }),
             draws: None,
+            league_splits: None,
         }
     }
 
@@ -347,12 +393,52 @@ mod tests {
         );
         assert_eq!(rules.strings, base().strings, "the base's");
         assert_eq!(rules.draws, Some(own_draws()), "the world's");
+        assert_eq!(
+            rules.league_splits,
+            Some(LeagueSplits {
+                splits: vec![split()]
+            }),
+            "the install's, decoded"
+        );
         let classes = rules.competition_classes.expect("classes");
         assert_eq!(classes.national_teams, [id("_worldCup")]);
         assert_eq!(
             classes.continental,
             [id("_euroCup"), id("_copaLibertadores"), id("_contiTie")],
             "the base's, and the world's records of upstream's ids once"
+        );
+    }
+
+    #[test]
+    fn a_split_table_that_does_not_decode_or_is_listed_elsewhere_is_named() {
+        let rules = |table: Vec<u8>, division: u8| {
+            let mut baked = baked(vec![(8, entry(0)), (47, entry(0))]);
+            baked.league_splits = vec![BakedSplit {
+                country: 47,
+                division,
+                table,
+            }];
+            world_2627(
+                &countries(&[8, 47]),
+                &BTreeMap::new(),
+                &baked,
+                &base(),
+                Vec::new(),
+                own_draws(),
+            )
+        };
+        let table = table::encode(&split(), 0).expect("a table");
+        let error = rules(table[..15].to_vec(), 0).expect_err("cut short");
+        assert!(
+            error
+                .to_string()
+                .starts_with("the split table of country 47, division 0: "),
+            "{error}"
+        );
+        let error = rules(table, 1).expect_err("listed elsewhere");
+        assert_eq!(
+            error.to_string(),
+            "a split listed as country 47, division 1 states another"
         );
     }
 
