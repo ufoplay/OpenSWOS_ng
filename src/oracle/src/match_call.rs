@@ -51,6 +51,27 @@ pub enum MatchFn {
     UpdateControlledPlayer(u8),
     /// `UpdatePlayerBeingPassedTo` of a team.
     UpdatePlayerBeingPassedTo(u8),
+    /// `ResetBothTeamSpinTimers`.
+    ResetBothTeamSpinTimers,
+    /// `GetPlayerPointerFromShirtNumber` of the sprite of a slot, of a team: answers the record's
+    /// team code times 256 plus the player's place, or -1 when it points at no team's record.
+    PlayerRecord(u16, u8),
+    /// `UpdateControllingPlayer` of the sprite of a slot.
+    UpdateControllingPlayer(u16),
+    /// `UpdateBallWithControllingGoalkeeper` of the sprite of a slot.
+    UpdateBallWithControllingGoalkeeper(u16),
+    /// `UpdatePlayerWithBall` of the sprite of a slot.
+    UpdatePlayerWithBall(u16),
+    /// `SetThrowInPlayerDestinationCoordinates` of the sprite of a slot.
+    SetThrowInPlayerDestination(u16),
+    /// `CalculateNextBallPosition`.
+    CalculateNextBallPosition,
+    /// `UpdateBallVariables` of the keeper's slot, the ball's slot, a team.
+    UpdateBallVariables(u16, u16, u8),
+    /// `CalculateBallNextGroundXYPositions` of the ball's slot.
+    CalculateBallNextGround(u16),
+    /// `ApplyBallAfterTouch` of a team.
+    ApplyBallAfterTouch(u8),
 }
 
 /// What a call is set up with: the match's shape and game style, the rules it is played by.

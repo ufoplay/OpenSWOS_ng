@@ -1,5 +1,6 @@
 //! The engine's functions run on a loaded match state (`crate::match_call`).
 
+use super::bindings::ball_physics_c as ball;
 use super::bindings::game_state_c as game_state;
 use super::bindings::match_setup_c as setup;
 use super::bindings::referee_c as referee;
@@ -13,6 +14,12 @@ use crate::match_call::{MatchExtra, MatchFn, MatchSetup};
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
 const ALL_TIERS: u32 = 3;
+
+/// A team's game record's players.
+const TEAM_PLACES: i64 = 16;
+
+/// The places of a team's code in [`record_place`]'s answer.
+const TEAM_CODE_PLACES: i64 = 256;
 
 /// The sprite at slot `slot` of `_teamSpritesTable`.
 ///
@@ -138,6 +145,36 @@ pub(crate) fn call(
             MatchFn::UpdatePlayerBeingPassedTo(team) => {
                 control::UpdatePlayerBeingPassedTo(team_pointer(team + 1).cast());
             }
+            MatchFn::ResetBothTeamSpinTimers => ball::ResetBothTeamSpinTimers(),
+            MatchFn::PlayerRecord(slot, team) => {
+                let record = ball::GetPlayerPointerFromShirtNumber(
+                    sprite(slot).cast(),
+                    team_pointer(team + 1).cast(),
+                );
+                return answered(record_place(record.addr()));
+            }
+            MatchFn::UpdateControllingPlayer(slot) => {
+                ball::UpdateControllingPlayer(sprite(slot).cast());
+            }
+            MatchFn::UpdateBallWithControllingGoalkeeper(slot) => {
+                ball::UpdateBallWithControllingGoalkeeper(sprite(slot).cast());
+            }
+            MatchFn::UpdatePlayerWithBall(slot) => ball::UpdatePlayerWithBall(sprite(slot).cast()),
+            MatchFn::SetThrowInPlayerDestination(slot) => {
+                ball::SetThrowInPlayerDestinationCoordinates(sprite(slot).cast());
+            }
+            MatchFn::CalculateNextBallPosition => ball::CalculateNextBallPosition(),
+            MatchFn::UpdateBallVariables(keeper, ball_slot, team) => ball::UpdateBallVariables(
+                sprite(keeper).cast(),
+                sprite(ball_slot).cast(),
+                team_pointer(team + 1).cast(),
+            ),
+            MatchFn::CalculateBallNextGround(ball_slot) => {
+                ball::CalculateBallNextGroundXYPositions(sprite(ball_slot).cast());
+            }
+            MatchFn::ApplyBallAfterTouch(team) => {
+                ball::ApplyBallAfterTouch(team_pointer(team + 1).cast());
+            }
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(
                     sprite(slot),
@@ -158,6 +195,29 @@ fn team_pointer(code: u8) -> *mut std::ffi::c_void {
         2 => (&raw mut sim::_bottomTeamData).cast(),
         _ => std::ptr::without_provenance_mut(usize::MAX),
     }
+}
+
+/// The place of the player record at address `record` in a team's game record: its team's code
+/// ([`team_pointer`]'s) times 256 plus the place, -1 when it is no place of either's 16.
+fn record_place(record: usize) -> i64 {
+    // SAFETY: plain addresses of globals.
+    let teams = unsafe {
+        [
+            (1, (&raw const sim::_topTeamInGame.players).addr()),
+            (2, (&raw const sim::_bottomTeamInGame.players).addr()),
+        ]
+    };
+    let size = size_of::<sim::PlayerInfo>();
+    teams
+        .into_iter()
+        .find_map(|(code, players)| {
+            let offset = record.checked_sub(players)?;
+            let place = offset / size;
+            let place = i64::try_from(place).ok()?;
+            (offset % size == 0 && place < TEAM_PLACES)
+                .then_some(i64::from(code) * TEAM_CODE_PLACES + place)
+        })
+        .unwrap_or(-1)
 }
 
 /// The code of team info `pointer` ([`team_pointer`]'s).

@@ -5,6 +5,7 @@
 //! state encodes to the same bytes as upstream's `SimState_SavePortable`.
 
 pub mod animation_data;
+pub mod ball_physics;
 pub mod display;
 pub mod game_state;
 pub mod game_types;

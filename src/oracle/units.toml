@@ -336,6 +336,8 @@ variables = [
     "_teamSpritesTable",
     "_topTeamData",
     "_bottomTeamData",
+    "_topTeamInGame",
+    "_bottomTeamInGame",
     "_aboutToThrowInAnimTable",
     "_goalieCatchingBallAnimTable",
     "_goalieDeflectBallAnimTable",
@@ -771,8 +773,22 @@ path = "src/adverts.c"
 [[data]]
 path = "src/animated_patterns.c"
 
-[[data]]
+# The ball's physics (M6 #3e): run on a loaded match state.
+[[unit]]
 path = "src/ball_physics.c"
+functions = [
+    "ResetBothTeamSpinTimers",
+    "GetPlayerPointerFromShirtNumber",
+    "UpdateControllingPlayer",
+    "UpdateBallWithControllingGoalkeeper",
+    "UpdatePlayerWithBall",
+    "SetThrowInPlayerDestinationCoordinates",
+    "CalculateNextBallPosition",
+    "UpdateBallVariables",
+    "CalculateBallNextGroundXYPositions",
+    "ApplyBallAfterTouch",
+]
+variables = []
 
 [[data]]
 path = "src/ball_possession.c"

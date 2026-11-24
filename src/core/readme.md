@@ -393,6 +393,12 @@ Today the state's records and their encoding:
   and the one it would pass to (by the distances kept; a shoot-out's shooter); refused where
   upstream reads through the -1 sentinel or past the sprites' table. The ball in play or
   stopped is `game_types::PlayState`; a team's 11 sprites, `SpritesTableSlot::players`.
+- `ball_physics`: the ball's physics (upstream's ball_physics.c): the spin timers reset, a
+  player's game record, the ball at a player's feet or in a goalkeeper's hands, a player at
+  his ball, a throw-in's taker placed; where the ball lands and where it crosses a goalkeeper's
+  lines (integrated a frame at a time by the `GameStyle`'s gravity, wrapping as the 68000);
+  a kick's or a pass's aftertouch (spin, lift, long passes); refused where upstream reads past
+  its tables or through a pointer that is no team.
 - `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
   the statistics' overlay, the goals' save flags, the players' halves played, the highlight
   ring's start (`init_current_goal_highlight`, refused when its base is not the ring or a scene
