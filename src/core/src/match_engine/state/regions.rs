@@ -12,6 +12,78 @@ use super::super::records::{ScorerInfo, TeamInfo};
 use super::super::sprites::SpriteId;
 use super::{GOAL_RING_LEN, blank_ring, blank_team_game};
 
+/// `_gameTime`'s length.
+pub const GAME_TIME_LEN: usize = 4;
+
+/// `g_stoppageB`'s length.
+pub const STOPPAGE_B_LEN: usize = 8;
+
+/// `g_stoppageW`'s length.
+pub const STOPPAGE_W_LEN: usize = 2;
+
+/// `g_stoppageL`'s length.
+pub const STOPPAGE_L_LEN: usize = 3;
+
+/// `g_matchInputLatch`'s length.
+pub const MATCH_INPUT_LATCH_LEN: usize = 6;
+
+/// `_statsNumber`'s length.
+pub const STATS_NUMBER_LEN: usize = 6;
+
+/// `_team1StatsData`'s length.
+pub const TEAM1_STATS_DATA_LEN: usize = 7;
+
+/// `_team2StatsData`'s length.
+pub const TEAM2_STATS_DATA_LEN: usize = 7;
+
+/// `_benchColors`'s length.
+pub const BENCH_COLORS_LEN: usize = 9;
+
+/// `_plNamesLengthTableCopy`'s length.
+pub const PL_NAMES_LENGTH_TABLE_COPY_LEN: usize = 32;
+
+/// `_plOrdinalsTable`'s length.
+pub const PL_ORDINALS_TABLE_LEN: usize = 32;
+
+/// `g_lbExtra`'s length.
+pub const LB_EXTRA_LEN: usize = 1220;
+
+/// `g_lbOrdinals`'s length.
+pub const LB_ORDINALS_LEN: usize = 20;
+
+/// `g_lbNameLenCopy`'s length.
+pub const LB_NAME_LEN_COPY_LEN: usize = 20;
+
+/// `_animPatternsRandomTable`'s length.
+pub const ANIM_PATTERNS_RANDOM_TABLE_LEN: usize = 64;
+
+/// `_animatedPatterns`'s length.
+pub const ANIMATED_PATTERNS_LEN: usize = 8;
+
+/// `_pitchDatBuffer:top_fans`'s length.
+pub const PITCH_DAT_BUFFER_TOP_FANS_LEN: usize = 126;
+
+/// `_pitchDatBuffer:bottom_fans`'s length.
+pub const PITCH_DAT_BUFFER_BOTTOM_FANS_LEN: usize = 126;
+
+/// `_sortedSprites`'s length.
+pub const SORTED_SPRITES_LEN: usize = 78;
+
+/// `g_spriteAnimVisible`'s length.
+pub const SPRITE_ANIM_VISIBLE_LEN: usize = 128;
+
+/// `_team1Scorers`'s length.
+pub const TEAM1_SCORERS_LEN: usize = 8;
+
+/// `_team2Scorers`'s length.
+pub const TEAM2_SCORERS_LEN: usize = 8;
+
+/// `_team1ScorerSpritesWidths`'s length.
+pub const TEAM1_SCORER_SPRITES_WIDTHS_LEN: usize = 8;
+
+/// `_team2ScorerSpritesWidths`'s length.
+pub const TEAM2_SCORER_SPRITES_WIDTHS_LEN: usize = 8;
+
 /// The clock: the ticks, the frame and in-game counters, the game's time, a world's stoppage time.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct Clock {
@@ -32,13 +104,13 @@ pub struct Clock {
     /// `_secondsSwitchAccumulator`.
     pub seconds_switch_accumulator: u16,
     /// `_gameTime`.
-    pub game_time: [u8; 4],
+    pub game_time: [u8; GAME_TIME_LEN],
     /// `g_stoppageB`.
-    pub stoppage_b: [u8; 8],
+    pub stoppage_b: [u8; STOPPAGE_B_LEN],
     /// `g_stoppageW`.
-    pub stoppage_w: [u16; 2],
+    pub stoppage_w: [u16; STOPPAGE_W_LEN],
     /// `g_stoppageL`.
-    pub stoppage_l: [u32; 3],
+    pub stoppage_l: [u32; STOPPAGE_L_LEN],
     /// `_playGame`.
     pub play_game: u16,
 }
@@ -47,7 +119,7 @@ pub struct Clock {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct InputLatch {
     /// `g_matchInputLatch`.
-    pub match_input_latch: [u8; 6],
+    pub match_input_latch: [u8; MATCH_INPUT_LATCH_LEN],
 }
 
 /// The match's flow: its state, breaks, extra time and penalties, timers, the statistics shown.
@@ -124,7 +196,7 @@ pub struct Flow {
     /// `_showStats`.
     pub show_stats: u16,
     /// `_statsNumber`.
-    pub stats_number: [i8; 6],
+    pub stats_number: [i8; STATS_NUMBER_LEN],
     /// `_statsTeam1Goals`.
     pub stats_team1_goals: u16,
     /// `_statsTeam2Goals`.
@@ -254,9 +326,9 @@ pub struct Teams {
     /// `_bottomTeamData`.
     pub bottom_team_data: TeamInfo,
     /// `_team1StatsData`.
-    pub team1_stats_data: [u16; 7],
+    pub team1_stats_data: [u16; TEAM1_STATS_DATA_LEN],
     /// `_team2StatsData`.
-    pub team2_stats_data: [u16; 7],
+    pub team2_stats_data: [u16; TEAM2_STATS_DATA_LEN],
     /// `_pl1Tactics`.
     pub pl1_tactics: u16,
     /// `_pl2Tactics`.
@@ -270,8 +342,8 @@ impl Default for Teams {
             bottom_team_in_game: blank_team_game(),
             top_team_data: TeamInfo::default(),
             bottom_team_data: TeamInfo::default(),
-            team1_stats_data: [0; 7],
-            team2_stats_data: [0; 7],
+            team1_stats_data: [0; TEAM1_STATS_DATA_LEN],
+            team2_stats_data: [0; TEAM2_STATS_DATA_LEN],
             pl1_tactics: 0,
             pl2_tactics: 0,
         }
@@ -448,7 +520,7 @@ pub struct Bench {
     /// `_pl2BenchTimeoutCounter`.
     pub pl2_bench_timeout_counter: u16,
     /// `_benchColors`.
-    pub bench_colors: [u16; 9],
+    pub bench_colors: [u16; BENCH_COLORS_LEN],
     /// `_benchOff`.
     pub bench_off: u16,
     /// `_benchTeam`.
@@ -480,9 +552,9 @@ pub struct Bench {
     /// `_plLeavingX`.
     pub pl_leaving_x: u16,
     /// `_plNamesLengthTableCopy`.
-    pub pl_names_length_table_copy: [u8; 32],
+    pub pl_names_length_table_copy: [u8; PL_NAMES_LENGTH_TABLE_COPY_LEN],
     /// `_plOrdinalsTable`.
-    pub pl_ordinals_table: [u8; 32],
+    pub pl_ordinals_table: [u8; PL_ORDINALS_TABLE_LEN],
     /// `_plPositions`.
     pub pl_positions: Pointer<TacticsByte>,
     /// `_teamThatSubstitutes`.
@@ -627,9 +699,9 @@ pub struct Animation {
     /// `_animPatternsState`.
     pub anim_patterns_state: u16,
     /// `_animPatternsRandomTable`.
-    pub anim_patterns_random_table: [u8; 64],
+    pub anim_patterns_random_table: [u8; ANIM_PATTERNS_RANDOM_TABLE_LEN],
     /// `_animatedPatterns`.
-    pub animated_patterns: [u16; 8],
+    pub animated_patterns: [u16; ANIMATED_PATTERNS_LEN],
     /// `_otherTeamScored`.
     pub other_team_scored: u16,
     /// `_patternStatic`.
@@ -639,9 +711,9 @@ pub struct Animation {
     /// `_showFansCounter`.
     pub show_fans_counter: u16,
     /// `_pitchDatBuffer:top_fans`.
-    pub pitch_dat_buffer_top_fans: [TileSlot; 126],
+    pub pitch_dat_buffer_top_fans: [TileSlot; PITCH_DAT_BUFFER_TOP_FANS_LEN],
     /// `_pitchDatBuffer:bottom_fans`.
-    pub pitch_dat_buffer_bottom_fans: [TileSlot; 126],
+    pub pitch_dat_buffer_bottom_fans: [TileSlot; PITCH_DAT_BUFFER_BOTTOM_FANS_LEN],
 }
 
 impl Default for Animation {
@@ -649,14 +721,14 @@ impl Default for Animation {
         Self {
             anim_patterns_index: 0,
             anim_patterns_state: 0,
-            anim_patterns_random_table: [0; 64],
-            animated_patterns: [0; 8],
+            anim_patterns_random_table: [0; ANIM_PATTERNS_RANDOM_TABLE_LEN],
+            animated_patterns: [0; ANIMATED_PATTERNS_LEN],
             other_team_scored: 0,
             pattern_static: 0,
             patterns_goal_counter: 0,
             show_fans_counter: 0,
-            pitch_dat_buffer_top_fans: [TileSlot(None); 126],
-            pitch_dat_buffer_bottom_fans: [TileSlot(None); 126],
+            pitch_dat_buffer_top_fans: [TileSlot(None); PITCH_DAT_BUFFER_TOP_FANS_LEN],
+            pitch_dat_buffer_bottom_fans: [TileSlot(None); PITCH_DAT_BUFFER_BOTTOM_FANS_LEN],
         }
     }
 }
@@ -665,11 +737,11 @@ impl Default for Animation {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DrawList {
     /// `_sortedSprites`.
-    pub sorted_sprites: [Pointer<SpriteId>; 78],
+    pub sorted_sprites: [Pointer<SpriteId>; SORTED_SPRITES_LEN],
     /// `_numSpritesToRender`.
     pub num_sprites_to_render: u16,
     /// `g_spriteAnimVisible`.
-    pub sprite_anim_visible: [Pointer<SpriteId>; 128],
+    pub sprite_anim_visible: [Pointer<SpriteId>; SPRITE_ANIM_VISIBLE_LEN],
     /// `g_spriteAnimVisibleCount`.
     pub sprite_anim_visible_count: i16,
 }
@@ -677,9 +749,9 @@ pub struct DrawList {
 impl Default for DrawList {
     fn default() -> Self {
         Self {
-            sorted_sprites: [Pointer::Null; 78],
+            sorted_sprites: [Pointer::Null; SORTED_SPRITES_LEN],
             num_sprites_to_render: 0,
-            sprite_anim_visible: [Pointer::Null; 128],
+            sprite_anim_visible: [Pointer::Null; SPRITE_ANIM_VISIBLE_LEN],
             sprite_anim_visible_count: 0,
         }
     }
@@ -722,17 +794,17 @@ impl Default for Highlights {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct ResultPanel {
     /// `_team1Scorers`.
-    pub team1_scorers: [ScorerInfo; 8],
+    pub team1_scorers: [ScorerInfo; TEAM1_SCORERS_LEN],
     /// `_team2Scorers`.
-    pub team2_scorers: [ScorerInfo; 8],
+    pub team2_scorers: [ScorerInfo; TEAM2_SCORERS_LEN],
     /// `_team1TotalGoals`.
     pub team1_total_goals: u16,
     /// `_team2TotalGoals`.
     pub team2_total_goals: u16,
     /// `_team1ScorerSpritesWidths`.
-    pub team1_scorer_sprites_widths: [u16; 8],
+    pub team1_scorer_sprites_widths: [u16; TEAM1_SCORER_SPRITES_WIDTHS_LEN],
     /// `_team2ScorerSpritesWidths`.
-    pub team2_scorer_sprites_widths: [u16; 8],
+    pub team2_scorer_sprites_widths: [u16; TEAM2_SCORER_SPRITES_WIDTHS_LEN],
     /// `_copyTimeSprite`.
     pub copy_time_sprite: u16,
     /// `_overlayFlagBackup`.
@@ -745,26 +817,29 @@ pub struct ResultPanel {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LongBench {
     /// `g_lbExtra`.
-    pub lb_extra: [u8; 1220],
+    pub lb_extra: [u8; LB_EXTRA_LEN],
     /// `g_lbOrdinals`.
-    pub lb_ordinals: [u8; 20],
+    pub lb_ordinals: [u8; LB_ORDINALS_LEN],
     /// `g_lbNameLenCopy`.
-    pub lb_name_len_copy: [u8; 20],
+    pub lb_name_len_copy: [u8; LB_NAME_LEN_COPY_LEN],
 }
 
 impl Default for LongBench {
     fn default() -> Self {
         Self {
-            lb_extra: [0; 1220],
-            lb_ordinals: [0; 20],
-            lb_name_len_copy: [0; 20],
+            lb_extra: [0; LB_EXTRA_LEN],
+            lb_ordinals: [0; LB_ORDINALS_LEN],
+            lb_name_len_copy: [0; LB_NAME_LEN_COPY_LEN],
         }
     }
 }
 
+/// The HUD's sprites.
+pub const HUD_SPRITE_COUNT: usize = 41;
+
 /// The HUD's sprites (`k_hudSpriteFields`): their `x` and `onScreen` this display's, 0 in the
 /// checksum.
-pub const HUD_SPRITES: [SpriteId; 41] = [
+pub const HUD_SPRITES: [SpriteId; HUD_SPRITE_COUNT] = [
     SpriteId::CurrentPlayerName,
     SpriteId::BigS,
     SpriteId::Team1Scorer0,

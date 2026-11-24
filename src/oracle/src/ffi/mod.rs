@@ -240,6 +240,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/game_state_c.rs"));
     }
 
+    /// src/sprites.c.
+    pub(crate) mod sprites_c {
+        include!(concat!(env!("OUT_DIR"), "/sprites_c.rs"));
+    }
+
     /// src/sim_state.c.
     pub(crate) mod sim_state_c {
         include!(concat!(env!("OUT_DIR"), "/sim_state_c.rs"));

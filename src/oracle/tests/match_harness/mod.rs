@@ -168,11 +168,29 @@ pub fn alike(
     function: MatchFn,
     ours: impl FnOnce(&mut MatchState),
 ) -> Result<(), TestCaseError> {
+    alike_answer(oracle, state, function, |state| {
+        ours(state);
+        0
+    })
+}
+
+/// `function` run on `state` by upstream and `ours` on ours: the states after it and the answers
+/// alike.
+///
+/// # Errors
+///
+/// A test case's failure when upstream refuses the state or the states or answers differ.
+pub fn alike_answer(
+    oracle: &mut Oracle,
+    state: &MatchState,
+    function: MatchFn,
+    ours: impl FnOnce(&mut MatchState) -> i64,
+) -> Result<(), TestCaseError> {
     let shape = state.shape();
     let extra = MatchExtra {
         overlay_active: state.unregistered.overlay_active,
     };
-    let (after, extra) = oracle
+    let (after, extra, answer) = oracle
         .match_call(
             (&state.to_portable(Tiers::ALL), extra),
             (shape.long_bench, shape.mod_words),
@@ -180,10 +198,11 @@ pub fn alike(
         )
         .ok_or_else(|| TestCaseError::fail("upstream refuses the state"))?;
     let mut mine = state.clone();
-    ours(&mut mine);
+    let mine_answer = ours(&mut mine);
     let mut upstream = MatchState::from_portable(&after, Tiers::ALL, shape)
         .map_err(|error| TestCaseError::fail(format!("upstream's state: {error}")))?;
     upstream.unregistered.overlay_active = extra.overlay_active;
     prop_assert!(mine == upstream, "{function:?}: the states after differ");
+    prop_assert_eq!(mine_answer, answer, "{:?}: the answers differ", function);
     Ok(())
 }

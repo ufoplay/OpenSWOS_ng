@@ -330,7 +330,7 @@ functions = [
     "SimState_LayoutHash",
     "SimState_LayoutError",
 ]
-variables = ["g_simStateRegions", "g_simStateRegionCount"]
+variables = ["g_simStateRegions", "g_simStateRegionCount", "_teamSpritesTable"]
 
 # The match's flow's small steps (M6 #2b): run on a loaded match state (`match_call`).
 [[unit]]
@@ -346,6 +346,12 @@ functions = [
 ]
 # What the match keeps outside the registry that its state reads back.
 variables = ["_overlayActiveFlag"]
+
+# The draw list (M6 #3): run on a loaded match state (`match_call`).
+[[unit]]
+path = "src/sprites.c"
+functions = ["SortSprites", "InitDisplaySprites", "Sprite_AnimVisible", "Sprite_WalkedOff"]
+variables = []
 
 # A long bench (M6): whether the match has one (`LongBench_On`: `s_places`, set through the
 # oracle's accessor) decides which regions the match state holds.
@@ -746,9 +752,6 @@ path = "src/referee.c"
 
 [[data]]
 path = "src/sfx_crowd.c"
-
-[[data]]
-path = "src/sprites.c"
 
 [[data]]
 path = "src/statistics.c"

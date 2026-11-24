@@ -371,6 +371,10 @@ Today the state's records and their encoding:
   fields 0) and the registry's layout hash (`layout_hash`) are upstream's. The regions, their
   codec and the layouts' table are generated from upstream's registry with the sizes its build
   reports.
+- `display`: the draw list (upstream's sprites.c): sorted by depth (`sort_sprites`, upstream's
+  bubble sort, its bound the count as a signed word less 2) and built from the visible drawn
+  sprites (`init_display_sprites`); the animation gate's sprites; a player walked off. The
+  match's states are `game_types::GameState`.
 - `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
   the statistics' overlay, the goals' save flags, the players' halves played, the highlight
   ring's start (`init_current_goal_highlight`, refused when its base is not the ring or a scene
