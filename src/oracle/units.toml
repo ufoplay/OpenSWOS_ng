@@ -864,8 +864,18 @@ functions = [
 ]
 variables = []
 
-[[data]]
+# The headers (M6 #3n): run on a loaded match state.
+[[unit]]
 path = "src/headers.c"
+functions = [
+    "SetJumpHeaderHitAnimTable",
+    "PlayerHittingJumpHeader",
+    "SetStaticHeaderDirection",
+    "PlayerHittingStaticHeader",
+    "AttemptStaticHeader",
+    "PlayerAttemptingJumpHeader",
+]
+variables = []
 
 [[data]]
 path = "src/highlight.c"

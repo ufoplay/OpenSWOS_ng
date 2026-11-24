@@ -150,6 +150,8 @@ pub enum DosEvent {
     YellowCard = 33,
     /// `DOS_EV_RED_CARD`.
     RedCard = 34,
+    /// `DOS_EV_HEADER`.
+    Header = 39,
     /// `DOS_EV_INJURY`.
     Injury = 40,
 }

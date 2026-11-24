@@ -7,6 +7,7 @@ use super::bindings::camera_c as camera;
 use super::bindings::game_hud_c as hud;
 use super::bindings::game_state_c as game_state;
 use super::bindings::goalkeeper_c as keeper;
+use super::bindings::headers_c as headers;
 use super::bindings::match_setup_c as setup;
 use super::bindings::move_camera_c as move_camera;
 use super::bindings::player_anim_c as player_anim;
@@ -273,6 +274,33 @@ pub(crate) fn call(
             }
             MatchFn::MovePlayers => player_anim::MovePlayers(),
             MatchFn::Sound(index) => sound(index),
+            MatchFn::SetJumpHeaderHitAnimTable(slot) => {
+                headers::SetJumpHeaderHitAnimTable(sprite(slot).cast())
+            }
+            MatchFn::PlayerHittingJumpHeader(slot, team) => {
+                headers::PlayerHittingJumpHeader(
+                    sprite(slot).cast(),
+                    team_pointer(team + 1).cast(),
+                );
+            }
+            MatchFn::SetStaticHeaderDirection(slot, team) => {
+                headers::SetStaticHeaderDirection(
+                    sprite(slot).cast(),
+                    team_pointer(team + 1).cast(),
+                );
+            }
+            MatchFn::PlayerHittingStaticHeader(slot, team) => {
+                headers::PlayerHittingStaticHeader(
+                    sprite(slot).cast(),
+                    team_pointer(team + 1).cast(),
+                );
+            }
+            MatchFn::AttemptStaticHeader(slot, direction) => {
+                headers::AttemptStaticHeader(sprite(slot).cast(), direction);
+            }
+            MatchFn::PlayerAttemptingJumpHeader(direction, slot) => {
+                headers::PlayerAttemptingJumpHeader(direction, sprite(slot).cast());
+            }
             MatchFn::ShouldGoalkeeperDive(slot, ball_slot, team) => {
                 return answered(i64::from(keeper::ShouldGoalkeeperDive(
                     sprite(slot).cast(),

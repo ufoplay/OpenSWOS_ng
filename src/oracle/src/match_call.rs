@@ -155,6 +155,18 @@ pub enum MatchFn {
     /// `GoalkeeperJumping` of a dive's direction, a speed's variant, a destination's direction,
     /// the keeper's slot, the ball's, a team.
     GoalkeeperJumping((i16, i16, i16), u16, u16, u8),
+    /// `SetJumpHeaderHitAnimTable` of the sprite of a slot.
+    SetJumpHeaderHitAnimTable(u16),
+    /// `PlayerHittingJumpHeader` of the sprite of a slot, a team.
+    PlayerHittingJumpHeader(u16, u8),
+    /// `SetStaticHeaderDirection` of the sprite of a slot, a team.
+    SetStaticHeaderDirection(u16, u8),
+    /// `PlayerHittingStaticHeader` of the sprite of a slot, a team.
+    PlayerHittingStaticHeader(u16, u8),
+    /// `AttemptStaticHeader` of the sprite of a slot, a direction.
+    AttemptStaticHeader(u16, u16),
+    /// `PlayerAttemptingJumpHeader` of a direction, the sprite of a slot.
+    PlayerAttemptingJumpHeader(u16, u16),
 }
 
 /// The tackles' functions [`MatchFn::Tackle`] calls, by index.

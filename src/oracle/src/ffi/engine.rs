@@ -152,6 +152,10 @@ pub(crate) extern "C-unwind" fn ModMatch_KeeperHighDive(
     -1
 }
 
+/// A gameplay mod's header event (src/mod_match.c `ModMatch_Header`): no mod, nothing.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_Header(_player: *const std::ffi::c_void) {}
+
 /// A gameplay mod's match without injuries (src/mod_match.c `ModMatch_NoInjuries`): no mod, 0.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModMatch_NoInjuries() -> i32 {

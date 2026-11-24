@@ -524,7 +524,7 @@ checkout = [
 "src/gpu_present.c" = { area = "out_of_scope", status = "not_ported", notes = "platform/render/audio/input backend (out of scope)" }
 "src/gpu_slang.c" = { area = "out_of_scope", status = "not_ported", notes = "platform/render/audio/input backend (out of scope)" }
 "src/head_dump.c" = { area = "out_of_scope", status = "not_ported", notes = "build/debug/diagnostics (out of scope)" }
-"src/headers.c" = { area = "core", status = "todo", notes = "match engine" }
+"src/headers.c" = { area = "core", status = "done", migrated_at = "df643c28354d454cfe2788613b38b7b142282d1a", rust = ["src/core/src/match_engine/headers.rs"], functions_done = ["setPlayerJumpHeaderHitAnimationTable", "doFlyingHeader", "doLobHeader", "SetJumpHeaderHitAnimTable", "PlayerHittingJumpHeader", "SetStaticHeaderDirection", "PlayerHittingStaticHeader", "AttemptStaticHeader", "PlayerAttemptingJumpHeader"], notes = "match engine. M6 #3n: core::match_engine::headers (the headers' constants and _kPlayerHeaderSpeedIncrease as consts; the down time by the GameStyle; a mod's header event is the mods')" }
 "src/highlight.c" = { area = "core", status = "todo", notes = "highlights ring (SIM_TIER_VIEW); the .HIL format goes to resources/hil" }
 "src/highlights_menu.c" = { area = "view", status = "todo", notes = "menus/UI" }
 "src/image_cmd.c" = { area = "out_of_scope", status = "not_ported", notes = "Amiga target/hardware (out of scope)" }

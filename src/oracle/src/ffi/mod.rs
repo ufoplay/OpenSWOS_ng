@@ -250,6 +250,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/referee_c.rs"));
     }
 
+    /// src/headers.c.
+    pub(crate) mod headers_c {
+        include!(concat!(env!("OUT_DIR"), "/headers_c.rs"));
+    }
+
     /// src/goalkeeper.c.
     pub(crate) mod goalkeeper_c {
         include!(concat!(env!("OUT_DIR"), "/goalkeeper_c.rs"));
