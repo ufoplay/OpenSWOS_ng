@@ -41,27 +41,51 @@ pub enum MatchFn {
     InitAnimatedPatterns,
     /// `InitRefereeAnimationTable` of the animation table of an index of the 33.
     InitRefereeAnimationTable(u8),
+    /// `TryBookingThePlayer` of the sprite of a slot, of the top team (0) or the bottom's (1).
+    TryBookingThePlayer(u16, u8),
+    /// `TrySendingOffThePlayer` of the sprite of a slot, of a team.
+    TrySendingOffThePlayer(u16, u8),
+    /// `SendPlayerAway` of the sprite of a slot, of a team.
+    SendPlayerAway(u16, u8),
 }
 
-/// What the match keeps outside the registry that its state reads back.
+/// What a call is set up with: the match's shape and game style, the rules it is played by.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MatchSetup {
+    /// A long bench, a mod's words.
+    pub shape: (bool, bool),
+    /// The game style's upstream code.
+    pub style: u8,
+    /// The competition's suspensions' track (`_plgD3Param`).
+    pub cards_track: u16,
+    /// The tweaks on (`TWEAK_*` bits).
+    pub tweaks: u32,
+    /// A world's match rules on (`WRULE_*` bits).
+    pub world_rules: u32,
+    /// The testers' rule: no injuries, no cards.
+    pub no_injuries_cards: bool,
+}
+
+/// What the match keeps outside the registry that it reads back.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MatchExtra {
     /// `_overlayActiveFlag`.
     pub overlay_active: u16,
+    /// `_lastTeamBooked`: 0 null, 1 the top team, 2 the bottom, 3 the -1 sentinel.
+    pub last_team_booked: u8,
 }
 
 impl Oracle {
     /// `function` run on the match state of portable bytes `state` (both tiers) and `extra`, the
-    /// match having a long bench and a mod's words or not, game style `style` (its upstream code)
-    /// applied: the state's bytes and extra after
+    /// match set up by `setup`: the state's bytes and extra after
     /// it and the function's answer (0 for none), none when upstream refuses the state.
     #[must_use]
     pub fn match_call(
         &mut self,
         (state, extra): (&[u8], MatchExtra),
-        (shape, style): ((bool, bool), u8),
+        setup: MatchSetup,
         function: MatchFn,
     ) -> Option<(Vec<u8>, MatchExtra, i64)> {
-        ffi::match_call::call((state, extra), (shape, style), function)
+        ffi::match_call::call((state, extra), setup, function)
     }
 }

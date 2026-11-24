@@ -7,14 +7,13 @@
 
 mod match_harness;
 
-use match_harness::{alike, alike_answer, random_state};
+use match_harness::{Setting, alike, alike_answer, random_state};
 use openswos_core::match_engine::display::{
     init_display_sprites, sort_sprites, sprite_anim_visible, sprite_walked_off,
 };
 use openswos_core::match_engine::portable::Pointer;
 use openswos_core::match_engine::sprites::SpriteId;
 use openswos_core::match_engine::state::Shape;
-use openswos_game_style::Amiga50Hz;
 use openswos_math::Fixed;
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::MatchFn;
@@ -98,10 +97,10 @@ proptest! {
             target.z = Fixed::from_parts(offset.0, 0);
         }
         let slot = sprite.slot();
-        alike_answer(&mut oracle, (&state, &Amiga50Hz), MatchFn::SpriteAnimVisible(slot), |state| {
+        alike_answer(&mut oracle, (&state, &Setting::default()), MatchFn::SpriteAnimVisible(slot), |state| {
             i64::from(sprite_anim_visible(state, sprite))
         })?;
-        alike_answer(&mut oracle, (&state, &Amiga50Hz), MatchFn::SpriteWalkedOff(slot), |state| {
+        alike_answer(&mut oracle, (&state, &Setting::default()), MatchFn::SpriteWalkedOff(slot), |state| {
             i64::from(sprite_walked_off(state, &state.sprites[sprite]))
         })?;
     }

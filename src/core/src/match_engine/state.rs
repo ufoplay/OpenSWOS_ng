@@ -15,7 +15,9 @@ use openswos_hil_resource::{TeamGame, WordOrder};
 use openswos_rng::Generator;
 
 use super::ids::{AnimTable, FrameArray};
-use super::portable::{GOAL_RING_BYTES, GOALIE_SKILL_TABLES, PITCH_TILES, PortableError, TACTICS};
+use super::portable::{
+    GOAL_RING_BYTES, GOALIE_SKILL_TABLES, PITCH_TILES, Pointer, PortableError, TACTICS, TeamSide,
+};
 use super::records::Sprite;
 use super::sprites::{SPRITES, SpriteId, TEAM_SPRITE_SLOTS};
 
@@ -135,13 +137,16 @@ pub struct Shape {
     pub mod_words: bool,
 }
 
-/// What the match keeps outside upstream's registry that its registered state reads back: the
-/// overlay's flag (`_overlayActiveFlag`: the pause copies it into its backup,
-/// `_overlayFlagBackup`). Not in the portable encoding.
+/// What the match keeps outside upstream's registry that it reads back: the overlay's flag
+/// (`_overlayActiveFlag`: the pause copies it into its backup, `_overlayFlagBackup`), the team
+/// last booked (`_lastTeamBooked`: the referee and the HUD read it). Not in the portable
+/// encoding.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Unregistered {
     /// `_overlayActiveFlag`.
     pub overlay_active: u16,
+    /// `_lastTeamBooked`.
+    pub last_team_booked: Pointer<TeamSide>,
 }
 
 /// A match's state (`g_simStateRegions`, and what the match keeps outside it).

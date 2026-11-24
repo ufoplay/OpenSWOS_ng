@@ -5,11 +5,13 @@
 #![allow(dead_code)]
 
 use openswos_core::match_engine::ids::FrameArray;
+use openswos_core::match_engine::portable::{Pointer, TeamSide};
+use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::state::{MatchState, Shape, Tiers};
 use openswos_game_style::Amiga50Hz;
 use openswos_game_style::GameStyle;
 use openswos_oracle::Oracle;
-use openswos_oracle::match_call::{MatchExtra, MatchFn};
+use openswos_oracle::match_call::{MatchExtra, MatchFn, MatchSetup};
 use openswos_oracle::match_state::SimRegion;
 use proptest::prelude::*;
 
@@ -156,7 +158,56 @@ pub fn random_state(oracle: &mut Oracle, seed: u64, shape: Shape) -> MatchState 
     let mut state =
         MatchState::from_portable(&bytes, Tiers::ALL, shape).expect("a random state decodes");
     state.unregistered.overlay_active = u16::try_from(random.word() % 2).expect("a bit");
+    state.unregistered.last_team_booked = team_of(u8::try_from(random.word() % 4).expect("a code"));
     state
+}
+
+/// `TWEAK_CPU_CARDS`.
+const TWEAK_CPU_CARDS: u32 = 1;
+
+/// `WRULE_CPU_CARDS`'s bit.
+const WRULE_CPU_CARDS: u32 = 1 << 1;
+
+/// What a call runs in: a game style, the rules, whether the computer's sides are booked by a
+/// world's rule (else by the tweak).
+#[derive(Debug, Clone, Copy)]
+pub struct Setting {
+    /// The game style.
+    pub style: &'static dyn GameStyle,
+    /// The rules.
+    pub rules: MatchRules,
+    /// Whether the computer's bookings are a world's rule's.
+    pub cpu_cards_by_world: bool,
+}
+
+impl Default for Setting {
+    fn default() -> Self {
+        Self {
+            style: &Amiga50Hz,
+            rules: MatchRules::default(),
+            cpu_cards_by_world: false,
+        }
+    }
+}
+
+/// The extra's code of a team pointer.
+fn team_code(pointer: Pointer<TeamSide>) -> u8 {
+    match pointer {
+        Pointer::Null => 0,
+        Pointer::To(TeamSide::Top) => 1,
+        Pointer::To(TeamSide::Bottom) => 2,
+        Pointer::Sentinel => 3,
+    }
+}
+
+/// The team pointer of an extra's code.
+fn team_of(code: u8) -> Pointer<TeamSide> {
+    match code {
+        0 => Pointer::Null,
+        1 => Pointer::To(TeamSide::Top),
+        2 => Pointer::To(TeamSide::Bottom),
+        _ => Pointer::Sentinel,
+    }
 }
 
 /// `function` run on `state` by upstream and `ours` on ours, the Amiga's game style applied: the
@@ -171,41 +222,94 @@ pub fn alike(
     function: MatchFn,
     ours: impl FnOnce(&mut MatchState),
 ) -> Result<(), TestCaseError> {
-    alike_answer(oracle, (state, &Amiga50Hz), function, |state| {
+    alike_answer(oracle, (state, &Setting::default()), function, |state| {
         ours(state);
         0
     })
 }
 
-/// `function` run on `state` in game style `style` by upstream and `ours` on ours: the states
-/// after it and the answers alike.
+/// `function` run on `state` in `setting` by upstream and `ours` on ours: the states after it and
+/// the answers alike.
 ///
 /// # Errors
 ///
 /// A test case's failure when upstream refuses the state or the states or answers differ.
 pub fn alike_answer(
     oracle: &mut Oracle,
-    (state, style): (&MatchState, &dyn GameStyle),
+    (state, setting): (&MatchState, &Setting),
     function: MatchFn,
     ours: impl FnOnce(&mut MatchState) -> i64,
 ) -> Result<(), TestCaseError> {
     let shape = state.shape();
     let extra = MatchExtra {
         overlay_active: state.unregistered.overlay_active,
+        last_team_booked: team_code(state.unregistered.last_team_booked),
+    };
+    let rules = &setting.rules;
+    let setup = MatchSetup {
+        shape: (shape.long_bench, shape.mod_words),
+        style: setting.style.code(),
+        cards_track: rules.cards_track,
+        tweaks: if rules.cpu_cards && !setting.cpu_cards_by_world {
+            TWEAK_CPU_CARDS
+        } else {
+            0
+        },
+        world_rules: if rules.cpu_cards && setting.cpu_cards_by_world {
+            WRULE_CPU_CARDS
+        } else {
+            0
+        },
+        no_injuries_cards: rules.no_injuries_cards,
     };
     let (after, extra, answer) = oracle
-        .match_call(
-            (&state.to_portable(Tiers::ALL), extra),
-            ((shape.long_bench, shape.mod_words), style.code()),
-            function,
-        )
+        .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)
         .ok_or_else(|| TestCaseError::fail("upstream refuses the state"))?;
     let mut mine = state.clone();
     let mine_answer = ours(&mut mine);
     let mut upstream = MatchState::from_portable(&after, Tiers::ALL, shape)
         .map_err(|error| TestCaseError::fail(format!("upstream's state: {error}")))?;
     upstream.unregistered.overlay_active = extra.overlay_active;
-    prop_assert!(mine == upstream, "{function:?}: the states after differ");
+    upstream.unregistered.last_team_booked = team_of(extra.last_team_booked);
+    if mine != upstream {
+        let regions = oracle.sim_regions();
+        return Err(TestCaseError::fail(format!(
+            "{function:?}: the states after differ: {}",
+            where_they_differ(&regions, &mine, &upstream)
+        )));
+    }
     prop_assert_eq!(mine_answer, answer, "{:?}: the answers differ", function);
     Ok(())
+}
+
+/// The first region whose bytes differ between `ours` and `upstream`, and the unregistered part.
+fn where_they_differ(regions: &[SimRegion], ours: &MatchState, upstream: &MatchState) -> String {
+    let shape = ours.shape();
+    let (mine, theirs) = (
+        ours.to_portable(Tiers::ALL),
+        upstream.to_portable(Tiers::ALL),
+    );
+    let mut at = 0;
+    for region in regions {
+        if !active(region.flags, 3, shape) {
+            continue;
+        }
+        let size = usize::try_from(region.portable).expect("a size");
+        if mine.get(at..at + size) != theirs.get(at..at + size) {
+            let offset = (0..size)
+                .find(|&byte| mine[at + byte] != theirs[at + byte])
+                .unwrap_or(0);
+            return format!(
+                "region {} at byte {offset}: ours {:?}, upstream {:?}",
+                region.name,
+                &mine[at + offset..(at + offset + 8).min(at + size)],
+                &theirs[at + offset..(at + offset + 8).min(at + size)]
+            );
+        }
+        at += size;
+    }
+    format!(
+        "unregistered: ours {:?}, upstream {:?}",
+        ours.unregistered, upstream.unregistered
+    )
 }

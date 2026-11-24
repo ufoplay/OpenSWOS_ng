@@ -334,6 +334,8 @@ variables = [
     "g_simStateRegions",
     "g_simStateRegionCount",
     "_teamSpritesTable",
+    "_topTeamData",
+    "_bottomTeamData",
     "_aboutToThrowInAnimTable",
     "_goalieCatchingBallAnimTable",
     "_goalieDeflectBallAnimTable",
@@ -406,6 +408,13 @@ variables = []
 path = "src/referee.c"
 functions = ["InitRefereeAnimationTable"]
 variables = []
+
+# Tackles, fouls and cards (M6 #3c): run on a loaded match state; the competition's
+# suspensions' track and the team last booked set and read.
+[[unit]]
+path = "src/tackle_foul.c"
+functions = ["TryBookingThePlayer", "TrySendingOffThePlayer", "SendPlayerAway"]
+variables = ["_plgD3Param", "_lastTeamBooked"]
 
 # A long bench (M6): whether the match has one (`LongBench_On`: `s_places`, set through the
 # oracle's accessor) decides which regions the match state holds.
@@ -806,9 +815,6 @@ path = "src/statistics.c"
 
 [[data]]
 path = "src/stoppage.c"
-
-[[data]]
-path = "src/tackle_foul.c"
 
 [[data]]
 path = "src/team_control.c"

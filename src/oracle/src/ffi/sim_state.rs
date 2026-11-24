@@ -87,10 +87,10 @@ pub(crate) fn layout_hash(mod_words: bool) -> u64 {
 const MOD_MATCH_WORDS: usize = 32;
 
 /// A long bench's places past the game's 16 (`LB_GAME_PLACES`): more, and the match has one.
-const LB_GAME_PLACES: i32 = 16;
+const LB_GAME_PLACES: i16 = 16;
 
 unsafe extern "C" {
-    /// The address of src/long_bench.c's `s_places` (`int32_t`).
+    /// The address of src/long_bench.c's `s_places` (`int16_t`).
     #[link_name = "oracle_static_long_bench_s_places"]
     fn long_bench_places() -> *mut std::ffi::c_void;
 }
@@ -116,8 +116,8 @@ pub(crate) fn set_optional(long_bench: bool, mod_words: bool) {
     // address.
     unsafe {
         long_bench_places()
-            .cast::<i32>()
-            .write(LB_GAME_PLACES + i32::from(long_bench));
+            .cast::<i16>()
+            .write(LB_GAME_PLACES + i16::from(long_bench));
         MOD_WORDS = mod_words;
     }
 }

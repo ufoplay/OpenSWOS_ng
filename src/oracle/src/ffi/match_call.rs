@@ -5,8 +5,10 @@ use super::bindings::match_setup_c as setup;
 use super::bindings::referee_c as referee;
 use super::bindings::sim_state_c as sim;
 use super::bindings::sprites_c as sprites;
-use super::{sim_state, style};
-use crate::match_call::{MatchExtra, MatchFn};
+use super::bindings::tackle_foul_c as tackle;
+use super::bindings::test_rules_c as test_rules;
+use super::{engine, sim_state, style};
+use crate::match_call::{MatchExtra, MatchFn, MatchSetup};
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
 const ALL_TIERS: u32 = 3;
@@ -74,15 +76,23 @@ unsafe fn anim_table(table: u8) -> *mut u8 {
 /// none when upstream refuses it.
 pub(crate) fn call(
     (state, extra): (&[u8], MatchExtra),
-    (shape, game_style): ((bool, bool), u8),
+    setup: MatchSetup,
     function: MatchFn,
 ) -> Option<(Vec<u8>, MatchExtra, i64)> {
-    style::set_style(i32::from(game_style));
+    style::set_style(i32::from(setup.style));
     style::apply_game_style();
-    sim_state::load(state, ALL_TIERS, shape)?;
+    style::set_tweaks(setup.tweaks);
+    engine::set_world_rules(setup.world_rules);
+    // SAFETY: plain writes of globals the lock's holder owns.
+    unsafe {
+        test_rules::TestRules_Force(i32::from(setup.no_injuries_cards));
+        tackle::_plgD3Param = setup.cards_track.cast_signed();
+    }
+    sim_state::load(state, ALL_TIERS, setup.shape)?;
     // SAFETY: upstream's functions over the globals the load wrote; a plain write of a global.
     let answer = unsafe {
         game_state::_overlayActiveFlag = extra.overlay_active;
+        tackle::_lastTeamBooked = team_pointer(extra.last_team_booked).cast();
         match function {
             MatchFn::ResetGoalAttempt => game_state::ResetGoalAttempt(),
             MatchFn::AllowStatistics => game_state::AllowStatistics(),
@@ -106,6 +116,21 @@ pub(crate) fn call(
             MatchFn::InitRefereeAnimationTable(table) => {
                 referee::InitRefereeAnimationTable(anim_table(table));
             }
+            MatchFn::TryBookingThePlayer(slot, team) => {
+                return answered(i64::from(tackle::TryBookingThePlayer(
+                    sprite(slot).cast(),
+                    team_pointer(team + 1).cast(),
+                )));
+            }
+            MatchFn::TrySendingOffThePlayer(slot, team) => {
+                return answered(i64::from(tackle::TrySendingOffThePlayer(
+                    sprite(slot).cast(),
+                    team_pointer(team + 1).cast(),
+                )));
+            }
+            MatchFn::SendPlayerAway(slot, team) => {
+                tackle::SendPlayerAway(sprite(slot).cast(), team_pointer(team + 1).cast());
+            }
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(
                     sprite(slot),
@@ -118,13 +143,38 @@ pub(crate) fn call(
     answered(answer)
 }
 
+/// The team info of code `code`: 0 null, 1 the top team's, 2 the bottom's, 3 the -1 sentinel.
+fn team_pointer(code: u8) -> *mut std::ffi::c_void {
+    match code {
+        0 => std::ptr::null_mut(),
+        1 => (&raw mut sim::_topTeamData).cast(),
+        2 => (&raw mut sim::_bottomTeamData).cast(),
+        _ => std::ptr::without_provenance_mut(usize::MAX),
+    }
+}
+
+/// The code of team info `pointer` ([`team_pointer`]'s).
+fn team_code(pointer: *const std::ffi::c_void) -> u8 {
+    (0..=3)
+        .find(|&code| std::ptr::eq(team_pointer(code), pointer))
+        .unwrap_or(u8::MAX)
+}
+
 /// The state saved after a call, its extra and `answer`.
 fn answered(answer: i64) -> Option<(Vec<u8>, MatchExtra, i64)> {
-    // SAFETY: a plain read of a global.
-    let overlay_active = unsafe { game_state::_overlayActiveFlag };
+    // SAFETY: plain reads of globals.
+    let (overlay_active, last_team_booked) = unsafe {
+        (
+            game_state::_overlayActiveFlag,
+            team_code(tackle::_lastTeamBooked.cast()),
+        )
+    };
     Some((
         sim_state::save(ALL_TIERS),
-        MatchExtra { overlay_active },
+        MatchExtra {
+            overlay_active,
+            last_team_booked,
+        },
         answer,
     ))
 }

@@ -13,5 +13,7 @@ pub mod match_setup;
 pub mod portable;
 pub mod records;
 pub mod referee;
+pub mod rules;
 pub mod sprites;
 pub mod state;
+pub mod tackle_foul;

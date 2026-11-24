@@ -7,7 +7,7 @@
 
 mod match_harness;
 
-use match_harness::{alike, alike_answer, random_state};
+use match_harness::{Setting, alike, alike_answer, random_state};
 use openswos_core::match_engine::ids::AnimTable;
 use openswos_core::match_engine::match_setup::{
     init_animated_patterns, remove_referee, reset_both_teams_passing_kicking, set_ball_position,
@@ -72,7 +72,8 @@ proptest! {
             state.sprites[*sprite].player_state = states[index];
             state.sprites[*sprite].sent_away = sent_away[index];
         }
-        alike_answer(&mut oracle, (&state, style), MatchFn::StopAllPlayers, |state| {
+        let setting = Setting { style, ..Setting::default() };
+        alike_answer(&mut oracle, (&state, &setting), MatchFn::StopAllPlayers, |state| {
             stop_all_players(state, style).expect("the game's tables");
             0
         })?;

@@ -365,8 +365,9 @@ Today the state's records and their encoding:
   `teams`, `sprites` by `SpriteId`, `referee`, `controls`, `bench`, `penalties`, `replay`,
   `crowd`, `adverts`, `animation`, `draw_list`, the VIEW tier's `highlights`, `result`; a long
   bench's places and a mod's words while the match has them, `Shape`; what the match keeps
-  outside the registry that its registered state reads back, `Unregistered`: the overlay's
-  flag, which the pause copies into its backup). Its portable encoding
+  outside the registry that it reads back, `Unregistered`: the overlay's flag, which the pause
+  copies into its backup; the team last booked, which the referee and the HUD read). Its
+  portable encoding
   (`to_portable`, `from_portable` by `Tiers`), its checksum (`hash`: a HUD sprite's display
   fields 0) and the registry's layout hash (`layout_hash`) are upstream's. The regions, their
   codec and the layouts' table are generated from upstream's registry with the sizes its build
@@ -382,6 +383,10 @@ Today the state's records and their encoding:
   fraction kept), the teams' passing and kicking reset, the players stopped (the Amiga's release
   stops the celebrating and dejected too, the DOS game's the normal ones alone: the
   `GameStyle`'s release), the referee removed, the crowd's animation reset.
+- `rules`: what a match is played by and does not change in play (`MatchRules`: the
+  competition's suspensions' track, whether the computer's sides are booked, the testers'
+  rule); `tackle_foul`: a booking, a sending-off (the card states' tables, a competition's
+  track's own), a player sent away; refused where upstream reads past its tables or records.
 - `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
   the statistics' overlay, the goals' save flags, the players' halves played, the highlight
   ring's start (`init_current_goal_highlight`, refused when its base is not the ring or a scene
