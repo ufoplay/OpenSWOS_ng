@@ -783,20 +783,17 @@ of the state after it.
 | 1 ✅ | The match state | src/sim_state.c's SIM and VIEW tiers as `MatchState`, its portable encoding byte-identical with upstream's. In steps. |
 | 1a ✅ | Its records | The 16.16 fixed point (`openswos_math::Fixed`); a sprite (`Sprite`, the HUD's with its display-local fields), a team's match info (`TeamGeneralInfo`), its game record (`TeamGame` with its 16 players), a scorer (`ScorerInfo`), each with its portable layout; the pointer identities (`SIM_PTR_*`: a sprite slot, a team, an animation table of the 33, a frame-index array of the 268 and its element, a shot-chance table, a tactics record's byte, the highlight ring's byte, the -1 sentinel). Checked: each record encoded and decoded as upstream's layout tiles it. |
 | 1b ✅ | The state | Every region of the registry in its order, typed and grouped (the generators, clock, flow, camera, ball, AI, teams, sprites, referee, controls, bench, penalties, replay, crowd, adverts, animation, draw list, highlights, result HUD; a long bench's and a mod's words when on); `to_portable`, `from_portable`, the checksum (`SimState_Hash`, a HUD's local fields as 0) and the layout hash. Checked: random states encoded on our side, loaded and saved back by upstream, alike byte for byte, the hashes equal. |
-| 2 | Game state machine and timers | game_state.c, game_timers.c, stoppage.c. |
-| 3 | Ball physics | ball_physics.c, ball_possession.c. |
-| 4 | Players and animation | update_players.c, player_anim.c, sprite_data.c's tables, team_control.c. |
-| 5 | Control, passing, shooting, headers | headers.c, goal_scored.c and the control part of update_players.c. |
-| 6 | AI | ai.c, tactics_expert.c. |
-| 7 | Goalkeeper | goalkeeper.c. |
-| 8 | Tackles, fouls, cards, injuries, referee | tackle_foul.c, referee.c. |
-| 9 | Restarts | throw-ins, corners, free kicks, penalties, the shoot-out. |
-| 10 | Bench, substitutions, tactics changes | bench_subs.c, long_bench.c. |
-| 11 | Camera and on-screen flags | camera.c, move_camera.c, the draw list's `onScreen`. |
-| 12 | Crowd, adverts, animation | sfx_crowd.c, adverts.c, animated_patterns.c: their Rand calls. |
-| 13 | Statistics | statistics.c's match part. |
-| 14 | Highlights ring | highlight.c. |
-| 15 | The frame | match_step.c, game_loop.c's frame, game_init.c and match_setup.c: a match set up and stepped; the Level-2 differential and the RGD corpus. |
+| 2 ✅ | The engine in the oracle | Every unit of the engine compiled into the oracle; what they reference outside the engine stubbed; a harness that loads a state into upstream, runs an engine function on it and reads the state back. In steps. |
+| 2a ✅ | The units linked | The engine's 30 units (src/ai.c to src/update_players.c) and the career's data files they read linked into the oracle as data, `long_bench.c` a unit (whether the match has a long bench: `s_places`); what they reference outside the engine and the oracle compiles no definition of stubbed (`ffi::engine`), the oracle's earlier stubs of engine functions kept (`replaced`). Checked: every oracle test links, the match state's test passes. |
+| 2b ✅ | The harness | `Oracle::match_call`: a portable state loaded into upstream, an engine function called (`MatchFn`), the state saved back; the tests' harness (random states of the registry's layout, a function run on both sides, the states after it alike). The first functions through it, src/game_state.c's small steps (`core::match_engine::game_state`: the goal attempt, the statistics' overlay, the goals' save flags, the players' halves played, the highlight ring's start). |
+| 3 | The leaves | The engine's functions that call no other engine function (layer 0 of its call graph, about 190), by unit; the ones that only draw (the blitter's, the HUD's drawing) are the view's. |
+| 4 | Layer 1 | The functions over the leaves alone (about 90): the controlling player and the ball's keeper, a player's speed and shot chance, the half's players' bookkeeping, the goal scored, the camera's helpers. |
+| 5 | Layer 2 | About 70: the goalkeeper's claims and jumps, the headers, the half's and the match's ends and starts (match_setup.c), the result's sprites, the clock's reset. |
+| 6 | Layer 3 | About 40: passes and kicks, the tackles' fouls, the deflections, the next penalty, the result shown, a world's restart. |
+| 7 | Layer 4 | About 30: the ball out of play, the break's camera, the bench's subs' indices, the tackle's foul test, the penalties' start, the draw list's stacks. |
+| 8 | Layer 5 | The ball's and the players' updates (`UpdateBall`, `UpdatePlayers`), the clock (`UpdateTime`), a substitution, the teams' initialisation. |
+| 9 | Layers 6 to 9 | The bench's controls, the stopped state, the game's timers and the break's camera mode (`UpdateGameTimersAndCameraBreakMode`), the teams' controls (`UpdateAndApplyTeamControls`). |
+| 10 | The frame | match_step.c and game_loop.c's frame (`GameLoop_Frame`): a match set up and stepped (`Match::step`); the Level-2 whole-match differential and the RGD corpus replayed. |
 
 ### M7 — Career
 

@@ -138,7 +138,16 @@ pub struct Shape {
     pub mod_words: bool,
 }
 
-/// A match's state (`g_simStateRegions`).
+/// What the match keeps outside upstream's registry that its registered state reads back: the
+/// overlay's flag (`_overlayActiveFlag`: the pause copies it into its backup,
+/// `_overlayFlagBackup`). Not in the portable encoding.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct Unregistered {
+    /// `_overlayActiveFlag`.
+    pub overlay_active: u16,
+}
+
+/// A match's state (`g_simStateRegions`, and what the match keeps outside it).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct MatchState {
     /// The random generators.
@@ -185,6 +194,8 @@ pub struct MatchState {
     pub result: ResultPanel,
     /// A gameplay mod's words, none without one.
     pub mod_words: Option<[u32; MOD_MATCH_WORDS]>,
+    /// What the match keeps outside the registry.
+    pub unregistered: Unregistered,
 }
 
 /// A blank highlight ring.
@@ -227,7 +238,7 @@ impl MatchState {
     }
 
     /// The state of `shape` whose regions of `tiers` are `bytes` (`SimState_LoadPortable`),
-    /// the others blank.
+    /// the others blank, its unregistered part too.
     ///
     /// # Errors
     ///

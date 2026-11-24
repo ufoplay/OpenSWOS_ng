@@ -7,10 +7,12 @@
 pub(crate) mod cup;
 pub(crate) mod cup_play;
 pub(crate) mod draw;
+pub(crate) mod engine;
 pub(crate) mod league;
 pub(crate) mod league_phase;
 pub(crate) mod league_playoffs;
 pub(crate) mod league_split;
+pub(crate) mod match_call;
 pub(crate) mod math;
 pub(crate) mod national_cups;
 pub(crate) mod play;
@@ -231,6 +233,11 @@ mod bindings {
     /// src/world_cups.c.
     pub(crate) mod world_cups_c {
         include!(concat!(env!("OUT_DIR"), "/world_cups_c.rs"));
+    }
+
+    /// src/game_state.c.
+    pub(crate) mod game_state_c {
+        include!(concat!(env!("OUT_DIR"), "/game_state_c.rs"));
     }
 
     /// src/sim_state.c.

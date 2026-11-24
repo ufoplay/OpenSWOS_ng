@@ -513,7 +513,7 @@ checkout = [
 "src/game_hud.c" = { area = "view", status = "todo", notes = "rendering" }
 "src/game_init.c" = { area = "core", status = "todo", notes = "match engine" }
 "src/game_loop.c" = { area = "core", status = "todo", notes = "match loop; mixed with frame pacing and drawing (view)" }
-"src/game_state.c" = { area = "core", status = "todo", notes = "match engine" }
+"src/game_state.c" = { area = "core", status = "partial", migrated_at = "df643c28354d454cfe2788613b38b7b142282d1a", rust = ["src/core/src/match_engine/game_state.rs"], functions_done = ["ResetGoalAttempt", "AllowStatistics", "StatisticsOff", "ClearSaveFlagForGoalSprites", "bumpPlayerHalfStart", "BumpPlayersLastPlayedHalfAtHalfStart", "bumpPlayerHalfEnd", "BumpPlayersLastPlayedHalfAtHalfEnd", "InitCurrentGoalHighlight"], notes = "match engine. M6 #2b: core::match_engine::game_state, the small steps (the goal attempt, the statistics' overlay, the goals' save flags, the halves played, the highlight ring's start). _overlayActiveFlag, outside upstream's registry, is MatchState's unregistered part (the pause copies it into _overlayFlagBackup, which is registered); _throwInDeadVar nothing reads. ResetTime, CopyPlayerNameLengths, ResetResultSprites, ShowResult, UpdateTime with their layers (M6 #4 to #8)" }
 "src/game_timers.c" = { area = "core", status = "todo", notes = "match engine" }
 "src/game_utils.c" = { area = "core", status = "partial", migrated_at = "ec2ed2be5c26e510f7c7b8d7af2710e5b909ca8b", rust = ["src/rng/src/rng.rs"], functions_done = ["Randomize2"], notes = "Randomize2 in openswos_rng (Rng::randomize2, the seed a parameter: _randomSeed is career data); the rest is the view's" }
 "src/general_data.c" = { area = "core", status = "todo", notes = "match engine" }

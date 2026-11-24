@@ -364,11 +364,17 @@ Today the state's records and their encoding:
   and grouped as it groups them (`generators`, `clock`, `input`, `flow`, `camera`, `ball`, `ai`,
   `teams`, `sprites` by `SpriteId`, `referee`, `controls`, `bench`, `penalties`, `replay`,
   `crowd`, `adverts`, `animation`, `draw_list`, the VIEW tier's `highlights`, `result`; a long
-  bench's places and a mod's words while the match has them, `Shape`). Its portable encoding
+  bench's places and a mod's words while the match has them, `Shape`; what the match keeps
+  outside the registry that its registered state reads back, `Unregistered`: the overlay's
+  flag, which the pause copies into its backup). Its portable encoding
   (`to_portable`, `from_portable` by `Tiers`), its checksum (`hash`: a HUD sprite's display
   fields 0) and the registry's layout hash (`layout_hash`) are upstream's. The regions, their
   codec and the layouts' table are generated from upstream's registry with the sizes its build
   reports.
+- `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
+  the statistics' overlay, the goals' save flags, the players' halves played, the highlight
+  ring's start (`init_current_goal_highlight`, refused when its base is not the ring or a scene
+  from it runs past the ring).
 - `records`: a sprite (`Sprite`, 110 bytes; a HUD sprite's display fields hash as 0), a
   team's match info (`TeamInfo`, 144), its game record (the highlights' `TeamGame`, 1018,
   words big-endian), a scorer (`ScorerInfo`, 66), each `Portable` in upstream's layout.
