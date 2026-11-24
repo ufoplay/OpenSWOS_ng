@@ -764,8 +764,16 @@ variables = ["_stringSymbols", "_stringSymbolsCount"]
 # engine (rendering, audio, input, the platform, netplay, mods) is stubbed in Rust
 # (`ffi::engine`).
 
-[[data]]
+# The computer's play (M6 #3f): run on a loaded match state.
+[[unit]]
 path = "src/ai.c"
+functions = [
+    "AI_SetDirectionTowardOpponentsGoal",
+    "AI_Kick",
+    "AI_DecideWhetherToTriggerFire",
+    "FindClosestPlayerToBallFacing",
+]
+variables = []
 
 [[data]]
 path = "src/adverts.c"
@@ -790,8 +798,20 @@ functions = [
 ]
 variables = []
 
-[[data]]
+# The ball's possession (M6 #3f): run on a loaded match state; its destination tables.
+[[unit]]
 path = "src/ball_possession.c"
+functions = ["GetBallDestCoordinatesTable", "GetClosestNonControlledPlayerInDirection"]
+variables = [
+    "_kDefaultDestinations",
+    "_kLeftThrowInBallDestDelta",
+    "_kRightThrowInBallDestDelta",
+    "_kPenaltyBallDestDelta",
+    "_kUpperLeftCornerBallDestDelta",
+    "_kUpperRightCornerBallDestDelta",
+    "_kLowerLeftCornerBallDestDelta",
+    "_kLowerRightCornerBallDestDelta",
+]
 
 [[data]]
 path = "src/bench_subs.c"

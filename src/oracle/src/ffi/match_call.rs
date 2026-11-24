@@ -1,6 +1,8 @@
 //! The engine's functions run on a loaded match state (`crate::match_call`).
 
+use super::bindings::ai_c as ai;
 use super::bindings::ball_physics_c as ball;
+use super::bindings::ball_possession_c as possession;
 use super::bindings::game_state_c as game_state;
 use super::bindings::match_setup_c as setup;
 use super::bindings::referee_c as referee;
@@ -17,6 +19,12 @@ const ALL_TIERS: u32 = 3;
 
 /// A team's game record's players.
 const TEAM_PLACES: i64 = 16;
+
+/// Upstream's none for a sprite (`(Sprite *)0xFFFFFFFF`).
+const NO_SPRITE: usize = 0xFFFF_FFFF;
+
+/// The slots of `_teamSpritesTable` before its sentinel.
+const TABLE_SLOTS: u16 = 104;
 
 /// The places of a team's code in [`record_place`]'s answer.
 const TEAM_CODE_PLACES: i64 = 256;
@@ -175,6 +183,34 @@ pub(crate) fn call(
             MatchFn::ApplyBallAfterTouch(team) => {
                 ball::ApplyBallAfterTouch(team_pointer(team + 1).cast());
             }
+            MatchFn::AiSetDirectionTowardOpponentsGoal(team) => {
+                ai::AI_SetDirectionTowardOpponentsGoal(team_pointer(team + 1).cast());
+            }
+            MatchFn::AiKick(slot, team) => {
+                ai::AI_Kick(sprite(slot).cast(), team_pointer(team + 1).cast());
+            }
+            MatchFn::AiDecideWhetherToTriggerFire(slot, team, direction) => {
+                return answered(i64::from(ai::AI_DecideWhetherToTriggerFire(
+                    sprite(slot).cast(),
+                    team_pointer(team + 1).cast(),
+                    direction,
+                )));
+            }
+            MatchFn::FindClosestPlayerToBallFacing(full, team) => {
+                let found = ai::FindClosestPlayerToBallFacing(full, team_pointer(team + 1).cast());
+                return answered(sprite_answer(found.addr()));
+            }
+            MatchFn::BallDestTable => {
+                let table = possession::GetBallDestCoordinatesTable().addr();
+                return answered(dest_table_answer(table));
+            }
+            MatchFn::ClosestNonControlledInDirection(direction, team) => {
+                let found = possession::GetClosestNonControlledPlayerInDirection(
+                    direction,
+                    team_pointer(team + 1).cast(),
+                );
+                return answered(sprite_answer(found.addr()));
+            }
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(
                     sprite(slot),
@@ -217,6 +253,38 @@ fn record_place(record: usize) -> i64 {
             (offset % size == 0 && place < TEAM_PLACES)
                 .then_some(i64::from(code) * TEAM_CODE_PLACES + place)
         })
+        .unwrap_or(-1)
+}
+
+/// The slot of the sprite at address `found` (its first of `_teamSpritesTable`), -1 for upstream's
+/// none (`0xFFFFFFFF`), -2 another address.
+fn sprite_answer(found: usize) -> i64 {
+    if found == NO_SPRITE {
+        return -1;
+    }
+    (0..TABLE_SLOTS)
+        // SAFETY: each slot is within the table.
+        .find(|&slot| unsafe { sprite(slot) }.addr() == found)
+        .map_or(-2, i64::from)
+}
+
+/// The index of the ball's destination table at address `table`
+/// ([`MatchFn::BallDestTable`]'s), -1 another.
+fn dest_table_answer(table: usize) -> i64 {
+    let tables = [
+        (&raw const possession::_kDefaultDestinations).addr(),
+        (&raw const possession::_kLeftThrowInBallDestDelta).addr(),
+        (&raw const possession::_kRightThrowInBallDestDelta).addr(),
+        (&raw const possession::_kPenaltyBallDestDelta).addr(),
+        (&raw const possession::_kUpperLeftCornerBallDestDelta).addr(),
+        (&raw const possession::_kUpperRightCornerBallDestDelta).addr(),
+        (&raw const possession::_kLowerLeftCornerBallDestDelta).addr(),
+        (&raw const possession::_kLowerRightCornerBallDestDelta).addr(),
+    ];
+    tables
+        .iter()
+        .position(|&address| address == table)
+        .and_then(|index| i64::try_from(index).ok())
         .unwrap_or(-1)
 }
 

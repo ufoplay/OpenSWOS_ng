@@ -71,7 +71,7 @@ fn stop(state: &mut MatchState, player: Pointer<SpriteId>) -> Result<(), Control
 
 /// The nearest of `players` by the ball distance `distance` gives each and the filter `takes`
 /// (upstream's unsigned compare, the first of equal ones: the table read upwards).
-fn nearest(
+pub(crate) fn nearest(
     players: &[SpriteId],
     mut distance: impl FnMut(SpriteId) -> i32,
     takes: impl Fn(SpriteId) -> bool,

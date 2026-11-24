@@ -72,6 +72,23 @@ pub enum MatchFn {
     CalculateBallNextGround(u16),
     /// `ApplyBallAfterTouch` of a team.
     ApplyBallAfterTouch(u8),
+    /// `AI_SetDirectionTowardOpponentsGoal` of a team.
+    AiSetDirectionTowardOpponentsGoal(u8),
+    /// `AI_Kick` of the sprite of a slot, of a team.
+    AiKick(u16, u8),
+    /// `AI_DecideWhetherToTriggerFire` of the sprite of a slot, of a team, a direction: answers
+    /// upstream's 0 (fire) or 1.
+    AiDecideWhetherToTriggerFire(u16, u8, i16),
+    /// `FindClosestPlayerToBallFacing` of a full direction, of a team: answers the sprite's slot,
+    /// -1 for none (`0xFFFFFFFF`).
+    FindClosestPlayerToBallFacing(u16, u8),
+    /// `GetBallDestCoordinatesTable`: answers the table's index (the default, the left and right
+    /// throw-ins', the penalty's, the upper left, upper right, lower left and lower right
+    /// corners'), -1 another.
+    BallDestTable,
+    /// `GetClosestNonControlledPlayerInDirection` of a direction, of a team: answers as
+    /// [`MatchFn::FindClosestPlayerToBallFacing`].
+    ClosestNonControlledInDirection(u16, u8),
 }
 
 /// What a call is set up with: the match's shape and game style, the rules it is played by.

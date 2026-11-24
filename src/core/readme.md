@@ -399,6 +399,12 @@ Today the state's records and their encoding:
   lines (integrated a frame at a time by the `GameStyle`'s gravity, wrapping as the 68000);
   a kick's or a pass's aftertouch (spin, lift, long passes); refused where upstream reads past
   its tables or through a pointer that is no team.
+- `ai`: the computer's play (upstream's ai.c), today its leaves: the attacking side's aim at the
+  goal, its tackle when an opponent on the ball turns away, its shot (facing the goal, near
+  the ball, at a height to strike it), the nearest player of both teams facing a direction.
+  `ball_possession` (upstream's ball_possession.c), today its leaves: the ball's destinations by
+  the restart (`BallDestTable`), a team's nearest player facing a direction. The nearest
+  player's scans share `team_control`'s (upstream's unsigned compare, the first of equal ones).
 - `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
   the statistics' overlay, the goals' save flags, the players' halves played, the highlight
   ring's start (`init_current_goal_highlight`, refused when its base is not the ring or a scene

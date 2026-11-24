@@ -250,6 +250,16 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/referee_c.rs"));
     }
 
+    /// src/ai.c.
+    pub(crate) mod ai_c {
+        include!(concat!(env!("OUT_DIR"), "/ai_c.rs"));
+    }
+
+    /// src/ball_possession.c.
+    pub(crate) mod ball_possession_c {
+        include!(concat!(env!("OUT_DIR"), "/ball_possession_c.rs"));
+    }
+
     /// src/ball_physics.c.
     pub(crate) mod ball_physics_c {
         include!(concat!(env!("OUT_DIR"), "/ball_physics_c.rs"));
