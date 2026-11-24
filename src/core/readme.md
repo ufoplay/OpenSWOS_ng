@@ -197,6 +197,9 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   slot relegated out of the lowest division taking its pool's next identity. What the career
   takes (the places, the champions, the swaps, the pools' refresh, its club's move) is a
   `Decision`.
+- `league_phase`: a world's European cups' 36-club league phase (the Mod's lp36.py). Today its
+  pots (`pots`), its draw (`draw`: four pots of 9 or six of 6, its own generator, the country
+  rules relaxed when no draw fits), the draw's rules (`check`) and the table of the 36 (`rank`).
 - `team_pool`: a world's off-file pools (`TeamPools`, upstream's `g_teamPool`): a slot's swap
   for the queue's next identity, a state pool's assignment, the swaps' end (the slots to
   refresh), a slot's area by its identity.

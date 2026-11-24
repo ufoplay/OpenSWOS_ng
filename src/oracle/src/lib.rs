@@ -13,6 +13,8 @@ pub mod knockouts;
 #[cfg(not(oracle_unavailable))]
 pub mod league;
 #[cfg(not(oracle_unavailable))]
+pub mod league_phase;
+#[cfg(not(oracle_unavailable))]
 pub mod math;
 #[cfg(not(oracle_unavailable))]
 pub mod play;

@@ -8,6 +8,7 @@ pub(crate) mod cup;
 pub(crate) mod cup_play;
 pub(crate) mod draw;
 pub(crate) mod league;
+pub(crate) mod league_phase;
 pub(crate) mod league_playoffs;
 pub(crate) mod league_split;
 pub(crate) mod math;
@@ -217,6 +218,11 @@ mod bindings {
     /// src/league_groups.c.
     pub(crate) mod league_groups_c {
         include!(concat!(env!("OUT_DIR"), "/league_groups_c.rs"));
+    }
+
+    /// src/league_phase.c.
+    pub(crate) mod league_phase_c {
+        include!(concat!(env!("OUT_DIR"), "/league_phase_c.rs"));
     }
 
     /// src/swos_globals.c (data): the career's European candidates' grids.
