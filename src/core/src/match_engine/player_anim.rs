@@ -113,7 +113,7 @@ fn frames(
 }
 
 /// The word at frame `index` of `frames`.
-fn word(frames: Pointer<FrameRef>, index: i16) -> Result<i16, AnimError> {
+pub(crate) fn word(frames: Pointer<FrameRef>, index: i16) -> Result<i16, AnimError> {
     let Pointer::To(FrameRef { array, element }) = frames else {
         return Err(AnimError::FramePastWords(index));
     };
@@ -262,7 +262,7 @@ fn set_next_player_frame(state: &mut MatchState, player: SpriteId) -> Result<(),
 
 /// A position's axis moved by its step towards `dest`: stopped there once reached or passed (its
 /// whole part set, the fraction kept).
-fn step_axis(position: &mut Fixed, delta: &mut Fixed, dest: i16) {
+pub(crate) fn step_axis(position: &mut Fixed, delta: &mut Fixed, dest: i16) {
     let step = delta.raw();
     if step == 0 {
         return;

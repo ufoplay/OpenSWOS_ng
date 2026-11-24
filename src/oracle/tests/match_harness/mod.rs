@@ -290,6 +290,7 @@ pub fn alike_answer(
         training: rules.training,
         view: (rules.view.width, rules.view.height, rules.view.draw_width),
         fixed_random: rules.fixed_random,
+        shirt_numbers_made: rules.shirt_numbers_made,
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)

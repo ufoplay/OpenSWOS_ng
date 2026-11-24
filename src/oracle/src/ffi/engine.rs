@@ -77,6 +77,46 @@ pub(crate) extern "C-unwind" fn SetCameraCoordinates(x: i16, y: i16) {
     }
 }
 
+/// Whether the match's shirt numbers 17 to 99 have sprites, as a test sets it.
+static mut SHIRT_NUMBERS_MADE: bool = false;
+
+/// `made` as [`ShirtNumber_Sprite`] answers it.
+pub(crate) fn set_shirt_numbers_made(made: bool) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { SHIRT_NUMBERS_MADE = made };
+}
+
+/// The sprite of a shirt number in a match (src/shirt_numbers.c `ShirtNumber_Sprite`, which the
+/// oracle does not compile: its sprites are the view's): upstream's, the game's for 1 to 16, the
+/// made ones' for 17 to 99 when the test says they were made (`s_match.ok`), none otherwise.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ShirtNumber_Sprite(number: i8) -> i16 {
+    /// The game's sprites before number 1 (`MATCH_BASE`).
+    const BASE: i16 = 1073;
+    /// The first number made (`s_match.first`).
+    const FIRST: i8 = 17;
+    /// Its sprite (`SHIRT_NUMBER_SPRITE_17`).
+    const FIRST_SPRITE: i16 = 1310;
+    /// The last number with a sprite.
+    const LAST: i8 = 99;
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let made = unsafe { SHIRT_NUMBERS_MADE };
+    if (1..FIRST).contains(&number) {
+        BASE + i16::from(number)
+    } else if (FIRST..=LAST).contains(&number) && made {
+        FIRST_SPRITE + i16::from(number - FIRST)
+    } else {
+        -1
+    }
+}
+
+/// A gameplay mod's offset of the player mark (src/mod_match.c `ModMatch_MarkOffset`): no mod
+/// plays in the oracle, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_MarkOffset() -> i16 {
+    0
+}
+
 /// The pitch drawn (src/pitch.c `DrawChunkyPitch`): nothing in the oracle.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn DrawChunkyPitch() {}

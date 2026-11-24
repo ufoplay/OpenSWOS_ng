@@ -422,6 +422,10 @@ Today the state's records and their encoding:
   match sends the audio (`Cues`, in the state but not of it: always equal, never encoded),
   which the view drains. `random::rand` is the match's draw (`Rand`, or a recording's fixed
   value).
+- `referee`: the referee (upstream's referee.c): his animation table, his coming to a foul and
+  leaving, each frame his animation, walk and booking, the card or number over the booked
+  player. `hud`: the HUD sprites the match decides (game_hud.c's numbers over the controlled
+  players and the player mark; the shirt number sprites, `ShirtNumber_Sprite`).
 - `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
   the statistics' overlay, the goals' save flags, the players' halves played, the highlight
   ring's start (`init_current_goal_highlight`, refused when its base is not the ring or a scene

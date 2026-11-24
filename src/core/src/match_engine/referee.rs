@@ -1,11 +1,24 @@
-//! The referee (upstream src/referee.c). Today his animation table set.
+//! The referee (upstream src/referee.c): his animation table set, his coming to a foul, his
+//! leaving, each frame his animation, his walk and his booking, and the card or the shirt
+//! number shown over the booked player.
 
+use openswos_game_style::{GameStyle, Release};
+use openswos_math::Fixed;
+use openswos_math::{Point, calculate_delta};
 use thiserror::Error;
 
+use super::display::{DisplayError, init_display_sprites};
+use super::game_types::{PlayState, PlayerState};
+use super::hud::shirt_number_sprite;
 use super::ids::AnimTable;
-use super::portable::{FrameRef, Pointer};
+use super::player_anim::{AnimError, step_axis, word};
+use super::portable::{FrameRef, Pointer, TeamSide};
+use super::random::rand;
+use super::rules::MatchRules;
+use super::sound::{Cue, DosEvent};
 use super::sprites::SpriteId;
 use super::state::MatchState;
+use super::tackle_foul::{CardError, send_player_away};
 
 /// A frame-index array's first word, where an animation starts.
 const FIRST_WORD: u16 = 0;
@@ -25,6 +38,21 @@ pub enum RefereeError {
     /// The table has no frames for his direction: upstream halts (`PanicHaltLoop`).
     #[error("the animation table has no frames for direction {0}: upstream halts")]
     NoFrames(u16),
+    /// His frames cannot be read: past their words, or looping without a picture.
+    #[error(transparent)]
+    Frames(#[from] AnimError),
+    /// The draw list cannot be built.
+    #[error(transparent)]
+    Display(#[from] DisplayError),
+    /// The booked player cannot be sent away.
+    #[error(transparent)]
+    Card(#[from] CardError),
+    /// The booked player, or the team last booked, points nowhere (upstream reads through it).
+    #[error("the booked player or his team points nowhere")]
+    NoBooked,
+    /// The booking's timer is past its card's table (upstream reads past it).
+    #[error("the booking's step {0} is past its card's table")]
+    CardPastTable(u16),
 }
 
 /// The referee playing animation table `table` from its start in his direction (upstream
@@ -60,10 +88,427 @@ pub fn init_referee_animation_table(
     Ok(())
 }
 
+/// The referee's state: off the pitch (`0`).
+const OFF: u16 = 0;
+
+/// Coming to a foul (`REF_INCOMING`).
+const INCOMING: u16 = 1;
+
+/// Waiting for the player (`REF_WAITING_PLAYER`).
+const WAITING_PLAYER: u16 = 2;
+
+/// About to give a card (`REF_ABOUT_TO_GIVE_CARD`).
+const ABOUT_TO_GIVE_CARD: u16 = 3;
+
+/// Booking (`REF_BOOKING`).
+const BOOKING: u16 = 4;
+
+/// Leaving (`REF_LEAVING`).
+const LEAVING: u16 = 5;
+
+/// A card: yellow (`CARD_YELLOW`).
+const CARD_YELLOW: u16 = 1;
+
+/// Red (`CARD_RED`).
+const CARD_RED: u16 = 2;
+
+/// A second yellow (`CARD_SECOND_YELLOW`).
+const CARD_SECOND_YELLOW: u16 = 3;
+
+/// A card's bit that sends the player off (`whichCard & 2`).
+const SENDS_OFF: u16 = 2;
+
+/// The referee's speed (`_kRefereeSpeed`).
+const REFEREE_SPEED: i16 = 0x0400;
+
+/// Where the referee stands from the foul: x.
+const FROM_FOUL_X: i16 = 28;
+
+/// See [`FROM_FOUL_X`]: y.
+const FROM_FOUL_Y: i16 = 5;
+
+/// The shift of a draw to the referee's sideways start (`>> 3`).
+const START_SHIFT: u32 = 3;
+
+/// The foul's x from which he starts on the other side (the pitch's middle, 336).
+const PITCH_MIDDLE_X: u16 = 336;
+
+/// The foul's y from which he comes from the top (the pitch's middle, 449).
+const PITCH_MIDDLE_Y: u16 = 449;
+
+/// How far below the view he starts (`SIM_REFEREE_ENTRY_BELOW`: the view's height plus 15).
+const BELOW_VIEW: i16 = 15;
+
+/// How far above the view he starts.
+const ABOVE_VIEW: i16 = 20;
+
+/// The shift of a draw to his sideways exit (`>> 2`), less 32.
+const EXIT_SHIFT: u32 = 2;
+
+/// See [`EXIT_SHIFT`].
+const EXIT_SPREAD: i16 = 32;
+
+/// Where he leaves to: below the pitch.
+const EXIT_BOTTOM: i16 = 770;
+
+/// Where he leaves to: above it.
+const EXIT_TOP: i16 = 129;
+
+/// His direction while he waits.
+const WAITING_DIRECTION: i16 = 6;
+
+/// A direction's half eighth, which rounds a direction of 256 to the nearest of 8 (`+ 16`).
+const HALF_EIGHTH: u16 = 16;
+
+/// The shift of a direction of 256 to one of 8.
+const EIGHTH_SHIFT: u32 = 5;
+
+/// A frame-index word: back to the first frame (`-999`).
+const RESTART: i16 = -999;
+
+/// Hold on the frame before (`-101`).
+const HOLD: i16 = -101;
+
+/// The words up to which a word is a jump by itself plus 100.
+const JUMP_FROM: i16 = -100;
+
+/// The shift of the booking's timer to its card table's step (`>> 3`).
+const CARD_STEP_SHIFT: u32 = 3;
+
+/// The card tables' entries: hide, a yellow card, a red one; past the last, the end.
+const CARD_HIDE: i8 = 0;
+
+/// See [`CARD_HIDE`].
+const CARD_SHOW_YELLOW: i8 = 1;
+
+/// See [`CARD_HIDE`].
+const CARD_SHOW_RED: i8 = 2;
+
+/// The yellow card's picture (`SPR_YELLOW_CARD`).
+const YELLOW_CARD_PICTURE: i16 = 1178;
+
+/// The red card's picture (`SPR_RED_CARD`).
+const RED_CARD_PICTURE: i16 = 1177;
+
+/// How high over the booked player the card or number is drawn.
+const ABOVE_BOOKED: i16 = 20;
+
+/// No picture.
+const NO_PICTURE: i16 = -1;
+
+/// What shows over a yellow-carded player by the booking's step: 0 nothing, a number his shirt
+/// number, a negative number the end (`_yellowCardTable`).
+const YELLOW_TABLE: [i8; 30] = [
+    0, 9, 0, 9, 0, 9, 0, 9, 0, 9, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1,
+];
+
+/// The same over a red-carded player (`_redCardTable`).
+const RED_TABLE: [i8; 30] = YELLOW_TABLE;
+
+/// The same over a player booked a second time (`_secondYellowTable`).
+const SECOND_YELLOW_TABLE: [i8; 46] = [
+    0, 9, 0, 9, 0, 9, 0, 9, 0, 9, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0,
+];
+
+/// The DOS release's second yellow table: its 27 bytes with no end, then the palette bytes that
+/// sit behind them (swos.asm's `unusedPalTable01`, read as signed bytes), which end it sooner.
+const DOS_SECOND_YELLOW_TABLE: [i8; 46] = [
+    0, 9, 0, 9, 0, 9, 0, 9, 0, 9, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 96, 3, -103,
+    9, -1, 15, 0, 0, 33, 7, 64, 10, 113, 15, 80, 2, 48, 0, 112,
+];
+
+/// The referee coming to the foul (upstream `ActivateReferee`): his destination by the foul's
+/// place, his start a drawn way to its side and from below the view (a foul in the upper half)
+/// or above it, at his speed, shown; the draw list rebuilt, his coming animation set.
+///
+/// # Errors
+///
+/// [`RefereeError`] when the draw list or his animation cannot be set.
+pub fn activate_referee(state: &mut MatchState, rules: &MatchRules) -> Result<(), RefereeError> {
+    let foul_x = state.flow.foul_xcoordinate;
+    let foul_y = state.flow.foul_ycoordinate;
+    let dest_x = foul_x.cast_signed().wrapping_add(FROM_FOUL_X);
+    let dest_y = foul_y.cast_signed().wrapping_add(FROM_FOUL_Y);
+    let mut aside = (rand(state, rules) >> START_SHIFT).cast_signed();
+    if foul_x >= PITCH_MIDDLE_X {
+        aside = aside.wrapping_neg();
+    }
+    let camera_y = state.camera.camera_y.whole();
+    let start_y = if foul_y <= PITCH_MIDDLE_Y {
+        camera_y
+            .wrapping_add(rules.view.height)
+            .wrapping_add(BELOW_VIEW)
+    } else {
+        camera_y.wrapping_sub(ABOVE_VIEW)
+    };
+    let referee = &mut state.sprites[SpriteId::Referee];
+    referee.dest_x = dest_x;
+    referee.dest_y = dest_y;
+    referee.x = Fixed::from_parts(dest_x.wrapping_add(aside), 0);
+    referee.y = Fixed::from_parts(start_y, 0);
+    referee.speed = REFEREE_SPEED;
+    referee.visible = 1;
+    init_display_sprites(state)?;
+    init_referee_animation_table(state, AnimTable::RefComing)?;
+    state.referee.ref_state = INCOMING;
+    Ok(())
+}
+
+/// The referee leaving (upstream `SetRefereeToLeavingState`): off the pitch on the side away from
+/// the foul, a drawn way to his side, his coming animation set.
+///
+/// # Errors
+///
+/// As [`init_referee_animation_table`].
+pub fn set_referee_to_leaving_state(
+    state: &mut MatchState,
+    rules: &MatchRules,
+) -> Result<(), RefereeError> {
+    let aside = (rand(state, rules) >> EXIT_SHIFT)
+        .cast_signed()
+        .wrapping_sub(EXIT_SPREAD);
+    let exit_y = if state.flow.foul_ycoordinate <= PITCH_MIDDLE_Y {
+        EXIT_BOTTOM
+    } else {
+        EXIT_TOP
+    };
+    let referee = &mut state.sprites[SpriteId::Referee];
+    referee.dest_x = aside.wrapping_add(referee.x.whole());
+    referee.dest_y = exit_y;
+    init_referee_animation_table(state, AnimTable::RefComing)?;
+    state.referee.ref_state = LEAVING;
+    Ok(())
+}
+
+/// The referee's next frame, each time its delay runs out: the next picture of his frame-index
+/// words, their commands followed (no frame offset).
+fn next_referee_frame(state: &mut MatchState) -> Result<(), RefereeError> {
+    let referee = &state.sprites[SpriteId::Referee];
+    let timer = referee.cycle_frames_timer.wrapping_sub(1);
+    if timer != 0 {
+        state.sprites[SpriteId::Referee].cycle_frames_timer = timer;
+        return Ok(());
+    }
+    let frames = referee.frame_indices_table;
+    let words = match frames {
+        Pointer::To(FrameRef { array, .. }) => array.words().len(),
+        Pointer::Null | Pointer::Sentinel => 0,
+    };
+    let (mut index, mut delay) = (referee.frame_index.wrapping_add(1), referee.frame_delay);
+    let mut timer = delay;
+    // Upstream loops forever on words that never reach a picture or a hold.
+    for _ in 0..=2 * words {
+        let word = word(frames, index)?;
+        let referee = &mut state.sprites[SpriteId::Referee];
+        if word >= 0 || word == HOLD {
+            if word >= 0 {
+                referee.frame_switch_counter = referee.frame_switch_counter.wrapping_add(1);
+                referee.image_index = word;
+                referee.frame_index = index;
+            } else {
+                referee.frame_index = index.wrapping_sub(1);
+            }
+            referee.frame_delay = delay;
+            referee.cycle_frames_timer = timer;
+            return Ok(());
+        }
+        match word {
+            RESTART => index = 0,
+            ..=JUMP_FROM => index = index.wrapping_add(word.wrapping_sub(JUMP_FROM)),
+            _ => {
+                delay = word.wrapping_neg();
+                timer = delay;
+                index = index.wrapping_add(1);
+            }
+        }
+    }
+    Err(AnimError::FrameLoop.into())
+}
+
+/// The referee walked towards his destination at his speed, his coming animation set again
+/// when his direction changes; waiting there once arrived.
+fn walk_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(), RefereeError> {
+    let referee = &mut state.sprites[SpriteId::Referee];
+    referee.speed = REFEREE_SPEED;
+    let before = referee.direction.cast_unsigned();
+    let here = Point {
+        x: referee.x.whole(),
+        y: referee.y.whole(),
+    };
+    let there = Point {
+        x: referee.dest_x,
+        y: referee.dest_y,
+    };
+    let delta = calculate_delta(here, there, referee.speed, style.delta_scale());
+    referee.delta_x = Fixed::from_raw(delta.x);
+    referee.delta_y = Fixed::from_raw(delta.y);
+    let direction =
+        (delta.raw_direction().wrapping_add(HALF_EIGHTH) & u16::from(u8::MAX)) >> EIGHTH_SHIFT;
+    referee.direction = direction.cast_signed();
+    if direction != before {
+        init_referee_animation_table(state, AnimTable::RefComing)?;
+    }
+    let referee = &mut state.sprites[SpriteId::Referee];
+    step_axis(&mut referee.x, &mut referee.delta_x, there.x);
+    step_axis(&mut referee.y, &mut referee.delta_y, there.y);
+    if referee.delta_x.raw() != 0 || referee.delta_y.raw() != 0 {
+        return Ok(());
+    }
+    referee.direction = WAITING_DIRECTION;
+    state.referee.ref_state = WAITING_PLAYER;
+    init_referee_animation_table(state, AnimTable::RefWaiting)
+}
+
+/// The referee's frame (upstream `UpdateReferee`), while he is on duty and shown: on the pitch his
+/// animation; off it, while in play, only his walk; then by his state, the card's animation as
+/// he books, his walk as he comes or leaves (gone, hidden, once off the pitch as he leaves),
+/// waiting once arrived.
+///
+/// # Errors
+///
+/// [`RefereeError`] when his frames, his animation or the draw list cannot be set.
+pub fn update_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(), RefereeError> {
+    if state.referee.ref_state == OFF || state.sprites[SpriteId::Referee].visible == 0 {
+        return Ok(());
+    }
+    if state.sprites[SpriteId::Referee].on_screen == 0 {
+        if PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress) {
+            let referee = &mut state.sprites[SpriteId::Referee];
+            let (dest_x, dest_y) = (referee.dest_x, referee.dest_y);
+            step_axis(&mut referee.x, &mut referee.delta_x, dest_x);
+            step_axis(&mut referee.y, &mut referee.delta_y, dest_y);
+            return Ok(());
+        }
+    } else {
+        next_referee_frame(state)?;
+    }
+    match state.referee.ref_state {
+        ABOUT_TO_GIVE_CARD => {
+            state.referee.ref_state = BOOKING;
+            let (table, event) = match state.referee.which_card {
+                CARD_RED => (AnimTable::RefRedCard, DosEvent::RedCard),
+                CARD_SECOND_YELLOW => (AnimTable::RefSecondYellow, DosEvent::RedCard),
+                _ => (AnimTable::RefYellowCard, DosEvent::YellowCard),
+            };
+            init_referee_animation_table(state, table)?;
+            state.cues.push(Cue::Dos(event, false));
+            Ok(())
+        }
+        INCOMING => walk_referee(state, style),
+        LEAVING if state.sprites[SpriteId::Referee].on_screen == 0 => {
+            state.referee.ref_state = OFF;
+            state.sprites[SpriteId::Referee].visible = 0;
+            init_display_sprites(state)?;
+            Ok(())
+        }
+        LEAVING => walk_referee(state, style),
+        _ => Ok(()),
+    }
+}
+
+/// The card or the shirt number over the booked player as the referee books him (upstream
+/// `UpdateBookedPlayerNumberSprite`), by the booking's timer through its card's table: hidden
+/// otherwise; at the table's end the referee leaves, a red card sends the player away, the
+/// booking ends. The DOS release's second yellow ends sooner, its table running past its end.
+///
+/// # Errors
+///
+/// [`RefereeError`] when the booked player or his team points nowhere, the timer runs past the
+/// table, or the referee's leaving or the sending-away fails.
+pub fn update_booked_player_number_sprite(
+    state: &mut MatchState,
+    rules: &MatchRules,
+    style: &dyn GameStyle,
+) -> Result<(), RefereeError> {
+    state.sprites[SpriteId::BookedPlayerCardOrNumber].image_index = NO_PICTURE;
+    let which = state.referee.which_card;
+    if which == 0 || state.referee.ref_state != BOOKING {
+        return Ok(());
+    }
+    let Pointer::To(booked) = state.referee.booked_player else {
+        return Err(RefereeError::NoBooked);
+    };
+    if PlayerState::try_from(state.sprites[booked].player_state) != Ok(PlayerState::Booked) {
+        return Ok(());
+    }
+    let timer = state
+        .referee
+        .ref_timer
+        .wrapping_add(state.clock.last_frame_ticks);
+    state.referee.ref_timer = timer;
+    let step = timer >> CARD_STEP_SHIFT;
+    let table: &[i8] = match which {
+        CARD_YELLOW => &YELLOW_TABLE,
+        CARD_RED => &RED_TABLE,
+        _ => match style.release() {
+            Release::Dos => &DOS_SECOND_YELLOW_TABLE,
+            Release::Amiga => &SECOND_YELLOW_TABLE,
+        },
+    };
+    let entry = *table
+        .get(usize::from(step))
+        .ok_or(RefereeError::CardPastTable(step))?;
+    let picture = match entry {
+        CARD_SHOW_YELLOW => YELLOW_CARD_PICTURE,
+        CARD_SHOW_RED => RED_CARD_PICTURE,
+        CARD_HIDE => return Ok(()),
+        ..CARD_HIDE => {
+            set_referee_to_leaving_state(state, rules)?;
+            if which & SENDS_OFF != 0 {
+                let Pointer::To(team) = state.unregistered.last_team_booked else {
+                    return Err(RefereeError::NoBooked);
+                };
+                send_player_away(state, (booked, team))?;
+            }
+            state.referee.which_card = 0;
+            state.referee.booked_player = Pointer::Null;
+            return Ok(());
+        }
+        _ => {
+            let Pointer::To(team) = state.unregistered.last_team_booked else {
+                return Err(RefereeError::NoBooked);
+            };
+            let info = match team {
+                TeamSide::Top => &state.teams.top_team_data,
+                TeamSide::Bottom => &state.teams.bottom_team_data,
+            };
+            let game = match info.in_game_team {
+                Pointer::To(TeamSide::Top) => &state.teams.top_team_in_game,
+                Pointer::To(TeamSide::Bottom) => &state.teams.bottom_team_in_game,
+                Pointer::Null | Pointer::Sentinel => return Err(RefereeError::NoBooked),
+            };
+            let place = usize::from(
+                state.sprites[booked]
+                    .player_ordinal
+                    .cast_unsigned()
+                    .wrapping_sub(1),
+            );
+            let number = game
+                .players
+                .get(place)
+                .ok_or(RefereeError::NoBooked)?
+                .shirt_number;
+            shirt_number_sprite(rules, number)
+        }
+    };
+    let (x, y) = (
+        state.sprites[booked].x.whole(),
+        state.sprites[booked].y.whole(),
+    );
+    let hud = &mut state.sprites[SpriteId::BookedPlayerCardOrNumber];
+    hud.image_index = picture;
+    hud.x = hud.x.with_whole(x);
+    hud.z = hud.z.with_whole(ABOVE_BOOKED);
+    hud.y = hud.y.with_whole(y);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::match_engine::ids::FrameArray;
+    use openswos_math::Fixed;
 
     #[test]
     fn the_table_s_frames_for_the_referee_s_direction_are_set() {
@@ -114,6 +559,88 @@ mod tests {
         assert_eq!(
             init_referee_animation_table(&mut state, AnimTable::JumpHeaderHit),
             Err(RefereeError::NoFrames(direction))
+        );
+    }
+
+    #[test]
+    fn the_referee_comes_to_a_foul_from_below_the_view_and_waits_there() {
+        let mut state = MatchState::default();
+        state.flow.foul_xcoordinate = 100;
+        state.flow.foul_ycoordinate = 300;
+        state.camera.camera_y = Fixed::from_parts(150, 0);
+        let rules = MatchRules {
+            fixed_random: Some(8),
+            ..MatchRules::default()
+        };
+        assert_eq!(activate_referee(&mut state, &rules), Ok(()));
+        let referee = &state.sprites[SpriteId::Referee];
+        assert_eq!((referee.dest_x, referee.dest_y), (128, 305));
+        assert_eq!(
+            (referee.x.whole(), referee.y.whole()),
+            (129, 150 + 272 + 15)
+        );
+        assert_eq!(state.referee.ref_state, INCOMING);
+        let referee = &mut state.sprites[SpriteId::Referee];
+        referee.x = Fixed::from_parts(128, 0);
+        referee.y = Fixed::from_parts(306, 0);
+        referee.on_screen = 1;
+        assert_eq!(
+            update_referee(&mut state, &openswos_game_style::Amiga50Hz),
+            Ok(())
+        );
+        assert_eq!(state.referee.ref_state, WAITING_PLAYER, "arrived");
+        assert_eq!(
+            state.sprites[SpriteId::Referee].direction,
+            WAITING_DIRECTION
+        );
+        assert_eq!(set_referee_to_leaving_state(&mut state, &rules), Ok(()));
+        let referee = &state.sprites[SpriteId::Referee];
+        assert_eq!(
+            (referee.dest_x, referee.dest_y),
+            (128 + 2 - 32, EXIT_BOTTOM)
+        );
+        assert_eq!(state.referee.ref_state, LEAVING);
+    }
+
+    #[test]
+    fn the_booking_shows_the_number_then_the_referee_leaves() {
+        let mut state = MatchState::default();
+        state.referee.which_card = CARD_RED;
+        state.referee.ref_state = BOOKING;
+        assert_eq!(
+            update_booked_player_number_sprite(
+                &mut state,
+                &MatchRules::default(),
+                &openswos_game_style::Amiga50Hz
+            ),
+            Err(RefereeError::NoBooked)
+        );
+        state.referee.booked_player = Pointer::To(SpriteId::Team2Player4);
+        state.unregistered.last_team_booked = Pointer::To(TeamSide::Bottom);
+        state.teams.bottom_team_data.in_game_team = Pointer::To(TeamSide::Bottom);
+        state.teams.bottom_team_in_game.players[3].shirt_number = 4;
+        let player = &mut state.sprites[SpriteId::Team2Player4];
+        player.player_state = u8::from(PlayerState::Booked);
+        player.player_ordinal = 4;
+        state.referee.ref_timer = 8;
+        let amiga = openswos_game_style::Amiga50Hz;
+        assert_eq!(
+            update_booked_player_number_sprite(&mut state, &MatchRules::default(), &amiga),
+            Ok(())
+        );
+        assert_eq!(
+            state.sprites[SpriteId::BookedPlayerCardOrNumber].image_index,
+            1077
+        );
+        state.referee.ref_timer = 29 * 8;
+        assert_eq!(
+            update_booked_player_number_sprite(&mut state, &MatchRules::default(), &amiga),
+            Ok(())
+        );
+        assert_eq!(state.referee.ref_state, LEAVING);
+        assert_eq!(
+            (state.referee.which_card, state.referee.booked_player),
+            (0, Pointer::Null)
         );
     }
 }

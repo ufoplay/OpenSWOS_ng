@@ -128,6 +128,18 @@ pub enum MatchFn {
     Sound(u8),
     /// `HandleKickSampleAndCrowd` of a wave, on channel 3: answers it.
     HandleKickSample(u16),
+    /// `ActivateReferee`.
+    ActivateReferee,
+    /// `SetRefereeToLeavingState`.
+    SetRefereeToLeavingState,
+    /// `UpdateReferee`.
+    UpdateReferee,
+    /// `UpdateBookedPlayerNumberSprite`.
+    UpdateBookedPlayerNumberSprite,
+    /// `UpdateControlledPlayerNumbers`.
+    UpdateControlledPlayerNumbers,
+    /// `MarkPlayer`.
+    MarkPlayer,
 }
 
 /// The sound functions [`MatchFn::Sound`] calls, by index.
@@ -185,6 +197,9 @@ pub struct MatchSetup {
     pub view: (i16, i16, i32),
     /// A recording's fixed random value (`_replayFixedRandom`), none.
     pub fixed_random: Option<u8>,
+    /// Whether the match's shirt numbers 17 to 99 have sprites (`ShirtNumber_Sprite`'s
+    /// `s_match.ok`, the oracle's stub's).
+    pub shirt_numbers_made: bool,
 }
 
 /// What the match keeps outside the registry that it reads back.

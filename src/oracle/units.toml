@@ -408,7 +408,13 @@ variables = []
 
 [[unit]]
 path = "src/referee.c"
-functions = ["InitRefereeAnimationTable"]
+functions = [
+    "InitRefereeAnimationTable",
+    "ActivateReferee",
+    "SetRefereeToLeavingState",
+    "UpdateReferee",
+    "UpdateBookedPlayerNumberSprite",
+]
 variables = []
 
 # Tackles, fouls and cards (M6 #3c): run on a loaded match state; the competition's
@@ -919,8 +925,11 @@ path = "src/tactics_expert.c"
 [[data]]
 path = "src/training_match.c"
 
-[[data]]
+# The HUD sprites the match decides (M6 #3k): run on a loaded match state.
+[[unit]]
 path = "src/game_hud.c"
+functions = ["UpdateControlledPlayerNumbers", "MarkPlayer"]
+variables = []
 
 # The career's data files the engine's units reference (their globals only).
 

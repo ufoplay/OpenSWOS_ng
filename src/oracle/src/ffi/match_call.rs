@@ -4,6 +4,7 @@ use super::bindings::ai_c as ai;
 use super::bindings::ball_physics_c as ball;
 use super::bindings::ball_possession_c as possession;
 use super::bindings::camera_c as camera;
+use super::bindings::game_hud_c as hud;
 use super::bindings::game_state_c as game_state;
 use super::bindings::match_setup_c as setup;
 use super::bindings::move_camera_c as move_camera;
@@ -109,6 +110,7 @@ pub(crate) fn call(
     style::set_tweaks(setup.tweaks);
     engine::set_world_rules(setup.world_rules);
     engine::set_world(setup.world);
+    engine::set_shirt_numbers_made(setup.shirt_numbers_made);
     engine::audio_calls();
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe {
@@ -268,6 +270,12 @@ pub(crate) fn call(
             }
             MatchFn::MovePlayers => player_anim::MovePlayers(),
             MatchFn::Sound(index) => sound(index),
+            MatchFn::ActivateReferee => referee::ActivateReferee(),
+            MatchFn::SetRefereeToLeavingState => referee::SetRefereeToLeavingState(),
+            MatchFn::UpdateReferee => referee::UpdateReferee(),
+            MatchFn::UpdateBookedPlayerNumberSprite => referee::UpdateBookedPlayerNumberSprite(),
+            MatchFn::UpdateControlledPlayerNumbers => hud::UpdateControlledPlayerNumbers(),
+            MatchFn::MarkPlayer => hud::MarkPlayer(),
             MatchFn::HandleKickSample(wave) => {
                 return answered(i64::from(sfx::HandleKickSampleAndCrowd(SFX_CHANNEL, wave)));
             }

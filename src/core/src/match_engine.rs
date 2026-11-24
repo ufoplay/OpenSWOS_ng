@@ -12,6 +12,7 @@ pub mod camera;
 pub mod display;
 pub mod game_state;
 pub mod game_types;
+pub mod hud;
 pub mod ids;
 pub mod match_setup;
 pub mod player_anim;

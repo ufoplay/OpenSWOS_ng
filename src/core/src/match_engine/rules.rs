@@ -23,6 +23,10 @@ pub struct MatchRules {
     /// A recording's fixed random value, which both generators return without moving, none
     /// otherwise (`_replayFixedRandom`: the swos-port recordings were made with one).
     pub fixed_random: Option<u8>,
+    /// Whether the match's shirt numbers 17 to 99 have sprites of their own (upstream
+    /// src/shirt_numbers.c `s_match.ok`: the view makes them from the match's sprites; without
+    /// them those numbers show none).
+    pub shirt_numbers_made: bool,
 }
 
 /// The view a match is simulated in (upstream display.h `_sim_view_width`, `_sim_view_height`,
