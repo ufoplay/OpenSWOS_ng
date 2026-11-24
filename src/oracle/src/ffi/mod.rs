@@ -240,6 +240,16 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/game_state_c.rs"));
     }
 
+    /// src/match_setup.c.
+    pub(crate) mod match_setup_c {
+        include!(concat!(env!("OUT_DIR"), "/match_setup_c.rs"));
+    }
+
+    /// src/referee.c.
+    pub(crate) mod referee_c {
+        include!(concat!(env!("OUT_DIR"), "/referee_c.rs"));
+    }
+
     /// src/sprites.c.
     pub(crate) mod sprites_c {
         include!(concat!(env!("OUT_DIR"), "/sprites_c.rs"));

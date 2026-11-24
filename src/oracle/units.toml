@@ -330,7 +330,44 @@ functions = [
     "SimState_LayoutHash",
     "SimState_LayoutError",
 ]
-variables = ["g_simStateRegions", "g_simStateRegionCount", "_teamSpritesTable"]
+variables = [
+    "g_simStateRegions",
+    "g_simStateRegionCount",
+    "_teamSpritesTable",
+    "_aboutToThrowInAnimTable",
+    "_goalieCatchingBallAnimTable",
+    "_goalieDeflectBallAnimTable",
+    "_goalieDiveHighHoldAnimTable",
+    "_goalieDiveLandAnimTable",
+    "_goalieGoalKickAnimTable",
+    "_jumpHeaderAttemptAnimTable",
+    "_jumpHeaderHitAnimTable",
+    "_leftGoalieJumpingHighAnimTable",
+    "_leftGoalieJumpingLowAnimTable",
+    "_plGetting2ndYellowCardAnimTable",
+    "_plGettingRedCardAnimTable",
+    "_plGettingYellowCardAnimTable",
+    "_plInjuredAnimTable",
+    "_plTacklingAnimTable",
+    "_plTacklingAnimTable_2",
+    "_playerLosingReactionAnimTable",
+    "_playerNormalStandingAnimTable",
+    "_playerRunningAnimTable",
+    "_playerTackledAnimTable",
+    "_playerWinningReactionAnimTable",
+    "_refComingAnimTable",
+    "_refRedCardAnimTable",
+    "_refSecondYellowAnimTable",
+    "_refWaitingAnimTable",
+    "_refYellowCardAnimTable",
+    "_rightGoalieJumpingHighAnimTable",
+    "_rightGoalieJumpingLowAnimTable",
+    "_staticHeaderAimAnimTable",
+    "_staticHeaderAttemptAnimTable",
+    "_staticHeaderHitAnimTable",
+    "_throwInKickAnimTable",
+    "_throwInPassAnimTable",
+]
 
 # The match's flow's small steps (M6 #2b): run on a loaded match state (`match_call`).
 [[unit]]
@@ -351,6 +388,23 @@ variables = ["_overlayActiveFlag"]
 [[unit]]
 path = "src/sprites.c"
 functions = ["SortSprites", "InitDisplaySprites", "Sprite_AnimVisible", "Sprite_WalkedOff"]
+variables = []
+
+# A match's setup's leaves and the referee's table (M6 #3b): run on a loaded match state.
+[[unit]]
+path = "src/match_setup.c"
+functions = [
+    "SetBallPosition",
+    "ResetBothTeamsPlayerPassingKicking",
+    "StopAllPlayers",
+    "RemoveReferee",
+    "InitAnimatedPatterns",
+]
+variables = []
+
+[[unit]]
+path = "src/referee.c"
+functions = ["InitRefereeAnimationTable"]
 variables = []
 
 # A long bench (M6): whether the match has one (`LongBench_On`: `s_places`, set through the
@@ -736,9 +790,6 @@ path = "src/headers.c"
 path = "src/highlight.c"
 
 [[data]]
-path = "src/match_setup.c"
-
-[[data]]
 path = "src/match_step.c"
 
 [[data]]
@@ -746,9 +797,6 @@ path = "src/move_camera.c"
 
 [[data]]
 path = "src/player_anim.c"
-
-[[data]]
-path = "src/referee.c"
 
 [[data]]
 path = "src/sfx_crowd.c"

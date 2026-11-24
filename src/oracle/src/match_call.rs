@@ -29,6 +29,18 @@ pub enum MatchFn {
     SpriteAnimVisible(u16),
     /// `Sprite_WalkedOff` of the sprite of a slot of `_teamSpritesTable`.
     SpriteWalkedOff(u16),
+    /// `SetBallPosition(x, y)`.
+    SetBallPosition(i16, i16),
+    /// `ResetBothTeamsPlayerPassingKicking`.
+    ResetBothTeamsPassingKicking,
+    /// `StopAllPlayers`.
+    StopAllPlayers,
+    /// `RemoveReferee`.
+    RemoveReferee,
+    /// `InitAnimatedPatterns`.
+    InitAnimatedPatterns,
+    /// `InitRefereeAnimationTable` of the animation table of an index of the 33.
+    InitRefereeAnimationTable(u8),
 }
 
 /// What the match keeps outside the registry that its state reads back.
@@ -40,15 +52,16 @@ pub struct MatchExtra {
 
 impl Oracle {
     /// `function` run on the match state of portable bytes `state` (both tiers) and `extra`, the
-    /// match having a long bench and a mod's words or not: the state's bytes and extra after
+    /// match having a long bench and a mod's words or not, game style `style` (its upstream code)
+    /// applied: the state's bytes and extra after
     /// it and the function's answer (0 for none), none when upstream refuses the state.
     #[must_use]
     pub fn match_call(
         &mut self,
         (state, extra): (&[u8], MatchExtra),
-        shape: (bool, bool),
+        (shape, style): ((bool, bool), u8),
         function: MatchFn,
     ) -> Option<(Vec<u8>, MatchExtra, i64)> {
-        ffi::match_call::call((state, extra), shape, function)
+        ffi::match_call::call((state, extra), (shape, style), function)
     }
 }

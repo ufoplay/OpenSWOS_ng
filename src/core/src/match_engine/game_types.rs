@@ -1,4 +1,4 @@
-//! The match's codes (upstream include/game_types.h): its states.
+//! The match's codes (upstream include/game_types.h): its states, a player's states.
 
 /// The match's state (`_gameState`, `_gameStatePl`; `ST_*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -123,6 +123,68 @@ impl GameState {
     }
 }
 
+/// A player's state (`Sprite.playerState`; `PL_*`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum PlayerState {
+    /// `PL_NORMAL`.
+    Normal = 0,
+    /// `PL_TACKLING`.
+    Tackling = 1,
+    /// `PL_TACKLED`.
+    Tackled = 3,
+    /// `PL_GOALIE_CATCHING_BALL`.
+    GoalieCatchingBall = 4,
+    /// `PL_THROW_IN`.
+    ThrowIn = 5,
+    /// `PL_GOALIE_DIVING_HIGH`.
+    GoalieDivingHigh = 6,
+    /// `PL_GOALIE_DIVING_LOW`.
+    GoalieDivingLow = 7,
+    /// `PL_STATIC_HEADING`.
+    StaticHeading = 8,
+    /// `PL_JUMP_HEADING`.
+    JumpHeading = 9,
+    /// `PL_DOWN`.
+    Down = 10,
+    /// `PL_GOALIE_CLAIMED`.
+    GoalieClaimed = 11,
+    /// `PL_BOOKED`.
+    Booked = 12,
+    /// `PL_ROLLING_INJURED`.
+    RollingInjured = 13,
+    /// `PL_SAD`.
+    Sad = 14,
+    /// `PL_HAPPY`.
+    Happy = 15,
+}
+
+/// A player state code that is none of a player's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidPlayerState(pub u8);
+
+openswos_common::byte_enum!(
+    PlayerState,
+    InvalidPlayerState,
+    [
+        Normal,
+        Tackling,
+        Tackled,
+        GoalieCatchingBall,
+        ThrowIn,
+        GoalieDivingHigh,
+        GoalieDivingLow,
+        StaticHeading,
+        JumpHeading,
+        Down,
+        GoalieClaimed,
+        Booked,
+        RollingInjured,
+        Sad,
+        Happy,
+    ]
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,5 +199,12 @@ mod tests {
         assert_eq!(GameState::of_word(32), None);
         assert_eq!(GameState::of_word(0x100), None);
         assert_eq!(u8::from(GameState::ResultOnHalftime), 25);
+    }
+
+    #[test]
+    fn a_player_s_state_is_its_code() {
+        assert_eq!(PlayerState::try_from(15), Ok(PlayerState::Happy));
+        assert_eq!(PlayerState::try_from(2), Err(InvalidPlayerState(2)));
+        assert_eq!(u8::from(PlayerState::Tackled), 3);
     }
 }

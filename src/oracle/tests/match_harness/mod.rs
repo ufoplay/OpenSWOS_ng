@@ -6,6 +6,8 @@
 
 use openswos_core::match_engine::ids::FrameArray;
 use openswos_core::match_engine::state::{MatchState, Shape, Tiers};
+use openswos_game_style::Amiga50Hz;
+use openswos_game_style::GameStyle;
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::{MatchExtra, MatchFn};
 use openswos_oracle::match_state::SimRegion;
@@ -157,7 +159,8 @@ pub fn random_state(oracle: &mut Oracle, seed: u64, shape: Shape) -> MatchState 
     state
 }
 
-/// `function` run on `state` by upstream and `ours` on ours: the states after it alike.
+/// `function` run on `state` by upstream and `ours` on ours, the Amiga's game style applied: the
+/// states after it alike.
 ///
 /// # Errors
 ///
@@ -168,21 +171,21 @@ pub fn alike(
     function: MatchFn,
     ours: impl FnOnce(&mut MatchState),
 ) -> Result<(), TestCaseError> {
-    alike_answer(oracle, state, function, |state| {
+    alike_answer(oracle, (state, &Amiga50Hz), function, |state| {
         ours(state);
         0
     })
 }
 
-/// `function` run on `state` by upstream and `ours` on ours: the states after it and the answers
-/// alike.
+/// `function` run on `state` in game style `style` by upstream and `ours` on ours: the states
+/// after it and the answers alike.
 ///
 /// # Errors
 ///
 /// A test case's failure when upstream refuses the state or the states or answers differ.
 pub fn alike_answer(
     oracle: &mut Oracle,
-    state: &MatchState,
+    (state, style): (&MatchState, &dyn GameStyle),
     function: MatchFn,
     ours: impl FnOnce(&mut MatchState) -> i64,
 ) -> Result<(), TestCaseError> {
@@ -193,7 +196,7 @@ pub fn alike_answer(
     let (after, extra, answer) = oracle
         .match_call(
             (&state.to_portable(Tiers::ALL), extra),
-            (shape.long_bench, shape.mod_words),
+            ((shape.long_bench, shape.mod_words), style.code()),
             function,
         )
         .ok_or_else(|| TestCaseError::fail("upstream refuses the state"))?;

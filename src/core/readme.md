@@ -375,6 +375,13 @@ Today the state's records and their encoding:
   bubble sort, its bound the count as a signed word less 2) and built from the visible drawn
   sprites (`init_display_sprites`); the animation gate's sprites; a player walked off. The
   match's states are `game_types::GameState`.
+- `animation_data`: the original's animation tables (a frame delay and a frame-index array by
+  direction) and frame-index arrays' words, generated from upstream's sprite_data.c; `referee`:
+  his animation table set (upstream halts on a direction of no frames: an error here).
+- `match_setup`: the setup's leaves (upstream's match_setup.c): the ball placed (its height's
+  fraction kept), the teams' passing and kicking reset, the players stopped (the Amiga's release
+  stops the celebrating and dejected too, the DOS game's the normal ones alone: the
+  `GameStyle`'s release), the referee removed, the crowd's animation reset.
 - `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
   the statistics' overlay, the goals' save flags, the players' halves played, the highlight
   ring's start (`init_current_goal_highlight`, refused when its base is not the ring or a scene

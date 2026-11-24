@@ -346,20 +346,7 @@ impl Portable for Sprite {
     }
 }
 
-/// A team's bytes at offsets 0x3C to 0x45 (`field_3C` .. `prevPlVeryCloseToBall`).
-pub const TEAM_INFO_DISTANCES: usize = 10;
-
-/// A team's fire bytes (`quickFire` .. `fireThisFrame`).
-pub const TEAM_INFO_FIRE: usize = 4;
-
-/// A team's words from `goalkeeperSavedCommentTimer` to `passKickTimer`.
-pub const TEAM_INFO_PLAY: usize = 14;
-
-/// A team's words from `ballControlTurnTimer` to `resetControls`.
-pub const TEAM_INFO_CONTROL: usize = 18;
-
-/// A team's match info (`TeamGeneralInfo`, 144 bytes in the portable layout). Its fields
-/// stay grouped as the layout runs them until the engine's units name them.
+/// A team's match info (`TeamGeneralInfo`, 144 bytes in the portable layout).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct TeamInfo {
     /// `opponentsTeam`.
@@ -396,8 +383,14 @@ pub struct TeamInfo {
     pub current_allowed_direction: i16,
     /// `direction`.
     pub direction: i16,
-    /// `quickFire`, `normalFire`, `firePressed`, `fireThisFrame`.
-    pub fire: [i8; TEAM_INFO_FIRE],
+    /// `quickFire`.
+    pub quick_fire: i8,
+    /// `normalFire`.
+    pub normal_fire: i8,
+    /// `firePressed`.
+    pub fire_pressed: i8,
+    /// `fireThisFrame`.
+    pub fire_this_frame: i8,
     /// `headerOrTackle`.
     pub header_or_tackle: i16,
     /// `fireCounter`.
@@ -406,34 +399,96 @@ pub struct TeamInfo {
     pub controlled_pl_direction: i16,
     /// `shooting`.
     pub shooting: i16,
-    /// `field_3C`, `plVeryCloseToBall` .. `ballAbove17`, `prevPlVeryCloseToBall`.
-    pub distances: [i8; TEAM_INFO_DISTANCES],
+    /// `field_3C`.
+    pub field_3_c: i8,
+    /// `plVeryCloseToBall`.
+    pub pl_very_close_to_ball: i8,
+    /// `plCloseToBall`.
+    pub pl_close_to_ball: i8,
+    /// `plNotFarFromBall`.
+    pub pl_not_far_from_ball: i8,
+    /// `ballLessEqual4`.
+    pub ball_less_equal4: i8,
+    /// `ball4To8`.
+    pub ball4_to8: i8,
+    /// `ball8To12`.
+    pub ball8_to12: i8,
+    /// `ball12To17`.
+    pub ball12_to17: i8,
+    /// `ballAbove17`.
+    pub ball_above17: i8,
+    /// `prevPlVeryCloseToBall`.
+    pub prev_pl_very_close_to_ball: i8,
     /// `field_46`.
     pub field_46: i16,
     /// `lastHeadingTacklingPlayer`.
     pub last_heading_tackling_player: Pointer<SpriteId>,
-    /// `goalkeeperSavedCommentTimer` .. `passKickTimer`.
-    pub play: [i16; TEAM_INFO_PLAY],
+    /// `goalkeeperSavedCommentTimer`.
+    pub goalkeeper_saved_comment_timer: i16,
+    /// `field_4E`.
+    pub field_4_e: i16,
+    /// `goalkeeperDivingRight`.
+    pub goalkeeper_diving_right: i16,
+    /// `goalkeeperDivingLeft`.
+    pub goalkeeper_diving_left: i16,
+    /// `ballOutOfPlayOrKeeper`.
+    pub ball_out_of_play_or_keeper: i16,
+    /// `goaliePlayingOrOut`.
+    pub goalie_playing_or_out: i16,
+    /// `passingBall`.
+    pub passing_ball: i16,
+    /// `passingToPlayer`.
+    pub passing_to_player: i16,
+    /// `playerSwitchTimer`.
+    pub player_switch_timer: i16,
+    /// `ballInPlay`.
+    pub ball_in_play: i16,
+    /// `ballOutOfPlay`.
+    pub ball_out_of_play: i16,
+    /// `ballX`.
+    pub ball_x: i16,
+    /// `ballY`.
+    pub ball_y: i16,
+    /// `passKickTimer`.
+    pub pass_kick_timer: i16,
     /// `passingKickingPlayer`.
     pub passing_kicking_player: Pointer<SpriteId>,
-    /// `ballControlTurnTimer` .. `resetControls`.
-    pub control: [i16; TEAM_INFO_CONTROL],
-}
-
-/// Writes bytes of signed values.
-fn write_signed(out: &mut ByteWriter, values: &[i8]) {
-    for &value in values {
-        out.write_i8(value);
-    }
-}
-
-/// Reads `N` signed bytes.
-fn read_signed<const N: usize>(input: &mut ByteReader<'_>) -> Result<[i8; N], PortableError> {
-    let mut values = [0; N];
-    for value in &mut values {
-        *value = input.read_i8()?;
-    }
-    Ok(values)
+    /// `ballControlTurnTimer`.
+    pub ball_control_turn_timer: i16,
+    /// `ballCanBeControlled`.
+    pub ball_can_be_controlled: i16,
+    /// `ballControllingPlayerDirection`.
+    pub ball_controlling_player_direction: i16,
+    /// `field_72`.
+    pub field_72: i16,
+    /// `field_74`.
+    pub field_74: i16,
+    /// `spinTimer`.
+    pub spin_timer: i16,
+    /// `leftSpin`.
+    pub left_spin: i16,
+    /// `rightSpin`.
+    pub right_spin: i16,
+    /// `longPass`.
+    pub long_pass: i16,
+    /// `longSpinPass`.
+    pub long_spin_pass: i16,
+    /// `passInProgress`.
+    pub pass_in_progress: i16,
+    /// `AI_timer`.
+    pub ai_timer: i16,
+    /// `field_84`.
+    pub field_84: i16,
+    /// `AI_afterTouchStrength`.
+    pub ai_after_touch_strength: i16,
+    /// `AI_ballSpinDirection`.
+    pub ai_ball_spin_direction: i16,
+    /// `wonTheBallTimer`.
+    pub won_the_ball_timer: i16,
+    /// `goalkeeperPlaying`.
+    pub goalkeeper_playing: i16,
+    /// `resetControls`.
+    pub reset_controls: i16,
 }
 
 impl Portable for TeamInfo {
@@ -456,114 +511,204 @@ impl Portable for TeamInfo {
             allowed_directions,
             current_allowed_direction,
             direction,
-            fire,
+            quick_fire,
+            normal_fire,
+            fire_pressed,
+            fire_this_frame,
             header_or_tackle,
             fire_counter,
             controlled_pl_direction,
             shooting,
-            distances,
+            field_3_c,
+            pl_very_close_to_ball,
+            pl_close_to_ball,
+            pl_not_far_from_ball,
+            ball_less_equal4,
+            ball4_to8,
+            ball8_to12,
+            ball12_to17,
+            ball_above17,
+            prev_pl_very_close_to_ball,
             field_46,
             last_heading_tackling_player,
-            play,
+            goalkeeper_saved_comment_timer,
+            field_4_e,
+            goalkeeper_diving_right,
+            goalkeeper_diving_left,
+            ball_out_of_play_or_keeper,
+            goalie_playing_or_out,
+            passing_ball,
+            passing_to_player,
+            player_switch_timer,
+            ball_in_play,
+            ball_out_of_play,
+            ball_x,
+            ball_y,
+            pass_kick_timer,
             passing_kicking_player,
-            control,
+            ball_control_turn_timer,
+            ball_can_be_controlled,
+            ball_controlling_player_direction,
+            field_72,
+            field_74,
+            spin_timer,
+            left_spin,
+            right_spin,
+            long_pass,
+            long_spin_pass,
+            pass_in_progress,
+            ai_timer,
+            field_84,
+            ai_after_touch_strength,
+            ai_ball_spin_direction,
+            won_the_ball_timer,
+            goalkeeper_playing,
+            reset_controls,
         } = *self;
         opponents_team.encode(out);
-        write_words(out, &[player_number, player_coach_number, is_pl_coach]);
+        out.write_i16_be(player_number);
+        out.write_i16_be(player_coach_number);
+        out.write_i16_be(is_pl_coach);
         in_game_team.encode(out);
         team_stats.encode(out);
-        write_words(out, &[team_number]);
+        out.write_i16_be(team_number);
         sprites_table.encode(out);
         shot_chance_table.encode(out);
-        write_words(out, &[tactics, update_player_index]);
+        out.write_i16_be(tactics);
+        out.write_i16_be(update_player_index);
         controlled_player.encode(out);
         pass_to_player.encode(out);
-        write_words(
-            out,
-            &[
-                player_has_ball,
-                allowed_directions,
-                current_allowed_direction,
-                direction,
-            ],
-        );
-        write_signed(out, &fire);
-        write_words(
-            out,
-            &[
-                header_or_tackle,
-                fire_counter,
-                controlled_pl_direction,
-                shooting,
-            ],
-        );
-        write_signed(out, &distances);
-        write_words(out, &[field_46]);
+        out.write_i16_be(player_has_ball);
+        out.write_i16_be(allowed_directions);
+        out.write_i16_be(current_allowed_direction);
+        out.write_i16_be(direction);
+        out.write_i8(quick_fire);
+        out.write_i8(normal_fire);
+        out.write_i8(fire_pressed);
+        out.write_i8(fire_this_frame);
+        out.write_i16_be(header_or_tackle);
+        out.write_i16_be(fire_counter);
+        out.write_i16_be(controlled_pl_direction);
+        out.write_i16_be(shooting);
+        out.write_i8(field_3_c);
+        out.write_i8(pl_very_close_to_ball);
+        out.write_i8(pl_close_to_ball);
+        out.write_i8(pl_not_far_from_ball);
+        out.write_i8(ball_less_equal4);
+        out.write_i8(ball4_to8);
+        out.write_i8(ball8_to12);
+        out.write_i8(ball12_to17);
+        out.write_i8(ball_above17);
+        out.write_i8(prev_pl_very_close_to_ball);
+        out.write_i16_be(field_46);
         last_heading_tackling_player.encode(out);
-        write_words(out, &play);
+        out.write_i16_be(goalkeeper_saved_comment_timer);
+        out.write_i16_be(field_4_e);
+        out.write_i16_be(goalkeeper_diving_right);
+        out.write_i16_be(goalkeeper_diving_left);
+        out.write_i16_be(ball_out_of_play_or_keeper);
+        out.write_i16_be(goalie_playing_or_out);
+        out.write_i16_be(passing_ball);
+        out.write_i16_be(passing_to_player);
+        out.write_i16_be(player_switch_timer);
+        out.write_i16_be(ball_in_play);
+        out.write_i16_be(ball_out_of_play);
+        out.write_i16_be(ball_x);
+        out.write_i16_be(ball_y);
+        out.write_i16_be(pass_kick_timer);
         passing_kicking_player.encode(out);
-        write_words(out, &control);
+        out.write_i16_be(ball_control_turn_timer);
+        out.write_i16_be(ball_can_be_controlled);
+        out.write_i16_be(ball_controlling_player_direction);
+        out.write_i16_be(field_72);
+        out.write_i16_be(field_74);
+        out.write_i16_be(spin_timer);
+        out.write_i16_be(left_spin);
+        out.write_i16_be(right_spin);
+        out.write_i16_be(long_pass);
+        out.write_i16_be(long_spin_pass);
+        out.write_i16_be(pass_in_progress);
+        out.write_i16_be(ai_timer);
+        out.write_i16_be(field_84);
+        out.write_i16_be(ai_after_touch_strength);
+        out.write_i16_be(ai_ball_spin_direction);
+        out.write_i16_be(won_the_ball_timer);
+        out.write_i16_be(goalkeeper_playing);
+        out.write_i16_be(reset_controls);
     }
 
     fn decode(input: &mut ByteReader<'_>) -> Result<Self, PortableError> {
-        let opponents_team = Pointer::decode(input)?;
-        let [player_number, player_coach_number, is_pl_coach] = read_words(input)?;
-        let in_game_team = Pointer::decode(input)?;
-        let team_stats = Pointer::decode(input)?;
-        let [team_number] = read_words(input)?;
-        let sprites_table = Pointer::decode(input)?;
-        let shot_chance_table = Pointer::decode(input)?;
-        let [tactics, update_player_index] = read_words(input)?;
-        let controlled_player = Pointer::decode(input)?;
-        let pass_to_player = Pointer::decode(input)?;
-        let [
-            player_has_ball,
-            allowed_directions,
-            current_allowed_direction,
-            direction,
-        ] = read_words(input)?;
-        let fire = read_signed(input)?;
-        let [
-            header_or_tackle,
-            fire_counter,
-            controlled_pl_direction,
-            shooting,
-        ] = read_words(input)?;
-        let distances = read_signed(input)?;
-        let [field_46] = read_words(input)?;
-        let last_heading_tackling_player = Pointer::decode(input)?;
-        let play = read_words(input)?;
-        let passing_kicking_player = Pointer::decode(input)?;
-        let control = read_words(input)?;
         Ok(Self {
-            opponents_team,
-            player_number,
-            player_coach_number,
-            is_pl_coach,
-            in_game_team,
-            team_stats,
-            team_number,
-            sprites_table,
-            shot_chance_table,
-            tactics,
-            update_player_index,
-            controlled_player,
-            pass_to_player,
-            player_has_ball,
-            allowed_directions,
-            current_allowed_direction,
-            direction,
-            fire,
-            header_or_tackle,
-            fire_counter,
-            controlled_pl_direction,
-            shooting,
-            distances,
-            field_46,
-            last_heading_tackling_player,
-            play,
-            passing_kicking_player,
-            control,
+            opponents_team: Pointer::decode(input)?,
+            player_number: input.read_i16_be()?,
+            player_coach_number: input.read_i16_be()?,
+            is_pl_coach: input.read_i16_be()?,
+            in_game_team: Pointer::decode(input)?,
+            team_stats: Pointer::decode(input)?,
+            team_number: input.read_i16_be()?,
+            sprites_table: Pointer::decode(input)?,
+            shot_chance_table: Pointer::decode(input)?,
+            tactics: input.read_i16_be()?,
+            update_player_index: input.read_i16_be()?,
+            controlled_player: Pointer::decode(input)?,
+            pass_to_player: Pointer::decode(input)?,
+            player_has_ball: input.read_i16_be()?,
+            allowed_directions: input.read_i16_be()?,
+            current_allowed_direction: input.read_i16_be()?,
+            direction: input.read_i16_be()?,
+            quick_fire: input.read_i8()?,
+            normal_fire: input.read_i8()?,
+            fire_pressed: input.read_i8()?,
+            fire_this_frame: input.read_i8()?,
+            header_or_tackle: input.read_i16_be()?,
+            fire_counter: input.read_i16_be()?,
+            controlled_pl_direction: input.read_i16_be()?,
+            shooting: input.read_i16_be()?,
+            field_3_c: input.read_i8()?,
+            pl_very_close_to_ball: input.read_i8()?,
+            pl_close_to_ball: input.read_i8()?,
+            pl_not_far_from_ball: input.read_i8()?,
+            ball_less_equal4: input.read_i8()?,
+            ball4_to8: input.read_i8()?,
+            ball8_to12: input.read_i8()?,
+            ball12_to17: input.read_i8()?,
+            ball_above17: input.read_i8()?,
+            prev_pl_very_close_to_ball: input.read_i8()?,
+            field_46: input.read_i16_be()?,
+            last_heading_tackling_player: Pointer::decode(input)?,
+            goalkeeper_saved_comment_timer: input.read_i16_be()?,
+            field_4_e: input.read_i16_be()?,
+            goalkeeper_diving_right: input.read_i16_be()?,
+            goalkeeper_diving_left: input.read_i16_be()?,
+            ball_out_of_play_or_keeper: input.read_i16_be()?,
+            goalie_playing_or_out: input.read_i16_be()?,
+            passing_ball: input.read_i16_be()?,
+            passing_to_player: input.read_i16_be()?,
+            player_switch_timer: input.read_i16_be()?,
+            ball_in_play: input.read_i16_be()?,
+            ball_out_of_play: input.read_i16_be()?,
+            ball_x: input.read_i16_be()?,
+            ball_y: input.read_i16_be()?,
+            pass_kick_timer: input.read_i16_be()?,
+            passing_kicking_player: Pointer::decode(input)?,
+            ball_control_turn_timer: input.read_i16_be()?,
+            ball_can_be_controlled: input.read_i16_be()?,
+            ball_controlling_player_direction: input.read_i16_be()?,
+            field_72: input.read_i16_be()?,
+            field_74: input.read_i16_be()?,
+            spin_timer: input.read_i16_be()?,
+            left_spin: input.read_i16_be()?,
+            right_spin: input.read_i16_be()?,
+            long_pass: input.read_i16_be()?,
+            long_spin_pass: input.read_i16_be()?,
+            pass_in_progress: input.read_i16_be()?,
+            ai_timer: input.read_i16_be()?,
+            field_84: input.read_i16_be()?,
+            ai_after_touch_strength: input.read_i16_be()?,
+            ai_ball_spin_direction: input.read_i16_be()?,
+            won_the_ball_timer: input.read_i16_be()?,
+            goalkeeper_playing: input.read_i16_be()?,
+            reset_controls: input.read_i16_be()?,
         })
     }
 }
@@ -737,11 +882,16 @@ mod tests {
             sprites_table: Pointer::To(SpritesTableSlot(11)),
             shot_chance_table: Pointer::To(ShotChance::Goalie(3)),
             controlled_player: Pointer::To(SpriteId::Team1Player9),
-            fire: [1, -1, 0, 1],
-            distances: [-2; TEAM_INFO_DISTANCES],
-            play: [3; TEAM_INFO_PLAY],
+            quick_fire: 1,
+            normal_fire: -1,
+            fire_this_frame: 1,
+            pl_very_close_to_ball: -2,
+            prev_pl_very_close_to_ball: -2,
+            goalkeeper_saved_comment_timer: 3,
+            pass_kick_timer: 3,
             passing_kicking_player: Pointer::Sentinel,
-            control: [-4; TEAM_INFO_CONTROL],
+            ball_control_turn_timer: -4,
+            reset_controls: -4,
             ..TeamInfo::default()
         };
         let bytes = encoded(&info);

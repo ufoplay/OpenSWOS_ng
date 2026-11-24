@@ -4,11 +4,14 @@
 //! ([`portable::Pointer`]: a sprite, a team, an animation table, a frame-index word…), so the
 //! state encodes to the same bytes as upstream's `SimState_SavePortable`.
 
+pub mod animation_data;
 pub mod display;
 pub mod game_state;
 pub mod game_types;
 pub mod ids;
+pub mod match_setup;
 pub mod portable;
 pub mod records;
+pub mod referee;
 pub mod sprites;
 pub mod state;

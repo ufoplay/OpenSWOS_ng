@@ -19,10 +19,7 @@ use super::portable::{GOAL_RING_BYTES, GOALIE_SKILL_TABLES, PITCH_TILES, Portabl
 use super::records::Sprite;
 use super::sprites::{SPRITES, SpriteId, TEAM_SPRITE_SLOTS};
 
-pub use regions::{
-    Adverts, Ai, Animation, BallBook, Bench, Camera, Clock, Controls, Crowd, DrawList, Flow,
-    HUD_SPRITES, Highlights, InputLatch, LongBench, Penalties, Referee, Replay, ResultPanel, Teams,
-};
+pub use regions::*;
 
 /// The highlight ring's bytes, as an array's length.
 pub const GOAL_RING_LEN: usize = GOAL_RING_BYTES as usize;
