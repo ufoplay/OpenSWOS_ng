@@ -417,6 +417,11 @@ Today the state's records and their encoding:
   table set by the player's slot (team or goalkeeper, direction), his frames advanced through
   their frame-index words' commands and a goal's celebration, his move towards his
   destination, both teams' players each frame.
+- `sound`: the crowd and the match's sounds (upstream's sfx_crowd.c): the crowd's chants and
+  their draws, the sound queue's timers, the samples' triggers and their gates; the cues the
+  match sends the audio (`Cues`, in the state but not of it: always equal, never encoded),
+  which the view drains. `random::rand` is the match's draw (`Rand`, or a recording's fixed
+  value).
 - `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
   the statistics' overlay, the goals' save flags, the players' halves played, the highlight
   ring's start (`init_current_goal_highlight`, refused when its base is not the ring or a scene

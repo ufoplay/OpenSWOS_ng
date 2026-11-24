@@ -5,6 +5,7 @@
 //! function's caller reads nothing); a global is zeroed, as large as upstream's.
 
 use super::bindings::camera_c as camera;
+use crate::match_call::AudioCall;
 
 /// The highlight ring's bytes (`GOAL_RING_BYTES`, the SDL build's).
 const GOAL_RING_BYTES: usize = 38_000;
@@ -91,6 +92,55 @@ pub(crate) extern "C-unwind" fn Platform_NowMs() -> u64 {
 pub(crate) extern "C-unwind" fn ReplayV2_Loaded() -> i32 {
     0
 }
+
+/// The audio's calls the match made since the last match call began.
+static AUDIO_CALLS: std::sync::Mutex<Vec<AudioCall>> = std::sync::Mutex::new(Vec::new());
+
+/// An audio call recorded.
+fn record(call: AudioCall) {
+    AUDIO_CALLS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(call);
+}
+
+/// The audio's calls recorded, oldest first, the record emptied.
+pub(crate) fn audio_calls() -> Vec<AudioCall> {
+    std::mem::take(
+        &mut *AUDIO_CALLS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    )
+}
+
+/// A wave queued on a channel (src/audio.c `AudioChannelQueueNextWaveIfEnabled`): recorded.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn AudioChannelQueueNextWaveIfEnabled(channel: u16, wave: u16) {
+    record(AudioCall::Wave { channel, wave });
+}
+
+/// A preset applied (src/audio.c `AudioApplyPresetToChannels`): recorded.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn AudioApplyPresetToChannels(preset: u16) {
+    record(AudioCall::Preset(preset));
+}
+
+/// A channel's volume (src/audio.c `AudioSetChannelVolume`): recorded.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn AudioSetChannelVolume(channel: u16, volume: u16) {
+    record(AudioCall::Volume { channel, volume });
+}
+
+/// The DOS release's sound event (src/audio_dos.c `Audio_DosEvent`): recorded.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Audio_DosEvent(event: u8, arg: u16) {
+    record(AudioCall::Dos { event, arg });
+}
+
+/// Whether the arcade's attract music silences the match's sounds (`_gArcadeSfxSuppressed`):
+/// never in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) static mut _gArcadeSfxSuppressed: std::ffi::c_int = 0;
 
 /// Whether the arcade's match is played (src/arcade.c `_gArcadeMode`): never in the oracle.
 #[unsafe(no_mangle)]

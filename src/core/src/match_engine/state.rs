@@ -19,6 +19,7 @@ use super::portable::{
     GOAL_RING_BYTES, GOALIE_SKILL_TABLES, PITCH_TILES, Pointer, PortableError, TACTICS, TeamSide,
 };
 use super::records::Sprite;
+use super::sound::Cues;
 use super::sprites::{SPRITES, SpriteId, TEAM_SPRITE_SLOTS};
 
 pub use regions::*;
@@ -139,14 +140,17 @@ pub struct Shape {
 
 /// What the match keeps outside upstream's registry that it reads back: the overlay's flag
 /// (`_overlayActiveFlag`: the pause copies it into its backup, `_overlayFlagBackup`), the team
-/// last booked (`_lastTeamBooked`: the referee and the HUD read it). Not in the portable
-/// encoding.
+/// last booked (`_lastTeamBooked`: the referee and the HUD read it), the audio's flag the
+/// ball's sounds are gated by (`_audioDbgFlagA`: the audio's, set each frame; 0 without one).
+/// Not in the portable encoding.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Unregistered {
     /// `_overlayActiveFlag`.
     pub overlay_active: u16,
     /// `_lastTeamBooked`.
     pub last_team_booked: Pointer<TeamSide>,
+    /// `_audioDbgFlagA`.
+    pub audio_flag: u8,
 }
 
 /// A match's state (`g_simStateRegions`, and what the match keeps outside it).
@@ -198,6 +202,8 @@ pub struct MatchState {
     pub mod_words: Option<[u32; MOD_MATCH_WORDS]>,
     /// What the match keeps outside the registry.
     pub unregistered: Unregistered,
+    /// The cues it sends the audio, not its state.
+    pub cues: Cues,
 }
 
 /// A blank highlight ring.

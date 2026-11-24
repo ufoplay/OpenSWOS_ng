@@ -20,6 +20,9 @@ pub struct MatchRules {
     pub training: bool,
     /// The view the match is simulated in.
     pub view: SimView,
+    /// A recording's fixed random value, which both generators return without moving, none
+    /// otherwise (`_replayFixedRandom`: the swos-port recordings were made with one).
+    pub fixed_random: Option<u8>,
 }
 
 /// The view a match is simulated in (upstream display.h `_sim_view_width`, `_sim_view_height`,

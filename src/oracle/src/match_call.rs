@@ -124,7 +124,39 @@ pub enum MatchFn {
     SetPlayerAnimationTableAndPicture(u8, u16),
     /// `MovePlayers`.
     MovePlayers,
+    /// A sound function of sfx_crowd.c by its index of [`SOUND_FUNCTIONS`].
+    Sound(u8),
+    /// `HandleKickSampleAndCrowd` of a wave, on channel 3: answers it.
+    HandleKickSample(u16),
 }
+
+/// The sound functions [`MatchFn::Sound`] calls, by index.
+pub const SOUND_FUNCTIONS: [&str; 24] = [
+    "CrowdResetMatchState",
+    "TurnCrowdChantsOn",
+    "TurnCrowdChantsOff",
+    "PlayCrowdChants",
+    "PlayEnqueuedSamples",
+    "PlayPenaltySample",
+    "PlaySample7IfNotTraining",
+    "PlaySample1IfNotTraining",
+    "PlaySample1",
+    "PlaySample2IfNotTraining",
+    "PlaySample4IfNotTraining",
+    "PlaySample3IfNotTraining",
+    "PlaySfxSample16",
+    "PlayGoodPassSample",
+    "PlayKickSample",
+    "PlayRefereeWhistleSample",
+    "PlayFoulWhistleSample",
+    "PlayEndGameWhistleSample",
+    "PlayMissGoalSample",
+    "PlayPenalty",
+    "PlayGameStateWhistleSample",
+    "PlayGoalReplayBottomSample",
+    "PlayGoalKickOffSample",
+    "PlayCornerKickSample",
+];
 
 /// What a call is set up with: the match's shape and game style, the rules it is played by.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -151,6 +183,8 @@ pub struct MatchSetup {
     /// The view the match is simulated in: its width, its height, the width it draws
     /// (`_sim_view_width`, `_sim_view_height`, `_sim_draw_width`).
     pub view: (i16, i16, i32),
+    /// A recording's fixed random value (`_replayFixedRandom`), none.
+    pub fixed_random: Option<u8>,
 }
 
 /// What the match keeps outside the registry that it reads back.
@@ -160,6 +194,36 @@ pub struct MatchExtra {
     pub overlay_active: u16,
     /// `_lastTeamBooked`: 0 null, 1 the top team, 2 the bottom, 3 the -1 sentinel.
     pub last_team_booked: u8,
+    /// `_audioDbgFlagA`.
+    pub audio_flag: u8,
+}
+
+/// A call the match made to the audio (the oracle's stubs record them).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioCall {
+    /// `AudioChannelQueueNextWaveIfEnabled`.
+    Wave {
+        /// The channel.
+        channel: u16,
+        /// The wave.
+        wave: u16,
+    },
+    /// `AudioApplyPresetToChannels`.
+    Preset(u16),
+    /// `AudioSetChannelVolume`.
+    Volume {
+        /// The channel.
+        channel: u16,
+        /// The volume.
+        volume: u16,
+    },
+    /// `Audio_DosEvent`.
+    Dos {
+        /// The event.
+        event: u8,
+        /// Its argument.
+        arg: u16,
+    },
 }
 
 impl Oracle {
@@ -174,5 +238,11 @@ impl Oracle {
         function: MatchFn,
     ) -> Option<(Vec<u8>, MatchExtra, i64)> {
         ffi::match_call::call((state, extra), setup, function)
+    }
+
+    /// The calls the last [`Oracle::match_call`] made to the audio, oldest first.
+    #[must_use]
+    pub fn audio_calls(&mut self) -> Vec<AudioCall> {
+        ffi::engine::audio_calls()
     }
 }

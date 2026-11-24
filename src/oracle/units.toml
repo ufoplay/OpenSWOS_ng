@@ -858,8 +858,38 @@ path = "src/player_anim.c"
 functions = ["SetPlayerAnimationTable", "SetPlayerAnimationTableAndPictureIndex", "MovePlayers"]
 variables = []
 
-[[data]]
+# The crowd and the match's sounds (M6 #3j): run on a loaded match state, the audio's calls
+# recorded by the oracle's stubs.
+[[unit]]
 path = "src/sfx_crowd.c"
+functions = [
+    "CrowdResetMatchState",
+    "TurnCrowdChantsOn",
+    "TurnCrowdChantsOff",
+    "PlayCrowdChants",
+    "PlayEnqueuedSamples",
+    "PlayPenaltySample",
+    "PlaySample7IfNotTraining",
+    "PlaySample1IfNotTraining",
+    "PlaySample1",
+    "PlaySample2IfNotTraining",
+    "PlaySample4IfNotTraining",
+    "PlaySample3IfNotTraining",
+    "PlaySfxSample16",
+    "PlayGoodPassSample",
+    "PlayKickSample",
+    "PlayRefereeWhistleSample",
+    "PlayFoulWhistleSample",
+    "PlayEndGameWhistleSample",
+    "PlayMissGoalSample",
+    "PlayPenalty",
+    "PlayGameStateWhistleSample",
+    "PlayGoalReplayBottomSample",
+    "PlayGoalKickOffSample",
+    "PlayCornerKickSample",
+    "HandleKickSampleAndCrowd",
+]
+variables = ["_audioDbgFlagA"]
 
 [[data]]
 path = "src/statistics.c"

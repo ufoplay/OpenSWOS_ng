@@ -244,6 +244,7 @@ pub fn alike(
         ours(state);
         0
     })
+    .map(|_| ())
 }
 
 /// `function` run on `state` in `setting` by upstream and `ours` on ours: the states after it and
@@ -257,11 +258,12 @@ pub fn alike_answer(
     (state, setting): (&MatchState, &Setting),
     function: MatchFn,
     ours: impl FnOnce(&mut MatchState) -> i64,
-) -> Result<(), TestCaseError> {
+) -> Result<MatchState, TestCaseError> {
     let shape = state.shape();
     let extra = MatchExtra {
         overlay_active: state.unregistered.overlay_active,
         last_team_booked: team_code(state.unregistered.last_team_booked),
+        audio_flag: state.unregistered.audio_flag,
     };
     let rules = &setting.rules;
     let setup = MatchSetup {
@@ -287,6 +289,7 @@ pub fn alike_answer(
         game_type: setting.world.game_type,
         training: rules.training,
         view: (rules.view.width, rules.view.height, rules.view.draw_width),
+        fixed_random: rules.fixed_random,
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)
@@ -297,6 +300,7 @@ pub fn alike_answer(
         .map_err(|error| TestCaseError::fail(format!("upstream's state: {error}")))?;
     upstream.unregistered.overlay_active = extra.overlay_active;
     upstream.unregistered.last_team_booked = team_of(extra.last_team_booked);
+    upstream.unregistered.audio_flag = extra.audio_flag;
     if mine != upstream {
         let regions = oracle.sim_regions();
         return Err(TestCaseError::fail(format!(
@@ -305,7 +309,7 @@ pub fn alike_answer(
         )));
     }
     prop_assert_eq!(mine_answer, answer, "{:?}: the answers differ", function);
-    Ok(())
+    Ok(mine)
 }
 
 /// The first region whose bytes differ between `ours` and `upstream`, and the unregistered part.

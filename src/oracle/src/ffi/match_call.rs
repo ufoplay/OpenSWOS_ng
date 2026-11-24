@@ -9,6 +9,7 @@ use super::bindings::match_setup_c as setup;
 use super::bindings::move_camera_c as move_camera;
 use super::bindings::player_anim_c as player_anim;
 use super::bindings::referee_c as referee;
+use super::bindings::sfx_crowd_c as sfx;
 use super::bindings::sim_state_c as sim;
 use super::bindings::sprites_c as sprites;
 use super::bindings::stoppage_c as stoppage;
@@ -21,6 +22,9 @@ use crate::match_call::{MatchExtra, MatchFn, MatchSetup};
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
 const ALL_TIERS: u32 = 3;
+
+/// The channel the match's sound effects play on.
+const SFX_CHANNEL: u16 = 3;
 
 /// A team's game record's players.
 const TEAM_PLACES: i64 = 16;
@@ -105,12 +109,16 @@ pub(crate) fn call(
     style::set_tweaks(setup.tweaks);
     engine::set_world_rules(setup.world_rules);
     engine::set_world(setup.world);
+    engine::audio_calls();
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe {
         test_rules::TestRules_Force(i32::from(setup.no_injuries_cards));
         tackle::_plgD3Param = setup.cards_track.cast_signed();
         stubs::_gameType = setup.game_type;
         data::_trainingGame = [u16::from(setup.training)];
+        stubs::_replayFixedRandom = setup
+            .fixed_random
+            .map_or(stubs::NO_FIXED_RANDOM, std::ffi::c_int::from);
         (
             camera::_sim_view_width,
             camera::_sim_view_height,
@@ -122,6 +130,7 @@ pub(crate) fn call(
     let answer = unsafe {
         game_state::_overlayActiveFlag = extra.overlay_active;
         tackle::_lastTeamBooked = team_pointer(extra.last_team_booked).cast();
+        sfx::_audioDbgFlagA = extra.audio_flag;
         match function {
             MatchFn::ResetGoalAttempt => game_state::ResetGoalAttempt(),
             MatchFn::AllowStatistics => game_state::AllowStatistics(),
@@ -258,6 +267,10 @@ pub(crate) fn call(
                 );
             }
             MatchFn::MovePlayers => player_anim::MovePlayers(),
+            MatchFn::Sound(index) => sound(index),
+            MatchFn::HandleKickSample(wave) => {
+                return answered(i64::from(sfx::HandleKickSampleAndCrowd(SFX_CHANNEL, wave)));
+            }
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(
                     sprite(slot),
@@ -335,6 +348,42 @@ fn dest_table_answer(table: usize) -> i64 {
         .unwrap_or(-1)
 }
 
+/// The sound function of index `index` of `SOUND_FUNCTIONS` called.
+///
+/// # Safety
+///
+/// Upstream's functions over the globals the load wrote.
+unsafe fn sound(index: u8) {
+    let functions: [unsafe extern "C-unwind" fn(); 24] = [
+        sfx::CrowdResetMatchState,
+        sfx::TurnCrowdChantsOn,
+        sfx::TurnCrowdChantsOff,
+        sfx::PlayCrowdChants,
+        sfx::PlayEnqueuedSamples,
+        sfx::PlayPenaltySample,
+        sfx::PlaySample7IfNotTraining,
+        sfx::PlaySample1IfNotTraining,
+        sfx::PlaySample1,
+        sfx::PlaySample2IfNotTraining,
+        sfx::PlaySample4IfNotTraining,
+        sfx::PlaySample3IfNotTraining,
+        sfx::PlaySfxSample16,
+        sfx::PlayGoodPassSample,
+        sfx::PlayKickSample,
+        sfx::PlayRefereeWhistleSample,
+        sfx::PlayFoulWhistleSample,
+        sfx::PlayEndGameWhistleSample,
+        sfx::PlayMissGoalSample,
+        sfx::PlayPenalty,
+        sfx::PlayGameStateWhistleSample,
+        sfx::PlayGoalReplayBottomSample,
+        sfx::PlayGoalKickOffSample,
+        sfx::PlayCornerKickSample,
+    ];
+    // SAFETY: the caller's.
+    unsafe { functions[usize::from(index)]() };
+}
+
 /// The code of team info `pointer` ([`team_pointer`]'s).
 fn team_code(pointer: *const std::ffi::c_void) -> u8 {
     (0..=3)
@@ -345,10 +394,11 @@ fn team_code(pointer: *const std::ffi::c_void) -> u8 {
 /// The state saved after a call, its extra and `answer`.
 fn answered(answer: i64) -> Option<(Vec<u8>, MatchExtra, i64)> {
     // SAFETY: plain reads of globals.
-    let (overlay_active, last_team_booked) = unsafe {
+    let (overlay_active, last_team_booked, audio_flag) = unsafe {
         (
             game_state::_overlayActiveFlag,
             team_code(tackle::_lastTeamBooked.cast()),
+            sfx::_audioDbgFlagA,
         )
     };
     Some((
@@ -356,6 +406,7 @@ fn answered(answer: i64) -> Option<(Vec<u8>, MatchExtra, i64)> {
         MatchExtra {
             overlay_active,
             last_team_booked,
+            audio_flag,
         },
         answer,
     ))
