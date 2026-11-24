@@ -13,6 +13,8 @@ Every result is bit-exact.
   (`DeltaScale::DOS`, done with arithmetic shifts exactly as upstream), none for the Amiga
   at 50 Hz (`DeltaScale::UNSCALED`). The game style supplies it (D1); upstream reads it
   from two globals set by `ApplyGameStyle`.
+- **Fixed point.** `Fixed` (upstream `FixedPoint`): a 16.16 value, its word (`raw`) and its
+  halves (`whole`, `fraction`: `s.i`, `s.frac`), as the sprites' positions and steps hold it.
 - **68000 arithmetic.** `shift_left_32` and `shift_left_16` (`M68kShiftLeft32`/`16`)
   shift a signed value's bit pattern, as the 68000's `lsl` does.
 

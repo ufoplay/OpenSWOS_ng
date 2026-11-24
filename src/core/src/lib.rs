@@ -5,6 +5,7 @@
 
 pub mod competition;
 pub mod data;
+pub mod match_engine;
 pub mod sim;
 pub mod validation;
 pub mod world;

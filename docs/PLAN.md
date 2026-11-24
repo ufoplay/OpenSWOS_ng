@@ -770,6 +770,34 @@ as the European Championships' round robin did (#1).
 - Exit: per-unit oracle proptests for both game styles, the Level-2 whole-match
   differential, and the RGD corpus replayed at upstream's level.
 
+The match state is the contract. Upstream's registry (src/sim_state.c) lists every global
+the match reads and writes, and its portable encoding (`SimState_SavePortable`: words
+big-endian, every pointer as the identity of what it points at) is the same bytes in every
+build. `core::match_engine::MatchState` holds those regions typed, its pointers as those
+identities, and encodes to the same bytes; each unit's oracle test then loads a state into
+upstream (`SimState_LoadPortable`), runs the function on both sides and compares the bytes
+of the state after it.
+
+| # | Unit | Notes |
+|---|---|---|
+| 1 | The match state | src/sim_state.c's SIM and VIEW tiers as `MatchState`, its portable encoding byte-identical with upstream's. In steps. |
+| 1a ✅ | Its records | The 16.16 fixed point (`openswos_math::Fixed`); a sprite (`Sprite`, the HUD's with its display-local fields), a team's match info (`TeamGeneralInfo`), its game record (`TeamGame` with its 16 players), a scorer (`ScorerInfo`), each with its portable layout; the pointer identities (`SIM_PTR_*`: a sprite slot, a team, an animation table of the 33, a frame-index array of the 268 and its element, a shot-chance table, a tactics record's byte, the highlight ring's byte, the -1 sentinel). Checked: each record encoded and decoded as upstream's layout tiles it. |
+| 1b | The state | Every region of the registry in its order, typed and grouped (the generators, clock, flow, camera, ball, AI, teams, sprites, referee, controls, bench, penalties, replay, crowd, adverts, animation, draw list, highlights, result HUD; a long bench's and a mod's words when on); `to_portable`, `from_portable`, the checksum (`SimState_Hash`, a HUD's local fields as 0) and the layout hash. Checked: random states encoded on our side, loaded and saved back by upstream, alike byte for byte, the hashes equal. |
+| 2 | Game state machine and timers | game_state.c, game_timers.c, stoppage.c. |
+| 3 | Ball physics | ball_physics.c, ball_possession.c. |
+| 4 | Players and animation | update_players.c, player_anim.c, sprite_data.c's tables, team_control.c. |
+| 5 | Control, passing, shooting, headers | headers.c, goal_scored.c and the control part of update_players.c. |
+| 6 | AI | ai.c, tactics_expert.c. |
+| 7 | Goalkeeper | goalkeeper.c. |
+| 8 | Tackles, fouls, cards, injuries, referee | tackle_foul.c, referee.c. |
+| 9 | Restarts | throw-ins, corners, free kicks, penalties, the shoot-out. |
+| 10 | Bench, substitutions, tactics changes | bench_subs.c, long_bench.c. |
+| 11 | Camera and on-screen flags | camera.c, move_camera.c, the draw list's `onScreen`. |
+| 12 | Crowd, adverts, animation | sfx_crowd.c, adverts.c, animated_patterns.c: their Rand calls. |
+| 13 | Statistics | statistics.c's match part. |
+| 14 | Highlights ring | highlight.c. |
+| 15 | The frame | match_step.c, game_loop.c's frame, game_init.c and match_setup.c: a match set up and stepped; the Level-2 differential and the RGD corpus. |
+
 ### M7 — Career
 
 - New career/setup, calendar & season loop, season end (driven by the package's outcomes,

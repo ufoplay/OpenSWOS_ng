@@ -1,0 +1,10 @@
+//! The match engine (docs/PLAN.md M6): a match played a frame at a time, bit-exact with
+//! upstream's. Today its state's records and their portable encoding (upstream
+//! src/sim_state.c): every pointer the match keeps is the identity of what it points at
+//! ([`portable::Pointer`]: a sprite, a team, an animation table, a frame-index word…), so the
+//! state encodes to the same bytes as upstream's `SimState_SavePortable`.
+
+pub mod ids;
+pub mod portable;
+pub mod records;
+pub mod sprites;

@@ -344,3 +344,22 @@ Results of matches nobody plays (upstream src/match_sim.c), in steps (docs/PLAN.
   the competition's track; extra time from the last normal time.
 - `tables`: the engine's tables a value is reckoned by and a form, a status and a result are
   drawn by (upstream's, the same in every world).
+
+## The match engine (`match_engine`)
+
+A match played a frame at a time (docs/PLAN.md M6), its state upstream's registry's
+(src/sim_state.c) and its encoding upstream's portable one, so each unit is checked by
+loading a state into upstream, running the function on both sides and comparing the bytes.
+Today the state's records and their encoding:
+
+- `portable`: a pointer of the match state is the identity of what it points at
+  (`Pointer<T>`: null, upstream's -1 sentinel, or a `Target` of its kind: a sprite, a slot of
+  the sprites' table, a team, a shot-chance table, an animation table, a frame-index word, a
+  tactics byte, a highlight ring byte), written as upstream's identity word; a fan tile slot
+  a pitch tile's (`TileSlot`). A decode refuses what upstream's load refuses.
+- `ids`: the 33 animation tables and 268 frame-index arrays the identities number
+  (upstream src/sim_state_ids.h); `sprites`: the 82 sprites, each by its first slot of the
+  104 of `_teamSpritesTable` (the players are listed twice).
+- `records`: a sprite (`Sprite`, 110 bytes; a HUD sprite's display fields hash as 0), a
+  team's match info (`TeamInfo`, 144), its game record (the highlights' `TeamGame`, 1018,
+  words big-endian), a scorer (`ScorerInfo`, 66), each `Portable` in upstream's layout.
