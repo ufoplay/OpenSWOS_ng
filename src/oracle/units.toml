@@ -194,6 +194,14 @@ functions = ["LeagueSplit_Init", "LeagueSplit_Pair", "LeagueSplit_Count", "Leagu
 variables = ["g_leagueSplitH2H"]
 statics = ["s_simH2H", "s_pend", "s_end", "s_walking"]
 
+# A world's play-offs and play-outs at the season end (M5 #9b3 on): a league's stage tables
+# (its bank, `g_leagueStages`), kept as a split's stages start and end; its season end, the
+# other units it reaches stubbed (`ffi::stubs`).
+[[unit]]
+path = "src/league_playoffs.c"
+functions = ["LeaguePlayoffs_StageTable", "LeaguePlayoffs_KeepStage", "LeaguePlayoffs_ResetStages"]
+variables = ["g_leagueStages"]
+
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the
 # next loaded); its other functions are the career's (M7).
 [[unit]]

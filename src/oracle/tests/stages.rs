@@ -376,7 +376,7 @@ fn play_groups(
                 &rules,
                 &mut split_state,
                 simulation,
-                names,
+                &names,
                 rng,
             ),
             None => play_result(
@@ -385,7 +385,7 @@ fn play_groups(
                 &rules,
                 &mut split_state,
                 &mut Given::goals(goals),
-                names,
+                &names,
                 rng,
             ),
         };
@@ -520,7 +520,7 @@ fn play_through(
             &mut sides.competition,
             &play.rules,
             play.loader,
-            name_of(play.names),
+            &name_of(play.names),
             rng,
         );
         let what = format!("stage {current}'s end");

@@ -14,8 +14,10 @@ use openswos_world_rules_resource::{PointsRule, SplitPair, SplitStage};
 use super::super::play::{CAREER_CLUB, PlayError, ROW_BYTES, entry_row, sort_table, walked};
 use super::{SPLIT_CLUBS, SPLIT_MAGIC, Split};
 use crate::competition::league::place_row;
+use crate::competition::league_playoffs::StageBanks;
 use crate::competition::running::{RunningCompetition, STANDINGS_ROWS};
-use crate::competition::table::{Line, Score};
+use crate::competition::table::{Line, Score, TableTeams};
+use crate::competition::world_playoff::{StageKnockout, stage_ended};
 
 /// A split's head-to-head points, each pair of rows' (`row * clubs + other`): those of a split
 /// of 8 clubs at most (`LEAGUE_SPLIT_H2H`).
@@ -33,7 +35,8 @@ const DAY_BEFORE_SPLIT: i32 = -1;
 /// What upstream's split keeps outside the competition, for every league of the session
 /// (src/league_split.c's globals): the head-to-head points, the career league's and a simulated
 /// league's; between a match's progress and its result, the stage due and the stage ended; the
-/// career calendar's walk.
+/// career calendar's walk; and what its stages' ends keep: every league's stage tables
+/// (league_playoffs.c's), the career league's stage knockout due (world_playoff.c's).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SplitState {
     /// The career league's head-to-head points (`g_leagueSplitH2H`, saved with the career).
@@ -47,6 +50,11 @@ pub struct SplitState {
     /// The career calendar's walk of the season (`s_walking`): no stage starts in it, and the
     /// places are the rows until the stage is played.
     pub walking: bool,
+    /// Every league's stage tables (`g_leagueStages`, saved with the career).
+    pub stages: StageBanks,
+    /// The career league's stage knockout due (`s_pendStage`), for the career's calendar to
+    /// build (M7).
+    pub stage_knockout: Option<StageKnockout>,
 }
 
 impl Default for SplitState {
@@ -58,6 +66,8 @@ impl Default for SplitState {
             pending: 0,
             ended: 0,
             walking: false,
+            stages: StageBanks::default(),
+            stage_knockout: None,
         }
     }
 }
@@ -175,7 +185,8 @@ fn word(points: u32) -> u16 {
 }
 
 /// Stage `index` of `split` starts (upstream `freeze`): the table sorted (the last results in
-/// its order); every figure from 0 for a stage that resets; the table's places now its rows'
+/// its order); a 'keep' stage's table kept in `state`'s stage tables (Malta's Opening Round);
+/// every figure from 0 for a stage that resets; the table's places now its rows'
 /// (in the stage's order of them); each row's group (by place, or by membership), its points
 /// before (the first tie-break) and its points by its group's rule (kept, halved up or down,
 /// from 0, half those won against the group's clubs before the split, the career league's or a
@@ -185,17 +196,23 @@ fn freeze(
     splits: &[Split],
     split: &Split,
     index: usize,
-    state: &SplitState,
-    name: &impl Fn(i32) -> Option<Vec<u8>>,
+    state: &mut SplitState,
+    teams: &impl TableTeams,
 ) -> Result<(), PlayError> {
     let stage = stage(split, index)?;
     let clubs = usize::from(split.clubs());
-    let head_to_head = if career_league(competition)? {
+    let career = career_league(competition)?;
+    sort_table(competition, splits, teams)?;
+    if stage.keep {
+        state
+            .stages
+            .keep_stage(competition, teams, split.country().0, split.division())?;
+    }
+    let head_to_head = if career {
         &state.career
     } else {
         &state.simulated
     };
-    sort_table(competition, splits, name)?;
     if stage.reset {
         for row in 0..clubs {
             let mut standings = competition.row(row);
@@ -266,7 +283,7 @@ fn freeze(
     // Faithful to the original: the stage (+ 1) a byte.
     let [frozen, ..] = (index + 1).to_le_bytes();
     competition.set_split_frozen(frozen);
-    sort_table(competition, splits, name)
+    sort_table(competition, splits, teams)
 }
 
 /// Day `day`'s stage frozen, unless it is or the calendar walks the season (upstream
@@ -276,12 +293,12 @@ fn stage_due(
     splits: &[Split],
     split: &Split,
     day: usize,
-    state: &SplitState,
-    name: &impl Fn(i32) -> Option<Vec<u8>>,
+    state: &mut SplitState,
+    teams: &impl TableTeams,
 ) -> Result<(), PlayError> {
     let index = stage_of(split, day);
     if usize::from(competition.split_frozen()) != index + 1 && !state.walking {
-        freeze(competition, splits, split, index, state, name)?;
+        freeze(competition, splits, split, index, state, teams)?;
     }
     Ok(())
 }
@@ -297,8 +314,8 @@ fn stage_due(
 pub(in crate::competition::league) fn pair(
     competition: &mut RunningCompetition,
     splits: &[Split],
-    state: &SplitState,
-    name: &impl Fn(i32) -> Option<Vec<u8>>,
+    state: &mut SplitState,
+    teams: &impl TableTeams,
 ) -> Result<Option<(usize, usize)>, PlayError> {
     let Some(split) = active(competition, splits) else {
         return Ok(None);
@@ -310,7 +327,7 @@ pub(in crate::competition::league) fn pair(
     if day >= split.days().len() {
         return Ok(None);
     }
-    stage_due(competition, splits, split, day, state, name)?;
+    stage_due(competition, splits, split, day, state, teams)?;
     let number = if competition.league_current_slot() != 0 {
         0
     } else {
@@ -399,20 +416,21 @@ pub(in crate::competition::league) fn count(
 /// After a match's result is in the table (upstream `LeagueSplit_AfterResult`): before the
 /// split, in a split of head-to-head points (its first stage's), the points the match's rows
 /// `(home, away)` won against each other added (the career league's, or a simulated one's;
-/// from 0 at the season's first result); the table of the stage that ended sorted when it is
-/// kept; the stage due frozen.
+/// from 0 at the season's first result); the table of the stage that ended sorted and kept as
+/// its stage table, in the career league its stage knockout due (in `state`); the stage due
+/// frozen.
 ///
 /// # Errors
 ///
-/// [`PlayError`] when the split has no stage, a row is past the table, or a stage cannot
-/// freeze.
+/// [`PlayError`] when the split has no stage, a row is past the table, a stage's table cannot
+/// be kept (a team without its numbers in `teams`), or a stage cannot freeze.
 pub(in crate::competition::league) fn after_result(
     competition: &mut RunningCompetition,
     splits: &[Split],
     state: &mut SplitState,
     (home, away): (usize, usize),
     score: Score,
-    name: &impl Fn(i32) -> Option<Vec<u8>>,
+    teams: &impl TableTeams,
 ) -> Result<(), PlayError> {
     let Some(split) = active(competition, splits) else {
         return Ok(());
@@ -452,10 +470,33 @@ pub(in crate::competition::league) fn after_result(
     if let Some(day) = state.ended.checked_sub(1) {
         let ended = stage(split, stage_of(split, usize::from(day)))?;
         state.ended = 0;
-        if ended.table.is_some() {
-            // Its table kept as the stage table (`LeaguePlayoffs_StageTable`) with M5 #9b3; its
-            // stage title (`WorldPlayoff_StageEnded`) too.
-            sort_table(competition, splits, name)?;
+        let country = split.country().0;
+        if let Some(table) = ended.table {
+            sort_table(competition, splits, teams)?;
+            state.stages.stage_table(
+                competition,
+                teams,
+                country,
+                usize::from(table),
+                ended.annual,
+            )?;
+        }
+        if let Some(play_off) = ended.stage_title
+            && career_league(competition)?
+        {
+            // The week of the day just played (of the first, before any).
+            let day = competition.league_match_progress().saturating_sub(1);
+            let week = competition.phase_start_month(usize::from(day));
+            if let Some(knockout) = stage_ended(
+                competition,
+                teams,
+                country,
+                split.division(),
+                play_off,
+                week,
+            )? {
+                state.stage_knockout = Some(knockout);
+            }
         }
     }
     if let Some(day) = state.pending.checked_sub(1) {
@@ -464,7 +505,7 @@ pub(in crate::competition::league) fn after_result(
         if day < split.days().len()
             && usize::from(stage(split, stage_of(split, day))?.first_day) == day
         {
-            stage_due(competition, splits, split, day, state, name)?;
+            stage_due(competition, splits, split, day, state, teams)?;
         }
     }
     Ok(())
@@ -656,6 +697,24 @@ mod tests {
         Some(identity.to_string().into_bytes())
     }
 
+    /// The teams named by [`name`], team `n` of team file 31 its `n`th, its global number 100
+    /// past it (the career club 99).
+    struct Numbered;
+
+    impl TableTeams for Numbered {
+        fn name(&self, identity: i32) -> Option<Vec<u8>> {
+            name(identity)
+        }
+
+        fn numbers(&self, identity: i32) -> Option<crate::competition::table::TeamNumbers> {
+            let ordinal = u16::try_from(identity).unwrap_or(99);
+            Some(crate::competition::table::TeamNumbers {
+                word: u16::from_be_bytes([31, u8::try_from(ordinal).ok()?]),
+                global: 100 + ordinal,
+            })
+        }
+    }
+
     #[test]
     fn a_split_runs_in_its_league_marked_and_of_its_clubs() {
         let splits = [checked(four())];
@@ -763,7 +822,7 @@ mod tests {
             &splits,
             &splits[0],
             0,
-            &SplitState::default(),
+            &mut SplitState::default(),
             &name,
         )
         .expect("frozen");
@@ -801,7 +860,7 @@ mod tests {
             &splits,
             &splits[0],
             0,
-            &SplitState::default(),
+            &mut SplitState::default(),
             &name,
         )
         .expect("frozen");
@@ -820,7 +879,7 @@ mod tests {
             &splits,
             &splits[0],
             0,
-            &SplitState::default(),
+            &mut SplitState::default(),
             &name,
         )
         .expect("frozen");
@@ -847,7 +906,7 @@ mod tests {
             }
         }
         let mut competition = league(&four());
-        freeze(&mut competition, &splits, &splits[0], 0, &state, &name).expect("frozen");
+        freeze(&mut competition, &splits, &splits[0], 0, &mut state, &name).expect("frozen");
         // Row r: 4r + 6 won, its points half.
         assert_eq!(points(&competition, 4), [3, 5, 7, 9]);
         let pre: Vec<u8> = (0..4).map(|row| competition.split_pre(row)).collect();
@@ -861,9 +920,14 @@ mod tests {
                 line: Line::default(),
             },
         );
-        freeze(&mut competition, &splits, &splits[0], 0, &state, &|_| {
-            Some(b"C".to_vec())
-        })
+        freeze(
+            &mut competition,
+            &splits,
+            &splits[0],
+            0,
+            &mut state,
+            &|_| Some(b"C".to_vec()),
+        )
         .expect("frozen");
         assert_eq!(points(&competition, 4), [0; 4], "the career's: none won");
         // A place's row past the points: refused.
@@ -879,7 +943,7 @@ mod tests {
         competition.set_team_entry_offset(3, 0);
         competition.set_match_pairs_per_round(0);
         assert_eq!(
-            freeze(&mut competition, &splits, &splits[0], 0, &state, &name),
+            freeze(&mut competition, &splits, &splits[0], 0, &mut state, &name),
             Err(PlayError::HeadToHeadPast(63 * 4 + 63))
         );
     }
@@ -897,7 +961,7 @@ mod tests {
                 &splits,
                 &splits[0],
                 0,
-                &SplitState::default(),
+                &mut SplitState::default(),
                 &name
             ),
             Err(PlayError::RowPastTable(64))
@@ -927,11 +991,11 @@ mod tests {
     #[test]
     fn the_split_pairs_its_days_freezing_each_stage_as_it_starts() {
         let splits = [checked(four())];
-        let state = SplitState::default();
+        let mut state = SplitState::default();
         let mut competition = league(&four());
         competition.set_split_frozen(2);
         competition.set_league_match_progress(1);
-        assert_eq!(pair(&mut competition, &splits, &state, &name), Ok(None));
+        assert_eq!(pair(&mut competition, &splits, &mut state, &name), Ok(None));
         assert_eq!(
             competition.split_frozen(),
             0,
@@ -939,7 +1003,7 @@ mod tests {
         );
         competition.set_league_match_progress(5);
         assert_eq!(
-            pair(&mut competition, &splits, &state, &name),
+            pair(&mut competition, &splits, &mut state, &name),
             Ok(None),
             "past its days"
         );
@@ -948,36 +1012,36 @@ mod tests {
         competition.set_league_match_progress(2);
         competition.set_league_current_slot(1);
         assert_eq!(
-            pair(&mut competition, &splits, &state, &name),
+            pair(&mut competition, &splits, &mut state, &name),
             Ok(Some((3, 0)))
         );
         assert_eq!(competition.split_frozen(), 1);
         competition.set_league_current_slot(0);
         competition.set_half_groups_counter(1);
         assert_eq!(
-            pair(&mut competition, &splits, &state, &name),
+            pair(&mut competition, &splits, &mut state, &name),
             Ok(Some((1, 2)))
         );
         // In the calendar's walk: no stage frozen, the places the rows.
         let mut walked = league(&four());
         walked.set_league_match_progress(2);
-        let walking = SplitState {
+        let mut walking = SplitState {
             walking: true,
             ..SplitState::default()
         };
         assert_eq!(
-            pair(&mut walked, &splits, &walking, &name),
+            pair(&mut walked, &splits, &mut walking, &name),
             Ok(Some((0, 1)))
         );
         assert_eq!(walked.split_frozen(), 0);
         // No split running: the engine's.
         let mut other = league(&four());
         other.set_split_magic(0);
-        assert_eq!(pair(&mut other, &splits, &state, &name), Ok(None));
+        assert_eq!(pair(&mut other, &splits, &mut state, &name), Ok(None));
         // A frozen place's row past the table: refused.
         competition.set_split_place_row(2, 64);
         assert_eq!(
-            pair(&mut competition, &splits, &state, &name),
+            pair(&mut competition, &splits, &mut state, &name),
             Err(PlayError::RowPastTable(64))
         );
     }
@@ -1189,13 +1253,25 @@ mod tests {
             ended: 2,
             ..SplitState::default()
         };
+        assert_eq!(
+            after_result(
+                &mut competition.clone(),
+                &splits,
+                &mut state.clone(),
+                (0, 1),
+                Score { home: 0, away: 0 },
+                &name,
+            ),
+            Err(PlayError::UnknownTeam(3)),
+            "a kept table's teams need their numbers"
+        );
         after_result(
             &mut competition,
             &splits,
             &mut state,
             (0, 1),
             Score { home: 0, away: 0 },
-            &name,
+            &Numbered,
         )
         .expect("noted");
         assert_eq!(state.ended, 0);
@@ -1204,6 +1280,17 @@ mod tests {
             3,
             "the stage's table kept: sorted"
         );
+        let bank = state.stages.bank(31).expect("its bank");
+        assert_eq!((bank.counts[0], bank.fresh), (4, 1));
+        assert_eq!(
+            (
+                bank.tables[0][0].team,
+                bank.tables[0][0].glob,
+                bank.tables[0][0].points
+            ),
+            (0x1F03, 103, 3)
+        );
+        assert_eq!(state.stage_knockout, None, "no title: none due");
         // A stage that keeps none: not sorted.
         let mut competition = league(&four());
         set_points(&mut competition, 3, 3);
@@ -1248,6 +1335,103 @@ mod tests {
                 &name
             ),
             Err(PlayError::SplitStage(0))
+        );
+    }
+
+    #[test]
+    fn a_stage_title_is_due_in_the_career_league_and_a_keep_stage_s_table_kept() {
+        let mut split = four();
+        split.stages[0].stage_title = Some(5);
+        split.stages[0].keep = true;
+        split.division = 2;
+        let splits = [checked(split)];
+        let mut state = SplitState {
+            ended: 2,
+            ..SplitState::default()
+        };
+        // Not the career league: none due.
+        let mut competition = league(&four());
+        competition.set_league_match_progress(3);
+        competition.set_phase_start_month(2, 0x47);
+        after_result(
+            &mut competition.clone(),
+            &splits,
+            &mut state,
+            (0, 1),
+            Score { home: 0, away: 0 },
+            &Numbered,
+        )
+        .expect("noted");
+        assert_eq!(state.stage_knockout, None);
+        // The career league's: its table, the week of the day just played.
+        competition.set_row(
+            1,
+            StandingsRow {
+                team: CAREER_CLUB,
+                line: Line::default(),
+            },
+        );
+        state.ended = 2;
+        after_result(
+            &mut competition,
+            &splits,
+            &mut state,
+            (0, 1),
+            Score { home: 0, away: 0 },
+            &Numbered,
+        )
+        .expect("noted");
+        let knockout = state.stage_knockout.clone().expect("due");
+        assert_eq!(
+            (
+                knockout.country,
+                knockout.division,
+                knockout.play_off,
+                knockout.week
+            ),
+            (31, 2, 5, 0x47)
+        );
+        assert_eq!(knockout.table.len(), 4);
+        assert_eq!(knockout.table[1].glob, 199, "the career club's");
+        // Before any day: the first day's week.
+        let mut first = competition.clone();
+        first.set_league_match_progress(0);
+        first.set_phase_start_month(0, 0x41);
+        state.ended = 2;
+        after_result(
+            &mut first,
+            &splits,
+            &mut state,
+            (0, 1),
+            Score { home: 0, away: 0 },
+            &Numbered,
+        )
+        .expect("noted");
+        assert_eq!(
+            state.stage_knockout.as_ref().map(|due| due.week),
+            Some(0x41)
+        );
+        // A 'keep' stage's table kept as it starts: places and points alone.
+        let mut competition = league(&four());
+        set_points(&mut competition, 2, 7);
+        let mut standings = competition.row(2);
+        standings.line.won = 2;
+        competition.set_row(2, standings);
+        let mut state = SplitState::default();
+        freeze(
+            &mut competition,
+            &splits,
+            &splits[0],
+            0,
+            &mut state,
+            &Numbered,
+        )
+        .expect("frozen");
+        let bank = state.stages.bank(31).expect("its bank");
+        assert_eq!((bank.kept_division, bank.kept_count), (2, 4));
+        assert_eq!(
+            (bank.kept[0].glob, bank.kept[0].points, bank.kept[0].won),
+            (102, 7, 0)
         );
     }
 

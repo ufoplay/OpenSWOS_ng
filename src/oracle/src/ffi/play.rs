@@ -9,7 +9,7 @@ use super::league::image;
 use super::running::IMAGE_LEN;
 use super::stubs;
 use super::tournament::{STATE_LEN, read, write};
-use crate::play::{MovesCounted, ResultSetup, Teams};
+use crate::play::{MovesCounted, ResultSetup, Teams, team_word};
 
 /// The bytes of a standings row: a team's record is its row's offset.
 const ROW_BYTES: usize = 18;
@@ -57,8 +57,26 @@ fn set_team(team: *mut TeamFileEx, name: &[u8], number: u16) {
     }
 }
 
+/// `team`'s team word set to [`team_word`] of `number`.
+fn set_word(team: *mut TeamFileEx, number: u16) {
+    let [country, ordinal] = team_word(number).to_be_bytes();
+    // SAFETY: plain writes to a team record of a global the lock's holder owns.
+    unsafe {
+        (*team).team.countryNumber = country;
+        (*team).team.teamOrdinal = ordinal;
+    }
+}
+
+/// The teams' records' team words set ([`team_word`] of each one's number).
+pub(crate) fn set_team_words(teams: &Teams) {
+    for (ordinal, (_, number)) in teams.selected.iter().enumerate() {
+        set_word(loaded(ordinal), *number);
+    }
+    set_word((&raw mut diy::_careerTeam).cast(), teams.career.1);
+}
+
 /// The teams' names and numbers set.
-pub(super) fn set_teams(teams: &Teams) {
+pub(crate) fn set_teams(teams: &Teams) {
     for (ordinal, (name, number)) in teams.selected.iter().enumerate() {
         set_team(loaded(ordinal), name, *number);
     }

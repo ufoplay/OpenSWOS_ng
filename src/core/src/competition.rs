@@ -6,6 +6,7 @@
 pub mod cup;
 pub mod draw;
 pub mod league;
+pub mod league_playoffs;
 pub mod results;
 pub mod rules_library;
 pub mod running;
@@ -14,3 +15,4 @@ pub mod start;
 pub mod table;
 pub mod tournament;
 pub mod value;
+pub mod world_playoff;

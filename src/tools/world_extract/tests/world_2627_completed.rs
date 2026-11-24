@@ -13,7 +13,7 @@ use openswos_core::competition::results::{MatchResults, MatchSetup, Sides};
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::schedule::Pair;
 use openswos_core::competition::start::{LoadedTeam, Pitch};
-use openswos_core::competition::table::Score;
+use openswos_core::competition::table::{Score, TableTeams, TeamNumbers};
 use openswos_core::competition::tournament::TournamentState;
 use openswos_core::sim::SimError;
 use openswos_core::world::{CompetitionRef, LeagueLink, Source, TableContent};
@@ -77,6 +77,33 @@ const HOME_GOALS: usize = 3;
 
 /// The goals an away side scores here: its match's number modulo this.
 const AWAY_GOALS: usize = 2;
+
+/// A split division's clubs, its team file's in their order: each one's name its ordinal's
+/// digits, its numbers the world's.
+struct Clubs<'a> {
+    /// The world.
+    world: &'a World,
+    /// The division's team file.
+    country: TeamFileNumber,
+}
+
+impl TableTeams for Clubs<'_> {
+    fn name(&self, identity: i32) -> Option<Vec<u8>> {
+        Some(identity.to_string().into_bytes())
+    }
+
+    fn numbers(&self, identity: i32) -> Option<TeamNumbers> {
+        let ordinal = u8::try_from(identity).ok()?;
+        let team = TeamId {
+            file: self.country,
+            ordinal: TeamOrdinal(ordinal),
+        };
+        Some(TeamNumbers {
+            word: u16::from_be_bytes([self.country.0, ordinal]),
+            global: self.world.team_numbering().global_number(team),
+        })
+    }
+}
 
 /// A season's results: each match's goals by its number, draws among them.
 #[derive(Default)]
@@ -371,7 +398,10 @@ fn each_split_starts(world: &World) {
                 &rules,
                 &mut state,
                 &mut results,
-                |identity| Some(identity.to_string().into_bytes()),
+                &Clubs {
+                    world,
+                    country: split.country(),
+                },
                 &mut Rng::default(),
             )
             .unwrap_or_else(|error| panic!("{what}, match {}: {error}", results.given));

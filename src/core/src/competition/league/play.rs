@@ -17,7 +17,7 @@ use super::split::{self, Split, SplitState};
 use crate::competition::results::{MatchResults, MatchSetup, Sides, Venue};
 use crate::competition::running::{IMAGE_LEN, PHASE_MONTHS, RunningCompetition, STANDINGS_ROWS};
 use crate::competition::schedule::Schedule;
-use crate::competition::table::{Line, Score, record, sort_groups};
+use crate::competition::table::{Line, Score, TableTeams, record, sort_groups};
 use crate::competition::tournament::TournamentState;
 use crate::sim::SimError;
 
@@ -142,10 +142,10 @@ pub enum PlayError {
 }
 
 /// The fixture the league plays next (upstream `getCurrentFixtureTeamPtrs`): from a split on,
-/// the split's (its stage frozen first when due, the table sorted by `name`, by the team's
-/// identity; [`split`](super::split)); otherwise the current pair of `rules`' round robin in the
-/// current group, each side the row of its place, its sides the other way round in every other
-/// cycle.
+/// the split's (its stage frozen first when due, the table sorted by `teams`' names, by the
+/// team's identity; [`split`](super::split)); otherwise the current pair of `rules`' round
+/// robin in the current group, each side the row of its place, its sides the other way round in
+/// every other cycle.
 ///
 /// # Errors
 ///
@@ -155,10 +155,10 @@ pub enum PlayError {
 pub fn fixture(
     competition: &mut RunningCompetition,
     rules: &LeagueRules<'_>,
-    state: &SplitState,
-    name: impl Fn(i32) -> Option<Vec<u8>>,
+    state: &mut SplitState,
+    teams: &impl TableTeams,
 ) -> Result<Fixture, PlayError> {
-    if let Some((home, away)) = split::pair(competition, rules.splits, state, &name)? {
+    if let Some((home, away)) = split::pair(competition, rules.splits, state, teams)? {
         return Ok(Fixture { home, away });
     }
     let groups = competition.total_matches_in_round();
@@ -285,7 +285,7 @@ pub fn advance(
 /// and kept, the match counted, the result in the table, a split's part after it (its
 /// head-to-head points, a stage's end and start, `split_state`), and once the season is played
 /// the table sorted and its winner and qualifiers found ([`update_qualifiers`], the teams named
-/// by `name`). The career's own records of the match are M7's.
+/// by `teams`). The career's own records of the match are M7's.
 ///
 /// # Errors
 ///
@@ -297,10 +297,10 @@ pub fn play_result(
     rules: &LeagueRules<'_>,
     split_state: &mut SplitState,
     results: &mut impl MatchResults,
-    name: impl Fn(i32) -> Option<Vec<u8>>,
+    teams: &impl TableTeams,
     rng: &mut Rng,
 ) -> Result<Fixture, PlayError> {
-    let fixture = fixture(competition, rules, split_state, &name)?;
+    let fixture = fixture(competition, rules, split_state, teams)?;
     competition.set_match_started(1);
     keep_progress(competition, tournament);
     let venue = if competition.play_each_team() == NEUTRAL_ROUNDS {
@@ -347,10 +347,10 @@ pub fn play_result(
         split_state,
         (fixture.home, fixture.away),
         score,
-        &name,
+        teams,
     )?;
     if competition.min_substitutes() == 0 {
-        update_qualifiers(competition, tournament, rules.splits, name)?;
+        update_qualifiers(competition, tournament, rules.splits, teams)?;
     }
     Ok(fixture)
 }
@@ -409,7 +409,7 @@ pub(super) fn walked(count: i16) -> usize {
 }
 
 /// The table sorted, group by group (upstream `DIY_SortLeagueTableByStandings`): each group's
-/// places by points, goal difference, goals, then name (`name`, by the team's identity), as
+/// places by points, goal difference, goals, then name (`teams`', by the team's identity), as
 /// [`sort_groups`] orders them; then, a split of `splits` frozen, in its groups
 /// ([`split`](super::split)).
 ///
@@ -420,7 +420,7 @@ pub(super) fn walked(count: i16) -> usize {
 pub fn sort_table(
     competition: &mut RunningCompetition,
     splits: &[Split],
-    name: impl Fn(i32) -> Option<Vec<u8>>,
+    teams: &impl TableTeams,
 ) -> Result<(), PlayError> {
     let groups = walked(competition.match_pairs_per_round());
     let per_group = walked(competition.total_matches_in_round());
@@ -437,7 +437,7 @@ pub fn sort_table(
     let mut names = vec![Vec::new(); STANDINGS_ROWS];
     for &row in &rows {
         let team = competition.row(row).team;
-        names[row] = name(team).ok_or(PlayError::UnknownTeam(team))?;
+        names[row] = teams.name(team).ok_or(PlayError::UnknownTeam(team))?;
     }
     let names: Vec<&[u8]> = names.iter().map(Vec::as_slice).collect();
     sort_groups(&mut rows, per_group, &lines, &names);
@@ -463,9 +463,9 @@ pub fn update_qualifiers(
     competition: &mut RunningCompetition,
     tournament: &TournamentState,
     splits: &[Split],
-    name: impl Fn(i32) -> Option<Vec<u8>>,
+    teams: &impl TableTeams,
 ) -> Result<(), PlayError> {
-    sort_table(competition, splits, name)?;
+    sort_table(competition, splits, teams)?;
     // Faithful to the original: the next stage's index is an int, past a word.
     let last_stage = u32::from(tournament.round_complete().cast_unsigned()) + 1
         == u32::from(tournament.total_matches_in_round().cast_unsigned());
@@ -636,7 +636,12 @@ mod tests {
         competition: &mut RunningCompetition,
         schedule: &Schedule,
     ) -> Result<Fixture, PlayError> {
-        fixture(competition, &rules(schedule), &SplitState::default(), name)
+        fixture(
+            competition,
+            &rules(schedule),
+            &mut SplitState::default(),
+            &name,
+        )
     }
 
     /// `competition`'s progress after `fixture`, no split running.
@@ -762,7 +767,7 @@ mod tests {
                     &rules(&schedule),
                     &mut SplitState::default(),
                     &mut given,
-                    name,
+                    &name,
                     &mut rng,
                 )
                 .expect("played"),
@@ -785,7 +790,7 @@ mod tests {
             &rules(&schedule),
             &mut SplitState::default(),
             &mut given,
-            name,
+            &name,
             &mut rng,
         )
         .expect("played");
@@ -833,10 +838,10 @@ mod tests {
         let mut tournament = TournamentState::default();
         tournament.set_round_complete(0);
         tournament.set_total_matches_in_round(2);
-        update_qualifiers(&mut competition, &tournament, &[], name).expect("updated");
+        update_qualifiers(&mut competition, &tournament, &[], &name).expect("updated");
         assert_eq!(competition.result_code(), -1, "a stage before the last");
         tournament.set_round_complete(1);
-        update_qualifiers(&mut competition, &tournament, &[], name).expect("updated");
+        update_qualifiers(&mut competition, &tournament, &[], &name).expect("updated");
         assert_ne!(competition.result_code(), -1, "the last stage");
         competition.set_match_started(1);
         competition.set_career_team_involved(1);
@@ -874,11 +879,11 @@ mod tests {
         let mut broken = competition.clone();
         broken.set_team_entry_offset(1, 19);
         assert_eq!(
-            sort_table(&mut broken, &[], name),
+            sort_table(&mut broken, &[], &name),
             Err(PlayError::EntryNotRow(19))
         );
         assert_eq!(
-            sort_table(&mut competition.clone(), &[], |_| None),
+            sort_table(&mut competition.clone(), &[], &|_: i32| None),
             Err(PlayError::UnknownTeam(0))
         );
         let mut broken = competition.clone();
@@ -963,7 +968,7 @@ mod tests {
                 &rules,
                 &mut state,
                 &mut given,
-                name,
+                &name,
                 &mut Rng::default(),
             )
             .expect("played");
@@ -984,8 +989,8 @@ mod tests {
                     schedule: None,
                     splits: &[],
                 },
-                &SplitState::default(),
-                name,
+                &mut SplitState::default(),
+                &name,
             ),
             Err(PlayError::NoSchedule(4))
         );

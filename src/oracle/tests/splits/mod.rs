@@ -26,7 +26,7 @@ pub(crate) fn split_stage(clubs: u8) -> impl Strategy<Value = SplitStage> {
         proptest::option::weighted(0.3, Just((0..clubs).collect::<Vec<u8>>()).prop_shuffle()),
         (
             proptest::option::weighted(0.3, vec(any::<u8>(), n)),
-            proptest::option::of(any::<u8>()),
+            proptest::option::of(0..u8::MAX),
         ),
         (proptest::option::of(0..4u8), any::<bool>()),
     )

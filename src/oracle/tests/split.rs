@@ -25,11 +25,15 @@ use openswos_core::competition::league::{
     DivisionStart, LeagueRecord, LeagueRules, PlayError, advance, fixture, play_result,
     start_division,
 };
+use openswos_core::competition::league_playoffs::StageBanks;
+use openswos_core::competition::rules_library::Row;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::start::{LoadedTeam, Pitch};
+use openswos_core::competition::table::{TableTeams, TeamNumbers};
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_oracle::Oracle;
-use openswos_oracle::play::{ResultSetup, Teams};
+use openswos_oracle::knockouts::BankSetup;
+use openswos_oracle::play::{ResultSetup, Teams, team_word};
 use openswos_oracle::split::SplitStatics;
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
@@ -220,15 +224,61 @@ fn teams(case: &Case) -> Teams {
     }
 }
 
-/// The core's name of identity `identity`.
-fn name_of(teams: &Teams) -> impl Fn(i32) -> Option<Vec<u8>> + '_ {
-    |identity| match identity {
-        CAREER_CLUB => Some(teams.career.0.clone()),
-        _ => usize::try_from(identity)
-            .ok()
-            .and_then(|index| teams.selected.get(index))
-            .map(|(name, _)| name.clone()),
+/// The core's view of `Teams`: each identity's name and numbers, its team word the oracle's
+/// records' ([`team_word`], `Oracle::set_team_words`).
+struct Numbered<'a>(&'a Teams);
+
+impl Numbered<'_> {
+    /// The name and global number of the team of `identity`.
+    fn team(&self, identity: i32) -> Option<&(Vec<u8>, u16)> {
+        match identity {
+            CAREER_CLUB => Some(&self.0.career),
+            _ => usize::try_from(identity)
+                .ok()
+                .and_then(|index| self.0.selected.get(index)),
+        }
     }
+}
+
+impl TableTeams for Numbered<'_> {
+    fn name(&self, identity: i32) -> Option<Vec<u8>> {
+        self.team(identity).map(|(name, _)| name.clone())
+    }
+
+    fn numbers(&self, identity: i32) -> Option<TeamNumbers> {
+        self.team(identity).map(|&(_, number)| TeamNumbers {
+            word: team_word(number),
+            global: number,
+        })
+    }
+}
+
+/// `banks` as the oracle reads upstream's.
+fn bank_setups(banks: &StageBanks) -> Vec<BankSetup> {
+    let row = |row: &Row| {
+        [
+            row.team,
+            row.glob,
+            row.won,
+            row.goals_for,
+            row.goals_against,
+            row.points,
+        ]
+    };
+    banks
+        .banks()
+        .iter()
+        .map(|bank| BankSetup {
+            used: bank.used,
+            key: bank.key,
+            fresh: bank.fresh,
+            counts: bank.counts,
+            tables: Box::new(bank.tables.map(|table| table.map(|kept| row(&kept)))),
+            kept_division: bank.kept_division,
+            kept_count: bank.kept_count,
+            kept: Box::new(bank.kept.map(|kept| row(&kept))),
+        })
+        .collect()
 }
 
 /// The division of `case` started by the port with the world's splits `splits`, or why not.
@@ -336,8 +386,11 @@ fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
         pending: 0,
         ended: 0,
         walking,
+        stages: StageBanks::default(),
+        stage_knockout: None,
     };
     let mut oracle = Oracle::lock();
+    oracle.set_team_words(&teams);
     oracle.set_league_splits(&tables);
     oracle.set_split_statics(&statics(&state));
     let rules = LeagueRules {
@@ -351,7 +404,7 @@ fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
         let what = format!("match {number}");
         let before = *ours.image();
         if walking {
-            let next = fixture(&mut ours, &rules, &state, name_of(&teams));
+            let next = fixture(&mut ours, &rules, &mut state, &Numbered(&teams));
             if let Err(error) = &next {
                 prop_assert!(refused_past_pairs(error), "{}: {:?}", what, error);
                 return Ok(());
@@ -373,7 +426,7 @@ fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
                 &rules,
                 &mut state,
                 &mut Given::goals(goals),
-                name_of(&teams),
+                &Numbered(&teams),
                 &mut Rng::default(),
             );
             if let Err(error) = &played {
@@ -389,6 +442,25 @@ fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
             alike(ours.image(), &theirs, &what)?;
         }
         prop_assert_eq!(statics(&state), oracle.split_statics(), "{}", what);
+        prop_assert!(
+            bank_setups(&state.stages) == oracle.stage_banks(),
+            "{}: the stage tables",
+            what
+        );
+        let due = state.stage_knockout.as_ref().map(|due| {
+            (
+                due.country,
+                u16::from(due.division),
+                i32::from(due.play_off),
+                due.week,
+            )
+        });
+        prop_assert_eq!(
+            due,
+            oracle.stage_knockout_due(),
+            "{}: the stage knockout due",
+            what
+        );
         number += 1;
     }
     Ok(())

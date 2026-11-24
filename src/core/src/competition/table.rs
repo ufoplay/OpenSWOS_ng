@@ -44,6 +44,39 @@ impl Line {
     }
 }
 
+/// A team of a table as a kept table holds it: its team word (its team file's number and its
+/// ordinal in it, big-endian: upstream's `PACK_BE_U16(countryNumber, teamOrdinal)`) and its
+/// global number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TeamNumbers {
+    /// The team word.
+    pub word: u16,
+    /// The global number.
+    pub global: u16,
+}
+
+/// What a competition reads of its table's teams, by their identity (a standings row's
+/// `team`): the name its sort orders a tie by, the numbers a kept table holds (upstream
+/// `diy_resolve_team`'s record).
+pub trait TableTeams {
+    /// The name of the team of `identity`.
+    fn name(&self, identity: i32) -> Option<Vec<u8>>;
+
+    /// The numbers of the team of `identity`.
+    fn numbers(&self, identity: i32) -> Option<TeamNumbers>;
+}
+
+/// A function of each team's name: the names alone, no numbers (a table no stage keeps).
+impl<F: Fn(i32) -> Option<Vec<u8>>> TableTeams for F {
+    fn name(&self, identity: i32) -> Option<Vec<u8>> {
+        self(identity)
+    }
+
+    fn numbers(&self, _identity: i32) -> Option<TeamNumbers> {
+        None
+    }
+}
+
 /// A match's score: each side's goals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Score {

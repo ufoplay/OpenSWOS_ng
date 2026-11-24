@@ -11,6 +11,14 @@ use crate::ffi;
 use crate::running::IMAGE_LEN;
 use crate::tournament::STATE_LEN;
 
+/// The team word [`Oracle::set_team_words`] gives the record of a team of global number
+/// `number` (`countryNumber`, `teamOrdinal`, big-endian): its bytes swapped, a word unlike the
+/// number.
+#[must_use]
+pub fn team_word(number: u16) -> u16 {
+    number.swap_bytes()
+}
+
 /// The teams a league's functions read: each selected team's name (`teamName`) and global team
 /// number (`globalTeamNumber`), by its identity, and the career club's.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +74,12 @@ impl Oracle {
         teams: &Teams,
     ) -> (Box<[u8; IMAGE_LEN]>, (usize, usize)) {
         ffi::play::fixture(image, teams)
+    }
+
+    /// The records of `teams` given their team words ([`team_word`] of each one's number), as a
+    /// kept table reads them (a split's stage tables), until a test writes the records again.
+    pub fn set_team_words(&mut self, teams: &Teams) {
+        ffi::play::set_team_words(teams);
     }
 
     /// `DIY_AdvanceLeagueProgressAfterMatch` of `image` after the match of rows `home` and

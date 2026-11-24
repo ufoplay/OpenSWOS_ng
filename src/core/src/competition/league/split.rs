@@ -165,6 +165,12 @@ pub enum SplitError {
         /// The clubs.
         clubs: u8,
     },
+    /// A stage title of 255 (its table's byte is the title + 1: 0, none).
+    #[error("stage {stage}: a stage title of 255")]
+    StageTitle {
+        /// The stage.
+        stage: usize,
+    },
     /// A stage table past the bank's.
     #[error("stage {stage}: stage table {table}, past the bank's 4")]
     StageTable {
@@ -351,6 +357,9 @@ fn check_stage(stage: usize, record: &SplitStage, clubs: u8) -> Result<(), Split
     {
         return Err(SplitError::StageTable { stage, table });
     }
+    if record.stage_title == Some(u8::MAX) {
+        return Err(SplitError::StageTitle { stage });
+    }
     if n * n > HEAD_TO_HEAD
         && let Some(group) = record
             .groups
@@ -501,6 +510,11 @@ mod tests {
             changed(|split| stage(split).table = Some(4)),
             Err(SplitError::StageTable { stage: 0, table: 4 })
         );
+        assert_eq!(
+            changed(|split| stage(split).stage_title = Some(u8::MAX)),
+            Err(SplitError::StageTitle { stage: 0 })
+        );
+        assert!(changed(|split| stage(split).stage_title = Some(u8::MAX - 1)).is_ok());
         assert_eq!(
             changed(|split| split.days[0] = vec![split.days[0][0]; 256]),
             Err(SplitError::DayPairs { day: 0, pairs: 256 })

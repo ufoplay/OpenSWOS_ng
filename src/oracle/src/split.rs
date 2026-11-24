@@ -3,6 +3,7 @@
 
 use crate::Oracle;
 use crate::ffi;
+use crate::knockouts::BankSetup;
 
 /// The bytes of a split's head-to-head points (`LEAGUE_SPLIT_H2H`).
 pub const HEAD_TO_HEAD: usize = 64;
@@ -52,6 +53,20 @@ impl Oracle {
     /// What src/league_split.c keeps outside the competition, set to `statics`.
     pub fn set_split_statics(&mut self, statics: &SplitStatics) {
         ffi::league_split::set_statics(statics);
+    }
+
+    /// Every league's stage tables now (src/league_playoffs.c `g_leagueStages`), bank by bank;
+    /// all free after the lock.
+    #[must_use]
+    pub fn stage_banks(&mut self) -> Vec<BankSetup> {
+        ffi::league_playoffs::stage_banks()
+    }
+
+    /// The last stage knockout due (`WorldPlayoff_StageEnded`'s arguments, its stub's: the
+    /// country, division, play-off and week), none after the lock.
+    #[must_use]
+    pub fn stage_knockout_due(&mut self) -> Option<(u8, u16, i32, u8)> {
+        ffi::stubs::stage_ended()
     }
 
     /// World 2026-27's split divisions as upstream compiles them (`WorldData2627_LeagueSplits`,

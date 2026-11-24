@@ -164,24 +164,27 @@ pub(crate) unsafe extern "C-unwind" fn World_LeagueSplits(
     }
 }
 
-/// A split's stage table kept (src/league_playoffs.c `LeaguePlayoffs_StageTable`): none here
-/// (M5 #9b3).
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeaguePlayoffs_StageTable(_country: u8, _k: u32, _annual: u32) {}
+/// The last stage knockout due a test's league called for (`WorldPlayoff_StageEnded`'s
+/// arguments): its country, division, play-off and week.
+pub(crate) static mut STAGE_ENDED: Option<(u8, u16, i32, u8)> = None;
 
-/// A split's table before a stage kept (`LeaguePlayoffs_KeepStage`): none here (M5 #9b3).
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LeaguePlayoffs_KeepStage(_country: u8, _division: u16) {}
+/// The last stage knockout due ([`STAGE_ENDED`]).
+pub(crate) fn stage_ended() -> Option<(u8, u16, i32, u8)> {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    unsafe { STAGE_ENDED }
+}
 
-/// A split's stage-title knockout due (src/world_playoff.c `WorldPlayoff_StageEnded`): none here
-/// (M5 #9b3).
+/// A split's stage-title knockout due (src/world_playoff.c `WorldPlayoff_StageEnded`, the
+/// career's: its slot, M7): its arguments recorded ([`STAGE_ENDED`]).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldPlayoff_StageEnded(
-    _country: u8,
-    _division: u16,
-    _play_off: i32,
-    _week: u8,
+    country: u8,
+    division: u16,
+    play_off: i32,
+    week: u8,
 ) {
+    // SAFETY: a plain write to a global the lock's holder owns.
+    unsafe { STAGE_ENDED = Some((country, division, play_off, week)) };
 }
 
 /// The selected teams `VerifyTeamLoaded` gives (upstream `SELECTED_TEAMS_MAX`).
@@ -868,6 +871,8 @@ pub(crate) extern "C-unwind" fn World_SyncSecondFiles() {}
 
 /// Resets the stubbed globals to upstream's values.
 pub(crate) fn reset() {
+    // SAFETY: a plain write to a global the lock's holder owns.
+    unsafe { STAGE_ENDED = None };
     // SAFETY: plain writes to globals the lock's holder owns.
     unsafe {
         _seed2 = 0;

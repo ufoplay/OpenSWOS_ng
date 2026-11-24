@@ -178,7 +178,14 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   qualifiers), `sort_table` (a split's table in its groups), `update_qualifiers` (the winner
   and the play-offs' qualifiers), `season_moves` (the promoted and relegated, by identity).
   What upstream's split keeps outside the competition (its head-to-head points, the stage
-  due, the calendar's walk) is the caller's `split::SplitState`, one a session.
+  due, the calendar's walk, the stage tables and the stage knockout due) is the caller's
+  `split::SplitState`, one a session. A table's teams come as `table::TableTeams` (each
+  identity's name, and its team word and global number for a kept table).
+- `league_playoffs`: a world's play-offs and play-outs at the season end. Today a league's
+  stage tables (`StageBanks`, upstream's `g_leagueStages`): a stage's table kept, an annual
+  table summed, a 'keep' stage's table, every bank reset; a split's stages write them.
+- `world_playoff`: the career club's own play-off. Today the stage knockout due as a split
+  league's stage ends (`stage_ended`, a `StageKnockout`), for the career to build.
 - `cup`: a cup started. `start_cup` makes a `CupRecord` (a `cups.json` knockout, or a
   `playoffs.json` play-off, read through the cup's layout as upstream reads it) the
   competition under way, as upstream's `InitDIYCupFromRecord` does: the reset

@@ -260,7 +260,7 @@ proptest! {
             &LeagueRules { schedule: Some(&schedule), splits: &[] },
             &mut SplitState::default(),
             &mut Given::goals(goals),
-            name_of(&teams),
+            &name_of(&teams),
             &mut Rng::default(),
         );
         prop_assume!(!matches!(&played, Err(error) if refused_as_garbage(error)), "{:?}", played);
@@ -287,7 +287,7 @@ proptest! {
     ) {
         let state: [u8; STATE_LEN] = state.try_into().expect("a state");
         let mut ours = RunningCompetition::from_image(&image);
-        let updated = update_qualifiers(&mut ours, &TournamentState::from_image(&state), &[], name_of(&teams));
+        let updated = update_qualifiers(&mut ours, &TournamentState::from_image(&state), &[], &name_of(&teams));
         prop_assume!(!matches!(&updated, Err(error) if refused_as_garbage(error)), "{:?}", updated);
         prop_assert!(updated.is_ok(), "{:?}", updated);
         let theirs = Oracle::lock().update_qualifiers(&image, &state, &teams);
@@ -471,7 +471,7 @@ fn world_1996_97s_leagues_play_their_seasons_as_upstream_s() {
                 &rules,
                 &mut split_state,
                 &mut Given::goals(goals),
-                name_of(&teams),
+                &name_of(&teams),
                 &mut rng,
             )
             .unwrap_or_else(|error| panic!("{id} {division}, match {number}: {error}"));
@@ -584,7 +584,7 @@ fn world_1996_97s_leagues_simulate_their_seasons_as_upstream_s() {
                 &rules,
                 &mut split_state,
                 &mut recorded,
-                name_of(&names),
+                &name_of(&names),
                 &mut rng,
             )
             .unwrap_or_else(|error| panic!("{what}: {error}"));

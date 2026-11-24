@@ -434,10 +434,14 @@ pub fn encode(split: &LeagueSplit, world: u8) -> Result<Vec<u8>, TableError> {
         let members = place(stage.members.clone(), &mut tail)?;
         let weeks = place(split.weeks.clone().filter(|_| index == 0), &mut tail)?;
         records.extend(members);
-        let numbered = |number: Option<u8>| number.map_or(0, |number| number.wrapping_add(1));
+        // A number's byte is the number + 1 (0: none).
+        let numbered = |number: Option<u8>, what| match number {
+            Some(number) => number.checked_add(1).ok_or(TableError::Unwritable(what)),
+            None => Ok(0),
+        };
         records.extend([
-            numbered(stage.stage_title),
-            numbered(stage.table),
+            numbered(stage.stage_title, "a stage title of 255")?,
+            numbered(stage.table, "a stage table of 255")?,
             u8::from(stage.annual),
             0,
         ]);
@@ -702,5 +706,19 @@ mod tests {
             encode(&five_groups, 0),
             Err(TableError::Unwritable(_))
         ));
+        // A stage title or table of 255: its byte (+ 1) none.
+        let mut titled = decode(&COUNTRY_37).expect("a table");
+        titled.stages[0].stage_title = Some(u8::MAX);
+        assert_eq!(
+            encode(&titled, 0),
+            Err(TableError::Unwritable("a stage title of 255"))
+        );
+        titled.stages[0].stage_title = Some(u8::MAX - 1);
+        assert!(encode(&titled, 0).is_ok());
+        titled.stages[0].table = Some(u8::MAX);
+        assert_eq!(
+            encode(&titled, 0),
+            Err(TableError::Unwritable("a stage table of 255"))
+        );
     }
 }

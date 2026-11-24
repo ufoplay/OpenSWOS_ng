@@ -21,6 +21,7 @@ use crate::competition::league::split::Split;
 use crate::competition::league::{PlayError, place_row, sort_table};
 use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::start::LoadedTeam;
+use crate::competition::table::TableTeams;
 
 /// The state's `isActive` once its last stage is played.
 const ENDED: u16 = 2;
@@ -114,7 +115,7 @@ pub enum NextStageError {
 /// The tournament of `state` moved on after its current stage (upstream
 /// `DIY_AdvanceToNextCompetitionSlot`): nothing once it has ended; ended after its last stage;
 /// otherwise the stage's teams ranked (a stage of groups, by the own draw's ranking of `rules`,
-/// else by place; the tables sorted by `name`, by the team's identity) or its winners put
+/// else by place; the tables sorted by `table_teams`' names, by the team's identity) or its winners put
 /// first (a knockout), into the order the next stage draws from, then that stage loaded into
 /// `competition` (its draw from `rng`, its teams found by `teams`). The career copies the
 /// stage's progress into `state` before (`Career_UpdateHybridCompetitionProgressAndMaybeAdvanceSlot`,
@@ -129,7 +130,7 @@ pub fn next_stage(
     competition: &mut RunningCompetition,
     rules: &StageRules<'_>,
     teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
-    name: impl Fn(i32) -> Option<Vec<u8>>,
+    table_teams: &impl TableTeams,
     rng: &mut Rng,
 ) -> Result<Advance, NextStageError> {
     if state.current_round_index() != 0 {
@@ -146,9 +147,23 @@ pub fn next_stage(
         .own_draw
         .map_or(Ranking::ByPlace, |draw| draw.ranking());
     if state.slot_is_league_format(stage) != 0 {
-        groups_end(state, competition, stage, ranking, rules.splits, &name)?;
+        groups_end(
+            state,
+            competition,
+            stage,
+            ranking,
+            rules.splits,
+            table_teams,
+        )?;
     } else {
-        knockout_end(state, competition, stage, ranking, rules.splits, &name)?;
+        knockout_end(
+            state,
+            competition,
+            stage,
+            ranking,
+            rules.splits,
+            table_teams,
+        )?;
     }
     state.set_round_complete(current.wrapping_add(1).cast_signed());
     load(state, competition, rules, &teams, rng)?;
@@ -193,11 +208,11 @@ fn through(state: &TournamentState, stage: usize) -> Result<(u16, u16), NextStag
 fn sort_as_one(
     competition: &mut RunningCompetition,
     splits: &[Split],
-    name: &impl Fn(i32) -> Option<Vec<u8>>,
+    teams: &impl TableTeams,
 ) -> Result<(), NextStageError> {
     competition.set_match_pairs_per_round(1);
     competition.set_total_matches_in_round(competition.num_teams());
-    sort_table(competition, splits, name)?;
+    sort_table(competition, splits, teams)?;
     Ok(())
 }
 
@@ -227,11 +242,11 @@ fn groups_end(
     stage: usize,
     ranking: Ranking,
     splits: &[Split],
-    name: &impl Fn(i32) -> Option<Vec<u8>>,
+    teams: &impl TableTeams,
 ) -> Result<(), NextStageError> {
     match ranking {
-        Ranking::ByPlace => by_place(state, competition, stage, splits, name)?,
-        Ranking::ByGroup => by_group(state, competition, stage, splits, name)?,
+        Ranking::ByPlace => by_place(state, competition, stage, splits, teams)?,
+        Ranking::ByGroup => by_group(state, competition, stage, splits, teams)?,
     }
     let count = walked(competition.num_teams());
     if count > 0 && !TournamentState::has_team_index(count - 1) {
@@ -263,7 +278,7 @@ fn by_place(
     competition: &mut RunningCompetition,
     stage: usize,
     splits: &[Split],
-    name: &impl Fn(i32) -> Option<Vec<u8>>,
+    teams: &impl TableTeams,
 ) -> Result<(), NextStageError> {
     let (quotient, remainder) = through(state, stage)?;
     let groups = walked(competition.match_pairs_per_round());
@@ -284,7 +299,7 @@ fn by_place(
         }
         first = first.wrapping_sub(GROUP_STEP);
     }
-    sort_as_one(competition, splits, name)?;
+    sort_as_one(competition, splits, teams)?;
     if remainder != 0 {
         let skipped = usize::from(quotient.wrapping_mul(state.slot_groups(stage)));
         group_bonuses(
@@ -294,7 +309,7 @@ fn by_place(
             PLACE_GROUPS,
             PLACE_GROUP_BONUS,
         )?;
-        sort_table(competition, splits, name)?;
+        sort_table(competition, splits, teams)?;
     }
     Ok(())
 }
@@ -308,7 +323,7 @@ fn by_group(
     competition: &mut RunningCompetition,
     stage: usize,
     splits: &[Split],
-    name: &impl Fn(i32) -> Option<Vec<u8>>,
+    teams: &impl TableTeams,
 ) -> Result<(), NextStageError> {
     if state.round_complete() != 0 {
         return Ok(());
@@ -330,7 +345,7 @@ fn by_group(
             }
         }
     }
-    sort_as_one(competition, splits, name)?;
+    sort_as_one(competition, splits, teams)?;
     group_bonuses(
         state,
         competition,
@@ -338,7 +353,7 @@ fn by_group(
         GROUP_GROUPS,
         GROUP_GROUP_BONUS,
     )?;
-    sort_table(competition, splits, name)?;
+    sort_table(competition, splits, teams)?;
     Ok(())
 }
 
@@ -352,7 +367,7 @@ fn knockout_end(
     stage: usize,
     ranking: Ranking,
     splits: &[Split],
-    name: &impl Fn(i32) -> Option<Vec<u8>>,
+    teams: &impl TableTeams,
 ) -> Result<(), NextStageError> {
     let through = state.slot_division_factor(stage);
     if !(through == ONE && state.current_round_index() != 0) {
@@ -370,7 +385,7 @@ fn knockout_end(
             }
         }
         if ranking == Ranking::ByGroup {
-            by_group(state, competition, stage, splits, name)?;
+            by_group(state, competition, stage, splits, teams)?;
         }
     }
     let mut count = competition.num_teams().cast_unsigned();
@@ -428,7 +443,7 @@ mod tests {
             &mut competition,
             &rules(),
             |_| None,
-            name,
+            &name,
             &mut rng,
         );
         assert_eq!(advanced, Ok(Advance::Ended));
@@ -438,7 +453,7 @@ mod tests {
             &mut competition,
             &rules(),
             |_| None,
-            name,
+            &name,
             &mut rng,
         );
         assert_eq!(advanced, Ok(Advance::Over));
@@ -455,7 +470,7 @@ mod tests {
             &mut competition,
             &rules(),
             |_| None,
-            name,
+            &name,
             &mut rng,
         );
         assert_eq!(advanced, Err(NextStageError::StagePastState(7)));
@@ -467,7 +482,7 @@ mod tests {
             &mut competition,
             &rules(),
             |_| None,
-            name,
+            &name,
             &mut rng,
         );
         assert_eq!(advanced, Err(NextStageError::NoGroups(0)));

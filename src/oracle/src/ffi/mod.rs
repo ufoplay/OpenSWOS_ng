@@ -8,6 +8,7 @@ pub(crate) mod cup;
 pub(crate) mod cup_play;
 pub(crate) mod draw;
 pub(crate) mod league;
+pub(crate) mod league_playoffs;
 pub(crate) mod league_split;
 pub(crate) mod math;
 pub(crate) mod play;
@@ -202,6 +203,11 @@ mod bindings {
     pub(crate) mod league_split_c {
         include!(concat!(env!("OUT_DIR"), "/league_split_c.rs"));
     }
+
+    /// src/league_playoffs.c.
+    pub(crate) mod league_playoffs_c {
+        include!(concat!(env!("OUT_DIR"), "/league_playoffs_c.rs"));
+    }
 }
 
 /// Calls `call`, turning upstream's halt into its reason code.
@@ -218,6 +224,7 @@ fn halting(call: impl FnOnce()) -> Result<(), u16> {
 pub(crate) fn reset() {
     stubs::reset();
     league_split::reset();
+    league_playoffs::reset();
     sim_play::reset();
     rng::reset();
     style::reset();
@@ -233,8 +240,6 @@ pub(crate) fn reset() {
     black_box(stubs::World_SyncSecondFiles as extern "C-unwind" fn());
     black_box(stubs::LeaguePhase_Sort as extern "C-unwind" fn() -> _);
     black_box(stubs::World_LeagueSplits as unsafe extern "C-unwind" fn(_) -> _);
-    black_box(stubs::LeaguePlayoffs_StageTable as extern "C-unwind" fn(_, _, _));
-    black_box(stubs::LeaguePlayoffs_KeepStage as extern "C-unwind" fn(_, _));
     black_box(stubs::WorldPlayoff_StageEnded as extern "C-unwind" fn(_, _, _, _));
     black_box(stubs::VerifyTeamLoaded as extern "C-unwind" fn(_) -> _);
     black_box(stubs::SuperCup_UefaTie as extern "C-unwind" fn() -> _);
