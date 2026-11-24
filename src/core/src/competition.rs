@@ -9,6 +9,7 @@ pub mod league;
 pub mod league_groups;
 pub mod league_phase;
 pub mod league_playoffs;
+pub mod national_cups;
 pub mod results;
 pub mod rules_library;
 pub mod running;

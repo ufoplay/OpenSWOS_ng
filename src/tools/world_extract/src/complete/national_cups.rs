@@ -6,7 +6,7 @@
 //! upstream's generated table (`kWorld2627Cups` in src/world_data.c) names each row's record
 //! (`&kWorld2627_italianCup`, the record `_italianCup`). Each row's country and slot are
 //! checked against the oracle's. Their draws' other fields (the real bracket, the quotas, the
-//! European place) join `rules/national_cups.json` with the M5 unit that reads them.
+//! European place, the rounds' names) are `rules/national_cups.json` ([`draws`], M5 #9b7).
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,6 +17,7 @@ use openswos_competitions_json_resource::{
 };
 use openswos_oracle::tables::{CupRecord, WorldCupEntry};
 use openswos_team_json_resource::TeamJsonDocument;
+use openswos_world_rules_resource::{NationalCup, NationalCups};
 
 use super::competitions::tables_mut;
 use super::records::{ID_PREFIX, header, names, round_rules, seeds, signed, subs_and_points};
@@ -89,6 +90,35 @@ impl CupSlot {
             Self::National => 0,
             Self::League => 1,
         }
+    }
+}
+
+/// The cups' draws (`rules/national_cups.json`), in the world's order: each row's record id
+/// with its cup's fields (`WorldCup`), `numbered_from` none when its rounds keep the engine's
+/// names. The rows and the cups are in step ([`install`] checks it first).
+#[must_use]
+pub fn draws(cups: &[WorldCupEntry], rows: &[CupRow]) -> NationalCups {
+    NationalCups {
+        cups: cups
+            .iter()
+            .zip(rows)
+            .map(|(cup, row)| {
+                let (numbered, first_round) = cup.numbered;
+                NationalCup {
+                    id: row.id.0.clone(),
+                    country: cup.country,
+                    slot: cup.slot,
+                    clubs: u8::try_from(cup.record.team_seed_list.len()).unwrap_or(u8::MAX),
+                    ties: cup.ties,
+                    europe: cup.europe != 0,
+                    rounds: cup.rounds,
+                    flips: cup.flips.clone(),
+                    quotas: cup.quotas.clone(),
+                    order1: cup.order1.clone(),
+                    numbered_from: (numbered != 0).then_some(first_round),
+                }
+            })
+            .collect(),
     }
 }
 
@@ -284,6 +314,13 @@ mod tests {
                 names: vec![Some(b"COPPA ITALIA".to_vec()), Some(b"COPPA".to_vec())],
                 team_seed_list: vec![(85, 0), (85, 1)],
             },
+            ties: 1,
+            europe: 0,
+            rounds: 1,
+            flips: Vec::new(),
+            quotas: vec![[0, 2, 0]],
+            order1: Some(vec![0]),
+            numbered: (0, 1),
         }
     }
 
@@ -502,5 +539,34 @@ mod tests {
         let error =
             install(&mut competitions, &cups[..1], &rows[..1], &oceania()).expect_err("13 entries");
         assert!(matches!(error, ExtractError::CupTablesFull(0)), "{error}");
+    }
+
+    #[test]
+    fn a_cup_s_draw_is_its_install_s_fields_by_its_record_s_id() {
+        let mut league_cup = cup(20, 2);
+        league_cup.europe = 1;
+        league_cup.numbered = (1, 4);
+        let draws = draws(
+            &[cup(20, 1), league_cup],
+            &[row(20, 1, "_italianCup"), row(20, 2, "_italianLeagueCup")],
+        );
+        assert_eq!(draws.cups.len(), 2);
+        let [national, league] = [&draws.cups[0], &draws.cups[1]];
+        assert_eq!(
+            (
+                national.id.as_str(),
+                national.clubs,
+                national.ties,
+                national.europe
+            ),
+            ("_italianCup", 2, 1, false)
+        );
+        assert_eq!(national.numbered_from, None, "the engine's names");
+        assert_eq!(national.quotas, [[0, 2, 0]]);
+        assert_eq!(national.order1.as_deref(), Some(&[0][..]));
+        assert_eq!(
+            (league.slot, league.europe, league.numbered_from),
+            (2, true, Some(4))
+        );
     }
 }

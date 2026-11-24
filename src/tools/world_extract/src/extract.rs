@@ -147,6 +147,7 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
         league_groups: None,
         team_pools: None,
         league_phases: None,
+        national_cups: None,
     })
 }
 

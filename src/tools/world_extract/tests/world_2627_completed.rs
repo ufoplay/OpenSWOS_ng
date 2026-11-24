@@ -11,7 +11,7 @@ use openswos_core::competition::league::split::{SPLIT_MAGIC, SplitState};
 use openswos_core::competition::league::{
     Components, LeagueRules, WorldDivision, play_result, start_division,
 };
-use openswos_core::competition::league_phase::{CLUBS, Cards, CareerResult, PhaseHost};
+use openswos_core::competition::league_phase::{CLUBS, Cards, CareerResult, Format, PhaseHost};
 use openswos_core::competition::results::{MatchResults, MatchSetup, Sides};
 use openswos_core::competition::rules_library::league_check;
 use openswos_core::competition::running::RunningCompetition;
@@ -328,6 +328,37 @@ fn world_2627_completes_into_a_valid_world() {
     each_split_starts(world);
     play_off_rules(world, &baked);
     groups_and_pools(world, &baked);
+    national_cups(world, &baked);
+}
+
+/// World 2026-27's national and league cups' draws: each of its install's served in its order,
+/// its record the world's cup of its id, its fields the install's; its league phases its three
+/// European cups'.
+fn national_cups(world: &World, baked: &BakedWorld) {
+    let served = world.national_cups();
+    assert_eq!(served.len(), baked.cups.len());
+    for (draw, cup) in served.iter().zip(&baked.cups) {
+        let record = &world.cup(draw.cup).record;
+        assert_eq!(record.comp.comp_id.byte(), cup.record.comp.comp_id);
+        assert_eq!(
+            (draw.country.0, u8::from(draw.slot), usize::from(draw.clubs)),
+            (cup.country, cup.slot, cup.record.team_seed_list.len())
+        );
+        assert_eq!(
+            (draw.ties, draw.rounds, &draw.flips, draw.order1.as_ref()),
+            (cup.ties, cup.rounds, &cup.flips, cup.order1.as_ref())
+        );
+    }
+    let phases = world.league_phases();
+    assert_eq!(
+        [0, 1, 2, 3].map(|id| phases.format(id)),
+        [
+            Some(Format::FourPots),
+            Some(Format::FourPots),
+            Some(Format::SixPots),
+            None
+        ]
+    );
 }
 
 /// World 2026-27's leagues with parallel groups and its pools: its install's, each served by

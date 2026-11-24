@@ -160,6 +160,10 @@ so the package is self-contained:
     off-file pools (`WorldData2627_LeagueGroups`, `WorldData2627_TeamPools`, through the
     oracle): a level's sizes its groups' (a level of no group, or a size past its groups, is
     refused). World 1996-97 has neither (no files).
+  - `national_cups.json`: its 101 national and league cups' draws (`WorldData2627_Cups`'
+    `WorldCup` fields, through the oracle; each by its record's id as `kWorld2627Cups` names
+    it): the clubs, round 1's real ties, the European place, the first season's real bracket,
+    the quotas, the rounds' names. World 1996-97 has none (no file).
   - `league_phases.json`: its European cups played as league phases, as its install puts them
     in the career's contests (`LeaguePhase_InstallCups`): competition ids 0 and 1 of 4 pots, 2
     (the Conference League) of 6 (src/league_phase.c `ours_id`, `CONFERENCE`). World 1996-97

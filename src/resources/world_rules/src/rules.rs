@@ -12,6 +12,7 @@ use crate::league_groups::LeagueGroups;
 use crate::league_phases::LeaguePhases;
 use crate::league_playoffs::LeaguePlayoffs;
 use crate::league_splits::LeagueSplits;
+use crate::national_cups::NationalCups;
 use crate::season::Season;
 use crate::strings::Strings;
 use crate::team_files::TeamFiles;
@@ -46,11 +47,13 @@ pub enum RulesFileKind {
     TeamPools,
     /// `league_phases.json`.
     LeaguePhases,
+    /// `national_cups.json`.
+    NationalCups,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -64,6 +67,7 @@ impl RulesFileKind {
         Self::LeagueGroups,
         Self::TeamPools,
         Self::LeaguePhases,
+        Self::NationalCups,
     ];
 
     /// Its file name in `rules/`.
@@ -83,6 +87,7 @@ impl RulesFileKind {
             Self::LeagueGroups => LeagueGroups::FILE_NAME,
             Self::TeamPools => TeamPools::FILE_NAME,
             Self::LeaguePhases => LeaguePhases::FILE_NAME,
+            Self::NationalCups => NationalCups::FILE_NAME,
         }
     }
 
@@ -132,6 +137,8 @@ pub struct Rules {
     pub team_pools: Option<TeamPools>,
     /// `league_phases.json` (optional: none, no league phase).
     pub league_phases: Option<LeaguePhases>,
+    /// `national_cups.json` (optional: none, the cups' records as they are).
+    pub national_cups: Option<NationalCups>,
 }
 
 impl Rules {
@@ -171,6 +178,9 @@ impl Rules {
             RulesFileKind::LeaguePhases => {
                 self.league_phases = Some(read(bytes).map_err(error)?);
             }
+            RulesFileKind::NationalCups => {
+                self.national_cups = Some(read(bytes).map_err(error)?);
+            }
         }
         Ok(())
     }
@@ -200,6 +210,7 @@ impl Rules {
             RulesFileKind::LeagueGroups => self.league_groups.as_ref().map(write),
             RulesFileKind::TeamPools => self.team_pools.as_ref().map(write),
             RulesFileKind::LeaguePhases => self.league_phases.as_ref().map(write),
+            RulesFileKind::NationalCups => self.national_cups.as_ref().map(write),
         }
     }
 }

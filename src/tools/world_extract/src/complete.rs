@@ -100,7 +100,7 @@ pub fn world_2627(
         .ok_or(ExtractError::NoCountries)?;
     let continental = crate::texts::continental_records(&competitions);
     let draws = crate::draws::draws(&competitions, own_draws)?;
-    let rules = rules::world_2627(
+    let mut rules = rules::world_2627(
         countries,
         &download.teams,
         baked,
@@ -108,6 +108,7 @@ pub fn world_2627(
         continental,
         draws,
     )?;
+    rules.national_cups = Some(national_cups::draws(&baked.cups, cup_rows));
     Ok(WorldPackage {
         identity: download.identity.clone(),
         manifest: download.manifest.clone(),

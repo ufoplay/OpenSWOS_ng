@@ -124,6 +124,7 @@ pub(super) fn world_2627(
                 .collect(),
         }),
         league_phases: baked.league_phases.then(league_phases),
+        national_cups: None,
     })
 }
 
@@ -603,6 +604,7 @@ mod tests {
             league_groups: None,
             team_pools: None,
             league_phases: None,
+            national_cups: None,
         }
     }
 

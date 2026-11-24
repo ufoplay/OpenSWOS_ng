@@ -700,10 +700,39 @@ fn world_cups() -> Vec<WorldCupEntry> {
                             })
                             .collect(),
                     },
+                    ties: cup.ties,
+                    europe: cup.europe,
+                    rounds: cup.rounds,
+                    flips: words_at(cup.flips, usize::from(cup.rounds).saturating_sub(1)),
+                    quotas: if cup.quota.is_null() {
+                        Vec::new()
+                    } else {
+                        (0..usize::from(cup.groups))
+                            .map(|group| cup.quota.add(group).read())
+                            .collect()
+                    },
+                    order1: (!cup.order1.is_null()).then(|| {
+                        let count = usize::from(cup.n).saturating_sub(usize::from(cup.ties));
+                        std::slice::from_raw_parts(cup.order1, count).to_vec()
+                    }),
+                    numbered: (cup.numbered, cup.firstRound),
                 }
             })
             .collect()
     }
+}
+
+/// `count` words at `words`, none for a null array.
+///
+/// # Safety
+///
+/// `words` is null, or `count` words to read.
+unsafe fn words_at(words: *const u16, count: usize) -> Vec<u16> {
+    if words.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: the caller's.
+    unsafe { std::slice::from_raw_parts(words, count).to_vec() }
 }
 
 /// The league-phase records of World 2026-27's European cups, none without them.

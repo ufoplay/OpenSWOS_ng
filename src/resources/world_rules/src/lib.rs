@@ -12,6 +12,7 @@ pub mod league_groups;
 pub mod league_phases;
 pub mod league_playoffs;
 pub mod league_splits;
+pub mod national_cups;
 pub mod rules;
 pub mod season;
 pub mod strings;
@@ -30,6 +31,7 @@ pub use league_playoffs::{
     FixedTiers, LeaguePlayoffs, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, WinnersLine,
 };
 pub use league_splits::{LeagueSplit, LeagueSplits, PointsRule, SplitGroup, SplitPair, SplitStage};
+pub use national_cups::{NationalCup, NationalCups};
 pub use rules::{Rules, RulesError, RulesFileKind};
 pub use season::{Season, SeasonEnd};
 pub use strings::Strings;

@@ -17,6 +17,7 @@ mod draws;
 mod files;
 mod groups;
 mod ids;
+mod national_cups;
 mod phases;
 mod playoffs;
 mod rules;
@@ -53,6 +54,7 @@ use self::rules::Details;
 use crate::competition::league::split::Split;
 use crate::competition::league_phase::PhaseContests;
 use crate::competition::league_playoffs::PlayoffRules;
+use crate::competition::national_cups::NationalCup;
 use crate::competition::schedule::Schedules;
 use crate::competition::tournament::OwnDraw;
 use crate::validation::{Invalid, Problems};
@@ -115,6 +117,8 @@ pub struct World {
     team_pools: Vec<TeamPool>,
     /// The contests it plays as league phases (`rules/league_phases.json`).
     league_phases: PhaseContests,
+    /// Its national and league cups' draws (`rules/national_cups.json`), in their order.
+    national_cups: Vec<NationalCup>,
     /// The competitions it plays: those its career index, its country tables or its
     /// qualifying groups name, and the play-offs and blocks their leagues lead to.
     played: BTreeSet<CompetitionRef>,
@@ -383,6 +387,13 @@ impl World {
         &self.league_phases
     }
 
+    /// Its national and league cups' draws (`rules/national_cups.json`; upstream
+    /// `World_Cups`), in their order.
+    #[must_use]
+    pub fn national_cups(&self) -> &[NationalCup] {
+        &self.national_cups
+    }
+
     /// The off-file pool serving `country`'s team file, none for none (`rules/team_pools.json`;
     /// upstream `pool_for`: the first of the country's).
     #[must_use]
@@ -552,6 +563,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let league_groups = groups::league_groups(rules.league_groups, problems);
     let team_pools = groups::team_pools(rules.team_pools, &package.teams, problems);
     let league_phases = phases::league_phases(rules.league_phases, problems);
+    let national_cups = national_cups::national_cups(rules.national_cups, &ids, problems);
     let (leagues, league_blocks) = (leagues?, league_blocks?);
     let (cups, tournaments) = (cups?, tournaments?);
     let played = played(&Parts {
@@ -601,6 +613,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         league_groups: league_groups?,
         team_pools: team_pools?,
         league_phases: league_phases?,
+        national_cups: national_cups?,
         played,
         countries,
         ids,
@@ -617,6 +630,7 @@ mod tests {
 
     use super::*;
     use crate::competition::league_phase::Format;
+    use crate::competition::national_cups::CupSlot;
     use crate::competition::schedule::{Pair, Schedule};
     use crate::competition::tournament::Ranking;
     use crate::fixture::{ALBANIA, ENGLAND, package, package_with};
@@ -1109,6 +1123,55 @@ mod tests {
                 "rules/league_groups.json: leagues[1].levels[1].sizes: 0 groups at a level: 1 to 9",
                 "rules/league_groups.json: leagues[2].levels: 9 levels: 1 to 8",
                 "rules/team_pools.json: pools[0].roster: no roster teams/NONE_POOL.json",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_world_s_national_cups_draws_are_of_its_cups() {
+        let mut package = package();
+        let world = World::from_package(&package).expect("valid");
+        assert!(world.national_cups().is_empty(), "none without the file");
+        let draw =
+            |id: &str, slot, order1: Option<Vec<u8>>, flips: Vec<u16>| rules_file::NationalCup {
+                id: id.to_owned(),
+                country: 0,
+                slot,
+                clubs: 2,
+                ties: 1,
+                europe: true,
+                rounds: 2,
+                flips,
+                quotas: vec![[0, 2, 0]],
+                order1,
+                numbered_from: Some(4),
+            };
+        package.rules.national_cups = Some(rules_file::NationalCups {
+            cups: vec![draw("_albanianCup", 1, Some(vec![0]), vec![1])],
+        });
+        let world = World::from_package(&package).expect("valid");
+        let [cup] = world.national_cups() else {
+            panic!("one cup");
+        };
+        assert_eq!(world.cup(cup.cup).record.id.as_str(), "_albanianCup");
+        assert_eq!(
+            (cup.slot, cup.europe, cup.numbered_from, cup.quotas.len()),
+            (CupSlot::National, true, Some(4), 1)
+        );
+        package.rules.national_cups = Some(rules_file::NationalCups {
+            cups: vec![
+                draw("_none", 1, None, vec![0]),
+                draw("_euroCup", 3, Some(vec![0, 1]), Vec::new()),
+            ],
+        });
+        assert_eq!(
+            problems(&package),
+            [
+                "rules/national_cups.json: cups[0].id: no cup is called _none",
+                "rules/national_cups.json: cups[1].id: _euroCup is a tournament, not a cup",
+                "rules/national_cups.json: cups[1].slot: slot 3: 1 or 2",
+                "rules/national_cups.json: cups[1].order1: 2 entries, not 1",
+                "rules/national_cups.json: cups[1].flips: 0 entries, not 1",
             ]
         );
     }

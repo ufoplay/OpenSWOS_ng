@@ -251,6 +251,9 @@ pub enum Problem {
     /// A league phase of pots other than 4 or 6.
     #[error("{0} pots: 4 or 6")]
     PhasePots(u8),
+    /// A national cup's slot other than 1 (the national cup) or 2 (the league cup).
+    #[error("slot {0}: 1 or 2")]
+    CupSlot(u8),
     /// A league's play-off count that is not its divisions' or its play-offs'.
     #[error("{found} entries, where the league has {expected}")]
     PlayoffCount {

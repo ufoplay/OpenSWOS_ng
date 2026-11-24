@@ -261,6 +261,22 @@ pub struct WorldCupEntry {
     /// `record`, its seed list the cup's `n` clubs: a list past the record's 32 continues
     /// after it.
     pub record: CupRecord,
+    /// `ties`: round 1's real ties (the byes after them).
+    pub ties: u8,
+    /// `europe`: its winner takes the country's league-cup European place.
+    pub europe: u8,
+    /// `rounds`: the rounds of the first season's real draw.
+    pub rounds: u8,
+    /// `flips`: each later round's ties played the other way round (bit `k`), `rounds - 1` of
+    /// them (none for a null array).
+    pub flips: Vec<u16>,
+    /// `quota`: each of its `groups` divisions' (its division, its clubs, their byes).
+    pub quotas: Vec<[u8; 3]>,
+    /// `order1`: round 1's ties' places in the bracket, `n - ties` of them, none for a null
+    /// array.
+    pub order1: Option<Vec<u8>>,
+    /// `numbered`, `firstRound`: its rounds named by number, from that round.
+    pub numbered: (u8, u8),
 }
 
 /// A country's entry in upstream's `_countriesTable` (src/strings_data.c): its continent's
