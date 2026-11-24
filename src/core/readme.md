@@ -405,6 +405,10 @@ Today the state's records and their encoding:
   `ball_possession` (upstream's ball_possession.c), today its leaves: the ball's destinations by
   the restart (`BallDestTable`), a team's nearest player facing a direction. The nearest
   player's scans share `team_control`'s (upstream's unsigned compare, the first of equal ones).
+- `stoppage`: a world's stoppage time (upstream's stoppage.c, the SWOS 96/97 Mod's, MIT): at a
+  half's end the half's events and dead-ball ticks give the minutes added, played at the
+  10-minute match's pace; its era (`rules::StoppageEra`: the caps, the base, the dead-ball
+  rate) is the match's, none without stoppage time. The clock's "+N" picture is the view's.
 - `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
   the statistics' overlay, the goals' save flags, the players' halves played, the highlight
   ring's start (`init_current_goal_highlight`, refused when its base is not the ring or a scene

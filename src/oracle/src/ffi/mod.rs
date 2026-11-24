@@ -250,6 +250,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/referee_c.rs"));
     }
 
+    /// src/stoppage.c.
+    pub(crate) mod stoppage_c {
+        include!(concat!(env!("OUT_DIR"), "/stoppage_c.rs"));
+    }
+
     /// src/ai.c.
     pub(crate) mod ai_c {
         include!(concat!(env!("OUT_DIR"), "/ai_c.rs"));

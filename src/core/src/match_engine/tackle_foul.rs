@@ -34,10 +34,10 @@ const CARD_RED: u16 = 2;
 const CARD_SECOND_YELLOW: u16 = 3;
 
 /// A team's statistics' word of its bookings (`TeamStatisticsData.bookings`).
-const STATS_BOOKINGS: usize = 3;
+pub(crate) const STATS_BOOKINGS: usize = 3;
 
 /// A team's statistics' word of its sendings-off (`TeamStatisticsData.sendingsOff`).
-const STATS_SENDINGS_OFF: usize = 4;
+pub(crate) const STATS_SENDINGS_OFF: usize = 4;
 
 /// A team's players in its game record.
 const TEAM_GAME_PLAYERS: usize = 16;

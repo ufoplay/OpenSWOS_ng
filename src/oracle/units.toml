@@ -855,8 +855,21 @@ path = "src/sfx_crowd.c"
 [[data]]
 path = "src/statistics.c"
 
-[[data]]
+# A world's stoppage time (M6 #3g): run on a loaded match state.
+[[unit]]
 path = "src/stoppage.c"
+functions = [
+    "Stoppage_Reset",
+    "Stoppage_Delta",
+    "Stoppage_MinuteRoll",
+    "Stoppage_Check",
+    "Stoppage_Whistle",
+    "Stoppage_DeadBall",
+    "Stoppage_ClockOnes",
+    "Stoppage_ClockPlus",
+    "Stoppage_GoalMinute",
+]
+variables = []
 
 [[data]]
 path = "src/update_players.c"

@@ -89,6 +89,24 @@ pub enum MatchFn {
     /// `GetClosestNonControlledPlayerInDirection` of a direction, of a team: answers as
     /// [`MatchFn::FindClosestPlayerToBallFacing`].
     ClosestNonControlledInDirection(u16, u8),
+    /// `Stoppage_Reset`.
+    StoppageReset,
+    /// `Stoppage_Delta` of a step: answers the step.
+    StoppageDelta(u16),
+    /// `Stoppage_MinuteRoll`: answers it.
+    StoppageMinuteRoll,
+    /// `Stoppage_Check`: answers it.
+    StoppageCheck,
+    /// `Stoppage_Whistle`.
+    StoppageWhistle,
+    /// `Stoppage_DeadBall` of ticks.
+    StoppageDeadBall(u16),
+    /// `Stoppage_ClockOnes` of a digit: answers it.
+    StoppageClockOnes(u8),
+    /// `Stoppage_ClockPlus`: answers it.
+    StoppageClockPlus,
+    /// `Stoppage_GoalMinute`: answers it.
+    StoppageGoalMinute,
 }
 
 /// What a call is set up with: the match's shape and game style, the rules it is played by.
@@ -106,6 +124,13 @@ pub struct MatchSetup {
     pub world_rules: u32,
     /// The testers' rule: no injuries, no cards.
     pub no_injuries_cards: bool,
+    /// The world the match is played in, by its first year, none for 1996-97's game
+    /// (`WorldRules_World`, `World_FirstYear`).
+    pub world: Option<u16>,
+    /// The game's type (`_gameType`: 4 a career).
+    pub game_type: u16,
+    /// A training match (`_trainingGame`).
+    pub training: bool,
 }
 
 /// What the match keeps outside the registry that it reads back.

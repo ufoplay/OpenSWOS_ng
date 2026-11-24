@@ -22,6 +22,53 @@ pub(crate) static mut _s_pitchFullPtrs: [*mut u8; PITCH_POINTERS] =
 /// A world's match rules on (`WRULE_*` bits), as a test sets them.
 static mut WORLD_RULES: u32 = 0;
 
+/// The world a match is played in, by its first season's year, none for 1996-97's game, as a
+/// test sets it.
+static mut WORLD: Option<u16> = None;
+
+/// The world `world` (its first year, none for 1996-97's game) as [`WorldRules_World`] and
+/// [`World_FirstYear`] answer it.
+pub(crate) fn set_world(world: Option<u16>) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { WORLD = world };
+}
+
+/// Whether the match is played in a world other than 1996-97's (src/world_rules.c
+/// `WorldRules_World`): the test's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldRules_World() -> i32 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    i32::from(unsafe { WORLD }.is_some())
+}
+
+/// The world's first season's year (src/world.c `World_FirstYear`): the test's, 1996-97's
+/// game's 1996.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_FirstYear() -> u16 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    unsafe { WORLD }.unwrap_or(GAME_FIRST_YEAR)
+}
+
+/// 1996-97's game's first year.
+const GAME_FIRST_YEAR: u16 = 1996;
+
+/// Whether the arcade's match is played (src/arcade.c `_gArcadeMode`): never in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) static mut _gArcadeMode: std::ffi::c_int = 0;
+
+/// Whether an online match is played (src/netplay_match.c `NetplayMatch_IsLive`): never in the
+/// oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn NetplayMatch_IsLive() -> i32 {
+    0
+}
+
+/// An online match's host's switches (`NetplayMatch_HostSwitches`): none, -1.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn NetplayMatch_HostSwitches() -> i32 {
+    -1
+}
+
 /// `rules` (`WRULE_*` bits) as [`WorldRules_On`] answers them.
 pub(crate) fn set_world_rules(rules: u32) {
     // SAFETY: a plain write of a global the lock's holder owns.

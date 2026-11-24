@@ -8,10 +8,12 @@ use super::bindings::match_setup_c as setup;
 use super::bindings::referee_c as referee;
 use super::bindings::sim_state_c as sim;
 use super::bindings::sprites_c as sprites;
+use super::bindings::stoppage_c as stoppage;
+use super::bindings::swos_amiga_data_imports_c as data;
 use super::bindings::tackle_foul_c as tackle;
 use super::bindings::team_control_c as control;
 use super::bindings::test_rules_c as test_rules;
-use super::{engine, sim_state, style};
+use super::{engine, sim_state, stubs, style};
 use crate::match_call::{MatchExtra, MatchFn, MatchSetup};
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
@@ -99,10 +101,13 @@ pub(crate) fn call(
     style::apply_game_style();
     style::set_tweaks(setup.tweaks);
     engine::set_world_rules(setup.world_rules);
+    engine::set_world(setup.world);
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe {
         test_rules::TestRules_Force(i32::from(setup.no_injuries_cards));
         tackle::_plgD3Param = setup.cards_track.cast_signed();
+        stubs::_gameType = setup.game_type;
+        data::_trainingGame = [u16::from(setup.training)];
     }
     sim_state::load(state, ALL_TIERS, setup.shape)?;
     // SAFETY: upstream's functions over the globals the load wrote; a plain write of a global.
@@ -210,6 +215,25 @@ pub(crate) fn call(
                     team_pointer(team + 1).cast(),
                 );
                 return answered(sprite_answer(found.addr()));
+            }
+            MatchFn::StoppageReset => stoppage::Stoppage_Reset(),
+            MatchFn::StoppageDelta(delta) => {
+                return answered(i64::from(stoppage::Stoppage_Delta(delta)));
+            }
+            MatchFn::StoppageMinuteRoll => {
+                return answered(i64::from(stoppage::Stoppage_MinuteRoll()));
+            }
+            MatchFn::StoppageCheck => return answered(i64::from(stoppage::Stoppage_Check())),
+            MatchFn::StoppageWhistle => stoppage::Stoppage_Whistle(),
+            MatchFn::StoppageDeadBall(ticks) => stoppage::Stoppage_DeadBall(ticks),
+            MatchFn::StoppageClockOnes(ones) => {
+                return answered(i64::from(stoppage::Stoppage_ClockOnes(ones)));
+            }
+            MatchFn::StoppageClockPlus => {
+                return answered(i64::from(stoppage::Stoppage_ClockPlus()));
+            }
+            MatchFn::StoppageGoalMinute => {
+                return answered(i64::from(stoppage::Stoppage_GoalMinute()));
             }
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(

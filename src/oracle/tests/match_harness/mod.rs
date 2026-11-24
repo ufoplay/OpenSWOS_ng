@@ -168,6 +168,9 @@ const TWEAK_CPU_CARDS: u32 = 1;
 /// `WRULE_CPU_CARDS`'s bit.
 const WRULE_CPU_CARDS: u32 = 1 << 1;
 
+/// `WRULE_STOPPAGE`'s bit.
+const WRULE_STOPPAGE: u32 = 1;
+
 /// What a call runs in: a game style, the rules, whether the computer's sides are booked by a
 /// world's rule (else by the tweak).
 #[derive(Debug, Clone, Copy)]
@@ -178,6 +181,22 @@ pub struct Setting {
     pub rules: MatchRules,
     /// Whether the computer's bookings are a world's rule's.
     pub cpu_cards_by_world: bool,
+    /// The world the match is played in and how.
+    pub world: WorldSetting,
+}
+
+/// The world a match is played in and how: its first year (none for 1996-97's game), the
+/// game's type, a training match, the world's stoppage time rule.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WorldSetting {
+    /// The world's first year, none for 1996-97's game.
+    pub first_year: Option<u16>,
+    /// The game's type (`_gameType`).
+    pub game_type: u16,
+    /// A training match.
+    pub training: bool,
+    /// The world's STOPPAGE TIME rule on.
+    pub stoppage_rule: bool,
 }
 
 impl Default for Setting {
@@ -186,6 +205,7 @@ impl Default for Setting {
             style: &Amiga50Hz,
             rules: MatchRules::default(),
             cpu_cards_by_world: false,
+            world: WorldSetting::default(),
         }
     }
 }
@@ -259,8 +279,15 @@ pub fn alike_answer(
             WRULE_CPU_CARDS
         } else {
             0
+        } | if setting.world.stoppage_rule {
+            WRULE_STOPPAGE
+        } else {
+            0
         },
         no_injuries_cards: rules.no_injuries_cards,
+        world: setting.world.first_year,
+        game_type: setting.world.game_type,
+        training: setting.world.training,
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)
