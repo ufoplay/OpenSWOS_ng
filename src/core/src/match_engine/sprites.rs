@@ -9,6 +9,9 @@ pub const SPRITES: usize = 82;
 /// `_teamSpritesTable`'s slots before its sentinel.
 pub const TEAM_SPRITE_SLOTS: usize = 104;
 
+/// A team's players on the pitch, its sprites' table's: its goalkeeper and 10.
+pub const TEAM_PLAYERS: u16 = 11;
+
 /// A sprite of the match.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SpriteId {
@@ -394,15 +397,12 @@ impl SpriteId {
 mod tests {
     use super::*;
 
-    /// A team's sprites in the table: its goalkeeper and 10 outfield players.
-    const TEAM_SLOTS: u16 = 11;
-
     #[test]
     fn each_sprite_is_numbered_by_its_first_slot() {
         assert_eq!(SpriteId::Goalie1.slot(), 0);
         assert_eq!(SpriteId::Team1Player2.slot(), 1);
-        assert_eq!(SpriteId::Goalie2.slot(), TEAM_SLOTS);
-        assert_eq!(SpriteId::BallShadow.slot(), 2 * TEAM_SLOTS);
+        assert_eq!(SpriteId::Goalie2.slot(), TEAM_PLAYERS);
+        assert_eq!(SpriteId::BallShadow.slot(), 2 * TEAM_PLAYERS);
         assert_eq!(
             SpriteId::Advert7.slot(),
             u16::try_from(TEAM_SPRITE_SLOTS - 1).expect("104 slots")
@@ -419,7 +419,7 @@ mod tests {
     fn a_slot_holding_a_sprite_again_is_that_sprite() {
         // The drawn sprites list the players again: slot 26 is the first goalkeeper's.
         assert_eq!(
-            SpriteId::at_slot(2 * TEAM_SLOTS + 4),
+            SpriteId::at_slot(2 * TEAM_PLAYERS + 4),
             Some(SpriteId::Goalie1)
         );
         let past = u16::try_from(TEAM_SPRITE_SLOTS).expect("104 slots");

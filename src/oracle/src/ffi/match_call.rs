@@ -6,6 +6,7 @@ use super::bindings::referee_c as referee;
 use super::bindings::sim_state_c as sim;
 use super::bindings::sprites_c as sprites;
 use super::bindings::tackle_foul_c as tackle;
+use super::bindings::team_control_c as control;
 use super::bindings::test_rules_c as test_rules;
 use super::{engine, sim_state, style};
 use crate::match_call::{MatchExtra, MatchFn, MatchSetup};
@@ -130,6 +131,12 @@ pub(crate) fn call(
             }
             MatchFn::SendPlayerAway(slot, team) => {
                 tackle::SendPlayerAway(sprite(slot).cast(), team_pointer(team + 1).cast());
+            }
+            MatchFn::UpdateControlledPlayer(team) => {
+                control::UpdateControlledPlayer(team_pointer(team + 1).cast());
+            }
+            MatchFn::UpdatePlayerBeingPassedTo(team) => {
+                control::UpdatePlayerBeingPassedTo(team_pointer(team + 1).cast());
             }
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(

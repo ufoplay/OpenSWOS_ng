@@ -8,7 +8,7 @@ use openswos_common::{ByteReader, ByteWriter, ReadError};
 use thiserror::Error;
 
 use super::ids::{AnimTable, FrameArray};
-use super::sprites::{SpriteId, TEAM_SPRITE_SLOTS};
+use super::sprites::{SpriteId, TEAM_PLAYERS, TEAM_SPRITE_SLOTS};
 
 /// The null pointer's identity (`IDENTITY_NULL`).
 const IDENTITY_NULL: u32 = 0;
@@ -165,6 +165,17 @@ impl Target for SpritesTableSlot {
 
     fn at(object: u16, element: u16) -> Option<Self> {
         (object == 0 && usize::from(element) <= TEAM_SPRITE_SLOTS).then_some(Self(element))
+    }
+}
+
+impl SpritesTableSlot {
+    /// The 11 sprites of the team whose table starts here, none when the table holds no 11 from
+    /// here.
+    #[must_use]
+    pub fn players(self) -> Option<Vec<SpriteId>> {
+        (0..TEAM_PLAYERS)
+            .map(|offset| self.0.checked_add(offset).and_then(SpriteId::at_slot))
+            .collect()
     }
 }
 
@@ -372,6 +383,21 @@ mod tests {
             Pointer::<T>::from_identity(word),
             Err(PortableError::Unresolved { .. })
         )
+    }
+
+    #[test]
+    fn a_team_s_players_are_the_11_from_its_slot() {
+        let bottom = SpritesTableSlot(TEAM_PLAYERS)
+            .players()
+            .expect("the bottom team's");
+        assert_eq!(
+            (bottom.first(), bottom.last(), bottom.len()),
+            (Some(&SpriteId::Goalie2), Some(&SpriteId::Team2Player11), 11)
+        );
+        let last = u16::try_from(TEAM_SPRITE_SLOTS).expect("104") - TEAM_PLAYERS;
+        assert!(SpritesTableSlot(last).players().is_some());
+        assert_eq!(SpritesTableSlot(last + 1).players(), None, "past the table");
+        assert_eq!(SpritesTableSlot(u16::MAX).players(), None);
     }
 
     #[test]

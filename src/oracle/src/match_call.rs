@@ -47,6 +47,10 @@ pub enum MatchFn {
     TrySendingOffThePlayer(u16, u8),
     /// `SendPlayerAway` of the sprite of a slot, of a team.
     SendPlayerAway(u16, u8),
+    /// `UpdateControlledPlayer` of a team.
+    UpdateControlledPlayer(u8),
+    /// `UpdatePlayerBeingPassedTo` of a team.
+    UpdatePlayerBeingPassedTo(u8),
 }
 
 /// What a call is set up with: the match's shape and game style, the rules it is played by.

@@ -9,14 +9,11 @@ use thiserror::Error;
 
 use super::game_types::PlayerState;
 use super::ids::AnimTable;
-use super::portable::{Pointer, SpritesTableSlot};
+use super::portable::Pointer;
 use super::records::TeamInfo;
 use super::referee::{RefereeError, init_referee_animation_table};
 use super::sprites::SpriteId;
 use super::state::{ANIMATED_PATTERNS_LEN, MatchState};
-
-/// A team's players on the pitch: its goalkeeper and 10.
-const TEAM_PLAYERS: u16 = 11;
 
 /// Where the referee waits off the pitch (`RemoveReferee`): x.
 const REFEREE_AWAY_X: i16 = 276;
@@ -75,12 +72,10 @@ pub fn reset_both_teams_passing_kicking(state: &mut MatchState) {
 
 /// A team's 11 sprites, by its sprites' table.
 fn team_sprites(team: &TeamInfo) -> Result<Vec<SpriteId>, StopError> {
-    let Pointer::To(SpritesTableSlot(first)) = team.sprites_table else {
+    let Pointer::To(first) = team.sprites_table else {
         return Err(StopError::NoSprites);
     };
-    (first..first + TEAM_PLAYERS)
-        .map(|slot| SpriteId::at_slot(slot).ok_or(StopError::NoSprites))
-        .collect()
+    first.players().ok_or(StopError::NoSprites)
 }
 
 /// Whether a player of state `state` stops where he is (upstream `stopPlayers`): the Amiga's
@@ -164,6 +159,8 @@ mod tests {
     use openswos_game_style::{Amiga50Hz, Dos70Hz};
 
     use super::*;
+    use crate::match_engine::portable::SpritesTableSlot;
+    use crate::match_engine::sprites::TEAM_PLAYERS;
 
     #[test]
     fn the_ball_is_placed_its_height_s_fraction_kept() {

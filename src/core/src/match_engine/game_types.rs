@@ -123,6 +123,42 @@ impl GameState {
     }
 }
 
+/// Whether the ball is in play (`_gameStatePl`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PlayState {
+    /// `ST_GAME_IN_PROGRESS`.
+    InProgress,
+    /// `ST_STOPPED`.
+    Stopped,
+}
+
+/// `ST_GAME_IN_PROGRESS`'s code.
+const IN_PROGRESS: u16 = 100;
+
+/// `ST_STOPPED`'s code.
+const STOPPED: u16 = 101;
+
+impl PlayState {
+    /// The play state of word `code`, none for another code.
+    #[must_use]
+    pub const fn of_word(code: u16) -> Option<Self> {
+        match code {
+            IN_PROGRESS => Some(Self::InProgress),
+            STOPPED => Some(Self::Stopped),
+            _ => None,
+        }
+    }
+
+    /// Its word.
+    #[must_use]
+    pub const fn word(self) -> u16 {
+        match self {
+            Self::InProgress => IN_PROGRESS,
+            Self::Stopped => STOPPED,
+        }
+    }
+}
+
 /// A player's state (`Sprite.playerState`; `PL_*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -199,6 +235,14 @@ mod tests {
         assert_eq!(GameState::of_word(32), None);
         assert_eq!(GameState::of_word(0x100), None);
         assert_eq!(u8::from(GameState::ResultOnHalftime), 25);
+    }
+
+    #[test]
+    fn a_play_state_is_its_code() {
+        assert_eq!(PlayState::of_word(100), Some(PlayState::InProgress));
+        assert_eq!(PlayState::of_word(101), Some(PlayState::Stopped));
+        assert_eq!(PlayState::of_word(0), None);
+        assert_eq!(PlayState::Stopped.word(), STOPPED);
     }
 
     #[test]

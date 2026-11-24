@@ -416,6 +416,12 @@ path = "src/tackle_foul.c"
 functions = ["TryBookingThePlayer", "TrySendingOffThePlayer", "SendPlayerAway"]
 variables = ["_plgD3Param", "_lastTeamBooked"]
 
+# A team's control of its players (M6 #3d): run on a loaded match state.
+[[unit]]
+path = "src/team_control.c"
+functions = ["UpdateControlledPlayer", "UpdatePlayerBeingPassedTo"]
+variables = []
+
 # A long bench (M6): whether the match has one (`LongBench_On`: `s_places`, set through the
 # oracle's accessor) decides which regions the match state holds.
 [[unit]]
@@ -815,9 +821,6 @@ path = "src/statistics.c"
 
 [[data]]
 path = "src/stoppage.c"
-
-[[data]]
-path = "src/team_control.c"
 
 [[data]]
 path = "src/update_players.c"

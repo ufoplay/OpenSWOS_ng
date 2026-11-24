@@ -387,6 +387,12 @@ Today the state's records and their encoding:
   competition's suspensions' track, whether the computer's sides are booked, the testers'
   rule); `tackle_foul`: a booking, a sending-off (the card states' tables, a competition's
   track's own), a player sent away; refused where upstream reads past its tables or records.
+- `team_control`: a team's players (upstream's team_control.c): the one it controls (its
+  players' ball distances kept, the squares' sum wrapping; its nearest who may play the ball
+  while it is out of play for the team, upstream's unsigned compare, the first of equal ones)
+  and the one it would pass to (by the distances kept; a shoot-out's shooter); refused where
+  upstream reads through the -1 sentinel or past the sprites' table. The ball in play or
+  stopped is `game_types::PlayState`; a team's 11 sprites, `SpritesTableSlot::players`.
 - `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
   the statistics' overlay, the goals' save flags, the players' halves played, the highlight
   ring's start (`init_current_goal_highlight`, refused when its base is not the ring or a scene
