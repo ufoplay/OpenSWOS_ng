@@ -3,6 +3,10 @@
 
 use thiserror::Error;
 
+mod tackles;
+
+pub use tackles::*;
+
 use super::portable::{Pointer, TeamSide};
 use super::rules::MatchRules;
 use super::sprites::SpriteId;

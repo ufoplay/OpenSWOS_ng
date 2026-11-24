@@ -387,6 +387,8 @@ Today the state's records and their encoding:
   competition's suspensions' track, whether the computer's sides are booked, the testers'
   rule); `tackle_foul`: a booking, a sending-off (the card states' tables, a competition's
   track's own), a player sent away; refused where upstream reads past its tables or records.
+  Its `tackles`: the ball tackled, a tackler down, a player tackled and injured, the foul test
+  and its cards and restart, a goalkeeper's catch, a tackle begun.
 - `team_control`: a team's players (upstream's team_control.c): the one it controls (its
   players' ball distances kept, the squares' sum wrapping; its nearest who may play the ball
   while it is out of play for the team, upstream's unsigned compare, the first of equal ones)

@@ -140,7 +140,22 @@ pub enum MatchFn {
     UpdateControlledPlayerNumbers,
     /// `MarkPlayer`.
     MarkPlayer,
+    /// A tackle's function of [`TACKLE_FUNCTIONS`] by index, of the sprite of a slot, of a team.
+    Tackle(u8, u16, u8),
+    /// `PlayerBeginTackling` of a direction, the sprite of a slot, a team.
+    BeginTackling(i16, u16, u8),
 }
+
+/// The tackles' functions [`MatchFn::Tackle`] calls, by index.
+pub const TACKLE_FUNCTIONS: [&str; 7] = [
+    "PlayerTackledTheBallWeak",
+    "PlayerTackledTheBallStrong",
+    "SetPlayerDowntimeAfterTackle",
+    "PlayerTackled",
+    "PlayerTacklingTestFoul",
+    "GoalkeeperCaughtTheBall",
+    "TestFoulForPenaltyAndFreeKick",
+];
 
 /// The sound functions [`MatchFn::Sound`] calls, by index.
 pub const SOUND_FUNCTIONS: [&str; 24] = [
@@ -200,6 +215,10 @@ pub struct MatchSetup {
     /// Whether the match's shirt numbers 17 to 99 have sprites (`ShirtNumber_Sprite`'s
     /// `s_match.ok`, the oracle's stub's).
     pub shirt_numbers_made: bool,
+    /// The game's length's index (`_gameLengthInGame`).
+    pub game_length: u16,
+    /// The chance of a foul's card (`_playerCardChance`).
+    pub card_chance: i16,
 }
 
 /// What the match keeps outside the registry that it reads back.

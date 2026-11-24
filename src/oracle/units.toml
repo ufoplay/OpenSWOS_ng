@@ -421,8 +421,20 @@ variables = []
 # suspensions' track and the team last booked set and read.
 [[unit]]
 path = "src/tackle_foul.c"
-functions = ["TryBookingThePlayer", "TrySendingOffThePlayer", "SendPlayerAway"]
-variables = ["_plgD3Param", "_lastTeamBooked"]
+functions = [
+    "TryBookingThePlayer",
+    "TrySendingOffThePlayer",
+    "SendPlayerAway",
+    "PlayerTackledTheBallWeak",
+    "PlayerTackledTheBallStrong",
+    "SetPlayerDowntimeAfterTackle",
+    "PlayerTackled",
+    "PlayerTacklingTestFoul",
+    "GoalkeeperCaughtTheBall",
+    "TestFoulForPenaltyAndFreeKick",
+    "PlayerBeginTackling",
+]
+variables = ["_plgD3Param", "_lastTeamBooked", "_gameLengthInGame", "_playerCardChance"]
 
 # A team's control of its players (M6 #3d): run on a loaded match state.
 [[unit]]

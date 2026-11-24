@@ -165,6 +165,9 @@ pub fn random_state(oracle: &mut Oracle, seed: u64, shape: Shape) -> MatchState 
 /// `TWEAK_CPU_CARDS`.
 const TWEAK_CPU_CARDS: u32 = 1;
 
+/// `TWEAK_MORE_FOULS`.
+const TWEAK_MORE_FOULS: u32 = 1 << 3;
+
 /// `WRULE_CPU_CARDS`'s bit.
 const WRULE_CPU_CARDS: u32 = 1 << 1;
 
@@ -274,6 +277,10 @@ pub fn alike_answer(
             TWEAK_CPU_CARDS
         } else {
             0
+        } | if rules.more_fouls {
+            TWEAK_MORE_FOULS
+        } else {
+            0
         },
         world_rules: if rules.cpu_cards && setting.cpu_cards_by_world {
             WRULE_CPU_CARDS
@@ -291,6 +298,8 @@ pub fn alike_answer(
         view: (rules.view.width, rules.view.height, rules.view.draw_width),
         fixed_random: rules.fixed_random,
         shirt_numbers_made: rules.shirt_numbers_made,
+        game_length: rules.game_length,
+        card_chance: rules.card_chance,
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)

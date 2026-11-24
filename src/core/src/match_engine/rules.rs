@@ -27,6 +27,14 @@ pub struct MatchRules {
     /// src/shirt_numbers.c `s_match.ok`: the view makes them from the match's sprites; without
     /// them those numbers show none).
     pub shirt_numbers_made: bool,
+    /// The game's length, by its setting's index: 3, 5, 7 or 10 minutes (`_gameLengthInGame`:
+    /// the tackles' injury chance, the clock's step).
+    pub game_length: u16,
+    /// The match's chance of a foul's card, of 16 (`_playerCardChance`, drawn at kick-off).
+    pub card_chance: i16,
+    /// The more fouls tweak: one borderline tackle in 16 a foul (`[tweaks] more_fouls`,
+    /// `TWEAK_MORE_FOULS`).
+    pub more_fouls: bool,
 }
 
 /// The view a match is simulated in (upstream display.h `_sim_view_width`, `_sim_view_height`,

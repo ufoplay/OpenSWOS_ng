@@ -116,6 +116,8 @@ pub(crate) fn call(
     unsafe {
         test_rules::TestRules_Force(i32::from(setup.no_injuries_cards));
         tackle::_plgD3Param = setup.cards_track.cast_signed();
+        tackle::_gameLengthInGame = setup.game_length.cast_signed();
+        tackle::_playerCardChance = setup.card_chance;
         stubs::_gameType = setup.game_type;
         data::_trainingGame = [u16::from(setup.training)];
         stubs::_replayFixedRandom = setup
@@ -270,6 +272,28 @@ pub(crate) fn call(
             }
             MatchFn::MovePlayers => player_anim::MovePlayers(),
             MatchFn::Sound(index) => sound(index),
+            MatchFn::Tackle(index, slot, team) => {
+                let functions: [unsafe extern "C-unwind" fn(
+                    *mut tackle::Sprite,
+                    *mut tackle::TeamGeneralInfo,
+                ); 7] = [
+                    tackle::PlayerTackledTheBallWeak,
+                    tackle::PlayerTackledTheBallStrong,
+                    tackle::SetPlayerDowntimeAfterTackle,
+                    tackle::PlayerTackled,
+                    tackle::PlayerTacklingTestFoul,
+                    tackle::GoalkeeperCaughtTheBall,
+                    tackle::TestFoulForPenaltyAndFreeKick,
+                ];
+                functions[usize::from(index)](sprite(slot).cast(), team_pointer(team + 1).cast());
+            }
+            MatchFn::BeginTackling(direction, slot, team) => {
+                tackle::PlayerBeginTackling(
+                    direction,
+                    sprite(slot).cast(),
+                    team_pointer(team + 1).cast(),
+                );
+            }
             MatchFn::ActivateReferee => referee::ActivateReferee(),
             MatchFn::SetRefereeToLeavingState => referee::SetRefereeToLeavingState(),
             MatchFn::UpdateReferee => referee::UpdateReferee(),

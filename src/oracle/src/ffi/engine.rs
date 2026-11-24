@@ -117,6 +117,39 @@ pub(crate) extern "C-unwind" fn ModMatch_MarkOffset() -> i16 {
     0
 }
 
+/// Whether `--contest-log` writes its log (src/contest_log.c `g_contestLogOn`): never in the
+/// oracle.
+#[unsafe(no_mangle)]
+pub(crate) static mut g_contestLogOn: i32 = 0;
+
+/// The contest log's line for a tackler down (src/contest_log.c `ContestLog_Down`): never
+/// written, the log off.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ContestLog_Down(
+    _team: *const std::ffi::c_void,
+    _player: *const std::ffi::c_void,
+    _ticks: i32,
+) {
+}
+
+/// A gameplay mod's match without injuries (src/mod_match.c `ModMatch_NoInjuries`): no mod, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_NoInjuries() -> i32 {
+    0
+}
+
+/// A gameplay mod's match of straight reds (`ModMatch_StraightReds`): no mod, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_StraightReds() -> i32 {
+    0
+}
+
+/// A gameplay mod's match without tackles (`ModMatch_NoTackles`): no mod, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_NoTackles() -> i32 {
+    0
+}
+
 /// The pitch drawn (src/pitch.c `DrawChunkyPitch`): nothing in the oracle.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn DrawChunkyPitch() {}
