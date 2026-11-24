@@ -110,8 +110,8 @@ impl<T: Target> Pointer<T> {
                 let [object_high, object_low, element_high, element_low] = (word - 1).to_be_bytes();
                 let object = u16::from_be_bytes([object_high, object_low]);
                 let element = u16::from_be_bytes([element_high, element_low]);
+                // The unknown identity's object (0xFFFF) is past every kind's list.
                 T::at(object, element)
-                    .filter(|_| word != IDENTITY_UNKNOWN)
                     .map(Self::To)
                     .ok_or(PortableError::Unresolved {
                         kind: T::KIND,

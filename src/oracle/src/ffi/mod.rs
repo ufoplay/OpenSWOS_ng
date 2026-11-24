@@ -20,6 +20,7 @@ pub(crate) mod running;
 pub(crate) mod sim;
 pub(crate) mod sim_play;
 pub(crate) mod sim_result;
+pub(crate) mod sim_state;
 pub(crate) mod stage;
 pub(crate) mod stubs;
 pub(crate) mod style;
@@ -230,6 +231,11 @@ mod bindings {
     /// src/world_cups.c.
     pub(crate) mod world_cups_c {
         include!(concat!(env!("OUT_DIR"), "/world_cups_c.rs"));
+    }
+
+    /// src/sim_state.c.
+    pub(crate) mod sim_state_c {
+        include!(concat!(env!("OUT_DIR"), "/sim_state_c.rs"));
     }
 
     /// src/uefa_coef.c.

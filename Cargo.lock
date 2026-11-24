@@ -702,6 +702,8 @@ version = "0.1.0"
 dependencies = [
  "openswos_common",
  "openswos_competitions_json_resource",
+ "openswos_hil_resource",
+ "openswos_math",
  "openswos_poolplyr_resource",
  "openswos_rng",
  "openswos_tac_resource",

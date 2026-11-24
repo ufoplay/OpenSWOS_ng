@@ -8,3 +8,4 @@ pub mod ids;
 pub mod portable;
 pub mod records;
 pub mod sprites;
+pub mod state;

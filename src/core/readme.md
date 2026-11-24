@@ -360,6 +360,15 @@ Today the state's records and their encoding:
 - `ids`: the 33 animation tables and 268 frame-index arrays the identities number
   (upstream src/sim_state_ids.h); `sprites`: the 82 sprites, each by its first slot of the
   104 of `_teamSpritesTable` (the players are listed twice).
+- `state`: the state itself (`MatchState`): the registry's 362 regions in their order, typed
+  and grouped as it groups them (`generators`, `clock`, `input`, `flow`, `camera`, `ball`, `ai`,
+  `teams`, `sprites` by `SpriteId`, `referee`, `controls`, `bench`, `penalties`, `replay`,
+  `crowd`, `adverts`, `animation`, `draw_list`, the VIEW tier's `highlights`, `result`; a long
+  bench's places and a mod's words while the match has them, `Shape`). Its portable encoding
+  (`to_portable`, `from_portable` by `Tiers`), its checksum (`hash`: a HUD sprite's display
+  fields 0) and the registry's layout hash (`layout_hash`) are upstream's. The regions, their
+  codec and the layouts' table are generated from upstream's registry with the sizes its build
+  reports.
 - `records`: a sprite (`Sprite`, 110 bytes; a HUD sprite's display fields hash as 0), a
   team's match info (`TeamInfo`, 144), its game record (the highlights' `TeamGame`, 1018,
   words big-endian), a scorer (`ScorerInfo`, 66), each `Portable` in upstream's layout.

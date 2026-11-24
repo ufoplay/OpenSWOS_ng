@@ -780,9 +780,9 @@ of the state after it.
 
 | # | Unit | Notes |
 |---|---|---|
-| 1 | The match state | src/sim_state.c's SIM and VIEW tiers as `MatchState`, its portable encoding byte-identical with upstream's. In steps. |
+| 1 ✅ | The match state | src/sim_state.c's SIM and VIEW tiers as `MatchState`, its portable encoding byte-identical with upstream's. In steps. |
 | 1a ✅ | Its records | The 16.16 fixed point (`openswos_math::Fixed`); a sprite (`Sprite`, the HUD's with its display-local fields), a team's match info (`TeamGeneralInfo`), its game record (`TeamGame` with its 16 players), a scorer (`ScorerInfo`), each with its portable layout; the pointer identities (`SIM_PTR_*`: a sprite slot, a team, an animation table of the 33, a frame-index array of the 268 and its element, a shot-chance table, a tactics record's byte, the highlight ring's byte, the -1 sentinel). Checked: each record encoded and decoded as upstream's layout tiles it. |
-| 1b | The state | Every region of the registry in its order, typed and grouped (the generators, clock, flow, camera, ball, AI, teams, sprites, referee, controls, bench, penalties, replay, crowd, adverts, animation, draw list, highlights, result HUD; a long bench's and a mod's words when on); `to_portable`, `from_portable`, the checksum (`SimState_Hash`, a HUD's local fields as 0) and the layout hash. Checked: random states encoded on our side, loaded and saved back by upstream, alike byte for byte, the hashes equal. |
+| 1b ✅ | The state | Every region of the registry in its order, typed and grouped (the generators, clock, flow, camera, ball, AI, teams, sprites, referee, controls, bench, penalties, replay, crowd, adverts, animation, draw list, highlights, result HUD; a long bench's and a mod's words when on); `to_portable`, `from_portable`, the checksum (`SimState_Hash`, a HUD's local fields as 0) and the layout hash. Checked: random states encoded on our side, loaded and saved back by upstream, alike byte for byte, the hashes equal. |
 | 2 | Game state machine and timers | game_state.c, game_timers.c, stoppage.c. |
 | 3 | Ball physics | ball_physics.c, ball_possession.c. |
 | 4 | Players and animation | update_players.c, player_anim.c, sprite_data.c's tables, team_control.c. |

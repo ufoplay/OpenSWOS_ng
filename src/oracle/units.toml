@@ -313,6 +313,21 @@ renamed = [
 variables = ["g_worldCups"]
 statics = ["s_real"]
 
+# The match state's registry (M6 #1): its regions, their portable encoding, the checksums.
+[[unit]]
+path = "src/sim_state.c"
+functions = [
+    "SimState_Size",
+    "SimState_PortableSize",
+    "SimState_RegionPortableSize",
+    "SimState_SavePortable",
+    "SimState_LoadPortable",
+    "SimState_Hash",
+    "SimState_LayoutHash",
+    "SimState_LayoutError",
+]
+variables = ["g_simStateRegions", "g_simStateRegionCount"]
+
 # A world's UEFA coefficients (M5 #9b8b): the league phases' points, a club's coefficient, the
 # pot key, the associations' ranking, the season's close (`close_season` through the oracle's
 # accessor). The functions the oracle's stubs answer the other units with are renamed
@@ -500,6 +515,9 @@ variables = [
 
 [[data]]
 path = "src/selected_teams.c"
+
+[[data]]
+path = "src/sprite_data.c"
 
 [[data]]
 path = "src/career_team_buffers.c"
