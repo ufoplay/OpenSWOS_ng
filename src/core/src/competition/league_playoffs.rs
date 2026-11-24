@@ -7,11 +7,15 @@
 //! `LeaguePlayoffs`, as the rules library's [`League`], `league_of`); the season end itself
 //! comes with M5 #9b5.
 
+pub mod season_end;
+
 use openswos_common::TeamFileNumber;
 use openswos_world_rules_resource::PlayoffLeague;
 
 use super::league::{PlayError, place_row};
-use super::rules_library::{CLUBS, League, Row, STAGE_TABLES, StageBank};
+use super::rules_library::{
+    CLUBS, FixedTiers, League, PromedioSeed, Row, STAGE_TABLES, SecondTeam, SecondTeams, StageBank,
+};
 use super::running::RunningCompetition;
 use super::table::TableTeams;
 
@@ -41,8 +45,49 @@ pub struct PlayoffRules {
 }
 
 impl PlayoffRules {
-    /// The rules of `data`, `league` the library's of them.
-    pub(crate) fn new(data: PlayoffLeague, league: League) -> Self {
+    /// The rules of `data`, its league's first global number `base` (upstream
+    /// `_teamsCountryNumbers[country]`), made the rules library's as upstream's `league_of`
+    /// makes them: a team word's file in its high byte, the second teams' words none (the rows
+    /// carry their global numbers), the promedio's clubs by their global numbers.
+    #[must_use]
+    pub fn of(data: PlayoffLeague, base: u16) -> Self {
+        let league = League {
+            divisions: data.divisions,
+            promoted: data.promoted.clone(),
+            relegated: data.relegated.clone(),
+            second_teams: SecondTeams {
+                teams: data
+                    .second_teams
+                    .iter()
+                    .map(|team| SecondTeam {
+                        team: team.ordinal,
+                        first: team.first,
+                    })
+                    .collect(),
+                top: data.second_top,
+                play_offs: data.second_play_offs,
+                leave_lowest: data.second_leave_lowest,
+                words: None,
+            },
+            fixed_tiers: data.fixed_tiers.map(|tiers| FixedTiers {
+                upper: tiers.upper,
+                lower_first: tiers.lower_first,
+                lower_groups: tiers.lower_groups,
+            }),
+            spec: data.spec.clone(),
+            promedio_seeds: data
+                .promedio
+                .iter()
+                .map(|club| PromedioSeed {
+                    glob: base.wrapping_add(u16::from(club.ordinal)),
+                    points_two: club.points[0],
+                    points_one: club.points[1],
+                    matches_two: club.matches[0],
+                    matches_one: club.matches[1],
+                })
+                .collect(),
+            team_file_high: true,
+        };
         Self {
             country: TeamFileNumber(data.country),
             league,
@@ -113,6 +158,13 @@ impl StageBanks {
     pub fn bank(&self, country: u8) -> Option<&StageBank> {
         self.banks
             .iter()
+            .find(|bank| bank.used != 0 && bank.key == country)
+    }
+
+    /// The bank of `country`'s league, if it has one, to change (upstream `bank_of`, not made).
+    pub fn found_mut(&mut self, country: u8) -> Option<&mut StageBank> {
+        self.banks
+            .iter_mut()
             .find(|bank| bank.used != 0 && bank.key == country)
     }
 
@@ -294,7 +346,7 @@ mod tests {
     use crate::competition::table::{Line, TeamNumbers};
 
     /// Row `n`'s team `n` of team file 31, its global number 100 past it.
-    struct Numbered;
+    pub(super) struct Numbered;
 
     impl TableTeams for Numbered {
         fn name(&self, identity: i32) -> Option<Vec<u8>> {
@@ -312,7 +364,7 @@ mod tests {
 
     /// A league of `lines.len()` clubs, row `n` the team `n` with its line `lines[n]`, the
     /// places in `order`.
-    fn league(lines: &[(u16, u16, u16, u16)], order: &[u16]) -> RunningCompetition {
+    pub(super) fn league(lines: &[(u16, u16, u16, u16)], order: &[u16]) -> RunningCompetition {
         let mut competition = RunningCompetition::default();
         competition.set_num_teams(i16::try_from(lines.len()).expect("a few"));
         for (row, &(won, goals_for, goals_against, points)) in lines.iter().enumerate() {
@@ -344,6 +396,85 @@ mod tests {
             .iter()
             .map(|row| row.glob)
             .collect()
+    }
+
+    #[test]
+    fn a_league_s_rules_are_its_data_s_its_promedio_by_global_number() {
+        let data = PlayoffLeague {
+            country: 31,
+            divisions: 2,
+            promoted: vec![0, 2],
+            relegated: vec![3, 0],
+            fixed_tiers: Some(openswos_world_rules_resource::FixedTiers {
+                upper: 1,
+                lower_first: 2,
+                lower_groups: 3,
+            }),
+            spec: Some(vec![1, 2, 0]),
+            second_teams: vec![openswos_world_rules_resource::SecondTeam {
+                ordinal: 40,
+                first: Some(4),
+            }],
+            second_top: Some(1),
+            second_play_offs: true,
+            second_leave_lowest: true,
+            play_offs: Vec::new(),
+            combined: None,
+            winners: Vec::new(),
+            promedio: vec![openswos_world_rules_resource::PromedioClub {
+                ordinal: 7,
+                points: [50, 60],
+                matches: [38, 27],
+            }],
+        };
+        let rules = PlayoffRules::of(data, 1000);
+        assert_eq!(rules.country(), TeamFileNumber(31));
+        let league = rules.league();
+        assert_eq!(
+            (
+                league.divisions,
+                &league.promoted[..],
+                &league.relegated[..]
+            ),
+            (2, &[0, 2][..], &[3, 0][..])
+        );
+        assert_eq!(
+            league.fixed_tiers,
+            Some(FixedTiers {
+                upper: 1,
+                lower_first: 2,
+                lower_groups: 3
+            })
+        );
+        assert_eq!(league.spec.as_deref(), Some(&[1, 2, 0][..]));
+        let seconds = &league.second_teams;
+        assert_eq!(
+            seconds.teams,
+            [SecondTeam {
+                team: 40,
+                first: Some(4)
+            }]
+        );
+        assert_eq!(
+            (
+                seconds.top,
+                seconds.play_offs,
+                seconds.leave_lowest,
+                seconds.words.as_deref()
+            ),
+            (Some(1), true, true, None)
+        );
+        assert_eq!(
+            league.promedio_seeds,
+            [PromedioSeed {
+                glob: 1007,
+                points_two: 50,
+                points_one: 60,
+                matches_two: 38,
+                matches_one: 27,
+            }]
+        );
+        assert!(league.team_file_high);
     }
 
     #[test]

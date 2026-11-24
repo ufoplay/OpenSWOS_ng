@@ -216,8 +216,33 @@ statics = ["s_simH2H", "s_pend", "s_end", "s_walking", "s_zone"]
 # other units it reaches stubbed (`ffi::stubs`).
 [[unit]]
 path = "src/league_playoffs.c"
-functions = ["LeaguePlayoffs_StageTable", "LeaguePlayoffs_KeepStage", "LeaguePlayoffs_ResetStages"]
-variables = ["g_leagueStages"]
+functions = [
+    "LeaguePlayoffs_StageTable",
+    "LeaguePlayoffs_KeepStage",
+    "LeaguePlayoffs_ResetStages",
+    "LeaguePlayoffs_Begin",
+    "LeaguePlayoffs_KeepTable",
+    "LeaguePlayoffs_Decide",
+    "LeaguePlayoffs_TopTable",
+]
+variables = ["g_leagueStages", "g_promedio", "g_leagueWinners", "LeaguePlayoffs_TestHeld"]
+# The career club's own play-off's state its season end reads (`g_worldPlayoff`: world_playoff.c's,
+# the oracle's stub).
+types = ["WorldPlayoffState"]
+
+# A world's off-file pools (M5 #9b5c): the identities' map and queue at the season end; the
+# records' loaders are the career's (stubbed: none).
+[[unit]]
+path = "src/team_pool.c"
+functions = ["TeamPool_Reset", "TeamPool_Swap", "TeamPool_SwapsDone", "TeamPool_Assign", "TeamPool_Area"]
+variables = ["g_teamPool"]
+
+# A world's leagues with parallel groups at the season end (M5 #9b5c).
+[[unit]]
+path = "src/league_groups.c"
+functions = ["LeagueGroups_Enter", "LeagueGroups_Apply"]
+variables = []
+statics = ["s_enter", "s_entering"]
 
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the
 # next loaded); its other functions are the career's (M7).
@@ -399,6 +424,8 @@ path = "src/swos_data_typed_stubs.c"
 
 [[data]]
 path = "src/swos_globals.c"
+# The career's European candidates' grids (a title play-off's champion put first, M5 #9b5c).
+variables = ["_primaryQualifiedTeamGrids"]
 
 [[data]]
 path = "src/strings_data.c"
@@ -419,6 +446,7 @@ path = "src/swos_amiga_data_imports.c"
 # player's availability is checked in (`IsPlayerInjured`).
 variables = [
     "_teamsCountryNumbers",
+    "_cachedPrimaryQualifiedTeamIds",
     "_cachedViewResultTeam1Goals",
     "_cachedViewResultTeam2Goals",
     "_cachedExtraTimeTeam1Goals",

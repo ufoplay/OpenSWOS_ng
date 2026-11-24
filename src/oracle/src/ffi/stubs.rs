@@ -187,6 +187,249 @@ pub(crate) extern "C-unwind" fn WorldPlayoff_StageEnded(
     unsafe { STAGE_ENDED = Some((country, division, play_off, week)) };
 }
 
+// ---- A world's season end's other units (src/league_playoffs.c `LeaguePlayoffs_Decide`, M5 #9b5c) ----
+
+/// Whether the world's play-offs', promedio's, groups' and pools' accessors answer World
+/// 2026-27's tables (src/world_data.c's, `World_Current` answering it for the call alone):
+/// off, none, as World 1996-97 (a test switches it on).
+pub(crate) static mut WORLD_2627_TABLES: bool = false;
+
+/// `call` with `World_Current` answering World 2026-27 when [`WORLD_2627_TABLES`] is on;
+/// `none` otherwise.
+fn world_2627<T>(call: impl FnOnce() -> T, none: T) -> T {
+    // SAFETY: plain reads and writes of globals the lock's holder owns, the world put back.
+    unsafe {
+        if !WORLD_2627_TABLES {
+            return none;
+        }
+        let world = WORLD;
+        WORLD = WORLD_2627;
+        let answer = call();
+        WORLD = world;
+        answer
+    }
+}
+
+/// The world's leagues' play-off rules (src/world_baked.c `World_LeaguePlayoffs`).
+///
+/// # Safety
+///
+/// `count` is an integer to write.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn World_LeaguePlayoffs(
+    count: *mut i32,
+) -> *const super::bindings::world_data_c::LeaguePlayoffs {
+    // SAFETY: the caller's; the accessor writes the count it answers with.
+    unsafe {
+        *count = 0;
+        world_2627(
+            || super::bindings::world_data_c::WorldData2627_LeaguePlayoffs(count),
+            std::ptr::null(),
+        )
+    }
+}
+
+/// A league's promedio history (src/world_baked.c `World_Promedio`).
+///
+/// # Safety
+///
+/// `count` is an integer to write.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn World_Promedio(
+    country: u8,
+    count: *mut i32,
+) -> *const super::bindings::world_data_c::WorldPromedio {
+    // SAFETY: the caller's; the accessor writes the count it answers with.
+    unsafe {
+        *count = 0;
+        world_2627(
+            || super::bindings::world_data_c::WorldData2627_Promedio(country, count),
+            std::ptr::null(),
+        )
+    }
+}
+
+/// The world's leagues with parallel groups (src/world_baked.c `World_LeagueGroups`).
+///
+/// # Safety
+///
+/// `count` is an integer to write.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn World_LeagueGroups(
+    count: *mut i32,
+) -> *const super::bindings::world_data_c::LeagueGroups {
+    // SAFETY: the caller's; the accessor writes the count it answers with.
+    unsafe {
+        *count = 0;
+        world_2627(
+            || super::bindings::world_data_c::WorldData2627_LeagueGroups(count),
+            std::ptr::null(),
+        )
+    }
+}
+
+/// The world's off-file pools (src/world_baked.c `World_TeamPools`).
+///
+/// # Safety
+///
+/// `count` is an integer to write.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn World_TeamPools(
+    count: *mut i32,
+) -> *const super::bindings::world_data_c::TeamPool {
+    // SAFETY: the caller's; the accessor writes the count it answers with.
+    unsafe {
+        *count = 0;
+        world_2627(
+            || super::bindings::world_data_c::WorldData2627_TeamPools(count),
+            std::ptr::null(),
+        )
+    }
+}
+
+/// A country's second team file (src/world.c `World_SecondFile`), 0 none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_SecondFile(country: u8) -> u8 {
+    // SAFETY: the accessor reads the world's static tables.
+    world_2627(
+        || unsafe { super::bindings::world_data_c::WorldData2627_SecondFile(country) },
+        0,
+    )
+}
+
+/// The country a team file's clubs play for (src/world.c `World_FileCountry`): the file.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_FileCountry(file: u8) -> u8 {
+    file
+}
+
+/// A club's slot in its country (src/world.c `World_Slot`): its ordinal.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_Slot(_file: u8, ordinal: u8) -> u16 {
+    u16::from(ordinal)
+}
+
+/// The career club's own play-off's state (src/world_playoff.c `g_worldPlayoff`), as a test
+/// sets it: none by default.
+#[unsafe(no_mangle)]
+pub(crate) static mut g_worldPlayoff: super::bindings::league_playoffs_c::WorldPlayoffState =
+    // SAFETY: an integers-only record: all 0 is its none.
+    unsafe { std::mem::zeroed() };
+
+/// The menus' current team's number (`_currentTeamNumber`, the career's loader compares): none.
+#[unsafe(no_mangle)]
+pub(crate) static mut _currentTeamNumber: u16 = 0;
+
+/// The TMD pool's count (`_careerFileBuffer`'s first word): none.
+#[unsafe(no_mangle)]
+pub(crate) static mut _careerFileBuffer: u16 = 0;
+
+/// The league cup's winner the season end reads (src/world_cups.c
+/// `WorldCups_LeagueCupWinner`), as a test sets it.
+pub(crate) static mut LEAGUE_CUP_WINNER: u16 = 0;
+
+/// The league cup's winner ([`LEAGUE_CUP_WINNER`]).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldCups_LeagueCupWinner(_country: u8) -> u16 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    unsafe { LEAGUE_CUP_WINNER }
+}
+
+/// The places the season end kept for the next season's cups (`WorldCups_KeepPlace`'s and
+/// `CupD_KeepPlace`'s calls): each country, division, team word, place (from 0), clubs.
+pub(crate) static mut PLACES_KEPT: Vec<(u8, u16, u16, i32, i32)> = Vec::new();
+
+/// The Serie D cup's arrivals (`CupD_NoteArrival`'s calls): each country and slot.
+pub(crate) static mut ARRIVALS: Vec<(u8, u16)> = Vec::new();
+
+/// A club's final place for the next season's national cups (src/world_cups.c
+/// `WorldCups_KeepPlace`, its place from 1): recorded with `CupD_KeepPlace`'s, which it precedes.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldCups_KeepPlace(
+    _country: u8,
+    _division: u16,
+    _team: u16,
+    _place: u8,
+) {
+}
+
+/// A club's final place for the Serie D cup (src/world_cupd.c `CupD_KeepPlace`): recorded.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CupD_KeepPlace(
+    country: u8,
+    division: u16,
+    team: u16,
+    place: i32,
+    clubs: i32,
+) {
+    // SAFETY: a plain write to a global the lock's holder owns.
+    let kept = unsafe { (&raw mut PLACES_KEPT).as_mut() }.expect("a global");
+    kept.push((country, division, team, place, clubs));
+}
+
+/// A pool club arriving in a slot, for the Serie D cup's entry order (src/world_cupd.c
+/// `CupD_NoteArrival`): recorded.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CupD_NoteArrival(country: u8, slot: u16) {
+    // SAFETY: a plain write to a global the lock's holder owns.
+    let arrivals = unsafe { (&raw mut ARRIVALS).as_mut() }.expect("a global");
+    arrivals.push((country, slot));
+}
+
+/// A play-off's tie the career club played (src/world_playoff.c `WorldPlayoff_PlayedTie`): none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_PlayedTie(
+    _play_off: i32,
+    _a: u16,
+    _b: u16,
+    _winner: *mut u16,
+) -> i32 {
+    0
+}
+
+/// A title the career club played as a group contest (`WorldPlayoff_PlayedTitle`): none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_PlayedTitle(
+    _play_off: i32,
+    _champion: *mut u16,
+    _runner_up: *mut u16,
+) -> i32 {
+    0
+}
+
+/// A stage title decided mid-season (`WorldPlayoff_StageTitle`): none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_StageTitle(_stage: i32) -> *const c_void {
+    std::ptr::null()
+}
+
+/// The records' loaders a pool's swaps read (the career's, src/data_json.c): none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn DataJson_LoadTeamFileForCountry(
+    _country: c_int,
+    _buffer: *mut u8,
+    _most: c_int,
+) -> c_int {
+    0
+}
+
+/// See [`DataJson_LoadTeamFileForCountry`].
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn DataJson_LoadWorldTeamFile(
+    _name: *const std::ffi::c_char,
+    _buffer: *mut u8,
+    _most: c_int,
+) -> c_int {
+    0
+}
+
+/// The I/O layer's allocator (src/swos_io.c `swos_io_alloc`): none (a pool's records are not
+/// loaded here).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn swos_io_alloc(_size: u32) -> *mut c_void {
+    std::ptr::null_mut()
+}
+
 /// The selected teams `VerifyTeamLoaded` gives (upstream `SELECTED_TEAMS_MAX`).
 pub(crate) const SELECTED_TEAMS: usize = 160;
 
@@ -871,6 +1114,16 @@ pub(crate) extern "C-unwind" fn World_SyncSecondFiles() {}
 
 /// Resets the stubbed globals to upstream's values.
 pub(crate) fn reset() {
+    // SAFETY: plain writes to globals the lock's holder owns.
+    unsafe {
+        WORLD_2627_TABLES = false;
+        g_worldPlayoff = std::mem::zeroed();
+        _currentTeamNumber = 0;
+        _careerFileBuffer = 0;
+        LEAGUE_CUP_WINNER = 0;
+        PLACES_KEPT = Vec::new();
+        ARRIVALS = Vec::new();
+    }
     // SAFETY: a plain write to a global the lock's holder owns.
     unsafe { STAGE_ENDED = None };
     // SAFETY: plain writes to globals the lock's holder owns.

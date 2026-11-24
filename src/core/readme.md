@@ -188,7 +188,21 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
 - `league_playoffs`: a world's play-offs and play-outs at the season end. Today a league's
   stage tables (`StageBanks`, upstream's `g_leagueStages`): a stage's table kept, an annual
   table summed, a 'keep' stage's table, every bank reset; a split's stages write them. And
-  each league's rules (`PlayoffRules`, a world's `rules/league_playoffs.json`).
+  each league's rules (`PlayoffRules`, a world's `rules/league_playoffs.json`). A country's
+  season end (`season_end`): its divisions' final tables gathered (`FinalTables`), then
+  `decide` (upstream `LeaguePlayoffs_Decide`): every club's place kept, the Italian rules'
+  brackets and the knockouts played (`SeasonEndState`: their results, the promedio's
+  history, the SEASON WINNERS page; the career club's contests as it played them), the title
+  play-offs' champions, each club's move one level written where the season's differs, a
+  slot relegated out of the lowest division taking its pool's next identity. What the career
+  takes (the places, the champions, the swaps, the pools' refresh, its club's move) is a
+  `Decision`.
+- `team_pool`: a world's off-file pools (`TeamPools`, upstream's `g_teamPool`): a slot's swap
+  for the queue's next identity, a state pool's assignment, the swaps' end (the slots to
+  refresh), a slot's area by its identity.
+- `league_groups`: the leagues with parallel groups at the season end (`apply`, upstream's
+  `LeagueGroups_Apply`): the game's moves made levels' by the rules library, the slots
+  entering from below (`Entering`), a swapped slot placed by its identity's area.
 - `world_playoff`: the career club's own play-off. Today the stage knockout due as a split
   league's stage ends (`stage_ended`, a `StageKnockout`), for the career to build.
 - `cup`: a cup started. `start_cup` makes a `CupRecord` (a `cups.json` knockout, or a

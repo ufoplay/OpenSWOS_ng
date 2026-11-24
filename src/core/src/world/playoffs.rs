@@ -4,14 +4,11 @@
 //! own check, at the season end, as upstream's. Optional: a world without the file plays the
 //! original's play-offs.
 
-use openswos_common::{TeamId, TeamOrdinal};
+use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_world_rules_resource::{LeaguePlayoffs, PlayoffLeague};
 
 use super::rules::{TeamNumbering, at};
 use crate::competition::league_playoffs::PlayoffRules;
-use crate::competition::rules_library::{
-    FixedTiers, League, PromedioSeed, SecondTeam, SecondTeams,
-};
 use crate::validation::{Field, Problem, Problems};
 
 /// A play-off's game rounds' names (`rounds[][12]`).
@@ -48,9 +45,13 @@ pub(crate) fn playoffs(
                 );
             }
             valid &= faults.is_empty();
+            let base = numbering.global_number(TeamId {
+                file: TeamFileNumber(data.country),
+                ordinal: TeamOrdinal(0),
+            });
             faults
                 .is_empty()
-                .then(|| PlayoffRules::new(data.clone(), league(data, numbering)))
+                .then(|| PlayoffRules::of(data.clone(), base))
         })
         .collect();
     valid.then_some(rules)
@@ -82,51 +83,4 @@ fn counts(data: &PlayoffLeague) -> Vec<(&'static str, usize, usize)> {
         faults.push(("combined", COMBINED_LINES, combined.len()));
     }
     faults
-}
-
-/// `data` as the rules library's league (upstream `league_of`): a team word's file in its high
-/// byte, the second teams' words none (the rows carry their global numbers), the promedio's
-/// clubs by their global numbers.
-fn league(data: &PlayoffLeague, numbering: &TeamNumbering) -> League {
-    let country = openswos_common::TeamFileNumber(data.country);
-    League {
-        divisions: data.divisions,
-        promoted: data.promoted.clone(),
-        relegated: data.relegated.clone(),
-        second_teams: SecondTeams {
-            teams: data
-                .second_teams
-                .iter()
-                .map(|team| SecondTeam {
-                    team: team.ordinal,
-                    first: team.first,
-                })
-                .collect(),
-            top: data.second_top,
-            play_offs: data.second_play_offs,
-            leave_lowest: data.second_leave_lowest,
-            words: None,
-        },
-        fixed_tiers: data.fixed_tiers.map(|tiers| FixedTiers {
-            upper: tiers.upper,
-            lower_first: tiers.lower_first,
-            lower_groups: tiers.lower_groups,
-        }),
-        spec: data.spec.clone(),
-        promedio_seeds: data
-            .promedio
-            .iter()
-            .map(|club| PromedioSeed {
-                glob: numbering.global_number(TeamId {
-                    file: country,
-                    ordinal: TeamOrdinal(club.ordinal),
-                }),
-                points_two: club.points[0],
-                points_one: club.points[1],
-                matches_two: club.matches[0],
-                matches_one: club.matches[1],
-            })
-            .collect(),
-        team_file_high: true,
-    }
 }

@@ -208,6 +208,21 @@ mod bindings {
     pub(crate) mod league_playoffs_c {
         include!(concat!(env!("OUT_DIR"), "/league_playoffs_c.rs"));
     }
+
+    /// src/team_pool.c.
+    pub(crate) mod team_pool_c {
+        include!(concat!(env!("OUT_DIR"), "/team_pool_c.rs"));
+    }
+
+    /// src/league_groups.c.
+    pub(crate) mod league_groups_c {
+        include!(concat!(env!("OUT_DIR"), "/league_groups_c.rs"));
+    }
+
+    /// src/swos_globals.c (data): the career's European candidates' grids.
+    pub(crate) mod swos_globals_c {
+        include!(concat!(env!("OUT_DIR"), "/swos_globals_c.rs"));
+    }
 }
 
 /// Calls `call`, turning upstream's halt into its reason code.
@@ -229,6 +244,11 @@ pub(crate) fn reset() {
     rng::reset();
     style::reset();
     black_box(stubs::PanicHaltLoop as extern "C-unwind" fn() -> !);
+    black_box(
+        bindings::league_playoffs_c::LeaguePlayoffs_Decide as unsafe extern "C-unwind" fn(_, _, _),
+    );
+    black_box(bindings::team_pool_c::TeamPool_Area as unsafe extern "C-unwind" fn(_, _, _, _) -> _);
+    black_box(bindings::league_groups_c::LeagueGroups_Apply as unsafe extern "C-unwind" fn(_, _));
     black_box(
         bindings::career_teams_c::DIY_AdvanceToNextCompetitionSlot
             as unsafe extern "C-unwind" fn(),

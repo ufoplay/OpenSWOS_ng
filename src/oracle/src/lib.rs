@@ -23,6 +23,8 @@ pub mod rules_library;
 #[cfg(not(oracle_unavailable))]
 pub mod running;
 #[cfg(not(oracle_unavailable))]
+pub mod season_end;
+#[cfg(not(oracle_unavailable))]
 pub mod sim;
 #[cfg(not(oracle_unavailable))]
 pub mod sim_play;

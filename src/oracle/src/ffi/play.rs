@@ -67,6 +67,19 @@ fn set_word(team: *mut TeamFileEx, number: u16) {
     }
 }
 
+/// The selected teams' records' team words set to `words`, in their order.
+pub(crate) fn set_words(teams: &Teams, words: &[u16]) {
+    for (ordinal, &word) in words.iter().enumerate().take(teams.selected.len()) {
+        let [country, ordinal_byte] = word.to_be_bytes();
+        let team = loaded(ordinal);
+        // SAFETY: plain writes to a team record of a global the lock's holder owns.
+        unsafe {
+            (*team).team.countryNumber = country;
+            (*team).team.teamOrdinal = ordinal_byte;
+        }
+    }
+}
+
 /// The teams' records' team words set ([`team_word`] of each one's number).
 pub(crate) fn set_team_words(teams: &Teams) {
     for (ordinal, (_, number)) in teams.selected.iter().enumerate() {

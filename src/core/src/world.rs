@@ -366,6 +366,12 @@ impl World {
             .find(|league| league.country == country.0)
     }
 
+    /// Its off-file pools (`rules/team_pools.json`), in their order.
+    #[must_use]
+    pub fn team_pools(&self) -> &[TeamPool] {
+        &self.team_pools
+    }
+
     /// The off-file pool serving `country`'s team file, none for none (`rules/team_pools.json`;
     /// upstream `pool_for`: the first of the country's).
     #[must_use]
