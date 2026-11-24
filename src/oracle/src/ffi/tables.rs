@@ -662,7 +662,7 @@ unsafe fn name_text(name: *const c_char) -> Option<Vec<u8>> {
 }
 
 /// World 2026-27's national and league cups, in their order, none outside a world.
-fn world_cups() -> Vec<WorldCupEntry> {
+pub(crate) fn world_cups() -> Vec<WorldCupEntry> {
     let mut count = 0;
     // SAFETY: the accessor writes its count and returns the static array of that many cups
     // (or null). Each cup's record is a packed `CompetitionCup`, read unaligned; its names are

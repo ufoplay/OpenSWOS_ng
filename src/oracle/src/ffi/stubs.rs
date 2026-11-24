@@ -306,6 +306,97 @@ pub(crate) extern "C-unwind" fn World_SecondFile(country: u8) -> u8 {
     )
 }
 
+/// A world's national and league cups (src/world_data.c `World_Cups`): World 2026-27's while
+/// [`WORLD_2627_TABLES`] is on, else none.
+///
+/// # Safety
+///
+/// `count` is an `int32_t` to write.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn World_Cups(
+    count: *mut i32,
+) -> *const super::bindings::world_data_c::WorldCup {
+    // SAFETY: the caller's; the accessor writes the count it answers with.
+    unsafe {
+        *count = 0;
+        world_2627(
+            || super::bindings::world_data_c::WorldData2627_Cups(count),
+            std::ptr::null(),
+        )
+    }
+}
+
+/// A classic world's country's cup clubs (src/world_data.c `World_CupClubs`): none here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_CupClubs(
+    _country: u16,
+) -> *const super::bindings::world_data_c::LeagueGroups {
+    std::ptr::null()
+}
+
+/// The team word of a country's slot (src/world.c `World_SlotTeam`): its second file's past
+/// 256 ([`World_SecondFile`]), else its own file's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_SlotTeam(country: u8, slot: u16) -> u16 {
+    let second = if slot >= SECOND_FILE_SLOTS {
+        World_SecondFile(country)
+    } else {
+        0
+    };
+    if second != 0 {
+        u16::from(second) << u8::BITS | slot.wrapping_sub(SECOND_FILE_SLOTS)
+    } else {
+        u16::from(country) << u8::BITS | (slot & u16::from(u8::MAX))
+    }
+}
+
+/// The slots of a country's own file, before its second file's (src/world.c `World_Slot`: 256).
+const SECOND_FILE_SLOTS: u16 = 256;
+
+/// The season's divisions' moves by global number (src/career_diy_league_state.c
+/// `_diyLeagueSeasonStateTable`), as a test sets them.
+#[unsafe(no_mangle)]
+pub(crate) static mut _diyLeagueSeasonStateTable: [u8; GLOBAL_TEAM_NUMBERS] =
+    [0; GLOBAL_TEAM_NUMBERS];
+
+/// The global team numbers a world's career keeps (`GLOBAL_TEAM_NUMBERS`).
+pub(crate) const GLOBAL_TEAM_NUMBERS: usize = 2560;
+
+/// The career club's league's division (src/career_settings.c `_currentDivisionIndex`).
+#[unsafe(no_mangle)]
+pub(crate) static mut _currentDivisionIndex: u16 = 0;
+
+/// A world's play-off's, the Serie D cup's, a Super Cup's, a UEFA qualifying tie's, another
+/// confederation's round names (their components'): none here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_RoundStringIndex(_comp_id: u8, _round: u16) -> i32 {
+    -1
+}
+
+/// See [`WorldPlayoff_RoundStringIndex`].
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CupD_RoundStringIndex(_comp_id: u8, _round: u16) -> i32 {
+    -1
+}
+
+/// See [`WorldPlayoff_RoundStringIndex`].
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SuperCup_RoundStringIndex(_comp_id: u8) -> i32 {
+    -1
+}
+
+/// See [`WorldPlayoff_RoundStringIndex`].
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn UefaQual_RoundStringIndex(_comp_id: u8) -> i32 {
+    -1
+}
+
+/// See [`WorldPlayoff_RoundStringIndex`].
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Conti_RoundStringIndex(_comp_id: u8) -> i32 {
+    -1
+}
+
 /// The country a team file's clubs play for (src/world.c `World_FileCountry`): the file.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn World_FileCountry(file: u8) -> u8 {

@@ -18,6 +18,7 @@ mod tournaments;
 
 use given::Given;
 use openswos_competitions_json_resource::shared::{RoundRules, RuleBits};
+use openswos_core::competition::cup::NoComponents;
 use openswos_core::competition::cup::{next_round, play_cup_match};
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::league::{Components, LeagueRules, play_result};
@@ -550,6 +551,7 @@ fn plays_through(case: &Case) -> Result<(), TestCaseError> {
                     &mut sides.state,
                     &mut given,
                     &loader,
+                    &mut NoComponents,
                     &mut rng,
                 )
                 .map_err(|error| TestCaseError::fail(format!("match {number}: {error}")))?;
@@ -575,7 +577,7 @@ fn plays_through(case: &Case) -> Result<(), TestCaseError> {
                 if sides.competition.competition_finished() != 0 {
                     break;
                 }
-                next_round(&mut sides.competition).map_err(|error| {
+                next_round(&mut sides.competition, &mut NoComponents).map_err(|error| {
                     TestCaseError::fail(format!("after match {number}: {error}"))
                 })?;
                 sides.their_competition =

@@ -9,10 +9,12 @@
 //! suspensions are the continental track's. [`WorldKnockout`] resolves them from a world's
 //! data.
 
+mod hooks;
 mod play;
 mod rounds;
 mod world_knockout;
 
+pub use hooks::{CupHooks, DecidedTie, NoComponents};
 pub(super) use play::winners_first;
 pub use play::{
     CupFixture, CupPlayError, Decision, ResultFlags, cup_fixture, decide, next_round,
@@ -265,10 +267,10 @@ pub enum StartError {
 /// Starts `start`'s cup in `competition` (upstream `InitDIYCupFromRecord`): the reset, the
 /// record's fields and each of its bracket's rounds' rules, the name, the bracket from the
 /// cup's teams (its `cup_team` slots, set before, found by `teams`), the record's rounds, then
-/// the pairings shuffled by `rng` unless the record keeps its order. Upstream then hands the
-/// cup to a world's components: World 2026-27's national cups (`WorldCups_CupMade`: their byes,
-/// a later season's draw) join with their data (M5 #9), and a classic world's European cups
-/// (`WorldEurope_DrawMade`: no tie of one country's clubs) with Europe 1984-85 (D10).
+/// the pairings shuffled by `rng` unless the record keeps its order; then the cup handed to the
+/// world's components (`hooks`' [`CupHooks::cup_made`]: World 2026-27's national cups, their
+/// byes and a later season's draw; a classic world's European cups, no tie of one country's
+/// clubs).
 ///
 /// # Errors
 ///
@@ -278,6 +280,7 @@ pub fn start_cup(
     competition: &mut RunningCompetition,
     start: &CupStart<'_>,
     teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
+    hooks: &mut dyn CupHooks,
     rng: &mut Rng,
 ) -> Result<(), StartError> {
     let record = start.record;
@@ -313,6 +316,7 @@ pub fn start_cup(
     if record.seed_reorder == 0 {
         shuffle_pairings(competition, rng);
     }
+    hooks.cup_made(competition, rng);
     Ok(())
 }
 
@@ -485,7 +489,7 @@ fn match_months(competition: &mut RunningCompetition) {
 
 /// The pairings shuffled (upstream `DIY_ShuffleTeamGridPairs`): the places of the first round's
 /// pairs.
-fn shuffle_pairings(competition: &mut RunningCompetition, rng: &mut Rng) {
+pub(crate) fn shuffle_pairings(competition: &mut RunningCompetition, rng: &mut Rng) {
     let places = usize::from(
         competition
             .match_pairs_per_round()
@@ -570,7 +574,7 @@ mod tests {
 
     fn started(start: &CupStart<'_>, rng: &mut Rng) -> RunningCompetition {
         let mut competition = competition();
-        start_cup(&mut competition, start, teams, rng).expect("started");
+        start_cup(&mut competition, start, teams, &mut NoComponents, rng).expect("started");
         competition
     }
 
@@ -789,11 +793,43 @@ mod tests {
     }
 
     #[test]
+    fn the_world_s_components_hear_a_cup_made_after_its_draw() {
+        let record = record(8);
+        let mut heard = hooks::testing::Heard::default();
+        let mut competition = competition();
+        start_cup(
+            &mut competition,
+            &start(&record),
+            teams,
+            &mut heard,
+            &mut Rng::default(),
+        )
+        .expect("started");
+        assert_eq!(heard.calls, ["made 4"]);
+        let mut refused = hooks::testing::Heard::default();
+        start_cup(
+            &mut competition,
+            &start(&record),
+            |_| None,
+            &mut refused,
+            &mut Rng::default(),
+        )
+        .expect_err("no teams");
+        assert!(refused.calls.is_empty(), "a cup not made");
+    }
+
+    #[test]
     fn what_cannot_start_is_refused() {
         let refused = |record: &CupRecord| {
             let mut competition = competition();
-            start_cup(&mut competition, &start(record), teams, &mut Rng::default())
-                .expect_err("refused")
+            start_cup(
+                &mut competition,
+                &start(record),
+                teams,
+                &mut NoComponents,
+                &mut Rng::default(),
+            )
+            .expect_err("refused")
         };
         assert_eq!(refused(&record(5)), StartError::OddTeams(5));
         assert_eq!(refused(&record(-3)), StartError::OddTeams(-3));
@@ -814,6 +850,7 @@ mod tests {
             &mut competition(),
             &start(&record),
             |_| None,
+            &mut NoComponents,
             &mut Rng::default(),
         )
         .expect_err("no teams");

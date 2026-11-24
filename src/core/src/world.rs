@@ -563,7 +563,9 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let league_groups = groups::league_groups(rules.league_groups, problems);
     let team_pools = groups::team_pools(rules.team_pools, &package.teams, problems);
     let league_phases = phases::league_phases(rules.league_phases, problems);
-    let national_cups = national_cups::national_cups(rules.national_cups, &ids, problems);
+    let national_cups = cups
+        .as_deref()
+        .map(|cups| national_cups::national_cups(rules.national_cups, (&ids, cups), problems));
     let (leagues, league_blocks) = (leagues?, league_blocks?);
     let (cups, tournaments) = (cups?, tournaments?);
     let played = played(&Parts {
@@ -613,7 +615,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         league_groups: league_groups?,
         team_pools: team_pools?,
         league_phases: league_phases?,
-        national_cups: national_cups?,
+        national_cups: national_cups??,
         played,
         countries,
         ids,
@@ -1147,17 +1149,24 @@ mod tests {
                 numbered_from: Some(4),
             };
         package.rules.national_cups = Some(rules_file::NationalCups {
-            cups: vec![draw("_albanianCup", 1, Some(vec![0]), vec![1])],
+            cups: vec![
+                draw("_albanianCup", 1, Some(vec![0]), vec![1]),
+                draw("_cupWinnersCup", 2, None, vec![0]),
+            ],
         });
         let world = World::from_package(&package).expect("valid");
-        let [cup] = world.national_cups() else {
-            panic!("one cup");
+        let [cup, winners] = world.national_cups() else {
+            panic!("two cups");
         };
         assert_eq!(world.cup(cup.cup).record.id.as_str(), "_albanianCup");
         assert_eq!(
             (cup.slot, cup.europe, cup.numbered_from, cup.quotas.len()),
             (CupSlot::National, true, Some(4), 1)
         );
+        assert_eq!((cup.comp_id, cup.bracket, cup.real.len()), (109, 2, 0));
+        assert_eq!((winners.comp_id, winners.bracket), (1, 2));
+        assert_eq!(winners.slot, CupSlot::League);
+        assert_eq!(winners.real, [0x0800, 0x0001], "England's 0, Albania's 1");
         package.rules.national_cups = Some(rules_file::NationalCups {
             cups: vec![
                 draw("_none", 1, None, vec![0]),

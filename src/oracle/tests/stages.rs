@@ -17,6 +17,7 @@ mod tournaments;
 
 mod phase_host;
 
+use openswos_core::competition::cup::NoComponents;
 use openswos_core::competition::league::Components;
 use openswos_core::competition::league_phase::PhaseContests;
 use phase_host::Quiet;
@@ -441,13 +442,26 @@ fn play_knockout(
         let (played, taken) = match simulation.as_deref_mut() {
             Some(simulation) => {
                 let mut recorded = Recorded::new(simulation);
-                let played =
-                    play_cup_match(competition, &mut sides.state, &mut recorded, loaded, rng);
+                let played = play_cup_match(
+                    competition,
+                    &mut sides.state,
+                    &mut recorded,
+                    loaded,
+                    &mut NoComponents,
+                    rng,
+                );
                 (played, recorded.taken)
             }
             None => {
                 let mut given = Given::new(results);
-                let played = play_cup_match(competition, &mut sides.state, &mut given, loaded, rng);
+                let played = play_cup_match(
+                    competition,
+                    &mut sides.state,
+                    &mut given,
+                    loaded,
+                    &mut NoComponents,
+                    rng,
+                );
                 (played, given.taken)
             }
         };
@@ -473,7 +487,7 @@ fn play_knockout(
         if sides.competition.competition_finished() != 0 {
             return Ok(None);
         }
-        if let Err(error) = next_round(&mut sides.competition) {
+        if let Err(error) = next_round(&mut sides.competition, &mut NoComponents) {
             prop_assert!(cup_refusal(&error), "after match {}: {:?}", number, error);
             return Ok(Some(Ended::Refused(format!("{error:?}"))));
         }

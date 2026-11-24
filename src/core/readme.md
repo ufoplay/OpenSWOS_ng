@@ -231,7 +231,21 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   kept in the bracket,
   the round's and the cup's end, the next round's draw), `next_round` (the second legs, the
   replays, or the winners into the next round), `round_name` and `stage_name` (a round's name
-  among the world's `cup_round_name`s).
+  among the world's `cup_round_name`s). The world's knockout components hear a cup's play
+  through `CupHooks` (`cup_made` after the draw, `tie_decided` for each tie decided, a
+  two-legged one by its return leg, `round_arranged` after the winners move on,
+  `round_sized` after the next round's pairs are halved); a world of none passes
+  `NoComponents`.
+- `national_cups`: a world's national and league cups (upstream's world_cups.c). Their state
+  (`CupsState`: the seasons, the league cup's winner, last season's kept places, `keep_place`);
+  a cup's clubs this season (`entrants`, `enter`, `plays`: the real list the first season,
+  from the second the rules library's `cup_entrants` over the league's clubs after the
+  season's moves and last season's places; in a career the career club placed in a cup open
+  to its level), the bracket padded (`padded`), the league cup's winner and European place,
+  a round's name's index (its own part). In the engine, `NationalCupHooks`: a later season's
+  draw of round 1's clubs with the byes after the real ties, the first season's real bracket
+  round by round, the league cup's final's winner. A country's clubs, the season's moves, the
+  numbering and the career club are the caller's (`CountryClubs`, `CupSeason`, `CareerClub`).
 - `tournament`: a tournament's state and its stages. `TournamentState` is upstream's
   `DIYTournamentState` image (1,120 bytes), each field a typed accessor as `running`'s (the
   same header accessors; the team ids, group map and team order; the six stage slots by

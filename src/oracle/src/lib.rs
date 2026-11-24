@@ -17,6 +17,8 @@ pub mod league_phase;
 #[cfg(not(oracle_unavailable))]
 pub mod math;
 #[cfg(not(oracle_unavailable))]
+pub mod national_cups;
+#[cfg(not(oracle_unavailable))]
 pub mod play;
 #[cfg(not(oracle_unavailable))]
 pub mod rng;

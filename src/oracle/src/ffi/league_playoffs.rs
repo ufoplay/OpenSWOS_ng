@@ -58,6 +58,7 @@ pub(crate) fn world_2627_season_tables() -> SeasonTables {
         promedio: tables::promedio(),
         groups: tables::league_groups(),
         pools: tables::team_pools(),
+        cups: tables::world_cups(),
     };
     // SAFETY: the world it had put back.
     unsafe { stubs::WORLD = world };

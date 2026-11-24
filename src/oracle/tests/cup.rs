@@ -15,6 +15,7 @@ mod given;
 mod sim_setup;
 mod simulated;
 
+use openswos_core::competition::cup::NoComponents;
 use std::sync::LazyLock;
 
 use given::Given;
@@ -291,7 +292,7 @@ proptest! {
             pitch: if pitch_type == SEASONAL { Pitch::Seasonal } else { Pitch::Type(pitch_type.cast_signed()) },
         };
         let mut ours = RunningCompetition::from_image(&before);
-        let started = start_cup(&mut ours, &start, loader(&teams, &career_team), &mut rng);
+        let started = start_cup(&mut ours, &start, loader(&teams, &career_team), &mut NoComponents, &mut rng);
         match upstream {
             Err(halt) => {
                 prop_assert_eq!(halt, 0x1313);
@@ -441,6 +442,7 @@ fn world_1996_97s_knockouts_start_as_upstreams_compiled_records() {
             &mut ours,
             &resolved.start(Pitch::Seasonal),
             loader(&teams, &career_team),
+            &mut NoComponents,
             &mut rng,
         );
         let id = world.competition_id(compiled.competition).as_str();
@@ -564,12 +566,26 @@ fn play_through(
         let (played, taken) = match simulation.as_deref_mut() {
             Some(simulation) => {
                 let mut recorded = Recorded::new(simulation);
-                let played = play_cup_match(&mut ours, &mut our_state, &mut recorded, loaded, rng);
+                let played = play_cup_match(
+                    &mut ours,
+                    &mut our_state,
+                    &mut recorded,
+                    loaded,
+                    &mut NoComponents,
+                    rng,
+                );
                 (played, recorded.taken)
             }
             None => {
                 let mut given = Given::new(results);
-                let played = play_cup_match(&mut ours, &mut our_state, &mut given, loaded, rng);
+                let played = play_cup_match(
+                    &mut ours,
+                    &mut our_state,
+                    &mut given,
+                    loaded,
+                    &mut NoComponents,
+                    rng,
+                );
                 (played, given.taken)
             }
         };
@@ -606,7 +622,7 @@ fn play_through(
         if ours.competition_finished() != 0 {
             return Ok(Ended::Finished(number + 1));
         }
-        let advanced = next_round(&mut ours);
+        let advanced = next_round(&mut ours, &mut NoComponents);
         if let Err(error) = advanced
             && past_bracket(error)
         {
@@ -728,7 +744,7 @@ proptest! {
         let mut rng = Rng::default();
         rng.secondary = Generator { seed: seed2, xor_index, xor_key };
         let mut ours = RunningCompetition::from_image(&before);
-        prop_assume!(start_cup(&mut ours, &start, loader(&teams, &career_team), &mut rng).is_ok());
+        prop_assume!(start_cup(&mut ours, &start, loader(&teams, &career_team), &mut NoComponents, &mut rng).is_ok());
         let mut oracle = Oracle::lock();
         oracle.set_rand2_state(RandState { seed: seed2, xor_index, xor_key });
         let theirs = oracle
@@ -785,7 +801,7 @@ proptest! {
         competition.set_current_round_index(round);
         competition.set_has_groups(has_groups);
         let image = *competition.image();
-        let next = next_round(&mut competition);
+        let next = next_round(&mut competition, &mut NoComponents);
         prop_assume!(next.is_ok(), "{:?}", next);
         let theirs = Oracle::lock().next_round(&image, &[0; STATE_LEN]);
         prop_assert_eq!(competition.image(), &*theirs);
@@ -854,6 +870,7 @@ fn world_1996_97s_knockouts_play_through_as_upstream_s() {
             &mut ours,
             &resolved.start(Pitch::Seasonal),
             loader(&teams, &career_team),
+            &mut NoComponents,
             &mut rng,
         )
         .expect("started");
@@ -924,6 +941,7 @@ fn world_1996_97s_knockouts_simulate_through_as_upstream_s() {
             &mut ours,
             &resolved.start(Pitch::Seasonal),
             loader(&teams, &career_team),
+            &mut NoComponents,
             &mut rng,
         )
         .expect("started");

@@ -265,6 +265,7 @@ functions = [
     "LeaguePhase_KnockoutDraw",
 ]
 statics = ["s_installed"]
+
 renamed = [
     "LeaguePhase_InstallCups",
     "LeaguePhase_Sort",
@@ -277,6 +278,39 @@ renamed = [
     "LeaguePhase_Result",
 ]
 variables = []
+
+# A world's national and league cups (M5 #9b7b): their entrants, kept places, the engine's
+# hooks. The functions the oracle's stubs answer the other units with are renamed `upstream_*`;
+# `s_real` (each cup's real list, `WorldCups_Install`'s copy) set through the oracle's accessor.
+[[unit]]
+path = "src/world_cups.c"
+functions = [
+    "WorldCups_Reset",
+    "WorldCups_SeasonEnded",
+    "WorldCups_Plays",
+    "WorldCups_Entrants",
+    "WorldCups_Padded",
+    "WorldCups_LeagueCupEurope",
+    "WorldCups_KeepPlace",
+    "WorldCups_CupMade",
+    "WorldCups_ArrangeNextRound",
+    "WorldCups_TieDecided",
+    "WorldCups_LeagueCupWinner",
+    "WorldCups_RoundStringIndex",
+]
+renamed = [
+    "WorldCups_KeepPlace",
+    "WorldCups_CupMade",
+    "WorldCups_ArrangeNextRound",
+    "WorldCups_TieDecided",
+    "WorldCups_LeagueCupWinner",
+    "WorldCups_RoundStringIndex",
+    "WorldCups_Install",
+    "WorldCups_EntryReport",
+    "WorldCups_PlayLeagueCupEarly",
+]
+variables = ["g_worldCups"]
+statics = ["s_real"]
 
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the
 # next loaded); its other functions are the career's (M7).

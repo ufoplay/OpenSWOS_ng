@@ -11,7 +11,7 @@ use crate::ffi;
 use crate::knockouts::{PromedioSetup, WinnersSetup};
 use crate::play::Teams;
 use crate::running::IMAGE_LEN;
-use crate::tables::{BakedGroups, BakedPlayoffs, BakedPool, BakedPromedio};
+use crate::tables::{BakedGroups, BakedPlayoffs, BakedPool, BakedPromedio, WorldCupEntry};
 
 /// The qualifiers' grid's clubs (the top division's top nine).
 pub const GRID: usize = 9;
@@ -91,7 +91,7 @@ pub struct Decided {
 }
 
 /// World 2026-27's tables a season end reads: its leagues' play-offs, their promedio, its
-/// leagues with groups, its pools.
+/// leagues with groups, its pools, its national cups.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeasonTables {
     /// `WorldData2627_LeaguePlayoffs`.
@@ -102,6 +102,8 @@ pub struct SeasonTables {
     pub groups: Vec<BakedGroups>,
     /// `WorldData2627_TeamPools`.
     pub pools: Vec<BakedPool>,
+    /// `WorldData2627_Cups`.
+    pub cups: Vec<WorldCupEntry>,
 }
 
 impl Oracle {

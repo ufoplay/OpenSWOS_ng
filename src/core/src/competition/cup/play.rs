@@ -16,6 +16,7 @@
 //! `Conti_TieDecided`, `UefaPrize_CupWon`): they join with World 2026-27's components (M5 #9),
 //! and a classic world's European cups (`WorldEurope_RoundPlayed`) with Europe 1984-85 (D10).
 
+use super::hooks::{CupHooks, DecidedTie};
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 use thiserror::Error;
@@ -499,6 +500,7 @@ pub fn play_cup_match(
     tournament: &mut TournamentState,
     results: &mut impl MatchResults,
     teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
+    hooks: &mut dyn CupHooks,
     rng: &mut Rng,
 ) -> Result<CupFixture, CupPlayError> {
     if competition.total_matches_in_round() <= 0 {
@@ -522,6 +524,18 @@ pub fn play_cup_match(
         competition.set_cup_aggregate_score(tie, decision.aggregate);
     }
     competition.set_cup_penalty_score(tie, decision.penalties);
+    let first_leg_only =
+        competition.round_format() == TWO_LEGS && competition.competition_format() == 0;
+    if decision.flags.0 & ResultFlags::DECIDED != 0 && !first_leg_only {
+        hooks.tie_decided(
+            competition,
+            DecidedTie {
+                first: team_word(competition, fixture.home_slot),
+                second: team_word(competition, fixture.away_slot),
+                second_won: decision.flags.0 & ResultFlags::AWAY_WON != 0,
+            },
+        );
+    }
     competition.set_match_count(competition.match_count().wrapping_add(1));
     if fixture.home == CAREER_CLUB || fixture.away == CAREER_CLUB {
         competition.set_career_team_involved(1);
@@ -580,6 +594,11 @@ pub fn play_cup_match(
     let (slot, _) = bracket_team(competition, winner)?;
     competition.set_result_code(i16::from_be_bytes(competition.cup_team(slot)));
     Ok(fixture)
+}
+
+/// The team word of the cup's team in bracket place `slot` (its `{country, ordinal}`).
+fn team_word(competition: &RunningCompetition, slot: usize) -> u16 {
+    u16::from_be_bytes(competition.cup_team(slot))
 }
 
 /// The eliminated teams no computer controls counted off the round iterator (upstream
@@ -652,7 +671,10 @@ fn count_undecided(competition: &mut RunningCompetition) -> Result<u16, CupPlayE
 ///
 /// [`CupPlayError`] when the round's ties are past the grid, its rules past the competition,
 /// or the draw's order lacks a place.
-pub fn next_round(competition: &mut RunningCompetition) -> Result<(), CupPlayError> {
+pub fn next_round(
+    competition: &mut RunningCompetition,
+    hooks: &mut dyn CupHooks,
+) -> Result<(), CupPlayError> {
     if competition.competition_finished() != 0 {
         return Ok(());
     }
@@ -663,6 +685,7 @@ pub fn next_round(competition: &mut RunningCompetition) -> Result<(), CupPlayErr
         return replays(competition);
     }
     advance_winners(competition)?;
+    hooks.round_arranged(competition);
     if competition.round_format() != TWO_LEGS && competition.group_section_flag() == 0 {
         let round = round_index(competition)?;
         if competition.cup_round_penalties(round) != ON {
@@ -674,6 +697,7 @@ pub fn next_round(competition: &mut RunningCompetition) -> Result<(), CupPlayErr
     let half = (competition.match_pairs_per_round().cast_unsigned() >> 1).cast_signed();
     competition.set_match_pairs_per_round(half);
     competition.set_total_matches_in_round(half);
+    hooks.round_sized(competition);
     competition.set_cup_current_match_index(0);
     let round = round_index(competition)?;
     let mut format = competition.cup_round_legs(round);
@@ -867,7 +891,7 @@ fn advance_winners(competition: &mut RunningCompetition) -> Result<(), CupPlayEr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::competition::cup::{CupRecord, CupStart, start_cup};
+    use crate::competition::cup::{CupRecord, CupStart, NoComponents, hooks, start_cup};
     use crate::competition::start::Pitch;
 
     /// Two legs, extra time and penalties.
@@ -977,7 +1001,14 @@ mod tests {
             continental: false,
             pitch: Pitch::Seasonal,
         };
-        start_cup(&mut competition, &start, teams, &mut Rng::default()).expect("started");
+        start_cup(
+            &mut competition,
+            &start,
+            teams,
+            &mut NoComponents,
+            &mut Rng::default(),
+        )
+        .expect("started");
         competition
     }
 
@@ -987,14 +1018,22 @@ mod tests {
         let mut tournament = TournamentState::default();
         let mut rng = Rng::default();
         for played in 1..100 {
-            play_cup_match(competition, &mut tournament, script, teams, &mut rng).expect("played");
+            play_cup_match(
+                competition,
+                &mut tournament,
+                script,
+                teams,
+                &mut NoComponents,
+                &mut rng,
+            )
+            .expect("played");
             if competition.round_complete() == 0 {
                 continue;
             }
             if competition.competition_finished() != 0 {
                 return played;
             }
-            next_round(competition).expect("the next round");
+            next_round(competition, &mut NoComponents).expect("the next round");
         }
         panic!("a cup that never ends");
     }
@@ -1120,6 +1159,49 @@ mod tests {
     }
 
     #[test]
+    fn the_world_s_components_hear_each_tie_decided_and_the_next_round() {
+        let mut competition = started(4, [TWO_LEGGED, ONE_LEG, 0, 0, 0, 0]);
+        // The first legs won at home, the second legs drawn, the final won at home.
+        let mut script = Script::of(&[
+            ((1, 0), (0, 0), (0, 0)),
+            ((1, 0), (0, 0), (0, 0)),
+            ((0, 0), (0, 0), (0, 0)),
+            ((0, 0), (0, 0), (0, 0)),
+            ((1, 0), (0, 0), (0, 0)),
+        ]);
+        let mut heard = hooks::testing::Heard::default();
+        let (mut tournament, mut rng) = (TournamentState::default(), Rng::default());
+        loop {
+            play_cup_match(
+                &mut competition,
+                &mut tournament,
+                &mut script,
+                teams,
+                &mut heard,
+                &mut rng,
+            )
+            .expect("played");
+            if competition.round_complete() == 0 {
+                continue;
+            }
+            if competition.competition_finished() != 0 {
+                break;
+            }
+            next_round(&mut competition, &mut heard).expect("the next round");
+        }
+        assert_eq!(
+            heard.calls,
+            [
+                "round 0: 0001 v 0000, second won true",
+                "round 0: 0003 v 0002, second won true",
+                "arranged 2",
+                "sized 1",
+                "round 1: 0000 v 0002, second won false",
+            ]
+        );
+    }
+
+    #[test]
     fn two_legged_ties_play_their_second_legs_the_other_way_round() {
         let mut competition = started(4, [TWO_LEGGED, ONE_LEG, 0, 0, 0, 0]);
         let mut script = Script::of(&[((1, 0), (0, 0), (0, 0))]);
@@ -1131,6 +1213,7 @@ mod tests {
                 &mut tournament,
                 &mut script,
                 teams,
+                &mut NoComponents,
                 &mut rng,
             )
             .expect("a first leg");
@@ -1138,7 +1221,7 @@ mod tests {
         assert_eq!(competition.round_complete(), 1);
         assert_eq!(competition.competition_finished(), 0);
         let before = (competition.grid_pairing(0), competition.grid_pairing(1));
-        next_round(&mut competition).expect("the second legs");
+        next_round(&mut competition, &mut NoComponents).expect("the second legs");
         assert_eq!(competition.competition_format(), 1);
         assert_eq!(
             (competition.grid_pairing(1), competition.grid_pairing(0)),
@@ -1166,13 +1249,14 @@ mod tests {
                 &mut tournament,
                 &mut script,
                 teams,
+                &mut NoComponents,
                 &mut rng,
             )
             .expect("played");
         }
         assert_eq!(competition.second_leg_counter(), 1, "one tie to replay");
         let drawn = (competition.grid_pairing(2), competition.grid_pairing(3));
-        next_round(&mut competition).expect("the replays");
+        next_round(&mut competition, &mut NoComponents).expect("the replays");
         assert_eq!(competition.total_matches_in_round(), 1);
         assert_eq!(competition.group_section_flag(), 1);
         assert_eq!(
@@ -1207,7 +1291,7 @@ mod tests {
         let mut competition = started(4, [ONE_LEG, ONE_LEG, 0, 0, 0, 0]);
         competition.set_match_pairs_per_round(33);
         assert_eq!(
-            next_round(&mut competition),
+            next_round(&mut competition, &mut NoComponents),
             Err(CupPlayError::TiesPastGrid(33))
         );
     }

@@ -26,6 +26,12 @@ const WORLDS_DIR: &str = "worlds";
 /// World 1996-97's package, under [`WORLDS_DIR`].
 const WORLD_1996_97_DIR: &str = "1996-97";
 
+/// World 2026-27's completed package, under the cache's [`WORLDS_DIR`].
+const WORLD_2026_27_DIR: &str = "2026-27";
+
+/// A world package's identity file.
+const WORLD_INI: &str = "WORLD.ini";
+
 /// The built-in tactics, under [`DATA_DIR`] (upstream `bin/data_json/tactics/`).
 const TACTICS_DIR: &str = "tactics";
 
@@ -96,6 +102,25 @@ pub fn target_path() -> PathBuf {
 #[must_use]
 pub fn cache_path() -> PathBuf {
     target_path().join(CACHE_DIR)
+}
+
+/// World 2026-27's completed package, as `just world_complete_2627` writes it:
+/// `<root>/target/cache/worlds/2026-27`; a skip while it is not there (it holds no original
+/// data of ours: it is made from the download and upstream's tables).
+///
+/// # Errors
+///
+/// [`skip::Skip`] when the folder holds no package (no `WORLD.ini`).
+pub fn world_2026_27_completed_path() -> Result<PathBuf, skip::Skip> {
+    let path = cache_path().join(WORLDS_DIR).join(WORLD_2026_27_DIR);
+    if path.join(WORLD_INI).is_file() {
+        Ok(path)
+    } else {
+        Err(skip::Skip::new(format!(
+            "no completed World 2026-27 in {} (just world_complete_2627)",
+            path.display()
+        )))
+    }
 }
 
 /// Unwraps a `Result<T, Skip>`, or reports the skip ([`skip::report`]) and returns from

@@ -46,7 +46,68 @@ impl TeamNumbering {
     pub fn global_number(&self, team: TeamId) -> u16 {
         self.base(team.file).wrapping_add(u16::from(team.ordinal.0))
     }
+
+    /// The second team file of `country`, none for a country of one (upstream
+    /// `World_SecondFile`: the first listed).
+    #[must_use]
+    pub fn second_file(&self, country: TeamFileNumber) -> Option<TeamFileNumber> {
+        self.second_files
+            .iter()
+            .find(|second| second.country == country)
+            .map(|second| second.file)
+    }
+
+    /// The country of team file `file`: a second file's its country's, else its own (upstream
+    /// `World_FileCountry`).
+    #[must_use]
+    pub fn file_country(&self, file: TeamFileNumber) -> TeamFileNumber {
+        self.second_files
+            .iter()
+            .find(|second| second.file == file)
+            .map_or(file, |second| second.country)
+    }
+
+    /// The slot of `team` in its country (upstream `World_Slot`): its ordinal, 256 past it in a
+    /// second file.
+    #[must_use]
+    pub fn slot(&self, team: TeamId) -> u16 {
+        let ordinal = u16::from(team.ordinal.0);
+        if self.file_country(team.file) == team.file {
+            ordinal
+        } else {
+            SECOND_FILE_SLOTS + ordinal
+        }
+    }
+
+    /// The team word of `country`'s slot `slot` (upstream `World_SlotTeam`): past 256 its second
+    /// file's, else its own file's (a slot past 256 of a country of one file its low byte).
+    #[must_use]
+    pub fn slot_team(&self, country: TeamFileNumber, slot: u16) -> u16 {
+        let second = (slot >= SECOND_FILE_SLOTS)
+            .then(|| self.second_file(country))
+            .flatten();
+        match second {
+            Some(file) => u16::from(file.0) << u8::BITS | slot.wrapping_sub(SECOND_FILE_SLOTS),
+            None => u16::from(country.0) << u8::BITS | (slot & LOW_BYTE),
+        }
+    }
+
+    /// A numbering of every file from 0 with `second_files`, for tests.
+    #[cfg(test)]
+    pub(crate) fn of_second_files(second_files: Vec<SecondFile>) -> Self {
+        Self {
+            bases: [0; TEAM_FILES],
+            second_files,
+            squad_numbers: false,
+        }
+    }
 }
+
+/// The slots of a country's own file, before its second file's (upstream `World_Slot`: 256).
+const SECOND_FILE_SLOTS: u16 = 256;
+
+/// A word's low byte.
+const LOW_BYTE: u16 = 0xFF;
 
 /// The rules files core reads, or `None` when a required one is missing (each reported).
 pub(crate) struct RulesFiles<'a> {
@@ -427,6 +488,29 @@ mod tests {
              world\n\
              rules/team_files.json: second_files[1].file: file 0 is a country's own"
         );
+    }
+
+    #[test]
+    fn a_second_file_s_clubs_are_its_country_s_slots_past_256() {
+        let (england, second) = (TeamFileNumber(8), TeamFileNumber(198));
+        let numbering = TeamNumbering::of_second_files(vec![SecondFile {
+            country: england,
+            file: second,
+        }]);
+        let team = |file, ordinal| TeamId {
+            file,
+            ordinal: TeamOrdinal(ordinal),
+        };
+        assert_eq!(numbering.second_file(england), Some(second));
+        assert_eq!(numbering.second_file(TeamFileNumber(0)), None);
+        assert_eq!(numbering.file_country(second), england);
+        assert_eq!(numbering.file_country(england), england);
+        assert_eq!(numbering.slot(team(england, 7)), 7);
+        assert_eq!(numbering.slot(team(second, 7)), 263);
+        assert_eq!(numbering.slot_team(england, 7), 0x0807);
+        assert_eq!(numbering.slot_team(england, 263), 0xC607);
+        // A country of one file: a slot past 256 its low byte.
+        assert_eq!(numbering.slot_team(TeamFileNumber(0), 263), 0x0007);
     }
 
     #[test]
