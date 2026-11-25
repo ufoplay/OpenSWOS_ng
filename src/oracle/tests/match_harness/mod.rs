@@ -317,6 +317,15 @@ pub fn alike_answer(
         computer_teams: (rules.team1_computer, rules.team2_computer),
         team_controls: [rules.team1_controls, rules.team2_controls]
             .map(|controls| (controls.player, controls.coach, controls.player_coaches)),
+        scorer_font: {
+            let font = &rules.scorer_font;
+            (
+                font.glyph_widths,
+                font.char_spacing,
+                font.space_width,
+                font.row_width,
+            )
+        },
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)

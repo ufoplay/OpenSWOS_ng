@@ -390,6 +390,10 @@ Today the state's records and their encoding:
   takers' wrap). `game_init`: the teams' data at each start (upstream's game_init.c
   `InitTeamsData`: the game's first team at the top while it plays up, who plays each team by
   `MatchRules`' team controls).
+- `goal_scored`: a goal scored (upstream's goal_scored.c): the score, the scorer's record and
+  slot, his goals' minutes laid on his rows by the small font's metrics (`rules::ScorerFont`,
+  the view's), rows stolen from the scorers below; refused where upstream reads past its
+  records or tables, or an unset width (a name wider than its row).
 - `rules`: what a match is played by and does not change in play (`MatchRules`: the
   competition's suspensions' track, whether the computer's sides are booked, the testers'
   rule); `tackle_foul`: a booking, a sending-off (the card states' tables, a competition's

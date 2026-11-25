@@ -886,8 +886,11 @@ path = "src/game_loop.c"
 [[data]]
 path = "src/game_timers.c"
 
-[[data]]
+# A goal scored (M6 #3r): run on a loaded match state.
+[[unit]]
 path = "src/goal_scored.c"
+functions = ["GoalScored"]
+variables = []
 
 # The goalkeepers (M6 #3m): run on a loaded match state.
 [[unit]]

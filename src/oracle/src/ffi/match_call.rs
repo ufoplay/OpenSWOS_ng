@@ -7,6 +7,7 @@ use super::bindings::camera_c as camera;
 use super::bindings::game_hud_c as hud;
 use super::bindings::game_init_c as game_init;
 use super::bindings::game_state_c as game_state;
+use super::bindings::goal_scored_c as goal;
 use super::bindings::goalkeeper_c as keeper;
 use super::bindings::headers_c as headers;
 use super::bindings::match_setup_c as setup;
@@ -117,6 +118,7 @@ pub(crate) fn call(
     engine::set_world_rules(setup.world_rules);
     engine::set_world(setup.world);
     engine::set_shirt_numbers_made(setup.shirt_numbers_made);
+    engine::set_scorer_font(setup.scorer_font);
     engine::audio_calls();
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe {
@@ -426,6 +428,7 @@ pub(crate) fn call(
                 ];
                 functions[usize::from(index)]();
             }
+            MatchFn::GoalScored(team, slot) => goal::GoalScored(team, sprite(slot).cast()),
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(
                     sprite(slot),

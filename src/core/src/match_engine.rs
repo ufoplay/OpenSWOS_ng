@@ -13,6 +13,7 @@ pub mod display;
 pub mod game_init;
 pub mod game_state;
 pub mod game_types;
+pub mod goal_scored;
 pub mod goalkeeper;
 pub mod headers;
 pub mod hud;

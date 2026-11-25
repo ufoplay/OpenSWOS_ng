@@ -176,6 +176,8 @@ pub enum MatchFn {
     CalculateIfPlayerWinsBall(u16, u16, u8),
     /// A transition of [`TRANSITION_FUNCTIONS`] by index.
     Transition(u8),
+    /// `GoalScored` by a team (1 the game's first), through the sprite of a slot.
+    GoalScored(i16, u16),
 }
 
 /// The match's transitions [`MatchFn::Transition`] calls, by index.
@@ -244,7 +246,7 @@ pub const SOUND_FUNCTIONS: [&str; 24] = [
 ];
 
 /// What a call is set up with: the match's shape and game style, the rules it is played by.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MatchSetup {
     /// A long bench, a mod's words.
     pub shape: (bool, bool),
@@ -283,6 +285,9 @@ pub struct MatchSetup {
     /// Who plays the game's first and second teams: the player's number, the coach's, whether
     /// the player coaches (`_topTeamPlayerNo`, `_topTeamCoachNo`, `_pl1Coach` and the bottom's).
     pub team_controls: [(u16, u16, u16); 2],
+    /// The scorers' font (the stub `Text2Sprite`'s): each character's glyph's width from the
+    /// space on, the glyphs' spacing, a space's width, a row's width.
+    pub scorer_font: ([u16; 224], u16, u16, u16),
 }
 
 /// What the match keeps outside the registry that it reads back.

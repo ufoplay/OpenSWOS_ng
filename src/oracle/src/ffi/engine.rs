@@ -328,6 +328,72 @@ pub(crate) extern "C-unwind" fn ModMatch_ShootoutSlot() -> i16 {
     0
 }
 
+/// The characters the scorers' font measures, from the space on.
+pub(crate) const FONT_CHARS: usize = 224;
+
+/// The scorers' font: each character's glyph's width from the space on, the glyphs' spacing,
+/// a space's width, a row's width (`crate::match_call::MatchSetup::scorer_font`).
+pub(crate) type ScorerFont = ([u16; FONT_CHARS], u16, u16, u16);
+
+/// The scorers' font the test sets.
+static mut SCORER_FONT: ScorerFont = ([0; FONT_CHARS], 0, 0, 0);
+
+/// Sets the scorers' font.
+pub(crate) fn set_scorer_font(font: ScorerFont) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { SCORER_FONT = font };
+}
+
+/// A text written into a sprite at `x` (src/blitter.c `Text2Sprite`): the drawing is the view's;
+/// its width measured in the test's font, 1 when it does not fit the sprite's row (its width
+/// unwritten), else 0 and its width through `total`.
+///
+/// # Safety
+///
+/// `text` is a NUL-terminated string; `total` is null or writable.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn Text2Sprite(
+    x: u16,
+    _y: u16,
+    _sprite: u16,
+    text: *const std::ffi::c_char,
+    _chars: *const u8,
+    _planes: u16,
+    total: *mut u16,
+) -> u16 {
+    // SAFETY: a plain read of a global the lock's holder owns; the caller's string.
+    let ((glyphs, spacing, space, row), text) =
+        unsafe { (SCORER_FONT, std::ffi::CStr::from_ptr(text).to_bytes()) };
+    let width = text.iter().fold(x, |width, &ch| {
+        let glyph = match ch {
+            b' ' | b'_' => space,
+            _ => ch
+                .checked_sub(b' ')
+                .map_or(0, |index| glyphs[usize::from(index)].wrapping_add(spacing)),
+        };
+        width.wrapping_add(glyph)
+    });
+    if width > row {
+        return 1;
+    }
+    if !total.is_null() {
+        // SAFETY: the caller's.
+        unsafe { total.write(width) };
+    }
+    0
+}
+
+/// A sprite's graphics loaded into a hardware sprite (src/display.c
+/// `HWSprite_LoadFromSpriteGraphics`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn HWSprite_LoadFromSpriteGraphics() {}
+
+/// Whether a gameplay mod's goal was a header (`ModMatch_WasHeader`): no mod, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_WasHeader() -> i32 {
+    0
+}
+
 /// A gameplay mod's player index (src/mod_match.c `ModMatch_PlayerIndex`): no mod, 0.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModMatch_PlayerIndex() -> i32 {

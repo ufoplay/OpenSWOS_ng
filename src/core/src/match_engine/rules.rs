@@ -54,6 +54,38 @@ pub struct MatchRules {
     /// Who plays the game's second team (`_bottomTeamPlayerNo`, `_bottomTeamCoachNo`,
     /// `_pl2Coach`).
     pub team2_controls: TeamControls,
+    /// The small font a scorer's row is measured in, and a row's width: whether a scorer's next
+    /// goal's minute fits his row or takes another (the view's metrics, `Text2Sprite`'s).
+    pub scorer_font: ScorerFont,
+}
+
+/// The characters the small font measures, from the space on (upstream's conversion table's).
+pub const FONT_CHARS: usize = 224;
+
+/// The small font's metrics and a scorer's row's width (upstream `_smallCharsTable` and the
+/// sprites' graphics: each character's glyph's `pixWidth`, the scorer sprites'). The default
+/// measures every text 0 wide, in rows 0 wide: every text fits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ScorerFont {
+    /// Each character's glyph's width, from the space on.
+    pub glyph_widths: [u16; FONT_CHARS],
+    /// The pixels after each glyph (`charSpacing`).
+    pub char_spacing: u16,
+    /// A space's or an underscore's width (`spaceWidth`).
+    pub space_width: u16,
+    /// A scorer's row's width (a scorer sprite's `pixWidth`).
+    pub row_width: u16,
+}
+
+impl Default for ScorerFont {
+    fn default() -> Self {
+        Self {
+            glyph_widths: [0; FONT_CHARS],
+            char_spacing: 0,
+            space_width: 0,
+            row_width: 0,
+        }
+    }
 }
 
 /// Who plays a team of the game, as the kick-off's set-up decides it (upstream `SetupPlayers`):

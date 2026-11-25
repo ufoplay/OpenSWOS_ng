@@ -270,6 +270,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/game_init_c.rs"));
     }
 
+    /// src/goal_scored.c.
+    pub(crate) mod goal_scored_c {
+        include!(concat!(env!("OUT_DIR"), "/goal_scored_c.rs"));
+    }
+
     /// src/sfx_crowd.c.
     pub(crate) mod sfx_crowd_c {
         include!(concat!(env!("OUT_DIR"), "/sfx_crowd_c.rs"));
