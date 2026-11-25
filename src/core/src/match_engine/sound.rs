@@ -144,6 +144,8 @@ pub enum DosEvent {
     NearMiss = 22,
     /// `DOS_EV_KEEPER_SAVED`.
     KeeperSaved = 23,
+    /// `DOS_EV_KEEPER_CLAIMED`.
+    KeeperClaimed = 24,
     /// `DOS_EV_WOODWORK`: the argument whether a post's side, not the crossbar.
     Woodwork = 25,
     /// `DOS_EV_PENALTY`.

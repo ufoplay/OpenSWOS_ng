@@ -280,6 +280,16 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/goal_scored_c.rs"));
     }
 
+    /// src/update_players.c.
+    pub(crate) mod update_players_c {
+        include!(concat!(env!("OUT_DIR"), "/update_players_c.rs"));
+    }
+
+    /// src/player_positioning.c.
+    pub(crate) mod player_positioning_c {
+        include!(concat!(env!("OUT_DIR"), "/player_positioning_c.rs"));
+    }
+
     /// src/sfx_crowd.c.
     pub(crate) mod sfx_crowd_c {
         include!(concat!(env!("OUT_DIR"), "/sfx_crowd_c.rs"));

@@ -152,6 +152,31 @@ pub(crate) extern "C-unwind" fn ModMatch_KeeperHighDive(
     -1
 }
 
+/// A gameplay mod's keeper played by hand (src/mod_match.c `ModMatch_ManualKeeper`): no mod,
+/// -1 (the game's keeper).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_ManualKeeper(_team: *const std::ffi::c_void) -> i16 {
+    -1
+}
+
+/// A gameplay mod's keeper's dive's side (`ModMatch_KeeperDiveSide`): no mod, the game's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_KeeperDiveSide(
+    _team: *const std::ffi::c_void,
+    direction: i16,
+) -> i16 {
+    direction
+}
+
+/// A gameplay mod's keeper's dive or not (`ModMatch_KeeperDive`): no mod, the game's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_KeeperDive(
+    _team: *const std::ffi::c_void,
+    dive: i16,
+) -> i16 {
+    dive
+}
+
 /// A gameplay mod's header event (src/mod_match.c `ModMatch_Header`): no mod, nothing.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModMatch_Header(_player: *const std::ffi::c_void) {}
@@ -175,6 +200,18 @@ pub(crate) extern "C-unwind" fn ContestLog_Roll() {}
 /// See [`ContestLog_NoRoll`].
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ContestLog_Turn() {}
+
+/// See [`ContestLog_NoRoll`] (`ContestLog_Tackle`).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ContestLog_Tackle() {}
+
+/// See [`ContestLog_NoRoll`] (`ContestLog_TrapBefore`).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ContestLog_TrapBefore() {}
+
+/// See [`ContestLog_NoRoll`] (`ContestLog_Trap`).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ContestLog_Trap() {}
 
 /// A gameplay mod's match without injuries (src/mod_match.c `ModMatch_NoInjuries`): no mod, 0.
 #[unsafe(no_mangle)]

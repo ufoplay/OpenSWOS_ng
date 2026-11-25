@@ -1013,8 +1013,19 @@ functions = [
 ]
 variables = []
 
-[[data]]
+# The players' frame (M6 #3v): run on a loaded match state, the pictures' widths and the
+# tactics the oracle's.
+[[unit]]
 path = "src/update_players.c"
+functions = ["UpdatePlayers"]
+variables = ["_spriteGraphicsPtr"]
+types = ["SpriteGraphics"]
+
+# A player without the ball to his tactics' place (M6 #3v): run on a loaded match state.
+[[unit]]
+path = "src/player_positioning.c"
+functions = ["SetPlayerWithNoBallDestination"]
+variables = ["_teamTacticsTable"]
 
 [[data]]
 path = "src/tactics_expert.c"

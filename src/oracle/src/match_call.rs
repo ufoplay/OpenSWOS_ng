@@ -186,7 +186,20 @@ pub enum MatchFn {
     DoGoalkeeperSprites,
     /// A result's or the clock's function of [`RESULT_FUNCTIONS`] by index.
     Result(u8),
+    /// `UpdatePlayers` of a team.
+    UpdatePlayers(u8),
+    /// `SetPlayerWithNoBallDestination` of the sprite of a slot, a team, the ball's place.
+    SetPlayerWithNoBallDestination(u16, u8, (i16, i16)),
 }
+
+/// The engine's tactic slots the oracle sets (`_teamTacticsTable`'s first 18).
+pub const TACTICS_SLOTS: usize = 18;
+
+/// The bytes of a tactics record (`sizeof(TeamTactics)`).
+pub const TACTICS_RECORD: usize = 370;
+
+/// The game's pictures whose widths the oracle sets (`_spriteGraphics`' first 1220).
+pub const GAME_PICTURES: usize = 1220;
 
 /// The result's and the clock's functions [`MatchFn::Result`] calls, by index.
 pub const RESULT_FUNCTIONS: [&str; 5] = [
@@ -315,6 +328,11 @@ pub struct MatchSetup {
     pub second_leg: Option<(bool, (u16, u16))>,
     /// The DOS release's view (`_gDosView`).
     pub dos_view: bool,
+    /// The tactics of each engine slot's record (`_teamTacticsTable`), none for upstream's as
+    /// compiled.
+    pub tactics: Option<[[u8; TACTICS_RECORD]; TACTICS_SLOTS]>,
+    /// The game's pictures' widths (`SpriteGraphics.pixWidth` through `_spriteGraphicsPtr`).
+    pub picture_widths: [i16; GAME_PICTURES],
 }
 
 /// What the match keeps outside the registry that it reads back.

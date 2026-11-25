@@ -68,6 +68,41 @@ pub struct MatchRules {
     pub second_leg: Option<SecondLeg>,
     /// The DOS release's view (`_gDosView`): its clock 16 rows up and 6 columns left.
     pub dos_view: bool,
+    /// The game's pictures' widths, as the view's graphics have them: a diving goalkeeper
+    /// reaches the ball within his picture's.
+    pub picture_widths: PictureWidths,
+    /// The tackle controlled player tweak: on a human's team the slide is the controlled
+    /// player's, not a nearer receiver's (`[tweaks] tackle_controlled_player`,
+    /// `TWEAK_TACKLE_CONTROLLED_PLAYER`).
+    pub tackle_controlled_player: bool,
+    /// The no teammate tackles tweak: on a human's team the receiver leaves the ball to the
+    /// controlled player on it (`[tweaks] no_teammate_tackles`, `TWEAK_NO_TEAMMATE_TACKLES`).
+    pub no_teammate_tackles: bool,
+}
+
+/// The game's pictures: the sprites' graphics' slots the match's animations show (upstream
+/// `_spriteGraphics`' first 1220; the view's own pictures follow).
+pub const GAME_PICTURES: usize = 1220;
+
+/// The width in pixels of each of the game's pictures (upstream `SpriteGraphics.pixWidth`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PictureWidths(pub [i16; GAME_PICTURES]);
+
+impl Default for PictureWidths {
+    fn default() -> Self {
+        Self([0; GAME_PICTURES])
+    }
+}
+
+impl PictureWidths {
+    /// The width of picture `picture`, none past the game's.
+    #[must_use]
+    pub fn width(&self, picture: i16) -> Option<i16> {
+        usize::try_from(picture)
+            .ok()
+            .and_then(|picture| self.0.get(picture))
+            .copied()
+    }
 }
 
 /// The players' names' widths in pixels: each "NN SURNAME" name sprite's.

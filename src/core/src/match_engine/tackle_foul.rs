@@ -43,6 +43,9 @@ pub(crate) const STATS_BOOKINGS: usize = 3;
 /// A team's statistics' word of its sendings-off (`TeamStatisticsData.sendingsOff`).
 pub(crate) const STATS_SENDINGS_OFF: usize = 4;
 
+/// A team's statistics' word of its goal attempts (`TeamStatisticsData.goalAttempts`).
+pub(crate) const STATS_GOAL_ATTEMPTS: usize = 5;
+
 /// A team's players in its game record.
 const TEAM_GAME_PLAYERS: usize = 16;
 

@@ -11,7 +11,7 @@ use openswos_core::match_engine::state::{HUD_SPRITES, MatchState, Shape, Tiers};
 use openswos_game_style::Amiga50Hz;
 use openswos_game_style::GameStyle;
 use openswos_oracle::Oracle;
-use openswos_oracle::match_call::{MatchExtra, MatchFn, MatchSetup};
+use openswos_oracle::match_call::{MatchExtra, MatchFn, MatchSetup, TACTICS_RECORD, TACTICS_SLOTS};
 use openswos_oracle::match_state::SimRegion;
 use proptest::prelude::*;
 
@@ -174,6 +174,12 @@ const TWEAK_STRONGER_KEEPERS: u32 = 1 << 5;
 /// `TWEAK_CONTEST_OWN_RATINGS`.
 const TWEAK_CONTEST_OWN_RATINGS: u32 = 1 << 7;
 
+/// `TWEAK_NO_TEAMMATE_TACKLES`.
+const TWEAK_NO_TEAMMATE_TACKLES: u32 = 1 << 1;
+
+/// `TWEAK_TACKLE_CONTROLLED_PLAYER`.
+const TWEAK_TACKLE_CONTROLLED_PLAYER: u32 = 1 << 2;
+
 /// `WRULE_CPU_CARDS`'s bit.
 const WRULE_CPU_CARDS: u32 = 1 << 1;
 
@@ -195,6 +201,8 @@ pub struct Setting {
     /// Whether the HUD sprites' display-local fields (`x`, `onScreen`) are left out of the
     /// comparison, as the checksum leaves them out: the view places them.
     pub display_local_ignored: bool,
+    /// The tactics records of each engine slot, none for upstream's as compiled.
+    pub tactics: Option<[[u8; TACTICS_RECORD]; TACTICS_SLOTS]>,
 }
 
 /// The world a match is played in and how: its first year (none for 1996-97's game), the
@@ -217,6 +225,7 @@ impl Default for Setting {
             cpu_cards_by_world: false,
             world: WorldSetting::default(),
             display_local_ignored: false,
+            tactics: None,
         }
     }
 }
@@ -299,6 +308,14 @@ pub fn alike_answer(
             TWEAK_CONTEST_OWN_RATINGS
         } else {
             0
+        } | if rules.no_teammate_tackles {
+            TWEAK_NO_TEAMMATE_TACKLES
+        } else {
+            0
+        } | if rules.tackle_controlled_player {
+            TWEAK_TACKLE_CONTROLLED_PLAYER
+        } else {
+            0
         },
         world_rules: if rules.cpu_cards && setting.cpu_cards_by_world {
             WRULE_CPU_CARDS
@@ -336,6 +353,8 @@ pub fn alike_answer(
             .second_leg
             .map(|leg| (leg.playing_second_game, leg.first_leg_goals)),
         dos_view: rules.dos_view,
+        tactics: setting.tactics,
+        picture_widths: rules.picture_widths.0,
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)

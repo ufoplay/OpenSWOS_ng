@@ -242,6 +242,15 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   left out): the panel at each timer's start, counted down and hidden, in several views; the
   clock at the halves', the game's and extra time's minutes, the last minute's play-on, the
   winners, away goals, extra time and the shoot-out, both views' clocks.
+- `tests/update_players.rs`, `update_players` and `player_positioning`: a team's 11 players in
+  states and roles drawn with weights (each section's states, the timers, the ball distances,
+  heights and places at the edges the sections act at), both teams' controls, fires and
+  pointers, the restarts, a shoot-out and penalties, the substitution, the booking, full time;
+  the match's tactics and the pictures' widths drawn (the oracle points `_teamTacticsTable`'s
+  first 18 and `_spriteGraphicsPtr` at its own); cases focused on the goalkeeper in his box, a
+  dive's reach, the booking, the substitution, full time's reactions, the restarts and a free
+  kick's distance; the states and the sound cues alike. A player's tactics' place at the ball's
+  areas, the restarts and odd ordinals.
 - `tests/update_ball.rs`, `ball_physics`' ball frame: the ball at every branch's edges (the
   pitch's sides and ends, the goals' depths, frames, mouths and bars, the woodwork's bands),
   moving or still, bouncing on every pitch, held, hidden; both styles; a diving goalkeeper's

@@ -394,6 +394,15 @@ Today the state's records and their encoding:
   down (its heights in the simulated view; a HUD sprite's x is the view's), the names' widths
   copied (`rules::NameWidths`), the match clock (the game's length's step, half time, full
   time and a second leg's away goals, extra time, the shoot-out, the last minute's play-on).
+- `update_players`: the players' frame (upstream's update_players.c `UpdatePlayers`), a team
+  at a time: its timers, the aftertouch, where the ball is; each player by his state (a slide,
+  a header, a throw-in, a goalkeeper's dive, catch or claim, down, booked, celebrating, tackled,
+  rolling injured) or his role (the goalkeeper, the controlled player, the receiver, the
+  others by the round robin), then his speed, step, facing and animation; who last had the ball
+  before a goalkeeper. Upstream's one function of labels is a section per part, the jumps
+  between them `Label`s. `player_positioning`: a player without the ball to his place by the
+  match's tactics (`TacticsTable`, an input) or, a goalkeeper, in proportion to the ball's;
+  refused where upstream reads past the tactics' cells or columns.
 - `game_timers`: the ball out of play (upstream's game_timers.c `CheckIfBallOutOfPlay`): a goal
   and its kick-off, a corner, a goal kick, a throw-in, each restart's place, facing and turns;
   refused where upstream reads through a team that last played or statistics that point

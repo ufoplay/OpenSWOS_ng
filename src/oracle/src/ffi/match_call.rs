@@ -14,6 +14,7 @@ use super::bindings::headers_c as headers;
 use super::bindings::match_setup_c as setup;
 use super::bindings::move_camera_c as move_camera;
 use super::bindings::player_anim_c as player_anim;
+use super::bindings::player_positioning_c as positioning;
 use super::bindings::referee_c as referee;
 use super::bindings::sfx_crowd_c as sfx;
 use super::bindings::sim_state_c as sim;
@@ -25,8 +26,11 @@ use super::bindings::swos_globals_c as globals;
 use super::bindings::tackle_foul_c as tackle;
 use super::bindings::team_control_c as control;
 use super::bindings::test_rules_c as test_rules;
+use super::bindings::update_players_c as players;
 use super::{engine, sim_state, stubs, style};
-use crate::match_call::{MatchExtra, MatchFn, MatchSetup};
+use crate::match_call::{
+    GAME_PICTURES, MatchExtra, MatchFn, MatchSetup, TACTICS_RECORD, TACTICS_SLOTS,
+};
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
 const ALL_TIERS: u32 = 3;
@@ -48,6 +52,67 @@ const COMPUTER_TEAM: u16 = 0x00FF;
 
 /// The places of a team's code in [`record_place`]'s answer.
 const TEAM_CODE_PLACES: i64 = 256;
+
+/// The game's pictures `_spriteGraphicsPtr` points at through [`PICTURE_TABLE`]: each with the
+/// call's width.
+static mut PICTURES: [players::SpriteGraphics; GAME_PICTURES] =
+    // SAFETY: a picture of no graphics, all zeros, is a valid value.
+    unsafe { std::mem::zeroed() };
+
+/// The table of [`PICTURES`] (`_spriteGraphics`' layout: a pointer each).
+static mut PICTURE_TABLE: [*mut players::SpriteGraphics; GAME_PICTURES] =
+    [std::ptr::null_mut(); GAME_PICTURES];
+
+/// The tactics records `_teamTacticsTable` points at while a call sets its own.
+static mut TACTICS: [[u8; TACTICS_RECORD]; TACTICS_SLOTS] = [[0; TACTICS_RECORD]; TACTICS_SLOTS];
+
+/// The addresses `_teamTacticsTable` holds as compiled, kept the first time a call sets its
+/// own.
+static COMPILED_TACTICS: std::sync::OnceLock<[usize; TACTICS_SLOTS]> = std::sync::OnceLock::new();
+
+/// `_spriteGraphicsPtr` pointed at the game's pictures, each of width `widths`'.
+///
+/// # Safety
+///
+/// Plain writes of globals the lock's holder owns.
+unsafe fn set_pictures(widths: &[i16; GAME_PICTURES]) {
+    // SAFETY: the caller's; each index is within the arrays.
+    unsafe {
+        let pictures = (&raw mut PICTURES).cast::<players::SpriteGraphics>();
+        let table = (&raw mut PICTURE_TABLE).cast::<*mut players::SpriteGraphics>();
+        for (at, &width) in widths.iter().enumerate() {
+            let picture = pictures.add(at);
+            (*picture).pixWidth = width;
+            table.add(at).write(picture);
+        }
+        players::_spriteGraphicsPtr = table.cast();
+    }
+}
+
+/// `_teamTacticsTable`'s first 18 pointed at `records`, or back at the compiled tactics.
+///
+/// # Safety
+///
+/// Plain reads and writes of globals the lock's holder owns.
+unsafe fn set_tactics(records: Option<&[[u8; TACTICS_RECORD]; TACTICS_SLOTS]>) {
+    // SAFETY: the caller's; the table holds 19 pointers, each index within the arrays.
+    unsafe {
+        let table = (&raw mut positioning::_teamTacticsTable).cast::<*mut std::ffi::c_void>();
+        let compiled = COMPILED_TACTICS
+            .get_or_init(|| std::array::from_fn(|slot| table.add(slot).read().expose_provenance()));
+        let own = (&raw mut TACTICS).cast::<[u8; TACTICS_RECORD]>();
+        for slot in 0..TACTICS_SLOTS {
+            let tactic = match records {
+                Some(records) => {
+                    own.add(slot).write(records[slot]);
+                    own.add(slot).cast()
+                }
+                None => std::ptr::with_exposed_provenance_mut(compiled[slot]),
+            };
+            table.add(slot).write(tactic);
+        }
+    }
+}
 
 /// The sprite at slot `slot` of `_teamSpritesTable`.
 ///
@@ -148,6 +213,11 @@ pub(crate) fn call(
         data::_team2GoalsFirstLeg = [first2];
     }
     engine::set_dos_view(setup.dos_view);
+    // SAFETY: plain reads and writes of globals the lock's holder owns.
+    unsafe {
+        set_pictures(&setup.picture_widths);
+        set_tactics(setup.tactics.as_ref());
+    }
     engine::audio_calls();
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe {
@@ -459,6 +529,17 @@ pub(crate) fn call(
             }
             MatchFn::GoalScored(team, slot) => goal::GoalScored(team, sprite(slot).cast()),
             MatchFn::CheckIfBallOutOfPlay => timers::CheckIfBallOutOfPlay(),
+            MatchFn::UpdatePlayers(team) => {
+                players::UpdatePlayers(team_pointer(team + 1).cast());
+            }
+            MatchFn::SetPlayerWithNoBallDestination(slot, team, (x, y)) => {
+                positioning::SetPlayerWithNoBallDestination(
+                    sprite(slot).cast(),
+                    team_pointer(team + 1).cast(),
+                    x,
+                    y,
+                );
+            }
             MatchFn::UpdateBall => ball::UpdateBall(),
             MatchFn::Result(index) => {
                 let functions: [unsafe extern "C-unwind" fn(); 5] = [
