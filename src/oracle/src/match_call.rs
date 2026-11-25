@@ -184,7 +184,18 @@ pub enum MatchFn {
     UpdateBall,
     /// `DoGoalkeeperSprites`.
     DoGoalkeeperSprites,
+    /// A result's or the clock's function of [`RESULT_FUNCTIONS`] by index.
+    Result(u8),
 }
+
+/// The result's and the clock's functions [`MatchFn::Result`] calls, by index.
+pub const RESULT_FUNCTIONS: [&str; 5] = [
+    "ResetTime",
+    "ResetResultSprites",
+    "CopyPlayerNameLengths",
+    "ShowResult",
+    "UpdateTime",
+];
 
 /// The match's transitions [`MatchFn::Transition`] calls, by index.
 pub const TRANSITION_FUNCTIONS: [&str; 14] = [
@@ -297,6 +308,13 @@ pub struct MatchSetup {
     /// The pitch's type (`_pitchNumberAndType`'s low byte): its ball factors set from upstream's
     /// tables after the style (`ApplyPitchPaletteAndFactors`'s factors).
     pub pitch: u8,
+    /// The players' names' widths (`_plNamesLengthTable`).
+    pub name_widths: [u8; 32],
+    /// A second leg: whether the tie's second game, the first leg's goals (`_secondLeg`,
+    /// `_playing2ndGame`, `_team1GoalsFirstLeg`, `_team2GoalsFirstLeg`), none.
+    pub second_leg: Option<(bool, (u16, u16))>,
+    /// The DOS release's view (`_gDosView`).
+    pub dos_view: bool,
 }
 
 /// What the match keeps outside the registry that it reads back.

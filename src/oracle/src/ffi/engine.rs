@@ -297,6 +297,49 @@ pub(crate) extern "C-unwind" fn WorldRules_On(rule: i32) -> i32 {
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModMatch_Event() {}
 
+/// Whether the DOS release's view is played (src/dos_graphics.c `_gDosView`): the test's.
+#[unsafe(no_mangle)]
+pub(crate) static mut _gDosView: std::ffi::c_int = 0;
+
+/// Sets whether the DOS release's view is played.
+pub(crate) fn set_dos_view(dos_view: bool) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { _gDosView = std::ffi::c_int::from(dos_view) };
+}
+
+/// The `STOPPAGE_CLOCK_SPRITE` picture (src/stoppage.c).
+const STOPPAGE_CLOCK_SPRITE: u16 = 1304;
+
+/// The clock's picture (src/stoppage.c `Stoppage_ClockSprite`): its "+N" clock while a world's
+/// added minutes show, its graphics the view's (they fit a match's clock); else `clock`.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Stoppage_ClockSprite(clock: u16) -> u16 {
+    // SAFETY: upstream's function over the globals the load wrote.
+    if unsafe { super::bindings::stoppage_c::Stoppage_ClockPlus() } == 0 {
+        clock
+    } else {
+        STOPPAGE_CLOCK_SPRITE
+    }
+}
+
+/// A sprite's graphics copied into another's (src/sprites.c `CopySprite`): the view's, nothing.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CopySprite() {}
+
+/// A sprite's planes blitted (src/blitter.c `BlitSpritePlanar_Long_StridedDest`): the view's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn BlitSpritePlanar_Long_StridedDest() {}
+
+/// See [`BlitSpritePlanar_Long_StridedDest`].
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn BlitSpritePlanar_Word_StridedDest() {}
+
+/// Whether a gameplay mod's match hides the clock (`ModMatch_HideClock`): no mod, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_HideClock() -> i32 {
+    0
+}
+
 /// Whether a gameplay mod's match is played (src/mod_match.c `ModMatch_Active`): no mod, 0.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModMatch_Active() -> i32 {

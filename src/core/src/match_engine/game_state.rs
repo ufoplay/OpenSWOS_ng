@@ -1,8 +1,15 @@
-//! The match's flow's small steps (upstream src/game_state.c): the goal attempt, the
-//! statistics' overlay, the goals' save flags, the players' halves played, the highlight ring's
-//! start. The throw-in's dead variable upstream writes nothing reads.
+//! The match's flow (upstream src/game_state.c): the goal attempt, the statistics' overlay, the
+//! goals' save flags, the players' halves played, the highlight ring's start; the result panel
+//! (`result`) and the clock (`clock`). The throw-in's dead variable upstream writes nothing
+//! reads.
 
 use thiserror::Error;
+
+mod clock;
+mod result;
+
+pub use clock::*;
+pub use result::*;
 
 use super::portable::{GOAL_SCENE_BYTES, Pointer, RingByte};
 use super::sprites::SpriteId;

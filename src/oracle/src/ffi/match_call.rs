@@ -20,6 +20,8 @@ use super::bindings::sim_state_c as sim;
 use super::bindings::sprites_c as sprites;
 use super::bindings::stoppage_c as stoppage;
 use super::bindings::swos_amiga_data_imports_c as data;
+use super::bindings::swos_data_bulk_imports_c as bulk;
+use super::bindings::swos_globals_c as globals;
 use super::bindings::tackle_foul_c as tackle;
 use super::bindings::team_control_c as control;
 use super::bindings::test_rules_c as test_rules;
@@ -127,7 +129,25 @@ pub(crate) fn call(
         data::_pitchBallSpeedFactor = [data::_kPitchBallSpeedInfluence[pitch]];
         data::_ballSpeedBounceFactor = [data::_kBallSpeedBounceFactorTable[pitch]];
         data::_ballBounceFactor = [data::_kBallBounceFactorTable[pitch]];
+        // The clock's step by the game's length (`InitGameRestoreTeams`), the screen the view
+        // the match is simulated in.
+        let steps = data::_gameLenSecondsTable;
+        if let Some(&step) = steps.get(usize::from(setup.game_length)) {
+            data::_timeDelta = [step];
+        }
+        globals::_screen_width = std::ffi::c_int::from(setup.view.0);
+        globals::_screen_height = std::ffi::c_int::from(setup.view.1);
+        bulk::_plNamesLengthTable = setup.name_widths;
+        let (second, (playing, (first1, first2))) = match setup.second_leg {
+            Some(leg) => (1, leg),
+            None => (0, (false, (0, 0))),
+        };
+        data::_secondLeg = [second];
+        data::_playing2ndGame = [u16::from(playing)];
+        data::_team1GoalsFirstLeg = [first1];
+        data::_team2GoalsFirstLeg = [first2];
     }
+    engine::set_dos_view(setup.dos_view);
     engine::audio_calls();
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe {
@@ -440,6 +460,16 @@ pub(crate) fn call(
             MatchFn::GoalScored(team, slot) => goal::GoalScored(team, sprite(slot).cast()),
             MatchFn::CheckIfBallOutOfPlay => timers::CheckIfBallOutOfPlay(),
             MatchFn::UpdateBall => ball::UpdateBall(),
+            MatchFn::Result(index) => {
+                let functions: [unsafe extern "C-unwind" fn(); 5] = [
+                    game_state::ResetTime,
+                    game_state::ResetResultSprites,
+                    game_state::CopyPlayerNameLengths,
+                    game_state::ShowResult,
+                    game_state::UpdateTime,
+                ];
+                functions[usize::from(index)]();
+            }
             MatchFn::DoGoalkeeperSprites => ball::DoGoalkeeperSprites(),
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(

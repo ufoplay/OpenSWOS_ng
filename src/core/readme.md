@@ -390,6 +390,10 @@ Today the state's records and their encoding:
   takers' wrap). `game_init`: the teams' data at each start (upstream's game_init.c
   `InitTeamsData`: the game's first team at the top while it plays up, who plays each team by
   `MatchRules`' team controls).
+- `game_state`'s `result` and `clock`: the clock reset, the result panel hidden, shown, counted
+  down (its heights in the simulated view; a HUD sprite's x is the view's), the names' widths
+  copied (`rules::NameWidths`), the match clock (the game's length's step, half time, full
+  time and a second leg's away goals, extra time, the shoot-out, the last minute's play-on).
 - `game_timers`: the ball out of play (upstream's game_timers.c `CheckIfBallOutOfPlay`): a goal
   and its kick-off, a corner, a goal kick, a throw-in, each restart's place, facing and turns;
   refused where upstream reads through a team that last played or statistics that point

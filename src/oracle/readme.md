@@ -238,6 +238,10 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   wrapping ones included; its entries sprites, depths often equal), built from at most 78
   visible sprites; the animation gate's sprites; a player walked off (the leaving states and
   others, near his exit point or not).
+- `tests/result_clock.rs`, `game_state`'s result panel and clock (the HUD's display-local fields
+  left out): the panel at each timer's start, counted down and hidden, in several views; the
+  clock at the halves', the game's and extra time's minutes, the last minute's play-on, the
+  winners, away goals, extra time and the shoot-out, both views' clocks.
 - `tests/update_ball.rs`, `ball_physics`' ball frame: the ball at every branch's edges (the
   pitch's sides and ends, the goals' depths, frames, mouths and bars, the woodwork's bands),
   moving or still, bouncing on every pitch, held, hidden; both styles; a diving goalkeeper's

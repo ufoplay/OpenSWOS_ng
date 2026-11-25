@@ -7,7 +7,7 @@
 use openswos_core::match_engine::ids::FrameArray;
 use openswos_core::match_engine::portable::{Pointer, TeamSide};
 use openswos_core::match_engine::rules::MatchRules;
-use openswos_core::match_engine::state::{MatchState, Shape, Tiers};
+use openswos_core::match_engine::state::{HUD_SPRITES, MatchState, Shape, Tiers};
 use openswos_game_style::Amiga50Hz;
 use openswos_game_style::GameStyle;
 use openswos_oracle::Oracle;
@@ -192,6 +192,9 @@ pub struct Setting {
     pub cpu_cards_by_world: bool,
     /// The world the match is played in and how.
     pub world: WorldSetting,
+    /// Whether the HUD sprites' display-local fields (`x`, `onScreen`) are left out of the
+    /// comparison, as the checksum leaves them out: the view places them.
+    pub display_local_ignored: bool,
 }
 
 /// The world a match is played in and how: its first year (none for 1996-97's game), the
@@ -213,6 +216,7 @@ impl Default for Setting {
             rules: MatchRules::default(),
             cpu_cards_by_world: false,
             world: WorldSetting::default(),
+            display_local_ignored: false,
         }
     }
 }
@@ -327,6 +331,11 @@ pub fn alike_answer(
             )
         },
         pitch: u8::try_from(rules.pitch.index()).expect("7 pitches"),
+        name_widths: rules.name_widths.game,
+        second_leg: rules
+            .second_leg
+            .map(|leg| (leg.playing_second_game, leg.first_leg_goals)),
+        dos_view: rules.dos_view,
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)
@@ -338,6 +347,12 @@ pub fn alike_answer(
     upstream.unregistered.overlay_active = extra.overlay_active;
     upstream.unregistered.last_team_booked = team_of(extra.last_team_booked);
     upstream.unregistered.audio_flag = extra.audio_flag;
+    if setting.display_local_ignored {
+        for sprite in HUD_SPRITES {
+            mine.sprites[sprite].x = upstream.sprites[sprite].x;
+            mine.sprites[sprite].on_screen = upstream.sprites[sprite].on_screen;
+        }
+    }
     if mine != upstream {
         let regions = oracle.sim_regions();
         return Err(TestCaseError::fail(format!(

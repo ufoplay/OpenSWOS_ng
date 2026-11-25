@@ -46,6 +46,8 @@ replaced = [
     "SetupPlayers",
     "LongBench_LeagueMatch",
     "LongBench_FrOrder",
+    "Stoppage_ClockSprite",
+    "CopySprite",
 ]
 
 # The units the tests call: their functions, the globals they read and write (by name), the
@@ -384,6 +386,11 @@ functions = [
     "BumpPlayersLastPlayedHalfAtHalfStart",
     "BumpPlayersLastPlayedHalfAtHalfEnd",
     "InitCurrentGoalHighlight",
+    "ResetTime",
+    "ResetResultSprites",
+    "CopyPlayerNameLengths",
+    "ShowResult",
+    "UpdateTime",
 ]
 # What the match keeps outside the registry that its state reads back.
 variables = ["_overlayActiveFlag"]
@@ -634,6 +641,7 @@ path = "src/swos_data_bulk_imports.c"
 # own draws' tables (`buildCompSpecificTeamList`, `buildCompSpecificTeamShuffle`) and the draws'
 # scratch.
 variables = [
+    "_plNamesLengthTable",
     "_euroChampFixtureData",
     "_diyLeagueScratchBuffer",
     "_diyShuffleOrder8Teams",
@@ -692,7 +700,7 @@ path = "src/swos_data_typed_stubs.c"
 [[data]]
 path = "src/swos_globals.c"
 # The career's European candidates' grids (a title play-off's champion put first, M5 #9b5c).
-variables = ["_primaryQualifiedTeamGrids"]
+variables = ["_primaryQualifiedTeamGrids", "_screen_width", "_screen_height"]
 
 [[data]]
 path = "src/strings_data.c"
@@ -740,6 +748,12 @@ variables = [
     "_kPitchBallSpeedInfluence",
     "_kBallSpeedBounceFactorTable",
     "_kBallBounceFactorTable",
+    "_secondLeg",
+    "_playing2ndGame",
+    "_team1GoalsFirstLeg",
+    "_team2GoalsFirstLeg",
+    "_timeDelta",
+    "_gameLenSecondsTable",
 ]
 
 [[data]]

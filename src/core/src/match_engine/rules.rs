@@ -60,7 +60,39 @@ pub struct MatchRules {
     /// The pitch's surface: the ball's friction and bounce (`_pitchNumberAndType`'s low byte,
     /// `ApplyPitchPaletteAndFactors`).
     pub pitch: PitchSurface,
+    /// The players' names' widths, as the view measures them in the small font
+    /// (`_plNamesLengthTable`, a long bench's `s_nameLen`): copied into the match at its start.
+    pub name_widths: NameWidths,
+    /// A two-legged tie's second leg, none otherwise (`_secondLeg`, `_playing2ndGame`, the first
+    /// leg's goals): away goals decide a draw.
+    pub second_leg: Option<SecondLeg>,
+    /// The DOS release's view (`_gDosView`): its clock 16 rows up and 6 columns left.
+    pub dos_view: bool,
 }
+
+/// The players' names' widths in pixels: each "NN SURNAME" name sprite's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct NameWidths {
+    /// The game's first team's 16 players', then the second's (`_plNamesLengthTable`).
+    pub game: [u8; 32],
+    /// A long bench's places past the game's 16, each team's 10 (`s_nameLen`).
+    pub long_bench: [[u8; 10]; 2],
+}
+
+/// A two-legged tie's second leg.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct SecondLeg {
+    /// Whether this is the tie's second game (`_playing2ndGame`).
+    pub playing_second_game: bool,
+    /// The first leg's goals of the game's first and second teams (`_team1GoalsFirstLeg`,
+    /// `_team2GoalsFirstLeg`).
+    pub first_leg_goals: (u16, u16),
+}
+
+/// The match clock's step each frame by the game's length (3, 5, 7, 10 minutes): its
+/// accumulator loses this, an in-game second passing when it runs out (upstream
+/// `_gameLenSecondsTable`, `_timeDelta`).
+pub const CLOCK_STEPS: [u16; 4] = [30, 18, 12, 9];
 
 /// A pitch's surface (upstream's pitch types 0 to 6).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
