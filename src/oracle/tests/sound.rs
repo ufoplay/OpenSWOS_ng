@@ -71,7 +71,7 @@ fn call(cue: Cue) -> AudioCall {
         Cue::Volume { channel, volume } => AudioCall::Volume { channel, volume },
         Cue::Dos(event, arg) => AudioCall::Dos {
             event: event as u8,
-            arg: u16::from(arg),
+            arg,
         },
     }
 }

@@ -7,6 +7,7 @@ use super::bindings::camera_c as camera;
 use super::bindings::game_hud_c as hud;
 use super::bindings::game_init_c as game_init;
 use super::bindings::game_state_c as game_state;
+use super::bindings::game_timers_c as timers;
 use super::bindings::goal_scored_c as goal;
 use super::bindings::goalkeeper_c as keeper;
 use super::bindings::headers_c as headers;
@@ -429,6 +430,7 @@ pub(crate) fn call(
                 functions[usize::from(index)]();
             }
             MatchFn::GoalScored(team, slot) => goal::GoalScored(team, sprite(slot).cast()),
+            MatchFn::CheckIfBallOutOfPlay => timers::CheckIfBallOutOfPlay(),
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(
                     sprite(slot),

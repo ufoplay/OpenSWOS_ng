@@ -883,8 +883,11 @@ variables = []
 [[data]]
 path = "src/game_loop.c"
 
-[[data]]
+# The ball out of play (M6 #3s): run on a loaded match state.
+[[unit]]
 path = "src/game_timers.c"
+functions = ["CheckIfBallOutOfPlay"]
+variables = []
 
 # A goal scored (M6 #3r): run on a loaded match state.
 [[unit]]

@@ -28,10 +28,10 @@ use super::{
 const OFF_PITCH_X: i16 = 1672;
 
 /// The pitch's middle's y, where the ball waits at a break and is kicked off.
-const MIDDLE_Y: i16 = 449;
+pub(crate) const MIDDLE_Y: i16 = 449;
 
 /// The pitch's middle's x: the kick-off's spot.
-const MIDDLE_X: i16 = 336;
+pub(crate) const MIDDLE_X: i16 = 336;
 
 /// The players' starting places, relative to [`STARTING_ORIGIN`]: the team playing up's 11, then
 /// the other's (upstream `kTeamsStartingCoordinates`).
@@ -95,11 +95,11 @@ const TEAMS_SUM: u16 = 3;
 
 /// The kick-off's facing for the top team (down) and its turns (right, down-right, down,
 /// down-left, left).
-const TOP_KICK_OFF: (u16, u8) = (4, 0x7C);
+pub(crate) const TOP_KICK_OFF: (u16, u8) = (4, 0x7C);
 
 /// The kick-off's facing for the bottom team (up) and its turns (right, up-right, up, up-left,
 /// left).
-const BOTTOM_KICK_OFF: (u16, u8) = (0, 0xC7);
+pub(crate) const BOTTOM_KICK_OFF: (u16, u8) = (0, 0xC7);
 
 /// The foul's spot the kick-off is taken from: x.
 const KICK_OFF_FOUL_X: u16 = 0x150;

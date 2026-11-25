@@ -132,8 +132,14 @@ pub enum DosEvent {
     FoulWhistle = 13,
     /// `DOS_EV_END_WHISTLE`.
     EndWhistle = 14,
+    /// `DOS_EV_GOAL_CROWD`.
+    GoalCrowd = 15,
     /// `DOS_EV_MISS_CROWD`.
     MissCrowd = 16,
+    /// `DOS_EV_GOAL`: the argument a shoot-out's.
+    Goal = 20,
+    /// `DOS_EV_OWN_GOAL`.
+    OwnGoal = 21,
     /// `DOS_EV_NEAR_MISS`.
     NearMiss = 22,
     /// `DOS_EV_KEEPER_SAVED`.
@@ -148,10 +154,18 @@ pub enum DosEvent {
     GoodTackle = 29,
     /// `DOS_EV_PASS`.
     Pass = 30,
+    /// `DOS_EV_CORNER`.
+    Corner = 31,
+    /// `DOS_EV_THROW_IN`.
+    ThrowIn = 32,
     /// `DOS_EV_YELLOW_CARD`.
     YellowCard = 33,
     /// `DOS_EV_RED_CARD`.
     RedCard = 34,
+    /// `DOS_EV_SCORE`: the argument the score.
+    Score = 37,
+    /// `DOS_EV_GAME_OVER`: the argument the score.
+    GameOver = 38,
     /// `DOS_EV_HEADER`.
     Header = 39,
     /// `DOS_EV_INJURY`.
@@ -177,8 +191,9 @@ pub enum Cue {
         /// The volume.
         volume: u16,
     },
-    /// The DOS release's sound event and its argument (`DOS_SOUND`).
-    Dos(DosEvent, bool),
+    /// The DOS release's sound event and its argument (`DOS_SOUND`): a flag, or a score (team
+    /// 1's goals in its high byte, team 2's in its low).
+    Dos(DosEvent, u16),
 }
 
 /// The cues a match sends the audio, oldest first, until the audio takes them. Not the match's
@@ -336,7 +351,7 @@ fn count_down(timer: &mut u16) -> bool {
 /// the goal's, the queue's, the crowd's reaction window, the crowd's reaction; then the chants.
 pub fn play_enqueued_samples(state: &mut MatchState, rules: &MatchRules) {
     let arg = shoot_out(state);
-    state.cues.push(Cue::Dos(DosEvent::Tick, arg));
+    state.cues.push(Cue::Dos(DosEvent::Tick, u16::from(arg)));
     if count_down(&mut state.flow.end_of_half_write_only) {
         play_penalty_sample(state, rules);
         state.crowd.sfx_queue_write_idx = END_OF_HALF_QUEUE;
@@ -406,7 +421,7 @@ pub fn play_sample3_if_not_training(state: &mut MatchState, rules: &MatchRules) 
 
 /// The ball's bounce (upstream `PlaySfxSample16`).
 pub fn play_sfx_sample16(state: &mut MatchState) {
-    state.cues.push(Cue::Dos(DosEvent::Bounce, false));
+    state.cues.push(Cue::Dos(DosEvent::Bounce, 0));
     gate_kick_sample_and_crowd(state, BALL_BOUNCE);
 }
 
@@ -417,7 +432,7 @@ pub fn play_good_pass_sample(state: &mut MatchState) {
 
 /// A kick's sample, a save's or a low shot's by the tick (upstream `PlayKickSample`).
 pub fn play_kick_sample(state: &mut MatchState) {
-    state.cues.push(Cue::Dos(DosEvent::Kick, false));
+    state.cues.push(Cue::Dos(DosEvent::Kick, 0));
     let wave = if state.clock.current_game_tick & KICK_SAMPLE_BIT != 0 {
         BALL_SHOT_HEADER_LOW
     } else {
@@ -441,19 +456,19 @@ fn gate_kick_sample_and_crowd(state: &mut MatchState, wave: u16) {
 
 /// The kick-off whistle (upstream `PlayRefereeWhistleSample`).
 pub fn play_referee_whistle_sample(state: &mut MatchState) {
-    state.cues.push(Cue::Dos(DosEvent::Whistle, false));
+    state.cues.push(Cue::Dos(DosEvent::Whistle, 0));
     handle_kick_sample_and_crowd(state, WHISTLE_KICK_OFF);
 }
 
 /// The foul whistle (upstream `PlayFoulWhistleSample`).
 pub fn play_foul_whistle_sample(state: &mut MatchState) {
-    state.cues.push(Cue::Dos(DosEvent::FoulWhistle, false));
+    state.cues.push(Cue::Dos(DosEvent::FoulWhistle, 0));
     handle_kick_sample_and_crowd(state, WHISTLE_FOUL);
 }
 
 /// The half time and full time whistle (upstream `PlayEndGameWhistleSample`).
 pub fn play_end_game_whistle_sample(state: &mut MatchState) {
-    state.cues.push(Cue::Dos(DosEvent::EndWhistle, false));
+    state.cues.push(Cue::Dos(DosEvent::EndWhistle, 0));
     handle_kick_sample_and_crowd(state, WHISTLE_END_GAME);
 }
 
@@ -461,8 +476,10 @@ pub fn play_end_game_whistle_sample(state: &mut MatchState) {
 /// `PlayMissGoalSample`).
 pub fn play_miss_goal_sample(state: &mut MatchState, rules: &MatchRules) {
     let arg = shoot_out(state);
-    state.cues.push(Cue::Dos(DosEvent::KeeperSaved, arg));
-    state.cues.push(Cue::Dos(DosEvent::MissCrowd, false));
+    state
+        .cues
+        .push(Cue::Dos(DosEvent::KeeperSaved, u16::from(arg)));
+    state.cues.push(Cue::Dos(DosEvent::MissCrowd, 0));
     if rules.training {
         return;
     }
@@ -472,7 +489,7 @@ pub fn play_miss_goal_sample(state: &mut MatchState, rules: &MatchRules) {
 
 /// A penalty's sample, outside training, the sound queue's timer set (upstream `PlayPenalty`).
 pub fn play_penalty(state: &mut MatchState, rules: &MatchRules) {
-    state.cues.push(Cue::Dos(DosEvent::Penalty, false));
+    state.cues.push(Cue::Dos(DosEvent::Penalty, 0));
     if rules.training {
         return;
     }
@@ -503,8 +520,10 @@ pub fn play_goal_replay_bottom_sample(state: &mut MatchState, rules: &MatchRules
 /// `PlayGoalKickOffSample`).
 pub fn play_goal_kick_off_sample(state: &mut MatchState, rules: &MatchRules) {
     let arg = shoot_out(state);
-    state.cues.push(Cue::Dos(DosEvent::NearMiss, arg));
-    state.cues.push(Cue::Dos(DosEvent::MissCrowd, false));
+    state
+        .cues
+        .push(Cue::Dos(DosEvent::NearMiss, u16::from(arg)));
+    state.cues.push(Cue::Dos(DosEvent::MissCrowd, 0));
     if !rules.training && handle_kick_sample_and_crowd(state, CROWD_NEAR_MISS) {
         state.crowd.crowd_event_flags = NEAR_MISS_WINDOW;
     }
@@ -536,7 +555,17 @@ pub fn handle_kick_sample_and_crowd(state: &mut MatchState, wave: u16) -> bool {
 /// The DOS release's sound event `event` with its argument (upstream `DOS_SOUND`), for a caller
 /// outside this unit.
 pub fn dos_event(state: &mut MatchState, event: DosEvent, arg: bool) {
-    state.cues.push(Cue::Dos(event, arg));
+    state.cues.push(Cue::Dos(event, u16::from(arg)));
+}
+
+/// The DOS release's sound event `event` with the score as its argument: team 1's goals in its
+/// high byte, team 2's in its low (upstream `DOS_SOUND(event, team1 << 8 | team2)`).
+pub fn dos_score_event(state: &mut MatchState, event: DosEvent) {
+    let [_, team1] = state.flow.stats_team1_goals.to_be_bytes();
+    let [_, team2] = state.flow.stats_team2_goals.to_be_bytes();
+    state
+        .cues
+        .push(Cue::Dos(event, u16::from_be_bytes([team1, team2])));
 }
 
 #[cfg(test)]
@@ -604,7 +633,7 @@ mod tests {
         );
         assert_eq!(
             state.cues.take(),
-            [Cue::Dos(DosEvent::Tick, false), Cue::Preset(PRESET_7)]
+            [Cue::Dos(DosEvent::Tick, 0), Cue::Preset(PRESET_7)]
         );
     }
 

@@ -392,7 +392,7 @@ pub fn update_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(
                 _ => (AnimTable::RefYellowCard, DosEvent::YellowCard),
             };
             init_referee_animation_table(state, table)?;
-            state.cues.push(Cue::Dos(event, false));
+            state.cues.push(Cue::Dos(event, 0));
             Ok(())
         }
         INCOMING => walk_referee(state, style),

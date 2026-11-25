@@ -297,6 +297,12 @@ pub(crate) extern "C-unwind" fn WorldRules_On(rule: i32) -> i32 {
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModMatch_Event() {}
 
+/// Whether a gameplay mod's match is played (src/mod_match.c `ModMatch_Active`): no mod, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_Active() -> i32 {
+    0
+}
+
 /// A gameplay mod's challenge's short stoppages (src/mod_match.c `ModMatch_ShortStops`): no
 /// mod, 0.
 #[unsafe(no_mangle)]

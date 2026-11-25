@@ -178,6 +178,8 @@ pub enum MatchFn {
     Transition(u8),
     /// `GoalScored` by a team (1 the game's first), through the sprite of a slot.
     GoalScored(i16, u16),
+    /// `CheckIfBallOutOfPlay`.
+    CheckIfBallOutOfPlay,
 }
 
 /// The match's transitions [`MatchFn::Transition`] calls, by index.

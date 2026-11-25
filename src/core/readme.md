@@ -390,6 +390,10 @@ Today the state's records and their encoding:
   takers' wrap). `game_init`: the teams' data at each start (upstream's game_init.c
   `InitTeamsData`: the game's first team at the top while it plays up, who plays each team by
   `MatchRules`' team controls).
+- `game_timers`: the ball out of play (upstream's game_timers.c `CheckIfBallOutOfPlay`): a goal
+  and its kick-off, a corner, a goal kick, a throw-in, each restart's place, facing and turns;
+  refused where upstream reads through a team that last played or statistics that point
+  nowhere.
 - `goal_scored`: a goal scored (upstream's goal_scored.c): the score, the scorer's record and
   slot, his goals' minutes laid on his rows by the small font's metrics (`rules::ScorerFont`,
   the view's), rows stolen from the scorers below; refused where upstream reads past its
