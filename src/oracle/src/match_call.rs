@@ -180,6 +180,10 @@ pub enum MatchFn {
     GoalScored(i16, u16),
     /// `CheckIfBallOutOfPlay`.
     CheckIfBallOutOfPlay,
+    /// `UpdateBall`.
+    UpdateBall,
+    /// `DoGoalkeeperSprites`.
+    DoGoalkeeperSprites,
 }
 
 /// The match's transitions [`MatchFn::Transition`] calls, by index.
@@ -290,6 +294,9 @@ pub struct MatchSetup {
     /// The scorers' font (the stub `Text2Sprite`'s): each character's glyph's width from the
     /// space on, the glyphs' spacing, a space's width, a row's width.
     pub scorer_font: ([u16; 224], u16, u16, u16),
+    /// The pitch's type (`_pitchNumberAndType`'s low byte): its ball factors set from upstream's
+    /// tables after the style (`ApplyPitchPaletteAndFactors`'s factors).
+    pub pitch: u8,
 }
 
 /// What the match keeps outside the registry that it reads back.

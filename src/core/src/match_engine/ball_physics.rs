@@ -14,6 +14,10 @@ use super::records::TeamInfo;
 use super::sprites::SpriteId;
 use super::state::{MatchState, Teams};
 
+mod update;
+
+pub use update::*;
+
 /// A team's spin timer off (`0xFFFF`).
 const SPIN_OFF: i16 = -1;
 

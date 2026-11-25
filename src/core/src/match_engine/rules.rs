@@ -57,6 +57,65 @@ pub struct MatchRules {
     /// The small font a scorer's row is measured in, and a row's width: whether a scorer's next
     /// goal's minute fits his row or takes another (the view's metrics, `Text2Sprite`'s).
     pub scorer_font: ScorerFont,
+    /// The pitch's surface: the ball's friction and bounce (`_pitchNumberAndType`'s low byte,
+    /// `ApplyPitchPaletteAndFactors`).
+    pub pitch: PitchSurface,
+}
+
+/// A pitch's surface (upstream's pitch types 0 to 6).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum PitchSurface {
+    /// Frozen.
+    Frozen,
+    /// Muddy.
+    Muddy,
+    /// Wet.
+    Wet,
+    /// Soft.
+    Soft,
+    /// Normal.
+    #[default]
+    Normal,
+    /// Dry.
+    Dry,
+    /// Hard.
+    Hard,
+}
+
+/// The ball's speed lost to a bounce on each surface, of 256 (upstream
+/// `_kBallSpeedBounceFactorTable`).
+const SPEED_BOUNCE: [u16; 7] = [24, 80, 80, 72, 64, 40, 32];
+
+/// The ball's vertical speed lost to a bounce on each surface, of 256
+/// (`_kBallBounceFactorTable`).
+const BOUNCE: [u16; 7] = [88, 112, 104, 104, 96, 88, 80];
+
+impl PitchSurface {
+    /// Its index among the pitch types (the style's `pitch_friction`'s).
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Frozen => 0,
+            Self::Muddy => 1,
+            Self::Wet => 2,
+            Self::Soft => 3,
+            Self::Normal => 4,
+            Self::Dry => 5,
+            Self::Hard => 6,
+        }
+    }
+
+    /// The ball's speed lost to a bounce, of 256 (`_ballSpeedBounceFactor`).
+    #[must_use]
+    pub const fn speed_bounce(self) -> u16 {
+        SPEED_BOUNCE[self.index()]
+    }
+
+    /// The ball's vertical speed lost to a bounce, of 256 (`_ballBounceFactor`).
+    #[must_use]
+    pub const fn bounce(self) -> u16 {
+        BOUNCE[self.index()]
+    }
 }
 
 /// The characters the small font measures, from the space on (upstream's conversion table's).

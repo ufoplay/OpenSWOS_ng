@@ -120,6 +120,14 @@ pub(crate) fn call(
     engine::set_world(setup.world);
     engine::set_shirt_numbers_made(setup.shirt_numbers_made);
     engine::set_scorer_font(setup.scorer_font);
+    // SAFETY: plain reads and writes of globals the lock's holder owns; the pitch's type is one
+    // of the tables' 7.
+    unsafe {
+        let pitch = usize::from(setup.pitch);
+        data::_pitchBallSpeedFactor = [data::_kPitchBallSpeedInfluence[pitch]];
+        data::_ballSpeedBounceFactor = [data::_kBallSpeedBounceFactorTable[pitch]];
+        data::_ballBounceFactor = [data::_kBallBounceFactorTable[pitch]];
+    }
     engine::audio_calls();
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe {
@@ -431,6 +439,8 @@ pub(crate) fn call(
             }
             MatchFn::GoalScored(team, slot) => goal::GoalScored(team, sprite(slot).cast()),
             MatchFn::CheckIfBallOutOfPlay => timers::CheckIfBallOutOfPlay(),
+            MatchFn::UpdateBall => ball::UpdateBall(),
+            MatchFn::DoGoalkeeperSprites => ball::DoGoalkeeperSprites(),
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(
                     sprite(slot),

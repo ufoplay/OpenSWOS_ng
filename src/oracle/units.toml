@@ -712,7 +712,7 @@ path = "src/swos_amiga_data_imports.c"
 # which the oracle gives instead of simulated ones; a training game's flag and the mode a
 # player's availability is checked in (`IsPlayerInjured`); whether the computer plays each of
 # the game's teams (`AI_SetControlsDirection`); who plays each of them and their records
-# (`InitTeamsData`).
+# (`InitTeamsData`); the pitch's ball factors and their tables (`UpdateBall`).
 variables = [
     "_teamsCountryNumbers",
     "_cachedPrimaryQualifiedTeamIds",
@@ -734,6 +734,12 @@ variables = [
     "_pl2Coach",
     "_topTeamPtr",
     "_bottomTeamPtr",
+    "_pitchBallSpeedFactor",
+    "_ballSpeedBounceFactor",
+    "_ballBounceFactor",
+    "_kPitchBallSpeedInfluence",
+    "_kBallSpeedBounceFactorTable",
+    "_kBallBounceFactorTable",
 ]
 
 [[data]]
@@ -839,6 +845,8 @@ functions = [
     "UpdateBallVariables",
     "CalculateBallNextGroundXYPositions",
     "ApplyBallAfterTouch",
+    "UpdateBall",
+    "DoGoalkeeperSprites",
 ]
 variables = []
 

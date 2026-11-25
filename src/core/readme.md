@@ -421,6 +421,11 @@ Today the state's records and their encoding:
   lines (integrated a frame at a time by the `GameStyle`'s gravity, wrapping as the 68000);
   a kick's or a pass's aftertouch (spin, lift, long passes); refused where upstream reads past
   its tables or through a pointer that is no team.
+- `ball_physics`' `update`: the ball's frame (upstream's `UpdateBall`): its picture, its step,
+  its friction (the pitch's surface, `rules::PitchSurface`, and the air), gravity and the
+  pitch's bounces, a held ball's lift; the pitch's edges while play is stopped, the goals' nets,
+  posts and crossbars, the woodwork in play; the ball out of play; its shadow, next place and
+  quadrant. The ball in a diving goalkeeper's hands (`DoGoalkeeperSprites`).
 - `ai`: the computer's play (upstream's ai.c): the attacking side's aim at the goal, its tackle
   when an opponent on the ball turns away, its shot (facing the goal, near the ball, at a height
   to strike it), the nearest player of both teams facing a direction. Its `controls`, each

@@ -326,6 +326,7 @@ pub fn alike_answer(
                 font.row_width,
             )
         },
+        pitch: u8::try_from(rules.pitch.index()).expect("7 pitches"),
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)
