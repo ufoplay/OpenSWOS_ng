@@ -394,7 +394,8 @@ path = "src/sprites.c"
 functions = ["SortSprites", "InitDisplaySprites", "Sprite_AnimVisible", "Sprite_WalkedOff"]
 variables = []
 
-# A match's setup's leaves and the referee's table (M6 #3b): run on a loaded match state.
+# A match's setup's leaves and the referee's table (M6 #3b), its transitions (#3q): run on a
+# loaded match state.
 [[unit]]
 path = "src/match_setup.c"
 functions = [
@@ -403,6 +404,18 @@ functions = [
     "StopAllPlayers",
     "RemoveReferee",
     "InitAnimatedPatterns",
+    "InitPlayersBeforeEnteringPitch",
+    "StartingMatch",
+    "SetCameraMovingToShowerState",
+    "EndFirstHalf",
+    "FirstHalfJustEnded",
+    "EndOfGame",
+    "PlayersLeavingPitch",
+    "GoToHalftime",
+    "StartFirstExtraTime",
+    "EndFirstExtraTime",
+    "PrepareForInitialKick",
+    "StartPenalties",
 ]
 variables = []
 
@@ -698,7 +711,8 @@ path = "src/swos_amiga_data_imports.c"
 # (`getCachedOrCalcViewResult`, `getCachedOrCalcExtraTimeResult`, `getCachedOrCalcPenaltyResult`),
 # which the oracle gives instead of simulated ones; a training game's flag and the mode a
 # player's availability is checked in (`IsPlayerInjured`); whether the computer plays each of
-# the game's teams (`AI_SetControlsDirection`).
+# the game's teams (`AI_SetControlsDirection`); who plays each of them and their records
+# (`InitTeamsData`).
 variables = [
     "_teamsCountryNumbers",
     "_cachedPrimaryQualifiedTeamIds",
@@ -712,6 +726,14 @@ variables = [
     "_inEditTactics",
     "_team1Computer",
     "_team2Computer",
+    "_topTeamPlayerNo",
+    "_bottomTeamPlayerNo",
+    "_topTeamCoachNo",
+    "_bottomTeamCoachNo",
+    "_pl1Coach",
+    "_pl2Coach",
+    "_topTeamPtr",
+    "_bottomTeamPtr",
 ]
 
 [[data]]
@@ -852,8 +874,11 @@ path = "src/camera.c"
 functions = ["Sim_DrawCameraX", "Sim_DrawHeight", "Sim_DrawCameraY"]
 variables = ["_sim_view_width", "_sim_view_height", "_sim_draw_width", "_cameraX", "_cameraY"]
 
-[[data]]
+# The teams' data at each start (M6 #3q): run on a loaded match state.
+[[unit]]
 path = "src/game_init.c"
+functions = ["InitTeamsData"]
+variables = []
 
 [[data]]
 path = "src/game_loop.c"
@@ -873,6 +898,7 @@ functions = [
     "GoalkeeperClaimedTheBall",
     "CheckIfGoalkeeperClaimedTheBall",
     "GoalkeeperJumping",
+    "NextPenalty",
 ]
 variables = []
 

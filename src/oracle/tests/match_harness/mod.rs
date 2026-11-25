@@ -315,6 +315,8 @@ pub fn alike_answer(
         game_length: rules.game_length,
         card_chance: rules.card_chance,
         computer_teams: (rules.team1_computer, rules.team2_computer),
+        team_controls: [rules.team1_controls, rules.team2_controls]
+            .map(|controls| (controls.player, controls.coach, controls.player_coaches)),
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)

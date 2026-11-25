@@ -382,7 +382,14 @@ Today the state's records and their encoding:
 - `match_setup`: the setup's leaves (upstream's match_setup.c): the ball placed (its height's
   fraction kept), the teams' passing and kicking reset, the players stopped (the Amiga's release
   stops the celebrating and dejected too, the DOS game's the normal ones alone: the
-  `GameStyle`'s release), the referee removed, the crowd's animation reset.
+  `GameStyle`'s release), the referee removed, the crowd's animation reset. Its `transitions`:
+  the players brought beside the pitch (drawn steps, the second team placed twice when neither
+  plays up), the match's start, the second half's (the ends changed), the half's, extra time's
+  and the game's ends and starts, half time, the kick-off, the shoot-out's start and its next
+  kick (goalkeeper.c's: its ends, the Amiga's winner, the DOS release's players leaving, the
+  takers' wrap). `game_init`: the teams' data at each start (upstream's game_init.c
+  `InitTeamsData`: the game's first team at the top while it plays up, who plays each team by
+  `MatchRules`' team controls).
 - `rules`: what a match is played by and does not change in play (`MatchRules`: the
   competition's suspensions' track, whether the computer's sides are booked, the testers'
   rule); `tackle_foul`: a booking, a sending-off (the card states' tables, a competition's

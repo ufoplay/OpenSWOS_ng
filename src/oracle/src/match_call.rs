@@ -174,7 +174,27 @@ pub enum MatchFn {
     Possession(u8, u16, u8),
     /// `CalculateIfPlayerWinsBall` of a direction, the sprite of a slot, a team.
     CalculateIfPlayerWinsBall(u16, u16, u8),
+    /// A transition of [`TRANSITION_FUNCTIONS`] by index.
+    Transition(u8),
 }
+
+/// The match's transitions [`MatchFn::Transition`] calls, by index.
+pub const TRANSITION_FUNCTIONS: [&str; 14] = [
+    "InitTeamsData",
+    "InitPlayersBeforeEnteringPitch",
+    "StartingMatch",
+    "SetCameraMovingToShowerState",
+    "EndFirstHalf",
+    "FirstHalfJustEnded",
+    "EndOfGame",
+    "PlayersLeavingPitch",
+    "GoToHalftime",
+    "StartFirstExtraTime",
+    "EndFirstExtraTime",
+    "PrepareForInitialKick",
+    "NextPenalty",
+    "StartPenalties",
+];
 
 /// The possession's functions [`MatchFn::Possession`] calls, by index.
 pub const POSSESSION_FUNCTIONS: [&str; 4] = [
@@ -260,6 +280,9 @@ pub struct MatchSetup {
     /// Whether the computer plays the game's first and second teams (`_team1Computer`,
     /// `_team2Computer`).
     pub computer_teams: (bool, bool),
+    /// Who plays the game's first and second teams: the player's number, the coach's, whether
+    /// the player coaches (`_topTeamPlayerNo`, `_topTeamCoachNo`, `_pl1Coach` and the bottom's).
+    pub team_controls: [(u16, u16, u16); 2],
 }
 
 /// What the match keeps outside the registry that it reads back.

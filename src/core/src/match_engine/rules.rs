@@ -49,6 +49,23 @@ pub struct MatchRules {
     pub team1_computer: bool,
     /// Whether the computer plays the game's second team (`_team2Computer`).
     pub team2_computer: bool,
+    /// Who plays the game's first team (`_topTeamPlayerNo`, `_topTeamCoachNo`, `_pl1Coach`).
+    pub team1_controls: TeamControls,
+    /// Who plays the game's second team (`_bottomTeamPlayerNo`, `_bottomTeamCoachNo`,
+    /// `_pl2Coach`).
+    pub team2_controls: TeamControls,
+}
+
+/// Who plays a team of the game, as the kick-off's set-up decides it (upstream `SetupPlayers`):
+/// copied into the team's match info at each start (`InitTeamsData`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct TeamControls {
+    /// The number of the player whose controls play the team, 0 none (`playerNumber`).
+    pub player: u16,
+    /// The number of the player who coaches it, 0 none (`playerCoachNumber`).
+    pub coach: u16,
+    /// Whether its player coaches it too: its low byte set (`isPlCoach`).
+    pub player_coaches: u16,
 }
 
 /// The view a match is simulated in (upstream display.h `_sim_view_width`, `_sim_view_height`,

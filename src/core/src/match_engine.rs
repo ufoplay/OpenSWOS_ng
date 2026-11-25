@@ -10,6 +10,7 @@ pub mod ball_physics;
 pub mod ball_possession;
 pub mod camera;
 pub mod display;
+pub mod game_init;
 pub mod game_state;
 pub mod game_types;
 pub mod goalkeeper;

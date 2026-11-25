@@ -1,11 +1,15 @@
-//! A match's set pieces of setup (upstream src/match_setup.c). Today its leaves: the ball
-//! placed, the teams' passing and kicking reset, the players stopped, the referee removed, the
-//! crowd's animation reset. What upstream writes outside the match state there (the last camera
-//! direction and turn flags) nothing reads.
+//! A match's set pieces of setup (upstream src/match_setup.c): the ball placed, the teams'
+//! passing and kicking reset, the players stopped, the referee removed, the crowd's animation
+//! reset; the match's transitions (`transitions`). What upstream writes outside the match state
+//! there (the last camera direction and turn flags) nothing reads.
 
 use openswos_game_style::{GameStyle, Release};
 use openswos_math::Fixed;
 use thiserror::Error;
+
+mod transitions;
+
+pub use transitions::*;
 
 use super::game_types::PlayerState;
 use super::ids::AnimTable;

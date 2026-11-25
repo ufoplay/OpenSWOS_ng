@@ -265,6 +265,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/game_hud_c.rs"));
     }
 
+    /// src/game_init.c.
+    pub(crate) mod game_init_c {
+        include!(concat!(env!("OUT_DIR"), "/game_init_c.rs"));
+    }
+
     /// src/sfx_crowd.c.
     pub(crate) mod sfx_crowd_c {
         include!(concat!(env!("OUT_DIR"), "/sfx_crowd_c.rs"));

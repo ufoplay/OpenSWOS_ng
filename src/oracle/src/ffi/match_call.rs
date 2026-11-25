@@ -5,6 +5,7 @@ use super::bindings::ball_physics_c as ball;
 use super::bindings::ball_possession_c as possession;
 use super::bindings::camera_c as camera;
 use super::bindings::game_hud_c as hud;
+use super::bindings::game_init_c as game_init;
 use super::bindings::game_state_c as game_state;
 use super::bindings::goalkeeper_c as keeper;
 use super::bindings::headers_c as headers;
@@ -129,6 +130,20 @@ pub(crate) fn call(
             [computer_flag(setup.computer_teams.0)],
             [computer_flag(setup.computer_teams.1)],
         );
+        let [(player1, coach1, coaches1), (player2, coach2, coaches2)] = setup.team_controls;
+        (
+            data::_topTeamPlayerNo,
+            data::_topTeamCoachNo,
+            data::_pl1Coach,
+        ) = ([player1], [coach1], [coaches1]);
+        (
+            data::_bottomTeamPlayerNo,
+            data::_bottomTeamCoachNo,
+            data::_pl2Coach,
+        ) = ([player2], [coach2], [coaches2]);
+        // The game's first team's record is the top's (`StartMatchSequence`).
+        data::_topTeamPtr = [(&raw const sim::_topTeamInGame).addr()];
+        data::_bottomTeamPtr = [(&raw const sim::_bottomTeamInGame).addr()];
         stubs::_replayFixedRandom = setup
             .fixed_random
             .map_or(stubs::NO_FIXED_RANDOM, std::ffi::c_int::from);
@@ -391,6 +406,25 @@ pub(crate) fn call(
             MatchFn::MarkPlayer => hud::MarkPlayer(),
             MatchFn::HandleKickSample(wave) => {
                 return answered(i64::from(sfx::HandleKickSampleAndCrowd(SFX_CHANNEL, wave)));
+            }
+            MatchFn::Transition(index) => {
+                let functions: [unsafe extern "C-unwind" fn(); 14] = [
+                    game_init::InitTeamsData,
+                    setup::InitPlayersBeforeEnteringPitch,
+                    setup::StartingMatch,
+                    setup::SetCameraMovingToShowerState,
+                    setup::EndFirstHalf,
+                    setup::FirstHalfJustEnded,
+                    setup::EndOfGame,
+                    setup::PlayersLeavingPitch,
+                    setup::GoToHalftime,
+                    setup::StartFirstExtraTime,
+                    setup::EndFirstExtraTime,
+                    setup::PrepareForInitialKick,
+                    keeper::NextPenalty,
+                    setup::StartPenalties,
+                ];
+                functions[usize::from(index)]();
             }
             MatchFn::SpriteWalkedOff(slot) => {
                 return answered(i64::from(sprites::Sprite_WalkedOff(

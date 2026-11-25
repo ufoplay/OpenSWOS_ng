@@ -297,6 +297,37 @@ pub(crate) extern "C-unwind" fn WorldRules_On(rule: i32) -> i32 {
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModMatch_Event() {}
 
+/// A gameplay mod's challenge's short stoppages (src/mod_match.c `ModMatch_ShortStops`): no
+/// mod, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_ShortStops() -> i32 {
+    0
+}
+
+/// A gameplay mod's lines after the players entered (`ModMatch_PlayersEntered`): no mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_PlayersEntered() {}
+
+/// A gameplay mod's team taking every kick-off (`ModMatch_KickOffTeam`): no mod, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_KickOffTeam() -> i16 {
+    0
+}
+
+/// A gameplay mod's own break at the kick-off (`ModMatch_InitialKick`): no mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_InitialKick() {}
+
+/// A gameplay mod's shoot-out kick's event (`ModMatch_ShootoutKick`): no mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_ShootoutKick() {}
+
+/// A gameplay mod's order of shoot-out takers (`ModMatch_ShootoutSlot`): no mod, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_ShootoutSlot() -> i16 {
+    0
+}
+
 /// A gameplay mod's player index (src/mod_match.c `ModMatch_PlayerIndex`): no mod, 0.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModMatch_PlayerIndex() -> i32 {
