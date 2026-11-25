@@ -79,6 +79,8 @@ pub enum MatchFn {
     /// `AI_DecideWhetherToTriggerFire` of the sprite of a slot, of a team, a direction: answers
     /// upstream's 0 (fire) or 1.
     AiDecideWhetherToTriggerFire(u16, u8, i16),
+    /// `AI_SetControlsDirection` of a team.
+    AiSetControlsDirection(u8),
     /// `FindClosestPlayerToBallFacing` of a full direction, of a team: answers the sprite's slot,
     /// -1 for none (`0xFFFFFFFF`).
     FindClosestPlayerToBallFacing(u16, u8),
@@ -255,6 +257,9 @@ pub struct MatchSetup {
     pub game_length: u16,
     /// The chance of a foul's card (`_playerCardChance`).
     pub card_chance: i16,
+    /// Whether the computer plays the game's first and second teams (`_team1Computer`,
+    /// `_team2Computer`).
+    pub computer_teams: (bool, bool),
 }
 
 /// What the match keeps outside the registry that it reads back.

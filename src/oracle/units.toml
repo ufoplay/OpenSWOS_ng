@@ -697,7 +697,8 @@ path = "src/swos_amiga_data_imports.c"
 # Each team file's first global team number; the cached results a match takes
 # (`getCachedOrCalcViewResult`, `getCachedOrCalcExtraTimeResult`, `getCachedOrCalcPenaltyResult`),
 # which the oracle gives instead of simulated ones; a training game's flag and the mode a
-# player's availability is checked in (`IsPlayerInjured`).
+# player's availability is checked in (`IsPlayerInjured`); whether the computer plays each of
+# the game's teams (`AI_SetControlsDirection`).
 variables = [
     "_teamsCountryNumbers",
     "_cachedPrimaryQualifiedTeamIds",
@@ -709,6 +710,8 @@ variables = [
     "_cachedPenaltyShootoutTeam2Score",
     "_trainingGame",
     "_inEditTactics",
+    "_team1Computer",
+    "_team2Computer",
 ]
 
 [[data]]
@@ -782,7 +785,7 @@ variables = ["_stringSymbols", "_stringSymbolsCount"]
 # engine (rendering, audio, input, the platform, netplay, mods) is stubbed in Rust
 # (`ffi::engine`).
 
-# The computer's play (M6 #3f): run on a loaded match state.
+# The computer's play (M6 #3f, its controls #3p): run on a loaded match state.
 [[unit]]
 path = "src/ai.c"
 functions = [
@@ -790,6 +793,7 @@ functions = [
     "AI_Kick",
     "AI_DecideWhetherToTriggerFire",
     "FindClosestPlayerToBallFacing",
+    "AI_SetControlsDirection",
 ]
 variables = []
 

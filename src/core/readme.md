@@ -406,9 +406,15 @@ Today the state's records and their encoding:
   lines (integrated a frame at a time by the `GameStyle`'s gravity, wrapping as the 68000);
   a kick's or a pass's aftertouch (spin, lift, long passes); refused where upstream reads past
   its tables or through a pointer that is no team.
-- `ai`: the computer's play (upstream's ai.c), today its leaves: the attacking side's aim at the
-  goal, its tackle when an opponent on the ball turns away, its shot (facing the goal, near
-  the ball, at a height to strike it), the nearest player of both teams facing a direction.
+- `ai`: the computer's play (upstream's ai.c): the attacking side's aim at the goal, its tackle
+  when an opponent on the ball turns away, its shot (facing the goal, near the ball, at a height
+  to strike it), the nearest player of both teams facing a direction. Its `controls`, each
+  frame a computer side's direction, fire, aftertouch and spin (`set_controls_direction`): out
+  of play by the restart (its grace, its taker's turn and kick, a break's result dismissed when
+  both sides are the computer's: `MatchRules`' computer teams), in play its man near the ball
+  shooting or kicking at the goal, a look for a team-mate by the opponents' marking, the man
+  alone (the Amiga's box corridor), a spun ball's turn; refused where upstream reads through a
+  sentinel or before its spin tables.
   `ball_possession` (upstream's ball_possession.c), today its leaves: the ball's destinations by
   the restart (`BallDestTable`), a team's nearest player facing a direction. The nearest
   player's scans share `team_control`'s (upstream's unsigned compare, the first of equal ones).

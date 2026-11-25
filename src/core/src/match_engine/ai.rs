@@ -1,9 +1,13 @@
-//! The computer's play (upstream src/ai.c). Today its leaves: a computer side's direction towards
-//! the goal it attacks, its tackle when an opponent turns, its shot, the nearest player facing a
-//! direction. What upstream writes outside the match state there (`_aiCounterWriteOnly`,
-//! `_findClosestBallDist`) nothing reads.
+//! The computer's play (upstream src/ai.c): a computer side's direction towards the goal it
+//! attacks, its tackle when an opponent turns, its shot, the nearest player facing a direction,
+//! and each frame its controls (`controls`). What upstream writes outside the match state there
+//! (`_aiCounterWriteOnly`, `_findClosestBallDist`) nothing reads.
 
 use thiserror::Error;
+
+mod controls;
+
+pub use controls::*;
 
 use super::ball_possession::faces;
 use super::portable::{Pointer, TeamSide};
@@ -76,6 +80,12 @@ pub enum AiError {
     /// A team's sprites' table holds no 11 sprites (upstream reads through it).
     #[error("a team's sprites' table holds no 11 sprites")]
     NoSprites,
+    /// The controlled player is none where his direction is read (upstream reads through it).
+    #[error("the controlled player is none where his direction is read")]
+    NoPlayer,
+    /// The aftertouch's strength is negative: upstream reads before the spin tables.
+    #[error("the aftertouch's strength {0} is before the spin tables")]
+    TouchPastTables(i16),
 }
 
 /// The match info of `team`.

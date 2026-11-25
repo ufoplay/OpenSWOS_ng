@@ -314,6 +314,7 @@ pub fn alike_answer(
         shirt_numbers_made: rules.shirt_numbers_made,
         game_length: rules.game_length,
         card_chance: rules.card_chance,
+        computer_teams: (rules.team1_computer, rules.team2_computer),
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)

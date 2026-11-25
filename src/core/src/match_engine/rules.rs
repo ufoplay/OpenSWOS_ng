@@ -1,6 +1,7 @@
 //! A match's rules that do not change in play (upstream's settings read by the engine): the
 //! competition's suspensions' track, whether the computer's sides are booked, the testers' rule,
-//! a world's stoppage time, a training match, the view the match is simulated in.
+//! a world's stoppage time, a training match, the view the match is simulated in, which teams
+//! the computer plays.
 
 /// The rules a match is played by.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -42,6 +43,12 @@ pub struct MatchRules {
     /// the original's rating of this side by the opponent's man's place in its record (`[tweaks]
     /// contest_own_ratings`, `TWEAK_CONTEST_OWN_RATINGS`; never online).
     pub contest_own_ratings: bool,
+    /// Whether the computer plays the game's first team (`_team1Computer`, set at kick-off from
+    /// `_gameTeam1`'s controls): with both teams the computer's, the computer dismisses the
+    /// breaks' results.
+    pub team1_computer: bool,
+    /// Whether the computer plays the game's second team (`_team2Computer`).
+    pub team2_computer: bool,
 }
 
 /// The view a match is simulated in (upstream display.h `_sim_view_width`, `_sim_view_height`,

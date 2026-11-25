@@ -38,6 +38,9 @@ const NO_SPRITE: usize = 0xFFFF_FFFF;
 /// The slots of `_teamSpritesTable` before its sentinel.
 const TABLE_SLOTS: u16 = 104;
 
+/// `_team1Computer`'s and `_team2Computer`'s value for a team the computer plays.
+const COMPUTER_TEAM: u16 = 0x00FF;
+
 /// The places of a team's code in [`record_place`]'s answer.
 const TEAM_CODE_PLACES: i64 = 256;
 
@@ -122,6 +125,10 @@ pub(crate) fn call(
         tackle::_playerCardChance = setup.card_chance;
         stubs::_gameType = setup.game_type;
         data::_trainingGame = [u16::from(setup.training)];
+        (data::_team1Computer, data::_team2Computer) = (
+            [computer_flag(setup.computer_teams.0)],
+            [computer_flag(setup.computer_teams.1)],
+        );
         stubs::_replayFixedRandom = setup
             .fixed_random
             .map_or(stubs::NO_FIXED_RANDOM, std::ffi::c_int::from);
@@ -223,6 +230,9 @@ pub(crate) fn call(
                     team_pointer(team + 1).cast(),
                     direction,
                 )));
+            }
+            MatchFn::AiSetControlsDirection(team) => {
+                ai::AI_SetControlsDirection(team_pointer(team + 1).cast());
             }
             MatchFn::FindClosestPlayerToBallFacing(full, team) => {
                 let found = ai::FindClosestPlayerToBallFacing(full, team_pointer(team + 1).cast());
@@ -392,6 +402,11 @@ pub(crate) fn call(
         0
     };
     answered(answer)
+}
+
+/// Upstream's flag of a team the computer plays (`seq`'s byte: `0x00FF`), 0 a human's.
+fn computer_flag(computer: bool) -> u16 {
+    if computer { COMPUTER_TEAM } else { 0 }
 }
 
 /// The team info of code `code`: 0 null, 1 the top team's, 2 the bottom's, 3 the -1 sentinel.
