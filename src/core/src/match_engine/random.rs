@@ -12,6 +12,13 @@ pub fn rand(state: &mut MatchState, rules: &MatchRules) -> u16 {
         .map_or_else(|| state.generators.primary.next_value(), u16::from)
 }
 
+/// The second generator's next value, 0 to 255, or a recording's fixed value (upstream `Rand2`).
+pub fn rand2(state: &mut MatchState, rules: &MatchRules) -> u16 {
+    rules
+        .fixed_random
+        .map_or_else(|| state.generators.secondary.next_value(), u16::from)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

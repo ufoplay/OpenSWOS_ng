@@ -386,6 +386,45 @@ pub(crate) extern "C-unwind" fn GetPlayer(team: u16, player: u16) -> *mut u8 {
     std::ptr::null_mut()
 }
 
+/// The words of the Amiga's custom chip's registers (`struct Custom`, 0x1C0 bytes).
+const CUSTOM_WORDS: usize = 0xE0;
+
+/// The oracle's storage of the custom chip's registers, which the code writes (a keyboard
+/// interrupt masked) and nothing reads.
+static mut CUSTOM: [u16; CUSTOM_WORDS] = [0; CUSTOM_WORDS];
+
+/// The custom chip's registers (src/display.c `_custom`, the SDL build's storage): the
+/// oracle's.
+#[unsafe(no_mangle)]
+pub(crate) static mut _custom: *mut [u16; CUSTOM_WORDS] = &raw mut CUSTOM;
+
+/// The fades asked since the last [`take_fades`].
+static FADES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The fades asked since the last call, none after it.
+pub(crate) fn take_fades() -> u32 {
+    FADES.swap(0, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The screen faded out and in (src/fade.c `FadeOutAndIn`, the view's: it waits on the vertical
+/// blank): counted.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn FadeOutAndIn() {
+    FADES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the match's quit is confirmed first (src/esc_confirm.c `EscConfirm_Wanted`): no.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn EscConfirm_Wanted() -> i32 {
+    0
+}
+
+/// The match's quit confirmed (src/esc_confirm.c `EscConfirm_Ask`): yes.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn EscConfirm_Ask() -> i32 {
+    1
+}
+
 /// A team's face 3's frame offset (src/player_face3.c `Face3_FrameOffset`, the view's copy of its
 /// frames): the call's.
 #[unsafe(no_mangle)]

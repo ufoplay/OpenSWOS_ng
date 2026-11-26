@@ -224,6 +224,17 @@ pub enum MatchFn {
     InitializePlayerSpriteFrameIndices,
     /// `BenchCheckControls`, the players' controls on the sticks.
     BenchCheckControls([u8; 2]),
+    /// `MainKeysCheck` of a key, the formations' orders upstream's of the call's tactics: answers
+    /// the highlights' loop asked (bit 0) and a fade (bit 1).
+    MainKeysCheck(u16),
+    /// `GetKey`: answers the key.
+    GetKey,
+    /// `MatchStep_ApplyInput` of each player's controls and key.
+    ApplyInput([(u8, u8); 2]),
+    /// `MatchStep_AdvanceClock`.
+    AdvanceClock,
+    /// `ReadTimerDelta`: answers the ticks.
+    ReadTimerDelta,
 }
 
 /// The .HIL file's scenes' bytes (`_hilStartOfGoalsBuffer` and `_inGameHilBuffer`: ten of 19000).
@@ -399,6 +410,17 @@ pub struct MatchSetup {
     pub faces: Option<FacesSetup>,
     /// The bench's settings.
     pub bench: BenchSetup,
+    /// The keyboard's queue (`_keyBuffer`, `_keyCount`), none to leave it.
+    pub keys: Option<KeyQueueSetup>,
+}
+
+/// The keyboard's queue's scancodes (`_keyBuffer`'s 12) and their count (`_keyCount`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct KeyQueueSetup {
+    /// The scancodes.
+    pub buffer: [u8; 12],
+    /// Their count.
+    pub count: u16,
 }
 
 /// The bench's settings (M6 #10g): a team's places (long_bench.c `s_places`), the substitutes a
@@ -521,6 +543,12 @@ impl Oracle {
     #[must_use]
     pub fn audio_calls(&mut self) -> Vec<AudioCall> {
         ffi::engine::audio_calls()
+    }
+
+    /// The keyboard's queue, as upstream has it.
+    #[must_use]
+    pub fn key_queue(&mut self) -> KeyQueueSetup {
+        ffi::match_call::key_queue()
     }
 
     /// The .HIL file's scenes' bytes, as upstream has them.

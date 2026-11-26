@@ -57,6 +57,7 @@ replaced = [
     "DrawSpriteClipped",
     "RenderSpriteBandsToCopperLists",
     "GetPlayer",
+    "FadeOutAndIn",
 ]
 
 # The units the tests call: their functions, the globals they read and write (by name), the
@@ -78,7 +79,7 @@ variables = [
 # `Randomize2` only: the file's other functions are the view's.
 [[unit]]
 path = "src/game_utils.c"
-functions = ["Randomize2"]
+functions = ["Randomize2", "ReadTimerDelta"]
 variables = ["_randomSeed"]
 
 [[unit]]
@@ -697,6 +698,7 @@ variables = [
     "_plPricesIncreaseTable",
     "_team1GoalCounterByPlayer",
     "_team2GoalCounterByPlayer",
+    "_keyBuffer",
 ]
 
 [[data]]
@@ -765,6 +767,7 @@ path = "src/swos_amiga_data_imports.c"
 # the game's teams (`AI_SetControlsDirection`); who plays each of them and their records
 # (`InitTeamsData`); the pitch's ball factors and their tables (`UpdateBall`).
 variables = [
+    "_keyCount",
     "_teamsCountryNumbers",
     "_cachedPrimaryQualifiedTeamIds",
     "_cachedViewResultTeam1Goals",
@@ -970,8 +973,18 @@ path = "src/game_init.c"
 functions = ["InitTeamsData"]
 variables = []
 
-[[data]]
+# The match's keys (M6 #10h): run on a loaded match state; the fades and the confirmation the
+# oracle's.
+[[unit]]
 path = "src/game_loop.c"
+functions = ["MainKeysCheck"]
+variables = []
+
+# A frame's key read from the keyboard's queue (M6 #10h).
+[[unit]]
+path = "src/menu_system.c"
+functions = ["GetKey"]
+variables = []
 
 # The ball out of play (M6 #3s): run on a loaded match state.
 [[unit]]
@@ -1023,10 +1036,14 @@ variables = []
 [[unit]]
 path = "src/highlight.c"
 functions = ["SaveCoordinatesForHighlights", "SaveHighlightScene", "HandleInstantReplayStateSwitch"]
-variables = ["_hilStartOfGoalsBuffer"]
+variables = ["_hilStartOfGoalsBuffer", "_normalReplayRunning", "_goIntoHighlightsLoop"]
 
-[[data]]
+# A frame's inputs applied and its ticks (M6 #10h): run on a loaded match state, the keyboard's
+# queue set and read back apart.
+[[unit]]
 path = "src/match_step.c"
+functions = ["MatchStep_ApplyInput", "MatchStep_AdvanceClock"]
+variables = []
 
 # The camera's move (M6 #3h): run on a loaded match state.
 [[unit]]

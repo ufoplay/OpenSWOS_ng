@@ -10,6 +10,7 @@ use super::bindings::camera_c as camera;
 use super::bindings::diy_competition_c as diy;
 use super::bindings::game_hud_c as hud;
 use super::bindings::game_init_c as game_init;
+use super::bindings::game_loop_c as game_loop;
 use super::bindings::game_state_c as game_state;
 use super::bindings::game_timers_c as timers;
 use super::bindings::game_utils_c as game_utils;
@@ -20,6 +21,9 @@ use super::bindings::highlight_c as highlight;
 use super::bindings::input_c as input;
 use super::bindings::match_setup_c as setup;
 use super::bindings::match_sim_c as match_sim;
+use super::bindings::match_step_c as match_step;
+use super::bindings::menu_system_c as menu_system;
+use super::bindings::menus_c as menus;
 use super::bindings::move_camera_c as move_camera;
 use super::bindings::player_anim_c as player_anim;
 use super::bindings::player_positioning_c as positioning;
@@ -39,8 +43,8 @@ use super::bindings::test_rules_c as test_rules;
 use super::bindings::update_players_c as players;
 use super::{engine, sim_state, stubs, style};
 use crate::match_call::{
-    BenchSetup, FacesSetup, FormSetup, HIL_SCENES_LEN, MatchExtra, MatchFn, MatchSetup, PICTURES,
-    PictureGeometry, TACTICS_RECORD, TACTICS_SLOTS, TEAM_RECORD,
+    BenchSetup, FacesSetup, FormSetup, HIL_SCENES_LEN, KeyQueueSetup, MatchExtra, MatchFn,
+    MatchSetup, PICTURES, PictureGeometry, TACTICS_RECORD, TACTICS_SLOTS, TEAM_RECORD,
 };
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
@@ -185,6 +189,17 @@ unsafe fn set_bench(bench_setup: &BenchSetup, page: u16) {
             .cast::<u8>()
             .write(u8::from(bench_setup.extra_time_sub));
         bench_opponent_page().cast::<u16>().write(page);
+    }
+}
+
+/// The keyboard's queue as upstream has it.
+pub(crate) fn key_queue() -> KeyQueueSetup {
+    // SAFETY: plain reads of globals the lock's holder owns.
+    unsafe {
+        KeyQueueSetup {
+            buffer: bulk::_keyBuffer,
+            count: data::_keyCount[0],
+        }
     }
 }
 
@@ -393,6 +408,13 @@ pub(crate) fn call(
     sim_state::load(state, ALL_TIERS, setup.shape)?;
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe { set_bench(&setup.bench, extra.opponent_page) };
+    if let Some(keys) = &setup.keys {
+        // SAFETY: plain writes of globals the lock's holder owns.
+        unsafe {
+            bulk::_keyBuffer = keys.buffer;
+            data::_keyCount = [keys.count];
+        }
+    }
     // SAFETY: upstream's functions over the globals the load wrote; a plain write of a global.
     let answer = unsafe {
         game_state::_overlayActiveFlag = extra.overlay_active;
@@ -704,6 +726,24 @@ pub(crate) fn call(
                 set_sticks(controls);
                 bench::BenchCheckControls();
             }
+            MatchFn::MainKeysCheck(key) => {
+                menus::InitializeTacticsPositions();
+                highlight::_normalReplayRunning = 0;
+                highlight::_goIntoHighlightsLoop = 0;
+                engine::take_fades();
+                game_loop::MainKeysCheck(key);
+                let highlights = i64::from(highlight::_goIntoHighlightsLoop != 0);
+                let fades = i64::from(engine::take_fades() != 0);
+                return answered(highlights | fades << 1);
+            }
+            MatchFn::GetKey => return answered(i64::from(menu_system::GetKey())),
+            MatchFn::ApplyInput(inputs) => {
+                let inputs =
+                    inputs.map(|(controls, key)| match_step::MatchPlayerInput { controls, key });
+                match_step::MatchStep_ApplyInput(inputs.as_ptr(), -1);
+            }
+            MatchFn::AdvanceClock => match_step::MatchStep_AdvanceClock(),
+            MatchFn::ReadTimerDelta => return answered(i64::from(game_utils::ReadTimerDelta())),
             MatchFn::ApplyTeamTactics(team) => {
                 let game = if team == 0 {
                     (&raw mut sim::_topTeamInGame).cast()

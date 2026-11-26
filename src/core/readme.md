@@ -398,6 +398,10 @@ Today the state's records and their encoding:
   the scorer's, the booked player's, the last player before the goalkeeper's, the last player
   who played the ball's by the nobody's-ball timer; refused where upstream reads through no team
   or player, or past the name tables.
+- `keys`: the match's keys (upstream's game_loop.c `MainKeysCheck`, menu_system.c `GetKey`): the
+  keyboard's queue (`KeyQueue`, outside the state) read, each key's command, the match left;
+  refused where upstream reads past the session's formations. `match_step`: a frame's inputs (the
+  bench's button, the keys pressed) and ticks (upstream's match_step.c, `ReadTimerDelta`).
 - `bench`: the bench (upstream's bench_subs.c `BenchCheckControls`): the double tap and the call
   that open it, its menu (the substitutes, whom to take off, the formation, the marking, a world's
   opponent's squad), the substitution, the computer's injury substitutions (`places`: a long

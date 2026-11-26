@@ -254,6 +254,13 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   ordinals (a long bench's substitutes' and past them), the players' ordinals about the tables'
   edges, both releases' views; the HUD sprite's x left out. The oracle's
   `Platform_RequestScreenshot` does nothing.
+- `tests/keys.rs`, `keys`, `match_step`: every key's command and keys of none in the flags' and
+  the game's states the guards read; the match left by either game team (humans or none, played
+  or not, the walk-out's goals over the session's formations, which the oracle's call reckons as
+  upstream's menus do); the keyboard's queue read (`MatchSetup::keys`, `Oracle::key_queue`); the
+  bench's button and keys pressed, held and deferred; the clock and the frame's ticks. The
+  oracle's `FadeOutAndIn` counts its fades, `EscConfirm_Wanted` says no, and `_custom` is its own
+  storage.
 - `tests/bench.rs`, `bench`: a focus a case, the bench closed (the waits, play on or stopped, a
   human's double tap of either team by the frame count or the DOS release's counter, the taps'
   timeout, the bench called, the computer's injury substitutions) or open on each of its menu's
