@@ -26,6 +26,12 @@ use proptest::prelude::*;
 /// The restart's x at the adverts' picks' edges.
 const FOUL_XS: [u16; 6] = [325, 326, 327, 345, 346, 347];
 
+/// The slide's lines at its pause's and its end's edges.
+const LINES: [u16; 4] = [5, 6, 12, 13];
+
+/// The player indicator's places about the spinning S's lower one.
+const INDICATORS: [u16; 3] = [2, 3, 4];
+
 /// The fixed draws at the advert's chance's edge and its picks'.
 const DRAWS: [u8; 6] = [0, 1, 85, 86, 128, 129];
 
@@ -49,7 +55,19 @@ fn view() -> impl Strategy<Value = SimView> {
             height: 200,
             draw_width: 320
         }),
+        Just(SimView {
+            width: 336,
+            height: 272,
+            draw_width: 337
+        }),
     ]
+}
+
+/// `state`'s sprites hidden but the adverts: the draw list holds them.
+fn mostly_hidden(state: &mut MatchState) {
+    for sprite in SpriteId::ALL {
+        state.sprites[sprite].visible = 0;
+    }
 }
 
 /// One of ours, run: whether it accepted the state.
@@ -92,8 +110,8 @@ proptest! {
         (index, slide, line, frames) in (
             prop_oneof![3 => Just(0u16), 1 => 1u16..=3, 1 => Just(0xFFFF), 1 => any::<u16>()],
             prop_oneof![3 => Just(0u16), 1 => 1u16..=2, 1 => any::<u16>()],
-            prop_oneof![2 => 4u16..=13, 1 => any::<u16>()],
-            any::<u16>(),
+            prop_oneof![2 => prop::sample::select(LINES.to_vec()), 2 => 4u16..=13, 1 => any::<u16>()],
+            prop_oneof![2 => (0u16..64).prop_map(|eighths| eighths * 8), 1 => any::<u16>()],
         ),
         (foul, fixed, camera, view) in (
             prop::sample::select(FOUL_XS.to_vec()),
@@ -108,6 +126,7 @@ proptest! {
             prop_oneof![1u16..=3, any::<u16>()],
             any::<bool>(),
         ),
+        indicator in prop::sample::select(INDICATORS.to_vec()),
     ) {
         let mut oracle = Oracle::lock();
         let mut state = random_state(&mut oracle, seed, Shape::default());
@@ -128,7 +147,9 @@ proptest! {
         state.bench.subs_state = u16::from(subs.1);
         state.bench.showing_user_stats = u16::from(stats.0);
         state.flow.stats_timer = u16::from(stats.1);
+        mostly_hidden(&mut state);
         state.sprites[SpriteId::Advert0].visible = i16::from(visible);
+        state.result.current_player_indicator_position = indicator;
         let rules = MatchRules { training, fixed_random: fixed, view, ..MatchRules::default() };
         let setting = Setting { rules, display_local_ignored: true, ..Setting::default() };
         let ours = OURS[function];

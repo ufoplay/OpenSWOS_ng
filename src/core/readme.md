@@ -400,7 +400,10 @@ Today the state's records and their encoding:
   `UpdateGameTimersAndCameraBreakMode`), a mode a frame; refused where upstream reads through
   the restart's team or panics on a mode of none. `input`: a frame's input of each player
   (`PlayerInput`, match_step.h's controls and key) and the sticks' state read from it (input.c's
-  `Player1StatusProc`, `Player2StatusProc`). `animated_patterns`: the fans calmed after a goal.
+  `Player1StatusProc`, `Player2StatusProc`). `animated_patterns`: the fans calmed after a goal;
+  its `frame`: the crowd's frame (upstream's animated_patterns.c `DrawAnimatedPatterns`), the
+  mood by the play and the stand in sight's fan tiles turned, a wider view's mirror; refused
+  where upstream reads through the restart's team's sentinel or halts on a slot past the pitch.
 - `update_players`: the players' frame (upstream's update_players.c `UpdatePlayers`), a team
   at a time: its timers, the aftertouch, where the ball is; each player by his state (a slide,
   a header, a throw-in, a goalkeeper's dive, catch or claim, down, booked, celebrating, tackled,

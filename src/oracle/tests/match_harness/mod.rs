@@ -358,6 +358,7 @@ pub fn alike_answer(
         highlights: (rules.auto_save_highlights, rules.auto_replays),
         online: rules.online,
         fire_hold_lockout: rules.fire_hold_lockout,
+        fans_sides_swapped: rules.fans_sides_swapped,
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)

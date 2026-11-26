@@ -333,6 +333,24 @@ mod tests {
     }
 
     #[test]
+    fn the_s_is_placed_by_the_camera_and_the_indicator() {
+        const CAMERA: (i16, i16) = (10, 20);
+        let mut state = MatchState::default();
+        state.adverts.spin_big_s = 1;
+        state.camera.camera_x = Fixed::from_parts(CAMERA.0, 0);
+        state.camera.camera_y = Fixed::from_parts(CAMERA.1, 0);
+        spin_big_s_sprite(&mut state);
+        let sprite = state.sprites[SpriteId::BigS];
+        assert_eq!(sprite.x.whole(), CAMERA.0 + S_OFFSET.0);
+        assert_eq!(sprite.y.whole(), CAMERA.1 + S_OFFSET.1);
+        assert_eq!(sprite.z.whole(), S_DEPTH);
+        state.result.current_player_indicator_position = S_INDICATOR.0;
+        spin_big_s_sprite(&mut state);
+        let lower = state.sprites[SpriteId::BigS];
+        assert_eq!(lower.y.whole(), CAMERA.1 + S_OFFSET.1 + S_INDICATOR.1);
+    }
+
+    #[test]
     fn in_play_the_adverts_are_cleared() {
         let mut state = MatchState::default();
         state.flow.game_state_pl = PlayState::InProgress.word();

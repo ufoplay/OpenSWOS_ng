@@ -89,6 +89,9 @@ pub struct MatchRules {
     /// player's fire hold, as the Amiga's shared tail does (`_gOriginalFireHoldLockout`,
     /// `[gameplay] fire_hold_lockout`; upstream fixes it by default).
     pub fire_hold_lockout: bool,
+    /// The stands' fans swapped: the bottom stand the game's first team's (`_fansSidesSwapped`,
+    /// set as the pitch is loaded by the first team's name's first byte).
+    pub fans_sides_swapped: bool,
 }
 
 /// The game's pictures: the sprites' graphics' slots the match's animations show (upstream

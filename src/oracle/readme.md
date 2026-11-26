@@ -245,7 +245,14 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
 - `tests/adverts.rs`, `adverts`: the adverts reset, shown, hidden and their frame (training, in
   play, the camera's sight's edge, after a goal, the keeper holding the ball, full time, the
   draws at the chance's and the picks' edges, the slide's lines and pause), the corner flags by
-  the camera in three views, the spinning S held or turned.
+  the camera in three views, the spinning S held or turned, the player indicator about the S's
+  lower place, a draw one pixel wider than the Amiga's.
+- `tests/animated_patterns.rs`, `animated_patterns`' frame: the crowd's mood (training, the
+  kick-off's wait, in play, the keeper holding the ball, out of play, a goal's cheers at their
+  phases' edges by the stand in sight and the fans' sides, an instant replay's kept mood, an
+  unknown one), the patterns animating or free, the fan tiles at their edges, the camera at the
+  stands' sight's edges and across the pitch, a wider view's mirror. The oracle's
+  `DrawSprite16Pixels` draws nothing and its mod hook has no tiles of its own.
 - `tests/game_timers.rs`, `game_timers`' frame, `input`, `match_setup::game_over`,
   `animated_patterns`: the frame in play, stopped, waiting on the taker (the computer's wait's
   edges), a shoot-out's timer at the next kick's edge, the breaks' results dismissed by fire or

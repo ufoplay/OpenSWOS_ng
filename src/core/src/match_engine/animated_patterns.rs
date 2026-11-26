@@ -1,7 +1,11 @@
-//! The crowd's animated patterns (upstream src/animated_patterns.c): today the fans calmed after
-//! a goal (`ResetAnimatedPatternsForBothTeams`): each fan tile of the stands shown in its
-//! animated picture back to its still one, no pattern animating. The drawn copy of the tiles
-//! (`set_drawn_tile`) is the view's.
+//! The crowd's animated patterns (upstream src/animated_patterns.c): the crowd's frame (`frame`,
+//! `DrawAnimatedPatterns`); the fans calmed after a goal (`ResetAnimatedPatternsForBothTeams`):
+//! each fan tile of the stands shown in its animated picture back to its still one, no pattern
+//! animating. The drawn copy of the tiles (`set_drawn_tile`) is the view's.
+
+mod frame;
+
+pub use frame::*;
 
 use super::portable::TileSlot;
 use super::rules::MatchRules;

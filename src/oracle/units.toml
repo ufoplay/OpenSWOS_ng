@@ -34,7 +34,8 @@ include_dirs = ["src", "include"]
 # (src/career_teams.c) gives the tests' teams; the career's post-match form changes and its
 # updates after a match do nothing, and whether a simulated match's statuses apply is the
 # test's (src/career_status.c, M7); the tactics' release (src/tactics_data.c
-# `TacticsData_SelectRelease`) is recorded, the table left as compiled.
+# `TacticsData_SelectRelease`) is recorded, the table left as compiled; a 16-pixel sprite's
+# drawing (`DrawSprite16Pixels`, the crowd's tiles) does nothing.
 replaced = [
     "VerifyTeamLoaded",
     "Career_ApplyPostMatchPlayerStatModsIfCareerTeam",
@@ -48,6 +49,7 @@ replaced = [
     "LongBench_FrOrder",
     "Stoppage_ClockSprite",
     "CopySprite",
+    "DrawSprite16Pixels",
 ]
 
 # The units the tests call: their functions, the globals they read and write (by name), the
@@ -755,6 +757,7 @@ variables = [
     "_team2GoalsFirstLeg",
     "_timeDelta",
     "_gameLenSecondsTable",
+    "_fansSidesSwapped",
 ]
 
 [[data]]
@@ -856,7 +859,7 @@ variables = []
 # The crowd's animated patterns (M6 #3w): run on a loaded match state.
 [[unit]]
 path = "src/animated_patterns.c"
-functions = ["ResetAnimatedPatternsForBothTeams"]
+functions = ["ResetAnimatedPatternsForBothTeams", "DrawAnimatedPatterns"]
 variables = []
 
 # The ball's physics (M6 #3e): run on a loaded match state.

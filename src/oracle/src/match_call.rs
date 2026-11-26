@@ -203,6 +203,8 @@ pub enum MatchFn {
     TeamControls([u8; 2]),
     /// An advert's function of [`ADVERT_FUNCTIONS`] by index.
     Adverts(u8),
+    /// `DrawAnimatedPatterns`.
+    DrawAnimatedPatterns,
 }
 
 /// The adverts' functions [`MatchFn::Adverts`] calls, by index.
@@ -363,6 +365,8 @@ pub struct MatchSetup {
     pub online: bool,
     /// The original's fire hold lockout (`_gOriginalFireHoldLockout`).
     pub fire_hold_lockout: bool,
+    /// The stands' fans swapped (`_fansSidesSwapped`).
+    pub fans_sides_swapped: bool,
 }
 
 /// What the match keeps outside the registry that it reads back.

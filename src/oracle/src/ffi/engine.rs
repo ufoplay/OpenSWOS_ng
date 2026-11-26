@@ -326,6 +326,17 @@ pub(crate) static mut _autoSaveHighlights: u16 = 0;
 #[unsafe(no_mangle)]
 pub(crate) static mut _autoReplays: u16 = 0;
 
+/// A 16-pixel sprite drawn (`DrawSprite16Pixels`, the crowd's tiles): the view's, nothing in the
+/// oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn DrawSprite16Pixels(_sprite: u16, _x: i16, _y: i16) {}
+
+/// A mod's pitch tiles (src/mod_hooks.c `ModHooks_PitchTiles`): no mod, none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_PitchTiles() -> *const std::ffi::c_void {
+    std::ptr::null()
+}
+
 /// The screen faded out (src/display.c `FadeOutToBlack`): nothing in the oracle.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn FadeOutToBlack() {}

@@ -225,6 +225,8 @@ pub(crate) fn call(
         control::_gOriginalFireHoldLockout = std::ffi::c_int::from(setup.fire_hold_lockout);
     }
     engine::set_online(setup.online);
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { data::_fansSidesSwapped = [u16::from(setup.fans_sides_swapped)] };
     engine::audio_calls();
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe {
@@ -557,6 +559,7 @@ pub(crate) fn call(
             }
             MatchFn::GameOver => setup::GameOver(),
             MatchFn::ResetAnimatedPatterns => patterns::ResetAnimatedPatternsForBothTeams(),
+            MatchFn::DrawAnimatedPatterns => patterns::DrawAnimatedPatterns(),
             MatchFn::PlayerStatus(player, controls) => {
                 set_sticks(controls);
                 if player == 0 {
