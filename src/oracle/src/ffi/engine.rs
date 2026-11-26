@@ -365,6 +365,30 @@ pub(crate) extern "C-unwind" fn DrawSpriteClipped(
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn RenderSpriteBandsToCopperLists() {}
 
+/// A team's player's record, less its team's header (src/teams.c `GetPlayer`): the form's team
+/// of that number (the first's when both are), its base and the player's index's records (a
+/// word's bytes); none for another team.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn GetPlayer(team: u16, player: u16) -> *mut u8 {
+    // SAFETY: plain reads of globals the lock's holder owns; the address is the C's, for it to
+    // read through.
+    unsafe {
+        let teams = &raw mut super::match_call::FORM_TEAMS;
+        for at in 0..2 {
+            let record = (&raw mut (*teams)[at]).cast::<u8>();
+            let number = u16::from_be_bytes([record.read(), record.add(1).read()]);
+            if number == team {
+                let offset = player.wrapping_mul(PLAYER_RECORD);
+                return record.wrapping_add(usize::from(offset));
+            }
+        }
+    }
+    std::ptr::null_mut()
+}
+
+/// A player's record's bytes (`sizeof(PlayerFile)`).
+const PLAYER_RECORD: u16 = 38;
+
 /// A player's picture by his look (src/player_looks.c `PlayerLooks_Graphics`): no looks, his
 /// own.
 #[unsafe(no_mangle)]

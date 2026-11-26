@@ -254,6 +254,11 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   ordinals (a long bench's substitutes' and past them), the players' ordinals about the tables'
   edges, both releases' views; the HUD sprite's x left out. The oracle's
   `Platform_RequestScreenshot` does nothing.
+- `tests/form.rs`, `form`: either side's eleven from two random team records (any controls),
+  their players' record indices (past the records now and then), any of the session's tactics,
+  appearance, game's draw, day and session's seed, a friendly or not, the pitch drawn at random
+  or not, a recording's fixed draw; the competition cleared (no standing counts). The oracle's
+  `GetPlayer` finds the call's two teams by their numbers (`MatchSetup::form`).
 - `tests/statistics.rs`, `statistics`: a user's overlay asked for or up, closed by either
   player's fire or held; a shoot-out or not, in play or not, the possession (either team's,
   none), an attempt under way ended or kept, a shot from the goalkeeper's area at the attempt's

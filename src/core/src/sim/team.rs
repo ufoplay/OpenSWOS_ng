@@ -38,6 +38,9 @@ const LINE_UP: usize = 60;
 /// The offset of a player's goals (`goalStats[4]`).
 const GOAL_STATS: usize = 33;
 
+/// The offset of a player's name (`playerName[23]`).
+const PLAYER_NAME: usize = 3;
+
 /// The career club's line-up (upstream `_currentMatchPlayers`, `_careerNumPlayers`): each place
 /// the player record it fields, and how many it holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -218,6 +221,17 @@ impl MatchTeam {
         form, set_form: i8 = 37;
     }
 
+    /// Byte `at` of a player's name (`playerName[23]`: a byte past the name reaches the bytes
+    /// after it).
+    ///
+    /// # Panics
+    ///
+    /// When the byte reaches past the image.
+    #[must_use]
+    pub fn name_byte(&self, slot: usize, at: usize) -> u8 {
+        self.get(PLAYERS_OFFSET + slot * PLAYER_LEN + PLAYER_NAME + at)
+    }
+
     /// A player's goals in competition column `column` (`goalStats[4]`: a column past the four
     /// reaches the bytes after them).
     ///
@@ -281,6 +295,7 @@ mod tests {
         assert_eq!(team.position_and_face(1), 140);
         assert_eq!(team.skills(1), [142, 143, 144, 145]);
         assert_eq!(team.goals(1, 3), 150);
+        assert_eq!((team.name_byte(1, 0), team.name_byte(1, 10)), (117, 127));
         assert_eq!(team.records(), PLAYERS);
         assert!(!team.is_career());
     }

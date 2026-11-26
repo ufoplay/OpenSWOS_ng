@@ -218,6 +218,8 @@ pub enum MatchFn {
     SaveHighlightScene,
     /// `HandleInstantReplayStateSwitch`.
     ReplaySwitch,
+    /// `ApplyTeamTactics` of the top team's game record (0) or the bottom's (1).
+    ApplyTeamTactics(u8),
 }
 
 /// The .HIL file's scenes' bytes (`_hilStartOfGoalsBuffer` and `_inGameHilBuffer`: ten of 19000).
@@ -387,6 +389,35 @@ pub struct MatchSetup {
     pub fire_hold_lockout: bool,
     /// The stands' fans swapped (`_fansSidesSwapped`).
     pub fans_sides_swapped: bool,
+    /// What the players' form is rolled from, none to leave it as it was.
+    pub form: Option<FormSetup>,
+}
+
+/// The bytes of a selected team's record (`sizeof(TeamFileEx)`).
+pub const TEAM_RECORD: usize = 684;
+
+/// What the players' form is rolled from (M6 #10e): the game's two teams' records (`_gameTeam1`,
+/// `_gameTeam2`, and the records `GetPlayer` finds by their numbers), their appearance
+/// (`_team1AppPercent`, `_team2AppPercent`), the game's draw (`_gameRandValue`), a friendly
+/// (`_isGameFriendly`), the pitch drawn at random (`_plgD0Param`), the day
+/// (`_currentSeasonShowing`, `_newRandomSeedCopy`) and the session's seed (`_randomSeed`). The
+/// competition is cleared: no standing counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FormSetup {
+    /// The game's teams' records.
+    pub teams: [[u8; TEAM_RECORD]; 2],
+    /// Their appearance.
+    pub appearances: [u16; 2],
+    /// The game's draw.
+    pub game_draw: u16,
+    /// A friendly.
+    pub friendly: bool,
+    /// The pitch drawn at random.
+    pub random_pitch: bool,
+    /// The day: the season shown, the seed's copy.
+    pub day: (u16, u8),
+    /// The session's seed.
+    pub random_seed: u16,
 }
 
 /// What the match keeps outside the registry that it reads back.

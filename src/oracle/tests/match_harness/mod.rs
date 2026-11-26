@@ -4,7 +4,9 @@
 //! compared byte for byte.
 #![allow(dead_code)]
 
+use openswos_common::ByteReader;
 use openswos_core::match_engine::ids::FrameArray;
+use openswos_core::match_engine::player_positioning::TacticsTable;
 use openswos_core::match_engine::portable::{Pointer, TeamSide};
 use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::sprites::SpriteId;
@@ -12,8 +14,11 @@ use openswos_core::match_engine::state::{HUD_SPRITES, MatchState, Shape, Tiers};
 use openswos_game_style::Amiga50Hz;
 use openswos_game_style::GameStyle;
 use openswos_oracle::Oracle;
-use openswos_oracle::match_call::{MatchExtra, MatchFn, MatchSetup, TACTICS_RECORD, TACTICS_SLOTS};
+use openswos_oracle::match_call::{
+    FormSetup, MatchExtra, MatchFn, MatchSetup, TACTICS_RECORD, TACTICS_SLOTS,
+};
 use openswos_oracle::match_state::SimRegion;
+use openswos_tac_resource::TeamTactics;
 use proptest::prelude::*;
 
 /// `SIM_FIELD_POINTER`.
@@ -151,6 +156,55 @@ pub fn random_bytes(
     (bytes, pointers)
 }
 
+/// A tactics record's cells' bytes: after its name, 10 players' 35.
+const CELLS: std::ops::Range<usize> = 9..359;
+
+/// The shift of a cell's column, the columns on the pitch, a cell's row's bits.
+const COLUMN_SHIFT: u32 = 4;
+
+/// See [`COLUMN_SHIFT`].
+const COLUMNS: u8 = 15;
+
+/// See [`COLUMN_SHIFT`].
+const ROW_BITS: u8 = 0xF;
+
+/// A tactics record's byte of its ball-out-of-play tactics.
+const BALL_OUT_OF_PLAY: usize = 369;
+
+/// The tactic slots, as a byte.
+const SLOTS: u8 = 18;
+
+/// The match's tactics drawn from `seed`: every cell's column on the pitch, its ball-out-of-play
+/// tactics a slot; ours and upstream's records.
+pub fn tactics(seed: u64) -> (TacticsTable, [[u8; TACTICS_RECORD]; TACTICS_SLOTS]) {
+    let mut word = seed | 1;
+    let mut next = || {
+        word ^= word << 13;
+        word ^= word >> 7;
+        word ^= word << 17;
+        word.to_le_bytes()[0]
+    };
+    let records: [[u8; TACTICS_RECORD]; TACTICS_SLOTS] = std::array::from_fn(|_| {
+        let mut record = [0; TACTICS_RECORD];
+        for (at, byte) in record.iter_mut().enumerate() {
+            let drawn = next();
+            *byte = if CELLS.contains(&at) {
+                ((drawn >> COLUMN_SHIFT) % COLUMNS) << COLUMN_SHIFT | drawn & ROW_BITS
+            } else if at == BALL_OUT_OF_PLAY {
+                drawn % SLOTS
+            } else {
+                drawn
+            };
+        }
+        record
+    });
+    let table =
+        TacticsTable(records.map(|record| {
+            TeamTactics::read(&mut ByteReader::new(&record)).expect("a tactics record")
+        }));
+    (table, records)
+}
+
 /// A place drawn anywhere, kept within [`SPAN`] from [`SPAN_START`]: no two points a word's
 /// range apart, where upstream's difference (`CalculateDeltaXAndY`) is undefined (its absolute
 /// value of -32768).
@@ -226,6 +280,8 @@ pub struct Setting {
     pub display_local_ignored: bool,
     /// The tactics records of each engine slot, none for upstream's as compiled.
     pub tactics: Option<[[u8; TACTICS_RECORD]; TACTICS_SLOTS]>,
+    /// What the players' form is rolled from, none to leave it.
+    pub form: Option<FormSetup>,
 }
 
 /// The world a match is played in and how: its first year (none for 1996-97's game), the
@@ -249,6 +305,7 @@ impl Default for Setting {
             world: WorldSetting::default(),
             display_local_ignored: false,
             tactics: None,
+            form: None,
         }
     }
 }
@@ -389,6 +446,7 @@ pub fn alike_answer(
         online: rules.online,
         fire_hold_lockout: rules.fire_hold_lockout,
         fans_sides_swapped: rules.fans_sides_swapped,
+        form: setting.form,
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)

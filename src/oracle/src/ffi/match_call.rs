@@ -6,16 +6,19 @@ use super::bindings::animated_patterns_c as patterns;
 use super::bindings::ball_physics_c as ball;
 use super::bindings::ball_possession_c as possession;
 use super::bindings::camera_c as camera;
+use super::bindings::diy_competition_c as diy;
 use super::bindings::game_hud_c as hud;
 use super::bindings::game_init_c as game_init;
 use super::bindings::game_state_c as game_state;
 use super::bindings::game_timers_c as timers;
+use super::bindings::game_utils_c as game_utils;
 use super::bindings::goal_scored_c as goal;
 use super::bindings::goalkeeper_c as keeper;
 use super::bindings::headers_c as headers;
 use super::bindings::highlight_c as highlight;
 use super::bindings::input_c as input;
 use super::bindings::match_setup_c as setup;
+use super::bindings::match_sim_c as match_sim;
 use super::bindings::move_camera_c as move_camera;
 use super::bindings::player_anim_c as player_anim;
 use super::bindings::player_positioning_c as positioning;
@@ -34,8 +37,8 @@ use super::bindings::test_rules_c as test_rules;
 use super::bindings::update_players_c as players;
 use super::{engine, sim_state, stubs, style};
 use crate::match_call::{
-    HIL_SCENES_LEN, MatchExtra, MatchFn, MatchSetup, PICTURES, PictureGeometry, TACTICS_RECORD,
-    TACTICS_SLOTS,
+    FormSetup, HIL_SCENES_LEN, MatchExtra, MatchFn, MatchSetup, PICTURES, PictureGeometry,
+    TACTICS_RECORD, TACTICS_SLOTS, TEAM_RECORD,
 };
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
@@ -98,6 +101,35 @@ unsafe fn set_pictures(pictures: &[PictureGeometry; PICTURES]) {
             table.add(at).write(picture);
         }
         players::_spriteGraphicsPtr = table.cast();
+    }
+}
+
+/// The game's two teams' records the form is rolled from (`_gameTeam1`, `_gameTeam2` point at
+/// them; `GetPlayer` finds them by their numbers).
+pub(crate) static mut FORM_TEAMS: [[u8; TEAM_RECORD]; 2] = [[0; TEAM_RECORD]; 2];
+
+/// The players' form's globals set to `form`'s, the competition cleared.
+///
+/// # Safety
+///
+/// Plain writes of globals the lock's holder owns.
+unsafe fn set_form(form: &FormSetup) {
+    // SAFETY: the caller's; the records outlive the call.
+    unsafe {
+        FORM_TEAMS = form.teams;
+        let teams = &raw mut FORM_TEAMS;
+        match_sim::_gameTeam1 = (&raw mut (*teams)[0]).cast();
+        match_sim::_gameTeam2 = (&raw mut (*teams)[1]).cast();
+        [match_sim::_team1AppPercent, match_sim::_team2AppPercent] = form.appearances;
+        match_sim::_gameRandValue = form.game_draw;
+        match_sim::_isGameFriendly = u16::from(form.friendly);
+        match_sim::_plgD0Param = u16::from(form.random_pitch);
+        (stubs::_currentSeasonShowing, stubs::_newRandomSeedCopy) = form.day;
+        game_utils::_randomSeed = form.random_seed;
+        let competition = &raw mut diy::_diyCompetitionStart;
+        competition
+            .cast::<u8>()
+            .write_bytes(0, std::mem::size_of_val(&*competition));
     }
 }
 
@@ -254,6 +286,9 @@ pub(crate) fn call(
     unsafe {
         set_pictures(&setup.pictures);
         set_tactics(setup.tactics.as_ref());
+        if let Some(form) = &setup.form {
+            set_form(form);
+        }
         engine::_autoSaveHighlights = u16::from(setup.highlights.0);
         engine::_autoReplays = u16::from(setup.highlights.1);
         control::_gOriginalFireHoldLockout = std::ffi::c_int::from(setup.fire_hold_lockout);
@@ -602,6 +637,14 @@ pub(crate) fn call(
             }
             MatchFn::SaveHighlightScene => highlight::SaveHighlightScene(),
             MatchFn::ReplaySwitch => highlight::HandleInstantReplayStateSwitch(),
+            MatchFn::ApplyTeamTactics(team) => {
+                let game = if team == 0 {
+                    (&raw mut sim::_topTeamInGame).cast()
+                } else {
+                    (&raw mut sim::_bottomTeamInGame).cast()
+                };
+                match_sim::ApplyTeamTactics(game);
+            }
             MatchFn::Adverts(index) => {
                 let functions: [unsafe extern "C-unwind" fn(); 6] = [
                     adverts::InitAdvertisements,

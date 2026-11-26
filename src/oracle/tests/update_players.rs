@@ -10,12 +10,11 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, bounded, random_state};
-use openswos_common::ByteReader;
+use match_harness::{Setting, alike_answer, bounded, random_state, tactics};
 use openswos_core::match_engine::game_types::{GameState, PlayState, PlayerState};
 use openswos_core::match_engine::input::Controls as InputControls;
 use openswos_core::match_engine::player_positioning::{
-    TACTICS_SLOTS, TacticsTable, set_player_with_no_ball_destination,
+    TacticsTable, set_player_with_no_ball_destination,
 };
 use openswos_core::match_engine::portable::{Pointer, ShotChance, SpritesTableSlot, TeamSide};
 use openswos_core::match_engine::records::TeamInfo;
@@ -28,8 +27,7 @@ use openswos_core::match_engine::update_players::update_players;
 use openswos_game_style::{Amiga50Hz, Dos70Hz, GameStyle};
 use openswos_math::Fixed;
 use openswos_oracle::Oracle;
-use openswos_oracle::match_call::{AudioCall, MatchFn, TACTICS_RECORD};
-use openswos_tac_resource::TeamTactics;
+use openswos_oracle::match_call::{AudioCall, MatchFn};
 use proptest::prelude::*;
 
 /// The players' states, the normal one most often.
@@ -850,60 +848,11 @@ fn team() -> impl Strategy<Value = Team> {
     )
 }
 
-/// A tactics record's cells' bytes: after its name, 10 players' 35.
-const CELLS: std::ops::Range<usize> = 9..359;
-
-/// The shift of a cell's column, the columns on the pitch, a cell's row's bits.
-const COLUMN_SHIFT: u32 = 4;
-
-/// See [`COLUMN_SHIFT`].
-const COLUMNS: u8 = 15;
-
-/// See [`COLUMN_SHIFT`].
-const ROW_BITS: u8 = 0xF;
-
-/// A tactics record's byte of its ball-out-of-play tactics.
-const BALL_OUT_OF_PLAY: usize = 369;
-
-/// The tactic slots, as a byte.
-const SLOTS: u8 = 18;
-
 /// The pictures' widths' bits drawn, and the narrowest.
 const WIDTH_BITS: i16 = 0x1F;
 
 /// See [`WIDTH_BITS`].
 const NARROWEST: i16 = 4;
-
-/// The match's tactics drawn from `seed`: every cell's column on the pitch, its ball-out-of-play
-/// tactics a slot; ours and upstream's records.
-fn tactics(seed: u64) -> (TacticsTable, [[u8; TACTICS_RECORD]; TACTICS_SLOTS]) {
-    let mut word = seed | 1;
-    let mut next = || {
-        word ^= word << 13;
-        word ^= word >> 7;
-        word ^= word << 17;
-        word.to_le_bytes()[0]
-    };
-    let records: [[u8; TACTICS_RECORD]; TACTICS_SLOTS] = std::array::from_fn(|_| {
-        let mut record = [0; TACTICS_RECORD];
-        for (at, byte) in record.iter_mut().enumerate() {
-            let drawn = next();
-            *byte = if CELLS.contains(&at) {
-                ((drawn >> COLUMN_SHIFT) % COLUMNS) << COLUMN_SHIFT | drawn & ROW_BITS
-            } else if at == BALL_OUT_OF_PLAY {
-                drawn % SLOTS
-            } else {
-                drawn
-            };
-        }
-        record
-    });
-    let table =
-        TacticsTable(records.map(|record| {
-            TeamTactics::read(&mut ByteReader::new(&record)).expect("a tactics record")
-        }));
-    (table, records)
-}
 
 /// The pictures' widths drawn from `seed`.
 fn pictures(seed: u16) -> Pictures {

@@ -297,6 +297,21 @@ pub fn player_price(
     place: usize,
     tactics: &[TeamTactics],
 ) -> Result<i16, SimError> {
+    player_price_and_sum(team, slot, place, tactics).map(|(price, _)| price)
+}
+
+/// As [`player_price`], with the areas' sum it is stepped from (upstream's
+/// `_totalSkillsFactorSum`, match state the price leaves).
+///
+/// # Errors
+///
+/// As [`player_price`].
+pub fn player_price_and_sum(
+    team: &MatchTeam,
+    slot: usize,
+    place: usize,
+    tactics: &[TeamTactics],
+) -> Result<(i16, u16), SimError> {
     if slot >= team.records() {
         return Err(SimError::RecordPastTeam(slot));
     }
@@ -367,12 +382,12 @@ pub fn player_price(
     let price = team.price(slot).cast_unsigned();
     let above = step.wrapping_sub(price);
     if above.cast_signed() < 0 {
-        return Ok(i16::from(step));
+        return Ok((i16::from(step), sum));
     }
     let rise = PRICE_RISES
         .get(usize::from(above))
         .ok_or(SimError::RisePastTable(above))?;
-    Ok(i16::from(rise.wrapping_add(price)))
+    Ok((i16::from(rise.wrapping_add(price)), sum))
 }
 
 /// The record line-up place `place` fields, checked within the team's records.

@@ -56,6 +56,7 @@ replaced = [
     "DrawSprite_entry2",
     "DrawSpriteClipped",
     "RenderSpriteBandsToCopperLists",
+    "GetPlayer",
 ]
 
 # The units the tests call: their functions, the globals they read and write (by name), the
@@ -78,7 +79,7 @@ variables = [
 [[unit]]
 path = "src/game_utils.c"
 functions = ["Randomize2"]
-variables = []
+variables = ["_randomSeed"]
 
 [[unit]]
 path = "src/math68k.c"
@@ -556,9 +557,27 @@ functions = [
     "CalculateViewResult",
     "ExtraTimeSecondPhaseScoring",
     "PenaltyShootoutScorerPair",
+    "ApplyTeamTactics",
 ]
 renamed = ["CalculateViewResult", "ExtraTimeSecondPhaseScoring", "PenaltyShootoutScorerPair"]
-variables = ["_currentMatchPlayers", "_teamSkillCurrent"]
+variables = [
+    "_currentMatchPlayers",
+    "_teamSkillCurrent",
+    "_gameTeam1",
+    "_gameTeam2",
+    "_team1AppPercent",
+    "_team2AppPercent",
+    "_plgD0Param",
+    "_isGameFriendly",
+    "_gameRandValue",
+]
+
+# The teams' players' draws (M6 #10e: `GetPlayerRandomNum`, the form's seed); a player's record
+# (`GetPlayer`) is the oracle's, from the call's teams.
+[[unit]]
+path = "src/teams.c"
+functions = ["GetPlayerRandomNum"]
+variables = []
 
 # The career's players' status: whether a player is available (`IsPlayerInjured`), the available
 # players and goalkeepers (#8b); the countdown of a simulated match's teams' statuses (#8d),
