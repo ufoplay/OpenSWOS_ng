@@ -1,12 +1,17 @@
-//! The game's timers and the ball out of play (upstream src/game_timers.c). Today the ball out of
-//! play (`CheckIfBallOutOfPlay`): a goal, its scorer and its kick-off; a corner, a goal kick, a
+//! The game's timers and the ball out of play (upstream src/game_timers.c): the frame's timers
+//! and the break's camera (`frame`, `UpdateGameTimersAndCameraBreakMode`); the ball out of play
+//! (`CheckIfBallOutOfPlay`): a goal, its scorer and its kick-off; a corner, a goal kick, a
 //! throw-in, each restart's taker's team, place, facing and turns. What upstream writes outside
 //! the match state there (`_teamNumThatScored`, `_gameNotInProgressCounterWriteOnly`) nothing
 //! reads; its checks of a team forced to the left (`_forceLeftTeam`, never set) and of a mod's
 //! match (`ModMatch_Active`, `ModMatch_KickOffTeam`: its sides without outfielders) are left out.
 
+mod frame;
+
 use openswos_game_style::GameStyle;
 use thiserror::Error;
+
+pub use frame::*;
 
 use super::game_types::{GameState, PlayState};
 use super::goal_scored::{GoalError, goal_scored};

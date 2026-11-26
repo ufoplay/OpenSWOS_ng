@@ -242,6 +242,14 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   left out): the panel at each timer's start, counted down and hidden, in several views; the
   clock at the halves', the game's and extra time's minutes, the last minute's play-on, the
   winners, away goals, extra time and the shoot-out, both views' clocks.
+- `tests/game_timers.rs`, `game_timers`' frame, `input`, `match_setup::game_over`,
+  `animated_patterns`: the frame in play, stopped, waiting on the taker (the computer's wait's
+  edges), a shoot-out's timer at the next kick's edge, the breaks' results dismissed by fire or
+  a stick, every stopped state, every break camera mode and one past them (the ball still or
+  not, a goal's replay and highlight, online or not, the card, the players settled or not, the
+  wait's edges); the sticks read from any controls (the oracle writes upstream's registers as
+  the frame step encodes them); the game over in both releases and three views; the fans
+  calmed at the tiles' edges; the states and the cues alike.
 - `tests/update_players.rs`, `update_players` and `player_positioning`: a team's 11 players in
   states and roles drawn with weights (each section's states, the timers, the ball distances,
   heights and places at the edges the sections act at), both teams' controls, fires and

@@ -130,6 +130,8 @@ pub enum PlayState {
     InProgress,
     /// `ST_STOPPED`.
     Stopped,
+    /// `ST_WAITING_ON_PLAYER`: a restart's taker awaited.
+    WaitingOnPlayer,
 }
 
 /// `ST_GAME_IN_PROGRESS`'s code.
@@ -138,6 +140,9 @@ const IN_PROGRESS: u16 = 100;
 /// `ST_STOPPED`'s code.
 const STOPPED: u16 = 101;
 
+/// `ST_WAITING_ON_PLAYER`'s code.
+const WAITING_ON_PLAYER: u16 = 102;
+
 impl PlayState {
     /// The play state of word `code`, none for another code.
     #[must_use]
@@ -145,6 +150,7 @@ impl PlayState {
         match code {
             IN_PROGRESS => Some(Self::InProgress),
             STOPPED => Some(Self::Stopped),
+            WAITING_ON_PLAYER => Some(Self::WaitingOnPlayer),
             _ => None,
         }
     }
@@ -155,6 +161,7 @@ impl PlayState {
         match self {
             Self::InProgress => IN_PROGRESS,
             Self::Stopped => STOPPED,
+            Self::WaitingOnPlayer => WAITING_ON_PLAYER,
         }
     }
 }

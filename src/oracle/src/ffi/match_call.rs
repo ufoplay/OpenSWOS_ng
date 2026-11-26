@@ -1,6 +1,7 @@
 //! The engine's functions run on a loaded match state (`crate::match_call`).
 
 use super::bindings::ai_c as ai;
+use super::bindings::animated_patterns_c as patterns;
 use super::bindings::ball_physics_c as ball;
 use super::bindings::ball_possession_c as possession;
 use super::bindings::camera_c as camera;
@@ -11,6 +12,7 @@ use super::bindings::game_timers_c as timers;
 use super::bindings::goal_scored_c as goal;
 use super::bindings::goalkeeper_c as keeper;
 use super::bindings::headers_c as headers;
+use super::bindings::input_c as input;
 use super::bindings::match_setup_c as setup;
 use super::bindings::move_camera_c as move_camera;
 use super::bindings::player_anim_c as player_anim;
@@ -217,7 +219,10 @@ pub(crate) fn call(
     unsafe {
         set_pictures(&setup.picture_widths);
         set_tactics(setup.tactics.as_ref());
+        engine::_autoSaveHighlights = u16::from(setup.highlights.0);
+        engine::_autoReplays = u16::from(setup.highlights.1);
     }
+    engine::set_online(setup.online);
     engine::audio_calls();
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe {
@@ -529,6 +534,20 @@ pub(crate) fn call(
             }
             MatchFn::GoalScored(team, slot) => goal::GoalScored(team, sprite(slot).cast()),
             MatchFn::CheckIfBallOutOfPlay => timers::CheckIfBallOutOfPlay(),
+            MatchFn::GameTimers(controls) => {
+                set_sticks(controls);
+                timers::UpdateGameTimersAndCameraBreakMode();
+            }
+            MatchFn::GameOver => setup::GameOver(),
+            MatchFn::ResetAnimatedPatterns => patterns::ResetAnimatedPatternsForBothTeams(),
+            MatchFn::PlayerStatus(player, controls) => {
+                set_sticks(controls);
+                if player == 0 {
+                    input::Player1StatusProc();
+                } else {
+                    input::Player2StatusProc();
+                }
+            }
             MatchFn::UpdatePlayers(team) => {
                 players::UpdatePlayers(team_pointer(team + 1).cast());
             }
@@ -562,6 +581,61 @@ pub(crate) fn call(
         0
     };
     answered(answer)
+}
+
+/// The controls' bits (include/match_step.h `MATCH_UP`, `MATCH_DOWN`, `MATCH_LEFT`,
+/// `MATCH_RIGHT`, `MATCH_FIRE`).
+const CONTROLS: (u8, u8, u8, u8, u8) = (0x01, 0x02, 0x04, 0x08, 0x20);
+
+/// A stick register's bits of right, its down's partner, left and its up's partner
+/// (src/match_step.c `encodeJoy`).
+const STICK_BITS: (u16, u16, u16, u16) = (1 << 1, 1 << 0, 1 << 9, 1 << 8);
+
+/// The fire buttons' bits of `_ciaa_pra`, the first player's and the second's (active low).
+const FIRE_BITS: (u8, u8) = (1 << 7, 1 << 6);
+
+/// The stick register of `controls` (src/match_step.c `encodeJoy`).
+fn encode_stick(controls: u8) -> u16 {
+    let (up, down, left, right, _) = CONTROLS;
+    let held = |bit: u8| controls & bit != 0;
+    let (right_bit, down_bit, left_bit, up_bit) = STICK_BITS;
+    let mut stick = 0;
+    if held(right) {
+        stick |= right_bit;
+    }
+    if held(right) ^ held(down) {
+        stick |= down_bit;
+    }
+    if held(left) {
+        stick |= left_bit;
+    }
+    if held(left) ^ held(up) {
+        stick |= up_bit;
+    }
+    stick
+}
+
+/// The sticks' registers of the two players' `controls`, as the frame step writes them
+/// (`MatchStep_ApplyInput`: the first player's on port 1).
+///
+/// # Safety
+///
+/// Plain writes of globals the lock's holder owns.
+unsafe fn set_sticks(controls: [u8; 2]) {
+    let fire = CONTROLS.4;
+    // SAFETY: the caller's.
+    unsafe {
+        input::_joy1Dat = encode_stick(controls[0]);
+        input::_joy0Dat = encode_stick(controls[1]);
+        let mut pra = u8::MAX;
+        if controls[0] & fire != 0 {
+            pra &= !FIRE_BITS.0;
+        }
+        if controls[1] & fire != 0 {
+            pra &= !FIRE_BITS.1;
+        }
+        input::_ciaa_pra = pra;
+    }
 }
 
 /// Upstream's flag of a team the computer plays (`seq`'s byte: `0x00FF`), 0 a human's.

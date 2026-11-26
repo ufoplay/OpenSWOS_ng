@@ -300,10 +300,58 @@ pub(crate) static mut _gArcadeSfxSuppressed: std::ffi::c_int = 0;
 #[unsafe(no_mangle)]
 pub(crate) static mut _gArcadeMode: std::ffi::c_int = 0;
 
-/// Whether an online match is played (src/netplay_match.c `NetplayMatch_IsLive`): never in the
-/// oracle.
+/// Whether the match is played online, as a test sets it.
+static mut ONLINE: bool = false;
+
+/// `online` as [`NetplayMatch_IsLive`] answers it.
+pub(crate) fn set_online(online: bool) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { ONLINE = online };
+}
+
+/// Whether an online match is played (src/netplay_match.c `NetplayMatch_IsLive`): as the test
+/// sets it.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn NetplayMatch_IsLive() -> i32 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    i32::from(unsafe { ONLINE })
+}
+
+/// The setting that saves each goal's highlight (`_autoSaveHighlights`, in the options the
+/// oracle does not compile), as the test sets it.
+#[unsafe(no_mangle)]
+pub(crate) static mut _autoSaveHighlights: u16 = 0;
+
+/// The setting that replays each goal (`_autoReplays`), as the test sets it.
+#[unsafe(no_mangle)]
+pub(crate) static mut _autoReplays: u16 = 0;
+
+/// The screen faded out (src/display.c `FadeOutToBlack`): nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn FadeOutToBlack() {}
+
+/// The planes' pointers and the blitter's parameters (`UpdatePlanePtrsAndBlitParams`): the
+/// view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn UpdatePlanePtrsAndBlitParams() {}
+
+/// The front buffer mirrored (`MirrorFrontbuffer`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn MirrorFrontbuffer() {}
+
+/// The buffers swapped (`SwapBuffersAndCameraViewState`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SwapBuffersAndCameraViewState() {}
+
+/// A gameplay mod's quick restarts (src/mod_match.c `ModMatch_QuickRestarts`): no mod, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_QuickRestarts() -> i32 {
+    0
+}
+
+/// A gameplay mod's fire pressed for a player (`ModMatch_ForcedFire`): no mod, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_ForcedFire(_player: i32) -> i32 {
     0
 }
 

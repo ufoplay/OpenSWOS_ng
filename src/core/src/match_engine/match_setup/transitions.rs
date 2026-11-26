@@ -8,6 +8,7 @@
 use openswos_game_style::{GameStyle, Release};
 use thiserror::Error;
 
+use super::super::camera::set_camera_coordinates;
 use super::super::game_init::init_teams_data;
 use super::super::game_types::{GameState, PlayState, PlayerState};
 use super::super::ids::AnimTable;
@@ -16,7 +17,7 @@ use super::super::portable::{Pointer, SpritesTableSlot, TeamSide};
 use super::super::random::rand;
 use super::super::referee::RefereeError;
 use super::super::rules::MatchRules;
-use super::super::sound::play_penalty_sample;
+use super::super::sound::{DosEvent, dos_score_event, play_penalty_sample};
 use super::super::sprites::{SpriteId, TEAM_PLAYERS};
 use super::super::state::MatchState;
 use super::{
@@ -332,6 +333,56 @@ pub fn end_of_game(state: &mut MatchState) {
     reset_both_teams_passing_kicking(state);
     clear_camera_velocity(state);
     mark_end_of_half(state);
+}
+
+/// The pitch's width in pixels, the simulated view centred on it at the game's end
+/// (`SIM_CAMERA_CENTRE_X`: half of `0x2A0` less the view's width).
+const PITCH_WIDTH: i16 = 0x2A0;
+
+/// The camera's y at the game's end: a match's, and a training game's (the DOS release's
+/// always).
+const GAME_OVER_CAMERA_Y: i16 = 16;
+
+/// See [`GAME_OVER_CAMERA_Y`].
+const TRAINING_CAMERA_Y: i16 = 80;
+
+/// The game over (upstream `GameOver`): the camera centred across, at the top of the pitch (a
+/// training game's and the DOS release's lower), scrolled to; the ball off the pitch; the result up while
+/// full time's break waits, play stopped; the players and the camera stopped; the final score's
+/// DOS event. The fade and the buffers' swap are the view's.
+///
+/// # Errors
+///
+/// [`TransitionError`] when a team's sprites' table holds no 11 sprites.
+pub fn game_over(
+    state: &mut MatchState,
+    style: &dyn GameStyle,
+    rules: &MatchRules,
+) -> Result<(), TransitionError> {
+    let x = (PITCH_WIDTH.wrapping_sub(rules.view.width)) / 2;
+    let y = if style.release() == Release::Dos || rules.training {
+        TRAINING_CAMERA_Y
+    } else {
+        GAME_OVER_CAMERA_Y
+    };
+    set_camera_coordinates(state, x, y);
+    // The camera's pan scrolls the pitch to it (`ReplayUpdateCameraAndSwapBuffers`'s
+    // `ScrollToCurrent`), which leaves the camera's coordinates valid.
+    state.camera.camera_coordinates_valid = 1;
+    set_ball_position(state, OFF_PITCH_X, MIDDLE_Y);
+    let flow = &mut state.flow;
+    flow.result_timer = RESULT_UP;
+    flow.stoppage_event_timer = style.timers().stoppage_game_over.cast_unsigned();
+    flow.game_state = u16::from(u8::from(GameState::ResultAfterTheGame));
+    flow.break_camera_mode = NONE;
+    flow.game_state_pl = PlayState::Stopped.word();
+    flow.stoppage_timer_total = 0;
+    flow.stoppage_timer_active = 0;
+    state.camera.camera_direction = NONE;
+    state.ball.last_team_played_before_break = Pointer::To(TeamSide::Top);
+    stop(state, style)?;
+    dos_score_event(state, DosEvent::GameOver);
+    Ok(())
 }
 
 /// The players leave the pitch (upstream `PlayersLeavingPitch`): going to the showers' break,

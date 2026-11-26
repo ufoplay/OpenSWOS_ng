@@ -5,6 +5,7 @@
 //! state encodes to the same bytes as upstream's `SimState_SavePortable`.
 
 pub mod ai;
+pub mod animated_patterns;
 pub mod animation_data;
 pub mod ball_physics;
 pub mod ball_possession;
@@ -19,6 +20,7 @@ pub mod goalkeeper;
 pub mod headers;
 pub mod hud;
 pub mod ids;
+pub mod input;
 pub mod match_setup;
 pub mod player_anim;
 pub mod player_positioning;

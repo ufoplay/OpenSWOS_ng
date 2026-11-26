@@ -78,6 +78,13 @@ pub struct MatchRules {
     /// The no teammate tackles tweak: on a human's team the receiver leaves the ball to the
     /// controlled player on it (`[tweaks] no_teammate_tackles`, `TWEAK_NO_TEAMMATE_TACKLES`).
     pub no_teammate_tackles: bool,
+    /// The setting that saves each goal's highlight (`_autoSaveHighlights`).
+    pub auto_save_highlights: bool,
+    /// The setting that replays each goal (`_autoReplays`).
+    pub auto_replays: bool,
+    /// An online match: no goal's replay, a loop of its own the session cannot roll back
+    /// (`NetplayMatch_IsLive`).
+    pub online: bool,
 }
 
 /// The game's pictures: the sprites' graphics' slots the match's animations show (upstream

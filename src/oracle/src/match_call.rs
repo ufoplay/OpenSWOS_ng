@@ -190,6 +190,15 @@ pub enum MatchFn {
     UpdatePlayers(u8),
     /// `SetPlayerWithNoBallDestination` of the sprite of a slot, a team, the ball's place.
     SetPlayerWithNoBallDestination(u16, u8, (i16, i16)),
+    /// `UpdateGameTimersAndCameraBreakMode`, the two players' controls (`MATCH_*` bits) on the
+    /// sticks.
+    GameTimers([u8; 2]),
+    /// `GameOver`.
+    GameOver,
+    /// `ResetAnimatedPatternsForBothTeams`.
+    ResetAnimatedPatterns,
+    /// `Player1StatusProc` (0) or `Player2StatusProc` (1), the players' controls on the sticks.
+    PlayerStatus(u8, [u8; 2]),
 }
 
 /// The engine's tactic slots the oracle sets (`_teamTacticsTable`'s first 18).
@@ -333,6 +342,11 @@ pub struct MatchSetup {
     pub tactics: Option<[[u8; TACTICS_RECORD]; TACTICS_SLOTS]>,
     /// The game's pictures' widths (`SpriteGraphics.pixWidth` through `_spriteGraphicsPtr`).
     pub picture_widths: [i16; GAME_PICTURES],
+    /// The settings' highlights saved and replays of each goal (`_autoSaveHighlights`,
+    /// `_autoReplays`).
+    pub highlights: (bool, bool),
+    /// An online match (the stub `NetplayMatch_IsLive`'s).
+    pub online: bool,
 }
 
 /// What the match keeps outside the registry that it reads back.
