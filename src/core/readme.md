@@ -389,7 +389,11 @@ Today the state's records and their encoding:
   kick (goalkeeper.c's: its ends, the Amiga's winner, the DOS release's players leaving, the
   takers' wrap). `game_init`: the teams' data at each start (upstream's game_init.c
   `InitTeamsData`: the game's first team at the top while it plays up, who plays each team by
-  `MatchRules`' team controls).
+  `MatchRules`' team controls). Its `restore`: the match set up (upstream's
+  `InitGameRestoreTeams`): the card chance by the game's length, the teams as they kicked off
+  (`KickOff`, outside the state), the players' frames and form, the sides drawn, the counters
+  cleared, the match started; the card chance and the game's draw answered (`SetUpDraws`);
+  refused for a game's length past the card chances'.
 - `game_state`'s `result` and `clock`: the clock reset, the result panel hidden, shown, counted
   down (its heights in the simulated view; a HUD sprite's x is the view's), the names' widths
   copied (`rules::NameWidths`), the match clock (the game's length's step, half time, full

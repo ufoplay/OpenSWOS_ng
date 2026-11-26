@@ -442,8 +442,9 @@ functions = [
     "PrepareForInitialKick",
     "StartPenalties",
     "GameOver",
+    "InitGameRestoreTeams",
 ]
-variables = []
+variables = ["_topTeamSaved", "_bottomTeamSaved", "_playerCardChance"]
 
 [[unit]]
 path = "src/referee.c"
@@ -487,7 +488,7 @@ variables = ["_gOriginalFireHoldLockout"]
 path = "src/long_bench.c"
 functions = []
 variables = []
-statics = ["s_places", "s_et"]
+statics = ["s_places", "s_et", "s_kickoff"]
 
 # A world's UEFA coefficients (M5 #9b8b): the league phases' points, a club's coefficient, the
 # pot key, the associations' ranking, the season's close (`close_season` through the oracle's
@@ -765,7 +766,8 @@ path = "src/swos_amiga_data_imports.c"
 # which the oracle gives instead of simulated ones; a training game's flag and the mode a
 # player's availability is checked in (`IsPlayerInjured`); whether the computer plays each of
 # the game's teams (`AI_SetControlsDirection`); who plays each of them and their records
-# (`InitTeamsData`); the pitch's ball factors and their tables (`UpdateBall`).
+# (`InitTeamsData`); the pitch's ball factors and their tables (`UpdateBall`), its type
+# (`InitGameRestoreTeams` latches them by it).
 variables = [
     "_keyCount",
     "_teamsCountryNumbers",
@@ -801,7 +803,12 @@ variables = [
     "_timeDelta",
     "_gameLenSecondsTable",
     "_fansSidesSwapped",
+    "_pitchNumberAndType",
 ]
+
+[[data]]
+path = "src/palette_data.c"
+# The pitches' palettes the match's set-up copies into the game's (the view's).
 
 [[data]]
 path = "src/competition_data.c"

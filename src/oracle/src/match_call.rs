@@ -235,6 +235,8 @@ pub enum MatchFn {
     AdvanceClock,
     /// `ReadTimerDelta`: answers the ticks.
     ReadTimerDelta,
+    /// `InitGameRestoreTeams`: answers the card chance (its high word) and the game's draw.
+    InitGameRestoreTeams,
 }
 
 /// The .HIL file's scenes' bytes (`_hilStartOfGoalsBuffer` and `_inGameHilBuffer`: ten of 19000).
@@ -412,6 +414,26 @@ pub struct MatchSetup {
     pub bench: BenchSetup,
     /// The keyboard's queue (`_keyBuffer`, `_keyCount`), none to leave it.
     pub keys: Option<KeyQueueSetup>,
+    /// The teams as they kicked off, none to leave them.
+    pub kick_off: Option<KickOffSetup>,
+}
+
+/// The bytes of a team's game record in the C struct's own layout (`sizeof(TeamGame)`).
+pub const TEAM_GAME: usize = 1018;
+
+/// The bytes of a long bench's places past the game's (`g_lbExtra`'s 2 teams' 10 of 61).
+pub const LONG_BENCH_EXTRA: usize = 1220;
+
+/// The teams as they kicked off (M6 #10i): `_topTeamSaved`, `_bottomTeamSaved` (the C struct's
+/// layout, its words native) and a long bench's `s_kickoff`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KickOffSetup {
+    /// The top team's record.
+    pub top: [u8; TEAM_GAME],
+    /// The bottom team's.
+    pub bottom: [u8; TEAM_GAME],
+    /// A long bench's places.
+    pub long_bench: [u8; LONG_BENCH_EXTRA],
 }
 
 /// The keyboard's queue's scancodes (`_keyBuffer`'s 12) and their count (`_keyCount`).

@@ -7,8 +7,10 @@ use openswos_game_style::{GameStyle, Release};
 use openswos_math::Fixed;
 use thiserror::Error;
 
+mod restore;
 mod transitions;
 
+pub use restore::*;
 pub use transitions::*;
 
 use super::game_types::PlayerState;

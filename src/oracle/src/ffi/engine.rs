@@ -413,6 +413,20 @@ pub(crate) extern "C-unwind" fn FadeOutAndIn() {
     FADES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// The Jaguar sprites' shadow re-made from the pitch's grass (src/jag_graphics.c
+/// `JagGfx_PitchApplied`, the view's): nothing.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn JagGfx_PitchApplied() {}
+
+/// A mod's match's own sides (src/mod_match.c `ModMatch_Sides`): none, no mod's match running.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_Sides() {}
+
+/// A mod's match's score and clock at the kick-off (src/mod_match.c `ModMatch_KickOff`): none,
+/// no mod's match running.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_KickOff() {}
+
 /// Whether the match's quit is confirmed first (src/esc_confirm.c `EscConfirm_Wanted`): no.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn EscConfirm_Wanted() -> i32 {

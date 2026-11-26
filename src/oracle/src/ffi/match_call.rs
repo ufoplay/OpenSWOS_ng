@@ -43,8 +43,8 @@ use super::bindings::test_rules_c as test_rules;
 use super::bindings::update_players_c as players;
 use super::{engine, sim_state, stubs, style};
 use crate::match_call::{
-    BenchSetup, FacesSetup, FormSetup, HIL_SCENES_LEN, KeyQueueSetup, MatchExtra, MatchFn,
-    MatchSetup, PICTURES, PictureGeometry, TACTICS_RECORD, TACTICS_SLOTS, TEAM_RECORD,
+    BenchSetup, FacesSetup, FormSetup, HIL_SCENES_LEN, KeyQueueSetup, KickOffSetup, MatchExtra,
+    MatchFn, MatchSetup, PICTURES, PictureGeometry, TACTICS_RECORD, TACTICS_SLOTS, TEAM_RECORD,
 };
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
@@ -192,6 +192,32 @@ unsafe fn set_bench(bench_setup: &BenchSetup, page: u16) {
     }
 }
 
+unsafe extern "C" {
+    /// The address of src/long_bench.c's `s_kickoff` (`uint8_t[2][610]`).
+    #[link_name = "oracle_static_long_bench_s_kickoff"]
+    fn long_bench_kick_off() -> *mut std::ffi::c_void;
+}
+
+/// The teams' kick-off copies set to `kick_off`'s.
+///
+/// # Safety
+///
+/// Plain writes of globals the lock's holder owns; the accessor gives the static's address.
+unsafe fn set_kick_off(kick_off: &KickOffSetup) {
+    // SAFETY: the caller's; each copy is its record's size.
+    unsafe {
+        (&raw mut setup::_topTeamSaved)
+            .cast::<u8>()
+            .copy_from_nonoverlapping(kick_off.top.as_ptr(), kick_off.top.len());
+        (&raw mut setup::_bottomTeamSaved)
+            .cast::<u8>()
+            .copy_from_nonoverlapping(kick_off.bottom.as_ptr(), kick_off.bottom.len());
+        long_bench_kick_off()
+            .cast::<u8>()
+            .copy_from_nonoverlapping(kick_off.long_bench.as_ptr(), kick_off.long_bench.len());
+    }
+}
+
 /// The keyboard's queue as upstream has it.
 pub(crate) fn key_queue() -> KeyQueueSetup {
     // SAFETY: plain reads of globals the lock's holder owns.
@@ -333,6 +359,7 @@ pub(crate) fn call(
         data::_pitchBallSpeedFactor = [data::_kPitchBallSpeedInfluence[pitch]];
         data::_ballSpeedBounceFactor = [data::_kBallSpeedBounceFactorTable[pitch]];
         data::_ballBounceFactor = [data::_kBallBounceFactorTable[pitch]];
+        data::_pitchNumberAndType = [u16::from(setup.pitch)];
         // The clock's step by the game's length (`InitGameRestoreTeams`), the screen the view
         // the match is simulated in.
         let steps = data::_gameLenSecondsTable;
@@ -408,6 +435,11 @@ pub(crate) fn call(
     sim_state::load(state, ALL_TIERS, setup.shape)?;
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe { set_bench(&setup.bench, extra.opponent_page) };
+    if let Some(kick_off) = &setup.kick_off {
+        // SAFETY: plain writes of globals the lock's holder owns, each of the records' sizes;
+        // the accessor gives the static's address.
+        unsafe { set_kick_off(kick_off) };
+    }
     if let Some(keys) = &setup.keys {
         // SAFETY: plain writes of globals the lock's holder owns.
         unsafe {
@@ -744,6 +776,11 @@ pub(crate) fn call(
             }
             MatchFn::AdvanceClock => match_step::MatchStep_AdvanceClock(),
             MatchFn::ReadTimerDelta => return answered(i64::from(game_utils::ReadTimerDelta())),
+            MatchFn::InitGameRestoreTeams => {
+                setup::InitGameRestoreTeams();
+                let chance = i64::from(setup::_playerCardChance);
+                return answered(chance << 16 | i64::from(match_sim::_gameRandValue));
+            }
             MatchFn::ApplyTeamTactics(team) => {
                 let game = if team == 0 {
                     (&raw mut sim::_topTeamInGame).cast()

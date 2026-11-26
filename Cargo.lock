@@ -768,6 +768,7 @@ dependencies = [
  "openswos_competitions_json_resource",
  "openswos_core",
  "openswos_game_style",
+ "openswos_hil_resource",
  "openswos_math",
  "openswos_rng",
  "openswos_tac_resource",
