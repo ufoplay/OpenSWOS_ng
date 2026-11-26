@@ -257,8 +257,10 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   the match's tactics and the pictures' widths drawn (the oracle points `_teamTacticsTable`'s
   first 18 and `_spriteGraphicsPtr` at its own); cases focused on the goalkeeper in his box, a
   dive's reach, the booking, the substitution, full time's reactions, the restarts and a free
-  kick's distance; the states and the sound cues alike. A player's tactics' place at the ball's
-  areas, the restarts and odd ordinals.
+  kick's distance; the states and the sound cues alike. The teams' controls on the same
+  cases (`team_control`'s `apply`): the players' sticks, fire blocked, the frame's parity and the
+  DOS release's counter, the fire hold's lockout. A player's tactics' place at the ball's areas,
+  the restarts and odd ordinals.
 - `tests/update_ball.rs`, `ball_physics`' ball frame: the ball at every branch's edges (the
   pitch's sides and ends, the goals' depths, frames, mouths and bars, the woodwork's bands),
   moving or still, bouncing on every pitch, held, hidden; both styles; a diving goalkeeper's

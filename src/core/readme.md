@@ -427,6 +427,9 @@ Today the state's records and their encoding:
   reaches (the goalkeepers' by skill, the outfield's).
 - `headers`: the headers (upstream's headers.c): jumping and static headers attempted, aimed and
   hit, the ball sped by the header's skill.
+- `team_control`'s `apply`: the teams' controls each frame (upstream's team_control.c
+  `UpdateAndApplyTeamControls`): the frame's timers, fire's block, one team a frame by the
+  release's alternation, its stick's direction and fire, its players' frame.
 - `team_control`: a team's players (upstream's team_control.c): the one it controls (its
   players' ball distances kept, the squares' sum wrapping; its nearest who may play the ball
   while it is out of play for the team, upstream's unsigned compare, the first of equal ones)

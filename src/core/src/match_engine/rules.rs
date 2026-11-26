@@ -85,6 +85,10 @@ pub struct MatchRules {
     /// An online match: no goal's replay, a loop of its own the session cannot roll back
     /// (`NetplayMatch_IsLive`).
     pub online: bool,
+    /// The original's fire hold lockout: the computer's header or tackle spends the first
+    /// player's fire hold, as the Amiga's shared tail does (`_gOriginalFireHoldLockout`,
+    /// `[gameplay] fire_hold_lockout`; upstream fixes it by default).
+    pub fire_hold_lockout: bool,
 }
 
 /// The game's pictures: the sprites' graphics' slots the match's animations show (upstream

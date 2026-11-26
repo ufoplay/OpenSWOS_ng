@@ -221,6 +221,7 @@ pub(crate) fn call(
         set_tactics(setup.tactics.as_ref());
         engine::_autoSaveHighlights = u16::from(setup.highlights.0);
         engine::_autoReplays = u16::from(setup.highlights.1);
+        control::_gOriginalFireHoldLockout = std::ffi::c_int::from(setup.fire_hold_lockout);
     }
     engine::set_online(setup.online);
     engine::audio_calls();
@@ -537,6 +538,10 @@ pub(crate) fn call(
             MatchFn::GameTimers(controls) => {
                 set_sticks(controls);
                 timers::UpdateGameTimersAndCameraBreakMode();
+            }
+            MatchFn::TeamControls(controls) => {
+                set_sticks(controls);
+                control::UpdateAndApplyTeamControls();
             }
             MatchFn::GameOver => setup::GameOver(),
             MatchFn::ResetAnimatedPatterns => patterns::ResetAnimatedPatternsForBothTeams(),

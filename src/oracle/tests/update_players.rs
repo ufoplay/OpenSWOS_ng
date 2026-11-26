@@ -13,6 +13,7 @@ mod match_harness;
 use match_harness::{Setting, alike_answer, random_state};
 use openswos_common::ByteReader;
 use openswos_core::match_engine::game_types::{GameState, PlayState, PlayerState};
+use openswos_core::match_engine::input::Controls as InputControls;
 use openswos_core::match_engine::player_positioning::{
     TACTICS_SLOTS, TacticsTable, set_player_with_no_ball_destination,
 };
@@ -22,6 +23,7 @@ use openswos_core::match_engine::rules::{GAME_PICTURES, MatchRules, PictureWidth
 use openswos_core::match_engine::sound::Cue;
 use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
 use openswos_core::match_engine::state::{MatchState, Shape};
+use openswos_core::match_engine::team_control::update_and_apply_team_controls;
 use openswos_core::match_engine::update_players::update_players;
 use openswos_game_style::{Amiga50Hz, Dos70Hz, GameStyle};
 use openswos_math::Fixed;
@@ -1255,7 +1257,18 @@ fn case() -> impl Strategy<Value = Case> {
 }
 
 /// Case `case` run on both sides: the states after alike (skipped when ours refuses it).
-fn check(case: &Case) -> Result<(), TestCaseError> {
+/// A case's scene: its match, style, rules, oracle setting, tactics and team.
+struct Scene {
+    state: MatchState,
+    style: &'static dyn GameStyle,
+    rules: MatchRules,
+    setting: Setting,
+    tactics: TacticsTable,
+    team: TeamSide,
+}
+
+/// The scene of `case`, from `oracle`'s random state.
+fn scene(oracle: &mut Oracle, case: &Case) -> Scene {
     let (
         (seed, team, dos, (widths, fixed, tackle_controlled, no_teammate)),
         game,
@@ -1264,8 +1277,7 @@ fn check(case: &Case) -> Result<(), TestCaseError> {
         (focus, has_ball),
     ) = case;
     let (team, dos) = (*team, *dos);
-    let mut oracle = Oracle::lock();
-    let mut state = random_state(&mut oracle, *seed, Shape::default());
+    let mut state = random_state(oracle, *seed, Shape::default());
     let style: &'static dyn GameStyle = if dos { &Dos70Hz } else { &Amiga50Hz };
     the_game(&mut state);
     set_game(&mut state, team, game);
@@ -1308,18 +1320,43 @@ fn check(case: &Case) -> Result<(), TestCaseError> {
         tactics: Some(records),
         ..Setting::default()
     };
+    Scene {
+        state,
+        style,
+        rules,
+        setting,
+        tactics,
+        team,
+    }
+}
+
+/// The team's code, as the oracle names it.
+fn code(team: TeamSide) -> u8 {
+    match team {
+        TeamSide::Top => 0,
+        TeamSide::Bottom => 1,
+    }
+}
+
+/// Case `case` run on both sides: the states after alike (skipped when ours refuses it).
+fn check(case: &Case) -> Result<(), TestCaseError> {
+    let mut oracle = Oracle::lock();
+    let Scene {
+        state,
+        style,
+        rules,
+        setting,
+        tactics,
+        team,
+    } = scene(&mut oracle, case);
     let ours = |state: &mut MatchState| update_players(state, (style, &rules), &tactics, team);
     if ours(&mut state.clone()).is_err() {
         return Ok(());
     }
-    let code = match team {
-        TeamSide::Top => 0,
-        TeamSide::Bottom => 1,
-    };
     let mut after = alike_answer(
         &mut oracle,
         (&state, &setting),
-        MatchFn::UpdatePlayers(code),
+        MatchFn::UpdatePlayers(code(team)),
         |state| {
             ours(state).expect("accepted");
             0
@@ -1343,12 +1380,71 @@ fn call(cue: Cue) -> AudioCall {
     }
 }
 
+/// The teams' controls' draws: the players' controls, fire blocked, the frame's parity and the
+/// DOS release's counter, the fire hold's lockout.
+type Controls = ([u8; 2], bool, (u16, u16), bool);
+
+/// Case `case` and the controls `controls` run through the teams' controls on both sides.
+fn check_controls(case: &Case, controls: Controls) -> Result<(), TestCaseError> {
+    let (inputs, blocked, (frames, counter), lockout) = controls;
+    let mut oracle = Oracle::lock();
+    let Scene {
+        mut state,
+        style,
+        mut rules,
+        mut setting,
+        tactics,
+        ..
+    } = scene(&mut oracle, case);
+    state.flow.fire_blocked = u16::from(blocked);
+    state.clock.frame_count = frames;
+    state.flow.team_switch_counter = counter;
+    rules.fire_hold_lockout = lockout;
+    setting.rules = rules;
+    let controls = inputs.map(InputControls);
+    let ours = |state: &mut MatchState| {
+        update_and_apply_team_controls(state, (style, &rules), &tactics, controls)
+    };
+    if ours(&mut state.clone()).is_err() {
+        return Ok(());
+    }
+    let mut after = alike_answer(
+        &mut oracle,
+        (&state, &setting),
+        MatchFn::TeamControls(inputs),
+        |state| {
+            ours(state).expect("accepted");
+            0
+        },
+    )?;
+    let cues: Vec<AudioCall> = after.cues.take().into_iter().map(call).collect();
+    prop_assert_eq!(cues, oracle.audio_calls(), "the cues");
+    Ok(())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(8192))]
 
     #[test]
     fn the_players_frame_is_upstream_s(case in case()) {
         check(&case)?;
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(4096))]
+
+    #[test]
+    fn the_teams_controls_are_upstream_s(
+        case in case(),
+        controls in (
+            any::<[u8; 2]>(),
+            prop::bool::weighted(0.2),
+            (any::<u16>(), any::<u16>()),
+            any::<bool>(),
+        ),
+    ) {
+        check_controls(&case, controls)?;
     }
 }
 

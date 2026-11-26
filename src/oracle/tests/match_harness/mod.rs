@@ -357,6 +357,7 @@ pub fn alike_answer(
         picture_widths: rules.picture_widths.0,
         highlights: (rules.auto_save_highlights, rules.auto_replays),
         online: rules.online,
+        fire_hold_lockout: rules.fire_hold_lockout,
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)

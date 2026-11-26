@@ -1,7 +1,11 @@
-//! A team's control of its players (upstream src/team_control.c). Today its leaves: the player
-//! it controls, the one it would pass to.
+//! A team's control of its players (upstream src/team_control.c): the player it controls, the
+//! one it would pass to; the frame's controls of the teams (`apply`).
+
+mod apply;
 
 use thiserror::Error;
+
+pub use apply::*;
 
 use super::game_types::{GameState, PlayState, PlayerState};
 use super::portable::{Pointer, TeamSide};

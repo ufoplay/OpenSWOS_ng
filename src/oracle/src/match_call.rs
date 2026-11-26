@@ -199,6 +199,8 @@ pub enum MatchFn {
     ResetAnimatedPatterns,
     /// `Player1StatusProc` (0) or `Player2StatusProc` (1), the players' controls on the sticks.
     PlayerStatus(u8, [u8; 2]),
+    /// `UpdateAndApplyTeamControls`, the players' controls on the sticks.
+    TeamControls([u8; 2]),
 }
 
 /// The engine's tactic slots the oracle sets (`_teamTacticsTable`'s first 18).
@@ -347,6 +349,8 @@ pub struct MatchSetup {
     pub highlights: (bool, bool),
     /// An online match (the stub `NetplayMatch_IsLive`'s).
     pub online: bool,
+    /// The original's fire hold lockout (`_gOriginalFireHoldLockout`).
+    pub fire_hold_lockout: bool,
 }
 
 /// What the match keeps outside the registry that it reads back.
