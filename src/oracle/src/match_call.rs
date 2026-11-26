@@ -207,6 +207,8 @@ pub enum MatchFn {
     Adverts(u8),
     /// `DrawAnimatedPatterns`.
     DrawAnimatedPatterns,
+    /// `UpdateAndDrawStatistics`, the players' controls on the sticks.
+    Statistics([u8; 2]),
 }
 
 /// The adverts' functions [`MatchFn::Adverts`] calls, by index.

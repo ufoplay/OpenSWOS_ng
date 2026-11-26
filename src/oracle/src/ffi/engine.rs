@@ -331,6 +331,10 @@ pub(crate) static mut _autoReplays: u16 = 0;
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Platform_RequestScreenshot() {}
 
+/// The statistics drawn (src/statistics.c `DrawStatistics`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn DrawStatistics() {}
+
 /// A 16-pixel sprite drawn (`DrawSprite16Pixels`, the crowd's tiles): the view's, nothing in the
 /// oracle.
 #[unsafe(no_mangle)]

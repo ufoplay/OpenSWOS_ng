@@ -254,6 +254,12 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   ordinals (a long bench's substitutes' and past them), the players' ordinals about the tables'
   edges, both releases' views; the HUD sprite's x left out. The oracle's
   `Platform_RequestScreenshot` does nothing.
+- `tests/statistics.rs`, `statistics`: a user's overlay asked for or up, closed by either
+  player's fire or held; a shoot-out or not, in play or not, the possession (either team's,
+  none), an attempt under way ended or kept, a shot from the goalkeeper's area at the attempt's
+  and the posts' edges by the middle line and the ball's way, the team with the ball; the
+  overlay's timer at its start, its end and past it. The oracle's `DrawStatistics` draws
+  nothing.
 - `tests/animated_patterns.rs`, `animated_patterns`' frame: the crowd's mood (training, the
   kick-off's wait, in play, the keeper holding the ball, out of play, a goal's cheers at their
   phases' edges by the stand in sight and the fans' sides, an instant replay's kept mood, an

@@ -689,7 +689,7 @@ checkout = [
 "src/state_sim.c" = { area = "core", status = "todo", notes = "World 2026-27 rules: behaviour components (D6)" }
 "src/state_wire.c" = { area = "out_of_scope", status = "not_ported", notes = "netplay/online (out of scope)" }
 "src/states.c" = { area = "core", status = "todo", notes = "World 2026-27 rules: behaviour components (D6). States_StageDays, which DIYTournament_RecalculateMatchesPerTeam calls (M5 #4d1), States_StageStart and States_KnockoutStart, which a tournament's stage's load calls (M5 #4d2), States_Pair, which a league's fixture calls (M5 #5), and States_GroupsEnd and States_KnockoutEnd, which a tournament's stage's end calls (M5 #7), join with them (M5 #9)" }
-"src/statistics.c" = { area = "core", status = "todo", notes = "match statistics; mixed with the stats screens (view)" }
+"src/statistics.c" = { area = "core", status = "partial", migrated_at = "df643c28354d454cfe2788613b38b7b142282d1a", rust = ["src/core/src/match_engine/statistics.rs"], functions_done = ["UpdateAndDrawStatistics"], notes = "M6 #10b: the match's statistics each frame (core::match_engine::statistics: a user's overlay, the possession, the goal attempts and shots on target, the overlay's timer); DrawStatistics and DrawGrid the view's; the top scorers' and the management record's menus and the career's season info the career's (M7)" }
 "src/stb_image_impl.c" = { area = "out_of_scope", status = "not_ported", notes = "platform/render/audio/input backend (out of scope)" }
 "src/stb_image_write_impl.c" = { area = "out_of_scope", status = "not_ported", notes = "platform/render/audio/input backend (out of scope)" }
 "src/stb_vorbis_impl.c" = { area = "out_of_scope", status = "not_ported", notes = "platform/render/audio/input backend (out of scope)" }

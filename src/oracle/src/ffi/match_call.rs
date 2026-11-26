@@ -22,6 +22,7 @@ use super::bindings::referee_c as referee;
 use super::bindings::sfx_crowd_c as sfx;
 use super::bindings::sim_state_c as sim;
 use super::bindings::sprites_c as sprites;
+use super::bindings::statistics_c as statistics;
 use super::bindings::stoppage_c as stoppage;
 use super::bindings::swos_amiga_data_imports_c as data;
 use super::bindings::swos_data_bulk_imports_c as bulk;
@@ -546,6 +547,10 @@ pub(crate) fn call(
             MatchFn::TeamControls(controls) => {
                 set_sticks(controls);
                 control::UpdateAndApplyTeamControls();
+            }
+            MatchFn::Statistics(controls) => {
+                set_sticks(controls);
+                statistics::UpdateAndDrawStatistics();
             }
             MatchFn::Adverts(index) => {
                 let functions: [unsafe extern "C-unwind" fn(); 6] = [

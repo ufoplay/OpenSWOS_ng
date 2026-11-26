@@ -35,7 +35,8 @@ include_dirs = ["src", "include"]
 # updates after a match do nothing, and whether a simulated match's statuses apply is the
 # test's (src/career_status.c, M7); the tactics' release (src/tactics_data.c
 # `TacticsData_SelectRelease`) is recorded, the table left as compiled; a 16-pixel sprite's
-# drawing (`DrawSprite16Pixels`, the crowd's tiles) does nothing.
+# drawing (`DrawSprite16Pixels`, the crowd's tiles) and the statistics' (`DrawStatistics`) do
+# nothing.
 replaced = [
     "VerifyTeamLoaded",
     "Career_ApplyPostMatchPlayerStatModsIfCareerTeam",
@@ -50,6 +51,7 @@ replaced = [
     "Stoppage_ClockSprite",
     "CopySprite",
     "DrawSprite16Pixels",
+    "DrawStatistics",
 ]
 
 # The units the tests call: their functions, the globals they read and write (by name), the
@@ -1018,8 +1020,11 @@ functions = [
 ]
 variables = ["_audioDbgFlagA"]
 
-[[data]]
+# The match's statistics each frame (M6 #10b): run on a loaded match state.
+[[unit]]
 path = "src/statistics.c"
+functions = ["UpdateAndDrawStatistics"]
+variables = []
 
 # A world's stoppage time (M6 #3g): run on a loaded match state.
 [[unit]]

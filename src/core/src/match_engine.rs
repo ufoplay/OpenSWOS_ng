@@ -34,6 +34,7 @@ pub mod shot_chance;
 pub mod sound;
 pub mod sprites;
 pub mod state;
+pub mod statistics;
 pub mod stoppage;
 pub mod tackle_foul;
 pub mod team_control;

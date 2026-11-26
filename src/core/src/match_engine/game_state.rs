@@ -16,7 +16,7 @@ use super::sprites::SpriteId;
 use super::state::{GOAL_RING_LEN, MatchState};
 
 /// The statistics' timer while they are shown (`AllowStatistics`: 32000 frames).
-const STATS_SHOWN: u16 = 32_000;
+pub(crate) const STATS_SHOWN: u16 = 32_000;
 
 /// The players of a team that play: the first 11 of its 16.
 const ON_PITCH: usize = 11;

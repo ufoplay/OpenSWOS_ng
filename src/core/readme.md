@@ -398,6 +398,10 @@ Today the state's records and their encoding:
   the scorer's, the booked player's, the last player before the goalkeeper's, the last player
   who played the ball's by the nobody's-ball timer; refused where upstream reads through no team
   or player, or past the name tables.
+- `statistics`: the match's statistics each frame (upstream's statistics.c
+  `UpdateAndDrawStatistics`): a user's overlay held until a fire, the possession, the goal
+  attempts and shots on target, the overlay's timer; refused where upstream writes through no
+  team's statistics.
 - `adverts`: the pitch-side adverts' slide and their draws, the corner flags, the spinning S
   (upstream's adverts.c's simulation half).
 - `game_timers`' `frame`: the frame's timers and the break's camera (upstream's game_timers.c
