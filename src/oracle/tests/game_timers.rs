@@ -15,7 +15,7 @@ mod match_harness;
 use match_harness::{Setting, alike_answer, random_state};
 use openswos_core::match_engine::animated_patterns::reset_animated_patterns_for_both_teams;
 use openswos_core::match_engine::game_timers::update_game_timers_and_camera_break_mode;
-use openswos_core::match_engine::game_types::{PlayState, PlayerState};
+use openswos_core::match_engine::game_types::{GameState, PlayState, PlayerState};
 use openswos_core::match_engine::input::{Controls, Player, player_status};
 use openswos_core::match_engine::match_setup::game_over;
 use openswos_core::match_engine::portable::{Pointer, SpritesTableSlot, TeamSide, TileSlot};
@@ -32,6 +32,12 @@ use proptest::prelude::*;
 
 /// A player settled at his place (`destReachedState`).
 const SETTLED: i16 = 3;
+
+/// The break camera's mode that gives the ball to the restart's team.
+const GIVE_BALL_MODE: u16 = 7;
+
+/// The directions a controlled player faces, his animations' frames.
+const DIRECTIONS: u8 = 8;
 
 /// The break camera's modes, and one past them.
 const BREAK_MODES: u16 = 9;
@@ -223,6 +229,7 @@ type Case = (
     (u16, u16, u16, bool),
     (bool, (bool, bool, bool), (bool, bool, bool)),
     (u16, bool, (bool, bool), u64, u64),
+    (bool, GameState, u8),
 );
 
 fn case() -> impl Strategy<Value = Case> {
@@ -231,7 +238,7 @@ fn case() -> impl Strategy<Value = Case> {
         (
             play_state(),
             game_state(),
-            prop_oneof![4 => 0..=BREAK_MODES, 1 => any::<u16>()],
+            prop_oneof![4 => 0..=BREAK_MODES, 2 => Just(GIVE_BALL_MODE), 1 => any::<u16>()],
             prop_oneof![3 => Just(0u16), 2 => 1u16..=3, 1 => any::<u16>()],
             prop_oneof![3 => 1u16..=3, 1 => any::<u16>()],
         ),
@@ -254,7 +261,7 @@ fn case() -> impl Strategy<Value = Case> {
             ),
             (
                 prop_oneof![near(750), near(825)],
-                prop_oneof![near(500), near(550)],
+                prop_oneof![3 => 0u16..=3, 1 => near(500), 1 => near(550)],
             ),
         ),
         (
@@ -272,8 +279,19 @@ fn case() -> impl Strategy<Value = Case> {
             prop_oneof![3 => Just(0u16), 1 => any::<u16>()],
             prop::bool::weighted(0.8),
             (prop::bool::weighted(0.9), prop::bool::weighted(0.9)),
-            any::<u64>(),
-            any::<u64>(),
+            prop_oneof![3 => Just(0u64), 1 => any::<u64>()],
+            prop_oneof![3 => Just(0u64), 1 => any::<u64>()],
+        ),
+        (
+            prop::bool::weighted(0.4),
+            prop_oneof![
+                2 => Just(GameState::KeeperHoldsBall),
+                3 => Just(GameState::GoalOutLeft),
+                1 => Just(GameState::ThrowInBackLeft),
+                1 => Just(GameState::PlayersToInitialPositions),
+                1 => Just(GameState::Penalty),
+            ],
+            0u8..4,
         ),
     )
 }
@@ -289,6 +307,7 @@ fn check(case: Case) -> Result<(), TestCaseError> {
         (menu, coming_in, card, camera_still),
         (goal_camera, (save, replays, online), (still, settled_all, on_screen_all)),
         (ref_state, tables, resets, unsettled, off_screen),
+        (restart_break, restart_state, moving),
     ) = case;
     let mut oracle = Oracle::lock();
     let mut state = random_state(&mut oracle, seed, Shape::default());
@@ -323,10 +342,12 @@ fn check(case: Case) -> Result<(), TestCaseError> {
         };
         let player = controlled.and_then(|place| SpriteId::at_slot(first + place));
         info(&mut state, team).controlled_player = player.map_or(Pointer::Null, Pointer::To);
-        if let Some(player) = player
-            && throw_in
-        {
-            state.sprites[player].player_state = u8::from(PlayerState::ThrowIn);
+        if let Some(player) = player {
+            let sprite = &mut state.sprites[player];
+            sprite.direction = i16::from(inputs[0] % DIRECTIONS);
+            if throw_in {
+                sprite.player_state = u8::from(PlayerState::ThrowIn);
+            }
         }
     }
     for (team, human, fire, coach, reset) in [
@@ -346,8 +367,19 @@ fn check(case: Case) -> Result<(), TestCaseError> {
     state.camera.goal_camera_mode = u16::from(goal_camera);
     if still {
         let ball = &mut state.sprites[SpriteId::Ball];
-        ball.delta_x = Fixed::from_raw(0);
-        ball.delta_y = Fixed::from_raw(0);
+        // Still, or moving along one axis only.
+        if moving & 1 == 0 {
+            ball.delta_x = Fixed::from_raw(0);
+        }
+        if moving & 2 == 0 {
+            ball.delta_y = Fixed::from_raw(0);
+        }
+    }
+    if restart_break {
+        // A restart's break: the play's state the game's, as a stopped game's next one sets it.
+        let code = u16::from(u8::from(restart_state));
+        state.flow.game_state = code;
+        state.flow.game_state_pl = code;
     }
     for slot in 0..2 * TEAM_PLAYERS {
         let sprite = &mut state.sprites[SpriteId::at_slot(slot).expect("a player")];

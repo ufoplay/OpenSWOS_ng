@@ -1380,6 +1380,12 @@ fn call(cue: Cue) -> AudioCall {
     }
 }
 
+/// The fire counters drawn, either side of 0, a tap's and a hold's edges among them.
+const FIRE_COUNTER_SPAN: i16 = 6;
+
+/// See [`FIRE_COUNTER_SPAN`].
+const FIRE_COUNTER_EDGES: u16 = 13;
+
 /// The teams' controls' draws: the players' controls, fire blocked, the frame's parity and the
 /// DOS release's counter, the fire hold's lockout.
 type Controls = ([u8; 2], bool, (u16, u16), bool);
@@ -1397,6 +1403,10 @@ fn check_controls(case: &Case, controls: Controls) -> Result<(), TestCaseError> 
         ..
     } = scene(&mut oracle, case);
     state.flow.fire_blocked = u16::from(blocked);
+    // The sticks' fire counters at a tap's and a hold's edges.
+    let counter_edge = |bits: u16| (bits % FIRE_COUNTER_EDGES).cast_signed() - FIRE_COUNTER_SPAN;
+    state.controls.pl1_fire_counter = counter_edge(frames).cast_unsigned();
+    state.controls.pl2_fire_counter = counter_edge(counter).cast_unsigned();
     state.clock.frame_count = frames;
     state.flow.team_switch_counter = counter;
     rules.fire_hold_lockout = lockout;
