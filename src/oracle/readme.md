@@ -254,6 +254,9 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   ordinals (a long bench's substitutes' and past them), the players' ordinals about the tables'
   edges, both releases' views; the HUD sprite's x left out. The oracle's
   `Platform_RequestScreenshot` does nothing.
+- `tests/player_sprites.rs`, `player_sprites`: each player in his own skin or not, the
+  players' faces (the goalkeepers' about their faces' edges), face 3's players, any goalkeepers'
+  faces' sets, any face 3 offsets (the oracle's `Face3_FrameOffset` answers the call's).
 - `tests/form.rs`, `form`: either side's eleven from two random team records (any controls),
   their players' record indices (past the records now and then), any of the session's tactics,
   appearance, game's draw, day and session's seed, a friendly or not, the pitch drawn at random

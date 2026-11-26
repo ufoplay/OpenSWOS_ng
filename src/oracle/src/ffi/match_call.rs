@@ -22,6 +22,7 @@ use super::bindings::match_sim_c as match_sim;
 use super::bindings::move_camera_c as move_camera;
 use super::bindings::player_anim_c as player_anim;
 use super::bindings::player_positioning_c as positioning;
+use super::bindings::player_sprites_c as player_sprites;
 use super::bindings::referee_c as referee;
 use super::bindings::sfx_crowd_c as sfx;
 use super::bindings::sim_state_c as sim;
@@ -37,8 +38,8 @@ use super::bindings::test_rules_c as test_rules;
 use super::bindings::update_players_c as players;
 use super::{engine, sim_state, stubs, style};
 use crate::match_call::{
-    FormSetup, HIL_SCENES_LEN, MatchExtra, MatchFn, MatchSetup, PICTURES, PictureGeometry,
-    TACTICS_RECORD, TACTICS_SLOTS, TEAM_RECORD,
+    FacesSetup, FormSetup, HIL_SCENES_LEN, MatchExtra, MatchFn, MatchSetup, PICTURES,
+    PictureGeometry, TACTICS_RECORD, TACTICS_SLOTS, TEAM_RECORD,
 };
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
@@ -130,6 +131,24 @@ unsafe fn set_form(form: &FormSetup) {
         competition
             .cast::<u8>()
             .write_bytes(0, std::mem::size_of_val(&*competition));
+    }
+}
+
+/// Each team's face 3's frame offset the oracle's `Face3_FrameOffset` answers.
+pub(crate) static mut FACE3_OFFSETS: [i16; 2] = [0; 2];
+
+/// The faces' globals set to `faces`'.
+///
+/// # Safety
+///
+/// Plain writes of globals the lock's holder owns.
+unsafe fn set_faces(faces: &FacesSetup) {
+    // SAFETY: the caller's; the faces' state is its 10 bytes.
+    unsafe {
+        player_sprites::_useIndividualPlayerSkinColor = u16::from(faces.individual);
+        let goalkeepers = (&raw mut player_sprites::_goalieFaces).cast::<u8>();
+        goalkeepers.copy_from_nonoverlapping(faces.goalkeepers.as_ptr(), faces.goalkeepers.len());
+        FACE3_OFFSETS = faces.face3;
     }
 }
 
@@ -288,6 +307,9 @@ pub(crate) fn call(
         set_tactics(setup.tactics.as_ref());
         if let Some(form) = &setup.form {
             set_form(form);
+        }
+        if let Some(faces) = &setup.faces {
+            set_faces(faces);
         }
         engine::_autoSaveHighlights = u16::from(setup.highlights.0);
         engine::_autoReplays = u16::from(setup.highlights.1);
@@ -637,6 +659,9 @@ pub(crate) fn call(
             }
             MatchFn::SaveHighlightScene => highlight::SaveHighlightScene(),
             MatchFn::ReplaySwitch => highlight::HandleInstantReplayStateSwitch(),
+            MatchFn::InitializePlayerSpriteFrameIndices => {
+                player_sprites::InitializePlayerSpriteFrameIndices();
+            }
             MatchFn::ApplyTeamTactics(team) => {
                 let game = if team == 0 {
                     (&raw mut sim::_topTeamInGame).cast()

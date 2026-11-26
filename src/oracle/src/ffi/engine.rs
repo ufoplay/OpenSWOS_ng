@@ -386,6 +386,18 @@ pub(crate) extern "C-unwind" fn GetPlayer(team: u16, player: u16) -> *mut u8 {
     std::ptr::null_mut()
 }
 
+/// A team's face 3's frame offset (src/player_face3.c `Face3_FrameOffset`, the view's copy of its
+/// frames): the call's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Face3_FrameOffset(team: i32) -> i16 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let offsets = unsafe { super::match_call::FACE3_OFFSETS };
+    usize::try_from(team)
+        .ok()
+        .and_then(|team| offsets.get(team).copied())
+        .unwrap_or(0)
+}
+
 /// A player's record's bytes (`sizeof(PlayerFile)`).
 const PLAYER_RECORD: u16 = 38;
 

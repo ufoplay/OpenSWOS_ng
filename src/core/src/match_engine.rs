@@ -27,6 +27,7 @@ pub mod input;
 pub mod match_setup;
 pub mod player_anim;
 pub mod player_positioning;
+pub mod player_sprites;
 pub mod portable;
 pub mod random;
 pub mod records;

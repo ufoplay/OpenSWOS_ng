@@ -220,6 +220,8 @@ pub enum MatchFn {
     ReplaySwitch,
     /// `ApplyTeamTactics` of the top team's game record (0) or the bottom's (1).
     ApplyTeamTactics(u8),
+    /// `InitializePlayerSpriteFrameIndices`.
+    InitializePlayerSpriteFrameIndices,
 }
 
 /// The .HIL file's scenes' bytes (`_hilStartOfGoalsBuffer` and `_inGameHilBuffer`: ten of 19000).
@@ -391,6 +393,21 @@ pub struct MatchSetup {
     pub fans_sides_swapped: bool,
     /// What the players' form is rolled from, none to leave it as it was.
     pub form: Option<FormSetup>,
+    /// The faces the players' pictures are drawn with, none to leave them.
+    pub faces: Option<FacesSetup>,
+}
+
+/// The faces the players' pictures are drawn with (M6 #10f): each in his own skin
+/// (`_useIndividualPlayerSkinColor`), the goalkeepers' faces (`_goalieFaces`), each team's face
+/// 3's frame offset (the oracle's `Face3_FrameOffset`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FacesSetup {
+    /// Each in his own skin.
+    pub individual: bool,
+    /// The goalkeepers' faces.
+    pub goalkeepers: [u8; 10],
+    /// Each team's face 3's frame offset.
+    pub face3: [i16; 2],
 }
 
 /// The bytes of a selected team's record (`sizeof(TeamFileEx)`).

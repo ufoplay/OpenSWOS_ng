@@ -572,6 +572,13 @@ variables = [
     "_gameRandValue",
 ]
 
+# The players' pictures' frames by their faces (M6 #10f): run on a loaded match state; face 3's
+# frames are the call's (`Face3_FrameOffset`, the oracle's).
+[[unit]]
+path = "src/player_sprites.c"
+functions = ["InitializePlayerSpriteFrameIndices"]
+variables = ["_goalieFaces", "_useIndividualPlayerSkinColor"]
+
 # The teams' players' draws (M6 #10e: `GetPlayerRandomNum`, the form's seed); a player's record
 # (`GetPlayer`) is the oracle's, from the call's teams.
 [[unit]]

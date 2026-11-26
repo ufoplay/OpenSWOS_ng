@@ -360,6 +360,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/sprites_c.rs"));
     }
 
+    /// src/player_sprites.c.
+    pub(crate) mod player_sprites_c {
+        include!(concat!(env!("OUT_DIR"), "/player_sprites_c.rs"));
+    }
+
     /// src/teams.c.
     pub(crate) mod teams_c {
         include!(concat!(env!("OUT_DIR"), "/teams_c.rs"));

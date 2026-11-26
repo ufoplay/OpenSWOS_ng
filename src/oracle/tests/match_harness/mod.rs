@@ -15,7 +15,7 @@ use openswos_game_style::Amiga50Hz;
 use openswos_game_style::GameStyle;
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::{
-    FormSetup, MatchExtra, MatchFn, MatchSetup, TACTICS_RECORD, TACTICS_SLOTS,
+    FacesSetup, FormSetup, MatchExtra, MatchFn, MatchSetup, TACTICS_RECORD, TACTICS_SLOTS,
 };
 use openswos_oracle::match_state::SimRegion;
 use openswos_tac_resource::TeamTactics;
@@ -282,6 +282,8 @@ pub struct Setting {
     pub tactics: Option<[[u8; TACTICS_RECORD]; TACTICS_SLOTS]>,
     /// What the players' form is rolled from, none to leave it.
     pub form: Option<FormSetup>,
+    /// The faces the players' pictures are drawn with, none to leave them.
+    pub faces: Option<FacesSetup>,
 }
 
 /// The world a match is played in and how: its first year (none for 1996-97's game), the
@@ -306,6 +308,7 @@ impl Default for Setting {
             display_local_ignored: false,
             tactics: None,
             form: None,
+            faces: None,
         }
     }
 }
@@ -447,6 +450,7 @@ pub fn alike_answer(
         fire_hold_lockout: rules.fire_hold_lockout,
         fans_sides_swapped: rules.fans_sides_swapped,
         form: setting.form,
+        faces: setting.faces,
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)

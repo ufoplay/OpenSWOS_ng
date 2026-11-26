@@ -398,6 +398,9 @@ Today the state's records and their encoding:
   the scorer's, the booked player's, the last player before the goalkeeper's, the last player
   who played the ball's by the nobody's-ball timer; refused where upstream reads through no team
   or player, or past the name tables.
+- `player_sprites`: the players' pictures' frames by their faces (upstream's player_sprites.c
+  `InitializePlayerSpriteFrameIndices`); refused where upstream reads past the goalkeepers'
+  faces.
 - `form`: the players' form (upstream's match_sim.c `ApplyTeamTactics`): each of a team's
   eleven's skills for the match from his record's, his price and draws; rolled from the match's
   set-up's `FormRoll`; refused where upstream reads past the records, the tactics or the price
