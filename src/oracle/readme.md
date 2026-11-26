@@ -242,6 +242,10 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   left out): the panel at each timer's start, counted down and hidden, in several views; the
   clock at the halves', the game's and extra time's minutes, the last minute's play-on, the
   winners, away goals, extra time and the shoot-out, both views' clocks.
+- `tests/adverts.rs`, `adverts`: the adverts reset, shown, hidden and their frame (training, in
+  play, the camera's sight's edge, after a goal, the keeper holding the ball, full time, the
+  draws at the chance's and the picks' edges, the slide's lines and pause), the corner flags by
+  the camera in three views, the spinning S held or turned.
 - `tests/game_timers.rs`, `game_timers`' frame, `input`, `match_setup::game_over`,
   `animated_patterns`: the frame in play, stopped, waiting on the taker (the computer's wait's
   edges), a shoot-out's timer at the next kick's edge, the breaks' results dismissed by fire or

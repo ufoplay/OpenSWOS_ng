@@ -201,7 +201,19 @@ pub enum MatchFn {
     PlayerStatus(u8, [u8; 2]),
     /// `UpdateAndApplyTeamControls`, the players' controls on the sticks.
     TeamControls([u8; 2]),
+    /// An advert's function of [`ADVERT_FUNCTIONS`] by index.
+    Adverts(u8),
 }
+
+/// The adverts' functions [`MatchFn::Adverts`] calls, by index.
+pub const ADVERT_FUNCTIONS: [&str; 6] = [
+    "InitAdvertisements",
+    "SetAdvertisementsVisible",
+    "SetAdvertisementsInvisible",
+    "ManageAdvertisements",
+    "UpdateCornerFlagSprite",
+    "SpinBig_S_Sprite",
+];
 
 /// The engine's tactic slots the oracle sets (`_teamTacticsTable`'s first 18).
 pub const TACTICS_SLOTS: usize = 18;

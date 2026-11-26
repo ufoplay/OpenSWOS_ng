@@ -275,6 +275,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/game_timers_c.rs"));
     }
 
+    /// src/adverts.c.
+    pub(crate) mod adverts_c {
+        include!(concat!(env!("OUT_DIR"), "/adverts_c.rs"));
+    }
+
     /// src/input.c.
     pub(crate) mod input_c {
         include!(concat!(env!("OUT_DIR"), "/input_c.rs"));

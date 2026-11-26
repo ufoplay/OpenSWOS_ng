@@ -840,8 +840,18 @@ functions = [
 ]
 variables = []
 
-[[data]]
+# The adverts, the corner flags and the spinning S (M6 #3y): run on a loaded match state.
+[[unit]]
 path = "src/adverts.c"
+functions = [
+    "InitAdvertisements",
+    "SetAdvertisementsVisible",
+    "SetAdvertisementsInvisible",
+    "ManageAdvertisements",
+    "UpdateCornerFlagSprite",
+    "SpinBig_S_Sprite",
+]
+variables = []
 
 # The crowd's animated patterns (M6 #3w): run on a loaded match state.
 [[unit]]

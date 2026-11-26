@@ -1,5 +1,6 @@
 //! The engine's functions run on a loaded match state (`crate::match_call`).
 
+use super::bindings::adverts_c as adverts;
 use super::bindings::ai_c as ai;
 use super::bindings::animated_patterns_c as patterns;
 use super::bindings::ball_physics_c as ball;
@@ -542,6 +543,17 @@ pub(crate) fn call(
             MatchFn::TeamControls(controls) => {
                 set_sticks(controls);
                 control::UpdateAndApplyTeamControls();
+            }
+            MatchFn::Adverts(index) => {
+                let functions: [unsafe extern "C-unwind" fn(); 6] = [
+                    adverts::InitAdvertisements,
+                    adverts::SetAdvertisementsVisible,
+                    adverts::SetAdvertisementsInvisible,
+                    adverts::ManageAdvertisements,
+                    adverts::UpdateCornerFlagSprite,
+                    adverts::SpinBig_S_Sprite,
+                ];
+                functions[usize::from(index)]();
             }
             MatchFn::GameOver => setup::GameOver(),
             MatchFn::ResetAnimatedPatterns => patterns::ResetAnimatedPatternsForBothTeams(),

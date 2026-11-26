@@ -394,6 +394,8 @@ Today the state's records and their encoding:
   down (its heights in the simulated view; a HUD sprite's x is the view's), the names' widths
   copied (`rules::NameWidths`), the match clock (the game's length's step, half time, full
   time and a second leg's away goals, extra time, the shoot-out, the last minute's play-on).
+- `adverts`: the pitch-side adverts' slide and their draws, the corner flags, the spinning S
+  (upstream's adverts.c's simulation half).
 - `game_timers`' `frame`: the frame's timers and the break's camera (upstream's game_timers.c
   `UpdateGameTimersAndCameraBreakMode`), a mode a frame; refused where upstream reads through
   the restart's team or panics on a mode of none. `input`: a frame's input of each player
