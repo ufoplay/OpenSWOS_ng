@@ -19,6 +19,7 @@ pub mod game_types;
 pub mod goal_scored;
 pub mod goalkeeper;
 pub mod headers;
+pub mod highlight;
 pub mod hud;
 pub mod ids;
 pub mod input;

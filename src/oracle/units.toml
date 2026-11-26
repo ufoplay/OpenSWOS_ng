@@ -969,8 +969,12 @@ functions = [
 ]
 variables = []
 
-[[data]]
+# The highlights' recording (M6 #10c): run on a loaded match state, the .HIL's scenes set and
+# read back apart.
+[[unit]]
 path = "src/highlight.c"
+functions = ["SaveCoordinatesForHighlights", "SaveHighlightScene", "HandleInstantReplayStateSwitch"]
+variables = ["_hilStartOfGoalsBuffer"]
 
 [[data]]
 path = "src/match_step.c"

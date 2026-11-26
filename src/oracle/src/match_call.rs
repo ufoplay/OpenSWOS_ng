@@ -209,7 +209,16 @@ pub enum MatchFn {
     DrawAnimatedPatterns,
     /// `UpdateAndDrawStatistics`, the players' controls on the sticks.
     Statistics([u8; 2]),
+    /// `SaveCoordinatesForHighlights` of a sprite's picture or a marker, an x and a y.
+    SaveCoordinates(i16, u16, u16),
+    /// `SaveHighlightScene`.
+    SaveHighlightScene,
+    /// `HandleInstantReplayStateSwitch`.
+    ReplaySwitch,
 }
+
+/// The .HIL file's scenes' bytes (`_hilStartOfGoalsBuffer` and `_inGameHilBuffer`: ten of 19000).
+pub const HIL_SCENES_LEN: usize = 190_000;
 
 /// The adverts' functions [`MatchFn::Adverts`] calls, by index.
 pub const ADVERT_FUNCTIONS: [&str; 6] = [
@@ -430,5 +439,16 @@ impl Oracle {
     #[must_use]
     pub fn audio_calls(&mut self) -> Vec<AudioCall> {
         ffi::engine::audio_calls()
+    }
+
+    /// The .HIL file's scenes' bytes, as upstream has them.
+    #[must_use]
+    pub fn hil_scenes(&mut self) -> Vec<u8> {
+        ffi::match_call::hil_scenes()
+    }
+
+    /// The .HIL file's scenes' bytes set to `scenes`' (their first [`HIL_SCENES_LEN`]).
+    pub fn set_hil_scenes(&mut self, scenes: &[u8]) {
+        ffi::match_call::set_hil_scenes(scenes);
     }
 }

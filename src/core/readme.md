@@ -402,6 +402,10 @@ Today the state's records and their encoding:
   `UpdateAndDrawStatistics`): a user's overlay held until a fire, the possession, the goal
   attempts and shots on target, the overlay's timer; refused where upstream writes through no
   team's statistics.
+- `highlight`: the highlights' recording (upstream's highlight.c's simulation half): a frame's
+  records in the goal ring, a scene kept for the .HIL file (`HilScenes`, the caller's), the
+  instant replay's start, pause and run; refused where upstream reads or writes past the ring
+  or the scenes, or divides by an empty ring.
 - `adverts`: the pitch-side adverts' slide and their draws, the corner flags, the spinning S
   (upstream's adverts.c's simulation half).
 - `game_timers`' `frame`: the frame's timers and the break's camera (upstream's game_timers.c

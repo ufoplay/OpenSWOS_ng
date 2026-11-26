@@ -13,6 +13,7 @@ use super::bindings::game_timers_c as timers;
 use super::bindings::goal_scored_c as goal;
 use super::bindings::goalkeeper_c as keeper;
 use super::bindings::headers_c as headers;
+use super::bindings::highlight_c as highlight;
 use super::bindings::input_c as input;
 use super::bindings::match_setup_c as setup;
 use super::bindings::move_camera_c as move_camera;
@@ -33,7 +34,7 @@ use super::bindings::test_rules_c as test_rules;
 use super::bindings::update_players_c as players;
 use super::{engine, sim_state, stubs, style};
 use crate::match_call::{
-    GAME_PICTURES, MatchExtra, MatchFn, MatchSetup, TACTICS_RECORD, TACTICS_SLOTS,
+    GAME_PICTURES, HIL_SCENES_LEN, MatchExtra, MatchFn, MatchSetup, TACTICS_RECORD, TACTICS_SLOTS,
 };
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
@@ -90,6 +91,31 @@ unsafe fn set_pictures(widths: &[i16; GAME_PICTURES]) {
             table.add(at).write(picture);
         }
         players::_spriteGraphicsPtr = table.cast();
+    }
+}
+
+/// The .HIL file's scenes' bytes (`_hilStartOfGoalsBuffer` on: `_inGameHilBuffer` follows it).
+pub(crate) fn hil_scenes() -> Vec<u8> {
+    // SAFETY: the scenes are the file buffer's last `HIL_SCENES_LEN` bytes (src/swos_globals.c).
+    unsafe {
+        std::slice::from_raw_parts(
+            (&raw const highlight::_hilStartOfGoalsBuffer).cast::<u8>(),
+            HIL_SCENES_LEN,
+        )
+        .to_vec()
+    }
+}
+
+/// The .HIL file's scenes' bytes set to `scenes`' first [`HIL_SCENES_LEN`].
+pub(crate) fn set_hil_scenes(scenes: &[u8]) {
+    let length = scenes.len().min(HIL_SCENES_LEN);
+    // SAFETY: as `hil_scenes`; a plain write of a global the lock's holder owns.
+    unsafe {
+        std::ptr::copy_nonoverlapping(
+            scenes.as_ptr(),
+            (&raw mut highlight::_hilStartOfGoalsBuffer).cast::<u8>(),
+            length,
+        );
     }
 }
 
@@ -552,6 +578,11 @@ pub(crate) fn call(
                 set_sticks(controls);
                 statistics::UpdateAndDrawStatistics();
             }
+            MatchFn::SaveCoordinates(marker, x, y) => {
+                highlight::SaveCoordinatesForHighlights(marker, x, y);
+            }
+            MatchFn::SaveHighlightScene => highlight::SaveHighlightScene(),
+            MatchFn::ReplaySwitch => highlight::HandleInstantReplayStateSwitch(),
             MatchFn::Adverts(index) => {
                 let functions: [unsafe extern "C-unwind" fn(); 6] = [
                     adverts::InitAdvertisements,

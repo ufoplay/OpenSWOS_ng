@@ -260,6 +260,11 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   and the posts' edges by the middle line and the ball's way, the team with the ball; the
   overlay's timer at its start, its end and past it. The oracle's `DrawStatistics` draws
   nothing.
+- `tests/highlight.rs`, `highlight`: a sprite's long, a frame's start (any marker but the
+  end's) and end at the ring's places' edges (its start, its end, unaligned); a scene kept with
+  none to ten kept and past them, its frame found or not, the ring random or holding a few
+  frames; the instant replay started in three views, paused or run. The .HIL's scenes are set
+  on both sides (`Oracle::set_hil_scenes`) and compared after (`Oracle::hil_scenes`).
 - `tests/animated_patterns.rs`, `animated_patterns`' frame: the crowd's mood (training, the
   kick-off's wait, in play, the keeper holding the ball, out of play, a goal's cheers at their
   phases' edges by the stand in sight and the fans' sides, an instant replay's kept mood, an
