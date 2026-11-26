@@ -34,7 +34,8 @@ use super::bindings::test_rules_c as test_rules;
 use super::bindings::update_players_c as players;
 use super::{engine, sim_state, stubs, style};
 use crate::match_call::{
-    GAME_PICTURES, HIL_SCENES_LEN, MatchExtra, MatchFn, MatchSetup, TACTICS_RECORD, TACTICS_SLOTS,
+    HIL_SCENES_LEN, MatchExtra, MatchFn, MatchSetup, PICTURES, PictureGeometry, TACTICS_RECORD,
+    TACTICS_SLOTS,
 };
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
@@ -58,15 +59,15 @@ const COMPUTER_TEAM: u16 = 0x00FF;
 /// The places of a team's code in [`record_place`]'s answer.
 const TEAM_CODE_PLACES: i64 = 256;
 
-/// The game's pictures `_spriteGraphicsPtr` points at through [`PICTURE_TABLE`]: each with the
-/// call's width.
-static mut PICTURES: [players::SpriteGraphics; GAME_PICTURES] =
+/// The pictures `_spriteGraphicsPtr` points at through [`PICTURE_TABLE`]: each with the call's
+/// geometry.
+static mut PICTURE_GRAPHICS: [players::SpriteGraphics; PICTURES] =
     // SAFETY: a picture of no graphics, all zeros, is a valid value.
     unsafe { std::mem::zeroed() };
 
-/// The table of [`PICTURES`] (`_spriteGraphics`' layout: a pointer each).
-static mut PICTURE_TABLE: [*mut players::SpriteGraphics; GAME_PICTURES] =
-    [std::ptr::null_mut(); GAME_PICTURES];
+/// The table of [`PICTURE_GRAPHICS`] (`_spriteGraphics`' layout: a pointer each).
+static mut PICTURE_TABLE: [*mut players::SpriteGraphics; PICTURES] =
+    [std::ptr::null_mut(); PICTURES];
 
 /// The tactics records `_teamTacticsTable` points at while a call sets its own.
 static mut TACTICS: [[u8; TACTICS_RECORD]; TACTICS_SLOTS] = [[0; TACTICS_RECORD]; TACTICS_SLOTS];
@@ -80,14 +81,20 @@ static COMPILED_TACTICS: std::sync::OnceLock<[usize; TACTICS_SLOTS]> = std::sync
 /// # Safety
 ///
 /// Plain writes of globals the lock's holder owns.
-unsafe fn set_pictures(widths: &[i16; GAME_PICTURES]) {
+unsafe fn set_pictures(pictures: &[PictureGeometry; PICTURES]) {
     // SAFETY: the caller's; each index is within the arrays.
     unsafe {
-        let pictures = (&raw mut PICTURES).cast::<players::SpriteGraphics>();
+        let graphics = (&raw mut PICTURE_GRAPHICS).cast::<players::SpriteGraphics>();
         let table = (&raw mut PICTURE_TABLE).cast::<*mut players::SpriteGraphics>();
-        for (at, &width) in widths.iter().enumerate() {
-            let picture = pictures.add(at);
+        for (ordinal, (at, &[width, height, center_x, center_y])) in
+            (0..).zip(pictures.iter().enumerate())
+        {
+            let picture = graphics.add(at);
             (*picture).pixWidth = width;
+            (*picture).nlines = height;
+            (*picture).centerX = center_x;
+            (*picture).centerY = center_y;
+            (*picture).ordinal = ordinal;
             table.add(at).write(picture);
         }
         players::_spriteGraphicsPtr = table.cast();
@@ -245,7 +252,7 @@ pub(crate) fn call(
     engine::set_dos_view(setup.dos_view);
     // SAFETY: plain reads and writes of globals the lock's holder owns.
     unsafe {
-        set_pictures(&setup.picture_widths);
+        set_pictures(&setup.pictures);
         set_tactics(setup.tactics.as_ref());
         engine::_autoSaveHighlights = u16::from(setup.highlights.0);
         engine::_autoReplays = u16::from(setup.highlights.1);
@@ -308,6 +315,18 @@ pub(crate) fn call(
             MatchFn::InitCurrentGoalHighlight => game_state::InitCurrentGoalHighlight(),
             MatchFn::SortSprites => sprites::SortSprites(),
             MatchFn::InitDisplaySprites => sprites::InitDisplaySprites(),
+            MatchFn::DrawSprites(then_empty) => {
+                sprites::_renderStackPtr = (&raw mut sprites::_renderStackBase).cast();
+                sprites::_plane01RenderStackPtr =
+                    (&raw mut sprites::_plane01RenderStackBase).cast();
+                sprites::_plane23RenderStackPtr =
+                    (&raw mut sprites::_plane23RenderStackBase).cast();
+                sprites::DrawSprites();
+                if then_empty {
+                    sprites::_numSpritesToRender = 0;
+                    sprites::DrawSprites();
+                }
+            }
             MatchFn::SpriteAnimVisible(slot) => {
                 return answered(i64::from(sprites::Sprite_AnimVisible(sprite(slot))));
             }

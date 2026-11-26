@@ -295,7 +295,7 @@ fn reaches(frame: &mut Frame<'_>) -> Result<bool, PlayersError> {
     }
     let width = frame
         .rules
-        .picture_widths
+        .pictures
         .width(keeper.image_index)
         .ok_or(PlayersError::NoPicture(keeper.image_index))?;
     let ball_x = ball.x.whole().cast_unsigned();

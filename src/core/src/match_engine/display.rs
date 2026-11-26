@@ -1,8 +1,15 @@
 //! The draw list (upstream src/sprites.c): the sprites drawn this frame, in their depth order.
 //! It is match state: the render pass sets each listed sprite's `onScreen`, which the match
-//! reads, and its order is history (each sort starts from the last frame's).
+//! reads, and its order is history (each sort starts from the last frame's). The sprites' frame
+//! (`draw`) culls and records them.
+
+mod draw;
+
+pub use draw::*;
 
 use thiserror::Error;
+
+use super::highlight::RingError;
 
 use super::game_types::GameState;
 use super::portable::Pointer;
@@ -31,6 +38,12 @@ pub enum DisplayError {
     /// A listed sprite is no sprite (upstream reads through it).
     #[error("draw list entry {0} is no sprite")]
     NoSprite(usize),
+    /// A sprite's picture is past the pictures' table (upstream reads past it).
+    #[error("picture {0} is past the pictures' table")]
+    NoPicture(i16),
+    /// A sprite's record cannot be written into the highlight ring.
+    #[error("a sprite's highlight record: {0}")]
+    Ring(RingError),
 }
 
 /// The draw list sorted by depth (upstream `SortSprites`): the listed sprites by their `y`'s

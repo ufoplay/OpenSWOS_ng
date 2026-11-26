@@ -152,6 +152,14 @@ pub fn sim_draw_camera_x(state: &MatchState, view: SimView) -> i16 {
     Fixed::from_raw(view_origin_x(state.camera.camera_x, view.draw_width)).whole()
 }
 
+/// The camera's x as the screen sees it (upstream `Render_CameraX`), the screen the view the
+/// match is simulated in: the game camera's to a view no wider than the original's, scaled
+/// onto a wider one's pan.
+#[must_use]
+pub fn render_camera_x(state: &MatchState, view: SimView) -> i16 {
+    Fixed::from_raw(view_origin_x(state.camera.camera_x, i32::from(view.width))).whole()
+}
+
 /// The height that goes with the simulation's draw width (upstream `Sim_DrawHeight`): the
 /// original's 272 lines when it draws wider than the original and the view is shorter, the
 /// view's otherwise.

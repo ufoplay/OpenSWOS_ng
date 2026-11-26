@@ -25,6 +25,9 @@ pub enum MatchFn {
     SortSprites,
     /// `InitDisplaySprites`.
     InitDisplaySprites,
+    /// `DrawSprites` with its render stacks empty, then again with an empty list when asked (the
+    /// first frame's queue drawn again).
+    DrawSprites(bool),
     /// `Sprite_AnimVisible` of the sprite of a slot of `_teamSpritesTable`.
     SpriteAnimVisible(u16),
     /// `Sprite_WalkedOff` of the sprite of a slot of `_teamSpritesTable`.
@@ -236,8 +239,12 @@ pub const TACTICS_SLOTS: usize = 18;
 /// The bytes of a tactics record (`sizeof(TeamTactics)`).
 pub const TACTICS_RECORD: usize = 370;
 
-/// The game's pictures whose widths the oracle sets (`_spriteGraphics`' first 1220).
-pub const GAME_PICTURES: usize = 1220;
+/// The pictures whose geometry the oracle sets (the SDL build's `_spriteGraphics`, 2931).
+pub const PICTURES: usize = 2931;
+
+/// A picture's geometry: its width, height and hotspot's x and y (`SpriteGraphics`' `pixWidth`,
+/// `nlines`, `centerX`, `centerY`).
+pub type PictureGeometry = [i16; 4];
 
 /// The result's and the clock's functions [`MatchFn::Result`] calls, by index.
 pub const RESULT_FUNCTIONS: [&str; 5] = [
@@ -369,8 +376,8 @@ pub struct MatchSetup {
     /// The tactics of each engine slot's record (`_teamTacticsTable`), none for upstream's as
     /// compiled.
     pub tactics: Option<[[u8; TACTICS_RECORD]; TACTICS_SLOTS]>,
-    /// The game's pictures' widths (`SpriteGraphics.pixWidth` through `_spriteGraphicsPtr`).
-    pub picture_widths: [i16; GAME_PICTURES],
+    /// The pictures' geometry (`SpriteGraphics` through `_spriteGraphicsPtr`, each its ordinal's).
+    pub pictures: [PictureGeometry; PICTURES],
     /// The settings' highlights saved and replays of each goal (`_autoSaveHighlights`,
     /// `_autoReplays`).
     pub highlights: (bool, bool),

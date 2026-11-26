@@ -19,7 +19,7 @@ use openswos_core::match_engine::player_positioning::{
 };
 use openswos_core::match_engine::portable::{Pointer, ShotChance, SpritesTableSlot, TeamSide};
 use openswos_core::match_engine::records::TeamInfo;
-use openswos_core::match_engine::rules::{GAME_PICTURES, MatchRules, PictureWidths};
+use openswos_core::match_engine::rules::{MatchRules, Pictures};
 use openswos_core::match_engine::sound::Cue;
 use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
 use openswos_core::match_engine::state::{MatchState, Shape};
@@ -905,13 +905,13 @@ fn tactics(seed: u64) -> (TacticsTable, [[u8; TACTICS_RECORD]; TACTICS_SLOTS]) {
     (table, records)
 }
 
-/// The game's pictures' widths drawn from `seed`.
-fn pictures(seed: u16) -> PictureWidths {
-    let mut widths = [0; GAME_PICTURES];
-    for (at, width) in (0i16..).zip(widths.iter_mut()) {
-        *width = (at.wrapping_mul(seed.cast_signed()) & WIDTH_BITS) + NARROWEST;
+/// The pictures' widths drawn from `seed`.
+fn pictures(seed: u16) -> Pictures {
+    let mut pictures = Pictures::default();
+    for (at, picture) in (0i16..).zip(pictures.0.iter_mut()) {
+        picture.width = (at.wrapping_mul(seed.cast_signed()) & WIDTH_BITS) + NARROWEST;
     }
-    PictureWidths(widths)
+    pictures
 }
 
 /// The match as drawn: the play, the restart, the break's state, a shoot-out, a penalty, the
@@ -1304,7 +1304,7 @@ fn scene(oracle: &mut Oracle, case: &Case) -> Scene {
     let fixed = set_focus(&mut state, (team, &tactics), *focus).or(*fixed);
     let rules = MatchRules {
         fixed_random: fixed,
-        picture_widths: pictures(*widths),
+        pictures: pictures(*widths),
         tackle_controlled_player: *tackle_controlled,
         no_teammate_tackles: *no_teammate,
         ..MatchRules::default()

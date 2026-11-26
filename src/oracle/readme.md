@@ -260,6 +260,12 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   and the posts' edges by the middle line and the ball's way, the team with the ball; the
   overlay's timer at its start, its end and past it. The oracle's `DrawStatistics` draws
   nothing.
+- `tests/draw_sprites.rs`, `display`'s sprites' frame: a draw list of any length up to the
+  list's, its sprites about the game camera's window's and the view's edges, pictures of random
+  geometry, none or one past the table, HUD depths; five views (the Amiga's, the DOS release's,
+  wider draws of both, a wider screen); a second frame with an empty list. The oracle's render
+  stacks are emptied before the call; its blits, bands' copper lists, HUD layer, looks and mods'
+  hooks do nothing.
 - `tests/highlight.rs`, `highlight`: a sprite's long, a frame's start (any marker but the
   end's) and end at the ring's places' edges (its start, its end, unaligned); a scene kept with
   none to ten kept and past them, its frame found or not, the ring random or holding a few

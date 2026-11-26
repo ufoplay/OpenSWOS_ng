@@ -35,8 +35,8 @@ include_dirs = ["src", "include"]
 # updates after a match do nothing, and whether a simulated match's statuses apply is the
 # test's (src/career_status.c, M7); the tactics' release (src/tactics_data.c
 # `TacticsData_SelectRelease`) is recorded, the table left as compiled; a 16-pixel sprite's
-# drawing (`DrawSprite16Pixels`, the crowd's tiles) and the statistics' (`DrawStatistics`) do
-# nothing.
+# drawing (`DrawSprite16Pixels`, the crowd's tiles), the statistics' (`DrawStatistics`) and the
+# sprites' (the blits, the Amiga's bands' copper lists: src/sprites.c) do nothing.
 replaced = [
     "VerifyTeamLoaded",
     "Career_ApplyPostMatchPlayerStatModsIfCareerTeam",
@@ -52,6 +52,10 @@ replaced = [
     "CopySprite",
     "DrawSprite16Pixels",
     "DrawStatistics",
+    "QueueMaskedSpriteBlitClipped",
+    "DrawSprite_entry2",
+    "DrawSpriteClipped",
+    "RenderSpriteBandsToCopperLists",
 ]
 
 # The units the tests call: their functions, the globals they read and write (by name), the
@@ -399,11 +403,19 @@ functions = [
 # What the match keeps outside the registry that its state reads back.
 variables = ["_overlayActiveFlag"]
 
-# The draw list (M6 #3): run on a loaded match state (`match_call`).
+# The draw list (M6 #3), the sprites' frame (#10d): run on a loaded match state (`match_call`).
 [[unit]]
 path = "src/sprites.c"
-functions = ["SortSprites", "InitDisplaySprites", "Sprite_AnimVisible", "Sprite_WalkedOff"]
-variables = []
+functions = ["SortSprites", "InitDisplaySprites", "Sprite_AnimVisible", "Sprite_WalkedOff", "DrawSprites"]
+variables = [
+    "_numSpritesToRender",
+    "_renderStackPtr",
+    "_renderStackBase",
+    "_plane01RenderStackPtr",
+    "_plane01RenderStackBase",
+    "_plane23RenderStackPtr",
+    "_plane23RenderStackBase",
+]
 
 # A match's setup's leaves and the referee's table (M6 #3b), its transitions (#3q): run on a
 # loaded match state.

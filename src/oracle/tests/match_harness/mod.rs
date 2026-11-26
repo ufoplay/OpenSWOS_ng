@@ -377,7 +377,14 @@ pub fn alike_answer(
             .map(|leg| (leg.playing_second_game, leg.first_leg_goals)),
         dos_view: rules.dos_view,
         tactics: setting.tactics,
-        picture_widths: rules.picture_widths.0,
+        pictures: rules.pictures.0.map(|picture| {
+            [
+                picture.width,
+                picture.height,
+                picture.center_x,
+                picture.center_y,
+            ]
+        }),
         highlights: (rules.auto_save_highlights, rules.auto_replays),
         online: rules.online,
         fire_hold_lockout: rules.fire_hold_lockout,

@@ -331,6 +331,105 @@ pub(crate) static mut _autoReplays: u16 = 0;
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Platform_RequestScreenshot() {}
 
+/// A sprite blitted, queued masked (src/sprites.c `QueueMaskedSpriteBlitClipped`): the view's,
+/// nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn QueueMaskedSpriteBlitClipped(
+    _picture: *mut std::ffi::c_void,
+    _x: i16,
+    _y: i16,
+) {
+}
+
+/// A saved sprite drawn (src/sprites.c `DrawSprite_entry2`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn DrawSprite_entry2(
+    _picture: *mut std::ffi::c_void,
+    _x: i16,
+    _y: i16,
+) {
+}
+
+/// A sprite drawn clipped (src/sprites.c `DrawSpriteClipped`): the view's, nothing in the
+/// oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn DrawSpriteClipped(
+    _picture: *mut std::ffi::c_void,
+    _x: i16,
+    _y: i16,
+) {
+}
+
+/// The Amiga's sprite bands into the copper lists (src/sprites.c `RenderSpriteBandsToCopperLists`:
+/// the SDL build queues none to them): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn RenderSpriteBandsToCopperLists() {}
+
+/// A player's picture by his look (src/player_looks.c `PlayerLooks_Graphics`): no looks, his
+/// own.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn PlayerLooks_Graphics(
+    _sprite: *const std::ffi::c_void,
+    picture: *const std::ffi::c_void,
+) -> *const std::ffi::c_void {
+    picture
+}
+
+/// A drawn sprite traced (src/replay_v2.c `ReplayTrace_LiveSprite`): no trace.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayTrace_LiveSprite(_ordinal: i16, _x: i16, _y: i16) {}
+
+/// Whether a mod's match hides a sprite (src/mod_match.c `ModMatch_SpriteHidden`): no mod, no.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_SpriteHidden(_sprite: *const std::ffi::c_void) -> i32 {
+    0
+}
+
+/// A mod's drawing of a sprite (src/mod_hooks.c `ModHooks_SpriteDraw`): no mod, drawn as it is.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_SpriteDraw(
+    _sprite: *const std::ffi::c_void,
+    _picture: *const std::ffi::c_void,
+    _x: *mut i16,
+    _y: *mut i16,
+) -> i32 {
+    0
+}
+
+/// The sprites' drawing begun for the mods (src/mod_hooks.c `ModHooks_SpritesBegin`): no mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_SpritesBegin() {}
+
+/// A player drawn, for the mods (src/mod_hooks.c `ModHooks_PlayerDrawn`): no mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_PlayerDrawn(
+    _sprite: *const std::ffi::c_void,
+    _picture: *const std::ffi::c_void,
+    _x: i16,
+    _y: i16,
+) {
+}
+
+/// The sprites' drawing ended for the mods (src/mod_hooks.c `ModHooks_SpritesEnd`): no mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_SpritesEnd() {}
+
+/// The HUD's layer (src/platform_sdl.c `Platform_HudLayerBuffer`): none in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Platform_HudLayerBuffer() -> *mut u8 {
+    std::ptr::null_mut()
+}
+
+/// A HUD sprite's place on its layer marked (src/platform_sdl.c `Platform_HudLayerMark`): no
+/// layer.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Platform_HudLayerMark(_x: i32, _y: i32, _width: i32, _height: i32) {
+}
+
+/// The HUD's layer cleared for a frame (src/platform_sdl.c `Platform_HudLayerReset`): no layer.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Platform_HudLayerReset() {}
+
 /// The statistics drawn (src/statistics.c `DrawStatistics`): the view's, nothing in the oracle.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn DrawStatistics() {}

@@ -402,6 +402,10 @@ Today the state's records and their encoding:
   `UpdateAndDrawStatistics`): a user's overlay held until a fire, the possession, the goal
   attempts and shots on target, the overlay's timer; refused where upstream writes through no
   team's statistics.
+- `display`'s `draw`: the sprites' frame (upstream's sprites.c `DrawSprites`' simulation half):
+  each listed sprite's `onScreen`, the animation gate, the drawn team sprites recorded into the
+  highlight ring, the queue kept from frame to frame (`DrawQueue`); refused where upstream walks
+  past the list or reads past the pictures' table (`rules::Pictures`, the view's geometry).
 - `highlight`: the highlights' recording (upstream's highlight.c's simulation half): a frame's
   records in the goal ring, a scene kept for the .HIL file (`HilScenes`, the caller's), the
   instant replay's start, pause and run; refused where upstream reads or writes past the ring

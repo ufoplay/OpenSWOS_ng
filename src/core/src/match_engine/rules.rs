@@ -68,9 +68,9 @@ pub struct MatchRules {
     pub second_leg: Option<SecondLeg>,
     /// The DOS release's view (`_gDosView`): its clock 16 rows up and 6 columns left.
     pub dos_view: bool,
-    /// The game's pictures' widths, as the view's graphics have them: a diving goalkeeper
-    /// reaches the ball within his picture's.
-    pub picture_widths: PictureWidths,
+    /// The pictures' geometry, as the view's graphics have it: a diving goalkeeper reaches the
+    /// ball within his picture's width; a sprite is on the view by its picture's.
+    pub pictures: Pictures,
     /// The tackle controlled player tweak: on a human's team the slide is the controlled
     /// player's, not a nearer receiver's (`[tweaks] tackle_controlled_player`,
     /// `TWEAK_TACKLE_CONTROLLED_PLAYER`).
@@ -94,28 +94,47 @@ pub struct MatchRules {
     pub fans_sides_swapped: bool,
 }
 
-/// The game's pictures: the sprites' graphics' slots the match's animations show (upstream
-/// `_spriteGraphics`' first 1220; the view's own pictures follow).
-pub const GAME_PICTURES: usize = 1220;
+/// The pictures the match's sprites show: the sprites' graphics' slots (upstream SDL's
+/// `_spriteGraphics`, `LB_ARROW_SPRITE + 1`: the game's 1220, then the view's own: the clock's,
+/// the shirt numbers, the faces, the players' looks, a long bench's names and arrow).
+pub const PICTURES: usize = 2931;
 
-/// The width in pixels of each of the game's pictures (upstream `SpriteGraphics.pixWidth`).
+/// A picture's geometry in pixels, as the view's graphics have it (upstream `SpriteGraphics`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct Picture {
+    /// Its width (`pixWidth`).
+    pub width: i16,
+    /// Its height (`nlines`).
+    pub height: i16,
+    /// Its hotspot's x from its left (`centerX`).
+    pub center_x: i16,
+    /// Its hotspot's y from its top (`centerY`).
+    pub center_y: i16,
+}
+
+/// Each picture's geometry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PictureWidths(pub [i16; GAME_PICTURES]);
+pub struct Pictures(pub [Picture; PICTURES]);
 
-impl Default for PictureWidths {
+impl Default for Pictures {
     fn default() -> Self {
-        Self([0; GAME_PICTURES])
+        Self([Picture::default(); PICTURES])
     }
 }
 
-impl PictureWidths {
-    /// The width of picture `picture`, none past the game's.
+impl Pictures {
+    /// Picture `picture`'s geometry, none past the table.
     #[must_use]
-    pub fn width(&self, picture: i16) -> Option<i16> {
+    pub fn get(&self, picture: i16) -> Option<&Picture> {
         usize::try_from(picture)
             .ok()
             .and_then(|picture| self.0.get(picture))
-            .copied()
+    }
+
+    /// The width of picture `picture`, none past the table.
+    #[must_use]
+    pub fn width(&self, picture: i16) -> Option<i16> {
+        self.get(picture).map(|picture| picture.width)
     }
 }
 
