@@ -514,6 +514,7 @@ pub(crate) fn call(
             MatchFn::UpdateBookedPlayerNumberSprite => referee::UpdateBookedPlayerNumberSprite(),
             MatchFn::UpdateControlledPlayerNumbers => hud::UpdateControlledPlayerNumbers(),
             MatchFn::MarkPlayer => hud::MarkPlayer(),
+            MatchFn::SetCurrentPlayerName => hud::SetCurrentPlayerName(),
             MatchFn::HandleKickSample(wave) => {
                 return answered(i64::from(sfx::HandleKickSampleAndCrowd(SFX_CHANNEL, wave)));
             }

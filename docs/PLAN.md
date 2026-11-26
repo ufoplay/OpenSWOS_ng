@@ -819,7 +819,8 @@ of the state after it.
 | 7 | Layer 4 | About 30: the ball out of play, the break's camera, the bench's subs' indices, the tackle's foul test, the penalties' start, the draw list's stacks. |
 | 8 | Layer 5 | The ball's and the players' updates (`UpdateBall`, `UpdatePlayers`), the clock (`UpdateTime`), a substitution, the teams' initialisation. |
 | 9 | Layers 6 to 9 | The bench's controls, the stopped state, the game's timers and the break's camera mode (`UpdateGameTimersAndCameraBreakMode`), the teams' controls (`UpdateAndApplyTeamControls`). |
-| 10 | The frame | match_step.c and game_loop.c's frame (`GameLoop_Frame`): a match set up and stepped (`Match::step`); the Level-2 whole-match differential and the RGD corpus replayed. |
+| 10 | The frame | match_step.c and game_loop.c's frame (`GameLoop_Frame`): a match set up and stepped (`Match::step`); the Level-2 whole-match differential and the RGD corpus replayed. In steps: first the frame's functions not yet ported. |
+| 10a ✅ | The player's name | src/game_hud.c's `SetCurrentPlayerName`: the name in its corner (none, the bottom ones under the result), the scorer's and the booked player's blinking, the last player before the goalkeeper's, the last player who played the ball's while the nobody's-ball timer runs (in play while his team has not the ball, out of play a frame after the controlled player is back); its picture by the name tables' ordinal, a long bench's substitute's own from place 17 on (`LongBench_NameSprite`); its height by the corner and the release's view: `core::match_engine::hud` (`name`). Its x is the view's (the render camera's, the HUD box's). |
 
 ### M7 — Career
 

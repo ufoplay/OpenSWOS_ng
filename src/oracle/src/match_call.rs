@@ -142,6 +142,8 @@ pub enum MatchFn {
     UpdateControlledPlayerNumbers,
     /// `MarkPlayer`.
     MarkPlayer,
+    /// `SetCurrentPlayerName`.
+    SetCurrentPlayerName,
     /// A tackle's function of [`TACKLE_FUNCTIONS`] by index, of the sprite of a slot, of a team.
     Tackle(u8, u16, u8),
     /// `PlayerBeginTackling` of a direction, the sprite of a slot, a team.

@@ -247,6 +247,13 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   draws at the chance's and the picks' edges, the slide's lines and pause), the corner flags by
   the camera in three views, the spinning S held or turned, the player indicator about the S's
   lower place, a draw one pixel wider than the Amiga's.
+- `tests/player_name.rs`, `hud`'s name: every corner and one past them, the result up or not,
+  the scorer and the booked player blinking, the last player before the goalkeeper, the last
+  player who played the ball in play and out of it (his team with the ball or not, its
+  controlled player or none), the nobody's-ball counters at their edges, the name tables'
+  ordinals (a long bench's substitutes' and past them), the players' ordinals about the tables'
+  edges, both releases' views; the HUD sprite's x left out. The oracle's
+  `Platform_RequestScreenshot` does nothing.
 - `tests/animated_patterns.rs`, `animated_patterns`' frame: the crowd's mood (training, the
   kick-off's wait, in play, the keeper holding the ball, out of play, a goal's cheers at their
   phases' edges by the stand in sight and the fans' sides, an instant replay's kept mood, an

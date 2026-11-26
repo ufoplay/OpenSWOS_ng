@@ -1,6 +1,11 @@
 //! The match's HUD sprites the match itself decides (upstream src/game_hud.c, src/shirt_numbers.c
 //! `ShirtNumber_Sprite`): the number over each team's controlled player, the mark over a
-//! team's marked player. Their pictures and places are the state's; drawing them is the view's.
+//! team's marked player, the player's name in a corner (`name`). Their pictures and places are
+//! the state's; drawing them is the view's.
+
+mod name;
+
+pub use name::*;
 
 use thiserror::Error;
 
@@ -48,6 +53,9 @@ pub enum HudError {
     /// A player pointer upstream reads through is the -1 sentinel.
     #[error("a player pointer is the -1 sentinel")]
     SentinelPlayer,
+    /// A player pointer upstream reads through is null.
+    #[error("a player pointer is null")]
+    NullPlayer,
     /// A player's ordinal is no place of his team's 16.
     #[error("player ordinal {0} is no place of a team's 16")]
     NoPlace(i16),

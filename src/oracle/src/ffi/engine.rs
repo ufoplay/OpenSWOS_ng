@@ -326,6 +326,11 @@ pub(crate) static mut _autoSaveHighlights: u16 = 0;
 #[unsafe(no_mangle)]
 pub(crate) static mut _autoReplays: u16 = 0;
 
+/// A screenshot asked for (src/platform `Platform_RequestScreenshot`: the long bench's test
+/// shows a substitute's name from place 17 on): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Platform_RequestScreenshot() {}
+
 /// A 16-pixel sprite drawn (`DrawSprite16Pixels`, the crowd's tiles): the view's, nothing in the
 /// oracle.
 #[unsafe(no_mangle)]

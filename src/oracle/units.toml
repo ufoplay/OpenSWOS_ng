@@ -1060,7 +1060,7 @@ path = "src/training_match.c"
 # The HUD sprites the match decides (M6 #3k): run on a loaded match state.
 [[unit]]
 path = "src/game_hud.c"
-functions = ["UpdateControlledPlayerNumbers", "MarkPlayer"]
+functions = ["UpdateControlledPlayerNumbers", "MarkPlayer", "SetCurrentPlayerName"]
 variables = []
 
 # The career's data files the engine's units reference (their globals only).
