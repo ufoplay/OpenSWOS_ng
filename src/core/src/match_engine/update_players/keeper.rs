@@ -745,3 +745,39 @@ fn out_of_box(frame: &mut Frame<'_>) -> Step {
     }
     Keeper::Stay.into()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::match_engine::ids::AnimTable;
+    use crate::match_engine::player_anim::set_player_animation_table;
+    use crate::match_engine::state::MatchState;
+
+    #[test]
+    fn the_dives_are_the_jumps_directions() {
+        let mut state = MatchState::default();
+        for (keeper, number) in [(SpriteId::Goalie1, 1), (SpriteId::Goalie2, 2)] {
+            for dive in [DIVE_LEFT, DIVE_RIGHT] {
+                let sprite = &mut state.sprites[keeper];
+                sprite.team_number = number;
+                sprite.player_ordinal = 1;
+                sprite.direction = dive;
+                for table in [
+                    AnimTable::LeftGoalieJumpingHigh,
+                    AnimTable::LeftGoalieJumpingLow,
+                    AnimTable::RightGoalieJumpingHigh,
+                    AnimTable::RightGoalieJumpingLow,
+                ] {
+                    assert!(set_player_animation_table(&mut state, table, keeper).is_ok());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn halfway_is_towards_the_middle() {
+        assert_eq!(halfway_to_middle(MIDDLE.0), MIDDLE.0);
+        assert_eq!(halfway_to_middle(MIDDLE.0 + 2), MIDDLE.0 + 1);
+        assert_eq!(halfway_to_middle(MIDDLE.0 - 3), MIDDLE.0 - 2);
+    }
+}

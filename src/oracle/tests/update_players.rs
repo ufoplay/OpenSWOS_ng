@@ -67,15 +67,15 @@ const HEIGHTS: [i16; 14] = [0, 4, 5, 8, 9, 12, 13, 15, 16, 17, 18, 20, 21, 30];
 const DELTA_ZS: [i32; 6] = [-0x8001, -0x8000, 0, 1, 0x8000, 0x8001];
 
 /// The x edges the sections act at: the pitch's, the boxes', the goals'.
-const XS: [i16; 22] = [
-    72, 73, 79, 80, 192, 193, 265, 273, 275, 290, 296, 305, 336, 366, 375, 381, 396, 398, 406, 478,
-    592, 598,
+const XS: [i16; 26] = [
+    72, 73, 79, 80, 182, 183, 192, 193, 265, 273, 275, 290, 296, 305, 336, 366, 375, 381, 396, 398,
+    406, 478, 488, 489, 592, 598,
 ];
 
 /// The y edges the sections act at: the goal lines', the boxes', the middle's.
-const YS: [i16; 26] = [
-    120, 121, 127, 129, 132, 137, 158, 159, 161, 206, 216, 217, 226, 449, 450, 672, 682, 692, 739,
-    740, 761, 766, 769, 771, 777, 778,
+const YS: [i16; 28] = [
+    120, 121, 127, 129, 132, 137, 158, 159, 161, 206, 216, 217, 226, 227, 449, 450, 671, 672, 682,
+    692, 739, 740, 761, 766, 769, 771, 777, 778,
 ];
 
 /// A goalkeeper's box's x edges: the box's, the area's, the goal's.
@@ -86,6 +86,60 @@ const BOX_DEPTHS: [i16; 9] = [0, 1, 8, 28, 29, 30, 86, 87, 88];
 
 /// The shot's line's x edges.
 const STRIKE_XS: [u16; 6] = [294, 295, 336, 376, 377, 0xFFFF];
+
+/// The stoppage timer's edges at the restart's wait for the computer: the styles' 50 and 55.
+const STOPPAGE_EDGES: [u16; 6] = [49, 50, 51, 54, 55, 56];
+
+/// The controlled player's ball distances' edges: very close, close.
+const CONTROL_DISTANCES: [i32; 4] = [0, 32, 33, 72];
+
+/// The pitch's edges a controlled player's run stops at: x across, y along.
+const RUN_EDGE_XS: [i16; 6] = [78, 79, 80, 591, 592, 593];
+
+/// See [`RUN_EDGE_XS`].
+const RUN_EDGE_YS: [i16; 6] = [126, 127, 128, 770, 771, 772];
+
+/// A team-mate's ball distances' edges: on the ball, the support's.
+const MATE_DISTANCES: [i32; 4] = [71, 72, 73, 3200];
+
+/// The directions a held one is drawn from, a draw's bits to them.
+const HELD_DIRECTIONS: u8 = 8;
+
+/// A draw's shift to the direction the ball was controlled in.
+const CONTROL_SHIFT: u32 = 3;
+
+/// A draw's bit for whether the controlled player was very close to the ball before.
+const WAS_CLOSE_BIT: u8 = 0x40;
+
+/// A draw's shift to the ball's low height, and the heights drawn.
+const HEIGHT_SHIFT: u32 = 4;
+
+/// See [`HEIGHT_SHIFT`].
+const LOW_HEIGHTS: u8 = 6;
+
+/// The spin timer's frames drawn for the opponents.
+const SPIN_FRAMES: u8 = 10;
+
+/// The throw-ins' states, from the first.
+const THROW_INS: u8 = 6;
+
+/// A throw-in's taker's down timers: none, his throw's last frame, the ball's frame, about it.
+const THROW_TIMERS: [i8; 6] = [0, 0, 1, 18, 19, 20];
+
+/// The receivers' x on the pitch.
+const RECEIVER_X: (i16, i16) = (81, 590);
+
+/// The receiver's ball distances' edges: on the ball, very close, the support's.
+const RECEIVER_DISTANCES: [i32; 6] = [0, 32, 33, 3199, 3200, 3201];
+
+/// The camera's directions as the receiver takes control out of play: the last, none.
+const CAMERA_EDGES: [u16; 4] = [0, 7, 8, 0xFFFF];
+
+/// The ball's areas' edges: the first, the last, past them, the mirrored wrap.
+const AREA_EDGES: [u16; 4] = [0, 34, 35, 0xFFFF];
+
+/// A full direction's byte.
+const FULL_TURN: i16 = 0xFF;
 
 /// The goal lines' y, the upper and the lower.
 const GOAL_LINES: (i16, i16) = (129, 769);
@@ -121,6 +175,18 @@ enum Focus {
     Dive,
     /// The round robin's defender by his tactics at a free kick's distance from the foul.
     FreeKick,
+    /// The goalkeeper at a close shot: the finisher's chance against him, the tick at its edge.
+    Shot,
+    /// The goalkeeper at a far shot: a slow, low ball nobody has.
+    FarShot,
+    /// A human's receiver of a long or spun pass, or the goalkeeper receiving at his area's edge.
+    PassAssist,
+    /// The controlled player on the ball: his held direction at the pitch's edges, his fire.
+    Controlled,
+    /// The receiver taking control out of play, a throw-in's taker or the keeper holding the ball.
+    BreakReceiver,
+    /// A throw-in's taker: his wind-up, his aim by the held direction, his throw by the fire.
+    ThrowIn,
 }
 
 /// A focus's draws: the round robin's player (by his place, 1 to 10), the ball's place in the
@@ -138,7 +204,66 @@ type FocusDraw = (
     bool,
     (i16, i8),
     (i16, i16),
+    ShotDraw,
 );
+
+/// A shot's draws: the finisher's skill, the keeper's, the tick's offset from the chance, the
+/// finisher's place, the opponents' pass timer; an edge's index; the pass's angle's index, its
+/// kind's bits.
+type ShotDraw = ((i8, i8, u16, u16, i16), (usize, usize, u8));
+
+/// A shot's chance to beat the keeper in 16, by the finisher's skill less his from -7 (upstream
+/// `_goalScoredChances`).
+const GOAL_CHANCES: [u16; 16] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0];
+
+/// The offset of the finisher's skill less the keeper's into [`GOAL_CHANCES`].
+const SKILL_OFFSET: i8 = 7;
+
+/// The tick's bits of a shot's chance, and their shift.
+const CHANCE_BITS: u16 = 0xF;
+
+/// See [`CHANCE_BITS`].
+const CHANCE_SHIFT: u32 = 1;
+
+/// The ball's x on its way to the goal: its line's edges at the goal.
+const SHOT_XS: [i16; 5] = [294, 295, 336, 376, 377];
+
+/// The ball's speed along the pitch towards the goal at a shot, in pixels a frame, the slowest
+/// and the drawn steps over it.
+const SHOT_PACE: i32 = 2;
+
+/// See [`SHOT_PACE`].
+const SHOT_PACES: u8 = 4;
+
+/// A pixel, 16.16.
+const PIXEL: i32 = 0x1_0000;
+
+/// The keeper's ball distances' edges at a close shot, and at a far one.
+const SHOT_DISTANCES: [i32; 8] = [0, 127, 128, 129, 511, 512, 2048, 2049];
+
+/// See [`SHOT_DISTANCES`].
+const FAR_DISTANCES: [i32; 4] = [2049, 4999, 5000, 5001];
+
+/// The ball's speeds' edges at a far shot, and at a pass.
+const FAR_SPEEDS: [i16; 4] = [0, 511, 512, 513];
+
+/// See [`FAR_SPEEDS`].
+const PASS_SPEEDS: [i16; 4] = [511, 512, 1535, 1536];
+
+/// The ball's heights' edges at a shot.
+const SHOT_HEIGHTS: [i16; 4] = [11, 12, 13, 16];
+
+/// The opponents' pass timers' edges at a shot.
+const PASS_TIMERS: [i16; 3] = [21, 22, 23];
+
+/// The pass's angles' edges off the receiver's facing.
+const PASS_ANGLES: [i16; 12] = [0, 3, 4, 5, 63, 64, 65, 191, 192, 193, 251, 252];
+
+/// A receiving keeper's place's edges: across, and along from his goal line.
+const KEEPER_AREA_XS: [i16; 4] = [202, 203, 468, 469];
+
+/// See [`KEEPER_AREA_XS`].
+const KEEPER_AREA_DEPTHS: [i16; 4] = [75, 76, 77, 78];
 
 /// A dive's frames left past its get-up.
 const DIVE_FRAMES: [i8; 5] = [61, 62, 63, 70, 75];
@@ -166,6 +291,12 @@ fn focus() -> impl Strategy<Value = (Focus, FocusDraw)> {
             2 => Just(Focus::Restart),
             2 => Just(Focus::Dive),
             1 => Just(Focus::FreeKick),
+            3 => Just(Focus::Shot),
+            2 => Just(Focus::FarShot),
+            2 => Just(Focus::PassAssist),
+            3 => Just(Focus::Controlled),
+            2 => Just(Focus::BreakReceiver),
+            2 => Just(Focus::ThrowIn),
         ],
         (
             1u16..TEAM_PLAYERS,
@@ -181,8 +312,68 @@ fn focus() -> impl Strategy<Value = (Focus, FocusDraw)> {
             prop::bool::weighted(0.8),
             (-9i16..=9, prop::sample::select(DIVE_FRAMES.to_vec())),
             prop::sample::select(FOUL_OFFSETS.to_vec()),
+            (
+                (
+                    0i8..8,
+                    0i8..8,
+                    0u16..3,
+                    0u16..TEAM_PLAYERS,
+                    prop::sample::select(PASS_TIMERS.to_vec()),
+                ),
+                (0usize..4, 0usize..PASS_ANGLES.len(), any::<u8>()),
+            ),
         ),
     )
+}
+
+/// `team`'s goalkeeper in play in his own half, the ball in his box at `(box_x, depth)` from his
+/// goal line, he at `offset` from it (else on his line), his roles cleared.
+fn keeper_scene(
+    state: &mut MatchState,
+    team: TeamSide,
+    (box_x, depth): (i16, i16),
+    offset: Option<(i16, i16)>,
+) -> SpriteId {
+    state.flow.game_state_pl = PlayState::InProgress.word();
+    state.penalties.playing_penalties = 0;
+    let goal_y = match team {
+        TeamSide::Top => GOAL_LINES.0 + depth,
+        TeamSide::Bottom => GOAL_LINES.1 - depth,
+    };
+    let ball = &mut state.sprites[SpriteId::Ball];
+    ball.x = Fixed::from_parts(box_x, 0);
+    ball.y = Fixed::from_parts(goal_y, 0);
+    let keeper = of(team, 0);
+    let (x, y) = offset.map_or((MIDDLE_X, goal_y), |(dx, dy)| (box_x + dx, goal_y + dy));
+    let sprite = &mut state.sprites[keeper];
+    sprite.x = Fixed::from_parts(x, 0);
+    sprite.y = Fixed::from_parts(y, 0);
+    let held = info(state, team);
+    for role in [&mut held.controlled_player, &mut held.pass_to_player] {
+        if *role == Pointer::To(keeper) {
+            *role = Pointer::Null;
+        }
+    }
+    held.goalkeeper_playing = 0;
+    if state.ball.last_player_played == Pointer::To(keeper) {
+        state.ball.last_player_played = Pointer::Null;
+    }
+    keeper
+}
+
+/// A shot's ball: at `height`, heading straight for the team's goal at a drawn pace, last
+/// played by the opponents.
+fn shot_ball(state: &mut MatchState, team: TeamSide, height: i16, bits: u8) {
+    let pace = (SHOT_PACE + i32::from(bits % SHOT_PACES)) * PIXEL;
+    let ball = &mut state.sprites[SpriteId::Ball];
+    ball.delta_x = Fixed::from_raw(0);
+    ball.delta_y = Fixed::from_raw(match team {
+        TeamSide::Top => -pace,
+        TeamSide::Bottom => pace,
+    });
+    ball.z = Fixed::from_parts(height, 0);
+    state.ball.last_team_played = Pointer::To(other(team));
+    info(state, team).player_has_ball = 0;
 }
 
 /// The countdown before the round robin's step that reaches the player at `place`.
@@ -214,37 +405,16 @@ fn set_focus(
     (team, tactics): (TeamSide, &TacticsTable),
     (focus, drawn): (Focus, FocusDraw),
 ) -> Option<u8> {
-    let (place, (box_x, depth), offset, strike, at_spot, stage, draw, normal, dive, foul) = drawn;
+    let (place, (box_x, depth), offset, strike, at_spot, stage, draw, normal, dive, foul, shot) =
+        drawn;
+    let ((finishing, goalkeeping, tick_offset, finisher, pass_timer), (edge, angle, bits)) = shot;
     match focus {
         Focus::Free => None,
         Focus::Keeper => {
-            state.flow.game_state_pl = PlayState::InProgress.word();
-            state.penalties.playing_penalties = 0;
             state.flow.strike_dest_x = strike;
-            let goal_y = match team {
-                TeamSide::Top => GOAL_LINES.0 + depth,
-                TeamSide::Bottom => GOAL_LINES.1 - depth,
-            };
-            let ball = &mut state.sprites[SpriteId::Ball];
-            ball.x = Fixed::from_parts(box_x, 0);
-            ball.y = Fixed::from_parts(goal_y, 0);
-            let keeper = of(team, 0);
-            let (x, y) = offset.map_or((MIDDLE_X, goal_y), |(dx, dy)| (box_x + dx, goal_y + dy));
-            let sprite = &mut state.sprites[keeper];
-            sprite.x = Fixed::from_parts(x, 0);
-            sprite.y = Fixed::from_parts(y, 0);
+            let keeper = keeper_scene(state, team, (box_x, depth), offset);
             if normal {
-                sprite.player_state = u8::from(PlayerState::Normal);
-            }
-            let held = info(state, team);
-            for role in [&mut held.controlled_player, &mut held.pass_to_player] {
-                if *role == Pointer::To(keeper) {
-                    *role = Pointer::Null;
-                }
-            }
-            held.goalkeeper_playing = 0;
-            if state.ball.last_player_played == Pointer::To(keeper) {
-                state.ball.last_player_played = Pointer::Null;
+                state.sprites[keeper].player_state = u8::from(PlayerState::Normal);
             }
             None
         }
@@ -359,6 +529,185 @@ fn set_focus(
             }
             None
         }
+        Focus::Shot => {
+            let shot_x = SHOT_XS[usize::from(bits) % SHOT_XS.len()];
+            let keeper = keeper_scene(state, team, (shot_x, depth), offset);
+            shot_ball(state, team, SHOT_HEIGHTS[edge], bits);
+            let sprite = &mut state.sprites[keeper];
+            sprite.player_state = u8::from(PlayerState::Normal);
+            sprite.ball_distance =
+                SHOT_DISTANCES[(usize::from(bits) + edge) % SHOT_DISTANCES.len()];
+            info(state, team).goalkeeper_saved_comment_timer = -i16::from(at_spot);
+            let opponents = other(team);
+            let them = info(state, opponents);
+            them.fire_pressed = 1;
+            them.player_has_ball = i16::from(normal);
+            them.pass_kick_timer = pass_timer;
+            them.last_heading_tackling_player = Pointer::To(of(opponents, finisher));
+            let record = match team {
+                TeamSide::Top => &mut state.teams.top_team_in_game,
+                TeamSide::Bottom => &mut state.teams.bottom_team_in_game,
+            };
+            record.players[usize::from(finisher)].finishing = finishing;
+            record.players[0].goalie_skill = goalkeeping;
+            let index = usize::try_from(finishing - goalkeeping + SKILL_OFFSET).expect("a chance");
+            let bits = (GOAL_CHANCES[index] + tick_offset)
+                .saturating_sub(1)
+                .min(CHANCE_BITS);
+            let tick = &mut state.clock.current_game_tick;
+            *tick = *tick & !(CHANCE_BITS << CHANCE_SHIFT) | bits << CHANCE_SHIFT;
+            None
+        }
+        Focus::FarShot => {
+            let shot_x = SHOT_XS[usize::from(bits) % SHOT_XS.len()];
+            let keeper = keeper_scene(state, team, (shot_x, depth), offset);
+            shot_ball(state, team, SHOT_HEIGHTS[edge], bits);
+            state.sprites[SpriteId::Ball].speed = FAR_SPEEDS[edge];
+            let sprite = &mut state.sprites[keeper];
+            sprite.player_state = u8::from(PlayerState::Normal);
+            sprite.ball_distance = FAR_DISTANCES[usize::from(bits) % FAR_DISTANCES.len()];
+            info(state, other(team)).player_has_ball = 0;
+            None
+        }
+        Focus::PassAssist => {
+            state.flow.game_state_pl = PlayState::InProgress.word();
+            let receiver = if normal {
+                of_no_role(state, team, place)
+            } else {
+                let at = (
+                    KEEPER_AREA_XS[edge],
+                    KEEPER_AREA_DEPTHS[usize::from(bits) % 4],
+                );
+                let keeper = keeper_scene(state, team, at, Some((0, 0)));
+                state.sprites[keeper].player_state = u8::from(PlayerState::Normal);
+                keeper
+            };
+            let held = info(state, team);
+            held.player_number = 1;
+            held.pass_to_player = Pointer::To(receiver);
+            held.passing_to_player = 1;
+            held.long_pass = i16::from(bits & 1 != 0);
+            held.long_spin_pass = i16::from(bits & 2 != 0);
+            held.left_spin = i16::from(bits & 4 != 0);
+            held.right_spin = i16::from(bits & 8 != 0);
+            let sprite = &mut state.sprites[receiver];
+            let (x, y) = (sprite.x.whole(), sprite.y.whole());
+            let facing = i16::from(bits);
+            sprite.full_direction = facing;
+            sprite.ball_distance = RECEIVER_DISTANCES[angle % RECEIVER_DISTANCES.len()];
+            let (dest_x, dest_y) = (x.wrapping_add(offset.map_or(5, |(dx, _)| dx)), y + 5);
+            let held = info(state, team);
+            held.ball_x = dest_x;
+            held.ball_y = dest_y;
+            let mate = of(team, (place % (TEAM_PLAYERS - 1)) + 1);
+            if mate != receiver {
+                info(state, team).controlled_player = Pointer::To(mate);
+                state.sprites[mate].ball_distance = MATE_DISTANCES[edge];
+            }
+            let ball = &mut state.sprites[SpriteId::Ball];
+            ball.speed = PASS_SPEEDS[edge];
+            ball.direction = i16::from(bits >> 5) - i16::from(at_spot);
+            ball.full_direction = (facing + PASS_ANGLES[angle]) & FULL_TURN;
+            if !normal {
+                ball.z = Fixed::from_parts(0, 0);
+            }
+            None
+        }
+        Focus::Controlled => {
+            let player = of(team, place);
+            let human = normal;
+            let held = info(state, team);
+            held.controlled_player = Pointer::To(player);
+            held.player_number = i16::from(human);
+            held.reset_controls = 0;
+            held.current_allowed_direction = i16::from(bits % HELD_DIRECTIONS);
+            held.ball_controlling_player_direction =
+                i16::from((bits >> CONTROL_SHIFT) % HELD_DIRECTIONS);
+            held.prev_pl_very_close_to_ball = i8::from(bits & WAS_CLOSE_BIT != 0);
+            held.won_the_ball_timer = 0;
+            held.shooting = 0;
+            let fire = edge.cast_signed() - 1;
+            held.quick_fire = i8::from(fire == 0);
+            held.normal_fire = i8::from(fire == 1);
+            held.fire_this_frame = i8::from(fire > 1);
+            if at_spot {
+                held.pass_to_player = Pointer::Null;
+            }
+            let receiver = held.pass_to_player;
+            let sprite = &mut state.sprites[player];
+            sprite.player_state = u8::from(PlayerState::Normal);
+            sprite.z = Fixed::from_parts(0, 0);
+            let distance = CONTROL_DISTANCES[angle % CONTROL_DISTANCES.len()];
+            sprite.ball_distance = distance;
+            if at_spot {
+                sprite.x = Fixed::from_parts(RUN_EDGE_XS[usize::from(bits) % RUN_EDGE_XS.len()], 0);
+                sprite.y = Fixed::from_parts(RUN_EDGE_YS[angle % RUN_EDGE_YS.len()], 0);
+            }
+            let (x, y) = (sprite.x.whole(), sprite.y.whole());
+            if let Pointer::To(receiver) = receiver
+                && receiver != player
+            {
+                state.sprites[receiver].ball_distance = distance + i32::from(tick_offset) - 1;
+            }
+            let ball = &mut state.sprites[SpriteId::Ball];
+            ball.x = Fixed::from_parts(x, 0);
+            ball.y = Fixed::from_parts(y, 0);
+            ball.z = Fixed::from_parts(i16::from((bits >> HEIGHT_SHIFT) % LOW_HEIGHTS), 0);
+            let them = info(state, other(team));
+            them.spin_timer = i16::from(bits % SPIN_FRAMES);
+            them.player_has_ball = i16::from(at_spot);
+            None
+        }
+        Focus::BreakReceiver => {
+            state.flow.game_state_pl = PlayState::Stopped.word();
+            state.ball.last_team_played_before_break = Pointer::To(team);
+            let keeper_holds = edge == 0;
+            let receiver = if keeper_holds {
+                state.flow.game_state = u16::from(u8::from(GameState::KeeperHoldsBall));
+                of(team, 0)
+            } else {
+                state.flow.game_state = u16::from(u8::from(GameState::ThrowInForwardRight))
+                    + u16::from(bits % THROW_INS);
+                of(team, place)
+            };
+            let held = info(state, team);
+            held.pass_to_player = Pointer::To(receiver);
+            if held.controlled_player == Pointer::To(receiver) {
+                held.controlled_player = Pointer::Null;
+            }
+            let sprite = &mut state.sprites[receiver];
+            sprite.player_state = u8::from(PlayerState::Normal);
+            sprite.ball_distance = if normal { 0 } else { 1 };
+            let x = RUN_EDGE_XS[usize::from(bits) % RUN_EDGE_XS.len()]
+                .clamp(RECEIVER_X.0, RECEIVER_X.1);
+            sprite.x = Fixed::from_parts(x, 0);
+            sprite.y = Fixed::from_parts(GOAL_LINES.0 + depth, 0);
+            state.camera.camera_direction = CAMERA_EDGES[angle % CAMERA_EDGES.len()];
+            None
+        }
+        Focus::ThrowIn => {
+            state.flow.game_state_pl = PlayState::Stopped.word();
+            state.flow.game_state =
+                u16::from(u8::from(GameState::ThrowInForwardRight)) + u16::from(bits % THROW_INS);
+            state.bench.substitute_in_progress = 0;
+            state.bench.in_substitutes_menu = u16::from(edge == 3 && at_spot);
+            let taker = of(team, place);
+            let held = info(state, team);
+            held.player_number = i16::from(normal);
+            held.current_allowed_direction = if at_spot {
+                -1
+            } else {
+                i16::from((bits >> CONTROL_SHIFT) % HELD_DIRECTIONS)
+            };
+            let fire = edge.cast_signed() - 1;
+            held.quick_fire = i8::from(fire == 0);
+            held.normal_fire = i8::from(fire == 1);
+            let sprite = &mut state.sprites[taker];
+            sprite.player_state = u8::from(PlayerState::ThrowIn);
+            sprite.player_down_timer = THROW_TIMERS[angle % THROW_TIMERS.len()];
+            sprite.direction = i16::from(bits % HELD_DIRECTIONS);
+            None
+        }
     }
 }
 
@@ -413,7 +762,7 @@ fn info(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
 /// his height.
 type Player = (
     (PlayerState, i8, i16, i32),
-    (u8, (i16, i16), bool, i16),
+    (u8, (i16, i16), bool, i16, (usize, usize)),
     (i16, i16, bool, bool, bool),
     (i16, i16, i16, i16),
 );
@@ -435,6 +784,7 @@ fn player() -> impl Strategy<Value = Player> {
             (-12i16..=12, -12i16..=12),
             any::<bool>(),
             prop_oneof![6 => 833i16..=1000, 2 => 0i16..1220, 1 => -1i16..=0, 1 => any::<i16>()],
+            (0usize..XS.len(), 0usize..YS.len()),
         ),
         (
             prop_oneof![3 => Just(0i16), 1 => Just(-2i16), 1 => 1i16..=40],
@@ -611,7 +961,7 @@ fn game() -> impl Strategy<Value = Game> {
         (
             any::<u16>(),
             any::<u16>(),
-            prop_oneof![0u16..8, any::<u16>()],
+            prop_oneof![0u16..=8, Just(0xFFFFu16), any::<u16>()],
             any::<u8>(),
         ),
         (
@@ -623,7 +973,11 @@ fn game() -> impl Strategy<Value = Game> {
             ),
             (
                 prop_oneof![290u16..=380, any::<u16>()],
-                prop_oneof![40u16..=70, any::<u16>()],
+                prop_oneof![
+                    prop::sample::select(STOPPAGE_EDGES.to_vec()),
+                    40u16..=70,
+                    any::<u16>()
+                ],
             ),
         ),
         (
@@ -711,7 +1065,7 @@ fn set_player(
 ) {
     let (
         (player_state, down, tackling, distance),
-        (at, near, moving, picture),
+        (at, near, moving, picture, (edge_x, edge_y)),
         (injury, cards, away, heading, tackle_state),
         (direction, reached, ordinal, height),
     ) = *drawn;
@@ -722,10 +1076,7 @@ fn set_player(
     sprite.ball_distance = distance;
     let (x, y) = match at {
         0 => (ball.0.wrapping_add(near.0), ball.1.wrapping_add(near.1)),
-        1 => (
-            XS[usize::from(place) % XS.len()],
-            YS[usize::from(place) * 3 % YS.len()],
-        ),
+        1 => (XS[edge_x], YS[edge_y]),
         _ => (bounded(sprite.x.whole()), bounded(sprite.y.whole())),
     };
     sprite.dest_x = bounded(sprite.dest_x);
@@ -844,7 +1195,12 @@ fn set_game(state: &mut MatchState, team: TeamSide, drawn: &Game) {
     state.ball.ball_quadrant_index = quadrant;
     state.ball.player_xquadrant_offset = offset_x;
     state.ball.player_yquadrant_offset = offset_y;
-    state.ball.last_keeper_played = Pointer::Null;
+    state.ball.last_keeper_played = match tick % 4 {
+        0 => Pointer::Null,
+        1 => Pointer::To(SpriteId::Goalie1),
+        2 => Pointer::To(SpriteId::Goalie2),
+        _ => Pointer::To(of(team, 3)),
+    };
     let bench = &mut state.bench;
     bench.substitute_in_progress = substitution;
     bench.substituted_pl_sprite = pointer(substituted, team);
@@ -988,7 +1344,7 @@ fn call(cue: Cue) -> AudioCall {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(4096))]
+    #![proptest_config(ProptestConfig::with_cases(8192))]
 
     #[test]
     fn the_players_frame_is_upstream_s(case in case()) {
@@ -1010,7 +1366,7 @@ proptest! {
         ),
         (restart, quadrant, offsets, ball) in (
             game_state(),
-            prop_oneof![4 => 0u16..35, 1 => any::<u16>()],
+            prop_oneof![4 => 0u16..35, 1 => prop::sample::select(AREA_EDGES.to_vec()), 1 => any::<u16>()],
             (prop_oneof![0u16..40, any::<u16>()], prop_oneof![0u16..40, any::<u16>()]),
             prop_oneof![
                 2 => (prop::sample::select(XS.to_vec()), prop::sample::select(YS.to_vec())),
