@@ -222,6 +222,8 @@ pub enum MatchFn {
     ApplyTeamTactics(u8),
     /// `InitializePlayerSpriteFrameIndices`.
     InitializePlayerSpriteFrameIndices,
+    /// `BenchCheckControls`, the players' controls on the sticks.
+    BenchCheckControls([u8; 2]),
 }
 
 /// The .HIL file's scenes' bytes (`_hilStartOfGoalsBuffer` and `_inGameHilBuffer`: ten of 19000).
@@ -395,6 +397,29 @@ pub struct MatchSetup {
     pub form: Option<FormSetup>,
     /// The faces the players' pictures are drawn with, none to leave them.
     pub faces: Option<FacesSetup>,
+    /// The bench's settings.
+    pub bench: BenchSetup,
+}
+
+/// The bench's settings (M6 #10g): a team's places (long_bench.c `s_places`), the substitutes a
+/// team may make (`_maxSubsPerTeam`) and names (`_gameMaxSubstitutes`), one more in extra time
+/// (`s_et`), the taps not counted (`_gBenchTapsOff`), the computer's injury substitutions allowed
+/// each team (`_aiInjurySubsTeam1Allowed`, `_aiInjurySubsTeam2Allowed`; the tweak is the call's
+/// tweaks').
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BenchSetup {
+    /// A team's places: none to leave them as the match's shape has them.
+    pub places: Option<u16>,
+    /// The substitutes a team may make.
+    pub max_subs: u16,
+    /// The substitutes a team names.
+    pub bench_size: u16,
+    /// One more in extra time.
+    pub extra_time_sub: bool,
+    /// The taps not counted.
+    pub taps_off: bool,
+    /// The computer's injury substitutions allowed each team.
+    pub ai_injury_subs: [bool; 2],
 }
 
 /// The faces the players' pictures are drawn with (M6 #10f): each in his own skin
@@ -446,6 +471,8 @@ pub struct MatchExtra {
     pub last_team_booked: u8,
     /// `_audioDbgFlagA`.
     pub audio_flag: u8,
+    /// src/bench_subs.c's `s_opponentPage`.
+    pub opponent_page: u16,
 }
 
 /// A call the match made to the audio (the oracle's stubs record them).

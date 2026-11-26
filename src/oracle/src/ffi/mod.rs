@@ -360,6 +360,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/sprites_c.rs"));
     }
 
+    /// src/bench_subs.c.
+    pub(crate) mod bench_subs_c {
+        include!(concat!(env!("OUT_DIR"), "/bench_subs_c.rs"));
+    }
+
     /// src/player_sprites.c.
     pub(crate) mod player_sprites_c {
         include!(concat!(env!("OUT_DIR"), "/player_sprites_c.rs"));

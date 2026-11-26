@@ -92,7 +92,38 @@ pub struct MatchRules {
     /// The stands' fans swapped: the bottom stand the game's first team's (`_fansSidesSwapped`,
     /// set as the pitch is loaded by the first team's name's first byte).
     pub fans_sides_swapped: bool,
+    /// A team's places, its eleven's and its bench's (long_bench.c `s_places`: the competition's).
+    pub bench_places: BenchPlaces,
+    /// The substitutes a team may make (`_maxSubsPerTeam`, the competition's).
+    pub max_subs: u16,
+    /// The substitutes a team names (`_gameMaxSubstitutes`): over 127 the bench's first place is
+    /// the goalkeeper's only.
+    pub bench_size: u16,
+    /// A substitute more in extra time (long_bench.c `s_et`, the competition's).
+    pub extra_time_sub: bool,
+    /// The bench called by the second fire button only: a stick's taps not counted
+    /// (`_gBenchTapsOff`, SWOS 2020's CALL BENCH: 2ND FIRE BUTTON ONLY).
+    pub bench_taps_off: bool,
+    /// The opponent's squad shown from the bench (`WorldRules_On(WRULE_OPPONENT_SQUAD)`; none
+    /// online).
+    pub opponent_squad: bool,
+    /// The computer's substitutions of its injured players, each team's (the `ai_injury_subs`
+    /// tweak with the set-up's `_aiInjurySubsTeam1Allowed`, `_aiInjurySubsTeam2Allowed`).
+    pub ai_injury_subs: [bool; 2],
 }
+
+/// A team's places in a match: the game's 16 (`LB_GAME_PLACES`), a long bench's up to 26.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BenchPlaces(pub u16);
+
+impl Default for BenchPlaces {
+    fn default() -> Self {
+        Self(GAME_PLACES)
+    }
+}
+
+/// The places of the game's own team (`LB_GAME_PLACES`).
+pub const GAME_PLACES: u16 = 16;
 
 /// The pictures the match's sprites show: the sprites' graphics' slots (upstream SDL's
 /// `_spriteGraphics`, `LB_ARROW_SPRITE + 1`: the game's 1220, then the view's own: the clock's,

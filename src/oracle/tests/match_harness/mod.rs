@@ -8,14 +8,15 @@ use openswos_common::ByteReader;
 use openswos_core::match_engine::ids::FrameArray;
 use openswos_core::match_engine::player_positioning::TacticsTable;
 use openswos_core::match_engine::portable::{Pointer, TeamSide};
-use openswos_core::match_engine::rules::MatchRules;
+use openswos_core::match_engine::rules::{BenchPlaces, MatchRules};
 use openswos_core::match_engine::sprites::SpriteId;
 use openswos_core::match_engine::state::{HUD_SPRITES, MatchState, Shape, Tiers};
 use openswos_game_style::Amiga50Hz;
 use openswos_game_style::GameStyle;
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::{
-    FacesSetup, FormSetup, MatchExtra, MatchFn, MatchSetup, TACTICS_RECORD, TACTICS_SLOTS,
+    BenchSetup, FacesSetup, FormSetup, MatchExtra, MatchFn, MatchSetup, TACTICS_RECORD,
+    TACTICS_SLOTS,
 };
 use openswos_oracle::match_state::SimRegion;
 use openswos_tac_resource::TeamTactics;
@@ -263,6 +264,12 @@ const WRULE_CPU_CARDS: u32 = 1 << 1;
 /// `WRULE_STOPPAGE`'s bit.
 const WRULE_STOPPAGE: u32 = 1;
 
+/// `TWEAK_AI_INJURY_SUBS`'s bit.
+const TWEAK_AI_INJURY_SUBS: u32 = 1 << 4;
+
+/// `WRULE_OPPONENT_SQUAD`'s bit.
+const WRULE_OPPONENT_SQUAD: u32 = 1 << 5;
+
 /// What a call runs in: a game style, the rules, whether the computer's sides are booked by a
 /// world's rule (else by the tweak).
 #[derive(Debug, Clone, Copy)]
@@ -369,6 +376,7 @@ pub fn alike_answer(
         overlay_active: state.unregistered.overlay_active,
         last_team_booked: team_code(state.unregistered.last_team_booked),
         audio_flag: state.unregistered.audio_flag,
+        opponent_page: state.unregistered.opponent_page,
     };
     let rules = &setting.rules;
     let setup = MatchSetup {
@@ -399,6 +407,10 @@ pub fn alike_answer(
             TWEAK_TACKLE_CONTROLLED_PLAYER
         } else {
             0
+        } | if rules.ai_injury_subs.contains(&true) {
+            TWEAK_AI_INJURY_SUBS
+        } else {
+            0
         },
         world_rules: if rules.cpu_cards && setting.cpu_cards_by_world {
             WRULE_CPU_CARDS
@@ -406,6 +418,10 @@ pub fn alike_answer(
             0
         } | if setting.world.stoppage_rule {
             WRULE_STOPPAGE
+        } else {
+            0
+        } | if rules.opponent_squad {
+            WRULE_OPPONENT_SQUAD
         } else {
             0
         },
@@ -451,6 +467,14 @@ pub fn alike_answer(
         fans_sides_swapped: rules.fans_sides_swapped,
         form: setting.form,
         faces: setting.faces,
+        bench: BenchSetup {
+            places: (rules.bench_places != BenchPlaces::default()).then_some(rules.bench_places.0),
+            max_subs: rules.max_subs,
+            bench_size: rules.bench_size,
+            extra_time_sub: rules.extra_time_sub,
+            taps_off: rules.bench_taps_off,
+            ai_injury_subs: rules.ai_injury_subs,
+        },
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)
@@ -462,6 +486,7 @@ pub fn alike_answer(
     upstream.unregistered.overlay_active = extra.overlay_active;
     upstream.unregistered.last_team_booked = team_of(extra.last_team_booked);
     upstream.unregistered.audio_flag = extra.audio_flag;
+    upstream.unregistered.opponent_page = extra.opponent_page;
     if setting.display_local_ignored {
         for sprite in HUD_SPRITES {
             mine.sprites[sprite].x = upstream.sprites[sprite].x;

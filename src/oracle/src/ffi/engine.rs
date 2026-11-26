@@ -510,6 +510,12 @@ pub(crate) extern "C-unwind" fn ModMatch_ForcedFire(_player: i32) -> i32 {
     0
 }
 
+/// Whether an online match's frame is being simulated again (`NetplayMatch_Resimulating`): no.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn NetplayMatch_Resimulating() -> i32 {
+    0
+}
+
 /// An online match's host's switches (`NetplayMatch_HostSwitches`): none, -1.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn NetplayMatch_HostSwitches() -> i32 {

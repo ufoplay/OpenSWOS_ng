@@ -486,7 +486,7 @@ variables = ["_gOriginalFireHoldLockout"]
 path = "src/long_bench.c"
 functions = []
 variables = []
-statics = ["s_places"]
+statics = ["s_places", "s_et"]
 
 # A world's UEFA coefficients (M5 #9b8b): the league phases' points, a club's coefficient, the
 # pot key, the associations' ranking, the season's close (`close_season` through the oracle's
@@ -944,8 +944,19 @@ variables = [
     "_kLowerRightCornerBallDestDelta",
 ]
 
-[[data]]
+# The bench (M6 #10g): run on a loaded match state; its opponent's squad's page set and read back
+# apart.
+[[unit]]
 path = "src/bench_subs.c"
+functions = ["BenchCheckControls"]
+variables = [
+    "_gBenchTapsOff",
+    "_maxSubsPerTeam",
+    "_gameMaxSubstitutes",
+    "_aiInjurySubsTeam1Allowed",
+    "_aiInjurySubsTeam2Allowed",
+]
+statics = ["s_opponentPage"]
 
 # The camera's simulation helpers (M6 #3h): the simulation view's globals bound.
 [[unit]]

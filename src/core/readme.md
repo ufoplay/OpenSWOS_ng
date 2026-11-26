@@ -398,6 +398,11 @@ Today the state's records and their encoding:
   the scorer's, the booked player's, the last player before the goalkeeper's, the last player
   who played the ball's by the nobody's-ball timer; refused where upstream reads through no team
   or player, or past the name tables.
+- `bench`: the bench (upstream's bench_subs.c `BenchCheckControls`): the double tap and the call
+  that open it, its menu (the substitutes, whom to take off, the formation, the marking, a world's
+  opponent's squad), the substitution, the computer's injury substitutions (`places`: a long
+  bench's places beside the team); refused where upstream reads through no team or sprite, past
+  the places, the formations' orders or the tables, or scans for ever.
 - `player_sprites`: the players' pictures' frames by their faces (upstream's player_sprites.c
   `InitializePlayerSpriteFrameIndices`); refused where upstream reads past the goalkeepers'
   faces.

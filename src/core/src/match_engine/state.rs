@@ -141,8 +141,8 @@ pub struct Shape {
 /// What the match keeps outside upstream's registry that it reads back: the overlay's flag
 /// (`_overlayActiveFlag`: the pause copies it into its backup, `_overlayFlagBackup`), the team
 /// last booked (`_lastTeamBooked`: the referee and the HUD read it), the audio's flag the
-/// ball's sounds are gated by (`_audioDbgFlagA`: the audio's, set each frame; 0 without one).
-/// Not in the portable encoding.
+/// ball's sounds are gated by (`_audioDbgFlagA`: the audio's, set each frame; 0 without one),
+/// the opponent's squad's page the bench shows. Not in the portable encoding.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Unregistered {
     /// `_overlayActiveFlag`.
@@ -151,6 +151,8 @@ pub struct Unregistered {
     pub last_team_booked: Pointer<TeamSide>,
     /// `_audioDbgFlagA`.
     pub audio_flag: u8,
+    /// The opponent's squad's page shown from the bench (src/bench_subs.c `s_opponentPage`).
+    pub opponent_page: u16,
 }
 
 /// A match's state (`g_simStateRegions`, and what the match keeps outside it).

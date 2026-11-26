@@ -254,6 +254,14 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   ordinals (a long bench's substitutes' and past them), the players' ordinals about the tables'
   edges, both releases' views; the HUD sprite's x left out. The oracle's
   `Platform_RequestScreenshot` does nothing.
+- `tests/bench.rs`, `bench`: a focus a case, the bench closed (the waits, play on or stopped, a
+  human's double tap of either team by the frame count or the DOS release's counter, the taps'
+  timeout, the bench called, the computer's injury substitutions) or open on each of its menu's
+  states and one past them (the camera's wait, a held direction's repeat, the fire's hold; the
+  cursor, whom to take off, the substitution made, the formation, the marking, the opponent's
+  squad); the game's bench or a long bench, both releases, a training game; the teams' records
+  rolled again as upstream rolls them; the cues alike. The opponent's squad's page is set and
+  read back (`MatchExtra::opponent_page`); `NetplayMatch_Resimulating` answers no.
 - `tests/player_sprites.rs`, `player_sprites`: each player in his own skin or not, the
   players' faces (the goalkeepers' about their faces' edges), face 3's players, any goalkeepers'
   faces' sets, any face 3 offsets (the oracle's `Face3_FrameOffset` answers the call's).

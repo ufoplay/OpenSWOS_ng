@@ -166,6 +166,10 @@ pub enum DosEvent {
     YellowCard = 33,
     /// `DOS_EV_RED_CARD`.
     RedCard = 34,
+    /// `DOS_EV_SUBSTITUTION`.
+    Substitution = 35,
+    /// `DOS_EV_TACTICS`.
+    Tactics = 36,
     /// `DOS_EV_SCORE`: the argument the score.
     Score = 37,
     /// `DOS_EV_GAME_OVER`: the argument the score.

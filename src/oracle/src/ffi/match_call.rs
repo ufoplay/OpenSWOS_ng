@@ -5,6 +5,7 @@ use super::bindings::ai_c as ai;
 use super::bindings::animated_patterns_c as patterns;
 use super::bindings::ball_physics_c as ball;
 use super::bindings::ball_possession_c as possession;
+use super::bindings::bench_subs_c as bench;
 use super::bindings::camera_c as camera;
 use super::bindings::diy_competition_c as diy;
 use super::bindings::game_hud_c as hud;
@@ -38,7 +39,7 @@ use super::bindings::test_rules_c as test_rules;
 use super::bindings::update_players_c as players;
 use super::{engine, sim_state, stubs, style};
 use crate::match_call::{
-    FacesSetup, FormSetup, HIL_SCENES_LEN, MatchExtra, MatchFn, MatchSetup, PICTURES,
+    BenchSetup, FacesSetup, FormSetup, HIL_SCENES_LEN, MatchExtra, MatchFn, MatchSetup, PICTURES,
     PictureGeometry, TACTICS_RECORD, TACTICS_SLOTS, TEAM_RECORD,
 };
 
@@ -149,6 +150,41 @@ unsafe fn set_faces(faces: &FacesSetup) {
         let goalkeepers = (&raw mut player_sprites::_goalieFaces).cast::<u8>();
         goalkeepers.copy_from_nonoverlapping(faces.goalkeepers.as_ptr(), faces.goalkeepers.len());
         FACE3_OFFSETS = faces.face3;
+    }
+}
+
+unsafe extern "C" {
+    /// The address of src/bench_subs.c's `s_opponentPage` (`uint16_t`).
+    #[link_name = "oracle_static_bench_subs_s_opponentPage"]
+    fn bench_opponent_page() -> *mut std::ffi::c_void;
+    /// The address of src/long_bench.c's `s_places` (`uint16_t`).
+    #[link_name = "oracle_static_long_bench_s_places"]
+    fn long_bench_places() -> *mut std::ffi::c_void;
+    /// The address of src/long_bench.c's `s_et` (`uint8_t`).
+    #[link_name = "oracle_static_long_bench_s_et"]
+    fn long_bench_extra_time() -> *mut std::ffi::c_void;
+}
+
+/// The bench's globals set to `bench`'s, its opponent's squad's page `page`.
+///
+/// # Safety
+///
+/// Plain writes of globals the lock's holder owns; the accessors give the statics' addresses.
+unsafe fn set_bench(bench_setup: &BenchSetup, page: u16) {
+    // SAFETY: the caller's.
+    unsafe {
+        bench::_gBenchTapsOff = i32::from(bench_setup.taps_off);
+        bench::_maxSubsPerTeam = bench_setup.max_subs;
+        bench::_gameMaxSubstitutes = bench_setup.bench_size;
+        bench::_aiInjurySubsTeam1Allowed = u8::from(bench_setup.ai_injury_subs[0]);
+        bench::_aiInjurySubsTeam2Allowed = u8::from(bench_setup.ai_injury_subs[1]);
+        if let Some(places) = bench_setup.places {
+            long_bench_places().cast::<u16>().write(places);
+        }
+        long_bench_extra_time()
+            .cast::<u8>()
+            .write(u8::from(bench_setup.extra_time_sub));
+        bench_opponent_page().cast::<u16>().write(page);
     }
 }
 
@@ -355,6 +391,8 @@ pub(crate) fn call(
         ) = setup.view;
     }
     sim_state::load(state, ALL_TIERS, setup.shape)?;
+    // SAFETY: plain writes of globals the lock's holder owns.
+    unsafe { set_bench(&setup.bench, extra.opponent_page) };
     // SAFETY: upstream's functions over the globals the load wrote; a plain write of a global.
     let answer = unsafe {
         game_state::_overlayActiveFlag = extra.overlay_active;
@@ -662,6 +700,10 @@ pub(crate) fn call(
             MatchFn::InitializePlayerSpriteFrameIndices => {
                 player_sprites::InitializePlayerSpriteFrameIndices();
             }
+            MatchFn::BenchCheckControls(controls) => {
+                set_sticks(controls);
+                bench::BenchCheckControls();
+            }
             MatchFn::ApplyTeamTactics(team) => {
                 let game = if team == 0 {
                     (&raw mut sim::_topTeamInGame).cast()
@@ -897,12 +939,13 @@ fn team_code(pointer: *const std::ffi::c_void) -> u8 {
 
 /// The state saved after a call, its extra and `answer`.
 fn answered(answer: i64) -> Option<(Vec<u8>, MatchExtra, i64)> {
-    // SAFETY: plain reads of globals.
-    let (overlay_active, last_team_booked, audio_flag) = unsafe {
+    // SAFETY: plain reads of globals; the accessor gives the static's address.
+    let (overlay_active, last_team_booked, audio_flag, opponent_page) = unsafe {
         (
             game_state::_overlayActiveFlag,
             team_code(tackle::_lastTeamBooked.cast()),
             sfx::_audioDbgFlagA,
+            bench_opponent_page().cast::<u16>().read(),
         )
     };
     Some((
@@ -911,6 +954,7 @@ fn answered(answer: i64) -> Option<(Vec<u8>, MatchExtra, i64)> {
             overlay_active,
             last_team_booked,
             audio_flag,
+            opponent_page,
         },
         answer,
     ))
