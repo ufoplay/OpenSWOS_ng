@@ -339,7 +339,8 @@ proptest! {
         motion in (
             prop_oneof![Just(0i16), 1i16..=0x0100, 0x0100i16..=0x1000, any::<i16>()],
             prop_oneof![Just(0i32), prop::sample::select(STEP_EDGES.to_vec()), -0x4_0000i32..=0x4_0000, any::<i32>()],
-            (prop_oneof![-60i16..=60, any::<i16>()], prop_oneof![-60i16..=60, any::<i16>()]),
+            // Not a word's range apart: upstream's difference of -32768 is undefined.
+            (prop_oneof![-60i16..=60, (i16::MIN + 1)..=i16::MAX], prop_oneof![-60i16..=60, (i16::MIN + 1)..=i16::MAX]),
             prop::bool::weighted(0.7),
         ),
         (fall, picture, held) in (
