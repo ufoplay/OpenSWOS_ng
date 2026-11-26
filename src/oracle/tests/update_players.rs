@@ -10,7 +10,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, bounded, random_state};
 use openswos_common::ByteReader;
 use openswos_core::match_engine::game_types::{GameState, PlayState, PlayerState};
 use openswos_core::match_engine::input::Controls as InputControls;
@@ -1045,19 +1045,6 @@ fn the_game(state: &mut MatchState) {
     }
 }
 
-/// A place or destination drawn anywhere, kept within [`SPAN`] from [`SPAN_START`]: no two of
-/// the frame's points a word's range apart, where upstream's difference is undefined (its
-/// absolute value of -32768).
-fn bounded(at: i16) -> i16 {
-    at.rem_euclid(SPAN) + SPAN_START
-}
-
-/// See [`bounded`].
-const SPAN: i16 = 3000;
-
-/// See [`bounded`].
-const SPAN_START: i16 = -1000;
-
 /// `team`'s player at `place` set as drawn, by the ball at `ball`.
 fn set_player(
     state: &mut MatchState,
@@ -1208,6 +1195,14 @@ fn set_game(state: &mut MatchState, team: TeamSide, drawn: &Game) {
     bench.substituted_pl_sprite = pointer(substituted, team);
     bench.pl_coming_x = coming_x.cast_unsigned();
     bench.pl_coming_y = coming_y.cast_unsigned();
+    for at in [
+        &mut bench.pl_substituted_x,
+        &mut bench.pl_substituted_y,
+        &mut bench.substituted_pl_dest_x,
+        &mut bench.substituted_pl_dest_y,
+    ] {
+        *at = bounded(at.cast_signed()).cast_unsigned();
+    }
     bench.in_substitutes_menu = u16::from(menu);
     state.referee.booked_player = pointer(booked, team);
     state.referee.ref_state = ref_state;

@@ -7,12 +7,14 @@
 //! edges and one past them, the bands', the ends' and the fouls' edges, the man aimed at the goal
 //! or off it, both releases, fixed draws at the masks' edges. Cases ours refuses (upstream reads
 //! through a sentinel or past its tables) are left out. A goal's distance (squared) one past
-//! 3200 or 28800 is no sum of two squares: those edges' next are never met.
+//! 3200 or 28800 is no sum of two squares: those edges' next are never met. The sprites' and the
+//! ball's places are kept within a span, no two a word's range apart (upstream's difference is
+//! undefined there).
 #![cfg(not(oracle_unavailable))]
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, bound_sprites, bounded, random_state};
 use openswos_core::match_engine::ai::set_controls_direction;
 use openswos_core::match_engine::game_types::{PlayState, PlayerState};
 use openswos_core::match_engine::portable::{Pointer, SpritesTableSlot, TeamSide};
@@ -162,7 +164,7 @@ fn ball_at() -> impl Strategy<Value = BallAt> {
             prop_oneof![prop::sample::select(Y_EDGES.to_vec()), 0i16..=880],
         )
             .prop_map(|(x, y)| BallAt::Place(x, y)),
-        (any::<i16>(), any::<i16>()).prop_map(|(x, y)| BallAt::Place(x, y)),
+        (any::<i16>(), any::<i16>()).prop_map(|(x, y)| BallAt::Place(bounded(x), bounded(y))),
     ]
 }
 
@@ -511,6 +513,7 @@ fn check(case: Case) -> Result<(), TestCaseError> {
     ) = case;
     let mut oracle = Oracle::lock();
     let mut state = random_state(&mut oracle, seed, Shape::default());
+    bound_sprites(&mut state);
     let style: &'static dyn GameStyle = if dos { &Dos70Hz } else { &Amiga50Hz };
     let opponents = other(team);
     let near = focus == Focus::Near;

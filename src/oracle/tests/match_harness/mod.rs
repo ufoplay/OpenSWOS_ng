@@ -7,6 +7,7 @@
 use openswos_core::match_engine::ids::FrameArray;
 use openswos_core::match_engine::portable::{Pointer, TeamSide};
 use openswos_core::match_engine::rules::MatchRules;
+use openswos_core::match_engine::sprites::SpriteId;
 use openswos_core::match_engine::state::{HUD_SPRITES, MatchState, Shape, Tiers};
 use openswos_game_style::Amiga50Hz;
 use openswos_game_style::GameStyle;
@@ -148,6 +149,28 @@ pub fn random_bytes(
         }
     }
     (bytes, pointers)
+}
+
+/// A place drawn anywhere, kept within [`SPAN`] from [`SPAN_START`]: no two points a word's
+/// range apart, where upstream's difference (`CalculateDeltaXAndY`) is undefined (its absolute
+/// value of -32768).
+pub fn bounded(at: i16) -> i16 {
+    at.rem_euclid(SPAN) + SPAN_START
+}
+
+/// See [`bounded`].
+const SPAN: i16 = 3000;
+
+/// See [`bounded`].
+const SPAN_START: i16 = -1000;
+
+/// `state`'s sprites' places kept within [`bounded`]'s span.
+pub fn bound_sprites(state: &mut MatchState) {
+    for sprite in SpriteId::ALL {
+        let placed = &mut state.sprites[sprite];
+        placed.x = placed.x.with_whole(bounded(placed.x.whole()));
+        placed.y = placed.y.with_whole(bounded(placed.y.whole()));
+    }
 }
 
 /// A random match state of `shape`: both tiers' random bytes, decoded.
