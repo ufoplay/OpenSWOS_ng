@@ -754,6 +754,7 @@ pub(crate) fn call(
             MatchFn::InitializePlayerSpriteFrameIndices => {
                 player_sprites::InitializePlayerSpriteFrameIndices();
             }
+            MatchFn::DrawBenchAndSubsMenu => bench::DrawBenchAndSubsMenu(),
             MatchFn::BenchCheckControls(controls) => {
                 set_sticks(controls);
                 bench::BenchCheckControls();

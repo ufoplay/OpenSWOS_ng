@@ -21,7 +21,7 @@ const PITCH_HEIGHT: i32 = 880;
 
 /// How far the camera may pan, against the Amiga's 336-wide buffer whatever the view
 /// (`SetCameraCoordinates`: `0x2A0 - SCREEN_WIDTH`).
-const SCREEN_PAN: i16 = PITCH_WIDTH - SCREEN_WIDTH;
+pub(super) const SCREEN_PAN: i16 = PITCH_WIDTH - SCREEN_WIDTH;
 
 /// The direction a stopped game's camera drifts in, by a direction: x, y signs
 /// (`nextCameraDirections`).
@@ -56,7 +56,7 @@ const QUARTER_PIXEL: i32 = 0x4000;
 const PLAY_MARGIN: i16 = 63;
 
 /// The margin at a set piece, a booking or the bench.
-const NARROW_MARGIN: i16 = 37;
+pub(super) const NARROW_MARGIN: i16 = 37;
 
 /// The margin while a substitute waits to go on.
 const BENCH_MARGIN: i16 = 51;
@@ -65,7 +65,7 @@ const BENCH_MARGIN: i16 = 51;
 const PENALTY_SPOT: (i16, i16) = (336, 107);
 
 /// Where it looks as the substitutes' menu closes.
-const LEAVING_BENCH: (i16, i16) = (211, 449);
+pub(super) const LEAVING_BENCH: (i16, i16) = (211, 449);
 
 /// The bench's y, where the camera looks at the bench.
 const BENCH_Y: i16 = 0x1C1;

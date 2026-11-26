@@ -268,7 +268,12 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   cursor, whom to take off, the substitution made, the formation, the marking, the opponent's
   squad); the game's bench or a long bench, both releases, a training game; the teams' records
   rolled again as upstream rolls them; the cues alike. The opponent's squad's page is set and
-  read back (`MatchExtra::opponent_page`); `NetplayMatch_Resimulating` answers no.
+  read back (`MatchExtra::opponent_page`); `NetplayMatch_Resimulating` answers no. The bench's
+  drawing pass (`MatchFn::DrawBenchAndSubsMenu`) first on each case's state: the menu leaving or
+  not, the camera about the bench, views of 336 to 672; its drawing the oracle's stubs'
+  (`FillRectangle`, `DrawMenuText`, `DrawMenuTextCentered`, `FormTopSkillsString`,
+  `PrintFormatted` nothing; `ModHooks_BenchPoint` no mod's; `_playerFormModifiers` its own
+  storage).
 - `tests/player_sprites.rs`, `player_sprites`: each player in his own skin or not, the
   players' faces (the goalkeepers' about their faces' edges), face 3's players, any goalkeepers'
   faces' sets, any face 3 offsets (the oracle's `Face3_FrameOffset` answers the call's).

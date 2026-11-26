@@ -2,14 +2,18 @@
 //! double tap of a direction, or the bench's call, opens it; then the bench's menu by its
 //! player's stick (the substitutes, the formation, the players' marking and swaps, a world's
 //! opponent's squad) and the substitution itself; the computer's injured players substituted
-//! when a tweak says so. Drawing the bench and its menus is the view's.
+//! when a tweak says so; what the bench's drawing pass writes (`draw`). Drawing the bench and
+//! its menus is the view's.
 
 mod computer;
+mod draw;
 mod menu;
 mod places;
 mod subs;
 
 use thiserror::Error;
+
+pub use draw::draw_bench_and_subs_menu;
 
 use openswos_game_style::{GameStyle, Release};
 
@@ -147,6 +151,9 @@ pub enum BenchError {
     /// No player of the eleven may come off (upstream's cursor scans for ever).
     #[error("no player of the eleven may come off")]
     NoneToSubstitute,
+    /// The menu of a sending off drawn (upstream halts).
+    #[error("the menu of a sending off is drawn")]
+    SendingOffDrawn,
 }
 
 /// The bench's frame: the state, the style and rules, what it rolls the form with.

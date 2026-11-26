@@ -474,6 +474,18 @@ pub(crate) extern "C-unwind" fn ModMatch_SpriteHidden(_sprite: *const std::ffi::
     0
 }
 
+/// A mod's place of the bench on its pitch (src/mod_hooks.c `ModHooks_BenchPoint`): no mod,
+/// the game's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_BenchPoint(
+    _top: i32,
+    _x: *mut i16,
+    _y: *mut i16,
+    _steps: *mut std::ffi::c_void,
+) -> i32 {
+    0
+}
+
 /// A mod's drawing of a sprite (src/mod_hooks.c `ModHooks_SpriteDraw`): no mod, drawn as it is.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModHooks_SpriteDraw(
@@ -527,6 +539,75 @@ pub(crate) extern "C-unwind" fn DrawStatistics() {}
 /// oracle.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn DrawSprite16Pixels(_sprite: u16, _x: i16, _y: i16) {}
+
+/// A rectangle filled (src/display.c `FillRectangle`, the bench's menus' boxes): the view's,
+/// nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn FillRectangle(
+    _x: u16,
+    _y: u16,
+    _width: u16,
+    _height: u16,
+    _colour: u16,
+) {
+}
+
+/// A menu's text drawn (src/menu_draw.c `DrawMenuText`): the view's, nothing in the oracle; its
+/// end's x answered none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn DrawMenuText(
+    _x: u16,
+    _y: u16,
+    _colour: u16,
+    _text: *const u8,
+    _chars: *const u8,
+) -> u16 {
+    0
+}
+
+/// A menu's text drawn centred (`DrawMenuTextCentered`): as [`DrawMenuText`].
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn DrawMenuTextCentered(
+    _x: u16,
+    _y: u16,
+    _colour: u16,
+    _text: *const u8,
+    _chars: *const u8,
+) -> u16 {
+    0
+}
+
+/// A player's best skills' text (`FormTopSkillsString`, a world's bench info strip's): drawn
+/// only, nothing written in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn FormTopSkillsString(_text: *mut u8, _player: *const u8) {}
+
+/// A text formatted (src/input_text.c `PrintFormatted`, the career's and the bench info
+/// strip's): drawn only, nothing written in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn PrintFormatted(
+    _format: *const u8,
+    _out: *mut u8,
+    _n0: u16,
+    _n1: u16,
+    _n2: u16,
+    _n3: u16,
+    _n4: u16,
+    _n5: u16,
+    _n6: u16,
+    _a: *const u8,
+    _b: *const u8,
+    _c: *const u8,
+) {
+}
+
+/// The career players' form changes (src/career_finance_tail.c `_playerFormModifiers`, the
+/// career's): the oracle's storage, none.
+#[unsafe(no_mangle)]
+pub(crate) static mut _playerFormModifiers: [u8; FORM_MODIFIERS] = [0; FORM_MODIFIERS];
+
+/// The players' form changes `_playerFormModifiers` keeps.
+const FORM_MODIFIERS: usize = 32;
 
 /// A mod's pitch tiles (src/mod_hooks.c `ModHooks_PitchTiles`): no mod, none.
 #[unsafe(no_mangle)]

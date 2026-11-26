@@ -6,20 +6,24 @@
 //! hold; the bench's cursor, its fire, leaving; whom to take off, the substitution confirmed and
 //! made; the formation; the marking, its holds and swaps; a world's opponent's squad); the game's
 //! bench or a long bench; both releases, a training game. The teams' records are rolled again
-//! as upstream rolls them. The states and the cues alike; cases ours refuses are left out.
+//! as upstream rolls them. The bench's drawing pass (`DrawBenchAndSubsMenu`) first on the same
+//! state: the menu leaving or not, the camera about the bench, views of the original's width and
+//! wider. The states and the cues alike; cases ours refuses are left out.
 #![cfg(not(oracle_unavailable))]
 
 mod match_harness;
 
 use match_harness::{Setting, alike_answer, random_state, tactics};
-use openswos_core::match_engine::bench::{BenchSetUp, bench_check_controls};
+use openswos_core::match_engine::bench::{
+    BenchSetUp, bench_check_controls, draw_bench_and_subs_menu,
+};
 use openswos_core::match_engine::form::{FormRoll, GameTeam};
 use openswos_core::match_engine::game_types::{GameState, PlayState};
 use openswos_core::match_engine::input::Controls;
 use openswos_core::match_engine::player_sprites::Faces;
 use openswos_core::match_engine::portable::{Pointer, RingByte, SpritesTableSlot, TeamSide};
 use openswos_core::match_engine::records::TeamInfo;
-use openswos_core::match_engine::rules::{BenchPlaces, MatchRules};
+use openswos_core::match_engine::rules::{BenchPlaces, MatchRules, SimView};
 use openswos_core::match_engine::sound::Cue;
 use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
 use openswos_core::match_engine::state::{MatchState, Shape};
@@ -50,6 +54,15 @@ const PRICE_STEPS: u8 = 50;
 /// The menu's states: the bench, substituting, the formation, a sending off's, the marking, the
 /// opponent's squad; one past them.
 const SUBS_STATES: [u16; 7] = [0, 1, 2, 3, 4, 5, 6];
+
+/// The views' widths the bench's drawing pass is run in: the original's and wider.
+const VIEW_WIDTHS: [i16; 4] = [336, 400, 480, 672];
+
+/// A long bench's last place the drawing's cursor reaches.
+const LAST_PLACE: u16 = 16;
+
+/// The session's formations.
+const TACTICS: i16 = 18;
 
 /// What a case looks at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,6 +244,11 @@ proptest! {
             (any::<u16>(), any::<u16>()),
             prop::bool::weighted(0.9),
         ),
+        (leaving, camera, width) in (
+            any::<bool>(),
+            prop_oneof![3 => 0i16..=60, 1 => any::<i16>()],
+            prop::sample::select(VIEW_WIDTHS.to_vec()),
+        ),
     ) {
         let (
             (places, max_subs, made, bench_size, extra_time_sub),
@@ -392,6 +410,28 @@ proptest! {
             ai_injury_subs,
             ..MatchRules::default()
         };
+        // The bench's drawing pass first, as the frame runs it: the menu leaving or not, the
+        // camera about the bench, the view's widths; the cursor and the teams' formations within
+        // what its drawing reads.
+        let mut drawn = state.clone();
+        drawn.bench.leaving_subs_menu = u16::from(leaving);
+        drawn.camera.camera_x = drawn.camera.camera_x.with_whole(camera);
+        drawn.bench.bench_player_index = drawn.bench.bench_player_index.min(LAST_PLACE);
+        for team in [TeamSide::Top, TeamSide::Bottom] {
+            let held = info(&mut drawn, team);
+            held.tactics = held.tactics.rem_euclid(TACTICS);
+        }
+        let draw_rules = MatchRules {
+            view: SimView { width, ..SimView::default() },
+            ..match_rules
+        };
+        if draw_bench_and_subs_menu(&mut drawn.clone(), &draw_rules).is_ok() {
+            let setting = Setting { style, rules: draw_rules, ..Setting::default() };
+            alike_answer(&mut oracle, (&drawn, &setting), MatchFn::DrawBenchAndSubsMenu, |state| {
+                draw_bench_and_subs_menu(state, &draw_rules).expect("accepted");
+                0
+            })?;
+        }
         let set_up = BenchSetUp { form: &form, faces: &faces, tactics: &table };
         let controls = [Controls(inputs.0), Controls(inputs.1)];
         if bench_check_controls(&mut state.clone(), (style, &match_rules), set_up, controls).is_err() {

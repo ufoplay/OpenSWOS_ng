@@ -224,6 +224,8 @@ pub enum MatchFn {
     InitializePlayerSpriteFrameIndices,
     /// `BenchCheckControls`, the players' controls on the sticks.
     BenchCheckControls([u8; 2]),
+    /// `DrawBenchAndSubsMenu`, its drawing the stubs'.
+    DrawBenchAndSubsMenu,
     /// `MainKeysCheck` of a key, the formations' orders upstream's of the call's tactics: answers
     /// the highlights' loop asked (bit 0) and a fade (bit 1).
     MainKeysCheck(u16),

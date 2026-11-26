@@ -958,7 +958,7 @@ variables = [
 # apart.
 [[unit]]
 path = "src/bench_subs.c"
-functions = ["BenchCheckControls"]
+functions = ["BenchCheckControls", "DrawBenchAndSubsMenu"]
 variables = [
     "_gBenchTapsOff",
     "_maxSubsPerTeam",
