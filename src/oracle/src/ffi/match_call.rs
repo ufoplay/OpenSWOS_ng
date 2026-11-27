@@ -8,6 +8,7 @@ use super::bindings::ball_possession_c as possession;
 use super::bindings::bench_subs_c as bench;
 use super::bindings::camera_c as camera;
 use super::bindings::diy_competition_c as diy;
+use super::bindings::fade_c as fade;
 use super::bindings::game_hud_c as hud;
 use super::bindings::game_init_c as game_init;
 use super::bindings::game_loop_c as game_loop;
@@ -360,6 +361,8 @@ pub(crate) fn call(
         data::_ballSpeedBounceFactor = [data::_kBallSpeedBounceFactorTable[pitch]];
         data::_ballBounceFactor = [data::_kBallBounceFactorTable[pitch]];
         data::_pitchNumberAndType = [u16::from(setup.pitch)];
+        // No fade-out under way between frames: the match waits for each it asks for.
+        fade::_fadeCommand = u16::try_from(fade::FADE_SENTINEL).expect("a word");
         // The clock's step by the game's length (`InitGameRestoreTeams`), the screen the view
         // the match is simulated in.
         let steps = data::_gameLenSecondsTable;
@@ -777,6 +780,23 @@ pub(crate) fn call(
             }
             MatchFn::AdvanceClock => match_step::MatchStep_AdvanceClock(),
             MatchFn::ReadTimerDelta => return answered(i64::from(game_utils::ReadTimerDelta())),
+            MatchFn::FadeOutToBlack => {
+                fade::upstream_FadeOutToBlack();
+                return answered(i64::from(fade::_fadeCommand));
+            }
+            MatchFn::FadeIn => {
+                fade::upstream_FadeIn();
+                return answered(i64::from(fade::_fadeCommand));
+            }
+            MatchFn::FadeOutAndIn => {
+                fade::upstream_FadeOutAndIn();
+                return answered(i64::from(fade::_fadeCommand));
+            }
+            MatchFn::FadeVBlank => {
+                fade::FadeOutTick();
+                fade::FadeInTick();
+                return answered(i64::from(fade::_fadeCommand));
+            }
             MatchFn::InitGameRestoreTeams => {
                 setup::InitGameRestoreTeams();
                 let chance = i64::from(setup::_playerCardChance);

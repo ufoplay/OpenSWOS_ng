@@ -5,6 +5,7 @@
 //! function's caller reads nothing); a global is zeroed, as large as upstream's.
 
 use super::bindings::camera_c as camera;
+use super::bindings::fade_c as fade;
 use crate::match_call::AudioCall;
 
 /// The highlight ring's bytes (`GOAL_RING_BYTES`, the SDL build's).
@@ -406,11 +407,45 @@ pub(crate) fn take_fades() -> u32 {
     FADES.swap(0, std::sync::atomic::Ordering::Relaxed)
 }
 
-/// The screen faded out and in (src/fade.c `FadeOutAndIn`, the view's: it waits on the vertical
-/// blank): counted.
+/// The screen faded out and in (src/fade.c `FadeOutAndIn`): counted, and upstream's waited
+/// for.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn FadeOutAndIn() {
     FADES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    // SAFETY: upstream's wait, on globals the lock's holder owns.
+    unsafe { fade::upstream_FadeOutAndIn() };
+}
+
+/// The screen faded in (src/fade.c `FadeIn`): upstream's waited for.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn FadeIn() {
+    // SAFETY: as [`FadeOutAndIn`].
+    unsafe { fade::upstream_FadeIn() };
+}
+
+/// The window closed (`_quitToDos`, which cuts a fade's wait short): never in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) static mut _quitToDos: u16 = 0;
+
+/// A wait's yield (SDL's `SDL_Delay`, a fade's wait's): nothing, the oracle's vertical blank is
+/// run at once.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SDL_Delay(_ms: u32) {}
+
+/// A fade's palettes at a level (src/fade.c `ApplyFadeStep`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ApplyFadeStep(_level: u16) {}
+
+/// The vertical blank a fade waits on (src/platform_sdl.c `RunInt3HandlerThrottled`, its
+/// `_Int3TimerHandler`): its fade ticks, every call (upstream's throttle only spaces them out);
+/// the clocks left as the replay rig leaves them.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn RunInt3HandlerThrottled() {
+    // SAFETY: upstream's ticks, on globals the lock's holder owns.
+    unsafe {
+        fade::FadeOutTick();
+        fade::FadeInTick();
+    }
 }
 
 /// The Jaguar sprites' shadow re-made from the pitch's grass (src/jag_graphics.c
@@ -615,9 +650,12 @@ pub(crate) extern "C-unwind" fn ModHooks_PitchTiles() -> *const std::ffi::c_void
     std::ptr::null()
 }
 
-/// The screen faded out (src/display.c `FadeOutToBlack`): nothing in the oracle.
+/// The screen faded out (src/fade.c `FadeOutToBlack`): upstream's waited for.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn FadeOutToBlack() {}
+pub(crate) extern "C-unwind" fn FadeOutToBlack() {
+    // SAFETY: as [`FadeOutAndIn`].
+    unsafe { fade::upstream_FadeOutToBlack() };
+}
 
 /// The planes' pointers and the blitter's parameters (`UpdatePlanePtrsAndBlitParams`): the
 /// view's, nothing in the oracle.

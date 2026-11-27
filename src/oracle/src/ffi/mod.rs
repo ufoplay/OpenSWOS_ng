@@ -395,6 +395,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/highlight_c.rs"));
     }
 
+    /// src/fade.c.
+    pub(crate) mod fade_c {
+        include!(concat!(env!("OUT_DIR"), "/fade_c.rs"));
+    }
+
     /// src/statistics.c.
     pub(crate) mod statistics_c {
         include!(concat!(env!("OUT_DIR"), "/statistics_c.rs"));

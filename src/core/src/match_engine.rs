@@ -13,6 +13,7 @@ pub mod ball_possession;
 pub mod bench;
 pub mod camera;
 pub mod display;
+pub mod fade;
 pub mod form;
 pub mod game_init;
 pub mod game_state;

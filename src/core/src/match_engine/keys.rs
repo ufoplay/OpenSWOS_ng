@@ -3,10 +3,12 @@
 //! command: the pause, the statistics, the bench of either team, an instant replay, the
 //! highlights after the game, a highlight scene kept, the S's spin, the player's name's corner,
 //! the crowd's chants, the match left (a team that walks out of a match against a human loses
-//! it, its winner given the goals). The fades and the highlights' playback are the view's.
+//! it, its winner given the goals). The fades are waited for as the match waits for them
+//! (`fade`), their palettes the view's; the highlights' playback is the view's.
 
 use thiserror::Error;
 
+use super::fade::{FadeError, fade_out_and_in};
 use super::game_state::{allow_statistics, statistics_off};
 use super::game_types::{GameState, PlayState};
 use super::player_positioning::TacticsTable;
@@ -143,7 +145,8 @@ pub enum KeyRequest {
     None,
     /// The highlights played (upstream `SaveHighlightsPointers`' highlights' loop).
     Highlights,
-    /// The screen faded out and in (`FadeOutAndIn`).
+    /// The screen faded out and in (`FadeOutAndIn`): its palettes' animation (the match has
+    /// waited for it).
     Fade,
 }
 
@@ -156,6 +159,9 @@ pub enum KeysError {
     /// A formation's place is past the team's players (upstream reads past them).
     #[error("formation place {0} is past the team's players")]
     PastPlayers(u8),
+    /// The fade cannot be waited for.
+    #[error("the fade: {0}")]
+    Fade(FadeError),
 }
 
 /// The frame's key (upstream `GetKey`): the queue's count first (`_currentKey`'s), then its
@@ -247,6 +253,7 @@ pub fn main_keys_check(
             }
         }
         CHANTS => {
+            fade_out_and_in(state).map_err(KeysError::Fade)?;
             if state.crowd.crowd_chants_on != 0 {
                 turn_crowd_chants_off(state);
             } else {

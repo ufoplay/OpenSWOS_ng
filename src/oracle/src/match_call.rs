@@ -237,6 +237,15 @@ pub enum MatchFn {
     AdvanceClock,
     /// `ReadTimerDelta`: answers the ticks.
     ReadTimerDelta,
+    /// `FadeOutToBlack`, waited for: answers the fade-out's level after (`_fadeCommand`).
+    FadeOutToBlack,
+    /// `FadeIn`, waited for: as [`MatchFn::FadeOutToBlack`].
+    FadeIn,
+    /// `FadeOutAndIn`, waited for: as [`MatchFn::FadeOutToBlack`].
+    FadeOutAndIn,
+    /// A vertical blank's fade ticks (`_Int3TimerHandler`'s `FadeOutTick`, `FadeInTick`): as
+    /// [`MatchFn::FadeOutToBlack`].
+    FadeVBlank,
     /// `InitGameRestoreTeams`: answers the card chance (its high word) and the game's draw.
     InitGameRestoreTeams,
 }

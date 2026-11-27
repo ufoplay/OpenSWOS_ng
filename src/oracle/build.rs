@@ -33,7 +33,8 @@ const SDL_SHIM_DIR: &str = "sdl_shim";
 
 /// The SDL shim: upstream's SDL build (`SWOS_SDL_BUILD`) has headers include `<SDL.h>` for the
 /// types they name (include/mod_api.h). The oracle compiles none of upstream's SDL code, so
-/// those types are declared here, opaque or as SDL's integers: no SDL install is needed.
+/// those types are declared here, opaque or as SDL's integers: no SDL install is needed; and
+/// `SDL_Delay`, which a fade's wait yields with (src/fade.c), the oracle's (`ffi::engine`).
 const SDL_SHIM: &str =
     "/* The oracle's SDL shim (src/oracle/build.rs): the types upstream's headers name. */
 #ifndef OPENSWOS_ORACLE_SDL_SHIM
@@ -49,6 +50,7 @@ typedef uint32_t Uint32;
 typedef uint64_t Uint64;
 typedef int32_t Sint32;
 typedef int64_t Sint64;
+void SDL_Delay(Uint32 ms);
 #endif
 ";
 

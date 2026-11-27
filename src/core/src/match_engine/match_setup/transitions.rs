@@ -9,6 +9,7 @@ use openswos_game_style::{GameStyle, Release};
 use thiserror::Error;
 
 use super::super::camera::set_camera_coordinates;
+use super::super::fade::{FadeError, fade_out_to_black};
 use super::super::game_init::init_teams_data;
 use super::super::game_types::{GameState, PlayState, PlayerState};
 use super::super::ids::AnimTable;
@@ -120,6 +121,9 @@ pub enum TransitionError {
     /// A player's animation cannot be set.
     #[error(transparent)]
     Anim(#[from] AnimError),
+    /// The fade cannot be waited for.
+    #[error(transparent)]
+    Fade(#[from] FadeError),
 }
 
 /// The game's first team's 11 sprites, or its second's.
@@ -346,19 +350,21 @@ const GAME_OVER_CAMERA_Y: i16 = 16;
 /// See [`GAME_OVER_CAMERA_Y`].
 const TRAINING_CAMERA_Y: i16 = 80;
 
-/// The game over (upstream `GameOver`): the camera centred across, at the top of the pitch (a
-/// training game's and the DOS release's lower), scrolled to; the ball off the pitch; the result up while
-/// full time's break waits, play stopped; the players and the camera stopped; the final score's
-/// DOS event. The fade and the buffers' swap are the view's.
+/// The game over (upstream `GameOver`): the screen faded out; the camera centred across, at the
+/// top of the pitch (a training game's and the DOS release's lower), scrolled to; the ball off
+/// the pitch; the result up while full time's break waits, play stopped; the players and the
+/// camera stopped; the final score's DOS event. The buffers' swap is the view's.
 ///
 /// # Errors
 ///
-/// [`TransitionError`] when a team's sprites' table holds no 11 sprites.
+/// [`TransitionError`] when the fade-out is waited for ever, or a team's sprites' table holds no
+/// 11 sprites.
 pub fn game_over(
     state: &mut MatchState,
     style: &dyn GameStyle,
     rules: &MatchRules,
 ) -> Result<(), TransitionError> {
+    fade_out_to_black(state)?;
     let x = (PITCH_WIDTH.wrapping_sub(rules.view.width)) / 2;
     let y = if style.release() == Release::Dos || rules.training {
         TRAINING_CAMERA_Y
