@@ -6,6 +6,8 @@
 
 use thiserror::Error;
 
+use openswos_hil_resource::TeamGame;
+
 use super::portable::{SpritesTableSlot, TeamSide};
 use super::state::MatchState;
 
@@ -26,6 +28,23 @@ const FACE_TO_POSITION: [usize; 2] = [0, 3];
 /// A goalkeeper's face of no set (`-1`): the first set's.
 const NO_SET: i16 = -1;
 
+/// Each team's goalkeepers' sets' first byte (`team1Faces`, `team2Faces`), after both teams'
+/// faces' entries.
+const KEEPER_SETS: [usize; 2] = [6, 8];
+
+/// The faces a goalkeepers' entries cover (`gkFaceToIndex`'s 3), and the sets a team's
+/// goalkeepers wear (`gkFaceIndices`' 2: the main one's, the reserve's).
+const FACES: usize = 3;
+
+/// See [`FACES`].
+const SETS: usize = 2;
+
+/// No set (`0xFF`).
+const NO_FACE: u8 = 0xFF;
+
+/// A goalkeeper's position (`0`).
+const GOALKEEPER_POSITION: i8 = 0;
+
 /// A goalkeeper's set's frames.
 const KEEPER_FRAMES: i16 = 0x3A;
 
@@ -44,6 +63,77 @@ pub struct Faces {
     pub face3: [i16; 2],
 }
 
+/// A team's goalkeepers' faces (upstream `DetermineGoalieFaces`' outputs): each face's set, and
+/// the sets' faces (the main goalkeeper's, the reserve's; none `0xFF`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GoalieFaces {
+    /// Each face's set (`gkFaceToIndex`).
+    pub face_to_position: [u8; FACES],
+    /// The sets' faces (`gkFaceIndices`).
+    pub faces: [u8; SETS],
+}
+
+/// `team`'s goalkeepers' faces (upstream `DetermineGoalieFaces`): from its players in order,
+/// those with a position, a face not yet the main set's (a goalkeeper's even the reserve's)
+/// recorded in the next set, the set moved on by the first player and each goalkeeper; two sets
+/// at most.
+///
+/// # Errors
+///
+/// [`FacesError::PastFaces`] when a player's face is past the faces' entries (upstream writes
+/// past them).
+pub fn determine_goalie_faces(team: &TeamGame) -> Result<GoalieFaces, FacesError> {
+    let mut faces = GoalieFaces {
+        face_to_position: [0; FACES],
+        faces: [NO_FACE; SETS],
+    };
+    let mut set = 0;
+    for (index, player) in team.players.iter().enumerate() {
+        let position = player.position;
+        if position < 0 {
+            continue;
+        }
+        let face = player.face.cast_unsigned();
+        if face == faces.faces[0] || (position != GOALKEEPER_POSITION && face == faces.faces[1]) {
+            continue;
+        }
+        let entry = usize::try_from(player.face)
+            .ok()
+            .filter(|&entry| entry < FACES)
+            .ok_or(FacesError::PastFaces(player.face))?;
+        faces.face_to_position[entry] = u8::try_from(set).expect("two sets");
+        faces.faces[set] = face;
+        if index == 0 || position == GOALKEEPER_POSITION {
+            set += 1;
+            if set == SETS {
+                break;
+            }
+        }
+    }
+    Ok(faces)
+}
+
+/// Both teams' goalkeepers' faces as the frames read them (upstream `_goalieFaces`: each
+/// team's faces' entries, then each team's sets).
+///
+/// # Errors
+///
+/// As [`determine_goalie_faces`].
+pub fn goalie_faces(
+    top: &TeamGame,
+    bottom: &TeamGame,
+) -> Result<[u8; GOALIE_FACES_LEN], FacesError> {
+    let mut bytes = [0; GOALIE_FACES_LEN];
+    for (at, team) in [top, bottom].into_iter().enumerate() {
+        let faces = determine_goalie_faces(team)?;
+        let entries = FACE_TO_POSITION[at];
+        bytes[entries..entries + FACES].copy_from_slice(&faces.face_to_position);
+        let sets = KEEPER_SETS[at];
+        bytes[sets..sets + SETS].copy_from_slice(&faces.faces);
+    }
+    Ok(bytes)
+}
+
 /// Why the frames cannot be set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum FacesError {
@@ -53,6 +143,9 @@ pub enum FacesError {
     /// A team's table holds no 11 sprites.
     #[error("a team's sprites' table holds no 11")]
     NoTeam,
+    /// A player's face is past the goalkeepers' faces' entries (upstream writes past them).
+    #[error("face {0} is past the goalkeepers' faces' entries")]
+    PastFaces(i8),
 }
 
 /// Both teams' eleven's frame offsets set (upstream `InitializePlayerSpriteFrameIndices`), the
@@ -107,6 +200,50 @@ pub fn initialize_player_sprite_frame_indices(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A team of `players`' positions and faces, the rest without a position.
+    fn team(players: &[(i8, i8)]) -> TeamGame {
+        let mut team = MatchState::default().teams.top_team_in_game;
+        for (player, &(position, face)) in team.players.iter_mut().zip(players) {
+            player.position = position;
+            player.face = face;
+        }
+        for player in team.players.iter_mut().skip(players.len()) {
+            player.position = -1;
+        }
+        team
+    }
+
+    #[test]
+    fn the_goalkeepers_wear_the_first_player_s_face_and_the_reserve_s() {
+        // The first player (a goalkeeper, face 1) the main set; an outfield face 1 passed over;
+        // the reserve goalkeeper (face 2) the second set.
+        let faces = determine_goalie_faces(&team(&[(0, 1), (3, 1), (0, 2)])).expect("faces");
+        assert_eq!(faces.faces, [1, 2]);
+        assert_eq!(faces.face_to_position, [0, 0, 1]);
+        // An outfield player's face recorded in the next set, the set kept for a goalkeeper.
+        let faces = determine_goalie_faces(&team(&[(0, 0), (4, 2), (0, 1)])).expect("faces");
+        assert_eq!(faces.faces, [0, 1]);
+        assert_eq!(faces.face_to_position, [0, 1, 1]);
+        assert_eq!(
+            determine_goalie_faces(&team(&[(-1, 2)]))
+                .expect("faces")
+                .faces,
+            [NO_FACE; 2],
+            "none with a position"
+        );
+    }
+
+    #[test]
+    fn a_face_past_the_entries_is_refused_and_both_teams_laid_out() {
+        assert_eq!(
+            determine_goalie_faces(&team(&[(0, 3)])),
+            Err(FacesError::PastFaces(3))
+        );
+        let bytes =
+            goalie_faces(&team(&[(0, 1), (0, 2)]), &team(&[(0, 2), (0, 0)])).expect("faces");
+        assert_eq!(bytes, [0, 0, 1, 1, 0, 0, 1, 2, 2, 0]);
+    }
     use crate::match_engine::sprites::SpriteId;
 
     /// Faces each drawn in his own skin, the goalkeepers' sets 2 and none, face 3 at 7 and 9.

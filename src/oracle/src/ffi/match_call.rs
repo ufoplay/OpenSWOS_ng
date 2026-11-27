@@ -46,9 +46,9 @@ use super::{engine, sim_state, stubs, style};
 use std::panic::panic_any;
 
 use crate::match_call::{
-    BenchSetup, FacesSetup, FormSetup, HIL_SCENES_LEN, KeyQueueSetup, KickOffSetup, MatchExtra,
-    MatchFn, MatchSetup, PICTURES, PictureGeometry, STEP_PAUSED, TACTICS_RECORD, TACTICS_SLOTS,
-    TEAM_RECORD,
+    BenchSetup, FacesSetup, FormSetup, GOALIE_FACES, HIL_SCENES_LEN, KeyQueueSetup, KickOffSetup,
+    MatchExtra, MatchFn, MatchSetup, PICTURES, PictureGeometry, STEP_PAUSED, TACTICS_RECORD,
+    TACTICS_SLOTS, TEAM_RECORD,
 };
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
@@ -159,6 +159,18 @@ unsafe fn set_faces(faces: &FacesSetup) {
         goalkeepers.copy_from_nonoverlapping(faces.goalkeepers.as_ptr(), faces.goalkeepers.len());
         FACE3_OFFSETS = faces.face3;
     }
+}
+
+/// The goalkeepers' faces as upstream has them.
+pub(crate) fn goalie_faces() -> [u8; GOALIE_FACES] {
+    let mut bytes = [0; GOALIE_FACES];
+    // SAFETY: a plain read of a global the lock's holder owns, its 10 bytes.
+    unsafe {
+        (&raw const player_sprites::_goalieFaces)
+            .cast::<u8>()
+            .copy_to_nonoverlapping(bytes.as_mut_ptr(), GOALIE_FACES);
+    }
+    bytes
 }
 
 unsafe extern "C" {
@@ -784,7 +796,20 @@ pub(crate) fn call(
             }
             MatchFn::AdvanceClock => match_step::MatchStep_AdvanceClock(),
             MatchFn::ReadTimerDelta => return answered(i64::from(game_utils::ReadTimerDelta())),
-            MatchFn::Step(inputs) => return answered(step(inputs)),
+            MatchFn::Step(inputs) => return answered(step(inputs, setup.go_into_highlights)),
+            MatchFn::DetermineGoalieFaces => {
+                let faces = &raw mut player_sprites::_goalieFaces;
+                player_sprites::DetermineGoalieFaces(
+                    (&raw mut sim::_topTeamInGame).cast(),
+                    (&raw mut (*faces).team1FaceToPosition).cast(),
+                    (&raw mut (*faces).team1Faces).cast(),
+                );
+                player_sprites::DetermineGoalieFaces(
+                    (&raw mut sim::_bottomTeamInGame).cast(),
+                    (&raw mut (*faces).team2FaceToPosition).cast(),
+                    (&raw mut (*faces).team2Faces).cast(),
+                );
+            }
             MatchFn::FadeOutToBlack => {
                 fade::upstream_FadeOutToBlack();
                 return answered(i64::from(fade::_fadeCommand));
@@ -1045,7 +1070,7 @@ fn team_code(pointer: *const std::ffi::c_void) -> u8 {
 /// # Safety
 ///
 /// Upstream's calls, on globals the lock's holder owns.
-unsafe fn step(inputs: [(u8, u8); 2]) -> i64 {
+unsafe fn step(inputs: [(u8, u8); 2], go_into_highlights: bool) -> i64 {
     /// A frame played and one the statistics held (`GAME_FRAME_DONE`, `GAME_FRAME_HELD`).
     const ENDED: [u32; 2] = [0, 1];
     /// A whole part's shift in 16.16.
@@ -1056,6 +1081,8 @@ unsafe fn step(inputs: [(u8, u8); 2]) -> i64 {
         match_step::MatchStep_ApplyInput(inputs.as_ptr(), -1);
         game_loop::_gFrameStepInput = 1;
         engine::reset_pause_passes();
+        highlight::_goIntoHighlightsLoop = u16::from(go_into_highlights);
+        highlight::_normalReplayRunning = 0;
         // The render stack empty, as the DrawSprites arm leaves it (a match's draw list never
         // is).
         sprites::_renderStackPtr = (&raw mut sprites::_renderStackBase).cast();

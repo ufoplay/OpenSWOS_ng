@@ -14,10 +14,10 @@ use super::sprites::SpriteId;
 use super::state::MatchState;
 
 /// The pitch's width in pixels (`0x2A0`).
-const PITCH_WIDTH: i16 = 0x2A0;
+pub(super) const PITCH_WIDTH: i16 = 0x2A0;
 
 /// The pitch's height in pixels.
-const PITCH_HEIGHT: i32 = 880;
+pub(super) const PITCH_HEIGHT: i32 = 880;
 
 /// How far the camera may pan, against the Amiga's 336-wide buffer whatever the view
 /// (`SetCameraCoordinates`: `0x2A0 - SCREEN_WIDTH`).

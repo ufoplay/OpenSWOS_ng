@@ -412,9 +412,14 @@ Today the state's records and their encoding:
   outside it: its rules, form, faces and formations, the keyboard's queue, the .HIL's scenes, the
   draw queue, the audio's flag), `Match::kick_off` (the set-up, the loop's start) and
   `Match::step` (the inputs applied, the frame, its ticks, its end: the camera, the vertical
-  blank's fade tick). A frame held paused goes on inside the pause at the next step; the
-  highlights' and an instant replay's playback, the drawing and the window's quit are the
-  view's.
+  blank's fade tick). A frame held paused goes on inside the pause at the next step; an instant
+  replay is played through inside the frame that leaves for it (`replay`: its passes, the fire
+  that cuts it short, the camera put back; refused where it would wait for ever). The
+  highlights' playback, the drawing and the window's quit are the view's.
+- `highlight`'s `replay`: an instant replay's frames played back (upstream's highlight.c
+  `DrawReplayFrame`, `RestoreCameraPosition`): the camera to each recorded place (the screen's
+  back to the simulation's), the crowd's mood and patterns, the camera put back; refused with the
+  highlights' flag set (their camera the view's reconstruction).
 - `fade`: the fades (upstream's fade.c): the vertical blank's fade ticks, the waits for a fade
   out, in, and out and in as upstream's waits run the ticks (no tick of the match's clocks);
   refused where a fade-out ends with a fade-in and upstream waits for ever. The palettes are the
@@ -428,8 +433,9 @@ Today the state's records and their encoding:
   coach's menu state kept, the menus' colours by the kit); refused through no team, or where a
   sending off's menu halts.
 - `player_sprites`: the players' pictures' frames by their faces (upstream's player_sprites.c
-  `InitializePlayerSpriteFrameIndices`); refused where upstream reads past the goalkeepers'
-  faces.
+  `InitializePlayerSpriteFrameIndices`), the goalkeepers' faces' sets they read
+  (`DetermineGoalieFaces`: `goalie_faces`); refused where upstream reads or writes past the
+  goalkeepers' faces.
 - `form`: the players' form (upstream's match_sim.c `ApplyTeamTactics`): each of a team's
   eleven's skills for the match from his record's, his price and draws; rolled from the match's
   set-up's `FormRoll`; refused where upstream reads past the records, the tactics or the price

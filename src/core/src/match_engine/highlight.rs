@@ -2,10 +2,15 @@
 //! into the goal ring (`SaveCoordinatesForHighlights`: its camera, the score and the crowd's
 //! mood, then a long for each sprite drawn), a scene of it kept for the .HIL file
 //! (`SaveHighlightScene`, the oldest dropped from ten), the instant replay started at the
-//! ring's oldest frame, as long as a 4:3 view's (`HandleInstantReplayStateSwitch`). Playing the
-//! frames back, the .HIL's header and the fades are the view's.
+//! ring's oldest frame, as long as a 4:3 view's (`HandleInstantReplayStateSwitch`), its frames
+//! played back (`replay`: the camera, the crowd). Drawing the frames, the .HIL's header and the
+//! fades' palettes are the view's.
+
+mod replay;
 
 use thiserror::Error;
+
+pub use replay::*;
 
 use super::portable::{GOAL_SCENE_BYTES, Pointer, RingByte};
 use super::rules::MatchRules;

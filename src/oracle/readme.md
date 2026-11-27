@@ -267,10 +267,14 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   bench or not, any game's length, training or not, both releases), then up to 24 frames of
   random sticks, fire, bench buttons and keys, an event set at one of them (the pause, the
   statistics up, an instant replay under way, the game's end); each frame run from our state on
-  both sides (`MatchFn::Step`: netplay's frame step), the state (the HUD sprites' places too),
-  the frame's result, the cues, the keyboard's queue and the .HIL's scenes alike. The pause is
-  held once its keys are read (the oracle's `Platform_VBlank` unwinds: `STEP_PAUSED`); the
-  frame's drawing, recorder, mods, arcade and detours' playback are the oracle's stubs'.
+  both sides (`MatchFn::Step`: netplay's frame step, the highlights asked for set:
+  `MatchSetup::go_into_highlights`), the state (the HUD sprites' places too), the frame's result,
+  the cues, the keyboard's queue and the .HIL's scenes alike; an instant replay asked for played
+  through inside its frame, upstream's. A case stops once a player, the ball or the referee leaves
+  the span upstream's deltas are defined in. The frame's pause is held once its keys are read (the
+  oracle's `Platform_VBlank` unwinds outside a replay: `STEP_PAUSED`); the frame's drawing,
+  recorder, mods, arcade, the replay's drawing hooks and the highlights' playback (its end's
+  flags cleared) are the oracle's stubs'.
 - `tests/fade.rs`, `fade`: a vertical blank's fade ticks and the waits for a fade out, in, and
   out and in, from the screen faded in, out or any word, a fade-in at each level, asked for, none
   or any; upstream's fade-out's level after each answered (none under way).
@@ -289,7 +293,9 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   storage).
 - `tests/player_sprites.rs`, `player_sprites`: each player in his own skin or not, the
   players' faces (the goalkeepers' about their faces' edges), face 3's players, any goalkeepers'
-  faces' sets, any face 3 offsets (the oracle's `Face3_FrameOffset` answers the call's).
+  faces' sets, any face 3 offsets (the oracle's `Face3_FrameOffset` answers the call's); the
+  goalkeepers' faces of both teams' positions and faces (`MatchFn::DetermineGoalieFaces`,
+  `Oracle::goalie_faces`).
 - `tests/form.rs`, `form`: either side's eleven from two random team records (any controls),
   their players' record indices (past the records now and then), any of the session's tactics,
   appearance, game's draw, day and session's seed, a friendly or not, the pitch drawn at random

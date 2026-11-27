@@ -11,6 +11,7 @@
 //! quit (the window closed), the fades' palettes, the after-match menus.
 
 mod frame;
+mod replay;
 
 use thiserror::Error;
 
@@ -24,7 +25,7 @@ use super::display::{DisplayError, DrawQueue};
 use super::fade::{FadeError, fade_in_tick};
 use super::form::FormRoll;
 use super::game_state::ClockError;
-use super::highlight::{HilScenes, RingError};
+use super::highlight::{HilScenes, ReplayError, RingError};
 use super::hud::HudError;
 use super::input::PlayerInput;
 use super::keys::{KeyQueue, KeysError, get_key};
@@ -129,6 +130,15 @@ pub enum FrameError {
     /// The bench.
     #[error("the bench: {0}")]
     Bench(#[from] BenchError),
+    /// An instant replay's frame.
+    #[error("the replay: {0}")]
+    Replay(#[from] ReplayError),
+    /// An instant replay waits for ever: paused with no key to go on, or its frames never end.
+    #[error("the instant replay waits for ever")]
+    ReplayForEver,
+    /// The scoring team is the -1 sentinel (upstream reads through it).
+    #[error("the scoring team is the -1 sentinel")]
+    NoScoringTeam,
 }
 
 /// What the match is set up with: its rules, its teams' form and faces, the session's
@@ -165,6 +175,8 @@ pub struct Match {
     pub audio_flag: u8,
     /// Whether the last frame was held paused, the next going on inside the pause.
     paused: bool,
+    /// Whether the highlights are asked for, a frame leaving for them (`_goIntoHighlightsLoop`).
+    go_into_highlights: bool,
 }
 
 impl Match {
@@ -200,6 +212,7 @@ impl Match {
             draw: DrawQueue::default(),
             audio_flag: 0,
             paused: false,
+            go_into_highlights: false,
         };
         game.start_loop();
         Ok(game)
@@ -279,6 +292,12 @@ impl Match {
         self.vertical_blank();
     }
 
+    /// Whether the highlights are asked for, the next frame leaving for them.
+    #[must_use]
+    pub const fn highlights_asked(&self) -> bool {
+        self.go_into_highlights
+    }
+
     /// The vertical blank's work the match reads: the fade-in's tick, the audio's flag.
     fn vertical_blank(&mut self) {
         fade_in_tick(&mut self.state);
@@ -317,8 +336,15 @@ mod tests {
 
     /// As [`kicked_off`], the top team's shirt of colour `shirt`.
     fn kicked_off_in(rules: MatchRules, shirt: i16) -> Match {
+        kicked_off_from(rules, |state| {
+            state.teams.top_team_in_game.primary_kit.shirt_colour = shirt;
+        })
+    }
+
+    /// As [`kicked_off`], the state first `prepared`.
+    fn kicked_off_from(rules: MatchRules, prepared: impl FnOnce(&mut MatchState)) -> Match {
         let mut state = MatchState::default();
-        state.teams.top_team_in_game.primary_kit.shirt_colour = shirt;
+        prepared(&mut state);
         state.teams.top_team_data.sprites_table = Pointer::To(SpritesTableSlot(0));
         state.teams.bottom_team_data.sprites_table = Pointer::To(SpritesTableSlot(TEAM_PLAYERS));
         for (first, number) in [(0, 1), (TEAM_PLAYERS, 2)] {
@@ -403,12 +429,46 @@ mod tests {
                     training,
                     ..MatchRules::default()
                 },
-                0x1F,
+                0x1E,
             );
             game.state.cues.clone().take()
         };
-        assert!(start(false).contains(&Cue::Dos(DosEvent::MatchStart, 0x0F)));
-        assert!(start(true).contains(&Cue::Dos(DosEvent::MatchStart, 0x10F)));
+        assert!(start(false).contains(&Cue::Dos(DosEvent::MatchStart, 0x0E)));
+        assert!(start(true).contains(&Cue::Dos(DosEvent::MatchStart, 0x10E)));
+    }
+
+    #[test]
+    fn the_set_up_s_draws_are_kept_and_the_frame_s_flags_cleared() {
+        let game = kicked_off_from(
+            MatchRules {
+                fixed_random: Some(5),
+                ..MatchRules::default()
+            },
+            |state| {
+                let replay = &mut state.replay;
+                replay.game_canceled = 1;
+                replay.instant_replay_flag = 1;
+                replay.save_highlight_scene = 1;
+                replay.fade_and_save_highlight_scene = 1;
+                replay.space_replay_timer = 1;
+            },
+        );
+        // The draw 5: the card chances' third of a 3 minutes' game, 4.
+        assert_eq!(
+            (game.set_up.rules.card_chance, game.set_up.form.game_draw),
+            (4, 5)
+        );
+        let replay = &game.state.replay;
+        assert_eq!(
+            (
+                replay.game_canceled,
+                replay.instant_replay_flag,
+                replay.save_highlight_scene,
+                replay.fade_and_save_highlight_scene,
+                replay.space_replay_timer
+            ),
+            (0, 0, 0, 0, 0)
+        );
     }
 
     #[test]
@@ -476,16 +536,61 @@ mod tests {
         );
     }
 
+    /// A match kicked off, twelve frames played (recorded in the ring), an instant replay started
+    /// at the first, the screen faded in: the frame fades it out, the replay's passes fade it in
+    /// over five, and only then is fire read.
+    fn recorded() -> Match {
+        let mut game = kicked_off(MatchRules::default());
+        for _ in 0..12 {
+            game.step(IDLE).expect("stepped");
+        }
+        game.state.highlights.current_goal_ptr = Pointer::To(RingByte(0));
+        game.state.replay.replay_state = 1;
+        game.state.flow.fade_state = 1;
+        game
+    }
+
+    #[test]
+    fn the_user_s_fire_cuts_an_instant_replay_short() {
+        let mut game = recorded();
+        game.state.replay.user_requested_replay = 1;
+        let fire = PlayerInput {
+            controls: Controls(Controls::FIRE),
+            key: 0,
+        };
+        assert_eq!(
+            game.step([IDLE[0], fire]).expect("stepped").result,
+            FrameResult::InstantReplay
+        );
+        assert_eq!(game.state.flow.fire_blocked, 1);
+        assert_eq!(game.state.replay.replay_state, 0);
+    }
+
     #[test]
     fn an_instant_replay_leaves_the_frame_faded_out_a_fade_in_asked_once_faded_out() {
-        let mut game = kicked_off(MatchRules::default());
-        game.state.flow.fade_state = 1;
-        game.state.replay.replay_state = 1;
+        let mut game = recorded();
+        let camera = (
+            game.state.camera.camera_x.whole(),
+            game.state.camera.camera_y.whole(),
+        );
         assert_eq!(
             game.step(IDLE).expect("stepped").result,
             FrameResult::InstantReplay
         );
         assert_eq!(game.state.flow.fade_state, 0);
+        assert_eq!(
+            game.state.replay.replay_state, 0,
+            "played to the ring's end"
+        );
+        assert_eq!(
+            (
+                game.state.camera.camera_x.whole(),
+                game.state.camera.camera_y.whole()
+            ),
+            camera,
+            "the camera put back"
+        );
+        assert_eq!(game.state.flow.fire_blocked, 0);
         let mut faded = kicked_off(MatchRules::default());
         faded.state.flow.fade_state = 0;
         faded.state.flow.fade_init_flag = FADE_SENTINEL;

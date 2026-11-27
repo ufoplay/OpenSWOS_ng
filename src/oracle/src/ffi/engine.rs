@@ -7,6 +7,7 @@
 use super::bindings::camera_c as camera;
 use super::bindings::fade_c as fade;
 use super::bindings::game_loop_c as game_loop;
+use super::bindings::highlight_c as highlight;
 use super::bindings::sfx_crowd_c as sfx;
 use super::bindings::swos_amiga_data_imports_c as data;
 use crate::match_call::AudioCall;
@@ -444,14 +445,14 @@ pub(crate) fn reset_pause_passes() {
 
 /// The vertical blank the pause and the statistics wait on a pass at a time (src/platform_sdl.c
 /// `Platform_VBlank`, its `RunInt3HandlerThrottled`): its fade ticks and the audio's flag (no
-/// audio). A pass of the pause after the first with no key queued unwinds the frame
+/// audio). A pass of the frame's pause after the first with no key queued unwinds the frame
 /// ([`PAUSE_HELD`]): input a frame at a time, the frame is held paused.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Platform_VBlank() -> i32 {
     // SAFETY: plain reads and writes of globals the lock's holder owns, upstream's ticks.
     unsafe {
         let passes = PAUSE_PASSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if passes > 0 && game_loop::_paused != 0 && data::_keyCount == [0] {
+        if passes > 0 && game_loop::_paused != 0 && data::_keyCount == [0] && replay_over() {
             std::panic::panic_any(super::stubs::UpstreamPanic(PAUSE_HELD));
         }
         fade::FadeOutTick();
@@ -462,14 +463,15 @@ pub(crate) extern "C-unwind" fn Platform_VBlank() -> i32 {
 }
 
 /// The highlights' playback a frame leaves for (src/game_loop.c `PlayHighlightsLoop`): the
-/// view's, nothing in the oracle.
+/// view's; its end's flags cleared (`RestoreHighlightPointers`'), the pointers as they were.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn PlayHighlightsLoop() {}
-
-/// An instant replay's playback a frame leaves for (src/game_loop.c `PlayInstantReplayLoop`):
-/// the view's, nothing in the oracle.
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn PlayInstantReplayLoop() {}
+pub(crate) extern "C-unwind" fn PlayHighlightsLoop() {
+    // SAFETY: plain writes of globals the lock's holder owns.
+    unsafe {
+        highlight::_goIntoHighlightsLoop = 0;
+        highlight::_normalReplayRunning = 0;
+    }
+}
 
 /// The mouse's cursor hidden over the pitch (src/menu_mouse.c `MenuMouse_InMatch`): the view's, nothing in the oracle.
 #[unsafe(no_mangle)]
@@ -518,6 +520,49 @@ pub(crate) extern "C-unwind" fn ModHooks_MatchDrawn() {}
 /// The volume keys' readout drawn (src/platform_sdl.c `Platform_DrawVolumes`): the view's, nothing in the oracle.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Platform_DrawVolumes() {}
+
+/// Whether no instant replay is under way (`_replayState` 0): a replay's pause waits inside it.
+fn replay_over() -> bool {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    unsafe { highlight::_replayState == 0 }
+}
+
+/// The arcade's attract overlay over a replay (src/arcade.c `Arcade_DrawAttractOverlay`): no
+/// cabinet, none (the replay not cut short).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Arcade_DrawAttractOverlay() -> i32 {
+    0
+}
+
+/// A mod's replay frame begun (src/mod_hooks.c `ModHooks_ReplayFrameBegin`): no mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_ReplayFrameBegin(_first: i32, _fresh: i32) {}
+
+/// A mod's sight of a replayed sprite (src/mod_hooks.c `ModHooks_ReplaySprite`): no mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_ReplaySprite(_image: u16, _left: i16, _top: i16) {}
+
+/// A mod's drawing of a replayed sprite (src/mod_hooks.c `ModHooks_ReplaySpriteDraw`): no mod,
+/// drawn as it is.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_ReplaySpriteDraw(
+    _image: u16,
+    _left: i16,
+    _top: i16,
+    _screen_x: i16,
+    _screen_y: i16,
+) -> i32 {
+    0
+}
+
+/// A loaded .SRP's frame drawn (src/replay_v2.c `ReplayV2_DrawFrame`): none loaded, nothing.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayV2_DrawFrame() {}
+
+/// Whether a loaded recording spans a widescreen (src/dos_replay_load.c
+/// `_replayRecordingIsWide`): the oracle's storage, none loaded.
+#[unsafe(no_mangle)]
+pub(crate) static mut _replayRecordingIsWide: i32 = 0;
 
 /// The paused frame kept on the screen (src/platform_sdl.c `Platform_KeepFrameFresh`): the
 /// view's, nothing in the oracle.

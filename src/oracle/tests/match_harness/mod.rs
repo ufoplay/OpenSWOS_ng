@@ -295,6 +295,8 @@ pub struct Setting {
     pub keys: Option<KeyQueueSetup>,
     /// The teams as they kicked off, none to leave them.
     pub kick_off: Option<KickOffSetup>,
+    /// Whether the highlights are asked for (a frame step's).
+    pub go_into_highlights: bool,
 }
 
 /// The world a match is played in and how: its first year (none for 1996-97's game), the
@@ -322,6 +324,7 @@ impl Default for Setting {
             faces: None,
             keys: None,
             kick_off: None,
+            go_into_highlights: false,
         }
     }
 }
@@ -484,6 +487,7 @@ pub fn alike_answer(
         },
         keys: setting.keys,
         kick_off: setting.kick_off,
+        go_into_highlights: setting.go_into_highlights,
     };
     let (after, extra, answer) = oracle
         .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)

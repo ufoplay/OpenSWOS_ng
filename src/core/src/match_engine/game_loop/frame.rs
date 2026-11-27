@@ -28,6 +28,7 @@ use super::super::referee::{update_booked_player_number_sprite, update_referee};
 use super::super::sound::play_enqueued_samples;
 use super::super::statistics::update_statistics;
 use super::super::team_control::update_and_apply_team_controls;
+use super::replay::play_instant_replay_loop;
 use super::{FrameError, FrameResult, Match};
 
 /// The frame (upstream `GameLoop_Frame`), from the players' controls.
@@ -36,7 +37,6 @@ use super::{FrameError, FrameResult, Match};
 ///
 /// [`FrameError`] when a layer refuses the state.
 pub(super) fn frame(game: &mut Match, controls: [Controls; 2]) -> Result<FrameResult, FrameError> {
-    let mut highlights = false;
     if !game.paused {
         read_timer_delta(&mut game.state);
         // The mouse's cursor hidden over the pitch: the view's.
@@ -45,7 +45,7 @@ pub(super) fn frame(game: &mut Match, controls: [Controls; 2]) -> Result<FrameRe
         // A vertical blank waited for, then the keys: input a frame at a time, the frame is
         // held paused once they are read (the next step's keys read here).
         game.vertical_blank();
-        highlights |= keys(game)?;
+        game.go_into_highlights |= keys(game)?;
         play_enqueued_samples(&mut game.state, &game.set_up.rules);
         if game.state.replay.paused != 0 && game.keys.scancodes().is_empty() {
             return Ok(FrameResult::Paused);
@@ -54,7 +54,7 @@ pub(super) fn frame(game: &mut Match, controls: [Controls; 2]) -> Result<FrameRe
     if game.state.bench.showing_user_stats != 0 {
         // `KeepStatisticsOnScreen`, a pass at a time: the overlay stays up into the next frame.
         game.vertical_blank();
-        highlights |= keys(game)?;
+        game.go_into_highlights |= keys(game)?;
         play_enqueued_samples(&mut game.state, &game.set_up.rules);
         update_statistics(&mut game.state, controls)?;
         if game.state.bench.showing_user_stats != 0 {
@@ -67,7 +67,7 @@ pub(super) fn frame(game: &mut Match, controls: [Controls; 2]) -> Result<FrameRe
         state.replay.space_replay_timer -= 1;
     }
     // The sprites' undraw and the bench's panel copied back (`_subsWriteOnly`): the view's.
-    highlights |= keys(game)?;
+    game.go_into_highlights |= keys(game)?;
     let state = &mut game.state;
     if state.clock.play_game == 0 {
         return Ok(FrameResult::MatchOver);
@@ -75,12 +75,15 @@ pub(super) fn frame(game: &mut Match, controls: [Controls; 2]) -> Result<FrameRe
     if state.flow.fade_state == 0 && state.flow.fade_init_flag == FADE_SENTINEL {
         state.flow.fade_init_flag = FADE_ASKED;
     }
-    if highlights {
+    if game.go_into_highlights {
         fade_out_to_black(state)?;
+        // The highlights' playback: the view's, which ends it.
+        game.go_into_highlights = false;
         return Ok(FrameResult::Highlights);
     }
     if state.replay.replay_state != 0 {
         fade_out_to_black(state)?;
+        play_instant_replay_loop(game, controls)?;
         return Ok(FrameResult::InstantReplay);
     }
     play(game, controls)?;
@@ -89,9 +92,15 @@ pub(super) fn frame(game: &mut Match, controls: [Controls; 2]) -> Result<FrameRe
 }
 
 /// The frame's key read and run (`GetKey`, `MainKeysCheck`): whether it asks for the
-/// highlights. A fade it asks for is waited for by the keys.
+/// highlights.
 fn keys(game: &mut Match) -> Result<bool, FrameError> {
     let key = get_key(&mut game.state, &mut game.keys);
+    run_key(game, key)
+}
+
+/// `key` run (`MainKeysCheck`): whether it asks for the highlights. A fade it asks for is waited
+/// for by the keys.
+pub(super) fn run_key(game: &mut Match, key: u16) -> Result<bool, FrameError> {
     let request = main_keys_check(
         &mut game.state,
         (&game.set_up.rules, &game.set_up.tactics),

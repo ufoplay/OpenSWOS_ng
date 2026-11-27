@@ -37,8 +37,8 @@ include_dirs = ["src", "include"]
 # `TacticsData_SelectRelease`) is recorded, the table left as compiled; a 16-pixel sprite's
 # drawing (`DrawSprite16Pixels`, the crowd's tiles), the statistics' (`DrawStatistics`) and the
 # sprites' (the blits, the Amiga's bands' copper lists: src/sprites.c) do nothing, as do a
-# fade's palettes (`ApplyFadeStep`, src/fade.c), and the highlights' and an instant replay's
-# playback a frame leaves for (`PlayHighlightsLoop`, `PlayInstantReplayLoop`: src/game_loop.c).
+# fade's palettes (`ApplyFadeStep`, src/fade.c), and the highlights' playback a frame leaves for
+# (`PlayHighlightsLoop`: src/game_loop.c).
 replaced = [
     "VerifyTeamLoaded",
     "Career_ApplyPostMatchPlayerStatModsIfCareerTeam",
@@ -61,7 +61,6 @@ replaced = [
     "GetPlayer",
     "ApplyFadeStep",
     "PlayHighlightsLoop",
-    "PlayInstantReplayLoop",
 ]
 
 # The units the tests call: their functions, the globals they read and write (by name), the
@@ -582,7 +581,7 @@ variables = [
 # frames are the call's (`Face3_FrameOffset`, the oracle's).
 [[unit]]
 path = "src/player_sprites.c"
-functions = ["InitializePlayerSpriteFrameIndices"]
+functions = ["InitializePlayerSpriteFrameIndices", "DetermineGoalieFaces"]
 variables = ["_goalieFaces", "_useIndividualPlayerSkinColor"]
 
 # The teams' players' draws (M6 #10e: `GetPlayerRandomNum`, the form's seed); a player's record
@@ -1051,7 +1050,7 @@ variables = []
 [[unit]]
 path = "src/highlight.c"
 functions = ["SaveCoordinatesForHighlights", "SaveHighlightScene", "HandleInstantReplayStateSwitch"]
-variables = ["_hilStartOfGoalsBuffer", "_normalReplayRunning", "_goIntoHighlightsLoop"]
+variables = ["_hilStartOfGoalsBuffer", "_normalReplayRunning", "_goIntoHighlightsLoop", "_replayState"]
 
 # A frame's inputs applied and its ticks (M6 #10h): run on a loaded match state, the keyboard's
 # queue set and read back apart.

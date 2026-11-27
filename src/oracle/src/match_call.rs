@@ -243,6 +243,9 @@ pub enum MatchFn {
     /// blank's fade ticks, no audio. Answers the frame's `GameFrameResult`, or [`STEP_PAUSED`]
     /// when the pause is held once its keys are read.
     Step([(u8, u8); 2]),
+    /// `DetermineGoalieFaces` for both in-game teams into `_goalieFaces` (read with
+    /// [`Oracle::goalie_faces`]).
+    DetermineGoalieFaces,
     /// `FadeOutToBlack`, waited for: answers the fade-out's level after (`_fadeCommand`).
     FadeOutToBlack,
     /// `FadeIn`, waited for: as [`MatchFn::FadeOutToBlack`].
@@ -435,7 +438,13 @@ pub struct MatchSetup {
     pub keys: Option<KeyQueueSetup>,
     /// The teams as they kicked off, none to leave them.
     pub kick_off: Option<KickOffSetup>,
+    /// Whether the highlights are asked for (`_goIntoHighlightsLoop`), no replay of them running
+    /// (`_normalReplayRunning`): [`MatchFn::Step`]'s.
+    pub go_into_highlights: bool,
 }
+
+/// The goalkeepers' faces' bytes (`sizeof(GoalieFaceState)`).
+pub const GOALIE_FACES: usize = 10;
 
 /// [`MatchFn::Step`]'s answer for a frame held paused, once its pause's keys are read (upstream
 /// waits for the keyboard inside the frame).
@@ -594,6 +603,12 @@ impl Oracle {
     #[must_use]
     pub fn key_queue(&mut self) -> KeyQueueSetup {
         ffi::match_call::key_queue()
+    }
+
+    /// The goalkeepers' faces (`_goalieFaces`'s 10 bytes), as upstream has them.
+    #[must_use]
+    pub fn goalie_faces(&mut self) -> [u8; GOALIE_FACES] {
+        ffi::match_call::goalie_faces()
     }
 
     /// The .HIL file's scenes' bytes, as upstream has them.
