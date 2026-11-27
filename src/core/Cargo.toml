@@ -10,6 +10,7 @@ description = "The OpenSWOS_ng game logic: match engine, competitions and career
 readme = "readme.md"
 
 [dependencies]
+openswos_career_params_json_resource = { workspace = true }
 openswos_career_save_resource = { workspace = true }
 openswos_common = { workspace = true }
 openswos_competitions_json_resource = { workspace = true }

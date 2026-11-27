@@ -4,14 +4,25 @@
 
 use std::ffi::{CStr, c_void};
 
+use super::bindings::career_finances_c as finances;
+use super::bindings::career_params_c as params;
+use super::bindings::career_status_c as status;
 use super::bindings::career_team_buffers_c as buffers;
 use super::bindings::save_format_json_c as save;
-use crate::career::{CLUB_RECORD, ScalarField, ScalarKind, ScalarValue};
+use super::bindings::swos_amiga_data_imports_c as imports;
+use super::bindings::swos_data_bulk_imports_c as bulk;
+use super::bindings::teams_c as teams;
+use crate::career::{
+    BoardFn, CLUB_RECORD, CareerFn, ScalarField, ScalarKind, ScalarValue, SeasonTotals,
+};
 
 unsafe extern "C" {
     /// The address of `s_career_scalars` (`FieldDesc[]`, ended by `FLD_END`).
     #[link_name = "oracle_static_save_format_json_s_career_scalars"]
     fn career_scalars_table() -> *const c_void;
+    /// The address of `kPlayerAgeToFormDivisorTable` (`uint8_t[50]`).
+    #[link_name = "oracle_static_career_status_kPlayerAgeToFormDivisorTable"]
+    fn form_divisors_table() -> *const u8;
 }
 
 /// The table's entries, in its order, to its end.
@@ -239,4 +250,748 @@ pub(crate) fn club() -> [u8; CLUB_RECORD] {
             .copy_to_nonoverlapping(club.as_mut_ptr(), CLUB_RECORD);
     }
     club
+}
+
+/// Upstream's compiled career params, kept at the first load (each load starts from them).
+static COMPILED_PARAMS: std::sync::OnceLock<params::CareerParams> = std::sync::OnceLock::new();
+
+/// The folder the data's files are found in, while a load reads them.
+static DATA_FOLDER: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+
+/// A data file's path (src/swos_io.c `swos_data_path`): `rel` in the folder a load reads from,
+/// written into `buf` (`buf_sz` bytes, its end with them, cut to fit).
+///
+/// # Safety
+///
+/// `rel` a string, `buf` of `buf_sz` bytes.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn swos_data_path(
+    rel: *const std::ffi::c_char,
+    buf: *mut std::ffi::c_char,
+    buf_sz: u32,
+) -> *const std::ffi::c_char {
+    let folder = DATA_FOLDER
+        .lock()
+        .expect("the data folder")
+        .clone()
+        .unwrap_or_default();
+    // SAFETY: the caller's.
+    unsafe {
+        let rel = CStr::from_ptr(rel).to_string_lossy().into_owned();
+        let path = folder.join(rel);
+        let bytes = path.to_string_lossy().into_owned().into_bytes();
+        let size = usize::try_from(buf_sz).expect("a buffer's size");
+        let kept = bytes.len().min(size.saturating_sub(1));
+        buf.cast::<u8>()
+            .copy_from_nonoverlapping(bytes.as_ptr(), kept);
+        buf.cast::<u8>().add(kept).write(0);
+        buf
+    }
+}
+
+/// Upstream's career params loaded from `text` (`DataJson_LoadCareerParams`, over its compiled
+/// defaults), a file in `folder` the load reads: each field, in the struct's order.
+pub(crate) fn load_params(folder: &std::path::Path, text: &[u8]) -> Vec<(&'static str, i64)> {
+    /// The file the loader reads, in the data folder.
+    const FILE: &str = "data_json/career_params.json";
+    let file = folder.join(FILE);
+    std::fs::create_dir_all(file.parent().expect("a folder")).expect("the data folder made");
+    std::fs::write(&file, text).expect("the params' file written");
+    // SAFETY: plain reads and writes of globals the lock's holder owns, then upstream's load.
+    unsafe {
+        let compiled = *COMPILED_PARAMS.get_or_init(|| params::_careerParams);
+        params::_careerParams = compiled;
+        *DATA_FOLDER.lock().expect("the data folder") = Some(folder.to_path_buf());
+        save::DataJson_LoadCareerParams();
+        *DATA_FOLDER.lock().expect("the data folder") = None;
+        let loaded = params::_careerParams;
+        params_fields(&loaded)
+    }
+}
+
+/// `params`' fields by name, in the struct's order.
+fn params_fields(params: &params::CareerParams) -> Vec<(&'static str, i64)> {
+    let mut fields = vec![
+        (
+            "start_balance_value_mult",
+            i64::from(params.start_balance_value_mult),
+        ),
+        (
+            "start_balance_pct_min",
+            i64::from(params.start_balance_pct_min),
+        ),
+        (
+            "start_balance_pct_range",
+            i64::from(params.start_balance_pct_range),
+        ),
+        ("start_balance_scale", i64::from(params.start_balance_scale)),
+        ("gate_value_divisor", i64::from(params.gate_value_divisor)),
+        (
+            "gate_league_mult_home",
+            i64::from(params.gate_league_mult_home),
+        ),
+        (
+            "gate_league_mult_away",
+            i64::from(params.gate_league_mult_away),
+        ),
+        ("gate_cup_mult", i64::from(params.gate_cup_mult)),
+        ("wage_trialist_pct", i64::from(params.wage_trialist_pct)),
+        ("wage_reserve_pct", i64::from(params.wage_reserve_pct)),
+        ("wage_scale", i64::from(params.wage_scale)),
+        ("board_ratio_ok", i64::from(params.board_ratio_ok)),
+        ("board_ratio_good", i64::from(params.board_ratio_good)),
+        ("board_ratio_poor", i64::from(params.board_ratio_poor)),
+        (
+            "board_ratio_terrible",
+            i64::from(params.board_ratio_terrible),
+        ),
+        (
+            "board_percentile_low",
+            i64::from(params.board_percentile_low),
+        ),
+        (
+            "board_percentile_high",
+            i64::from(params.board_percentile_high),
+        ),
+        (
+            "board_secondary_top2_bonus",
+            i64::from(params.board_secondary_top2_bonus),
+        ),
+        (
+            "board_tertiary_top2_bonus",
+            i64::from(params.board_tertiary_top2_bonus),
+        ),
+        (
+            "board_euro_top2_bonus",
+            i64::from(params.board_euro_top2_bonus),
+        ),
+        ("wage_pct", i64::from(params.wage_pct)),
+        ("team_value_wage_pct", i64::from(params.team_value_wage_pct)),
+        ("running_cost_mode", i64::from(params.running_cost_mode)),
+        ("running_cost_pct", i64::from(params.running_cost_pct)),
+        ("league_gate_mult", i64::from(params.league_gate_mult)),
+        ("sponsorship_mode", i64::from(params.sponsorship_mode)),
+    ];
+    for (division, &weeks) in params.sponsorship_weeks.iter().enumerate() {
+        fields.push((SPONSORSHIP_WEEKS[division], i64::from(weeks)));
+    }
+    for (division, &weeks) in params.league_distribution_weeks.iter().enumerate() {
+        fields.push((DISTRIBUTION_WEEKS[division], i64::from(weeks)));
+    }
+    fields.extend([
+        (
+            "profit_loss_sponsorship",
+            i64::from(params.profit_loss_sponsorship),
+        ),
+        ("transfer_quota_mode", i64::from(params.transfer_quota_mode)),
+        ("transfer_quota", i64::from(params.transfer_quota)),
+        ("foreign_refill_mult", i64::from(params.foreign_refill_mult)),
+        ("listed_bid_chance", i64::from(params.listed_bid_chance)),
+        ("foreign_bid_chance", i64::from(params.foreign_bid_chance)),
+        ("domestic_buyer_mode", i64::from(params.domestic_buyer_mode)),
+        ("job_offer_expiry", i64::from(params.job_offer_expiry)),
+        (
+            "job_offer_first_week",
+            i64::from(params.job_offer_first_week),
+        ),
+        ("job_offer_waves", i64::from(params.job_offer_waves)),
+        (
+            "job_offer_stop_season7",
+            i64::from(params.job_offer_stop_season7),
+        ),
+        (
+            "job_offer_phase_gate",
+            i64::from(params.job_offer_phase_gate),
+        ),
+        (
+            "job_offer_own_national",
+            i64::from(params.job_offer_own_national),
+        ),
+        ("job_offer_pass", i64::from(params.job_offer_pass)),
+        (
+            "job_offer_rep_high_pct",
+            i64::from(params.job_offer_rep_high_pct),
+        ),
+        (
+            "job_offer_rep_low_pct",
+            i64::from(params.job_offer_rep_low_pct),
+        ),
+        (
+            "job_offer_selector_clubs",
+            i64::from(params.job_offer_selector_clubs),
+        ),
+        (
+            "job_offer_national_chance",
+            i64::from(params.job_offer_national_chance),
+        ),
+        (
+            "job_offer_abroad_chance",
+            i64::from(params.job_offer_abroad_chance),
+        ),
+        ("num_seasons", i64::from(params.num_seasons)),
+        (
+            "foreign_pool_capacity",
+            i64::from(params.foreign_pool_capacity),
+        ),
+        (
+            "foreign_listing_capacity",
+            i64::from(params.foreign_listing_capacity),
+        ),
+        (
+            "transfer_list_capacity",
+            i64::from(params.transfer_list_capacity),
+        ),
+        ("job_offers_capacity", i64::from(params.job_offers_capacity)),
+        ("trialist_count_mode", i64::from(params.trialist_count_mode)),
+    ]);
+    fields
+}
+
+/// The sponsorship's weeks' fields, by division.
+const SPONSORSHIP_WEEKS: [&str; 4] = [
+    "sponsorship_weeks[0]",
+    "sponsorship_weeks[1]",
+    "sponsorship_weeks[2]",
+    "sponsorship_weeks[3]",
+];
+
+/// The league distribution's weeks' fields, by division.
+const DISTRIBUTION_WEEKS: [&str; 4] = [
+    "league_distribution_weeks[0]",
+    "league_distribution_weeks[1]",
+    "league_distribution_weeks[2]",
+    "league_distribution_weeks[3]",
+];
+
+/// What the stub of a world's weekly income credits the balance each time (`WorldFinance_Charge`).
+static mut CHARGE_CREDIT: i32 = 0;
+
+/// The times the weekly income was charged since the call began.
+static mut CHARGES: u32 = 0;
+
+/// A world's weekly income (src/world_finance.c `WorldFinance_Charge`): the test's credit added
+/// to the balance (wrapping), the charge counted.
+///
+/// # Safety
+///
+/// Called by upstream's deductions, while the lock's holder runs them.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn WorldFinance_Charge() {
+    // SAFETY: plain reads and writes of globals the lock's holder owns.
+    unsafe {
+        finances::_newBalance = finances::_newBalance.wrapping_add(CHARGE_CREDIT);
+        CHARGES += 1;
+    }
+}
+
+/// The season's totals set (the globals the save leaves).
+pub(crate) fn set_season(totals: SeasonTotals) {
+    // SAFETY: plain writes of globals the lock's holder owns.
+    unsafe {
+        imports::_seasonWeeksDeducted = [totals.weeks_deducted];
+        imports::_seasonRunningCostsAccum = [totals.running_costs.cast_unsigned()];
+        imports::_seasonRunningCostsAccum2 = [totals.running_costs_again.cast_unsigned()];
+        imports::_seasonWagesAccum = [totals.wages.cast_unsigned()];
+        imports::_seasonGateReceiptsAccum = [totals.gate_receipts.cast_unsigned()];
+        imports::_seasonGateReceiptsAccum2 = [totals.gate_receipts_again.cast_unsigned()];
+        imports::_seasonMatchReceiptsCount = [totals.match_receipts];
+    }
+}
+
+/// The season's totals as upstream has them.
+pub(crate) fn season() -> SeasonTotals {
+    // SAFETY: plain reads of globals the lock's holder owns.
+    unsafe {
+        let [weeks_deducted] = imports::_seasonWeeksDeducted;
+        let [running_costs] = imports::_seasonRunningCostsAccum;
+        let [running_costs_again] = imports::_seasonRunningCostsAccum2;
+        let [wages] = imports::_seasonWagesAccum;
+        let [gate_receipts] = imports::_seasonGateReceiptsAccum;
+        let [gate_receipts_again] = imports::_seasonGateReceiptsAccum2;
+        let [match_receipts] = imports::_seasonMatchReceiptsCount;
+        SeasonTotals {
+            weeks_deducted,
+            running_costs: running_costs.cast_signed(),
+            running_costs_again: running_costs_again.cast_signed(),
+            wages: wages.cast_signed(),
+            gate_receipts: gate_receipts.cast_signed(),
+            gate_receipts_again: gate_receipts_again.cast_signed(),
+            match_receipts,
+        }
+    }
+}
+
+/// Upstream's `function` on the career's globals: the times a world's weekly income was charged.
+pub(crate) fn call(function: CareerFn) -> u32 {
+    // SAFETY: plain writes of globals the lock's holder owns, then upstream's function.
+    unsafe {
+        CHARGES = 0;
+        match function {
+            CareerFn::ClampBalance => status::ClampNewBalanceAndUpdateClubStatus(),
+            CareerFn::ClearOverdraft => status::ClearOverdraftStateIfRecovered(),
+            CareerFn::DeductWeeks { credit } => {
+                CHARGE_CREDIT = credit;
+                status::ApplyWeeklyFinancialDeductions();
+            }
+            CareerFn::UpdateWage { slot } => status::Career_UpdatePlayerWeeklyWageCache(slot),
+            CareerFn::RemoveWage { slot } => {
+                status::Career_RemovePlayerWeeklyWageAndRecalcWeeklyWages(slot);
+            }
+        }
+        CHARGES
+    }
+}
+
+/// The club records' wage facts a test sets: whether each is a world club's own extra, the B
+/// team's call-up's kind (`SquadExtras_IsOwnExtra`, `BTeam_CalledKind`).
+static mut WAGE_FACTS: [(bool, u8); WAGE_RECORDS] = [(false, 0); WAGE_RECORDS];
+
+/// The club's records the wages' facts cover.
+const WAGE_RECORDS: usize = 32;
+
+/// The club's record a player's (`PlayerFile *`) is, if one of the club's.
+fn club_record(player: *const c_void) -> Option<usize> {
+    /// A team record's header's bytes (`sizeof(TeamFile)`).
+    const HEADER: usize = 76;
+    /// A player's record's bytes.
+    const PLAYER: usize = 38;
+    let club = (&raw const buffers::_careerTeam).addr();
+    let offset = player.addr().checked_sub(club + HEADER)?;
+    (offset % PLAYER == 0)
+        .then_some(offset / PLAYER)
+        .filter(|&record| record < WAGE_RECORDS)
+}
+
+/// Whether a player is one of a world club's own extras (src/squad_extras.c): the test's.
+///
+/// # Safety
+///
+/// Called by upstream's wages, while the lock's holder runs them.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn SquadExtras_IsOwnExtra(player: *const c_void) -> i32 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let facts = unsafe { WAGE_FACTS };
+    club_record(player).map_or(0, |record| i32::from(facts[record].0))
+}
+
+/// A player's B team call-up's kind (src/bteam.c): the test's.
+///
+/// # Safety
+///
+/// Called by upstream's wages, while the lock's holder runs them.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn BTeam_CalledKind(player: *const c_void) -> i32 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let facts = unsafe { WAGE_FACTS };
+    club_record(player).map_or(0, |record| i32::from(facts[record].1))
+}
+
+/// The club records' wage facts set.
+pub(crate) fn set_wage_facts(facts: [(bool, u8); WAGE_RECORDS]) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { WAGE_FACTS = facts };
+}
+
+/// Upstream's reckoning of the club's player of record `slot`: his age-adjusted form, his
+/// displayed value, his value's base (`GetAgeAdjustedPlayerFormFactor`,
+/// `GetDisplayedPlayerValue`, `GetAvgTeamValueBaseForCurrentPlayer`).
+pub(crate) fn player_value(slot: u16) -> (i16, u16, u16) {
+    /// A player's record's bytes.
+    const PLAYER: usize = 38;
+    // SAFETY: the club's player's record, within the club's buffer for a slot of its 32, then
+    // upstream's functions on it.
+    unsafe {
+        let club = (&raw mut buffers::_careerTeam).cast::<u8>();
+        let player = club.wrapping_add(usize::from(slot) * PLAYER);
+        let form = status::GetAgeAdjustedPlayerFormFactor(player);
+        let value = teams::GetDisplayedPlayerValue(player);
+        let base = status::GetAvgTeamValueBaseForCurrentPlayer(super::stubs::_selTeamNumber, slot);
+        (form, value, base)
+    }
+}
+
+/// Upstream's career tables: the price steps' value indices, the value bases, the form
+/// divisors.
+pub(crate) fn tables() -> (Vec<i8>, Vec<u16>, Vec<u8>) {
+    /// The form divisors' entries.
+    const DIVISORS: usize = 50;
+    // SAFETY: plain reads of upstream's tables, the divisors' its 50 bytes.
+    unsafe {
+        let divisors = std::slice::from_raw_parts(form_divisors_table(), DIVISORS).to_vec();
+        let indices = bulk::_avgTeamValues;
+        let bases = imports::_avgTeamValueBases;
+        (indices.to_vec(), bases.to_vec(), divisors)
+    }
+}
+
+/// Whether a world's gate saturates (`WorldFinance_On`, as the match's money asks it).
+static mut WORLD_MONEY: bool = false;
+
+/// The gates financial fair play counted (`Ffp_Gate`'s credits).
+static GATES: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new());
+
+/// Whether a world's club money is on (src/world_finance.c): the test's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldFinance_On() -> i32 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    i32::from(unsafe { WORLD_MONEY })
+}
+
+/// A gate counted by a world's financial fair play (src/world_finance.c): recorded.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Ffp_Gate(credited: i32) {
+    GATES.lock().expect("the gates").push(credited);
+}
+
+/// The bytes of a competition's image (`sizeof(DIYCompetitionEx)`).
+const COMPETITION_LEN: usize = 2640;
+
+/// The bytes of a selected team's record (`sizeof(TeamFileEx)`).
+const TEAM_LEN: usize = 684;
+
+/// The competition the match's money reads (`diyCompetitionStart`), as words for its alignment.
+static mut COMPETITION: [u16; COMPETITION_LEN / 2] = [0; COMPETITION_LEN / 2];
+
+/// The sides' records other than the career club's, as words.
+static mut SIDES: [[u16; TEAM_LEN / 2]; 2] = [[0; TEAM_LEN / 2]; 2];
+
+/// Upstream's money of a match (`UpdateCareerFinancesAfterMatch`) of `competition`, the
+/// tournament's state `tournament` (`_diyFileBufferCopy`), the sides (none the career club's,
+/// `&_careerTeam`), a world's gate saturating or not: its halt, the receipts' index and the
+/// gate's factor after (`_ballSpeed`, `_gateReceiptsFactor`, each from `trace`), the gates
+/// counted.
+pub(crate) fn match_money(
+    (competition, tournament): (&[u8; COMPETITION_LEN], &[u8]),
+    sides: [Option<&[u8; TEAM_LEN]>; 2],
+    saturates: bool,
+    trace: (u16, u16),
+) -> (Result<(), u16>, (u16, u16), Vec<i32>) {
+    use super::bindings::swos_amiga_ptr_imports_c as pointers;
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    // SAFETY: plain writes of globals the lock's holder owns, each image its record's size
+    // (checked), then upstream's function on them.
+    unsafe {
+        let state = (&raw mut pointers::_diyFileBufferCopy).cast::<u8>();
+        assert_eq!(
+            tournament.len(),
+            std::mem::size_of::<pointers::DIYTournamentState>(),
+            "the tournament's state's bytes"
+        );
+        state.copy_from_nonoverlapping(tournament.as_ptr(), tournament.len());
+        let image = (&raw mut COMPETITION).cast::<u8>();
+        image.copy_from_nonoverlapping(competition.as_ptr(), COMPETITION_LEN);
+        let club = (&raw mut buffers::_careerTeam).cast::<status::TeamFileEx>();
+        let mut pointers = [club; 2];
+        for (at, side) in sides.iter().enumerate() {
+            if let Some(record) = side {
+                let buffer = (&raw mut SIDES[at]).cast::<u8>();
+                buffer.copy_from_nonoverlapping(record.as_ptr(), TEAM_LEN);
+                pointers[at] = buffer.cast();
+            }
+        }
+        WORLD_MONEY = saturates;
+        GATES.lock().expect("the gates").clear();
+        typed::_ballSpeed = trace.0;
+        typed::_gateReceiptsFactor = trace.1;
+        let [home, opponent] = pointers;
+        let halt = super::halting(|| {
+            status::UpdateCareerFinancesAfterMatch(image.cast(), home, opponent);
+        });
+        let gates = std::mem::take(&mut *GATES.lock().expect("the gates"));
+        (halt, (typed::_ballSpeed, typed::_gateReceiptsFactor), gates)
+    }
+}
+
+/// The bytes of a career's competition slot (`sizeof(CompetitionSlotBuffer)`).
+const SLOT_LEN: usize = 3760;
+
+/// A slot the searches read (not the career league's), as words for its alignment.
+static mut SLOT: [u16; SLOT_LEN / 2] = [0; SLOT_LEN / 2];
+
+/// The competition a team is searched in: a slot's image, or the working tournament's state
+/// (`_diyFileBufferCopy`) and its current stage (`_diyCompetitionStart`).
+pub(crate) enum SearchedBuffer<'a> {
+    /// A slot's.
+    Slot(&'a [u8]),
+    /// The working tournament's.
+    Working(&'a [u8], &'a [u8]),
+}
+
+/// The selected teams `teams` written in turn and assigned their numbers (the others cleared),
+/// for the stubbed loader to give.
+///
+/// # Safety
+///
+/// The lock's holder's; the records their size (checked).
+unsafe fn set_selected(teams: &[([u8; 2], [u8; TEAM_LEN])]) {
+    use super::bindings::diy_competition_c as diy;
+    // SAFETY: the caller's.
+    unsafe {
+        let selected = (&raw mut diy::_selectedTeams).cast::<u8>();
+        let count = std::mem::size_of::<diy::TeamFileEx>();
+        assert_eq!(count, TEAM_LEN, "a selected team's record");
+        assert!(
+            teams.len() <= super::stubs::SELECTED_TEAMS,
+            "the selected teams"
+        );
+        selected.write_bytes(0, super::stubs::SELECTED_TEAMS * TEAM_LEN);
+        let mut assigned = [None; super::stubs::SELECTED_TEAMS];
+        for (at, (number, record)) in teams.iter().enumerate() {
+            selected
+                .add(at * TEAM_LEN)
+                .copy_from_nonoverlapping(record.as_ptr(), TEAM_LEN);
+            assigned[at] = Some(u16::from_be_bytes(*number));
+        }
+        super::stubs::ASSIGNED = assigned;
+    }
+}
+
+/// The selected teams `teams` written (`set_selected`), the competition `searched` set: the
+/// address upstream's searches take.
+///
+/// # Safety
+///
+/// The lock's holder's; the images their records' sizes (checked).
+unsafe fn set_search(
+    searched: &SearchedBuffer<'_>,
+    teams: &[([u8; 2], [u8; TEAM_LEN])],
+) -> *mut c_void {
+    use super::bindings::diy_competition_c as diy;
+    // SAFETY: the caller's.
+    unsafe {
+        set_selected(teams);
+        match searched {
+            SearchedBuffer::Slot(image) => {
+                assert_eq!(image.len(), SLOT_LEN, "a slot's image");
+                let slot = (&raw mut SLOT).cast::<u8>();
+                slot.copy_from_nonoverlapping(image.as_ptr(), SLOT_LEN);
+                slot.cast()
+            }
+            SearchedBuffer::Working(state, stage) => {
+                let working = (&raw mut diy::_diyFileBufferCopy).cast::<u8>();
+                assert_eq!(state.len(), std::mem::size_of::<diy::DIYTournamentState>());
+                working.copy_from_nonoverlapping(state.as_ptr(), state.len());
+                let start = (&raw mut diy::_diyCompetitionStart).cast::<u8>();
+                assert_eq!(stage.len(), COMPETITION_LEN, "a competition's image");
+                start.copy_from_nonoverlapping(stage.as_ptr(), COMPETITION_LEN);
+                working.cast()
+            }
+        }
+    }
+}
+
+/// Upstream's place of `team` in `searched` (`FindTeamInDIY`), the selected teams `teams`, a
+/// national team's manager or not, ranked (`_findTeamInDIY_SuppressSideEffectsFlag`) or not:
+/// its place or its halt, then `_diyFoundTeamIndex` and `_diyCompHasGroupStage` after.
+pub(crate) fn find_team(
+    searched: &SearchedBuffer<'_>,
+    team: u16,
+    teams: &[([u8; 2], [u8; TEAM_LEN])],
+    (national_selector, ranked): (bool, bool),
+) -> (Result<u16, u16>, u16, u16) {
+    use super::bindings::diy_competition_c as diy;
+    // SAFETY: the lock's holder's globals set, then upstream's search.
+    unsafe {
+        let competition = set_search(searched, teams);
+        super::stubs::_isNationalSelector = u16::from(national_selector);
+        imports::_findTeamInDIY_SuppressSideEffectsFlag = [u16::from(ranked)];
+        imports::_diyFoundTeamIndex = [0xAAAA];
+        imports::_diyCompHasGroupStage = [0xAAAA];
+        let mut place = 0;
+        let halt = super::halting(|| {
+            place = diy::FindTeamInDIY(team, competition.cast());
+        });
+        super::stubs::_isNationalSelector = 0;
+        imports::_findTeamInDIY_SuppressSideEffectsFlag = [0];
+        let [found] = imports::_diyFoundTeamIndex;
+        let [group] = imports::_diyCompHasGroupStage;
+        (halt.map(|()| place), found, group)
+    }
+}
+
+/// Upstream's count of `searched`'s teams dearer than `team` (`GetMoreExpensiveTeamsCount`),
+/// the selected teams `teams`: its count or its halt.
+pub(crate) fn dearer_teams(
+    searched: &SearchedBuffer<'_>,
+    team: u16,
+    teams: &[([u8; 2], [u8; TEAM_LEN])],
+) -> Result<u16, u16> {
+    use super::bindings::diy_competition_c as diy;
+    // SAFETY: the lock's holder's globals set, then upstream's count.
+    unsafe {
+        let competition = set_search(searched, teams);
+        let mut count = 0;
+        super::halting(|| {
+            count = diy::GetMoreExpensiveTeamsCount(team, competition.cast());
+        })
+        .map(|()| count)
+    }
+}
+
+/// A competition record the slot pointers point at when in play (their records are not read).
+static mut IN_PLAY: [u8; 2] = [0; 2];
+
+/// Upstream's season's financials (`InitializeCareerSeasonFinancials`), the secondary, the
+/// tertiary and the European slots in play or not, the selected teams `teams`: its halt, if any.
+pub(crate) fn season_finances(
+    in_play: [bool; 3],
+    teams: &[([u8; 2], [u8; TEAM_LEN])],
+) -> Result<(), u16> {
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    // SAFETY: the lock's holder's globals set, then upstream's function.
+    unsafe {
+        set_selected(teams);
+        let pointer = |on: bool| {
+            if on {
+                (&raw mut IN_PLAY).cast::<u8>()
+            } else {
+                std::ptr::null_mut()
+            }
+        };
+        let [secondary, tertiary, european] = in_play;
+        typed::_secondaryCompetitionPtr = pointer(secondary);
+        typed::_tertiaryCompetitionPtr = pointer(tertiary);
+        typed::_quaternaryCompetitionPtr = pointer(european);
+        let halt = super::halting(|| status::InitializeCareerSeasonFinancials());
+        typed::_secondaryCompetitionPtr = std::ptr::null_mut();
+        typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
+        typed::_quaternaryCompetitionPtr = std::ptr::null_mut();
+        halt
+    }
+}
+
+/// Upstream's starting balance (`InitializeStartingBalanceForNewSeason`), the selected teams
+/// `teams`: its halt, if any.
+pub(crate) fn starting_balance(teams: &[([u8; 2], [u8; TEAM_LEN])]) -> Result<(), u16> {
+    // SAFETY: the lock's holder's globals set, then upstream's function.
+    unsafe {
+        set_selected(teams);
+        super::halting(|| status::InitializeStartingBalanceForNewSeason())
+    }
+}
+
+/// Upstream's board's `function` (`GetBoardConfidenceScore`, `UpdateBoardConfidenceScore`,
+/// `PushBoardConfidenceHistory`) on the career's globals, the selected teams `teams`: what it
+/// returns, or its halt.
+pub(crate) fn board(function: BoardFn, teams: &[([u8; 2], [u8; TEAM_LEN])]) -> Result<i16, u16> {
+    // SAFETY: the lock's holder's globals set, then upstream's function.
+    unsafe {
+        set_selected(teams);
+        let mut value = 0;
+        super::halting(|| {
+            value = match function {
+                BoardFn::Score => status::GetBoardConfidenceScore(),
+                BoardFn::UpdateScore => status::UpdateBoardConfidenceScore(),
+                BoardFn::PushHistory => status::PushBoardConfidenceHistory(),
+            };
+        })
+        .map(|()| value)
+    }
+}
+
+/// The trophy tier a world's other confederation's tie gives (`Conti_TrophyTier`): the test's.
+static mut CONTI_TIER: i32 = -1;
+
+/// The trophy tier of a cup of another confederation (src/conti_season.c): the test's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Conti_TrophyTier() -> i32 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    unsafe { CONTI_TIER }
+}
+
+/// The competition records the in-play pointers point at: each its id, its first byte.
+static mut IN_PLAY_RECORDS: [[u8; 2]; 4] = [[0; 2]; 4];
+
+/// Upstream's season's trophies (`UpdateBoardConfidenceModifiers`) or reputation
+/// (`UpdateCareerReputationBonuses`) on the career's globals, the current, secondary, tertiary and
+/// European competitions' ids (none: not in play), the other confederation's tier, the selected
+/// teams `teams`: its halt, if any.
+pub(crate) fn trophies(
+    reputation: bool,
+    (ids, tier): ([Option<u8>; 4], i32),
+    teams: &[([u8; 2], [u8; TEAM_LEN])],
+) -> Result<(), u16> {
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    // SAFETY: the lock's holder's globals set, then upstream's function.
+    unsafe {
+        set_selected(teams);
+        CONTI_TIER = tier;
+        let records = (&raw mut IN_PLAY_RECORDS).cast::<[u8; 2]>();
+        let pointer = |at: usize| match ids[at] {
+            Some(id) => {
+                let record = records.add(at);
+                (*record)[0] = id;
+                record.cast::<u8>()
+            }
+            None => std::ptr::null_mut(),
+        };
+        typed::_currentCompetitionPtr = pointer(0);
+        typed::_secondaryCompetitionPtr = pointer(1);
+        typed::_tertiaryCompetitionPtr = pointer(2);
+        typed::_quaternaryCompetitionPtr = pointer(3);
+        let halt = super::halting(|| {
+            if reputation {
+                status::UpdateCareerReputationBonuses();
+            } else {
+                status::UpdateBoardConfidenceModifiers();
+            }
+        });
+        typed::_currentCompetitionPtr = std::ptr::null_mut();
+        typed::_secondaryCompetitionPtr = std::ptr::null_mut();
+        typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
+        typed::_quaternaryCompetitionPtr = std::ptr::null_mut();
+        CONTI_TIER = -1;
+        halt
+    }
+}
+
+/// The chairman's messages shown since the call began (`_currentMessage` at each).
+static SHOWN: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+
+/// The chairman's message shown (src/menus.c `ShowChairmanMessage`, the view's): recorded.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ShowChairmanMessage() {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let [message] = unsafe { imports::_currentMessage };
+    SHOWN.lock().expect("the messages").push(message);
+}
+
+/// Upstream's chairman (`MaybeSackManagerAfterSeasonReview` when `sack`, else
+/// `UpdateCareerChairmanWarningsAfterMatch`) on the career's globals, the secondary and tertiary
+/// slots in play or not, the game's tick, the selected teams `teams`: the messages shown, or its
+/// halt.
+pub(crate) fn chairman(
+    sack: bool,
+    (others, tick): ([bool; 2], u16),
+    teams: &[([u8; 2], [u8; TEAM_LEN])],
+) -> Result<Vec<u16>, u16> {
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    // SAFETY: the lock's holder's globals set, then upstream's function.
+    unsafe {
+        set_selected(teams);
+        let records = (&raw mut IN_PLAY_RECORDS).cast::<[u8; 2]>();
+        let [secondary, tertiary] = others;
+        typed::_secondaryCompetitionPtr = if secondary {
+            records.add(1).cast()
+        } else {
+            std::ptr::null_mut()
+        };
+        typed::_tertiaryCompetitionPtr = if tertiary {
+            records.add(2).cast()
+        } else {
+            std::ptr::null_mut()
+        };
+        imports::_currentGameTick = [tick];
+        SHOWN.lock().expect("the messages").clear();
+        let halt = super::halting(|| {
+            if sack {
+                status::MaybeSackManagerAfterSeasonReview();
+            } else {
+                status::UpdateCareerChairmanWarningsAfterMatch();
+            }
+        });
+        typed::_secondaryCompetitionPtr = std::ptr::null_mut();
+        typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
+        halt.map(|()| std::mem::take(&mut *SHOWN.lock().expect("the messages")))
+    }
 }

@@ -148,6 +148,50 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
 - `career::state`: the career's state (M7 #1), as the save's schema types it: the save's scalars
   (`career_save::CareerScalars`) and the career club's record, fielding the scalars' line-up as
   a `sim::MatchTeam`.
+- `career::board`: the board's confidence (M7 #3a): the club's lead over its expected rank
+  (`confidence_delta`), the confidence (`confidence_score`), the trophies' score
+  (`update_confidence_score`), the history moved on (`push_confidence_history`).
+- `career::chairman`: the chairman (M7 #3c): a contract not renewed after a poor season
+  (`maybe_not_renewed`), the warnings after a match (`warnings_after_match`), each giving the
+  `ChairmanMessage` the view shows.
+- `career::finances`: the career's money (M7 #2b): the balance clamped and the club's status
+  after it (`clamp_balance`, `clear_overdraft_if_recovered`), the week's deductions
+  (`deduct_weeks`: each week since the last one charged, by the key cache's current entry, its
+  wages and running costs out of the balance and into the bills and the season's totals, a
+  world's weekly income after each through a hook). `career::state::SeasonTotals` holds the
+  season's totals the save leaves.
+- `competition::slot`: a career's competition slot (`CompetitionSlotBuffer`, M7 #2d2a): its
+  tournament's state, its current stage's snapshot, and the competition a league's or a cup's
+  reads over the same bytes.
+- `competition::place`: a team's place in a competition and its dearer teams (M7 #2d2a;
+  upstream `FindTeamInDIY`, `GetMoreExpensiveTeamsCount`): every path (a league's standing, a
+  cup's bracket, a tournament's stages), on a career's slot or the working tournament, a world's
+  zones for the career league's slot.
+- `career::gate`: the match's money (M7 #2d1): `match_money`, a match's gate receipts by its
+  competition (a league's by division, standing, crowd and price; a cup's by its round; a
+  tournament's by its stage), into the receipts, the balance and the season's totals; a world's
+  club money through `finances::WorldMoney` (`NoWorldMoney`: World 1996-97's). Upstream's halts
+  are `GateError::Halt` with its reason.
+- `career::season_money`: the season's money (M7 #2d2b): `season_finances` (the expected rank,
+  the team value divisor, the club's value, the running costs, the season's totals cleared) and
+  `starting_balance` (the value base by rank and chance, the bonuses), the slots in play an
+  input.
+- `career::trophies`: the season's trophies and the reputation (M7 #3b): `update_modifiers` (a
+  national manager's qualifications, the trophies won and their bonuses) and `update_reputation`,
+  each competition in play a `Class` (the world's), the other confederations' trophy tier an
+  input.
+- `career::wages`: the career club's wages (M7 #2c): a player's age-adjusted form, displayed
+  value and its base (`age_adjusted_form`, `displayed_value`, `value_base`), his weekly wage
+  (`update_wage`: a trialist's and a reserve's share, the scale, the params' percent; a world's
+  facts of him, `WageFacts`), the club's total by its line-up (`total_wages`), a wage removed
+  (`remove_wage`). `career::tables` holds upstream's value indices, value bases and form
+  divisors.
+- `career::params`: the career's params (M7 #2a, D12), `CareerParams::of` a world's
+  `rules/career_params.json` over upstream's compiled defaults (src/career_params.c), as
+  upstream's `DataJson_LoadCareerParams` reads it: a knob left keeps its default, a per-division
+  knob takes its first four values (an empty list the next list's first, as upstream's JSON
+  reader finds it), then the loader's clamps (the seasons, the capacities, the modes, the
+  chances).
 - `value`: a team's average price (its 16 players' price bytes, `average_price`), the selected
   teams' average of theirs (`selected_teams_average`, a game of equal teams' yardstick: totalled
   in a word, sign-extended, as upstream's teams.c does) and a competition's `Strength` (the

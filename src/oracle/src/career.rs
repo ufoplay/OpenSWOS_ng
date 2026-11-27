@@ -54,6 +54,154 @@ pub enum ScalarValue {
     Words(Vec<u32>),
 }
 
+/// The season's totals upstream keeps outside the save (src/swos_amiga_data_imports.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SeasonTotals {
+    /// `_seasonWeeksDeducted`.
+    pub weeks_deducted: u16,
+    /// `_seasonRunningCostsAccum`.
+    pub running_costs: i32,
+    /// `_seasonRunningCostsAccum2`.
+    pub running_costs_again: i32,
+    /// `_seasonWagesAccum`.
+    pub wages: i32,
+    /// `_seasonGateReceiptsAccum`.
+    pub gate_receipts: i32,
+    /// `_seasonGateReceiptsAccum2`.
+    pub gate_receipts_again: i32,
+    /// `_seasonMatchReceiptsCount`.
+    pub match_receipts: u16,
+}
+
+/// A career function of upstream's (src/career_status.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CareerFn {
+    /// `ClampNewBalanceAndUpdateClubStatus`.
+    ClampBalance,
+    /// `ClearOverdraftStateIfRecovered`.
+    ClearOverdraft,
+    /// `ApplyWeeklyFinancialDeductions`, a world's weekly income crediting `credit` each week.
+    DeductWeeks {
+        /// The weekly income's credit.
+        credit: i32,
+    },
+    /// `Career_UpdatePlayerWeeklyWageCache` of the club's player of record `slot`.
+    UpdateWage {
+        /// The player's record.
+        slot: u16,
+    },
+    /// `Career_RemovePlayerWeeklyWageAndRecalcWeeklyWages` of the club's player of record
+    /// `slot`.
+    RemoveWage {
+        /// The player's record.
+        slot: u16,
+    },
+}
+
+/// A board's function of upstream's (src/career_status.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoardFn {
+    /// `GetBoardConfidenceScore`.
+    Score,
+    /// `UpdateBoardConfidenceScore`.
+    UpdateScore,
+    /// `PushBoardConfidenceHistory`.
+    PushHistory,
+}
+
+/// A world's facts of a club player's wage, as the oracle's stubs give them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WageFacts {
+    /// One of a world club's own extras (`SquadExtras_IsOwnExtra`).
+    pub own_extra: bool,
+    /// His B team call-up's kind (`BTeam_CalledKind`: 1 for a match).
+    pub call_up: u8,
+}
+
+/// Upstream's reckoning of a club player's value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlayerValue {
+    /// `GetAgeAdjustedPlayerFormFactor`.
+    pub form: i16,
+    /// `GetDisplayedPlayerValue`.
+    pub displayed: u16,
+    /// `GetAvgTeamValueBaseForCurrentPlayer`.
+    pub base: u16,
+}
+
+/// A match the career club played, for upstream's money of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchMoneySetup {
+    /// The competition's image (`diyCompetitionStart`, `DIYCompetitionEx`).
+    pub competition: Box<[u8; 2640]>,
+    /// The tournament's state (`_diyFileBufferCopy`, `DIYTournamentState`).
+    pub tournament: Vec<u8>,
+    /// The home side's record (`TeamFileEx`): none the career club's.
+    pub home: Option<[u8; 684]>,
+    /// The opponent's, as the home side's.
+    pub opponent: Option<[u8; 684]>,
+    /// Whether a world's gate saturates (`WorldFinance_On`).
+    pub saturates: bool,
+    /// The receipts' index and the gate's factor before (`_ballSpeed`, `_gateReceiptsFactor`).
+    pub trace: (u16, u16),
+}
+
+/// Upstream's money of a match: its halt, the receipts' index and the gate's factor after,
+/// the gates financial fair play counted (`Ffp_Gate`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchMoneyOutcome {
+    /// The halt's reason, if it halted.
+    pub halt: Option<u16>,
+    /// `_ballSpeed`, `_gateReceiptsFactor` after.
+    pub trace: (u16, u16),
+    /// The gates counted.
+    pub gates: Vec<i32>,
+}
+
+/// A competition a team is searched in: a career slot's image (not the career league's), or the
+/// working tournament's state and its current stage.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Searched {
+    /// A slot's image (`CompetitionSlotBuffer`).
+    Slot(Vec<u8>),
+    /// The working tournament's state (`_diyFileBufferCopy`) and its stage
+    /// (`_diyCompetitionStart`).
+    Working(Vec<u8>, Vec<u8>),
+}
+
+impl Searched {
+    /// The buffers.
+    fn buffer(&self) -> ffi::career::SearchedBuffer<'_> {
+        match self {
+            Self::Slot(image) => ffi::career::SearchedBuffer::Slot(image),
+            Self::Working(state, stage) => ffi::career::SearchedBuffer::Working(state, stage),
+        }
+    }
+}
+
+/// Upstream's place of a team: its place or its halt's reason, `_diyFoundTeamIndex` and
+/// `_diyCompHasGroupStage` after (each 0xAAAA before).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TeamPlace {
+    /// The place, or the halt's reason.
+    pub place: Result<u16, u16>,
+    /// `_diyFoundTeamIndex`.
+    pub found_index: u16,
+    /// `_diyCompHasGroupStage`.
+    pub group_stage: u16,
+}
+
+/// Upstream's career tables.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CareerTables {
+    /// `_avgTeamValues`.
+    pub value_indices: Vec<i8>,
+    /// `_avgTeamValueBases`.
+    pub value_bases: Vec<u16>,
+    /// `kPlayerAgeToFormDivisorTable`.
+    pub form_divisors: Vec<u8>,
+}
+
 impl Oracle {
     /// The career's scalar table's fields, in its order.
     #[must_use]
@@ -86,5 +234,187 @@ impl Oracle {
     #[must_use]
     pub fn career_club(&mut self) -> [u8; CLUB_RECORD] {
         ffi::career::club()
+    }
+
+    /// The season's totals the save leaves set (`_seasonWeeksDeducted`, the totals of the
+    /// running costs and the wages).
+    pub fn set_career_season(&mut self, totals: SeasonTotals) {
+        ffi::career::set_season(totals);
+    }
+
+    /// The season's totals as upstream has them.
+    #[must_use]
+    pub fn career_season(&mut self) -> SeasonTotals {
+        ffi::career::season()
+    }
+
+    /// Upstream's `function` on the career's globals: the times a world's weekly income was
+    /// charged (`WorldFinance_Charge`, the oracle's stub crediting the balance).
+    pub fn call_career(&mut self, function: CareerFn) -> u32 {
+        ffi::career::call(function)
+    }
+
+    /// The club's 32 records' wage facts the stubs of a world's components give
+    /// (`SquadExtras_IsOwnExtra`, `BTeam_CalledKind`).
+    pub fn set_wage_facts(&mut self, facts: [WageFacts; 32]) {
+        ffi::career::set_wage_facts(facts.map(|facts| (facts.own_extra, facts.call_up)));
+    }
+
+    /// Upstream's reckoning of the club's player of record `slot` (of its 32).
+    #[must_use]
+    pub fn career_player_value(&mut self, slot: u16) -> PlayerValue {
+        let (form, displayed, base) = ffi::career::player_value(slot);
+        PlayerValue {
+            form,
+            displayed,
+            base,
+        }
+    }
+
+    /// Upstream's money of a match the career club played (`UpdateCareerFinancesAfterMatch`).
+    #[must_use]
+    pub fn career_match_money(&mut self, setup: &MatchMoneySetup) -> MatchMoneyOutcome {
+        let sides = [setup.home.as_ref(), setup.opponent.as_ref()];
+        let (halt, trace, gates) = ffi::career::match_money(
+            (&setup.competition, &setup.tournament),
+            sides,
+            setup.saturates,
+            setup.trace,
+        );
+        MatchMoneyOutcome {
+            halt: halt.err(),
+            trace,
+            gates,
+        }
+    }
+
+    /// Upstream's place of `team` in `searched` (`FindTeamInDIY`), the selected teams `teams`
+    /// (each its number and record; `VerifyTeamLoaded` gives the others by their ordinals), a
+    /// national team's manager or not, ranked or not (`_findTeamInDIY_SuppressSideEffectsFlag`).
+    #[must_use]
+    pub fn find_team_in_competition(
+        &mut self,
+        searched: &Searched,
+        team: u16,
+        teams: &[([u8; 2], [u8; 684])],
+        (national_selector, ranked): (bool, bool),
+    ) -> TeamPlace {
+        let (place, found_index, group_stage) =
+            ffi::career::find_team(&searched.buffer(), team, teams, (national_selector, ranked));
+        TeamPlace {
+            place,
+            found_index,
+            group_stage,
+        }
+    }
+
+    /// Upstream's count of `searched`'s teams dearer than `team` (`GetMoreExpensiveTeamsCount`),
+    /// the selected teams `teams`: its count, or its halt's reason.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt.
+    pub fn dearer_teams(
+        &mut self,
+        searched: &Searched,
+        team: u16,
+        teams: &[([u8; 2], [u8; 684])],
+    ) -> Result<u16, u16> {
+        ffi::career::dearer_teams(&searched.buffer(), team, teams)
+    }
+
+    /// Upstream's season's financials (`InitializeCareerSeasonFinancials`) on the career's
+    /// globals, the secondary, tertiary and European slots in play or not (their pointers), the
+    /// selected teams `teams`.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_season_finances(
+        &mut self,
+        in_play: [bool; 3],
+        teams: &[([u8; 2], [u8; 684])],
+    ) -> Result<(), u16> {
+        ffi::career::season_finances(in_play, teams)
+    }
+
+    /// Upstream's starting balance (`InitializeStartingBalanceForNewSeason`) on the career's
+    /// globals, the selected teams `teams`.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_starting_balance(&mut self, teams: &[([u8; 2], [u8; 684])]) -> Result<(), u16> {
+        ffi::career::starting_balance(teams)
+    }
+
+    /// Upstream's board's `function` on the career's globals, the selected teams `teams`.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_board(
+        &mut self,
+        function: BoardFn,
+        teams: &[([u8; 2], [u8; 684])],
+    ) -> Result<i16, u16> {
+        ffi::career::board(function, teams)
+    }
+
+    /// Upstream's season's trophies (`UpdateBoardConfidenceModifiers`) or reputation
+    /// (`UpdateCareerReputationBonuses`, when `reputation`) on the career's globals: the current,
+    /// secondary, tertiary and European competitions' ids (none: not in play), a world's other
+    /// confederation's trophy tier (`Conti_TrophyTier`, -1 none), the selected teams `teams`.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_trophies(
+        &mut self,
+        reputation: bool,
+        (ids, tier): ([Option<u8>; 4], i32),
+        teams: &[([u8; 2], [u8; 684])],
+    ) -> Result<(), u16> {
+        ffi::career::trophies(reputation, (ids, tier), teams)
+    }
+
+    /// Upstream's chairman (`MaybeSackManagerAfterSeasonReview` when `sack`, else
+    /// `UpdateCareerChairmanWarningsAfterMatch`) on the career's globals: the secondary and
+    /// tertiary slots in play or not, the game's tick (`_currentGameTick`), the selected teams
+    /// `teams`; the messages shown (`ShowChairmanMessage`, the oracle's stub).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_chairman(
+        &mut self,
+        sack: bool,
+        (others, tick): ([bool; 2], u16),
+        teams: &[([u8; 2], [u8; 684])],
+    ) -> Result<Vec<u16>, u16> {
+        ffi::career::chairman(sack, (others, tick), teams)
+    }
+
+    /// Upstream's career tables.
+    #[must_use]
+    pub fn career_tables(&mut self) -> CareerTables {
+        let (value_indices, value_bases, form_divisors) = ffi::career::tables();
+        CareerTables {
+            value_indices,
+            value_bases,
+            form_divisors,
+        }
+    }
+
+    /// Upstream's career params loaded from a world's file `text` over its compiled defaults
+    /// (`DataJson_LoadCareerParams`, the file put in `folder`, which it reads from): each field
+    /// by name, in the struct's order (a per-division knob's as `name[division]`).
+    #[must_use]
+    pub fn load_career_params(
+        &mut self,
+        folder: &std::path::Path,
+        text: &[u8],
+    ) -> Vec<(&'static str, i64)> {
+        ffi::career::load_params(folder, text)
     }
 }

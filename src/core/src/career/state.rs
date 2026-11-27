@@ -1,7 +1,8 @@
 //! The career's state (docs/PLAN.md M7 #1): what upstream's career globals hold, as the save's
 //! schema types it (D4, §3): the save's scalar table (`career_save::CareerScalars`, upstream
 //! `s_career_scalars`) and the career club's record with its reserves (`_careerTeam`), fielding
-//! its match line-up (the scalars' `_currentMatchPlayers`, `_careerNumPlayers`).
+//! its match line-up (the scalars' `_currentMatchPlayers`, `_careerNumPlayers`); and the season's
+//! totals upstream keeps outside the save.
 
 use thiserror::Error;
 
@@ -16,6 +17,34 @@ pub struct CareerState {
     pub scalars: CareerScalars,
     /// The career club's record and its 32 players' (`_careerTeam`, `CareerTeamEx`).
     pub club: Box<[u8; CAREER_RECORD_LEN]>,
+    /// The season's totals, not saved.
+    pub season: SeasonTotals,
+}
+
+/// The season's running totals upstream keeps outside the save (src/swos_amiga_data_imports.c),
+/// zeroed at the season's start (`InitializeCareerSeasonFinancials`).
+///
+/// Faithful to the original: the save leaves them, so a career loaded in a new process starts
+/// them at zero, its weeks deducted (which the job offers and the season's review read) with
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SeasonTotals {
+    /// The weeks whose wages and running costs were deducted (`_seasonWeeksDeducted`).
+    pub weeks_deducted: u16,
+    /// The running costs deducted (`_seasonRunningCostsAccum`; written, never read).
+    pub running_costs: i32,
+    /// The running costs deducted, a second total (`_seasonRunningCostsAccum2`; written, never
+    /// read).
+    pub running_costs_again: i32,
+    /// The wages deducted (`_seasonWagesAccum`; written, never read).
+    pub wages: i32,
+    /// The gate receipts credited (`_seasonGateReceiptsAccum`; written, never read).
+    pub gate_receipts: i32,
+    /// The gate receipts credited, a second total (`_seasonGateReceiptsAccum2`; written, never
+    /// read).
+    pub gate_receipts_again: i32,
+    /// The matches whose gates were counted (`_seasonMatchReceiptsCount`; written, never read).
+    pub match_receipts: u16,
 }
 
 /// Why the career's state cannot give its club.
@@ -77,7 +106,11 @@ mod tests {
         };
         let mut club = Box::new([0; CAREER_RECORD_LEN]);
         club[0] = 7;
-        CareerState { scalars, club }
+        CareerState {
+            scalars,
+            club,
+            season: SeasonTotals::default(),
+        }
     }
 
     #[test]

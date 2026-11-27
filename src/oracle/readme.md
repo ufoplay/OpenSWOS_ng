@@ -322,6 +322,68 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   (`_careerTeam`), set in upstream's globals and read back as `core::career::state::CareerState`,
   loaded again and read back as themselves. The career's storage files are data units; the
   globals the oracle's stubs already hold are `replaced` (weak).
+- `tests/career_board.rs`, the board's confidence: a random career (its league's slot a random
+  competition of the club's, its expected rank, history, trophies' score and flags, division; a
+  national team's manager now and then): the confidence, the trophies' score updated, the history
+  moved on (`Oracle::career_board`), each's return, the career after and each halt alike.
+- `tests/career_chairman.rs`, the chairman: a random career (its league's slot a random
+  competition of the club's, its warnings on or off, its places; the other slots in play or not,
+  finished or not; the warnings' states and cooldowns, the balance, the expected rank, the
+  month and the job offers' bias, the divisor, a lost match, a slot updated; a national manager
+  now and then; the review and the trophies), the generators at random states, the tick random:
+  the contract not renewed and the warnings after a match alike (`Oracle::career_chairman`: the
+  messages shown, `ShowChairmanMessage` the oracle's stub), the career and the generators after.
+- `tests/career_finances.rs`, the career's money: random balances (near their most, near zero,
+  any), weekly wages and running costs, bills, club statuses, season's totals and key cache
+  entries (mostly within the cache, the week near the last one charged), the balance clamped,
+  the overdraft's warning lifted and the week's deductions on both sides
+  (`Oracle::call_career`; a world's weekly income `WorldFinance_Charge`, the oracle's stub,
+  crediting a random amount each week, counted); the career after alike
+  (`Oracle::set_career_season`, `career_season`: the totals the save leaves).
+- `tests/competition_place.rs`, a team's place and its dearer teams: a random league, cup or
+  tournament (coherent: its teams, order, grid, bracket, stages and current stage's competition;
+  now and then wild), in a slot buffer of the oracle's or as the working tournament
+  (`_diyFileBufferCopy`, `_diyCompetitionStart`), its teams' records the stubbed loader's
+  (`Oracle::find_team_in_competition`, `dearer_teams`): the place or the halt, what the search
+  leaves (`_diyFoundTeamIndex`, `_diyCompHasGroupStage`), the dearer teams alike.
+- `tests/career_gate.rs`, the match's money: a random match of the career club's (its
+  competition's type word, type, groups, teams, rounds, legs, crowd and league places mostly
+  coherent; the tournament's stage; the club home, away or neither), a random career's money and
+  random gate params (by upstream's loader), a world's gate saturating or not
+  (`Oracle::career_match_money`: `UpdateCareerFinancesAfterMatch` on the oracle's competition
+  and side buffers, `WorldFinance_On` and `Ffp_Gate` the oracle's stubs): the career after alike,
+  the gates counted, the receipts' index and the gate's factor upstream leaves (`_ballSpeed`,
+  `_gateReceiptsFactor`), each halt.
+- `tests/career_season_money.rs`, the season's money: a random career at a season's start (its
+  four slots random competitions of the club's, `slot_harness`, each in play or not through the
+  slot pointers; its wages, divisor, balances, bonuses, division and expected rank random; the
+  club's and the other teams' records random) and random value and running costs params: the
+  season's financials and the starting balance (the second generator at a random state, which
+  the save's scalars hold) alike, each halt alike (`Oracle::career_season_finances`,
+  `career_starting_balance`).
+- `tests/career_trophies.rs`, the season's trophies and the reputation: a random career at a
+  season's end (its four slots random competitions of the club's, each won or not; the
+  competitions in play random ids of upstream's or none, their classes as `comp_identity.h`
+  says; a national manager now and then, his tournaments' flags and hosts; the European cups'
+  slot index and another confederation's trophy tier, `Conti_TrophyTier` the oracle's stub's):
+  `UpdateBoardConfidenceModifiers` and `UpdateCareerReputationBonuses` alike
+  (`Oracle::career_trophies`: the in-play pointers at records of those ids); a focused property of
+  a national manager in a qualifier's grouped table, the club about its qualifying places.
+- `tests/career_wages.rs`, the career club's wages: the career's tables as upstream's
+  (`Oracle::career_tables`); a random club (prices mostly within the steps, trialists and
+  reserves, random modifiers, wages, line-up and players, the wages' divisor), random wage
+  params (by upstream's loader) and random world facts of each record (`Oracle::set_wage_facts`:
+  the stubs of `SquadExtras_IsOwnExtra` and `BTeam_CalledKind`): a player's form, value and base
+  (`Oracle::career_player_value`), his wage reckoned or removed (`CareerFn::UpdateWage`,
+  `RemoveWage`), the career after alike. The oracle's `GetPlayer` gives the career club's records
+  for `_selTeamNumber`.
+- `tests/career_params.rs`, the career's params: a random world's `career_params.json` (a
+  random subset of the knobs in a random order, values at their clamps' edges, a per-division
+  knob of none to six values, notes; an empty file) loaded by upstream's
+  `DataJson_LoadCareerParams` over its compiled defaults (`Oracle::load_career_params`: the file
+  in a test folder, `swos_data_path` the oracle's stub; `src/mjson.c` a unit) and by
+  `core::career::params::CareerParams::of`, every field alike; World 1996-97's file, the
+  original's values.
 - `tests/fade.rs`, `fade`: a vertical blank's fade ticks and the waits for a fade out, in, and
   out and in, from the screen faded in, out or any word, a fade-in at each level, asked for, none
   or any; upstream's fade-out's level after each answered (none under way).

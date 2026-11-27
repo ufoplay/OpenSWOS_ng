@@ -4,10 +4,10 @@
 #![allow(dead_code)]
 
 use openswos_career_save_resource::CareerScalars;
-use openswos_core::career::state::CareerState;
+use openswos_core::career::state::{CareerState, SeasonTotals};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
-use openswos_oracle::career::{CLUB_RECORD, ScalarField, ScalarKind, ScalarValue};
+use openswos_oracle::career::{self, CLUB_RECORD, ScalarField, ScalarKind, ScalarValue};
 use proptest::prelude::*;
 use serde_json::{Map, Value};
 
@@ -214,7 +214,8 @@ pub fn fields() -> Vec<ScalarField> {
     Oracle::lock().career_scalar_fields()
 }
 
-/// `state` loaded into upstream's career globals: its scalars by the table, its club's record.
+/// `state` loaded into upstream's career globals: its scalars by the table, its club's record,
+/// its season's totals.
 ///
 /// # Errors
 ///
@@ -231,6 +232,24 @@ pub fn load(
     oracle.set_career_scalars(&table_values(fields, &state.scalars))?;
     let club: [u8; CLUB_RECORD] = state.club.as_slice().try_into().expect("the club's bytes");
     oracle.set_career_club(&club);
+    let SeasonTotals {
+        weeks_deducted,
+        running_costs,
+        running_costs_again,
+        wages,
+        gate_receipts,
+        gate_receipts_again,
+        match_receipts,
+    } = state.season;
+    oracle.set_career_season(career::SeasonTotals {
+        weeks_deducted,
+        running_costs,
+        running_costs_again,
+        wages,
+        gate_receipts,
+        gate_receipts_again,
+        match_receipts,
+    });
     Ok(())
 }
 
@@ -242,11 +261,33 @@ pub fn load(
 pub fn read(oracle: &mut Oracle, fields: &[ScalarField]) -> Result<CareerState, String> {
     let scalars = scalars_of(fields, &oracle.career_scalars())?;
     let club = Box::new(oracle.career_club());
-    Ok(CareerState { scalars, club })
+    let career::SeasonTotals {
+        weeks_deducted,
+        running_costs,
+        running_costs_again,
+        wages,
+        gate_receipts,
+        gate_receipts_again,
+        match_receipts,
+    } = oracle.career_season();
+    let season = SeasonTotals {
+        weeks_deducted,
+        running_costs,
+        running_costs_again,
+        wages,
+        gate_receipts,
+        gate_receipts_again,
+        match_receipts,
+    };
+    Ok(CareerState {
+        scalars,
+        club,
+        season,
+    })
 }
 
 /// A career of random `values` and `club`, as upstream's globals hold them once set (its
-/// overlapping fields agreeing, as a career's do).
+/// overlapping fields agreeing, as a career's do), its season's totals as they were.
 ///
 /// # Errors
 ///

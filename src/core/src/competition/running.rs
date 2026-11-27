@@ -26,6 +26,29 @@ const STANDINGS: usize = 1488;
 /// The offset of the league's places by standing (`teamEntryOffsets`).
 const TEAM_ENTRY_OFFSETS: usize = 118;
 
+/// The offset of a cup's teams (`cupTeamIds`).
+const CUP_TEAMS: usize = 598;
+
+/// The offset of a cup's grid (`teamGridPairings`).
+const GRID_PAIRINGS: usize = 726;
+
+/// The offset of a cup's rounds' legs (`roundLegs`).
+const CUP_ROUND_LEGS: usize = 110;
+
+/// The offset of a tournament's stages' slots (`DIYTournamentSlot`s), which a career's match
+/// money reads through a competition's image (upstream `(uint8_t *)comp + stage * 0x76 +
+/// 0x15A`, the tournament's layout).
+const STAGE_SLOTS: usize = 0x15A;
+
+/// The bytes of a stage's slot.
+const STAGE_SLOT_LEN: usize = 0x76;
+
+/// A stage slot's word of its league format (`isLeagueFormat`).
+const STAGE_LEAGUE_FORMAT: usize = 4;
+
+/// A stage slot's word of its legs (`formatFlag16E`).
+const STAGE_LEGS: usize = 20;
+
 /// The offset of the league's teams (`leagueTeamIds`).
 const LEAGUE_TEAMS: usize = 310;
 
@@ -329,6 +352,45 @@ impl RunningCompetition {
         TEAM_ENTRY_OFFSETS + (place + 1) * <u16 as Field>::LEN <= IMAGE_LEN
     }
 
+    /// Whether a cup's grid's place `place` (`teamGridPairings`) lies within the image.
+    #[must_use]
+    pub fn has_grid_pairing(place: usize) -> bool {
+        GRID_PAIRINGS + place < IMAGE_LEN
+    }
+
+    /// A cup's team `index` (`cupTeamIds`), signed as upstream's indices are (below zero, the
+    /// bytes before the cup's teams): none outside the image.
+    #[must_use]
+    pub fn cup_team_signed(&self, index: i16) -> Option<TeamBytes> {
+        let offset = isize::try_from(CUP_TEAMS).ok()? + 2 * isize::from(index);
+        let offset = usize::try_from(offset).ok()?;
+        (offset + <TeamBytes as Field>::LEN <= IMAGE_LEN).then(|| self.get(offset))
+    }
+
+    /// Whether cup round `index`'s legs lie within the image.
+    #[must_use]
+    pub fn has_cup_round(index: usize) -> bool {
+        CUP_ROUND_LEGS + (index + 1) * <u16 as Field>::LEN <= IMAGE_LEN
+    }
+
+    /// Stage `stage`'s league format word (`isLeagueFormat`), the image read as a tournament's
+    /// slots are laid out: none past the image.
+    #[must_use]
+    pub fn stage_is_league_format(&self, stage: usize) -> Option<u16> {
+        self.word_within(STAGE_SLOTS + stage * STAGE_SLOT_LEN + STAGE_LEAGUE_FORMAT)
+    }
+
+    /// Stage `stage`'s legs word (`formatFlag16E`), as [`Self::stage_is_league_format`].
+    #[must_use]
+    pub fn stage_legs(&self, stage: usize) -> Option<u16> {
+        self.word_within(STAGE_SLOTS + stage * STAGE_SLOT_LEN + STAGE_LEGS)
+    }
+
+    /// The word at `offset`, if within the image.
+    fn word_within(&self, offset: usize) -> Option<u16> {
+        (offset + <u16 as Field>::LEN <= IMAGE_LEN).then(|| self.get(offset))
+    }
+
     /// Whether the league's team `index` lies within the image.
     #[must_use]
     pub fn has_league_team(index: usize) -> bool {
@@ -460,7 +522,7 @@ impl RunningCompetition {
         /// on into `competitionFormat` and past the match data, as upstream's does).
         league_team, set_league_team: TeamBytes = LEAGUE_TEAMS;
         /// A cup's legs, round by round (cup view `roundLegs[6]`).
-        cup_round_legs, set_cup_round_legs: u16 = 110;
+        cup_round_legs, set_cup_round_legs: u16 = CUP_ROUND_LEGS;
         /// A cup's extra time, round by round (`roundExtraTime[6]`).
         cup_round_extra_time, set_cup_round_extra_time: u16 = 122;
         /// A cup's penalties, round by round (`roundPenalties[6]`).
@@ -481,9 +543,9 @@ impl RunningCompetition {
         /// season's months, as words).
         cup_penalty_score, set_cup_penalty_score: u16 = 470;
         /// A cup's teams (`cupTeamIds[64]`).
-        cup_team, set_cup_team: TeamBytes = 598;
+        cup_team, set_cup_team: TeamBytes = CUP_TEAMS;
         /// The teams' grid pairings (`teamGridPairings[64]`).
-        grid_pairing, set_grid_pairing: u8 = 726;
+        grid_pairing, set_grid_pairing: u8 = GRID_PAIRINGS;
         /// The shuffle order (`teamShuffleOrder[698]`, whose bytes past its first 32 a cup's
         /// bracket uses as its scratch).
         shuffle_order, set_shuffle_order: u8 = 790;

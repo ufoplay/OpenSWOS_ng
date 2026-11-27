@@ -23,6 +23,9 @@ pub const TEAMS: usize = 64;
 /// The offset of the team ids (`teamIds`).
 pub(super) const TEAM_IDS: usize = 154;
 
+/// The offset of the teams (`teamIds`).
+const TEAMS_AT: usize = 154;
+
 /// The offset of the team order (`teamIndexOrder`).
 const TEAM_ORDER: usize = 1054;
 
@@ -119,7 +122,7 @@ impl TournamentState {
 
     arrays! {
         /// The teams (`teamIds[64]`): each its country, then its ordinal.
-        team, set_team: TeamBytes = 154;
+        team, set_team: TeamBytes = TEAMS_AT;
         /// Each team's group, by its index (`groupMap[64]`).
         group, set_group: u8 = 282;
         /// The teams' order, by index (`teamIndexOrder[64]`): the seeds' and the draws'.
@@ -163,6 +166,15 @@ impl TournamentState {
     #[must_use]
     pub fn has_slot(stage: usize) -> bool {
         SLOTS + stage * SLOT_LEN + SLOT_MONTHS <= STATE_LEN
+    }
+
+    /// Team `index` (`teamIds`), signed as upstream's indices are (below zero, the bytes before
+    /// the teams): none outside the image.
+    #[must_use]
+    pub fn team_signed(&self, index: i16) -> Option<TeamBytes> {
+        let offset = isize::try_from(TEAMS_AT).ok()? + 2 * isize::from(index);
+        let offset = usize::try_from(offset).ok()?;
+        (offset + 2 <= STATE_LEN).then(|| self.get(offset))
     }
 
     /// Whether place `place` of the team order lies within the image.

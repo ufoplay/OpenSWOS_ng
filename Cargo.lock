@@ -700,6 +700,8 @@ dependencies = [
 name = "openswos_core"
 version = "0.1.0"
 dependencies = [
+ "openswos_career_params_json_resource",
+ "openswos_career_save_resource",
  "openswos_common",
  "openswos_competitions_json_resource",
  "openswos_game_style",
@@ -764,6 +766,8 @@ version = "0.1.0"
 dependencies = [
  "bindgen",
  "cc",
+ "openswos_career_params_json_resource",
+ "openswos_career_save_resource",
  "openswos_common",
  "openswos_competitions_json_resource",
  "openswos_core",
@@ -778,6 +782,7 @@ dependencies = [
  "openswos_world_rules_resource",
  "proptest",
  "serde",
+ "serde_json",
  "thiserror",
  "toml",
 ]

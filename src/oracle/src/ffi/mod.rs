@@ -160,6 +160,16 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/test_rules_c.rs"));
     }
 
+    /// src/career_finances.c (data): the career's balance.
+    pub(crate) mod career_finances_c {
+        include!(concat!(env!("OUT_DIR"), "/career_finances_c.rs"));
+    }
+
+    /// src/career_params.c (data): the career's params.
+    pub(crate) mod career_params_c {
+        include!(concat!(env!("OUT_DIR"), "/career_params_c.rs"));
+    }
+
     /// src/career_team_buffers.c (data): the career club's record.
     pub(crate) mod career_team_buffers_c {
         include!(concat!(env!("OUT_DIR"), "/career_team_buffers_c.rs"));
@@ -195,8 +205,13 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/fixture_data_c.rs"));
     }
 
+    /// src/swos_data_typed_stubs.c (data): the match's money's writes nothing reads.
+    pub(crate) mod swos_data_typed_stubs_c {
+        include!(concat!(env!("OUT_DIR"), "/swos_data_typed_stubs_c.rs"));
+    }
+
     /// src/swos_amiga_ptr_imports.c (data): the round robins by size, the divisions' default
-    /// names, the lists of records.
+    /// names, the lists of records, the tournament's state.
     pub(crate) mod swos_amiga_ptr_imports_c {
         include!(concat!(env!("OUT_DIR"), "/swos_amiga_ptr_imports_c.rs"));
     }

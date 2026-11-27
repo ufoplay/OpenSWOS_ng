@@ -220,6 +220,8 @@ path = "src/diy_competition.c"
 functions = [
     "DIY_SortLeagueTableByStandings",
     "GetAveragePlayerPrice",
+    "FindTeamInDIY",
+    "GetMoreExpensiveTeamsCount",
     "DIY_ComputeAverageTeamStrengthTier",
     "DIY_ShuffleTeams",
     "DIY_SortAndShuffleTeamsByValue",
@@ -637,13 +639,18 @@ variables = ["_goalieFaces", "_useIndividualPlayerSkinColor"]
 # #10p), over the selected teams the oracle holds.
 [[unit]]
 path = "src/teams.c"
-functions = ["GetPlayerRandomNum", "GetAveragePlayerPriceInSelectedTeams"]
+functions = ["GetPlayerRandomNum", "GetAveragePlayerPriceInSelectedTeams", "GetDisplayedPlayerValue"]
 variables = ["_currentTeamNumber", "_playerPositions"]
 
 # The career's players' status: whether a player is available (`IsPlayerInjured`), the available
 # players and goalkeepers (#8b); the countdown of a simulated match's teams' statuses (#8d),
 # renamed `upstream_*`: the oracle's stub of its name runs it when a test asks for upstream's
-# simulation (`ffi::stubs`). The rest is the career's (M7).
+# simulation (`ffi::stubs`). The career's money (M7 #2): the balance clamped, the week's
+# deductions (a world's weekly income, src/world_finance.c `WorldFinance_Charge`, the oracle's
+# stub), the wages' cache (a world's own extras and B team's call-ups, src/squad_extras.c and
+# src/bteam.c, the oracle's stubs) and the form divisors' table, the match's money (a world's
+# gate saturation and financial fair play, `WorldFinance_On`, `Ffp_Gate`, the oracle's stubs).
+# The rest is the career's (M7).
 [[unit]]
 path = "src/career_status.c"
 functions = [
@@ -652,7 +659,25 @@ functions = [
     "GetNumberOfAvailableSubstitutes",
     "InitInGameTeams_WithMatchParam",
     "InitInGameTeams_PlayerControlled",
+    "ClampNewBalanceAndUpdateClubStatus",
+    "ClearOverdraftStateIfRecovered",
+    "ApplyWeeklyFinancialDeductions",
+    "GetAgeAdjustedPlayerFormFactor",
+    "GetAvgTeamValueBaseForCurrentPlayer",
+    "Career_UpdatePlayerWeeklyWageCache",
+    "Career_RemovePlayerWeeklyWageAndRecalcWeeklyWages",
+    "UpdateCareerFinancesAfterMatch",
+    "InitializeCareerSeasonFinancials",
+    "InitializeStartingBalanceForNewSeason",
+    "GetBoardConfidenceScore",
+    "UpdateBoardConfidenceScore",
+    "PushBoardConfidenceHistory",
+    "UpdateBoardConfidenceModifiers",
+    "UpdateCareerReputationBonuses",
+    "MaybeSackManagerAfterSeasonReview",
+    "UpdateCareerChairmanWarningsAfterMatch",
 ]
+statics = ["kPlayerAgeToFormDivisorTable"]
 renamed = ["InitInGameTeams_WithMatchParam"]
 variables = []
 
@@ -750,6 +775,7 @@ variables = [
     "_diyTeamShuffleScratch",
     "_skillValuePonders",
     "_plPricesIncreaseTable",
+    "_avgTeamValues",
     "_team1GoalCounterByPlayer",
     "_team2GoalCounterByPlayer",
     "_keyBuffer",
@@ -797,6 +823,16 @@ variables = [
 
 [[data]]
 path = "src/swos_data_typed_stubs.c"
+# What the match's money writes and nothing reads: a league's receipts' index, the gate's factor;
+# the career's competitions in play besides its league (the season's money counts their slots).
+variables = [
+    "_ballSpeed",
+    "_gateReceiptsFactor",
+    "_currentCompetitionPtr",
+    "_secondaryCompetitionPtr",
+    "_tertiaryCompetitionPtr",
+    "_quaternaryCompetitionPtr",
+]
 
 [[data]]
 path = "src/swos_globals.c"
@@ -823,9 +859,22 @@ path = "src/swos_amiga_data_imports.c"
 # the game's teams (`AI_SetControlsDirection`); who plays each of them and their records
 # (`InitTeamsData`); the pitch's ball factors and their tables (`UpdateBall`), its type
 # (`InitGameRestoreTeams` latches them by it); the game's first team's name's width (the result
-# panel's, `ShowResult`).
+# panel's, `ShowResult`); the season's totals the save leaves (M7 #2).
 variables = [
     "_keyCount",
+    "_seasonWeeksDeducted",
+    "_seasonRunningCostsAccum",
+    "_seasonRunningCostsAccum2",
+    "_seasonWagesAccum",
+    "_seasonGateReceiptsAccum",
+    "_seasonGateReceiptsAccum2",
+    "_seasonMatchReceiptsCount",
+    "_avgTeamValueBases",
+    "_diyFoundTeamIndex",
+    "_diyCompHasGroupStage",
+    "_findTeamInDIY_SuppressSideEffectsFlag",
+    "_currentMessage",
+    "_currentGameTick",
     "_teamsCountryNumbers",
     "_cachedPrimaryQualifiedTeamIds",
     "_cachedViewResultTeam1Goals",
@@ -922,13 +971,15 @@ variables = ["_careerNumPlayers"]
 [[data]]
 path = "src/swos_amiga_ptr_imports.c"
 # The round robins by size; the divisions' default names; the cups' round names; the national
-# teams' competitions and the continental suspensions' track (lists of records).
+# teams' competitions and the continental suspensions' track (lists of records); the
+# tournament's state a career's match's money reads its stages from.
 variables = [
     "_fixtureSchedulePtrTable",
     "_divisionStringTable",
     "_cupRoundStringTable",
     "_nationalTeamCompetitionsAndQualifications1",
     "_europeanCupsandNationalTeamCompetitionsAndQualifications",
+    "_diyFileBufferCopy",
 ]
 
 [[data]]
@@ -1261,6 +1312,8 @@ path = "src/career_manager_identity.c"
 
 [[data]]
 path = "src/career_params.c"
+# The career's params (M7 #2a), which the save format's loader reads a world's file into.
+variables = ["_careerParams"]
 
 [[data]]
 path = "src/career_season_info.c"
@@ -1283,14 +1336,21 @@ functions = ["GetPlayerInfoBreakPosition"]
 variables = []
 
 # The career's state (M7 #1): its scalars' table (`s_career_scalars`), by which the oracle sets
-# and reads the career's globals as upstream's save writes and loads them.
+# and reads the career's globals as upstream's save writes and loads them; the career's params'
+# loader (M7 #2a), which reads a world's file over the compiled defaults.
 [[unit]]
 path = "src/save_format_json.c"
-functions = []
+functions = ["DataJson_LoadCareerParams"]
 variables = []
 constants = ["FLD_.*"]
 types = ["FieldDesc"]
 statics = ["s_career_scalars"]
+
+# The JSON reader the params' loader reads a file with (M7 #2a).
+[[unit]]
+path = "src/mjson.c"
+functions = []
+variables = []
 
 # The career's globals' storage (M7 #1), which the scalars' table reaches: the career's
 # counters, finances, match and selector state, settings, transfer market's state, trophies'
@@ -1307,6 +1367,8 @@ path = "src/career_finance_tail.c"
 
 [[data]]
 path = "src/career_finances.c"
+# The balance, which the stub of a world's weekly income credits.
+variables = ["_newBalance"]
 
 [[data]]
 path = "src/career_index_tables.c"

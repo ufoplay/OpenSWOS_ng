@@ -490,7 +490,8 @@ pub(crate) extern "C-unwind" fn RenderSpriteBandsToCopperLists() {}
 
 /// A team's player's record, less its team's header (src/teams.c `GetPlayer`): the form's team
 /// of that number (the first's when both are), its base and the player's index's records (a
-/// word's bytes); none for another team.
+/// word's bytes); else the career club's when it is the career's (`_selTeamNumber`:
+/// `_careerTeam`); none for another team.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn GetPlayer(team: u16, player: u16) -> *mut u8 {
     // SAFETY: plain reads of globals the lock's holder owns; the address is the C's, for it to
@@ -504,6 +505,11 @@ pub(crate) extern "C-unwind" fn GetPlayer(team: u16, player: u16) -> *mut u8 {
                 let offset = player.wrapping_mul(PLAYER_RECORD);
                 return record.wrapping_add(usize::from(offset));
             }
+        }
+        if team == super::stubs::_selTeamNumber {
+            let club = (&raw mut super::bindings::career_team_buffers_c::_careerTeam).cast::<u8>();
+            let offset = player.wrapping_mul(PLAYER_RECORD);
+            return club.wrapping_add(usize::from(offset));
         }
     }
     std::ptr::null_mut()

@@ -21,6 +21,7 @@ toml = { workspace = true }
 
 [dev-dependencies]
 # The port, checked against upstream's C in `tests/`.
+openswos_career_params_json_resource = { workspace = true }
 openswos_career_save_resource = { workspace = true }
 openswos_common = { workspace = true }
 openswos_competitions_json_resource = { workspace = true }
