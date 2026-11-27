@@ -167,6 +167,8 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   upstream `FindTeamInDIY`, `GetMoreExpensiveTeamsCount`): every path (a league's standing, a
   cup's bracket, a tournament's stages), on a career's slot or the working tournament, a world's
   zones for the career league's slot.
+- `career::form`: the form after a match (M7 #4b): a club player's (`update_after_match`) and
+  the line-up's eleven's (`apply_after_match`, the simulation's stand-ins).
 - `career::gate`: the match's money (M7 #2d1): `match_money`, a match's gate receipts by its
   competition (a league's by division, standing, crowd and price; a cup's by its round; a
   tournament's by its stage), into the receipts, the balance and the season's totals; a world's
@@ -176,6 +178,10 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   the team value divisor, the club's value, the running costs, the season's totals cleared) and
   `starting_balance` (the value base by rank and chance, the bonuses), the slots in play an
   input.
+- `career::squad`: the squad's statuses (M7 #4a): a national team's major tournament and what it
+  allows (`major_tournament`, `allows_random_status`, `allows_squad_changes`,
+  `applies_random_status`, `sets_up_players`), the unavailable players' list
+  (`build_unavailable`), the status buckets cleared (`clear_status_buckets`).
 - `career::trophies`: the season's trophies and the reputation (M7 #3b): `update_modifiers` (a
   national manager's qualifications, the trophies won and their bonuses) and `update_reputation`,
   each competition in play a `Class` (the world's), the other confederations' trophy tier an

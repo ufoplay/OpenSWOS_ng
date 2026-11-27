@@ -98,6 +98,26 @@ pub enum CareerFn {
     },
 }
 
+/// A squad's function of upstream's (src/career_status.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SquadFn {
+    /// `IsMajorInternationalTournament`: the major tournament's slot (1 the league's, 2 the
+    /// secondary, 0 none).
+    Major,
+    /// `IsMajorTournamentAllowingRandomStatus`.
+    RandomStatus,
+    /// `IsMajorTournamentAllowingSquadChanges`.
+    SquadChanges,
+    /// `IsTournamentAllowingSquadChangesIfNotCareer`.
+    SquadChangesOutside,
+    /// `ShouldSetupPlayers`, in a career.
+    SetsUpPlayers,
+    /// `BuildCareerTeamUnavailablePlayerList`.
+    BuildUnavailable,
+    /// `ClearCareerMatchPlayerStatusBucket`.
+    ClearBuckets,
+}
+
 /// A board's function of upstream's (src/career_status.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoardFn {
@@ -393,6 +413,40 @@ impl Oracle {
         teams: &[([u8; 2], [u8; 684])],
     ) -> Result<Vec<u16>, u16> {
         ffi::career::chairman(sack, (others, tick), teams)
+    }
+
+    /// Upstream's squad's `function` on the career's globals (a career's game): the current
+    /// and the secondary competitions' ids (none: not in play), whether a simulated match's
+    /// statuses apply (`ShouldApplyRandomPlayerStatusAfterSim`, the oracle's stub); what it
+    /// returns.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_squad(
+        &mut self,
+        function: SquadFn,
+        ids: [Option<u8>; 2],
+        statuses: bool,
+    ) -> Result<u32, u16> {
+        ffi::career::squad(function, ids, statuses)
+    }
+
+    /// Upstream's form after a match on the career's globals: the club's player of record `slot`
+    /// (`Career_UpdateSinglePlayerPostMatchStats`), or, `stand_ins` given, its line-up's eleven
+    /// (`Career_ApplyPostMatchPlayerStatModsIfCareerTeam`, its team the club's or, `club` not,
+    /// another's).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_form(
+        &mut self,
+        slot: u16,
+        stand_ins: Option<[u8; 32]>,
+        club: bool,
+    ) -> Result<(), u16> {
+        ffi::career::form(slot, stand_ins, club)
     }
 
     /// Upstream's career tables.

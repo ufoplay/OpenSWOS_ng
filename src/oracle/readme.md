@@ -346,6 +346,11 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   (`_diyFileBufferCopy`, `_diyCompetitionStart`), its teams' records the stubbed loader's
   (`Oracle::find_team_in_competition`, `dearer_teams`): the place or the halt, what the search
   leaves (`_diyFoundTeamIndex`, `_diyCompHasGroupStage`), the dearer teams alike.
+- `tests/career_form.rs`, the form after a match: a random club (trialists, reserves, in form or
+  not; its modifiers, wages, line-up random), random stand-ins and world facts, the first
+  generator at a random state: a player's form after a match and the line-up's
+  (`Oracle::career_form`: upstream's two renamed, their stubs run them for a career test), the
+  career and the generator after alike.
 - `tests/career_gate.rs`, the match's money: a random match of the career club's (its
   competition's type word, type, groups, teams, rounds, legs, crowd and league places mostly
   coherent; the tournament's stage; the club home, away or neither), a random career's money and
@@ -361,6 +366,12 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   season's financials and the starting balance (the second generator at a random state, which
   the save's scalars hold) alike, each halt alike (`Oracle::career_season_finances`,
   `career_starting_balance`).
+- `tests/career_squad.rs`, the squad's statuses: a random career (the current and the secondary
+  competitions random ids or none; their slots' match started and the club involved or not; a
+  national manager now and then; the club's line-up, statuses and unavailable players' tables
+  random): the major tournament's slot, what it allows, the unavailable players' list and the
+  buckets cleared (`Oracle::career_squad`; `ShouldApplyRandomPlayerStatusAfterSim`'s stub given
+  ours), what each returns and the career after alike.
 - `tests/career_trophies.rs`, the season's trophies and the reputation: a random career at a
   season's end (its four slots random competitions of the club's, each won or not; the
   competitions in play random ids of upstream's or none, their classes as `comp_identity.h`

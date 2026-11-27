@@ -4,9 +4,11 @@
 pub mod board;
 pub mod chairman;
 pub mod finances;
+pub mod form;
 pub mod gate;
 pub mod params;
 pub mod season_money;
+pub mod squad;
 pub mod state;
 pub mod tables;
 pub mod trophies;

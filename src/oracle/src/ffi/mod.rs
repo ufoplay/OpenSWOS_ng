@@ -165,6 +165,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/career_finances_c.rs"));
     }
 
+    /// src/swos_competition_slots.c (data): the career's slots.
+    pub(crate) mod swos_competition_slots_c {
+        include!(concat!(env!("OUT_DIR"), "/swos_competition_slots_c.rs"));
+    }
+
     /// src/career_params.c (data): the career's params.
     pub(crate) mod career_params_c {
         include!(concat!(env!("OUT_DIR"), "/career_params_c.rs"));
@@ -565,14 +570,16 @@ pub(crate) fn reset() {
     black_box(stubs::WorldRules_CpuLineupsBegin as extern "C-unwind" fn(_, _, _, _));
     black_box(stubs::WorldRules_CpuLineupsEnd as extern "C-unwind" fn(_));
     black_box(stubs::WorldRules_GkAfterSim as extern "C-unwind" fn(_, _));
-    black_box(stubs::Career_ApplyPostMatchPlayerStatModsIfCareerTeam as extern "C-unwind" fn(_, _));
+    black_box(
+        stubs::Career_ApplyPostMatchPlayerStatModsIfCareerTeam as unsafe extern "C-unwind" fn(_, _),
+    );
     black_box(bindings::menus_c::InitializeTacticsPositions as unsafe extern "C-unwind" fn());
     black_box(stubs::LongBench_FrOrder as extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::LongBench_InitPlace as extern "C-unwind" fn(_, _, _));
     black_box(stubs::GetTeamPointer as extern "C-unwind" fn(_) -> _);
     black_box(stubs::ShowMenu as extern "C-unwind" fn(_));
     black_box(stubs::Stadium_LongBenchPages as extern "C-unwind" fn(_));
-    black_box(stubs::Career_UpdateSinglePlayerPostMatchStats as extern "C-unwind" fn(_));
+    black_box(stubs::Career_UpdateSinglePlayerPostMatchStats as unsafe extern "C-unwind" fn(_));
     black_box(stubs::SquadExtras_BenchRecord as extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::WorldRules_CpuOpen as extern "C-unwind" fn(_) -> _);
     black_box(stubs::WorldRules_CpuAny as extern "C-unwind" fn() -> _);

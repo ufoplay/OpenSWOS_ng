@@ -13,7 +13,7 @@ use super::bindings::swos_amiga_data_imports_c as imports;
 use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::teams_c as teams;
 use crate::career::{
-    BoardFn, CLUB_RECORD, CareerFn, ScalarField, ScalarKind, ScalarValue, SeasonTotals,
+    BoardFn, CLUB_RECORD, CareerFn, ScalarField, ScalarKind, ScalarValue, SeasonTotals, SquadFn,
 };
 
 unsafe extern "C" {
@@ -993,5 +993,102 @@ pub(crate) fn chairman(
         typed::_secondaryCompetitionPtr = std::ptr::null_mut();
         typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
         halt.map(|()| std::mem::take(&mut *SHOWN.lock().expect("the messages")))
+    }
+}
+
+/// Upstream's squad's `function` on the career's globals, the current and the secondary
+/// competitions' ids (none: not in play), a simulated match's statuses applying (the oracle's
+/// stub of `ShouldApplyRandomPlayerStatusAfterSim`): what it returns (a major tournament's slot:
+/// 1 the league's, 2 the secondary, 0 none), or its halt.
+pub(crate) fn squad(function: SquadFn, ids: [Option<u8>; 2], statuses: bool) -> Result<u32, u16> {
+    use super::bindings::swos_competition_slots_c as slots;
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    // SAFETY: the lock's holder's globals set, then upstream's function.
+    unsafe {
+        let records = (&raw mut IN_PLAY_RECORDS).cast::<[u8; 2]>();
+        let pointer = |at: usize| match ids[at] {
+            Some(id) => {
+                let record = records.add(at);
+                (*record)[0] = id;
+                record.cast::<u8>()
+            }
+            None => std::ptr::null_mut(),
+        };
+        typed::_currentCompetitionPtr = pointer(0);
+        typed::_secondaryCompetitionPtr = pointer(1);
+        super::stubs::_gameType = CAREER_GAME;
+        super::stubs::STATUSES_APPLY = statuses;
+        let mut value = 0;
+        let halt = super::halting(|| {
+            value = match function {
+                SquadFn::Major => {
+                    let mut context: *mut u8 = std::ptr::null_mut();
+                    let major = status::IsMajorInternationalTournament(&raw mut context);
+                    let primary = (&raw mut slots::_primaryCompetitionBuf).cast::<u8>();
+                    let secondary = (&raw mut slots::_competitionContextBuf).cast::<u8>();
+                    match (major, context) {
+                        (0, _) => 0,
+                        (_, at) if at == primary => 1,
+                        (_, at) if at == secondary => 2,
+                        (_, _) => u32::MAX,
+                    }
+                }
+                SquadFn::RandomStatus => u32::from(status::IsMajorTournamentAllowingRandomStatus()),
+                SquadFn::SquadChanges => u32::from(status::IsMajorTournamentAllowingSquadChanges()),
+                SquadFn::SquadChangesOutside => {
+                    u32::from(status::IsTournamentAllowingSquadChangesIfNotCareer())
+                }
+                SquadFn::SetsUpPlayers => u32::from(status::ShouldSetupPlayers()),
+                SquadFn::BuildUnavailable => {
+                    status::BuildCareerTeamUnavailablePlayerList();
+                    0
+                }
+                SquadFn::ClearBuckets => {
+                    status::ClearCareerMatchPlayerStatusBucket();
+                    0
+                }
+            };
+        });
+        typed::_currentCompetitionPtr = std::ptr::null_mut();
+        typed::_secondaryCompetitionPtr = std::ptr::null_mut();
+        super::stubs::_gameType = 0;
+        super::stubs::STATUSES_APPLY = true;
+        halt.map(|()| value)
+    }
+}
+
+/// The career's game type (`GAME_TYPE_CAREER`).
+const CAREER_GAME: u16 = 4;
+
+/// Upstream's form after a match on the career's globals: of the club's player of record `slot`
+/// (`Career_UpdateSinglePlayerPostMatchStats`), or, `stand_ins` given, of its line-up's eleven
+/// (`Career_ApplyPostMatchPlayerStatModsIfCareerTeam`, the club the team, or another team when
+/// `club` is not); its halt, if any.
+pub(crate) fn form(slot: u16, stand_ins: Option<[u8; 32]>, club: bool) -> Result<(), u16> {
+    /// A player's record's bytes.
+    const PLAYER: usize = 38;
+    // SAFETY: the lock's holder's globals set, then upstream's function on the club's records.
+    unsafe {
+        super::stubs::CAREER_FORM = true;
+        let team = (&raw mut buffers::_careerTeam).cast::<u8>();
+        let halt = super::halting(|| match stand_ins {
+            Some(mut stand_ins) => {
+                let team = if club {
+                    team
+                } else {
+                    (&raw mut SIDES[0]).cast::<u8>()
+                };
+                super::stubs::Career_ApplyPostMatchPlayerStatModsIfCareerTeam(
+                    team,
+                    stand_ins.as_mut_ptr(),
+                );
+            }
+            None => {
+                let player = team.wrapping_add(usize::from(slot) * PLAYER);
+                super::stubs::Career_UpdateSinglePlayerPostMatchStats(player);
+            }
+        });
+        super::stubs::CAREER_FORM = false;
+        halt
     }
 }
