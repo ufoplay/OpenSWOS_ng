@@ -12,7 +12,7 @@ use career_harness::{fields, load, normalized, random_values, read, scalars_of, 
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::state::{
     CareerState, JOB_OFFER_LEN, MARKET_PLAYER_LEN, Markets, ORIGINAL_FOREIGN_POOL,
-    ORIGINAL_JOB_OFFERS, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS,
+    ORIGINAL_JOB_OFFERS, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams,
 };
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
@@ -94,6 +94,7 @@ proptest! {
             club: Box::new([0; CAREER_RECORD_LEN]),
             season: SeasonTotals::default(),
             markets,
+            teams: Teams::default(),
         };
         load(&mut oracle, &fields, &state).map_err(TestCaseError::fail)?;
         let back = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;

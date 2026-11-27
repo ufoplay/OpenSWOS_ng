@@ -22,7 +22,7 @@ use openswos_core::career::squad::{
     allows_squad_changes_outside, applies_random_status, build_unavailable, clear_status_buckets,
     major_tournament, sets_up_players,
 };
-use openswos_core::career::state::{CareerState, Markets, SeasonTotals};
+use openswos_core::career::state::{CareerState, Markets, SeasonTotals, Teams};
 use openswos_core::career::trophies::{Class, Played};
 use openswos_core::competition::slot::SLOT_LEN;
 use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN};
@@ -150,7 +150,7 @@ proptest! {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
         let club: [u8; CAREER_RECORD_LEN] = club.try_into().expect("the club's bytes");
-        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default() };
+        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let played = Played {

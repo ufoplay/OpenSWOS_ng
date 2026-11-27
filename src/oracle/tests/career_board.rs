@@ -17,7 +17,7 @@ use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::board::{
     BoardError, confidence_score, push_confidence_history, update_confidence_score,
 };
-use openswos_core::career::state::{CareerState, Markets, SeasonTotals};
+use openswos_core::career::state::{CareerState, Markets, SeasonTotals, Teams};
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::place::{PlaceError, Zones};
 use openswos_core::sim::CAREER_RECORD_LEN;
@@ -122,7 +122,7 @@ proptest! {
         let mut scalars = scalars;
         scalars.primary_competition_context = slot.image().to_vec();
         let club: [u8; CAREER_RECORD_LEN] = club.try_into().expect("the club's bytes");
-        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default() };
+        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default() };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let teams: Vec<([u8; 2], [u8; RECORD])> = league

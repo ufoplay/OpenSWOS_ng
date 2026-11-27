@@ -19,7 +19,7 @@ use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::chairman::{
     ChairmanError, Others, maybe_not_renewed, warnings_after_match,
 };
-use openswos_core::career::state::{CareerState, Markets, SeasonTotals};
+use openswos_core::career::state::{CareerState, Markets, SeasonTotals, Teams};
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::place::{PlaceError, Zones};
 use openswos_core::sim::CAREER_RECORD_LEN;
@@ -156,7 +156,7 @@ proptest! {
         scalars.primary_competition_context = images[0].clone();
         scalars.competition_context = images[1].clone();
         scalars.tertiary_competition_context = images[2].clone();
-        let drawn_state = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets: Markets::default() };
+        let drawn_state = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default() };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let state_of = |(seed, xor_index, xor_key): (u8, u8, u8)| RandState { seed, xor_index, xor_key };
         oracle.set_rand_state(state_of(rand));

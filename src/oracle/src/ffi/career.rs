@@ -21,6 +21,9 @@ unsafe extern "C" {
     /// The address of `s_career_scalars` (`FieldDesc[]`, ended by `FLD_END`).
     #[link_name = "oracle_static_save_format_json_s_career_scalars"]
     fn career_scalars_table() -> *const c_void;
+    /// The address of `findTeamInTmdBuffer` (`TeamFileEx *(uint16_t)`, static).
+    #[link_name = "oracle_static_career_teams_findTeamInTmdBuffer"]
+    fn tmd_lookup() -> *const c_void;
     /// The address of `kPlayerAgeToFormDivisorTable` (`uint8_t[50]`).
     #[link_name = "oracle_static_career_status_kPlayerAgeToFormDivisorTable"]
     fn form_divisors_table() -> *const u8;
@@ -1262,4 +1265,121 @@ pub(crate) fn market(function: MarketFn) -> Result<u32, u16> {
         };
     })
     .map(|()| value)
+}
+
+/// The career's other teams' records, as the oracle sets and reads them: the selected teams, the
+/// transfer market's, the current team.
+pub(crate) type TeamRecords = (Vec<[u8; TEAM_LEN]>, Vec<[u8; TEAM_LEN]>, [u8; CLUB_RECORD]);
+
+/// The lengths the last teams set: the selected teams', the transfer market's.
+static TEAM_LENGTHS: std::sync::Mutex<(usize, usize)> = std::sync::Mutex::new((0, 0));
+
+/// The transfer market's records (`TMD_POOL_RECORDS`).
+const TMD_RECORDS: usize = 160;
+
+/// The career's other teams set: the selected teams' first records, the transfer market's (the
+/// rest of each cleared), the current team.
+pub(crate) fn set_teams(teams: &TeamRecords) {
+    use super::bindings::diy_competition_c as diy;
+    let (selected, tmd, current) = teams;
+    assert!(
+        selected.len() <= super::stubs::SELECTED_TEAMS,
+        "the selected teams"
+    );
+    assert!(tmd.len() <= TMD_RECORDS, "the transfer market's teams");
+    // SAFETY: plain writes of globals the lock's holder owns, each within its array (checked).
+    unsafe {
+        for (base, records, capacity) in [
+            (
+                (&raw mut diy::_selectedTeams).cast::<u8>(),
+                selected,
+                super::stubs::SELECTED_TEAMS,
+            ),
+            (
+                (&raw mut buffers::_tmdFileBuffer).cast::<u8>(),
+                tmd,
+                TMD_RECORDS,
+            ),
+        ] {
+            base.write_bytes(0, capacity * TEAM_LEN);
+            for (at, record) in records.iter().enumerate() {
+                base.add(at * TEAM_LEN)
+                    .copy_from_nonoverlapping(record.as_ptr(), TEAM_LEN);
+            }
+        }
+        (&raw mut buffers::_currentTeam)
+            .cast::<u8>()
+            .copy_from_nonoverlapping(current.as_ptr(), CLUB_RECORD);
+    }
+    *TEAM_LENGTHS.lock().expect("the lengths") = (selected.len(), tmd.len());
+}
+
+/// The career's other teams as upstream has them, as many records as the last set.
+pub(crate) fn teams() -> TeamRecords {
+    use super::bindings::diy_competition_c as diy;
+    let (selected_len, tmd_len) = *TEAM_LENGTHS.lock().expect("the lengths");
+    // SAFETY: plain reads of globals the lock's holder owns, within their arrays.
+    unsafe {
+        let records = |base: *const u8, count: usize| -> Vec<[u8; TEAM_LEN]> {
+            (0..count)
+                .map(|at| {
+                    std::slice::from_raw_parts(base.add(at * TEAM_LEN), TEAM_LEN)
+                        .try_into()
+                        .expect("a record")
+                })
+                .collect()
+        };
+        let selected = records((&raw const diy::_selectedTeams).cast(), selected_len);
+        let tmd = records((&raw const buffers::_tmdFileBuffer).cast(), tmd_len);
+        let current = std::slice::from_raw_parts(
+            (&raw const buffers::_currentTeam).cast::<u8>(),
+            CLUB_RECORD,
+        )
+        .try_into()
+        .expect("the current team");
+        (selected, tmd, current)
+    }
+}
+
+/// Upstream's cached team of number `number` (`CareerTeams_FindInCache`, an automatic advance or
+/// not): 0 the current team, 1 the career club, 2 + its place a selected team; none.
+pub(crate) fn cached_team(number: u16, auto_advance: bool) -> Option<usize> {
+    use super::bindings::career_teams_c as teams;
+    use super::bindings::diy_competition_c as diy;
+    // SAFETY: a plain write of a global the lock's holder owns, then upstream's lookup; the
+    // address it gives compared with the buffers'.
+    unsafe {
+        imports::_careerAutoAdvanceInProgress = [u16::from(auto_advance)];
+        let found = teams::CareerTeams_FindInCache(number).cast::<u8>();
+        imports::_careerAutoAdvanceInProgress = [0];
+        let current = (&raw const buffers::_currentTeam).cast::<u8>();
+        let club = (&raw const buffers::_careerTeam).cast::<u8>();
+        let selected = (&raw const diy::_selectedTeams).cast::<u8>();
+        if found.is_null() {
+            None
+        } else if found.cast_const() == current {
+            Some(0)
+        } else if found.cast_const() == club {
+            Some(1)
+        } else {
+            let offset = found.cast_const().offset_from(selected);
+            Some(2 + usize::try_from(offset).expect("a selected team") / TEAM_LEN)
+        }
+    }
+}
+
+/// Upstream's transfer market's team of number `number` (career_teams.c `findTeamInTmdBuffer`):
+/// its place in the pool; none.
+pub(crate) fn tmd_team(number: u16) -> Option<usize> {
+    // SAFETY: the static's address is the function's (`TeamFileEx *(uint16_t)`); a call of it on
+    // the pool the lock's holder owns.
+    unsafe {
+        let lookup: unsafe extern "C" fn(u16) -> *const u8 = std::mem::transmute(tmd_lookup());
+        let found = lookup(number);
+        if found.is_null() {
+            return None;
+        }
+        let pool = (&raw const buffers::_tmdFileBuffer).cast::<u8>();
+        Some(usize::try_from(found.offset_from(pool)).expect("a pool's team") / TEAM_LEN)
+    }
 }

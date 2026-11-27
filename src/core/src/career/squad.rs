@@ -233,7 +233,7 @@ fn record_of(state: &CareerState, place: usize) -> Result<usize, SquadError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::career::state::{Markets, SeasonTotals};
+    use crate::career::state::{Markets, SeasonTotals, Teams};
     use crate::sim::{CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN};
     use openswos_career_save_resource::CareerScalars;
 
@@ -273,6 +273,7 @@ mod tests {
             club,
             season: SeasonTotals::default(),
             markets: Markets::default(),
+            teams: Teams::default(),
         }
     }
 

@@ -59,6 +59,10 @@ pub enum ScalarValue {
 /// `JobOffer` records).
 pub type MarketRecords = ffi::career::MarketRecords;
 
+/// The career's other teams' records: the selected teams, the transfer market's, the current
+/// team (upstream's `TeamFileEx` records, the current team a career club's buffer).
+pub type TeamRecords = ffi::career::TeamRecords;
+
 /// The season's totals upstream keeps outside the save (src/swos_amiga_data_imports.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SeasonTotals {
@@ -519,6 +523,33 @@ impl Oracle {
     /// Upstream's halt's reason.
     pub fn career_market(&mut self, function: MarketFn) -> Result<u32, u16> {
         ffi::career::market(function)
+    }
+
+    /// The career's other teams set (`_selectedTeams`, `_tmdFileBuffer`, each past its records
+    /// cleared; `_currentTeam`).
+    pub fn set_career_teams(&mut self, teams: &TeamRecords) {
+        ffi::career::set_teams(teams);
+    }
+
+    /// The career's other teams as upstream has them, as many records as the last set.
+    #[must_use]
+    pub fn career_teams(&mut self) -> TeamRecords {
+        ffi::career::teams()
+    }
+
+    /// Upstream's cached team of number `number` (`CareerTeams_FindInCache`, during an
+    /// automatic advance or not): 0 the current team, 1 the career club, 2 + its place a selected
+    /// team; none when the cache holds none.
+    #[must_use]
+    pub fn career_cached_team(&mut self, number: u16, auto_advance: bool) -> Option<usize> {
+        ffi::career::cached_team(number, auto_advance)
+    }
+
+    /// Upstream's transfer market's team of number `number` (`findTeamInTmdBuffer`): its place
+    /// in the pool; none.
+    #[must_use]
+    pub fn career_tmd_team(&mut self, number: u16) -> Option<usize> {
+        ffi::career::tmd_team(number)
     }
 
     /// Upstream's career tables.

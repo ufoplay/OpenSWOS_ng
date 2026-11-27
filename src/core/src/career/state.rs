@@ -9,7 +9,8 @@ use thiserror::Error;
 
 use openswos_career_save_resource::CareerScalars;
 
-use crate::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, MatchTeam};
+use crate::competition::value::Prices;
+use crate::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, MatchTeam, RECORD_LEN};
 
 /// The career's state.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +23,48 @@ pub struct CareerState {
     pub season: SeasonTotals,
     /// The markets and the offers.
     pub markets: Markets,
+    /// The career's other teams.
+    pub teams: Teams,
+}
+
+/// The career's other teams, upstream's records as the save writes them: the competitions'
+/// selected teams (`_selectedTeams`, the scalars' `num_selected_teams_inner` of them counted),
+/// the transfer market's (the TMD pool, `_tmdFileBuffer`, the scalars' `tmd_team_count` of them
+/// counted), the menus' current team (`_currentTeam`, a career club's buffer: its record and 16
+/// reserves).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Teams {
+    /// The selected teams.
+    pub selected: Vec<[u8; RECORD_LEN]>,
+    /// The transfer market's teams.
+    pub tmd: Vec<[u8; RECORD_LEN]>,
+    /// The current team.
+    pub current: Box<[u8; CAREER_RECORD_LEN]>,
+}
+
+impl Default for Teams {
+    /// None, the current team cleared.
+    fn default() -> Self {
+        Self {
+            selected: Vec::new(),
+            tmd: Vec::new(),
+            current: Box::new([0; CAREER_RECORD_LEN]),
+        }
+    }
+}
+
+/// A team the career holds: the menus' current team, the career club, a selected team (its
+/// place among them), a transfer market's team (its place in the pool).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HeldTeam {
+    /// The menus' current team (`_currentTeam`).
+    Current,
+    /// The career club (`_careerTeam`).
+    Club,
+    /// A selected team.
+    Selected(usize),
+    /// A transfer market's team.
+    Tmd(usize),
 }
 
 /// The bytes of a foreign market player's record (`sizeof(MarketPlayer)`: his team's number,
@@ -110,6 +153,70 @@ pub enum CareerStateError {
 }
 
 impl CareerState {
+    /// The team of number `number` the career's cache holds (`findTeamInCache`): the menus'
+    /// current team when it is its number (`_currentTeamNumber`), the career club during an
+    /// automatic advance (`auto_advance`, `_careerAutoAdvanceInProgress`) by its record's number
+    /// or by the club's (`_selTeamNumber`), else the first selected team of that number among
+    /// those counted.
+    #[must_use]
+    pub fn cached_team(&self, number: u16, auto_advance: bool) -> Option<HeldTeam> {
+        let scalars = &self.scalars;
+        if number == scalars.current_team_number {
+            return Some(HeldTeam::Current);
+        }
+        if auto_advance && number == u16::from_be_bytes([self.club[0], self.club[1]]) {
+            return Some(HeldTeam::Club);
+        }
+        if number == scalars.sel_team_number {
+            return Some(HeldTeam::Club);
+        }
+        let counted = usize::from(scalars.num_selected_teams_inner);
+        self.teams
+            .selected
+            .iter()
+            .take(counted)
+            .position(|record| u16::from_be_bytes([record[0], record[1]]) == number)
+            .map(HeldTeam::Selected)
+    }
+
+    /// The team of number `number` the career holds (`GetTeamPointer`, but for a team file's,
+    /// the world's): its cache's, else the first transfer market's team of that number among those
+    /// counted (`findTeamInTmdBuffer`).
+    #[must_use]
+    pub fn held_team(&self, number: u16, auto_advance: bool) -> Option<HeldTeam> {
+        self.cached_team(number, auto_advance).or_else(|| {
+            let counted = usize::from(self.scalars.tmd_team_count);
+            self.teams
+                .tmd
+                .iter()
+                .take(counted)
+                .position(|record| u16::from_be_bytes([record[0], record[1]]) == number)
+                .map(HeldTeam::Tmd)
+        })
+    }
+
+    /// The valued players' prices of the team of number `number` the cache holds
+    /// (`VerifyTeamLoaded`, which halts for another): what the money's and the board's units
+    /// take as their `prices`.
+    #[must_use]
+    pub fn cached_prices(&self, number: u16, auto_advance: bool) -> Option<Prices> {
+        let record = self.held_record(self.cached_team(number, auto_advance)?)?;
+        let team = MatchTeam::selected(record);
+        Some(std::array::from_fn(|slot| team.price(slot).cast_unsigned()))
+    }
+
+    /// The record of `team`: a selected or a transfer market's team's, or the first 684 bytes of
+    /// the current team's or the club's buffer.
+    #[must_use]
+    pub fn held_record(&self, team: HeldTeam) -> Option<&[u8; RECORD_LEN]> {
+        match team {
+            HeldTeam::Current => self.teams.current.first_chunk::<RECORD_LEN>(),
+            HeldTeam::Club => self.club.first_chunk::<RECORD_LEN>(),
+            HeldTeam::Selected(at) => self.teams.selected.get(at),
+            HeldTeam::Tmd(at) => self.teams.tmd.get(at),
+        }
+    }
+
     /// The career club as the match and the simulated results read it: its record, fielding
     /// the scalars' line-up and players.
     ///
@@ -162,6 +269,7 @@ mod tests {
             club,
             season: SeasonTotals::default(),
             markets: Markets::default(),
+            teams: Teams::default(),
         }
     }
 
@@ -199,5 +307,46 @@ mod tests {
             state.set_club(&selected),
             Err(CareerStateError::RecordLength(crate::sim::RECORD_LEN))
         );
+    }
+
+    #[test]
+    fn a_team_is_found_where_the_career_holds_it() {
+        let mut state = state();
+        state.scalars.sel_team_number = 0x0B01;
+        state.scalars.current_team_number = 0x0C02;
+        let mut selected = [0; RECORD_LEN];
+        selected[..2].copy_from_slice(&[0x0A, 0x03]);
+        selected[76 + 32] = 9;
+        state.teams.selected = vec![[0; RECORD_LEN], selected];
+        state.scalars.num_selected_teams_inner = 2;
+        let mut tmd = [0; RECORD_LEN];
+        tmd[..2].copy_from_slice(&[0x0D, 0x04]);
+        state.teams.tmd = vec![tmd];
+        state.scalars.tmd_team_count = 1;
+        assert_eq!(state.cached_team(0x0C02, false), Some(HeldTeam::Current));
+        assert_eq!(state.cached_team(0x0B01, false), Some(HeldTeam::Club));
+        assert_eq!(
+            state.cached_team(0x0A03, false),
+            Some(HeldTeam::Selected(1))
+        );
+        assert_eq!(
+            state.cached_team(0x0D04, false),
+            None,
+            "the market's: not cached"
+        );
+        assert_eq!(state.held_team(0x0D04, false), Some(HeldTeam::Tmd(0)));
+        assert_eq!(
+            state.cached_prices(0x0A03, false).map(|prices| prices[0]),
+            Some(9)
+        );
+        state.scalars.num_selected_teams_inner = 1;
+        assert_eq!(state.cached_team(0x0A03, false), None, "past those counted");
+        state.club[..2].copy_from_slice(&[0x0E, 0x05]);
+        assert_eq!(
+            state.cached_team(0x0E05, true),
+            Some(HeldTeam::Club),
+            "by its record's"
+        );
+        assert_eq!(state.cached_team(0x0E05, false), None);
     }
 }

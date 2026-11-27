@@ -374,6 +374,11 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   random): the major tournament's slot, what it allows, the unavailable players' list and the
   buckets cleared (`Oracle::career_squad`; `ShouldApplyRandomPlayerStatusAfterSim`'s stub given
   ours), what each returns and the career after alike.
+- `tests/career_teams.rs`, the career's teams: random selected, market's and current teams (their
+  numbers a few, repeating), the club's, the counts mostly all: the team the cache holds
+  (`Oracle::career_cached_team`: `CareerTeams_FindInCache`) and the market's
+  (`career_tmd_team`: `findTeamInTmdBuffer`, a static's address) alike; the teams set and read
+  back as themselves (`set_career_teams`, `career_teams`).
 - `tests/career_trophies.rs`, the season's trophies and the reputation: a random career at a
   season's end (its four slots random competitions of the club's, each won or not; the
   competitions in play random ids of upstream's or none, their classes as `comp_identity.h`

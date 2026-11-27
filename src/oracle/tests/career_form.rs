@@ -16,7 +16,7 @@ use career_harness::{load, read};
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::form::{FormError, apply_after_match, update_after_match};
 use openswos_core::career::params::CareerParams;
-use openswos_core::career::state::{CareerState, Markets, SeasonTotals};
+use openswos_core::career::state::{CareerState, Markets, SeasonTotals, Teams};
 use openswos_core::career::wages::{WageError, WageFacts};
 use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN};
 use openswos_oracle::Oracle;
@@ -132,7 +132,7 @@ proptest! {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
         let club: [u8; CAREER_RECORD_LEN] = club.try_into().expect("the club's bytes");
-        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default() };
+        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         oracle.set_wage_facts(facts);

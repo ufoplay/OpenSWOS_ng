@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 use openswos_career_save_resource::CareerScalars;
-use openswos_core::career::state::{CareerState, Markets, SeasonTotals};
+use openswos_core::career::state::{CareerState, Markets, SeasonTotals, Teams};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::career::{self, CLUB_RECORD, ScalarField, ScalarKind, ScalarValue};
@@ -262,6 +262,12 @@ pub fn load(
         new_job_offers.clone(),
         job_offers.clone(),
     ));
+    let Teams {
+        selected,
+        tmd,
+        current,
+    } = &state.teams;
+    oracle.set_career_teams(&(selected.clone(), tmd.clone(), **current));
     Ok(())
 }
 
@@ -298,11 +304,18 @@ pub fn read(oracle: &mut Oracle, fields: &[ScalarField]) -> Result<CareerState, 
         new_job_offers,
         job_offers,
     };
+    let (selected, tmd, current) = oracle.career_teams();
+    let teams = Teams {
+        selected,
+        tmd,
+        current: Box::new(current),
+    };
     Ok(CareerState {
         scalars,
         club,
         season,
         markets,
+        teams,
     })
 }
 

@@ -591,7 +591,9 @@ variables = ["UQ_CP", "UQ_NCP"]
 # next loaded); its other functions are the career's (M7).
 [[unit]]
 path = "src/career_teams.c"
-functions = ["DIY_AdvanceToNextCompetitionSlot"]
+functions = ["DIY_AdvanceToNextCompetitionSlot", "CareerTeams_FindInCache"]
+# The transfer market's teams' lookup (M7 #6c), a static function.
+statics = ["findTeamInTmdBuffer"]
 variables = []
 
 # The simulation of a match nobody plays, a function at a time as M5 #8 ports it: a player's
@@ -804,8 +806,9 @@ path = "src/sprite_data.c"
 
 [[data]]
 path = "src/career_team_buffers.c"
-# The career club's record (M7 #1: a team file's header and 32 players').
-variables = ["_careerTeam"]
+# The career club's record (M7 #1: a team file's header and 32 players'); the menus' current team
+# and the transfer market's teams (M7 #6c).
+variables = ["_careerTeam", "_currentTeam", "_tmdFileBuffer"]
 
 [[data]]
 path = "src/fixture_data.c"
@@ -890,6 +893,7 @@ variables = [
     "_findTeamInDIY_SuppressSideEffectsFlag",
     "_currentMessage",
     "_currentGameTick",
+    "_careerAutoAdvanceInProgress",
     "_teamsCountryNumbers",
     "_cachedPrimaryQualifiedTeamIds",
     "_cachedViewResultTeam1Goals",
