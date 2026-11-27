@@ -50,6 +50,11 @@ replaced = [
     "SetupPlayers",
     "LongBench_LeagueMatch",
     "LongBench_FrOrder",
+    "LongBench_InitPlace",
+    "GetTeamPointer",
+    "ShowMenu",
+    "Stadium_LongBenchPages",
+    "Career_UpdateSinglePlayerPostMatchStats",
     "Stoppage_ClockSprite",
     "CopySprite",
     "DrawSprite16Pixels",
@@ -585,11 +590,12 @@ functions = ["InitializePlayerSpriteFrameIndices", "DetermineGoalieFaces"]
 variables = ["_goalieFaces", "_useIndividualPlayerSkinColor"]
 
 # The teams' players' draws (M6 #10e: `GetPlayerRandomNum`, the form's seed); a player's record
-# (`GetPlayer`) is the oracle's, from the call's teams.
+# (`GetPlayer`) is the oracle's, from the call's teams. The selected teams' average value (M6
+# #10p), over the selected teams the oracle holds.
 [[unit]]
 path = "src/teams.c"
-functions = ["GetPlayerRandomNum"]
-variables = []
+functions = ["GetPlayerRandomNum", "GetAveragePlayerPriceInSelectedTeams"]
+variables = ["_currentTeamNumber", "_playerPositions"]
 
 # The career's players' status: whether a player is available (`IsPlayerInjured`), the available
 # players and goalkeepers (#8b); the countdown of a simulated match's teams' statuses (#8d),
@@ -602,6 +608,7 @@ functions = [
     "GetNumberOfAvailablePlayers",
     "GetNumberOfAvailableSubstitutes",
     "InitInGameTeams_WithMatchParam",
+    "InitInGameTeams_PlayerControlled",
 ]
 renamed = ["InitInGameTeams_WithMatchParam"]
 variables = []
@@ -809,6 +816,9 @@ variables = [
     "_fansSidesSwapped",
     "_pitchNumberAndType",
     "_team1NameLength",
+    "_gamePitchTypeOrSeason",
+    "_gameSeason",
+    "_gamePitchType",
 ]
 
 [[data]]
@@ -979,11 +989,32 @@ path = "src/camera.c"
 functions = ["Sim_DrawCameraX", "Sim_DrawHeight", "Sim_DrawCameraY"]
 variables = ["_sim_view_width", "_sim_view_height", "_sim_draw_width", "_cameraX", "_cameraY"]
 
-# The teams' data at each start (M6 #3q): run on a loaded match state.
+# The teams' data at each start (M6 #3q) and a player's in-game record from his file's (M6
+# #10p: `InitInGamePlayer`, `SetPlayerNameAndFace`), run on a loaded match state; his look's note
+# (drawing only) the oracle's stub's.
 [[unit]]
 path = "src/game_init.c"
-functions = ["InitTeamsData"]
-variables = []
+functions = [
+    "InitTeamsData",
+    "InitInGamePlayer",
+    "SetPlayerNameAndFace",
+    "InitInGameTeamStructure",
+    "InitGameSaveTeams",
+    "InitializeInGameTeamsAndStartGame",
+    "UpdatePlayerInjuries",
+    "AccumulateMatchGoalsIntoTeamFile",
+    "ApplyPlayerStatusAfterSim",
+]
+renamed = ["InitializeInGameTeamsAndStartGame"]
+variables = [
+    "_gNoLoadPause",
+    "_currentTeam",
+    "_avgSelectedTeamsPlayerPrice",
+    "_team1SelectedPlayerIndex",
+    "_team2SelectedPlayerIndex",
+    "_teamAName",
+    "_teamBName",
+]
 
 # The match's keys (M6 #10h) and its frame (M6 #10l, input a frame at a time:
 # `_gFrameStepInput`), run on a loaded match state; the confirmation the oracle's, the frame's
@@ -991,8 +1022,8 @@ variables = []
 # (`Platform_VBlank`'s).
 [[unit]]
 path = "src/game_loop.c"
-functions = ["MainKeysCheck", "GameLoop_Frame"]
-variables = ["_gFrameStepInput", "_paused"]
+functions = ["MainKeysCheck", "GameLoop_Frame", "GameLoop"]
+variables = ["_gFrameStepInput", "_paused", "_playGame"]
 
 # A frame's key read from the keyboard's queue (M6 #10h).
 [[unit]]
@@ -1049,7 +1080,12 @@ variables = []
 # read back apart.
 [[unit]]
 path = "src/highlight.c"
-functions = ["SaveCoordinatesForHighlights", "SaveHighlightScene", "HandleInstantReplayStateSwitch"]
+functions = [
+    "SaveCoordinatesForHighlights",
+    "SaveHighlightScene",
+    "HandleInstantReplayStateSwitch",
+    "SetPitchTypeAndNumber",
+]
 variables = ["_hilStartOfGoalsBuffer", "_normalReplayRunning", "_goIntoHighlightsLoop", "_replayState"]
 
 # A frame's inputs applied and its ticks (M6 #10h): run on a loaded match state, the keyboard's
@@ -1195,3 +1231,8 @@ path = "src/general_data.c"
 
 [[data]]
 path = "src/world_benches.c"
+
+[[unit]]
+path = "src/edit_tactics.c"
+functions = ["GetPlayerInfoBreakPosition"]
+variables = []

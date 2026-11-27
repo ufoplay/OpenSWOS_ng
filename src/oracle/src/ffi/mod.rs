@@ -542,6 +542,11 @@ pub(crate) fn reset() {
     black_box(stubs::Career_ApplyPostMatchPlayerStatModsIfCareerTeam as extern "C-unwind" fn(_, _));
     black_box(bindings::menus_c::InitializeTacticsPositions as unsafe extern "C-unwind" fn());
     black_box(stubs::LongBench_FrOrder as extern "C-unwind" fn(_, _) -> _);
+    black_box(stubs::LongBench_InitPlace as extern "C-unwind" fn(_, _, _));
+    black_box(stubs::GetTeamPointer as extern "C-unwind" fn(_) -> _);
+    black_box(stubs::ShowMenu as extern "C-unwind" fn(_));
+    black_box(stubs::Stadium_LongBenchPages as extern "C-unwind" fn(_));
+    black_box(stubs::Career_UpdateSinglePlayerPostMatchStats as extern "C-unwind" fn(_));
     black_box(stubs::SquadExtras_BenchRecord as extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::WorldRules_CpuOpen as extern "C-unwind" fn(_) -> _);
     black_box(stubs::WorldRules_CpuAny as extern "C-unwind" fn() -> _);

@@ -33,5 +33,5 @@ pub use team::{
 };
 pub use value::{
     MatchValue, SimError, StatusRules, match_value, nearness, player_price, player_price_and_sum,
-    strength, unavailable,
+    strength, strength_and_sum, unavailable,
 };

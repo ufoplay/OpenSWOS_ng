@@ -122,7 +122,8 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   the word (goal differences that wrap), ordered as `DIY_SortLeagueTableByStandings` orders
   them.
 - `tests/draw.rs`, `openswos_core::competition::{draw, value}`: any team's average price,
-  any competition's strength; from any state of the second generator, every shuffle (an
+  the selected teams' average (up to the 160 the oracle holds, past the word's sign), any
+  competition's strength; from any state of the second generator, every shuffle (an
   order past 256 places, the grid's pairs, a league's places, a tournament's teams) and the
   seeded draw (random prices, ties included, in groups or quarters) give the same order and
   leave the same state.
@@ -278,6 +279,42 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
 - `tests/kits.rs`, `kits`: two team files' kits (every pattern, colours mostly the eleven,
   look-alike stripes, one-colour kits, the same kit twice), chosen or not (`MatchFn::Kits`:
   `SetTeamSecondaryColors`, `SetInGameTeamsPrimaryColors`, `SetInGameTeamsFirstKits`).
+- `tests/team_set_up.rs`, `team_set_up`: a player's in-game record from a random file record at
+  any place (`MatchFn::InGamePlayer`: his short name, faces, position, cards, injuries, whether
+  he may play by the track, a training match, the testers' rule and the bench), his full name and
+  second face (`MatchFn::PlayerNameAndFace`), and a whole team from a random team file
+  (`MatchFn::InGameTeam`, `MatchSetup::team_build`: a random line-up and tactics, the picks, the
+  menus' current team or another, a training game, equal teams or a career's); the team is found
+  by its number as the menus' current team (`GetPlayerAtIndex` reads `_playerPositions`), a long
+  bench's places (`LongBench_InitPlace`) the oracle's halting stub's.
+- `tests/start.rs`, `start`: the match's start from two random team files (`MatchFn::StartMatch`,
+  `MatchSetup::start_build`: upstream's `InitializeInGameTeamsAndStartGame`, renamed
+  `upstream_*`, up to its match's sequence, which the oracle's `ShowMatchSequence` stub plays as
+  `StartMatchSequence` does to `InitGameSaveTeams` and unwinds): the kits chosen or not, the
+  picks, a training game's names, the selected teams and equal teams, the pitch by month, drawn
+  or chosen, the substitutes, the track, the game's type and length, a friendly, a training
+  game, the testers' rule, the value's mode, the sticks held; the state, the answers, the teams
+  as they kicked off (`Oracle::kick_off_teams`) and the files after (`Oracle::form_teams`) alike.
+  The stadium's menu, the music, the kits' screen (`Uniform_Kits`: the files' kits, chosen as
+  the case says), the pitch's file (`LoadPitchMap`: the state's fans) and its pictures
+  (`FixupAndColorPitchFile`: its simulation half kept) are the oracle's stubs'; the team loader
+  finds the form's teams by their numbers.
+- `tests/after_match.rs`, `after_match`: each step of the match's end on two random team files
+  from the random in-game teams (`MatchFn::AfterMatch`, `MatchSetup::end_build`): the countdown
+  (`InitInGameTeams_PlayerControlled`), the goals into a column, the injuries, the cards; the
+  players' record indices, substitutions, injuries, cards and goals drawn; a computer club's
+  statuses kept or not (`WorldRules_CpuOpen`'s stub), the cards drawn or not
+  (`ShouldApplyRandomPlayerStatusAfterSim`'s), every game type, a training game, a recording's
+  fixed value; the state and the files after (`Oracle::form_teams`) alike.
+- `tests/whole_match.rs`, the Level-2 whole-match differential: a whole match from two random
+  team files on both sides, each on its own (`MatchFn::WholeMatch`: `StartMatch`'s start, its
+  match's sequence played through `InitGameRestoreTeams` and upstream's `GameLoop`, each frame
+  stepped by the script set with `Oracle::set_match_script` through the recording rig's hooks
+  `ReplayTest_FrameStart`, `ReplayTest_FrameEnd`, the oracle's: its input applied, its ticks
+  advanced, its state kept after its end, read with `Oracle::played_frames`); ours started with
+  `start` and `Match::kick_off`, then stepped; every frame's states alike. The match's end
+  (`ModMatch_Ended`'s stub) and the script played out unwind; the menus after it, the
+  recorder, the audio and the netplay calls are stubs'.
 - `tests/fade.rs`, `fade`: a vertical blank's fade ticks and the waits for a fade out, in, and
   out and in, from the screen faded in, out or any word, a fade-in at each level, asked for, none
   or any; upstream's fade-out's level after each answered (none under way).

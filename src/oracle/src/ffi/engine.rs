@@ -82,6 +82,115 @@ pub(crate) extern "C-unwind" fn SetCameraCoordinates(x: i16, y: i16) {
     }
 }
 
+/// The pitch's file fixed up and its fans coloured (src/pitch.c `FixupAndColorPitchFile`, which
+/// the oracle does not compile): its pictures' work the view's; its simulation half upstream's:
+/// the camera's whole parts at the pitch's corner, the fans' sides swapped when the top team's
+/// name's first byte is odd.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn FixupAndColorPitchFile() {
+    /// A 16.16 value's fraction's bits.
+    const FRACTION: i32 = 0xFFFF;
+    // SAFETY: plain reads and writes of globals the lock's holder owns.
+    unsafe {
+        camera::_cameraX.raw &= FRACTION;
+        camera::_cameraY.raw &= FRACTION;
+        let first = super::bindings::sim_state_c::_topTeamInGame.teamName[0];
+        data::_fansSidesSwapped = [u16::from(first.cast_unsigned() & 1)];
+    }
+}
+
+/// The teams' colours turned into the match's sprites (src/color_sprites.c
+/// `ConvertColorsAndTextSprites`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ConvertColorsAndTextSprites(
+    _team1: *mut std::ffi::c_void,
+    _team2: *mut std::ffi::c_void,
+) {
+}
+
+/// The audio's active flag cleared after a match (src/audio.c `ClearAudioActiveFlag`): the
+/// view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ClearAudioActiveFlag() {}
+
+/// The match's sounds loaded and started (src/audio.c `EnsureSfxLoadedAndStart`): the view's,
+/// nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn EnsureSfxLoadedAndStart() {}
+
+/// The audio stopped (src/audio.c `StopAudioAndClearFlags`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn StopAudioAndClearFlags() {}
+
+/// The mods' entries after a match (src/mod_entries.c `ModEntries_AfterMatch`): no mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModEntries_AfterMatch() {}
+
+/// Whether a mod's match starts at the top goal (src/mod_match.c `ModMatch_CameraTop`): no mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_CameraTop() -> i32 {
+    0
+}
+
+/// Whether a mod's match skips the replay's menu (src/mod_match.c `ModMatch_SkipReplayMenu`): no
+/// mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_SkipReplayMenu() -> i32 {
+    0
+}
+
+/// A netplay match's frame (src/netplay_match.c `NetplayMatch_Frame`): never reached here (no
+/// netplay match).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn NetplayMatch_Frame() -> i32 {
+    unreachable!("a netplay match's frame");
+}
+
+/// A live online match's outcome (src/netplay_match.c `NetplayMatch_LiveOutcome`): none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn NetplayMatch_LiveOutcome(_why: *mut *const u8) -> i32 {
+    0
+}
+
+/// The quick access after a match (src/quick_access.c `QuickAccess_AfterMatch`): the view's,
+/// nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn QuickAccess_AfterMatch() {}
+
+/// The replay or exit menu after a friendly (src/menus.c `ReplayExitMenuAfterFriendly`): never
+/// reached here (the whole match unwinds at its end).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayExitMenuAfterFriendly() {
+    unreachable!("a match's end");
+}
+
+/// The match's recording started (src/replay_v2.c `ReplayRec_MatchStart`): the view's, nothing
+/// in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayRec_MatchStart() {}
+
+/// The match's recording ended (src/replay_v2.c `ReplayRec_MatchEnd`): the view's, nothing in
+/// the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayRec_MatchEnd() {}
+
+/// The menus' music loaded (src/audio.c `InitMenuMusic`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn InitMenuMusic() {}
+
+/// The music stopped (src/audio.c `StopMusic`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn StopMusic() {}
+
+/// The music played (src/audio.c `TryPlayMusic`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn TryPlayMusic() {}
+
+/// The menu made ready to fade in (src/string_utils.c `PrepareMenuForFadeIn`): the view's,
+/// nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn PrepareMenuForFadeIn() {}
+
 /// Whether the match's shirt numbers 17 to 99 have sprites, as a test sets it.
 static mut SHIRT_NUMBERS_MADE: bool = false;
 
@@ -217,6 +326,15 @@ pub(crate) extern "C-unwind" fn ContestLog_TrapBefore() {}
 /// See [`ContestLog_NoRoll`] (`ContestLog_Trap`).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ContestLog_Trap() {}
+
+/// A player's look noted for his drawing (src/player_looks.c `PlayerLooks_NotePlayer`): the
+/// view's, nothing.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn PlayerLooks_NotePlayer(
+    _player: *const std::ffi::c_void,
+    _file: *const std::ffi::c_void,
+) {
+}
 
 /// A gameplay mod's match without injuries (src/mod_match.c `ModMatch_NoInjuries`): no mod, 0.
 #[unsafe(no_mangle)]

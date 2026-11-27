@@ -159,6 +159,8 @@ fn replay_camera(view: SimView, recorded: u32) -> (i16, i16) {
     let x = scaled_back(x, i32::from(PITCH_WIDTH) - i32::from(view.width), pan).clamp(0, pan);
     let pan = PITCH_HEIGHT - i32::from(view.height);
     let y = scaled_back(y, pan, pan);
+    // Kept within the pan (its ends kept alike either way); a view taller than the pitch, at the
+    // pan's own end below 0.
     let y = if y < 0 {
         0
     } else if y > pan {
@@ -180,6 +182,8 @@ fn scaled_back(value: i32, max: i32, pan: i32) -> i32 {
     if max <= 0 {
         0
     } else if max >= pan {
+        // The simulation's own pan, or a narrower view's: as it is (scaled by a pan of its own
+        // alike, within the pan).
         value
     } else {
         (value * pan + max / 2) / max
@@ -300,6 +304,35 @@ mod tests {
     }
 
     #[test]
+    fn the_camera_put_back_ends_the_replay_and_calms_the_crowd() {
+        let mut state = recorded();
+        let rules = MatchRules::default();
+        let mut saved = SavedCamera::default();
+        draw_replay_frame(&mut state, &rules, &mut saved).expect("played");
+        state.camera.camera_coordinates_valid = 0;
+        draw_replay_frame(&mut state, &rules, &mut saved).expect("played");
+        assert_eq!(
+            state.camera.camera_coordinates_valid, 1,
+            "the view moved to the frame's"
+        );
+        state.replay.replay_state = REPLAY_RUNNING;
+        state.camera.camera_coordinates_valid = 0;
+        state.animation.animated_patterns = [0; crate::match_engine::state::ANIMATED_PATTERNS_LEN];
+        restore_camera_position(&mut state, &rules, saved);
+        assert_eq!(state.replay.replay_state, 0);
+        assert_eq!(camera(&state), (5, 6));
+        assert_eq!(state.camera.camera_coordinates_valid, 1);
+        assert!(
+            state
+                .animation
+                .animated_patterns
+                .iter()
+                .all(|&pattern| pattern == u16::MAX),
+            "no pattern animated"
+        );
+    }
+
+    #[test]
     fn a_running_replay_waits_two_blanks_unless_paused() {
         let mut state = recorded();
         let rules = MatchRules::default();
@@ -333,5 +366,14 @@ mod tests {
             ..SimView::default()
         };
         assert_eq!(replay_camera(whole, at(40, 0)), (0, 0), "no pan at all");
+        let pitch = SimView {
+            width: PITCH_WIDTH,
+            ..SimView::default()
+        };
+        assert_eq!(
+            replay_camera(pitch, at(40, 0)),
+            (0, 0),
+            "as wide as the pitch"
+        );
     }
 }

@@ -1,5 +1,6 @@
 //! `openswos_core::competition::{draw, value}` against upstream's src/diy_competition.c: the
-//! teams' values (`GetAveragePlayerPrice`, `DIY_ComputeAverageTeamStrengthTier`) and every
+//! teams' values (`GetAveragePlayerPrice`, `DIY_ComputeAverageTeamStrengthTier`; src/teams.c
+//! `GetAveragePlayerPriceInSelectedTeams`) and every
 //! shuffle (`DIY_ShuffleTeamOrderList`, `DIY_ShuffleTeamGridPairs`,
 //! `DIY_ShuffleLeagueTeamOrder`, `DIY_ShuffleTeams`, `DIY_SortAndShuffleTeamsByValue`), from
 //! any state of the second generator: the same order, the same state after. Without upstream's
@@ -8,9 +9,9 @@
 #![cfg(not(oracle_unavailable))]
 
 use openswos_core::competition::draw::{Pots, seed_by_value, shuffle, shuffled_order};
-use openswos_core::competition::value::{Prices, average_price, strength};
+use openswos_core::competition::value::{Prices, average_price, selected_teams_average, strength};
 use openswos_oracle::Oracle;
-use openswos_oracle::draw::{GRID_PAIRS, SeedPots, TOURNAMENT_TEAMS};
+use openswos_oracle::draw::{GRID_PAIRS, SELECTED_TEAMS, SeedPots, TOURNAMENT_TEAMS};
 use openswos_oracle::rng::RandState;
 use openswos_rng::{Generator, Rng};
 use proptest::collection::vec;
@@ -88,6 +89,14 @@ proptest! {
     #[test]
     fn a_team_s_value_is_upstream_s(prices in prices()) {
         prop_assert_eq!(average_price(&prices), Oracle::lock().average_price(&prices));
+    }
+
+    #[test]
+    fn the_selected_teams_value_is_upstream_s(
+        teams in vec(prop_oneof![3 => Just([u8::MAX; 16]), 1 => prices()], 0..=SELECTED_TEAMS),
+    ) {
+        let ours = selected_teams_average(&teams).expect("a word's teams");
+        prop_assert_eq!(ours, Oracle::lock().selected_average(&teams));
     }
 
     #[test]

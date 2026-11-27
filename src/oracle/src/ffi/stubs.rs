@@ -940,6 +940,179 @@ pub(crate) extern "C-unwind" fn ModHooks_CareerEvent(
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn LongBench_LeagueMatch(_on: i32) {}
 
+/// A team's record by its number (src/career_teams.c `GetTeamPointer`, which loads the team
+/// files): the form's team of that number (the first's when both are); no other team is
+/// loaded here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn GetTeamPointer(team: u16) -> *mut std::ffi::c_void {
+    // SAFETY: plain reads of globals the lock's holder owns; the address is the C's, for it to
+    // read through.
+    unsafe {
+        let teams = &raw mut super::match_call::FORM_TEAMS;
+        for at in 0..2 {
+            let record = (&raw mut (*teams)[at]).cast::<u8>();
+            if u16::from_be_bytes([record.read(), record.add(1).read()]) == team {
+                return record.cast();
+            }
+        }
+    }
+    unreachable!("team {team:#06x} is not loaded");
+}
+
+/// The game's length option (src/career_settings.c `_gameLength`): the oracle's storage, the
+/// call's.
+#[unsafe(no_mangle)]
+pub(crate) static mut _gameLength: u16 = 0;
+
+/// A pitch's file loaded (src/pitch.c `LoadPitchMap`): the view's; its fans' tiles the state's
+/// own here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn LoadPitchMap(_map: u16) {}
+
+/// A menu shown (src/menu_system.c `ShowMenu`: the stadium's before a match): the view's,
+/// nothing here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ShowMenu(_menu: *mut u8) {}
+
+/// A long bench's further pages of the line-ups (src/menus.c `Stadium_LongBenchPages`): the
+/// view's, nothing here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Stadium_LongBenchPages(_wait: i32) {}
+
+/// A career player's record after a match (src/career_status.c
+/// `Career_UpdateSinglePlayerPostMatchStats`): never reached here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Career_UpdateSinglePlayerPostMatchStats(_player: *mut u8) {
+    unreachable!("a match's end");
+}
+
+/// A world's goalkeepers' injuries after a match (src/world_rules.c `WorldRules_GkAfterMatch`):
+/// never reached here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldRules_GkAfterMatch(_game: *mut c_void, _team: *mut c_void) {
+    unreachable!("a match's end");
+}
+
+/// Whether the career's autopilot plays (src/career_autopilot.c `CareerAutopilot_Active`): no.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CareerAutopilot_Active() -> i32 {
+    0
+}
+
+/// Whether a recording is played again from its results (src/srp_resim.c `SrpResim_Armed`): no.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SrpResim_Armed() -> i32 {
+    0
+}
+
+/// Whether a mod's match skips the stadium's screen (src/mod_match.c `ModMatch_SkipStadium`):
+/// no mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_SkipStadium() -> i32 {
+    0
+}
+
+/// A mod's match's pitch (src/mod_match.c `ModMatch_PitchNumber`): no mod, 0.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_PitchNumber() -> i16 {
+    0
+}
+
+/// Whether a team was edited by the user (src/custom_team.c `CustomTeam_IsEdited`): no.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CustomTeam_IsEdited(_team: *const c_void) -> i32 {
+    0
+}
+
+/// A club's bench player past its 16 (src/squad_extras.c `SquadExtras_BenchPlayer`): none here
+/// (no long bench).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SquadExtras_BenchPlayer(
+    _team: u16,
+    _n: i32,
+    _index: *mut u16,
+) -> *mut c_void {
+    std::ptr::null_mut()
+}
+
+/// A live online match's crowd (src/netplay_setup.c `NetplaySetup_TakeCrowd`): none here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn NetplaySetup_TakeCrowd(_map: u16) -> *const u16 {
+    std::ptr::null()
+}
+
+/// The host's crowd over a pitch (src/pitch.c `Pitch_ApplyCrowdLayout`): never reached here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Pitch_ApplyCrowdLayout(_crowd: *const u16) {
+    unreachable!("a live online match's crowd");
+}
+
+/// The menus' music (src/career_settings.c `_menuMusic`): off.
+#[unsafe(no_mangle)]
+pub(crate) static mut _menuMusic: u16 = 0;
+
+/// The stadium's menu (src/menus_data.c `_stadiumMenu`): the view's, an empty one.
+#[unsafe(no_mangle)]
+pub(crate) static mut _stadiumMenu: [u8; 1] = [0];
+
+/// Whether [`Uniform_Kits`] answers a kit chosen, as a test sets it.
+pub(crate) static mut KITS_CHOSEN: bool = false;
+
+/// A team file's header (`sizeof(TeamFile)`).
+const TEAM_FILE: usize = 76;
+
+/// The kits the teams play in (src/uniform_menu.c `Uniform_Kits`): each team's header copied,
+/// a kit chosen as a test says ([`KITS_CHOSEN`]).
+///
+/// # Safety
+///
+/// Each pointer to a team file's header.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn Uniform_Kits(
+    team1: *const u8,
+    team2: *const u8,
+    kit1: *mut u8,
+    kit2: *mut u8,
+) -> i32 {
+    // SAFETY: the caller's; a plain read of a global the lock's holder owns.
+    unsafe {
+        kit1.copy_from_nonoverlapping(team1, TEAM_FILE);
+        kit2.copy_from_nonoverlapping(team2, TEAM_FILE);
+        i32::from(KITS_CHOSEN)
+    }
+}
+
+/// The kits chosen before the match forgotten (src/uniform_menu.c `Uniform_Clear`): nothing
+/// here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Uniform_Clear() {}
+
+/// Whether the player teams are made equal (src/career_settings.c `_allPlayerTeamsEqual`): the
+/// oracle's storage, the call's.
+#[unsafe(no_mangle)]
+pub(crate) static mut _allPlayerTeamsEqual: u16 = 0;
+
+/// The current team's player picked (src/career_match_state.c
+/// `_currentTeamSelectedPlayerPosition`): the oracle's storage, the call's.
+#[unsafe(no_mangle)]
+pub(crate) static mut _currentTeamSelectedPlayerPosition: u16 = 0;
+
+/// The file index `GetPlayerAtIndex` last gave (src/transfer_market.c
+/// `_cGetPlayerAtIndexFileIdx`): the oracle's storage.
+#[unsafe(no_mangle)]
+pub(crate) static mut _cGetPlayerAtIndexFileIdx: u16 = 0;
+
+/// A long bench's place past the game's 16 (src/long_bench.c `LongBench_InitPlace`): the
+/// career's (M7), never reached here (no long bench).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn LongBench_InitPlace(
+    _team: *mut std::ffi::c_void,
+    _game: *mut std::ffi::c_void,
+    _place: u16,
+) {
+    unreachable!("a long bench's place past the 16");
+}
+
 /// The results the simulation's stubs give a cup match (normal time's, extra time's, the
 /// shoot-out's), each the home side's and the away side's.
 pub(crate) static mut SIMULATED: [(u16, u16); 3] = [(0, 0); 3];
@@ -1221,6 +1394,22 @@ pub(crate) extern "C-unwind" fn WorldEurope_DrawMade(_comp_id: u8) {}
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SuperCup_UefaTie() -> i32 {
     0
+}
+
+/// Upstream's string length (src/string_utils.c `GetStringLength`): the bytes before the end,
+/// wrapping as its `uint16_t` does.
+///
+/// # Safety
+///
+/// `text` is a string ended by a 0.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn GetStringLength(text: *const u8) -> u16 {
+    let mut length: u16 = 0;
+    // SAFETY: the caller's.
+    while unsafe { text.add(usize::from(length)).read() } != 0 {
+        length = length.wrapping_add(1);
+    }
+    length
 }
 
 /// Upstream's string copy (src/string_utils.c `StringCopy`): `src` and its end into `dst`, the

@@ -4,19 +4,21 @@
 //! compared byte for byte.
 #![allow(dead_code)]
 
+pub mod start;
+
 use openswos_common::ByteReader;
 use openswos_core::match_engine::ids::FrameArray;
 use openswos_core::match_engine::player_positioning::TacticsTable;
-use openswos_core::match_engine::portable::{Pointer, TeamSide};
+use openswos_core::match_engine::portable::{Pointer, RingByte, SpritesTableSlot, TeamSide};
 use openswos_core::match_engine::rules::{BenchPlaces, MatchRules};
-use openswos_core::match_engine::sprites::SpriteId;
-use openswos_core::match_engine::state::{HUD_SPRITES, MatchState, Shape, Tiers};
+use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
+use openswos_core::match_engine::state::{GOAL_RING_LEN, HUD_SPRITES, MatchState, Shape, Tiers};
 use openswos_game_style::Amiga50Hz;
 use openswos_game_style::GameStyle;
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::{
-    BenchSetup, FacesSetup, FormSetup, KeyQueueSetup, KickOffSetup, MatchExtra, MatchFn,
-    MatchSetup, TACTICS_RECORD, TACTICS_SLOTS,
+    BenchSetup, EndBuild, FacesSetup, FormSetup, KeyQueueSetup, KickOffSetup, MatchExtra, MatchFn,
+    MatchSetup, StartBuild, TACTICS_RECORD, TACTICS_SLOTS, TeamBuild,
 };
 use openswos_oracle::match_state::SimRegion;
 use openswos_tac_resource::TeamTactics;
@@ -295,6 +297,12 @@ pub struct Setting {
     pub keys: Option<KeyQueueSetup>,
     /// The teams as they kicked off, none to leave them.
     pub kick_off: Option<KickOffSetup>,
+    /// What an in-game team is built from, none for the other calls.
+    pub team_build: Option<TeamBuild>,
+    /// What a match is started from, none for the other calls.
+    pub start_build: Option<StartBuild>,
+    /// What a match's end is kept in, none for the other calls.
+    pub end_build: Option<EndBuild>,
     /// Whether the highlights are asked for (a frame step's).
     pub go_into_highlights: bool,
 }
@@ -324,6 +332,9 @@ impl Default for Setting {
             faces: None,
             keys: None,
             kick_off: None,
+            team_build: None,
+            start_build: None,
+            end_build: None,
             go_into_highlights: false,
         }
     }
@@ -381,14 +392,88 @@ pub fn alike_answer(
     ours: impl FnOnce(&mut MatchState) -> i64,
 ) -> Result<MatchState, TestCaseError> {
     let shape = state.shape();
-    let extra = MatchExtra {
+    let setup = match_setup(state, setting);
+    let (after, extra, answer) = oracle
+        .match_call(
+            (&state.to_portable(Tiers::ALL), state_extra(state)),
+            setup,
+            function,
+        )
+        .ok_or_else(|| TestCaseError::fail("upstream refuses the state"))?;
+    let mut mine = state.clone();
+    let mine_answer = ours(&mut mine);
+    let upstream = upstream_state((&after, extra), shape)?;
+    alike_states(
+        oracle,
+        (&mut mine, &upstream),
+        setting,
+        &format!("{function:?}"),
+    )?;
+    prop_assert_eq!(mine_answer, answer, "{:?}: the answers differ", function);
+    Ok(mine)
+}
+
+/// The unregistered state of `state` as the oracle takes it.
+pub fn state_extra(state: &MatchState) -> MatchExtra {
+    MatchExtra {
         overlay_active: state.unregistered.overlay_active,
         last_team_booked: team_code(state.unregistered.last_team_booked),
         audio_flag: state.unregistered.audio_flag,
         opponent_page: state.unregistered.opponent_page,
-    };
+    }
+}
+
+/// Upstream's state of portable bytes `after` and its unregistered state `extra`.
+///
+/// # Errors
+///
+/// When the bytes do not decode.
+pub fn upstream_state(
+    (after, extra): (&[u8], MatchExtra),
+    shape: Shape,
+) -> Result<MatchState, TestCaseError> {
+    let mut upstream = MatchState::from_portable(after, Tiers::ALL, shape)
+        .map_err(|error| TestCaseError::fail(format!("upstream's state: {error}")))?;
+    upstream.unregistered.overlay_active = extra.overlay_active;
+    upstream.unregistered.last_team_booked = team_of(extra.last_team_booked);
+    upstream.unregistered.audio_flag = extra.audio_flag;
+    upstream.unregistered.opponent_page = extra.opponent_page;
+    Ok(upstream)
+}
+
+/// `mine` alike `upstream` (the HUD sprites' display-local fields left out when `setting` says),
+/// `what` named in the failure.
+///
+/// # Errors
+///
+/// The first region whose bytes differ.
+pub fn alike_states(
+    oracle: &mut Oracle,
+    (mine, upstream): (&mut MatchState, &MatchState),
+    setting: &Setting,
+    what: &str,
+) -> Result<(), TestCaseError> {
+    if setting.display_local_ignored {
+        for sprite in HUD_SPRITES {
+            mine.sprites[sprite].x = upstream.sprites[sprite].x;
+            mine.sprites[sprite].on_screen = upstream.sprites[sprite].on_screen;
+        }
+    }
+    if *mine != *upstream {
+        let regions = oracle.sim_regions();
+        return Err(TestCaseError::fail(format!(
+            "{what}: the states after differ: {}",
+            where_they_differ(&regions, mine, upstream)
+        )));
+    }
+    Ok(())
+}
+
+/// The oracle's setup of `setting` for a call on `state`.
+pub fn match_setup(state: &MatchState, setting: &Setting) -> MatchSetup {
+    let shape = state.shape();
     let rules = &setting.rules;
-    let setup = MatchSetup {
+    MatchSetup {
         shape: (shape.long_bench, shape.mod_words),
         style: setting.style.code(),
         cards_track: rules.cards_track,
@@ -487,34 +572,11 @@ pub fn alike_answer(
         },
         keys: setting.keys,
         kick_off: setting.kick_off,
+        team_build: setting.team_build,
+        start_build: setting.start_build,
+        end_build: setting.end_build,
         go_into_highlights: setting.go_into_highlights,
-    };
-    let (after, extra, answer) = oracle
-        .match_call((&state.to_portable(Tiers::ALL), extra), setup, function)
-        .ok_or_else(|| TestCaseError::fail("upstream refuses the state"))?;
-    let mut mine = state.clone();
-    let mine_answer = ours(&mut mine);
-    let mut upstream = MatchState::from_portable(&after, Tiers::ALL, shape)
-        .map_err(|error| TestCaseError::fail(format!("upstream's state: {error}")))?;
-    upstream.unregistered.overlay_active = extra.overlay_active;
-    upstream.unregistered.last_team_booked = team_of(extra.last_team_booked);
-    upstream.unregistered.audio_flag = extra.audio_flag;
-    upstream.unregistered.opponent_page = extra.opponent_page;
-    if setting.display_local_ignored {
-        for sprite in HUD_SPRITES {
-            mine.sprites[sprite].x = upstream.sprites[sprite].x;
-            mine.sprites[sprite].on_screen = upstream.sprites[sprite].on_screen;
-        }
     }
-    if mine != upstream {
-        let regions = oracle.sim_regions();
-        return Err(TestCaseError::fail(format!(
-            "{function:?}: the states after differ: {}",
-            where_they_differ(&regions, &mine, &upstream)
-        )));
-    }
-    prop_assert_eq!(mine_answer, answer, "{:?}: the answers differ", function);
-    Ok(mine)
 }
 
 /// The first region whose bytes differ between `ours` and `upstream`, and the unregistered part.
@@ -547,4 +609,78 @@ fn where_they_differ(regions: &[SimRegion], ours: &MatchState, upstream: &MatchS
         "unregistered: ours {:?}, upstream {:?}",
         ours.unregistered, upstream.unregistered
     )
+}
+
+/// The crowd's draws within the stands, and its table's entries.
+const CROWD_DRAWS: u8 = 63;
+
+/// See [`CROWD_DRAWS`].
+const CROWD_TABLE: u16 = 64;
+
+/// The pictures a sprite shows one of.
+const PICTURE_COUNT: i16 = 2931;
+
+/// `state` made a match's to kick off from: the game's sprites' tables, its players numbered as
+/// the set-up numbers them, the highlights' ring whole, the game played, nothing paused, held or
+/// replayed, no highlights played back, the bench closed, its places within a span.
+pub fn kick_off_base(state: &mut MatchState) {
+    state.teams.top_team_data.sprites_table = Pointer::To(SpritesTableSlot(0));
+    state.teams.bottom_team_data.sprites_table = Pointer::To(SpritesTableSlot(TEAM_PLAYERS));
+    for (first, number) in [(0, 1), (TEAM_PLAYERS, 2)] {
+        for (ordinal, player) in (1..).zip(SpritesTableSlot(first).players().expect("11 sprites")) {
+            state.sprites[player].team_number = number;
+            state.sprites[player].player_ordinal = ordinal;
+        }
+    }
+    state.highlights.goal_base_ptr = Pointer::To(RingByte(0));
+    state.highlights.next_goal_ptr = Pointer::To(RingByte(
+        u16::try_from(GOAL_RING_LEN).expect("a ring's byte"),
+    ));
+    state.clock.play_game = 1;
+    // Not paused, no statistics up, no replay under way: a match's start.
+    state.replay.paused = 0;
+    state.bench.showing_user_stats = 0;
+    state.replay.replay_state = 0;
+    state.replay.play_highlight_flag = 0;
+    // The bench closed, nobody coming on or going off.
+    let bench = &mut state.bench;
+    bench.in_substitutes_menu = 0;
+    bench.bench1_called = 0;
+    bench.bench2_called = 0;
+    bench.substitute_in_progress = 0;
+    // Upstream's 64-bit build clears only this pointer's low half (see `init_teams_data`).
+    state.ball.last_keeper_played = Pointer::Null;
+    // The places within a span upstream's deltas do not overflow in (see `bounded`).
+    bound_sprites(state);
+    let flow = &mut state.flow;
+    flow.foul_xcoordinate = bounded(flow.foul_xcoordinate.cast_signed()).cast_unsigned();
+    flow.foul_ycoordinate = bounded(flow.foul_ycoordinate.cast_signed()).cast_unsigned();
+    // The crowd's draws within the stands (as its own test draws them), each sprite's picture
+    // one of the pictures (as its animation sets it).
+    let animation = &mut state.animation;
+    for drawn in &mut animation.anim_patterns_random_table {
+        *drawn %= CROWD_DRAWS;
+    }
+    animation.anim_patterns_index %= CROWD_TABLE;
+    for sprite in SpriteId::ALL {
+        let picture = &mut state.sprites[sprite].image_index;
+        *picture = picture.rem_euclid(PICTURE_COUNT);
+    }
+}
+
+/// Whether the players', the ball's and the referee's places are within the span [`bounded`]
+/// draws them in, where upstream's deltas between them are defined: past it a difference may
+/// overflow (upstream's undefined behaviour).
+pub fn within_span(state: &MatchState) -> bool {
+    let players = [0, TEAM_PLAYERS]
+        .into_iter()
+        .flat_map(|first| SpritesTableSlot(first).players().expect("11 sprites"));
+    players
+        .chain([SpriteId::Ball, SpriteId::Referee])
+        .all(|sprite| {
+            let placed = &state.sprites[sprite];
+            [placed.x.whole(), placed.y.whole()]
+                .into_iter()
+                .all(|at| (SPAN_START..SPAN_START + SPAN).contains(&at))
+        })
 }

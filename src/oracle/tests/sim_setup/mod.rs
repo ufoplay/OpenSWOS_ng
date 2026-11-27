@@ -320,6 +320,9 @@ pub(crate) fn league() -> impl Strategy<Value = ([u8; IMAGE_LEN], Vec<[u8; 2]>)>
         })
 }
 
+/// No competition's `_gameType` (`GAME_TYPE_NO_GAME`).
+pub(crate) const NO_GAME: u16 = 0;
+
 /// A DIY competition's `_gameType`.
 pub(crate) const DIY_GAME: u16 = 1;
 
@@ -341,6 +344,7 @@ pub(crate) fn game_type() -> impl Strategy<Value = GameType> {
 /// `game`'s `_gameType` (a competition's a DIY one's).
 pub(crate) fn game_type_code(game: GameType) -> u16 {
     match game {
+        GameType::NoCompetition => NO_GAME,
         GameType::Competition => DIY_GAME,
         GameType::Season => SEASON_GAME,
         GameType::Career => CAREER_GAME,

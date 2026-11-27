@@ -310,6 +310,7 @@ pub(crate) fn variant(index: usize) -> Variant {
 /// `game`'s `_gameType` (a competition's a DIY one's).
 fn game_type_code(game: GameType) -> u16 {
     match game {
+        GameType::NoCompetition => 0,
         GameType::Competition => 1,
         GameType::Season => 3,
         GameType::Career => 4,

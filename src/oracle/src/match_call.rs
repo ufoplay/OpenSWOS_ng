@@ -250,6 +250,30 @@ pub enum MatchFn {
     /// `DetermineGoalieFaces` for both in-game teams into `_goalieFaces` (read with
     /// [`Oracle::goalie_faces`]).
     DetermineGoalieFaces,
+    /// `InitInGamePlayer` of a player's file record (its bytes) into the top in-game team's
+    /// player at a line-up place (of its 16), of a file index.
+    InGamePlayer([u8; PLAYER_FILE], u16, u16),
+    /// `SetPlayerNameAndFace` of a player's file record into the top in-game team's player at a
+    /// line-up place (of its 16).
+    PlayerNameAndFace([u8; PLAYER_FILE], u16),
+    /// `InitInGameTeamStructure` of the setup's [`TeamBuild`], the formations from the tactics
+    /// (`InitializeTacticsPositions`): answers the team's appearance, percent (`avgPricePct`).
+    InGameTeam,
+    /// A step of the match's end on the setup's [`EndBuild`]'s files from the in-game teams (the
+    /// top's the first file's): read back with [`Oracle::form_teams`].
+    AfterMatch(AfterMatch),
+    /// A whole match (M6 #10s): the setup's [`StartBuild`] started as `StartMatch` starts it,
+    /// its sequence then played (`InitGameRestoreTeams`, `GameLoop`), each frame by the next of
+    /// the script's inputs as a recording's rig steps it (`MatchStep_ApplyInput`,
+    /// `GameLoop_Frame`, `MatchStep_AdvanceClock`, `GameLoop_EndFrame`), until the script is
+    /// played out or the match is over. The script is set with [`Oracle::set_match_script`], each
+    /// frame's state after it read with [`Oracle::played_frames`]; answers the frames played.
+    WholeMatch,
+    /// `InitializeInGameTeamsAndStartGame` of the setup's [`StartBuild`] up to its match (the
+    /// match's sequence the oracle's: `SetPitchTypeAndNumber`, the match on, `InitGameSaveTeams`,
+    /// then unwound): answers [`started`]'s packing. The teams as they kick off are read with
+    /// [`Oracle::kick_off_teams`].
+    StartMatch,
     /// `FadeOutToBlack`, waited for: answers the fade-out's level after (`_fadeCommand`).
     FadeOutToBlack,
     /// `FadeIn`, waited for: as [`MatchFn::FadeOutToBlack`].
@@ -442,6 +466,12 @@ pub struct MatchSetup {
     pub keys: Option<KeyQueueSetup>,
     /// The teams as they kicked off, none to leave them.
     pub kick_off: Option<KickOffSetup>,
+    /// What [`MatchFn::InGameTeam`] builds an in-game team from, none for the other calls.
+    pub team_build: Option<TeamBuild>,
+    /// What [`MatchFn::StartMatch`] starts the match from, none for the other calls.
+    pub start_build: Option<StartBuild>,
+    /// What [`MatchFn::AfterMatch`] keeps the match's end in, none for the other calls.
+    pub end_build: Option<EndBuild>,
     /// Whether the highlights are asked for (`_goIntoHighlightsLoop`), no replay of them running
     /// (`_normalReplayRunning`): [`MatchFn::Step`]'s.
     pub go_into_highlights: bool,
@@ -449,6 +479,9 @@ pub struct MatchSetup {
 
 /// A team file's kits' bytes (`prShirtType` to `secSocksColor`).
 pub const FILE_KITS: usize = 10;
+
+/// A player's file record's bytes (`sizeof(PlayerFile)`).
+pub const PLAYER_FILE: usize = 38;
 
 /// The goalkeepers' faces' bytes (`sizeof(GoalieFaceState)`).
 pub const GOALIE_FACES: usize = 10;
@@ -474,6 +507,132 @@ pub struct KickOffSetup {
     /// A long bench's places.
     pub long_bench: [u8; LONG_BENCH_EXTRA],
 }
+
+/// What [`MatchFn::InGameTeam`] builds an in-game team from (M6 #10p).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TeamBuild {
+    /// The team's record (`TeamFileEx`): the form's first team's (`GetPlayer` finds it by its
+    /// number), its number the menus' current team's (`_currentTeamNumber`).
+    pub record: [u8; TEAM_RECORD],
+    /// The in-game team built: the bottom's, the top's otherwise.
+    pub bottom: bool,
+    /// Whether the record is the menus' current team's own (`_currentTeam`, a copy of it).
+    pub current: bool,
+    /// The file index of each line-up place's player (`_playerPositions`).
+    pub order: [u8; LINE_UP],
+    /// The players picked: the top's, the bottom's (`_team1SelectedPlayerIndex`,
+    /// `_team2SelectedPlayerIndex`), the current team's (`_currentTeamSelectedPlayerPosition`).
+    pub picked: [u16; 3],
+    /// A training game's teams' names (`_teamAName`, `_teamBName`).
+    pub names: [[u8; TEAM_NAME]; 2],
+    /// A game of equal player teams (`_allPlayerTeamsEqual`): the selected teams' average value
+    /// (`_avgSelectedTeamsPlayerPrice`); none otherwise.
+    pub equal_teams: Option<u16>,
+}
+
+/// A step of the match's end ([`MatchFn::AfterMatch`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AfterMatch {
+    /// `InitInGameTeams_PlayerControlled` of both files, the track of cards its mode.
+    Countdown,
+    /// `AccumulateMatchGoalsIntoTeamFile` of each team into its file, the goals' column.
+    Goals(u16),
+    /// `UpdatePlayerInjuries` of each team into its file.
+    Injuries,
+    /// `ApplyPlayerStatusAfterSim` of each team into its file.
+    Status,
+}
+
+/// What [`MatchFn::AfterMatch`] keeps the match's end in (M6 #10r).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EndBuild {
+    /// The game's teams' records (`TeamFileEx`, the form's: `GetPlayer` finds each by its
+    /// number), the top's first.
+    pub files: [[u8; TEAM_RECORD]; 2],
+    /// The statuses a computer club's records keep: its cards, its injuries
+    /// (`WorldRules_CpuOpen`).
+    pub computer: (bool, bool),
+    /// Whether the players' cards are kept as drawn (`ShouldApplyRandomPlayerStatusAfterSim`).
+    pub drawn_cards: bool,
+}
+
+/// The selected teams [`StartBuild`] gives (`_selectedTeams`' first).
+pub const START_SELECTED: usize = 4;
+
+/// What [`MatchFn::StartMatch`] starts the match from (M6 #10q).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartBuild {
+    /// The game's teams' records (`TeamFileEx`), the first the top's: the form's teams
+    /// (`GetPlayer`, `GetTeamPointer` find each by its number), each line-up its file's.
+    pub records: [[u8; TEAM_RECORD]; 2],
+    /// Whether a kit was chosen before the match (`Uniform_Kits`' answer, the files' kits
+    /// copied).
+    pub kits_chosen: bool,
+    /// The players picked (`_team1SelectedPlayerIndex`, `_team2SelectedPlayerIndex`).
+    pub picked: [u16; 2],
+    /// A training game's teams' names (`_teamAName`, `_teamBName`).
+    pub names: [[u8; TEAM_NAME]; 2],
+    /// The selected teams' players' prices (`_selectedTeams`' first `_numSelectedTeams`), their
+    /// count, and whether the player teams are made equal (`_allPlayerTeamsEqual`).
+    pub selected: ([[u8; LINE_UP]; START_SELECTED], u16, bool),
+    /// The pitch: by month (`_gamePitchTypeOrSeason`), the month (`_gameSeason`), the type
+    /// (`_gamePitchType`, below 0 drawn), its picture drawn (`randomizePitch`).
+    pub pitch: (u16, u16, i16, bool),
+    /// The substitutes a team may make and names (`minSubs`, `maxSubs`).
+    pub subs: (u16, u16),
+    /// A friendly (`_isGameFriendly`).
+    pub friendly: bool,
+    /// The game's length (`_gameLength`).
+    pub game_length: u16,
+    /// Each player's stick held (`MATCH_*` controls) as the fire's release is waited for.
+    pub held: [u8; 2],
+    /// The mode a player's availability is read in as his match value is reckoned
+    /// (`_inEditTactics`).
+    pub value_mode: i16,
+    /// The stadium's screen's wait left out (`_gNoLoadPause`, SWOS.ini's `no_load_pause`).
+    pub no_load_pause: bool,
+}
+
+/// Where [`started`] puts the bottom team's appearance: past the top's word.
+const BOTTOM_APPEARANCE_AT: u32 = 16;
+
+/// Where [`started`] puts the pitch (`_pitchNumberAndType`'s word).
+const PITCH_AT: u32 = 32;
+
+/// Where [`started`] puts the fans' sides swapped.
+const SWAPPED_AT: u32 = 48;
+
+/// Where [`started`] puts whether the computer plays the top team, the bottom's the next bit.
+const COMPUTER_AT: u32 = 49;
+
+/// Where [`started`] puts the game's length played.
+const GAME_LENGTH_AT: u32 = 52;
+
+/// [`MatchFn::StartMatch`]'s answer: the appearances (the top's word, then the bottom's), the
+/// pitch (`_pitchNumberAndType`), the fans' sides swapped, whether the computer plays each team,
+/// the game's length played (`_gameLengthInGame`).
+#[must_use]
+pub fn started(
+    appearances: [u16; 2],
+    pitch: u16,
+    swapped: bool,
+    (computer, game_length): ([bool; 2], u16),
+) -> i64 {
+    let bit = |on: bool, at: u32| i64::from(on) << at;
+    i64::from(appearances[0])
+        | i64::from(appearances[1]) << BOTTOM_APPEARANCE_AT
+        | i64::from(pitch) << PITCH_AT
+        | bit(swapped, SWAPPED_AT)
+        | bit(computer[0], COMPUTER_AT)
+        | bit(computer[1], COMPUTER_AT + 1)
+        | i64::from(game_length) << GAME_LENGTH_AT
+}
+
+/// The line-up places a team's record orders (`_playerPositions`' first 16).
+pub const LINE_UP: usize = 16;
+
+/// A team's name's bytes (`teamName[17]`).
+pub const TEAM_NAME: usize = 17;
 
 /// The keyboard's queue's scancodes (`_keyBuffer`'s 12) and their count (`_keyCount`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -618,6 +777,19 @@ impl Oracle {
         ffi::match_call::goalie_faces()
     }
 
+    /// The game's teams' records (the form's, `GetPlayer`'s), as upstream has them.
+    #[must_use]
+    pub fn form_teams(&mut self) -> [[u8; TEAM_RECORD]; 2] {
+        ffi::match_call::form_teams()
+    }
+
+    /// The teams as they kicked off (`_topTeamSaved`, `_bottomTeamSaved`), the C struct's
+    /// layout.
+    #[must_use]
+    pub fn kick_off_teams(&mut self) -> [[u8; TEAM_GAME]; 2] {
+        ffi::match_call::kick_off_teams()
+    }
+
     /// The .HIL file's scenes' bytes, as upstream has them.
     #[must_use]
     pub fn hil_scenes(&mut self) -> Vec<u8> {
@@ -627,5 +799,18 @@ impl Oracle {
     /// The .HIL file's scenes' bytes set to `scenes`' (their first [`HIL_SCENES_LEN`]).
     pub fn set_hil_scenes(&mut self, scenes: &[u8]) {
         ffi::match_call::set_hil_scenes(scenes);
+    }
+
+    /// The inputs [`MatchFn::WholeMatch`] plays its frames by: each frame's two players'
+    /// controls and keys.
+    pub fn set_match_script(&mut self, script: &[[(u8, u8); 2]]) {
+        ffi::match_call::set_match_script(script);
+    }
+
+    /// The frames the last [`MatchFn::WholeMatch`] played: each one's state after it (the
+    /// portable encoding) and the unregistered state, oldest first.
+    #[must_use]
+    pub fn played_frames(&mut self) -> Vec<(Vec<u8>, MatchExtra)> {
+        ffi::match_call::played_frames()
     }
 }

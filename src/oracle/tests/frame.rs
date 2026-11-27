@@ -14,7 +14,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, bound_sprites, bounded, random_state, tactics};
+use match_harness::{Setting, alike_answer, kick_off_base, random_state, tactics, within_span};
 use openswos_core::match_engine::form::{FormRoll, GameTeam};
 use openswos_core::match_engine::game_loop::{FrameResult, Match, MatchSetUp};
 use openswos_core::match_engine::highlight::HilScenes;
@@ -22,11 +22,9 @@ use openswos_core::match_engine::input::{Controls, PlayerInput};
 use openswos_core::match_engine::keys::{KEYCODES, KeyQueue};
 use openswos_core::match_engine::match_setup::KickOff;
 use openswos_core::match_engine::player_sprites::Faces;
-use openswos_core::match_engine::portable::{Pointer, RingByte, SpritesTableSlot};
 use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::sound::Cue;
-use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
-use openswos_core::match_engine::state::{GOAL_RING_LEN, MatchState, Shape};
+use openswos_core::match_engine::state::{MatchState, Shape};
 use openswos_core::sim::{Day, MatchTeam};
 use openswos_game_style::{Amiga50Hz, Dos70Hz, GameStyle};
 use openswos_oracle::Oracle;
@@ -71,17 +69,8 @@ const BUFFER: usize = 12;
 /// The controls' bits (`MATCH_*`): up, down, left, right, fire, the bench's button.
 const STICK: [u8; 7] = [0, 0x01, 0x02, 0x04, 0x08, 0x20, 0x40];
 
-/// The crowd's draws within the stands, and its table's entries.
-const CROWD_DRAWS: u8 = 63;
-
-/// See [`CROWD_DRAWS`].
-const CROWD_TABLE: u16 = 64;
-
 /// Face 3's frames' offsets drawn up to (its frames past the players' pictures' first).
 const FACE3_OFFSETS: i16 = 64;
-
-/// The pictures a sprite shows one of.
-const PICTURE_COUNT: i16 = 2931;
 
 /// What a case sets before one of its frames: nothing, the pause, the user's statistics up, an
 /// instant replay under way, the game ended.
@@ -122,26 +111,6 @@ fn set(state: &mut MatchState, event: Event) {
         Event::Replay => state.replay.instant_replay_flag = 1,
         Event::Over => state.clock.play_game = 0,
     }
-}
-
-/// The span the places are drawn in ([`bounded`]'s), within which no difference overflows.
-const SPAN: std::ops::Range<i16> = -1000..2000;
-
-/// Whether the players', the ball's and the referee's places are within [`SPAN`], where
-/// upstream's deltas between them are defined: past it a difference may overflow (upstream's
-/// undefined behaviour).
-fn within_span(state: &MatchState) -> bool {
-    let players = [0, TEAM_PLAYERS]
-        .into_iter()
-        .flat_map(|first| SpritesTableSlot(first).players().expect("11 sprites"));
-    players
-        .chain([SpriteId::Ball, SpriteId::Referee])
-        .all(|sprite| {
-            let placed = &state.sprites[sprite];
-            [placed.x.whole(), placed.y.whole()]
-                .into_iter()
-                .all(|at| SPAN.contains(&at))
-        })
 }
 
 /// The answer upstream's step gives for a frame's result.
@@ -218,54 +187,6 @@ fn inputs() -> impl Strategy<Value = [(u8, u8); 2]> {
     [player.clone(), player]
 }
 
-/// `state` made a match's to kick off from: the game's sprites' tables, its players numbered as
-/// the set-up numbers them, the highlights' ring whole, the game played, nothing paused, held or
-/// replayed, no highlights played back, the bench closed, its places within a span.
-fn base(state: &mut MatchState) {
-    state.teams.top_team_data.sprites_table = Pointer::To(SpritesTableSlot(0));
-    state.teams.bottom_team_data.sprites_table = Pointer::To(SpritesTableSlot(TEAM_PLAYERS));
-    for (first, number) in [(0, 1), (TEAM_PLAYERS, 2)] {
-        for (ordinal, player) in (1..).zip(SpritesTableSlot(first).players().expect("11 sprites")) {
-            state.sprites[player].team_number = number;
-            state.sprites[player].player_ordinal = ordinal;
-        }
-    }
-    state.highlights.goal_base_ptr = Pointer::To(RingByte(0));
-    state.highlights.next_goal_ptr = Pointer::To(RingByte(
-        u16::try_from(GOAL_RING_LEN).expect("a ring's byte"),
-    ));
-    state.clock.play_game = 1;
-    // Not paused, no statistics up, no replay under way: a match's start.
-    state.replay.paused = 0;
-    state.bench.showing_user_stats = 0;
-    state.replay.replay_state = 0;
-    state.replay.play_highlight_flag = 0;
-    // The bench closed, nobody coming on or going off.
-    let bench = &mut state.bench;
-    bench.in_substitutes_menu = 0;
-    bench.bench1_called = 0;
-    bench.bench2_called = 0;
-    bench.substitute_in_progress = 0;
-    // Upstream's 64-bit build clears only this pointer's low half (see `init_teams_data`).
-    state.ball.last_keeper_played = Pointer::Null;
-    // The places within a span upstream's deltas do not overflow in (see `bounded`).
-    bound_sprites(state);
-    let flow = &mut state.flow;
-    flow.foul_xcoordinate = bounded(flow.foul_xcoordinate.cast_signed()).cast_unsigned();
-    flow.foul_ycoordinate = bounded(flow.foul_ycoordinate.cast_signed()).cast_unsigned();
-    // The crowd's draws within the stands (as its own test draws them), each sprite's picture
-    // one of the pictures (as its animation sets it).
-    let animation = &mut state.animation;
-    for drawn in &mut animation.anim_patterns_random_table {
-        *drawn %= CROWD_DRAWS;
-    }
-    animation.anim_patterns_index %= CROWD_TABLE;
-    for sprite in SpriteId::ALL {
-        let picture = &mut state.sprites[sprite].image_index;
-        *picture = picture.rem_euclid(PICTURE_COUNT);
-    }
-}
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
@@ -290,7 +211,7 @@ proptest! {
         let mut oracle = Oracle::lock();
         let shape = Shape { long_bench, ..Shape::default() };
         let mut state = random_state(&mut oracle, seed, shape);
-        base(&mut state);
+        kick_off_base(&mut state);
         let kicked_off = random_state(&mut oracle, seed ^ KICK_OFF_SEED, shape);
         let mut kick_off = KickOff {
             top: kicked_off.teams.top_team_in_game.clone(),

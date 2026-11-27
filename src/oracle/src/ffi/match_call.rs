@@ -7,6 +7,7 @@ use super::bindings::ball_physics_c as ball;
 use super::bindings::ball_possession_c as possession;
 use super::bindings::bench_subs_c as bench;
 use super::bindings::camera_c as camera;
+use super::bindings::career_status_c as status;
 use super::bindings::diy_competition_c as diy;
 use super::bindings::fade_c as fade;
 use super::bindings::game_hud_c as hud;
@@ -41,15 +42,17 @@ use super::bindings::swos_globals_c as globals;
 use super::bindings::tackle_foul_c as tackle;
 use super::bindings::team_colors_c as colors;
 use super::bindings::team_control_c as control;
+use super::bindings::teams_c as teams_db;
 use super::bindings::test_rules_c as test_rules;
 use super::bindings::update_players_c as players;
 use super::{engine, sim_state, stubs, style};
 use std::panic::panic_any;
 
 use crate::match_call::{
-    BenchSetup, FILE_KITS, FacesSetup, FormSetup, GOALIE_FACES, HIL_SCENES_LEN, KeyQueueSetup,
-    KickOffSetup, MatchExtra, MatchFn, MatchSetup, PICTURES, PictureGeometry, STEP_PAUSED,
-    TACTICS_RECORD, TACTICS_SLOTS, TEAM_RECORD,
+    AfterMatch, BenchSetup, EndBuild, FILE_KITS, FacesSetup, FormSetup, GOALIE_FACES,
+    HIL_SCENES_LEN, KeyQueueSetup, KickOffSetup, MatchExtra, MatchFn, MatchSetup, PICTURES,
+    PLAYER_FILE, PictureGeometry, STEP_PAUSED, StartBuild, TACTICS_RECORD, TACTICS_SLOTS,
+    TEAM_GAME, TEAM_RECORD, TeamBuild, started,
 };
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
@@ -201,6 +204,360 @@ unsafe fn kits(kits: [[u8; FILE_KITS]; 2], chosen: bool) {
             colors::SetInGameTeamsPrimaryColors(top, bottom);
         }
     }
+}
+
+/// A team file's bytes before its players' records (`sizeof(TeamFile)`): upstream's player
+/// pointers point this far before the record.
+const TEAM_FILE: usize = 76;
+
+/// The top in-game team's player at line-up `place` (of its 16), as `PlayerInfo`.
+///
+/// # Safety
+///
+/// `place` within the 16; the pointer to a global the lock's holder owns.
+unsafe fn top_player<T>(place: u16) -> *mut T {
+    // SAFETY: the caller's; the players are the record's array.
+    unsafe {
+        (&raw mut sim::_topTeamInGame.players)
+            .cast::<sim::PlayerInfo>()
+            .add(usize::from(place))
+            .cast()
+    }
+}
+
+/// A player's file `record` behind upstream's player pointer: a team file's bytes before it.
+fn player_base(record: [u8; PLAYER_FILE]) -> [u8; TEAM_FILE + PLAYER_FILE] {
+    let mut base = [0; TEAM_FILE + PLAYER_FILE];
+    base[TEAM_FILE..].copy_from_slice(&record);
+    base
+}
+
+/// [`MatchFn::InGameTeam`]: `build`'s record the form's first team's, its number the menus'
+/// current team's, its line-up their order; copied into `_currentTeam` when it is that team's
+/// own; the picks, the equal teams, a training game's names; the formations from the tactics;
+/// then `InitInGameTeamStructure` into the side's in-game team. Answers the appearance.
+///
+/// # Safety
+///
+/// Upstream's calls, on globals the lock's holder owns.
+unsafe fn in_game_team(build: &TeamBuild) -> i64 {
+    // SAFETY: the caller's; `_currentTeam` holds a career club's record, past a team's.
+    unsafe {
+        let teams = &raw mut FORM_TEAMS;
+        (*teams)[0] = build.record;
+        let [country, ordinal, ..] = build.record;
+        teams_db::_currentTeamNumber = u16::from_be_bytes([country, ordinal]);
+        (&raw mut teams_db::_playerPositions)
+            .cast::<u8>()
+            .copy_from_nonoverlapping(build.order.as_ptr(), build.order.len());
+        let file = if build.current {
+            let current = (&raw mut game_init::_currentTeam).cast::<u8>();
+            current.copy_from_nonoverlapping(build.record.as_ptr(), TEAM_RECORD);
+            current
+        } else {
+            (&raw mut (*teams)[0]).cast()
+        };
+        let [top, bottom, current] = build.picked;
+        game_init::_team1SelectedPlayerIndex = top;
+        game_init::_team2SelectedPlayerIndex = bottom;
+        stubs::_currentTeamSelectedPlayerPosition = current;
+        let [a, b] = build.names;
+        (&raw mut game_init::_teamAName)
+            .cast::<u8>()
+            .copy_from_nonoverlapping(a.as_ptr(), a.len());
+        (&raw mut game_init::_teamBName)
+            .cast::<u8>()
+            .copy_from_nonoverlapping(b.as_ptr(), b.len());
+        stubs::_allPlayerTeamsEqual = u16::from(build.equal_teams.is_some());
+        game_init::_avgSelectedTeamsPlayerPrice = build.equal_teams.unwrap_or(0);
+        menus::InitializeTacticsPositions();
+        let team = if build.bottom {
+            (&raw mut sim::_bottomTeamInGame).cast()
+        } else {
+            (&raw mut sim::_topTeamInGame).cast()
+        };
+        let mut appearance: i16 = 0;
+        game_init::InitInGameTeamStructure(file.cast(), team, &raw mut appearance);
+        i64::from(appearance.cast_unsigned())
+    }
+}
+
+/// What the oracle's match sequence unwinds with once the teams are kept (the oracle's code,
+/// `MS`).
+const SEQUENCE_STARTED: u16 = 0x4D53;
+
+/// No team's number (the menus' current team's, the career club's: neither of the game's).
+const NO_TEAM: u16 = 0xFFFF;
+
+/// [`MatchFn::StartMatch`]: `build`'s records the form's teams, the menus' current team and the
+/// career club neither; the picks, a training game's names, the selected teams, the pitch's
+/// choice, the game's length, the sticks held; then upstream's
+/// `InitializeInGameTeamsAndStartGame` (no post-match processing) to the match's sequence
+/// ([`ShowMatchSequence`], which unwinds). Answers [`started`]'s packing.
+///
+/// # Safety
+///
+/// Upstream's calls, on globals the lock's holder owns.
+unsafe fn start_match(build: &StartBuild, cards_track: u16) -> i64 {
+    // SAFETY: the caller's; each copy is its global's size.
+    unsafe {
+        FORM_TEAMS = build.records;
+        teams_db::_currentTeamNumber = NO_TEAM;
+        stubs::_selTeamNumber = NO_TEAM;
+        [
+            game_init::_team1SelectedPlayerIndex,
+            game_init::_team2SelectedPlayerIndex,
+        ] = build.picked;
+        let [a, b] = build.names;
+        (&raw mut game_init::_teamAName)
+            .cast::<u8>()
+            .copy_from_nonoverlapping(a.as_ptr(), a.len());
+        (&raw mut game_init::_teamBName)
+            .cast::<u8>()
+            .copy_from_nonoverlapping(b.as_ptr(), b.len());
+        let (prices, count, equal) = build.selected;
+        for (ordinal, prices) in prices.iter().enumerate() {
+            super::draw::set_prices(super::draw::loaded(ordinal), prices);
+        }
+        stubs::_numSelectedTeams = count;
+        stubs::_allPlayerTeamsEqual = u16::from(equal);
+        let (by_month, month, pitch_type, random_pitch) = build.pitch;
+        data::_gamePitchTypeOrSeason = [by_month];
+        data::_gameSeason = [month];
+        data::_gamePitchType = [pitch_type.cast_unsigned()];
+        stubs::_gameLength = build.game_length;
+        set_sticks(build.held);
+        data::_inEditTactics = [build.value_mode.cast_unsigned()];
+        game_init::_gNoLoadPause = std::ffi::c_int::from(build.no_load_pause);
+        let teams = &raw mut FORM_TEAMS;
+        let (team1, team2) = ((&raw mut (*teams)[0]).cast(), (&raw mut (*teams)[1]).cast());
+        let (min_subs, max_subs) = build.subs;
+        let code = super::halting(|| {
+            game_init::upstream_InitializeInGameTeamsAndStartGame(
+                i16::from(random_pitch),
+                min_subs.cast_signed(),
+                max_subs.cast_signed(),
+                cards_track.cast_signed(),
+                -1,
+                team1,
+                team2,
+            );
+        });
+        match code {
+            Err(SEQUENCE_STARTED) => {}
+            Err(code) => panic_any(stubs::UpstreamPanic(code)),
+            Ok(()) => unreachable!("the match's sequence not reached"),
+        }
+        started(
+            [match_sim::_team1AppPercent, match_sim::_team2AppPercent],
+            data::_pitchNumberAndType[0],
+            data::_fansSidesSwapped[0] != 0,
+            (
+                [data::_team1Computer[0] != 0, data::_team2Computer[0] != 0],
+                tackle::_gameLengthInGame.cast_unsigned(),
+            ),
+        )
+    }
+}
+
+/// The match's sequence (src/highlights_menu.c `ShowMatchSequence`, `StartMatchSequence` over
+/// the menus): the oracle's: the match on (`_playGame`), its pitch chosen
+/// (`SetPitchTypeAndNumber`), the teams kept (`InitGameSaveTeams`); in a whole match then played
+/// (`InitGameRestoreTeams`, `GameLoop`, which the frames' hooks unwind), else unwound
+/// ([`SEQUENCE_STARTED`]). The sounds' loading and the view's sizes are the view's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ShowMatchSequence() {
+    // SAFETY: upstream's calls, on globals the lock's holder owns.
+    unsafe {
+        game_loop::_playGame = 1;
+        highlight::SetPitchTypeAndNumber();
+        game_init::InitGameSaveTeams(
+            (&raw mut sim::_topTeamInGame).cast(),
+            (&raw mut sim::_bottomTeamInGame).cast(),
+        );
+        if whole_match() {
+            setup::InitGameRestoreTeams();
+            game_loop::GameLoop();
+        }
+    }
+    panic_any(stubs::UpstreamPanic(SEQUENCE_STARTED));
+}
+
+/// What the match's frames' hooks unwind with once the script is played out (the oracle's
+/// code, `MP`).
+const SCRIPT_PLAYED: u16 = 0x4D50;
+
+/// What the match's end's hook unwinds with (the oracle's code, `MO`).
+const MATCH_OVER: u16 = 0x4D4F;
+
+/// A whole match under way ([`MatchFn::WholeMatch`]): the script's inputs, the next one's
+/// index, whether a frame was stepped since its state was kept; none outside one.
+static mut WHOLE_MATCH: Option<(usize, bool)> = None;
+
+/// The inputs a whole match plays its frames by.
+static mut SCRIPT: Vec<[(u8, u8); 2]> = Vec::new();
+
+/// The frames a whole match played: each one's state after it.
+static mut PLAYED: Vec<(Vec<u8>, MatchExtra)> = Vec::new();
+
+/// Whether a whole match is under way.
+fn whole_match() -> bool {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let whole = unsafe { WHOLE_MATCH };
+    whole.is_some()
+}
+
+/// The frames a whole match played, as kept so far.
+///
+/// # Safety
+///
+/// A global the lock's holder owns, not borrowed elsewhere.
+unsafe fn played() -> &'static mut Vec<(Vec<u8>, MatchExtra)> {
+    let played = &raw mut PLAYED;
+    // SAFETY: the caller's.
+    unsafe { &mut *played }
+}
+
+/// The script a whole match plays its frames by set to `script`.
+pub(crate) fn set_match_script(script: &[[(u8, u8); 2]]) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { SCRIPT = script.to_vec() };
+}
+
+/// The frames the last whole match played, taken.
+pub(crate) fn played_frames() -> Vec<(Vec<u8>, MatchExtra)> {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    unsafe { std::mem::take(played()) }
+}
+
+/// The last frame's state kept, if a frame was stepped since.
+///
+/// # Safety
+///
+/// Plain reads and writes of globals the lock's holder owns.
+unsafe fn keep_frame() {
+    // SAFETY: the caller's.
+    unsafe {
+        if let Some((next, true)) = WHOLE_MATCH {
+            WHOLE_MATCH = Some((next, false));
+            if let Some((state, extra, _)) = answered(0) {
+                played().push((state, extra));
+            }
+        }
+    }
+}
+
+/// A recording's frame's start (src/replay_test.c `ReplayTest_FrameStart`): in a whole match,
+/// the last frame's state kept (after its end), then the script's next inputs applied
+/// (`MatchStep_ApplyInput`), the match unwound once the script is played out
+/// ([`SCRIPT_PLAYED`]); nothing otherwise.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayTest_FrameStart() {
+    // SAFETY: plain reads and writes of globals the lock's holder owns, upstream's call.
+    unsafe {
+        let Some((next, _)) = WHOLE_MATCH else {
+            return;
+        };
+        keep_frame();
+        let script = &raw const SCRIPT;
+        let script: &Vec<[(u8, u8); 2]> = &*script;
+        let Some(&drawn) = script.get(next) else {
+            panic_any(stubs::UpstreamPanic(SCRIPT_PLAYED));
+        };
+        WHOLE_MATCH = Some((next + 1, true));
+        let inputs = drawn.map(|(controls, key)| match_step::MatchPlayerInput { controls, key });
+        match_step::MatchStep_ApplyInput(inputs.as_ptr(), -1);
+    }
+}
+
+/// A recording's frame played or held (`ReplayTest_FrameEnd`): in a whole match, the frame's
+/// ticks (`MatchStep_AdvanceClock`, as a frame step's); nothing otherwise.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayTest_FrameEnd() {
+    // SAFETY: a plain read of a global the lock's holder owns, upstream's call.
+    unsafe {
+        if whole_match() {
+            match_step::MatchStep_AdvanceClock();
+        }
+    }
+}
+
+/// The match over, its mods told (src/mod_match.c `ModMatch_Ended`): in a whole match, its last
+/// frame's state kept and the match unwound ([`MATCH_OVER`]); no mod otherwise.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_Ended() {
+    // SAFETY: plain reads and writes of globals the lock's holder owns.
+    unsafe {
+        if whole_match() {
+            keep_frame();
+            panic_any(stubs::UpstreamPanic(MATCH_OVER));
+        }
+    }
+}
+
+/// [`MatchFn::AfterMatch`]: `build`'s files the form's teams, the computer's statuses kept and
+/// the cards drawn as it says; then upstream's step on them.
+///
+/// # Safety
+///
+/// Upstream's calls, on globals the lock's holder owns.
+unsafe fn after_match(build: &EndBuild, step: AfterMatch) {
+    // SAFETY: the caller's; the files and the in-game teams are the C's own records.
+    unsafe {
+        FORM_TEAMS = build.files;
+        stubs::COMPUTER_STATUSES = build.computer;
+        stubs::STATUSES_APPLY = build.drawn_cards;
+        let teams = &raw mut FORM_TEAMS;
+        let files: [*mut game_init::TeamFileEx; 2] =
+            [(&raw mut (*teams)[0]).cast(), (&raw mut (*teams)[1]).cast()];
+        let games: [*mut game_init::TeamGame; 2] = [
+            (&raw mut sim::_topTeamInGame).cast(),
+            (&raw mut sim::_bottomTeamInGame).cast(),
+        ];
+        match step {
+            AfterMatch::Countdown => status::InitInGameTeams_PlayerControlled(
+                files[0].cast(),
+                files[1].cast(),
+                tackle::_plgD3Param.cast_unsigned(),
+            ),
+            AfterMatch::Goals(column) => {
+                for (game, file) in games.into_iter().zip(files) {
+                    game_init::AccumulateMatchGoalsIntoTeamFile(game, file, column);
+                }
+            }
+            AfterMatch::Injuries => {
+                for (game, file) in games.into_iter().zip(files) {
+                    game_init::UpdatePlayerInjuries(game, file);
+                }
+            }
+            AfterMatch::Status => {
+                for (game, file) in games.into_iter().zip(files) {
+                    game_init::ApplyPlayerStatusAfterSim(game, file);
+                }
+            }
+        }
+    }
+}
+
+/// The form's teams' records as upstream has them.
+pub(crate) fn form_teams() -> [[u8; TEAM_RECORD]; 2] {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    unsafe { FORM_TEAMS }
+}
+
+/// The teams as they kicked off as upstream has them, the C struct's layout.
+pub(crate) fn kick_off_teams() -> [[u8; TEAM_GAME]; 2] {
+    let mut teams = [[0; TEAM_GAME]; 2];
+    // SAFETY: plain reads of globals the lock's holder owns, each its record's size.
+    unsafe {
+        (&raw const setup::_topTeamSaved)
+            .cast::<u8>()
+            .copy_to_nonoverlapping(teams[0].as_mut_ptr(), TEAM_GAME);
+        (&raw const setup::_bottomTeamSaved)
+            .cast::<u8>()
+            .copy_to_nonoverlapping(teams[1].as_mut_ptr(), TEAM_GAME);
+    }
+    teams
 }
 
 /// The goalkeepers' faces as upstream has them.
@@ -852,6 +1209,46 @@ pub(crate) fn call(
                     (&raw mut (*faces).team2FaceToPosition).cast(),
                     (&raw mut (*faces).team2Faces).cast(),
                 );
+            }
+            MatchFn::InGamePlayer(record, place, index) => {
+                let mut base = player_base(record);
+                game_init::InitInGamePlayer(index, place, base.as_mut_ptr(), top_player(place));
+            }
+            MatchFn::InGameTeam => {
+                let build = setup.team_build.as_ref().expect("a team to build");
+                return answered(in_game_team(build));
+            }
+            MatchFn::AfterMatch(step) => {
+                let build = setup.end_build.as_ref().expect("a match's end to keep");
+                after_match(build, step);
+            }
+            MatchFn::WholeMatch => {
+                let build = setup.start_build.as_ref().expect("a match to play");
+                match_sim::_isGameFriendly = u16::from(build.friendly);
+                stubs::KITS_CHOSEN = build.kits_chosen;
+                played().clear();
+                WHOLE_MATCH = Some((0, false));
+                let code = super::halting(|| {
+                    start_match(build, setup.cards_track);
+                });
+                WHOLE_MATCH = None;
+                match code {
+                    Err(SCRIPT_PLAYED | MATCH_OVER) => {}
+                    Err(code) => panic_any(stubs::UpstreamPanic(code)),
+                    Ok(()) => unreachable!("the match not played"),
+                }
+                let played = played().len();
+                return answered(i64::try_from(played).expect("frames"));
+            }
+            MatchFn::StartMatch => {
+                let build = setup.start_build.as_ref().expect("a match to start");
+                match_sim::_isGameFriendly = u16::from(build.friendly);
+                stubs::KITS_CHOSEN = build.kits_chosen;
+                return answered(start_match(build, setup.cards_track));
+            }
+            MatchFn::PlayerNameAndFace(record, place) => {
+                let mut base = player_base(record);
+                game_init::SetPlayerNameAndFace(base.as_mut_ptr(), top_player(place));
             }
             MatchFn::FadeOutToBlack => {
                 fade::upstream_FadeOutToBlack();

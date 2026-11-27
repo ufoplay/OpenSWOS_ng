@@ -1,13 +1,14 @@
 //! The teams' values and the draws (upstream src/diy_competition.c): `GetAveragePlayerPrice`,
 //! `DIY_ComputeAverageTeamStrengthTier`, `DIY_ShuffleTeamOrderList`,
 //! `DIY_ShuffleTeamGridPairs`, `DIY_ShuffleLeagueTeamOrder`, `DIY_ShuffleTeams`,
-//! `DIY_SortAndShuffleTeamsByValue`. The shuffles draw from the second generator: set it with
+//! `DIY_SortAndShuffleTeamsByValue`; src/teams.c `GetAveragePlayerPriceInSelectedTeams`. The
+//! shuffles draw from the second generator: set it with
 //! [`Oracle::set_rand2_state`] first, read it with [`Oracle::rand2_state`] after.
 
 use crate::Oracle;
 use crate::ffi;
 
-pub use crate::ffi::draw::{GRID_PAIRS, TOURNAMENT_TEAMS};
+pub use crate::ffi::draw::{GRID_PAIRS, SELECTED_TEAMS, TOURNAMENT_TEAMS};
 
 /// A team's sixteen players' prices, in its file's order.
 pub type Prices = [u8; 16];
@@ -31,6 +32,13 @@ impl Oracle {
     #[must_use]
     pub fn average_price(&mut self, prices: &Prices) -> u16 {
         ffi::draw::average_price(prices)
+    }
+
+    /// `GetAveragePlayerPriceInSelectedTeams` (src/teams.c) of `teams` (at most
+    /// [`SELECTED_TEAMS`]).
+    #[must_use]
+    pub fn selected_average(&mut self, teams: &[Prices]) -> u16 {
+        ffi::draw::selected_average(teams)
     }
 
     /// `DIY_ComputeAverageTeamStrengthTier` of `teams` (at least one, at most 64): the

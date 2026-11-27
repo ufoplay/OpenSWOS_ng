@@ -124,6 +124,9 @@ pub struct MatchValue {
     pub role: u8,
     /// His value (a signed byte's, as a word).
     pub value: u16,
+    /// The areas' sum his price was stepped from (upstream's `_totalSkillsFactorSum`, the match
+    /// state a price leaves: [`player_price_and_sum`]); none when no price was reckoned.
+    pub skills_sum: Option<u16>,
 }
 
 /// Why a value, or a simulated result, cannot be reckoned.
@@ -423,9 +426,14 @@ pub fn match_value(
     let role = role(position_and_face);
     if team.values_dirty() == 0 {
         let value = i16::from(team.match_value(slot)).cast_unsigned();
-        return Ok(MatchValue { role, value });
+        return Ok(MatchValue {
+            role,
+            value,
+            skills_sum: None,
+        });
     }
     let in_goal = place == KEEPER_PLACE;
+    let mut skills_sum = None;
     let value = if in_goal || place >= FIRST_SUBSTITUTE {
         if in_goal && role != GOALKEEPER {
             None
@@ -435,7 +443,9 @@ pub fn match_value(
     } else if role == GOALKEEPER {
         None
     } else {
-        Some(player_price(team, slot, place, tactics)?)
+        let (price, sum) = player_price_and_sum(team, slot, place, tactics)?;
+        skills_sum = Some(sum);
+        Some(price)
     };
     let value = match value {
         None => 0,
@@ -457,6 +467,7 @@ pub fn match_value(
     Ok(MatchValue {
         role,
         value: value.cast_unsigned(),
+        skills_sum,
     })
 }
 
@@ -476,13 +487,34 @@ pub fn strength(
     tactics: &[TeamTactics],
     rules: &StatusRules,
 ) -> Result<u16, SimError> {
+    strength_and_sum(team, substitutes, tactics, rules).map(|(strength, _)| strength)
+}
+
+/// As [`strength`], with the areas' sum of the last price reckoned (upstream's
+/// `_totalSkillsFactorSum`, [`MatchValue::skills_sum`]), none when none was.
+///
+/// # Errors
+///
+/// As [`strength`].
+pub fn strength_and_sum(
+    team: &mut MatchTeam,
+    substitutes: u16,
+    tactics: &[TeamTactics],
+    rules: &StatusRules,
+) -> Result<(u16, Option<u16>), SimError> {
+    let mut last_sum = None;
     let mut divisor: u16 = 1;
     let mut sum: u16 = 0;
     if substitutes != 0 {
         let counted = usize::try_from(substitutes.cast_signed()).unwrap_or_default();
         let mut weight: u16 = 0;
         for place in FIRST_SUBSTITUTE..FIRST_SUBSTITUTE + counted {
-            let MatchValue { role, value } = match_value(team, place, tactics, rules)?;
+            let MatchValue {
+                role,
+                value,
+                skills_sum,
+            } = match_value(team, place, tactics, rules)?;
+            last_sum = skills_sum.or(last_sum);
             let (scaled, weighs) = if role == GOALKEEPER {
                 (value, 1)
             } else {
@@ -498,7 +530,12 @@ pub fn strength(
         sum = low_word(rounded / u32::from(weight));
     }
     for place in 0..FIRST_SUBSTITUTE {
-        let MatchValue { role, value } = match_value(team, place, tactics, rules)?;
+        let MatchValue {
+            role,
+            value,
+            skills_sum,
+        } = match_value(team, place, tactics, rules)?;
+        last_sum = skills_sum.or(last_sum);
         if value == 0 && role != GOALKEEPER {
             divisor += 1;
         }
@@ -510,7 +547,7 @@ pub fn strength(
         strength >>= 1;
     }
     team.set_values_dirty(0);
-    Ok(strength / divisor)
+    Ok((strength / divisor, last_sum))
 }
 
 #[cfg(test)]

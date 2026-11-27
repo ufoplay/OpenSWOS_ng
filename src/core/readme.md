@@ -145,9 +145,10 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   counted with the progress, `Line::count_game`); `sort_groups` orders each group as
   upstream's `DIY_SortLeagueTableByStandings` does: points, goal difference, goals, the
   name byte for byte, by its exchange sort (not stable, faithfully).
-- `value`: a team's average price (its 16 players' price bytes, `average_price`) and a
-  competition's `Strength` (the average over all its teams' players, and its tier: four
-  prices a tier, at most 7).
+- `value`: a team's average price (its 16 players' price bytes, `average_price`), the selected
+  teams' average of theirs (`selected_teams_average`, a game of equal teams' yardstick: totalled
+  in a word, sign-extended, as upstream's teams.c does) and a competition's `Strength` (the
+  average over all its teams' players, and its tier: four prices a tier, at most 7).
 - `draw`: `shuffle`, the one every draw of upstream's makes (from the last place down, each
   swapped with the place `Rand2() × n >> 8`), `shuffled_order`, and `seed_by_value`, the
   seeded draw: ordered by value (a bubble sort, highest first), then each pot shuffled
@@ -422,6 +423,25 @@ Today the state's records and their encoding:
   highlights' flag set (their camera the view's reconstruction).
 - `kits`: the teams' kits in the match (upstream's team_colors.c): the files' kits measured, the
   pair worn, the fallbacks, a chosen kit, the match's colours; refused past the colours' tables.
+- `team_set_up`: an in-game team built from its team file (upstream's game_init.c
+  `InitInGameTeamStructure`, `InitInGamePlayer`, `SetPlayerNameAndFace`): each place's player by
+  the line-up (his short name, faces, position, cards, injuries, shirt; past the bench or
+  unavailable, skipped), the full name of the player the formation puts there, the player marked
+  when picked, a training game's own team and names, the appearance percent in a game of equal
+  teams; refused where upstream reads past a table or divides by zero. A long bench's places
+  past the 16 are the career's (M7).
+- `start`: the match from its two teams (upstream's game_init.c `InitializeInGameTeamsAndStartGame`
+  and `InitGameSaveTeams`, game_loop.c `StartMatchSequence`, highlight.c `SetPitchTypeAndNumber`,
+  pitch.c `FixupAndColorPitchFile`, their simulation halves): the teams' strengths reckoned into
+  their files, the computer's teams, the kits, the in-game teams, the injuries allowed, the
+  stadium's waits; the match on, its pitch drawn, the teams kept as they kick off, the pitch's
+  fans, the fire's release, the fade-out; refused for a month past the odds or fire held. Then
+  `Match::kick_off`.
+- `end`: the match's end on its teams' files (upstream's game_init.c end of
+  `InitializeInGameTeamsAndStartGame`, `AccumulateMatchGoalsIntoTeamFile`, `UpdatePlayerInjuries`,
+  `ApplyPlayerStatusAfterSim`; career_status.c `InitInGameTeams_PlayerControlled`): a training
+  game's teams flagged played, their injuries kept; another's statuses counted down, then a
+  competition's goals, injuries and cards kept; refused past the team's records.
 - `fade`: the fades (upstream's fade.c): the vertical blank's fade ticks, the waits for a fade
   out, in, and out and in as upstream's waits run the ticks (no tick of the match's clocks);
   refused where a fade-out ends with a fade-in and upstream waits for ever. The palettes are the

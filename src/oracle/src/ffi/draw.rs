@@ -3,8 +3,11 @@
 //! tournament's state.
 
 use super::bindings::diy_competition_c::{self as diy, DIYTournamentState, TeamFileEx};
-use super::stubs::SELECTED_TEAMS;
+use super::stubs::SELECTED_TEAMS as HELD;
 use crate::draw::{Prices, SeedPots};
+
+/// The selected teams the oracle holds (upstream `SELECTED_TEAMS_MAX`).
+pub const SELECTED_TEAMS: usize = HELD;
 
 /// The pairs `teamGridPairings` holds (64 places).
 pub const GRID_PAIRS: usize = 32;
@@ -42,6 +45,17 @@ pub(crate) fn average_price(prices: &Prices) -> u16 {
     load(std::slice::from_ref(prices));
     // SAFETY: the function reads the team record it is given.
     unsafe { diy::GetAveragePlayerPrice(loaded(0)) }
+}
+
+/// `GetAveragePlayerPriceInSelectedTeams` of `teams` (ordinals 0 onwards).
+pub(crate) fn selected_average(teams: &[Prices]) -> u16 {
+    load(teams);
+    // SAFETY: a plain write of a global the lock's holder owns; the function reads that many
+    // selected teams, loaded.
+    unsafe {
+        super::stubs::_numSelectedTeams = u16::try_from(teams.len()).expect("160 teams");
+        super::bindings::teams_c::GetAveragePlayerPriceInSelectedTeams()
+    }
 }
 
 /// `DIY_ComputeAverageTeamStrengthTier` of `teams` (ordinals 0 onwards, country 0): its

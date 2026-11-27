@@ -24,6 +24,25 @@ pub fn average_price(prices: &Prices) -> u16 {
     total / u16::try_from(VALUED_PLAYERS).expect("sixteen players")
 }
 
+/// The average of the selected teams' values (upstream teams.c
+/// `GetAveragePlayerPriceInSelectedTeams`): a game of equal player teams' yardstick, 0 without
+/// teams; none for more teams than a word counts. Faithful to the original: the values are
+/// totalled in a 16-bit word, wrapping, and sign-extended before the division.
+#[must_use]
+pub fn selected_teams_average(teams: &[Prices]) -> Option<u16> {
+    let count = u16::try_from(teams.len()).ok()?;
+    if count == 0 {
+        return Some(0);
+    }
+    let total = teams.iter().fold(0u16, |total, prices| {
+        total.wrapping_add(average_price(prices))
+    });
+    let extended = i32::from(total.cast_signed()).cast_unsigned();
+    // Faithful to the original: the quotient is kept as a word, its low one.
+    let [_, _, high, low] = (extended / u32::from(count)).to_be_bytes();
+    Some(u16::from_be_bytes([high, low]))
+}
+
 /// A competition's strength: the average price of its teams' valued players, and its tier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Strength {
@@ -71,6 +90,24 @@ mod tests {
             "31 / 16, rounded down"
         );
         assert_eq!(average_price(&[u8::MAX; VALUED_PLAYERS]), 255);
+    }
+
+    #[test]
+    fn the_selected_teams_value_is_their_values_average() {
+        assert_eq!(selected_teams_average(&[]), Some(0));
+        assert_eq!(
+            selected_teams_average(&[[10; VALUED_PLAYERS], [13; VALUED_PLAYERS]]),
+            Some(11),
+            "23 / 2, rounded down"
+        );
+        // 129 teams of 255: 32895, past the word's sign, sign-extended.
+        let teams = vec![[u8::MAX; VALUED_PLAYERS]; 129];
+        let extended = 0xFFFF_807F_u32;
+        let [_, _, high, low] = (extended / 129).to_be_bytes();
+        assert_eq!(
+            selected_teams_average(&teams),
+            Some(u16::from_be_bytes([high, low]))
+        );
     }
 
     #[test]

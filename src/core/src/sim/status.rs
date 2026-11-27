@@ -98,6 +98,9 @@ pub struct ComputerStatuses {
 /// The kind of game a match is played in (upstream `_gameType`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GameType {
+    /// No competition (0, `GAME_TYPE_NO_GAME`: a friendly, a training game): a computer club's
+    /// statuses do not count down.
+    NoCompetition,
     /// A DIY or a preset competition (1, 2): a computer club's statuses count down before each
     /// of its simulated matches, as a world opens them.
     Competition,
@@ -114,7 +117,7 @@ impl GameType {
     fn statuses_budget(self) -> i16 {
         match self {
             Self::Career => CAREER_BUDGET,
-            Self::Competition | Self::Season => BUDGET,
+            Self::NoCompetition | Self::Competition | Self::Season => BUDGET,
         }
     }
 }

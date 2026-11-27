@@ -29,7 +29,7 @@ const PLAYER_COACH: u8 = 2;
 
 /// The byte of a tactics record its players' cells start at (`_plPositions`, `+ 9`: after its
 /// name).
-const CELLS_BYTE: u16 = 9;
+pub(super) const CELLS_BYTE: u16 = 9;
 
 /// The players whose form is rolled: the eleven.
 const ON_PITCH: usize = 11;
