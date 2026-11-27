@@ -1,8 +1,9 @@
 //! The career's state (docs/PLAN.md M7 #1): what upstream's career globals hold, as the save's
 //! schema types it (D4, §3): the save's scalar table (`career_save::CareerScalars`, upstream
 //! `s_career_scalars`) and the career club's record with its reserves (`_careerTeam`), fielding
-//! its match line-up (the scalars' `_currentMatchPlayers`, `_careerNumPlayers`); and the season's
-//! totals upstream keeps outside the save.
+//! its match line-up (the scalars' `_currentMatchPlayers`, `_careerNumPlayers`); its markets and
+//! offers, upstream's records (the save's sections); and the season's totals upstream keeps
+//! outside the save.
 
 use thiserror::Error;
 
@@ -19,6 +20,56 @@ pub struct CareerState {
     pub club: Box<[u8; CAREER_RECORD_LEN]>,
     /// The season's totals, not saved.
     pub season: SeasonTotals,
+    /// The markets and the offers.
+    pub markets: Markets,
+}
+
+/// The bytes of a foreign market player's record (`sizeof(MarketPlayer)`: his team's number,
+/// his place in it, a pad byte, his player record).
+pub const MARKET_PLAYER_LEN: usize = 42;
+
+/// The foreign market's records in the original game (`CAREER_ORIG_FOREIGN_POOL`).
+pub const ORIGINAL_FOREIGN_POOL: usize = 432;
+
+/// The bytes of a transfer offer's record (`TransferOfferEntry`).
+pub const TRANSFER_OFFER_LEN: usize = 14;
+
+/// The transfer offers the table holds (`_transferOfferTable[70]`).
+pub const TRANSFER_OFFERS: usize = 5;
+
+/// The bytes of a job offer's record (`sizeof(JobOffer)`, `JOB_OFFER_BYTES`).
+pub const JOB_OFFER_LEN: usize = 26;
+
+/// The job offers each queue holds in the original game (`CAREER_ORIG_JOB_OFFERS`).
+pub const ORIGINAL_JOB_OFFERS: usize = 5;
+
+/// The career's markets and offers, upstream's records as the save writes them: the foreign
+/// market's pool (`_careerForeignMarketPlayers`, as many records as the save's, the original's
+/// 432 at least), the clubs' offers for the club's players (`_transferOfferTable`), the job
+/// offers not yet shown and those shown (`_newJobOffers`, `_jobOffers`, the original's 5 at
+/// least).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Markets {
+    /// The foreign market's pool.
+    pub foreign_pool: Vec<[u8; MARKET_PLAYER_LEN]>,
+    /// The transfer offers.
+    pub transfer_offers: [[u8; TRANSFER_OFFER_LEN]; TRANSFER_OFFERS],
+    /// The job offers not yet shown.
+    pub new_job_offers: Vec<[u8; JOB_OFFER_LEN]>,
+    /// The job offers.
+    pub job_offers: Vec<[u8; JOB_OFFER_LEN]>,
+}
+
+impl Default for Markets {
+    /// The original's sizes, every record cleared.
+    fn default() -> Self {
+        Self {
+            foreign_pool: vec![[0; MARKET_PLAYER_LEN]; ORIGINAL_FOREIGN_POOL],
+            transfer_offers: [[0; TRANSFER_OFFER_LEN]; TRANSFER_OFFERS],
+            new_job_offers: vec![[0; JOB_OFFER_LEN]; ORIGINAL_JOB_OFFERS],
+            job_offers: vec![[0; JOB_OFFER_LEN]; ORIGINAL_JOB_OFFERS],
+        }
+    }
 }
 
 /// The season's running totals upstream keeps outside the save (src/swos_amiga_data_imports.c),
@@ -110,6 +161,7 @@ mod tests {
             scalars,
             club,
             season: SeasonTotals::default(),
+            markets: Markets::default(),
         }
     }
 

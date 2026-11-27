@@ -16,7 +16,7 @@ mod slot_harness;
 
 use career_harness::{load, read};
 use openswos_career_save_resource::CareerScalars;
-use openswos_core::career::state::{CareerState, SeasonTotals};
+use openswos_core::career::state::{CareerState, Markets, SeasonTotals};
 use openswos_core::career::trophies::{
     Class, Played, TrophyError, update_modifiers, update_reputation,
 };
@@ -26,11 +26,9 @@ use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
 use proptest::prelude::*;
 use slot_harness::{
-    Drawn, FIRST, Kind, PLAYER, PRICE, RECORD, VALUED, drawn, loaded, record, searched,
+    CLUB_COUNTRY, Drawn, FIRST, Kind, PLAYER, PRICE, RECORD, VALUED, drawn, loaded, record,
+    searched,
 };
-
-/// The career club's country (the stubbed loader gives the club for it).
-const CLUB_COUNTRY: u8 = 0xFF;
 
 /// A slot's tournament header's winner (`winnerTeam`, a word at 62).
 const WINNER_AT: usize = 62;
@@ -209,7 +207,7 @@ proptest! {
         scalars.tertiary_competition_context = images[2].clone();
         scalars.euro_cups_competition_context = images[3].clone();
         let club: [u8; CAREER_RECORD_LEN] = club.try_into().expect("the club's bytes");
-        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default() };
+        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default() };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let mut numbers: Vec<[u8; 2]> = slots.iter().flat_map(|drawn| drawn.numbers.iter().copied()).filter(|number| number[0] != CLUB_COUNTRY).collect();
@@ -286,7 +284,7 @@ proptest! {
         let mut image = slot.image().to_vec();
         image[MIN_SUBSTITUTES_AT..MIN_SUBSTITUTES_AT + 2].fill(0);
         scalars.primary_competition_context = image;
-        let drawn_state = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default() };
+        let drawn_state = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets: Markets::default() };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let teams: Vec<([u8; 2], [u8; RECORD])> = league.numbers.iter().copied().filter(|number| number[0] != CLUB_COUNTRY).zip(records).collect();

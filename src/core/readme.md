@@ -147,7 +147,8 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   name byte for byte, by its exchange sort (not stable, faithfully).
 - `career::state`: the career's state (M7 #1), as the save's schema types it: the save's scalars
   (`career_save::CareerScalars`) and the career club's record, fielding the scalars' line-up as
-  a `sim::MatchTeam`.
+  a `sim::MatchTeam`; the season's totals the save leaves (`SeasonTotals`); the markets and
+  offers, upstream's records (`Markets`, M7 #6a).
 - `career::board`: the board's confidence (M7 #3a): the club's lead over its expected rank
   (`confidence_delta`), the confidence (`confidence_score`), the trophies' score
   (`update_confidence_score`), the history moved on (`push_confidence_history`).

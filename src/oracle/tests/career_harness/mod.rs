@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 use openswos_career_save_resource::CareerScalars;
-use openswos_core::career::state::{CareerState, SeasonTotals};
+use openswos_core::career::state::{CareerState, Markets, SeasonTotals};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::career::{self, CLUB_RECORD, ScalarField, ScalarKind, ScalarValue};
@@ -215,7 +215,7 @@ pub fn fields() -> Vec<ScalarField> {
 }
 
 /// `state` loaded into upstream's career globals: its scalars by the table, its club's record,
-/// its season's totals.
+/// its season's totals, its markets' records.
 ///
 /// # Errors
 ///
@@ -250,6 +250,18 @@ pub fn load(
         gate_receipts_again,
         match_receipts,
     });
+    let Markets {
+        foreign_pool,
+        transfer_offers,
+        new_job_offers,
+        job_offers,
+    } = &state.markets;
+    oracle.set_career_markets(&(
+        foreign_pool.clone(),
+        *transfer_offers,
+        new_job_offers.clone(),
+        job_offers.clone(),
+    ));
     Ok(())
 }
 
@@ -279,10 +291,18 @@ pub fn read(oracle: &mut Oracle, fields: &[ScalarField]) -> Result<CareerState, 
         gate_receipts_again,
         match_receipts,
     };
+    let (foreign_pool, transfer_offers, new_job_offers, job_offers) = oracle.career_markets();
+    let markets = Markets {
+        foreign_pool,
+        transfer_offers,
+        new_job_offers,
+        job_offers,
+    };
     Ok(CareerState {
         scalars,
         club,
         season,
+        markets,
     })
 }
 

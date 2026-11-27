@@ -320,8 +320,10 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   set and read by name where the table says it lies, in its order, a string cut as its loader
   cuts it; `Oracle::set_career_scalars`, `career_scalars`) and of the club's record
   (`_careerTeam`), set in upstream's globals and read back as `core::career::state::CareerState`,
-  loaded again and read back as themselves. The career's storage files are data units; the
-  globals the oracle's stubs already hold are `replaced` (weak).
+  loaded again and read back as themselves; the markets' records (a pool of 432 or more, five
+  offers, queues of 5 to 20) set and read back as themselves (`Oracle::set_career_markets`,
+  `career_markets`). The career's storage files are data units; the globals the oracle's stubs
+  already hold are `replaced` (weak).
 - `tests/career_board.rs`, the board's confidence: a random career (its league's slot a random
   competition of the club's, its expected rank, history, trophies' score and flags, division; a
   national team's manager now and then): the confidence, the trophies' score updated, the history

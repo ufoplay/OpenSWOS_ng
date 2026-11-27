@@ -54,6 +54,11 @@ pub enum ScalarValue {
     Words(Vec<u32>),
 }
 
+/// The career's markets' records: the foreign market's pool, the transfer offers, the job
+/// offers not yet shown, the job offers (upstream's `MarketPlayer`, `TransferOfferEntry`,
+/// `JobOffer` records).
+pub type MarketRecords = ffi::career::MarketRecords;
+
 /// The season's totals upstream keeps outside the save (src/swos_amiga_data_imports.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SeasonTotals {
@@ -447,6 +452,19 @@ impl Oracle {
         club: bool,
     ) -> Result<(), u16> {
         ffi::career::form(slot, stand_ins, club)
+    }
+
+    /// The career's markets and offers set (`_careerForeignMarketPlayers`, its records past
+    /// `pool`'s cleared; `_transferOfferTable`; `_newJobOffers`, `_jobOffers`, past theirs
+    /// cleared): upstream's records.
+    pub fn set_career_markets(&mut self, markets: &MarketRecords) {
+        ffi::career::set_markets(markets);
+    }
+
+    /// The career's markets and offers as upstream has them, as many records as the last set.
+    #[must_use]
+    pub fn career_markets(&mut self) -> MarketRecords {
+        ffi::career::markets()
     }
 
     /// Upstream's career tables.

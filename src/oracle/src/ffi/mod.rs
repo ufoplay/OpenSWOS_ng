@@ -170,6 +170,16 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/swos_competition_slots_c.rs"));
     }
 
+    /// src/career_transfer_market.c (data): the career's offers.
+    pub(crate) mod career_transfer_market_c {
+        include!(concat!(env!("OUT_DIR"), "/career_transfer_market_c.rs"));
+    }
+
+    /// src/career_foreign_market.c (data): the foreign market's pool.
+    pub(crate) mod career_foreign_market_c {
+        include!(concat!(env!("OUT_DIR"), "/career_foreign_market_c.rs"));
+    }
+
     /// src/career_params.c (data): the career's params.
     pub(crate) mod career_params_c {
         include!(concat!(env!("OUT_DIR"), "/career_params_c.rs"));

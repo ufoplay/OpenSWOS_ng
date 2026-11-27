@@ -488,7 +488,7 @@ fn low_half(value: i32) -> i16 {
 mod tests {
     use super::*;
     use crate::career::finances::NoWorldMoney;
-    use crate::career::state::SeasonTotals;
+    use crate::career::state::{Markets, SeasonTotals};
     use crate::competition::tournament::STATE_LEN;
     use crate::sim::CAREER_RECORD_LEN;
     use openswos_career_save_resource::CareerScalars;
@@ -505,6 +505,7 @@ mod tests {
             scalars,
             club: Box::new([0; CAREER_RECORD_LEN]),
             season: SeasonTotals::default(),
+            markets: Markets::default(),
         }
     }
 

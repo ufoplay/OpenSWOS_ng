@@ -1092,3 +1092,110 @@ pub(crate) fn form(slot: u16, stand_ins: Option<[u8; 32]>, club: bool) -> Result
         halt
     }
 }
+
+/// The career's markets' records, as the oracle sets and reads them.
+pub(crate) type MarketRecords = (
+    Vec<[u8; MARKET_LEN]>,
+    [[u8; OFFER_LEN]; OFFERS],
+    Vec<[u8; JOB_LEN]>,
+    Vec<[u8; JOB_LEN]>,
+);
+
+/// A foreign market player's record's bytes.
+pub(crate) const MARKET_LEN: usize = 42;
+
+/// A transfer offer's record's bytes, and the offers.
+pub(crate) const OFFER_LEN: usize = 14;
+
+/// See [`OFFER_LEN`].
+pub(crate) const OFFERS: usize = 5;
+
+/// A job offer's record's bytes.
+pub(crate) const JOB_LEN: usize = 26;
+
+/// The foreign market's pool's records (`CAREER_MAX_FOREIGN_POOL`).
+const POOL_CAPACITY: usize = 50_000;
+
+/// A job offers' queue's records (`CAREER_MAX_JOB_OFFERS`).
+const JOB_CAPACITY: usize = 20;
+
+/// The lengths the last markets set: the pool's, the new job offers', the job offers'.
+static MARKET_LENGTHS: std::sync::Mutex<(usize, usize, usize)> = std::sync::Mutex::new((0, 0, 0));
+
+/// The career's markets set: the foreign market's pool's first records (the rest cleared), the
+/// transfer offers, the job offers' queues' first records (the rest cleared).
+pub(crate) fn set_markets(markets: &MarketRecords) {
+    use super::bindings::career_foreign_market_c as foreign;
+    use super::bindings::career_transfer_market_c as market;
+    let (pool, offers, new_jobs, jobs) = markets;
+    assert!(pool.len() <= POOL_CAPACITY, "the pool's records");
+    // SAFETY: plain writes of globals the lock's holder owns, each within its array (checked).
+    unsafe {
+        let pool_at = (&raw mut foreign::_careerForeignMarketPlayers).cast::<u8>();
+        pool_at.write_bytes(0, POOL_CAPACITY * MARKET_LEN);
+        for (at, record) in pool.iter().enumerate() {
+            pool_at
+                .add(at * MARKET_LEN)
+                .copy_from_nonoverlapping(record.as_ptr(), MARKET_LEN);
+        }
+        let offers_at = (&raw mut market::_transferOfferTable).cast::<u8>();
+        for (at, record) in offers.iter().enumerate() {
+            offers_at
+                .add(at * OFFER_LEN)
+                .copy_from_nonoverlapping(record.as_ptr(), OFFER_LEN);
+        }
+        let queues = [
+            ((&raw mut market::_newJobOffers).cast::<u8>(), new_jobs),
+            ((&raw mut market::_jobOffers).cast::<u8>(), jobs),
+        ];
+        for (queue, records) in queues {
+            assert!(
+                records.len() <= JOB_CAPACITY,
+                "a job offers' queue's records"
+            );
+            queue.write_bytes(0, JOB_CAPACITY * JOB_LEN);
+            for (at, record) in records.iter().enumerate() {
+                queue
+                    .add(at * JOB_LEN)
+                    .copy_from_nonoverlapping(record.as_ptr(), JOB_LEN);
+            }
+        }
+    }
+    *MARKET_LENGTHS.lock().expect("the lengths") = (pool.len(), new_jobs.len(), jobs.len());
+}
+
+/// The career's markets as upstream has them, as many records as the last set.
+pub(crate) fn markets() -> MarketRecords {
+    use super::bindings::career_foreign_market_c as foreign;
+    use super::bindings::career_transfer_market_c as market;
+    let (pool_len, new_len, jobs_len) = *MARKET_LENGTHS.lock().expect("the lengths");
+    // SAFETY: plain reads of globals the lock's holder owns, within their arrays.
+    unsafe {
+        let record = |base: *const u8, at: usize, len: usize| {
+            std::slice::from_raw_parts(base.add(at * len), len)
+        };
+        let pool_at = (&raw const foreign::_careerForeignMarketPlayers).cast::<u8>();
+        let pool = (0..pool_len)
+            .map(|at| {
+                record(pool_at, at, MARKET_LEN)
+                    .try_into()
+                    .expect("a record")
+            })
+            .collect();
+        let offers_at = (&raw const market::_transferOfferTable).cast::<u8>();
+        let offers = std::array::from_fn(|at| {
+            record(offers_at, at, OFFER_LEN)
+                .try_into()
+                .expect("a record")
+        });
+        let new_at = (&raw const market::_newJobOffers).cast::<u8>();
+        let jobs_at = (&raw const market::_jobOffers).cast::<u8>();
+        let new_jobs = (0..new_len)
+            .map(|at| record(new_at, at, JOB_LEN).try_into().expect("a record"))
+            .collect();
+        let jobs = (0..jobs_len)
+            .map(|at| record(jobs_at, at, JOB_LEN).try_into().expect("a record"))
+            .collect();
+        (pool, offers, new_jobs, jobs)
+    }
+}

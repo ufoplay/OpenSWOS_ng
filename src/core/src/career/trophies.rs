@@ -466,7 +466,7 @@ fn low_half(value: i32) -> i16 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::career::state::SeasonTotals;
+    use crate::career::state::{Markets, SeasonTotals};
     use crate::competition::league::split::SplitState;
     use crate::competition::running::IMAGE_LEN;
     use crate::sim::CAREER_RECORD_LEN;
@@ -507,6 +507,7 @@ mod tests {
             scalars,
             club: Box::new([0; CAREER_RECORD_LEN]),
             season: SeasonTotals::default(),
+            markets: Markets::default(),
         }
     }
 

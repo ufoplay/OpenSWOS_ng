@@ -23,7 +23,7 @@ use openswos_common::Importer;
 use openswos_core::career::finances::WorldMoney;
 use openswos_core::career::gate::{GateError, GateTrace, Match, Side, match_money};
 use openswos_core::career::params::CareerParams;
-use openswos_core::career::state::{CareerState, SeasonTotals};
+use openswos_core::career::state::{CareerState, Markets, SeasonTotals};
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, MatchTeam, RECORD_LEN};
@@ -326,7 +326,7 @@ proptest! {
         let club_number = scalars.sel_team_number;
         let mut club = [0; CAREER_RECORD_LEN];
         set_prices(&mut club, &club_prices);
-        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default() };
+        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         prop_assert_eq!(state.scalars.current_match_players.len(), CAREER_LINE_UP);

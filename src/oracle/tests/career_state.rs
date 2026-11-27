@@ -9,6 +9,12 @@
 mod career_harness;
 
 use career_harness::{fields, load, normalized, random_values, read, scalars_of, table_values};
+use openswos_career_save_resource::CareerScalars;
+use openswos_core::career::state::{
+    CareerState, JOB_OFFER_LEN, MARKET_PLAYER_LEN, Markets, ORIGINAL_FOREIGN_POOL,
+    ORIGINAL_JOB_OFFERS, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS,
+};
+use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::career::CLUB_RECORD;
 use proptest::prelude::*;
@@ -59,5 +65,38 @@ proptest! {
         let state = normalized(&mut oracle, &fields, (&values, &club)).map_err(TestCaseError::fail)?;
         load(&mut oracle, &fields, &state).map_err(TestCaseError::fail)?;
         prop_assert_eq!(read(&mut oracle, &fields).map_err(TestCaseError::fail)?, state);
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(32))]
+
+    /// The markets' records (a pool of the original's 432 or more, five offers, queues of 5 to
+    /// 20) set in upstream's globals and read back as themselves.
+    #[test]
+    fn the_markets_are_upstream_s_records(
+        pool in prop::collection::vec(prop::array::uniform::<_, MARKET_PLAYER_LEN>(any::<u8>()), ORIGINAL_FOREIGN_POOL..ORIGINAL_FOREIGN_POOL + 200),
+        offers in prop::collection::vec(prop::collection::vec(any::<u8>(), TRANSFER_OFFER_LEN), TRANSFER_OFFERS),
+        (new_jobs, jobs) in (prop::collection::vec(prop::collection::vec(any::<u8>(), JOB_OFFER_LEN), ORIGINAL_JOB_OFFERS..=20), prop::collection::vec(prop::collection::vec(any::<u8>(), JOB_OFFER_LEN), ORIGINAL_JOB_OFFERS..=20)),
+    ) {
+        let mut oracle = Oracle::lock();
+        let fields = oracle.career_scalar_fields();
+        let record = |bytes: &Vec<u8>| -> [u8; JOB_OFFER_LEN] { bytes.as_slice().try_into().expect("a record") };
+        let offers: Vec<[u8; TRANSFER_OFFER_LEN]> = offers.iter().map(|bytes| bytes.as_slice().try_into().expect("a record")).collect();
+        let markets = Markets {
+            foreign_pool: pool,
+            transfer_offers: offers.try_into().expect("five offers"),
+            new_job_offers: new_jobs.iter().map(record).collect(),
+            job_offers: jobs.iter().map(record).collect(),
+        };
+        let state = CareerState {
+            scalars: CareerScalars { current_match_players: (0..32).collect(), ..CareerScalars::default() },
+            club: Box::new([0; CAREER_RECORD_LEN]),
+            season: SeasonTotals::default(),
+            markets,
+        };
+        load(&mut oracle, &fields, &state).map_err(TestCaseError::fail)?;
+        let back = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
+        prop_assert_eq!(back.markets, state.markets);
     }
 }

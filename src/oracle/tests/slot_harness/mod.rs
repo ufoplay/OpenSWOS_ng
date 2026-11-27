@@ -257,9 +257,17 @@ pub fn prices_of(record: &[u8; RECORD]) -> Prices {
     std::array::from_fn(|slot| record[FIRST + slot * PLAYER + PRICE])
 }
 
-/// The prices the stubbed loader gives a team's number: its assigned record's, else the
-/// selected team of its ordinal's (cleared past the assigned).
+/// The career club's country, which the stubbed loader gives the career club for (a test that
+/// leaves the club's record cleared: no prices).
+pub const CLUB_COUNTRY: u8 = 0xFF;
+
+/// The prices the stubbed loader gives a team's number: the career club's for its country
+/// (cleared), else its assigned record's, else the selected team of its ordinal's (cleared past
+/// the assigned).
 pub fn loaded(teams: &[([u8; 2], [u8; RECORD])], number: u16) -> Prices {
+    if number.to_be_bytes()[0] == CLUB_COUNTRY {
+        return [0; VALUED];
+    }
     let record = teams
         .iter()
         .find(|(other, _)| u16::from_be_bytes(*other) == number)

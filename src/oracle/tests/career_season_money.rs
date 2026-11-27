@@ -21,7 +21,7 @@ use openswos_core::career::params::CareerParams;
 use openswos_core::career::season_money::{
     InPlay, SeasonMoneyError, season_finances, starting_balance,
 };
-use openswos_core::career::state::{CareerState, SeasonTotals};
+use openswos_core::career::state::{CareerState, Markets, SeasonTotals};
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::place::{PlaceError, Zones};
 use openswos_core::competition::value::Prices;
@@ -30,11 +30,10 @@ use openswos_oracle::Oracle;
 use openswos_oracle::rng::RandState;
 use openswos_rng::{Generator, Rng};
 use proptest::prelude::*;
-use slot_harness::{Drawn, FIRST, PLAYER, PRICE, RECORD, VALUED, drawn, loaded, record, searched};
+use slot_harness::{
+    CLUB_COUNTRY, Drawn, FIRST, PLAYER, PRICE, RECORD, VALUED, drawn, loaded, record, searched,
+};
 use std::path::PathBuf;
-
-/// The career club's country (the stubbed loader gives the club for it).
-const CLUB_COUNTRY: u8 = 0xFF;
 
 /// The slots a career keeps: its league's, the secondary, the tertiary, the European cups'.
 const SLOTS: usize = 4;
@@ -223,7 +222,7 @@ proptest! {
         scalars.tertiary_competition_context = images[2].clone();
         scalars.euro_cups_competition_context = images[3].clone();
         let club: [u8; CAREER_RECORD_LEN] = club.try_into().expect("the club's bytes");
-        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default() };
+        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default() };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         // The second generator's state, which the save's scalars hold.
         let (seed, xor_index, xor_key) = rand2;

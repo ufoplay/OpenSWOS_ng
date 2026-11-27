@@ -272,7 +272,7 @@ fn low_word(value: u32) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::career::state::SeasonTotals;
+    use crate::career::state::{Markets, SeasonTotals};
     use crate::sim::{CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN};
     use openswos_career_save_resource::CareerScalars;
 
@@ -297,6 +297,7 @@ mod tests {
             scalars,
             club: Box::new([0; CAREER_RECORD_LEN]),
             season: SeasonTotals::default(),
+            markets: Markets::default(),
         }
     }
 

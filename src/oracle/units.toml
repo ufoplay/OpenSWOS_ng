@@ -1401,6 +1401,8 @@ path = "src/career_settings.c"
 
 [[data]]
 path = "src/career_transfer_market.c"
+# The career's transfer offers and job offers (M7 #6a).
+variables = ["_transferOfferTable", "_newJobOffers", "_jobOffers"]
 
 [[data]]
 path = "src/career_trophy_flags.c"
@@ -1415,6 +1417,8 @@ path = "src/career_status_flags.c"
 
 [[data]]
 path = "src/career_foreign_market.c"
+# The foreign market's pool (M7 #6a).
+variables = ["_careerForeignMarketPlayers"]
 
 [[data]]
 path = "src/career_setup.c"
