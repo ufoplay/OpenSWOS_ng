@@ -683,6 +683,9 @@ functions = [
     "ClearCareerMatchPlayerStatusBucket",
     "Career_ApplyPostMatchPlayerStatModsIfCareerTeam",
     "Career_UpdateSinglePlayerPostMatchStats",
+    "GetNumberOfSubstitutes",
+    "GetNumberOfSubstitutesInSelectionList",
+    "GetNumberOfAvailableStartingPlayers",
 ]
 statics = ["kPlayerAgeToFormDivisorTable"]
 renamed = [

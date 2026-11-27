@@ -219,6 +219,29 @@ pub(crate) fn available_keepers(setup: &TeamSetup, mode: i16) -> u32 {
     answer
 }
 
+/// `GetNumberOfSubstitutes`, `GetNumberOfSubstitutesInSelectionList` (`selection`) or
+/// `GetNumberOfAvailableStartingPlayers` (`starters`, its mode) of `setup`'s team.
+pub(crate) fn keepers(
+    setup: &TeamSetup,
+    count: u16,
+    (selection, starters): (bool, Option<i16>),
+) -> u32 {
+    let team = set(setup);
+    // SAFETY: the team is set; the caller checks every place's record is within it.
+    let answer = unsafe {
+        match (starters, selection) {
+            (Some(mode), _) => status::GetNumberOfAvailableStartingPlayers(team.cast(), mode),
+            (None, true) => u32::from(status::GetNumberOfSubstitutesInSelectionList(
+                team.cast(),
+                count,
+            )),
+            (None, false) => u32::from(status::GetNumberOfSubstitutes(team.cast(), count)),
+        }
+    };
+    team_after(setup);
+    answer
+}
+
 /// `InitPlayerRemapTableForTeam` of `setup`'s team and `buckets`.
 pub(crate) fn status_buckets(setup: &TeamSetup, buckets: &BucketSetup) -> Vec<u8> {
     let team = set(setup);

@@ -26,7 +26,7 @@ pub use stand_ins::{NONE, StandIns, stand_ins};
 pub use standing::{Day, Form, form, price_rank};
 pub use status::{
     Availability, ComputerStatuses, GameType, SimRules, available_keepers, available_players,
-    status_buckets,
+    available_starters, keepers, status_buckets, substitute_keepers,
 };
 pub use team::{
     CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, MatchTeam, PLAYER_LEN, PLAYERS, RECORD_LEN,

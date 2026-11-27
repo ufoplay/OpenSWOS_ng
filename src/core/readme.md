@@ -379,6 +379,10 @@ Results of matches nobody plays (upstream src/match_sim.c), in steps (docs/PLAN.
   `form` (`CalcTeamViewOffset`): a team's form on a `Day`, each half's.
 - `available_players`, `available_keepers` (`GetNumberOfAvailablePlayers`,
   `GetNumberOfAvailableSubstitutes`): a squad's players and goalkeepers out and available;
+  `keepers`, `substitute_keepers`, `available_starters` (`GetNumberOfSubstitutes`,
+  `GetNumberOfSubstitutesInSelectionList`, `GetNumberOfAvailableStartingPlayers`, M7 #4c): the
+  goalkeepers among the first places and among the substitutes, the outfield players out and
+  available;
   `status_buckets` (`InitPlayerRemapTableForTeam`): the status buckets a simulated match gives
   its players, drawn by the second generator, by `SimRules` (the status rules, the kind of
   game, `GameType`, the kinds a computer club's records keep: `ComputerStatuses`).

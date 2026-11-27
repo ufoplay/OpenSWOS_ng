@@ -22,7 +22,8 @@ use openswos_core::competition::table::Line;
 use openswos_core::sim::PLAYER_LEN;
 use openswos_core::sim::{
     Availability, ComputerStatuses, Day, GameType, MatchTeam, RECORD_LEN, SimError, SimRules,
-    available_keepers, available_players, form, price_rank, status_buckets,
+    available_keepers, available_players, available_starters, form, keepers, price_rank,
+    status_buckets, substitute_keepers,
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::cup::SelectedTeam;
@@ -111,10 +112,21 @@ proptest! {
             let theirs = Oracle::lock().available_players(&setup, mode, places);
             prop_assert_eq!(packed(players), theirs, "the players");
         }
-        let keepers = available_keepers(&team, &rules);
-        if let Ok(keepers) = keepers {
+        let available = available_keepers(&team, &rules);
+        if let Ok(available) = available {
             let theirs = Oracle::lock().available_keepers(&setup, mode);
-            prop_assert_eq!(packed(keepers), theirs, "the keepers");
+            prop_assert_eq!(packed(available), theirs, "the keepers");
+        }
+        if let Ok(starters) = available_starters(&team, &rules) {
+            let theirs = Oracle::lock().available_starters(&setup, mode);
+            prop_assert_eq!(packed(starters), theirs, "the starters");
+        }
+        if let Ok(count) = keepers(&team, places) {
+            prop_assert_eq!(Oracle::lock().keepers(&setup, places), count, "the keepers fielded");
+        }
+        let extra = places % 24;
+        if let Ok(count) = substitute_keepers(&team, extra) {
+            prop_assert_eq!(Oracle::lock().substitute_keepers(&setup, extra), count, "the substitutes' keepers");
         }
     }
 

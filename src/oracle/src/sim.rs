@@ -211,6 +211,27 @@ impl Oracle {
         ffi::sim::available_keepers(setup, mode)
     }
 
+    /// `GetNumberOfSubstitutes(team, places)` of `setup`'s team: its goalkeepers among the
+    /// line-up's first `places`.
+    #[must_use]
+    pub fn keepers(&mut self, setup: &TeamSetup, places: u16) -> u16 {
+        low_word(ffi::sim::keepers(setup, places, (false, None)))
+    }
+
+    /// `GetNumberOfSubstitutesInSelectionList(team, extra)` of `setup`'s team: its goalkeepers
+    /// among the selection's substitutes.
+    #[must_use]
+    pub fn substitute_keepers(&mut self, setup: &TeamSetup, extra: u16) -> u16 {
+        low_word(ffi::sim::keepers(setup, extra, (true, None)))
+    }
+
+    /// `GetNumberOfAvailableStartingPlayers(team, mode)` of `setup`'s team: its outfield players
+    /// out (high word) and available (low word).
+    #[must_use]
+    pub fn available_starters(&mut self, setup: &TeamSetup, mode: i16) -> u32 {
+        ffi::sim::keepers(setup, 0, (false, Some(mode)))
+    }
+
     /// `InitPlayerRemapTableForTeam` of `setup`'s team and `buckets`: the record after.
     #[must_use]
     pub fn status_buckets(&mut self, setup: &TeamSetup, buckets: &BucketSetup) -> Vec<u8> {
@@ -228,4 +249,10 @@ impl Oracle {
     pub fn price_tables(&mut self) -> PriceTables {
         ffi::sim::price_tables()
     }
+}
+
+/// The low word of `value`.
+fn low_word(value: u32) -> u16 {
+    let [low, high, _, _] = value.to_le_bytes();
+    u16::from_le_bytes([low, high])
 }

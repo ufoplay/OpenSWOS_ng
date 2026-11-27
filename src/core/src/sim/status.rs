@@ -142,6 +142,9 @@ pub struct Availability {
     pub available: u16,
 }
 
+/// The first substitute's line-up place (the twelfth: upstream's walk's end, 11).
+const FIRST_SUBSTITUTE: u16 = 11;
+
 /// A player's position (`positionAndFace` bits 7-5).
 fn role(position_and_face: u8) -> u8 {
     position_and_face >> POSITION_SHIFT
@@ -208,6 +211,65 @@ pub fn available_keepers(team: &MatchTeam, rules: &StatusRules) -> Result<Availa
     for place in (0..walked(squad(team))).rev() {
         let slot = place_slot(team, place)?;
         if role(team.position_and_face(slot)) != GOALKEEPER {
+            continue;
+        }
+        if unavailable(team.cards_injuries(slot), rules) {
+            out += 1;
+        } else {
+            available += 1;
+        }
+    }
+    Ok(Availability { out, available })
+}
+
+/// `team`'s goalkeepers among its line-up's first `places` (upstream `GetNumberOfSubstitutes`:
+/// the keepers it can field).
+///
+/// # Errors
+///
+/// [`SimError`] when a place is past the line-up or names no record of the team.
+pub fn keepers(team: &MatchTeam, places: u16) -> Result<u16, SimError> {
+    let mut count: u16 = 0;
+    for place in (0..walked(places)).rev() {
+        if role(team.position_and_face(place_slot(team, place)?)) == GOALKEEPER {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+/// `team`'s goalkeepers among its selection's substitutes (upstream
+/// `GetNumberOfSubstitutesInSelectionList`): the line-up's places from the twelfth, `extra` of
+/// them (as a signed word, ten more walked to).
+///
+/// # Errors
+///
+/// [`SimError`] when a place is past the line-up or names no record of the team.
+pub fn substitute_keepers(team: &MatchTeam, extra: u16) -> Result<u16, SimError> {
+    // Faithful to the original: the last place a signed word, wrapping.
+    let last = extra
+        .cast_signed()
+        .wrapping_add((FIRST_SUBSTITUTE - 1).cast_signed());
+    let mut count: u16 = 0;
+    for place in (usize::from(FIRST_SUBSTITUTE)..=usize::try_from(last).unwrap_or_default()).rev() {
+        if role(team.position_and_face(place_slot(team, place)?)) == GOALKEEPER {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+/// `team`'s outfield players out and available under `rules` (upstream
+/// `GetNumberOfAvailableStartingPlayers`), of its squad's places.
+///
+/// # Errors
+///
+/// [`SimError`] when a place is past the line-up or names no record of the team.
+pub fn available_starters(team: &MatchTeam, rules: &StatusRules) -> Result<Availability, SimError> {
+    let (mut out, mut available): (u16, u16) = (0, 0);
+    for place in (0..walked(squad(team))).rev() {
+        let slot = place_slot(team, place)?;
+        if role(team.position_and_face(slot)) == GOALKEEPER {
             continue;
         }
         if unavailable(team.cards_injuries(slot), rules) {
@@ -516,6 +578,28 @@ mod tests {
             team.set_position_and_face(slot, position);
         }
         team
+    }
+
+    #[test]
+    fn the_keepers_fielded_and_the_starters_are_counted() {
+        let mut team = team(0);
+        team.set_cards_injuries(3, 0x08);
+        assert_eq!(keepers(&team, 16), Ok(2));
+        assert_eq!(keepers(&team, 11), Ok(1), "the eleven's");
+        assert_eq!(substitute_keepers(&team, 5), Ok(1), "places 11 to 15");
+        assert_eq!(substitute_keepers(&team, 0), Ok(0));
+        assert_eq!(
+            substitute_keepers(&team, u16::MAX - 4),
+            Ok(0),
+            "a signed word's walk"
+        );
+        assert_eq!(
+            available_starters(&team, &RULES.status),
+            Ok(Availability {
+                out: 1,
+                available: 13
+            })
+        );
     }
 
     #[test]
