@@ -145,6 +145,9 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   counted with the progress, `Line::count_game`); `sort_groups` orders each group as
   upstream's `DIY_SortLeagueTableByStandings` does: points, goal difference, goals, the
   name byte for byte, by its exchange sort (not stable, faithfully).
+- `career::state`: the career's state (M7 #1), as the save's schema types it: the save's scalars
+  (`career_save::CareerScalars`) and the career club's record, fielding the scalars' line-up as
+  a `sim::MatchTeam`.
 - `value`: a team's average price (its 16 players' price bytes, `average_price`), the selected
   teams' average of theirs (`selected_teams_average`, a game of equal teams' yardstick: totalled
   in a word, sign-extended, as upstream's teams.c does) and a competition's `Strength` (the

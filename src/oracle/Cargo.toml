@@ -21,6 +21,7 @@ toml = { workspace = true }
 
 [dev-dependencies]
 # The port, checked against upstream's C in `tests/`.
+openswos_career_save_resource = { workspace = true }
 openswos_common = { workspace = true }
 openswos_competitions_json_resource = { workspace = true }
 openswos_core = { workspace = true }
@@ -34,6 +35,7 @@ openswos_test_utils = { workspace = true }
 openswos_world_package_resource = { workspace = true }
 openswos_world_rules_resource = { workspace = true }
 proptest = { workspace = true }
+serde_json = { workspace = true }
 
 # The workspace's lints, but `unsafe_code` denied rather than forbidden: the FFI module, and
 # only it, allows it (D3).

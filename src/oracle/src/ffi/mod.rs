@@ -4,6 +4,7 @@
 //! the holder of the oracle's lock ([`crate::Oracle`]).
 #![allow(unsafe_code)]
 
+pub(crate) mod career;
 pub(crate) mod cup;
 pub(crate) mod cup_play;
 pub(crate) mod draw;
@@ -157,6 +158,16 @@ mod bindings {
     /// src/test_rules.c: the testers' rule.
     pub(crate) mod test_rules_c {
         include!(concat!(env!("OUT_DIR"), "/test_rules_c.rs"));
+    }
+
+    /// src/career_team_buffers.c (data): the career club's record.
+    pub(crate) mod career_team_buffers_c {
+        include!(concat!(env!("OUT_DIR"), "/career_team_buffers_c.rs"));
+    }
+
+    /// src/save_format_json.c: the career's scalars' table.
+    pub(crate) mod save_format_json_c {
+        include!(concat!(env!("OUT_DIR"), "/save_format_json_c.rs"));
     }
 
     /// src/tactics_data.c (data): the tactics table and the price tables.

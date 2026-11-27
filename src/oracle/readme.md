@@ -315,6 +315,13 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   `start` and `Match::kick_off`, then stepped; every frame's states alike. The match's end
   (`ModMatch_Ended`'s stub) and the script played out unwind; the menus after it, the
   recorder, the audio and the netplay calls are stubs'.
+- `tests/career_state.rs`, the career's state: random values of every field of upstream's save's
+  scalar table (`s_career_scalars`, through the `save_format_json.c` unit's statics: each field
+  set and read by name where the table says it lies, in its order, a string cut as its loader
+  cuts it; `Oracle::set_career_scalars`, `career_scalars`) and of the club's record
+  (`_careerTeam`), set in upstream's globals and read back as `core::career::state::CareerState`,
+  loaded again and read back as themselves. The career's storage files are data units; the
+  globals the oracle's stubs already hold are `replaced` (weak).
 - `tests/fade.rs`, `fade`: a vertical blank's fade ticks and the waits for a fade out, in, and
   out and in, from the screen faded in, out or any word, a fade-in at each level, asked for, none
   or any; upstream's fade-out's level after each answered (none under way).

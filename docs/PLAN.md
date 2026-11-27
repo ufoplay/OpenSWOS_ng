@@ -853,6 +853,24 @@ of the state after it.
 - Exit: per-unit oracle proptests, plus golden careers for both worlds matching
   upstream's save hashes.
 
+The career's state follows the save's schema (§3), as the match's follows `sim_state.c`: the
+units below work on `core::career`'s typed state, and the oracle sets upstream's career globals
+from it and reads them back (the save's scalar table, the club's record, the markets, the
+offers, the slots), a unit at a time. The units, in dependency order:
+
+| # | Unit | Notes |
+|---|---|---|
+| 1 ✅ | The career's state | `core::career::CareerState`: the save's scalars (`career_save::CareerScalars`, upstream's `s_career_scalars`), the career club's record with its reserves and its match line-up (`_careerTeam`, `_currentMatchPlayers`), the season's information; the oracle's career harness (the scalars' globals by the table, the club's), random careers of the table's types. |
+| 2 | Finances | career_status.c's money: the balance clamped and the club's status (overdraft streak, warnings and their cooldowns), the gate receipts by the competition, the match's finances, the week's deductions (running costs, wages), the season's start (starting balance, sponsorship, investments), the wages' cache. |
+| 3 | Board and reputation | The board's confidence (score, history, modifiers), the reputation's bonuses, the season's review and the sacking, the chairman's warnings after a match (the messages' text the view's). |
+| 4 | The club's players' statuses | The unavailable players' list, the match's status buckets cleared, the age-adjusted form, the substitutes' counts, the post-match player stats (`Career_UpdateSinglePlayerPostMatchStats`, `Career_ApplyPostMatchPlayerStatModsIfCareerTeam`). |
+| 5 | The career after a match | `UpdateCareerAfterMatch`: the match's results into the career (games, goals, finances, warnings), its played-match path (M6 #10r's end) and its simulated one. |
+| 6 | The transfer market | transfer_market.c, in steps: the markets (home, foreign, the pool's players), the offers (made, expired, accepted, rejected, asked for more), buying and selling as `CareerCommand`s, the foreign players into the selected teams. |
+| 7 | Job offers | job_offers.c: offers made, kept, expired, accepted (the move to the new club). |
+| 8 | The season | career_teams.c's competition slots (the calendar's next match, a slot's processing before and after it, the team selections and their caches), career_season.c's season's end (the review, the next season's competitions), career_eurocups.c and career_copa.c's qualifications; in steps. |
+| 9 | The career's start | career_init.c: a new career (its club, its funds, its first season) and the next season's; the world's career params (D12). |
+| 10 | The autopilot and the golden careers | career_autopilot.c as a test driver: five seasons per golden career, the saves' hashes upstream's (D4), both worlds. |
+
 ### M8 — Integration
 
 - Played matches feed competitions and the career. Full save/load through the M2 crates.

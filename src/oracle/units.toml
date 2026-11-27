@@ -38,7 +38,9 @@ include_dirs = ["src", "include"]
 # drawing (`DrawSprite16Pixels`, the crowd's tiles), the statistics' (`DrawStatistics`) and the
 # sprites' (the blits, the Amiga's bands' copper lists: src/sprites.c) do nothing, as do a
 # fade's palettes (`ApplyFadeStep`, src/fade.c), and the highlights' playback a frame leaves for
-# (`PlayHighlightsLoop`: src/game_loop.c).
+# (`PlayHighlightsLoop`: src/game_loop.c). The career's globals the stubs hold (`_gameType`,
+# `_selTeamNumber`, the user's tactics…) are made weak as well, in the career's storage files
+# (M7 #1).
 replaced = [
     "VerifyTeamLoaded",
     "Career_ApplyPostMatchPlayerStatModsIfCareerTeam",
@@ -55,6 +57,47 @@ replaced = [
     "ShowMenu",
     "Stadium_LongBenchPages",
     "Career_UpdateSinglePlayerPostMatchStats",
+    "DataJson_LoadWorldTeamFile",
+    "DataJson_LoadTeamFileForCountry",
+    "_allPlayerTeamsEqual",
+    "_autoReplays",
+    "_autoSaveHighlights",
+    "_careerLoadedFlag",
+    "_careerMatchSimulatedFlag",
+    "_careerTeamLostMatch",
+    "_currentDivisionIndex",
+    "_currentSeasonShowing",
+    "_currentTeamNumber",
+    "_currentTeamSelectedPlayerPosition",
+    "_diyLeagueSeasonStateTable",
+    "_gameLength",
+    "_gameType",
+    "_isCareer",
+    "_isNationalSelector",
+    "_menuMusic",
+    "_newRandomSeedCopy",
+    "_numPlayers",
+    "_pitchType",
+    "_playerFormModifiers",
+    "_playerPositions",
+    "_playPromotedAnimation",
+    "_playRelegatedAnimation",
+    "_primaryCompetitionBuf",
+    "_randomSeed",
+    "_randXorIndex2",
+    "_randXorKey2",
+    "_seasonPlaying",
+    "_seed2",
+    "_selTeamNumber",
+    "_teamSelectionKeyCache",
+    "_teamSelectionKeyCacheCount",
+    "_teamTacticsUSERA",
+    "_teamTacticsUSERB",
+    "_teamTacticsUSERC",
+    "_teamTacticsUSERD",
+    "_teamTacticsUSERE",
+    "_teamTacticsUSERF",
+    "_viewRandomPhase",
     "Stoppage_ClockSprite",
     "CopySprite",
     "DrawSprite16Pixels",
@@ -720,6 +763,8 @@ path = "src/sprite_data.c"
 
 [[data]]
 path = "src/career_team_buffers.c"
+# The career club's record (M7 #1: a team file's header and 32 players').
+variables = ["_careerTeam"]
 
 [[data]]
 path = "src/fixture_data.c"
@@ -1236,3 +1281,62 @@ path = "src/world_benches.c"
 path = "src/edit_tactics.c"
 functions = ["GetPlayerInfoBreakPosition"]
 variables = []
+
+# The career's state (M7 #1): its scalars' table (`s_career_scalars`), by which the oracle sets
+# and reads the career's globals as upstream's save writes and loads them.
+[[unit]]
+path = "src/save_format_json.c"
+functions = []
+variables = []
+constants = ["FLD_.*"]
+types = ["FieldDesc"]
+statics = ["s_career_scalars"]
+
+# The career's globals' storage (M7 #1), which the scalars' table reaches: the career's
+# counters, finances, match and selector state, settings, transfer market's state, trophies'
+# flags, the competition slots' contexts. The globals the oracle's stubs already hold are
+# `replaced` (made weak).
+[[data]]
+path = "src/career_counters.c"
+
+[[data]]
+path = "src/career_diy_league_state.c"
+
+[[data]]
+path = "src/career_finance_tail.c"
+
+[[data]]
+path = "src/career_finances.c"
+
+[[data]]
+path = "src/career_index_tables.c"
+
+[[data]]
+path = "src/career_key_cache.c"
+
+[[data]]
+path = "src/career_match_state.c"
+
+[[data]]
+path = "src/career_selector_state.c"
+
+[[data]]
+path = "src/career_settings.c"
+
+[[data]]
+path = "src/career_transfer_market.c"
+
+[[data]]
+path = "src/career_trophy_flags.c"
+
+[[data]]
+path = "src/swos_competition_slots.c"
+
+[[data]]
+path = "src/career_status_flags.c"
+
+[[data]]
+path = "src/career_foreign_market.c"
+
+[[data]]
+path = "src/career_setup.c"

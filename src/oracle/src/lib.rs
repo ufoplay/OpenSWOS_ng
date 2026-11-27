@@ -1,6 +1,8 @@
 #![doc = include_str!("../readme.md")]
 
 #[cfg(not(oracle_unavailable))]
+pub mod career;
+#[cfg(not(oracle_unavailable))]
 pub mod cup;
 #[cfg(not(oracle_unavailable))]
 pub mod cup_play;
