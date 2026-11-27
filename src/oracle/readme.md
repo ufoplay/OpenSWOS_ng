@@ -390,6 +390,11 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   (`Oracle::career_player_value`), his wage reckoned or removed (`CareerFn::UpdateWage`,
   `RemoveWage`), the career after alike. The oracle's `GetPlayer` gives the career club's records
   for `_selTeamNumber`.
+- `tests/career_market.rs`, the markets' lists: a random career (its offers, slots, pool, squad
+  and the two lists' entries random, now and then the player drawn's; their counts at their
+  limits now and then) and random quota and capacities params: each list's function
+  (`Oracle::career_market`, src/transfer_market.c a unit, its `_cGetPlayerAtIndexFileIdx` the
+  oracle's) alike, what it returns and the career after.
 - `tests/career_params.rs`, the career's params: a random world's `career_params.json` (a
   random subset of the knobs in a random order, values at their clamps' edges, a per-division
   knob of none to six values, notes; an empty file) loaded by upstream's

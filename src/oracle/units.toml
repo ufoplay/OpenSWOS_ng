@@ -58,6 +58,7 @@ replaced = [
     "DataJson_LoadWorldTeamFile",
     "DataJson_LoadTeamFileForCountry",
     "_allPlayerTeamsEqual",
+    "_cGetPlayerAtIndexFileIdx",
     "_autoReplays",
     "_autoSaveHighlights",
     "_careerLoadedFlag",
@@ -1422,3 +1423,23 @@ variables = ["_careerForeignMarketPlayers"]
 
 [[data]]
 path = "src/career_setup.c"
+
+# The transfer market (M7 #6): its lists (#6b), the transfer pool's and the offers' slots, the
+# offers removed and pruned, the career contest's and the foreign market's players.
+[[unit]]
+path = "src/transfer_market.c"
+functions = [
+    "GetRemainingTransferPoolSlots",
+    "GetRemainingOfferSwapSlots",
+    "RemoveTransferOfferAtIndex",
+    "PrunePlayerOffersAgainstRosterLimits",
+    "IsPlayerInCareerContest",
+    "AddPlayerToCareerContest",
+    "RemovePlayerFromCareerContest",
+    "FindForeignMarketPlayer",
+    "AddForeignMarketPlayer",
+    "RemoveForeignMarketPlayer",
+    "FindPlayerInCareerOrForeignMarket",
+    "RemovePlayerFromTransferOffers",
+]
+variables = []

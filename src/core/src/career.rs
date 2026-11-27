@@ -6,6 +6,7 @@ pub mod chairman;
 pub mod finances;
 pub mod form;
 pub mod gate;
+pub mod market;
 pub mod params;
 pub mod season_money;
 pub mod squad;

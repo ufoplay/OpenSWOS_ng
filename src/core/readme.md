@@ -193,6 +193,9 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   facts of him, `WageFacts`), the club's total by its line-up (`total_wages`), a wage removed
   (`remove_wage`). `career::tables` holds upstream's value indices, value bases and form
   divisors.
+- `career::market`: the markets' lists (M7 #6b): the transfer pool's and the offers' swap slots
+  left, the offers removed and pruned, the career contest's and the foreign market's players
+  found, added and removed (`List`).
 - `career::params`: the career's params (M7 #2a, D12), `CareerParams::of` a world's
   `rules/career_params.json` over upstream's compiled defaults (src/career_params.c), as
   upstream's `DataJson_LoadCareerParams` reads it: a knob left keeps its default, a per-division

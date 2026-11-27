@@ -197,7 +197,7 @@ checkout = [
 "include/career_capacity.h" = { area = "world_data", status = "todo", notes = "career rules: World 1996-97 rules/" }
 "include/career_eurocups.h" = { area = "core", status = "todo", notes = "career" }
 "include/career_init.h" = { area = "core", status = "todo", notes = "career" }
-"include/career_params.h" = { area = "world_data", status = "partial", migrated_at = "df643c28354d454cfe2788613b38b7b142282d1a", rust = ["src/resources/career_params_json/src/knobs.rs"], functions_done = ["CareerParams"], notes = "the knobs' keys and widths: career_params_json (M2 #10). Their values are World 1996-97 rules (M4); CareerParams_CapacitiesRaised is the career's (M7)" }
+"include/career_params.h" = { area = "world_data", status = "partial", migrated_at = "df643c28354d454cfe2788613b38b7b142282d1a", rust = ["src/resources/career_params_json/src/knobs.rs", "src/core/src/career/params.rs"], functions_done = ["CareerParams", "CareerParams_CapacitiesRaised"], notes = "the knobs' keys and widths: career_params_json (M2 #10). Their values are World 1996-97 rules (M4); CareerParams_CapacitiesRaised is the career's (M7)" }
 "include/career_season.h" = { area = "core", status = "todo", notes = "career" }
 "include/career_status.h" = { area = "core", status = "todo", notes = "career" }
 "include/career_teams.h" = { area = "core", status = "todo", notes = "career" }
@@ -736,7 +736,7 @@ checkout = [
 "src/tilemapeditor_impl.c" = { area = "out_of_scope", status = "not_ported", notes = "platform/render/audio/input backend (out of scope)" }
 "src/touch_controls.c" = { area = "out_of_scope", status = "not_ported", notes = "mobile (out of scope)" }
 "src/training_match.c" = { area = "core", status = "todo", notes = "match engine" }
-"src/transfer_market.c" = { area = "core", status = "todo", notes = "career; mixed with the transfer screens (view)" }
+"src/transfer_market.c" = { area = "core", status = "partial", migrated_at = "df643c28354d454cfe2788613b38b7b142282d1a", rust = ["src/core/src/career/market.rs"], functions_done = ["GetRemainingTransferPoolSlots", "GetRemainingOfferSwapSlots", "RemoveTransferOfferAtIndex", "PrunePlayerOffersAgainstRosterLimits", "IsPlayerInCareerContest", "AddPlayerToCareerContest", "RemovePlayerFromCareerContest", "FindForeignMarketPlayer", "AddForeignMarketPlayer", "RemoveForeignMarketPlayer", "FindPlayerInCareerOrForeignMarket", "RemovePlayerFromTransferOffers"], notes = "career; mixed with the transfer screens (view)" }
 "src/translations.c" = { area = "view", status = "todo", notes = "text and strings" }
 "src/tweaks.c" = { area = "world_data", status = "partial", migrated_at = "ec2ed2be5c26e510f7c7b8d7af2710e5b909ca8b", rust = ["src/resources/settings_ini/src/settings/tweaks.rs"], functions_done = ["TWEAK_CPU_CARDS", "TWEAKS_DEFAULT_ON", "Tweaks_Bit", "Tweaks_Built", "kTweaks"], notes = "the [tweaks] keys, bits and defaults: settings_ini's Tweaks (M2 #14b; every tweak built, PROJECT_TWEAKS). What each tweak does becomes package rules or behaviour components (D6, M4-M7); a mod's tweaks are the mod system's (out of scope)" }
 "src/uefa_access.c" = { area = "core", status = "todo", notes = "competitions: the SWOS 96/97 Mod's qualifying rounds (uefaq.c, MIT), the career's (M7). Its uq_coef's points are core::competition::uefa_coef's close_season's input (QualifyingPoints, M5 #9b8b). UefaQual_TieDecided, which a tie's decision calls (M5 #6), joins with it" }

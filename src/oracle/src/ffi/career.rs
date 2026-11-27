@@ -13,7 +13,8 @@ use super::bindings::swos_amiga_data_imports_c as imports;
 use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::teams_c as teams;
 use crate::career::{
-    BoardFn, CLUB_RECORD, CareerFn, ScalarField, ScalarKind, ScalarValue, SeasonTotals, SquadFn,
+    BoardFn, CLUB_RECORD, CareerFn, MarketFn, ScalarField, ScalarKind, ScalarValue, SeasonTotals,
+    SquadFn,
 };
 
 unsafe extern "C" {
@@ -1198,4 +1199,67 @@ pub(crate) fn markets() -> MarketRecords {
             .collect();
         (pool, offers, new_jobs, jobs)
     }
+}
+
+/// Upstream's transfer market's list's `function` on the career's globals: what it returns, or its
+/// halt.
+pub(crate) fn market(function: MarketFn) -> Result<u32, u16> {
+    use super::bindings::transfer_market_c as market;
+    let mut value = 0;
+    // SAFETY: upstream's function on the career's globals the lock's holder owns.
+    super::halting(|| unsafe {
+        value = match function {
+            MarketFn::PoolSlots => u32::from(market::GetRemainingTransferPoolSlots()),
+            MarketFn::SwapSlots => u32::from(market::GetRemainingOfferSwapSlots()),
+            MarketFn::RemoveOffer(index) => {
+                market::RemoveTransferOfferAtIndex(index);
+                0
+            }
+            MarketFn::Prune => {
+                market::PrunePlayerOffersAgainstRosterLimits();
+                0
+            }
+            MarketFn::Find {
+                contest,
+                team,
+                ordinal,
+            } => {
+                let index = if contest {
+                    market::IsPlayerInCareerContest(team, ordinal)
+                } else {
+                    market::FindForeignMarketPlayer(team, ordinal)
+                };
+                u32::from(index.cast_unsigned())
+            }
+            MarketFn::Add {
+                contest,
+                team,
+                ordinal,
+            } => u32::from(if contest {
+                market::AddPlayerToCareerContest(team, ordinal)
+            } else {
+                market::AddForeignMarketPlayer(team, ordinal)
+            }),
+            MarketFn::Remove {
+                contest,
+                team,
+                ordinal,
+            } => {
+                if contest {
+                    market::RemovePlayerFromCareerContest(team, ordinal);
+                } else {
+                    market::RemoveForeignMarketPlayer(team, ordinal);
+                }
+                0
+            }
+            MarketFn::InEither(team, ordinal) => {
+                u32::from(market::FindPlayerInCareerOrForeignMarket(team, ordinal))
+            }
+            MarketFn::RemoveFromOffers(team, ordinal) => {
+                market::RemovePlayerFromTransferOffers(team, ordinal);
+                0
+            }
+        };
+    })
+    .map(|()| value)
 }

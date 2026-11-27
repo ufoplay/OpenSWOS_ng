@@ -103,6 +103,20 @@ impl CareerParams {
         self.signed[position(SignedKnob::ALL, knob)]
     }
 
+    /// Whether a capacity is past the original's (`CareerParams_CapacitiesRaised`): the foreign
+    /// pool's, the foreign listing's, the transfer list's, the job offers'.
+    #[must_use]
+    pub fn capacities_raised(&self) -> bool {
+        [
+            (UnsignedKnob::ForeignPoolCapacity, FOREIGN_POOL),
+            (UnsignedKnob::ForeignListingCapacity, FOREIGN_LISTING),
+            (UnsignedKnob::TransferListCapacity, TRANSFER_LIST),
+            (UnsignedKnob::JobOffersCapacity, JOB_OFFERS),
+        ]
+        .iter()
+        .any(|&(knob, (original, _))| self.unsigned(knob) > original)
+    }
+
     /// `knob`'s values, the top division first.
     #[must_use]
     pub fn per_division(&self, knob: PerDivisionKnob) -> [u16; DIVISIONS] {

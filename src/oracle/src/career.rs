@@ -103,6 +103,51 @@ pub enum CareerFn {
     },
 }
 
+/// A transfer market's list's function of upstream's (src/transfer_market.c); a list is the
+/// career contest's (`contest`) or the foreign market's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarketFn {
+    /// `GetRemainingTransferPoolSlots`.
+    PoolSlots,
+    /// `GetRemainingOfferSwapSlots`.
+    SwapSlots,
+    /// `RemoveTransferOfferAtIndex(index)`.
+    RemoveOffer(u16),
+    /// `PrunePlayerOffersAgainstRosterLimits`.
+    Prune,
+    /// `IsPlayerInCareerContest` or `FindForeignMarketPlayer` (its index, -1 none, as a word).
+    Find {
+        /// The career contest's list, else the foreign market's.
+        contest: bool,
+        /// The player's team.
+        team: u16,
+        /// His place in it.
+        ordinal: u16,
+    },
+    /// `AddPlayerToCareerContest` or `AddForeignMarketPlayer`.
+    Add {
+        /// See [`MarketFn::Find`].
+        contest: bool,
+        /// See [`MarketFn::Find`].
+        team: u16,
+        /// See [`MarketFn::Find`].
+        ordinal: u16,
+    },
+    /// `RemovePlayerFromCareerContest` or `RemoveForeignMarketPlayer`.
+    Remove {
+        /// See [`MarketFn::Find`].
+        contest: bool,
+        /// See [`MarketFn::Find`].
+        team: u16,
+        /// See [`MarketFn::Find`].
+        ordinal: u16,
+    },
+    /// `FindPlayerInCareerOrForeignMarket` (0 found).
+    InEither(u16, u16),
+    /// `RemovePlayerFromTransferOffers(team, ordinal)`.
+    RemoveFromOffers(u16, u16),
+}
+
 /// A squad's function of upstream's (src/career_status.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SquadFn {
@@ -465,6 +510,15 @@ impl Oracle {
     #[must_use]
     pub fn career_markets(&mut self) -> MarketRecords {
         ffi::career::markets()
+    }
+
+    /// Upstream's transfer market's list's `function` on the career's globals: what it returns.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_market(&mut self, function: MarketFn) -> Result<u32, u16> {
+        ffi::career::market(function)
     }
 
     /// Upstream's career tables.

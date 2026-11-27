@@ -170,6 +170,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/swos_competition_slots_c.rs"));
     }
 
+    /// src/transfer_market.c: the transfer market's lists.
+    pub(crate) mod transfer_market_c {
+        include!(concat!(env!("OUT_DIR"), "/transfer_market_c.rs"));
+    }
+
     /// src/career_transfer_market.c (data): the career's offers.
     pub(crate) mod career_transfer_market_c {
         include!(concat!(env!("OUT_DIR"), "/career_transfer_market_c.rs"));
