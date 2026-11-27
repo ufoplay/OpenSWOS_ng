@@ -16,6 +16,7 @@ pub mod display;
 pub mod fade;
 pub mod form;
 pub mod game_init;
+pub mod game_loop;
 pub mod game_state;
 pub mod game_timers;
 pub mod game_types;

@@ -8,7 +8,7 @@
 use openswos_game_style::{GameStyle, Release};
 use thiserror::Error;
 
-use super::super::camera::set_camera_coordinates;
+use super::super::camera::{set_camera_coordinates, sim_camera_centre_x};
 use super::super::fade::{FadeError, fade_out_to_black};
 use super::super::game_init::init_teams_data;
 use super::super::game_types::{GameState, PlayState, PlayerState};
@@ -339,10 +339,6 @@ pub fn end_of_game(state: &mut MatchState) {
     mark_end_of_half(state);
 }
 
-/// The pitch's width in pixels, the simulated view centred on it at the game's end
-/// (`SIM_CAMERA_CENTRE_X`: half of `0x2A0` less the view's width).
-const PITCH_WIDTH: i16 = 0x2A0;
-
 /// The camera's y at the game's end: a match's, and a training game's (the DOS release's
 /// always).
 const GAME_OVER_CAMERA_Y: i16 = 16;
@@ -365,7 +361,7 @@ pub fn game_over(
     rules: &MatchRules,
 ) -> Result<(), TransitionError> {
     fade_out_to_black(state)?;
-    let x = (PITCH_WIDTH.wrapping_sub(rules.view.width)) / 2;
+    let x = sim_camera_centre_x(rules.view);
     let y = if style.release() == Release::Dos || rules.training {
         TRAINING_CAMERA_Y
     } else {

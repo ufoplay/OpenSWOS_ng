@@ -4,8 +4,9 @@
 //! before the goalkeeper, the last player who played the ball in play and out of it (the team
 //! with the ball or not, its controlled player or none), the nobody's-ball counters at their
 //! edges, the name tables' ordinals (a long bench's substitutes' and past them), the players'
-//! ordinals about the tables' edges, both releases' views. The HUD sprite's x is the view's
-//! (left out); cases ours refuses (upstream reads through nothing) are left out.
+//! ordinals about the tables' edges, both releases' views, views of the original's width to wider
+//! than the HUD's box, the camera across the pitch; cases ours refuses (upstream reads through
+//! nothing) are left out.
 #![cfg(not(oracle_unavailable))]
 
 mod match_harness;
@@ -14,13 +15,16 @@ use match_harness::{Setting, alike_answer, random_state};
 use openswos_core::match_engine::game_types::PlayState;
 use openswos_core::match_engine::hud::set_current_player_name;
 use openswos_core::match_engine::portable::{Pointer, TeamSide};
-use openswos_core::match_engine::rules::MatchRules;
+use openswos_core::match_engine::rules::{MatchRules, SimView};
 use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
 use openswos_core::match_engine::state::{PL_ORDINALS_TABLE_LEN, Shape};
 use openswos_math::Fixed;
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::MatchFn;
 use proptest::prelude::*;
+
+/// The views' widths: the original's, wider, the HUD box's widest, wider still.
+const VIEW_WIDTHS: [i16; 4] = [336, 400, 480, 672];
 
 /// The nobody's-ball timer about its ends: run out, its last frames, its start.
 const TIMERS: [u16; 6] = [0, 1, 2, 49, 50, 51];
@@ -54,12 +58,13 @@ proptest! {
     #[test]
     fn the_player_s_name_is_upstream_s(
         seed in 1..u64::MAX,
-        (corner, result_up, tick, dos_view, camera_y) in (
+        (corner, result_up, tick, dos_view, camera_y, (camera_x, width)) in (
             prop_oneof![4 => 0u16..=5, 1 => any::<u16>()],
             prop::bool::weighted(0.2),
             any::<u16>(),
             any::<bool>(),
             prop_oneof![0i16..=700, any::<i16>()],
+            (prop_oneof![3 => 0i16..=336, 1 => any::<i16>()], prop::sample::select(VIEW_WIDTHS.to_vec())),
         ),
         (scorer, card, booked, before_keeper) in (
             pointer(6),
@@ -108,8 +113,10 @@ proptest! {
             state.sprites[SpriteId::at_slot(slot).expect("a player")].player_ordinal = ordinal;
         }
         state.bench.pl_ordinals_table.copy_from_slice(&table);
-        let rules = MatchRules { dos_view, ..MatchRules::default() };
-        let setting = Setting { rules, display_local_ignored: true, ..Setting::default() };
+        state.camera.camera_x = state.camera.camera_x.with_whole(camera_x);
+        let view = SimView { width, ..SimView::default() };
+        let rules = MatchRules { dos_view, view, ..MatchRules::default() };
+        let setting = Setting { rules, ..Setting::default() };
         if set_current_player_name(&mut state.clone(), &rules).is_err() {
             return Ok(());
         }

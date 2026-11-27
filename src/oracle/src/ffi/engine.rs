@@ -6,6 +6,9 @@
 
 use super::bindings::camera_c as camera;
 use super::bindings::fade_c as fade;
+use super::bindings::game_loop_c as game_loop;
+use super::bindings::sfx_crowd_c as sfx;
+use super::bindings::swos_amiga_data_imports_c as data;
 use crate::match_call::AudioCall;
 
 /// The highlight ring's bytes (`GOAL_RING_BYTES`, the SDL build's).
@@ -426,6 +429,100 @@ pub(crate) extern "C-unwind" fn FadeIn() {
 /// The window closed (`_quitToDos`, which cuts a fade's wait short): never in the oracle.
 #[unsafe(no_mangle)]
 pub(crate) static mut _quitToDos: u16 = 0;
+
+/// What the pause's held frame unwinds with (the oracle's code, `PA`): upstream's pause waits
+/// for the keyboard inside the frame.
+pub(crate) const PAUSE_HELD: u16 = 0x5041;
+
+/// The vertical blanks waited for in the frame since [`reset_pause_passes`].
+static PAUSE_PASSES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// A frame's vertical blanks counted from none.
+pub(crate) fn reset_pause_passes() {
+    PAUSE_PASSES.store(0, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The vertical blank the pause and the statistics wait on a pass at a time (src/platform_sdl.c
+/// `Platform_VBlank`, its `RunInt3HandlerThrottled`): its fade ticks and the audio's flag (no
+/// audio). A pass of the pause after the first with no key queued unwinds the frame
+/// ([`PAUSE_HELD`]): input a frame at a time, the frame is held paused.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Platform_VBlank() -> i32 {
+    // SAFETY: plain reads and writes of globals the lock's holder owns, upstream's ticks.
+    unsafe {
+        let passes = PAUSE_PASSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if passes > 0 && game_loop::_paused != 0 && data::_keyCount == [0] {
+            std::panic::panic_any(super::stubs::UpstreamPanic(PAUSE_HELD));
+        }
+        fade::FadeOutTick();
+        fade::FadeInTick();
+        sfx::_audioDbgFlagA = 0;
+    }
+    0
+}
+
+/// The highlights' playback a frame leaves for (src/game_loop.c `PlayHighlightsLoop`): the
+/// view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn PlayHighlightsLoop() {}
+
+/// An instant replay's playback a frame leaves for (src/game_loop.c `PlayInstantReplayLoop`):
+/// the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn PlayInstantReplayLoop() {}
+
+/// The mouse's cursor hidden over the pitch (src/menu_mouse.c `MenuMouse_InMatch`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn MenuMouse_InMatch() {}
+
+/// The last frame's sprites undrawn (src/display.c `ProcessSpriteBlitQueue`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ProcessSpriteBlitQueue() {}
+
+/// The bench's panel copied back to the screen (src/display.c `BlitterCopyPanelToScreen`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn BlitterCopyPanelToScreen() {}
+
+/// A mod's drawing over the pitch (src/mod_hooks.c `ModHooks_PitchDrawn`): no mod, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_PitchDrawn() {}
+
+/// The recorder's frame begun (src/replay_v2.c `ReplayRec_FrameBegin`): no recording, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayRec_FrameBegin() {}
+
+/// The recorder's sprites captured (src/replay_v2.c `ReplayRec_CaptureSprites`): no recording, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayRec_CaptureSprites() {}
+
+/// The recorder's frame ended (src/replay_v2.c `ReplayRec_FrameEnd`): no recording, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayRec_FrameEnd() {}
+
+/// The arcade cabinet's in-match key (src/arcade.c `Arcade_CabinetTick`): no cabinet, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Arcade_CabinetTick() {}
+
+/// A gameplay mod's rules each frame (src/mod_hooks.c `ModHooks_MatchStep`): no mod, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_MatchStep() {}
+
+/// A mod's match each frame (src/mod_match.c `ModMatch_Frame`): no mod's match, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModMatch_Frame() {}
+
+/// A mod's drawing over the match (src/mod_hooks.c `ModHooks_MatchDrawn`): no mod, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_MatchDrawn() {}
+
+/// The volume keys' readout drawn (src/platform_sdl.c `Platform_DrawVolumes`): the view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Platform_DrawVolumes() {}
+
+/// The paused frame kept on the screen (src/platform_sdl.c `Platform_KeepFrameFresh`): the
+/// view's, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Platform_KeepFrameFresh() {}
 
 /// A wait's yield (SDL's `SDL_Delay`, a fade's wait's): nothing, the oracle's vertical blank is
 /// run at once.

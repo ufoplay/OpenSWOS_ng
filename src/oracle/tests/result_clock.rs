@@ -1,9 +1,8 @@
 //! `openswos_core::match_engine::game_state`'s result panel and clock against upstream's
-//! src/game_state.c, run on a random match state on both sides (the HUD sprites' display-local
-//! fields left out, the view's): the clock's reset, the panel hidden, the names' widths copied
+//! src/game_state.c, run on a random match state on both sides: the clock's reset, the panel hidden, the names' widths copied
 //! (a long bench's places too), the result shown at each of its timer's starts, counted down by
 //! random ticks and hidden (a second leg's or a shoot-out's totals, the scorers' rows, the
-//! views' heights and widths); the clock's frame at the halves', the game's and extra time's
+//! views' heights and widths, the first team's name's width, the panel across the view); the clock's frame at the halves', the game's and extra time's
 //! minutes and their seconds' edges, the last minute played on by the ball's place, full time's
 //! winners by the total goals and a second leg's away goals, extra time, the shoot-out, the
 //! clock's pictures and heights in both views. Cases ours refuses are left out.
@@ -86,6 +85,16 @@ fn view() -> impl Strategy<Value = SimView> {
             height: 272,
             draw_width: 337
         }),
+        Just(SimView {
+            width: 480,
+            height: 272,
+            draw_width: 480
+        }),
+        Just(SimView {
+            width: 672,
+            height: 272,
+            draw_width: 672
+        }),
     ]
 }
 
@@ -145,8 +154,8 @@ proptest! {
             prop_oneof![Just(25u16), Just(26u16), any::<u16>()],
             prop::bool::weighted(0.2),
         ),
-        (widths, scorer_rows, second_leg, shown, digits) in (
-            any::<[u8; 32]>(),
+        ((widths, team1_width), scorer_rows, second_leg, shown, digits) in (
+            (any::<[u8; 32]>(), any::<u16>()),
             (0usize..=8, 0usize..=8),
             second_leg(),
             any::<u64>(),
@@ -173,12 +182,12 @@ proptest! {
             }
         }
         let rules = MatchRules {
-            name_widths: NameWidths { game: widths, ..NameWidths::default() },
+            name_widths: NameWidths { game: widths, team1: team1_width, ..NameWidths::default() },
             second_leg,
             view,
             ..MatchRules::default()
         };
-        let setting = Setting { style, rules, display_local_ignored: true, ..Setting::default() };
+        let setting = Setting { style, rules, ..Setting::default() };
         let ours = OURS[function];
         if !ours(&mut state.clone(), style, &rules) {
             return Ok(());
@@ -267,7 +276,7 @@ proptest! {
         state.result.copy_time_sprite = u16::from(copy);
         state.result.current_player_indicator_position = indicator;
         let rules = MatchRules { game_length, second_leg, dos_view, view, fixed_random: fixed, ..MatchRules::default() };
-        let setting = Setting { style, rules, display_local_ignored: true, ..Setting::default() };
+        let setting = Setting { style, rules, ..Setting::default() };
         let ours = OURS[4];
         if !ours(&mut state.clone(), style, &rules) {
             return Ok(());

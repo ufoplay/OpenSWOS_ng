@@ -4,6 +4,7 @@
 //! fields): placing the panel across the screen is the view's, so it is left as it was; its
 //! heights, which order the draw list, are the match's, in the view the match is simulated in.
 
+use super::super::camera::render_camera_x;
 use super::super::display::{DisplayError, init_display_sprites};
 use super::super::game_types::GameState;
 use super::super::rules::MatchRules;
@@ -77,6 +78,64 @@ const TOTALS_Z: i16 = 2;
 
 /// The dash's height from the names' row.
 const DASH_ROW: i16 = 3;
+
+/// The panel's columns in the original's view: the first team's name's and scorers' right
+/// edge, the second's left; the goals' ones' (the first team's, the second's), the totals'
+/// ones' (the first's, the second's), the dash's, the banners'.
+const TEAM1_RIGHT: i16 = 136;
+
+/// See [`TEAM1_RIGHT`].
+const TEAM2_LEFT: i16 = 200;
+
+/// See [`TEAM1_RIGHT`].
+const TEAM1_GOALS: i16 = 151;
+
+/// See [`TEAM1_RIGHT`].
+const TEAM2_GOALS: i16 = 173;
+
+/// See [`TEAM1_RIGHT`].
+const TEAM1_TOTAL: i16 = 158;
+
+/// See [`TEAM1_RIGHT`].
+const TEAM2_TOTAL: i16 = 171;
+
+/// See [`TEAM1_RIGHT`].
+const DASH_X: i16 = 165;
+
+/// See [`TEAM1_RIGHT`].
+const BANNER_X: i16 = 168;
+
+/// A big digit's width, a small one's, and a 1's nudge toward its neighbour.
+const BIG_DIGIT_WIDTH: i16 = 12;
+
+/// See [`BIG_DIGIT_WIDTH`].
+const SMALL_DIGIT_WIDTH: i16 = 6;
+
+/// See [`BIG_DIGIT_WIDTH`].
+const ONE_NUDGE: i16 = 4;
+
+/// A grid cell's width: the right cell's column from the left's, the extra's from the HUD box's
+/// right.
+const GRID_CELL: i16 = 168;
+
+/// The grid's rows: the left, the right and the extra cell.
+const GRID_ROWS: [[SpriteId; 3]; 3] = [
+    [
+        SpriteId::GridUpperRowLeft,
+        SpriteId::GridUpperRowRight,
+        SpriteId::GridUpperRowExtra,
+    ],
+    [
+        SpriteId::GridMiddleRowLeft,
+        SpriteId::GridMiddleRowRight,
+        SpriteId::GridMiddleRowExtra,
+    ],
+    [
+        SpriteId::GridBottomRowLeft,
+        SpriteId::GridBottomRowRight,
+        SpriteId::GridBottomRowExtra,
+    ],
+];
 
 /// The scorers' first row's height from the names' row.
 const SCORERS_ROW: i16 = 17;
@@ -359,7 +418,7 @@ fn show_panel(state: &mut MatchState, rules: &MatchRules) -> Result<(), DisplayE
 }
 
 /// The panel placed at its heights while it is up: raised by the scorers' rows (two at most),
-/// at the view's bottom; its digits' pictures the score's. A HUD sprite's x is the view's.
+/// at the view's bottom, across it (`place_panel_across`); its digits' pictures the score's.
 fn place_panel(state: &mut MatchState, rules: &MatchRules) {
     let result = &state.result;
     let rows = result
@@ -385,23 +444,7 @@ fn place_panel(state: &mut MatchState, rules: &MatchRules) {
     at(state, SpriteId::Team1Name, names, HUD_Z);
     at(state, SpriteId::Team2Name, names, HUD_Z);
     let mut grid = names.wrapping_add(GRID_FROM_NAMES);
-    for row in [
-        [
-            SpriteId::GridUpperRowLeft,
-            SpriteId::GridUpperRowRight,
-            SpriteId::GridUpperRowExtra,
-        ],
-        [
-            SpriteId::GridMiddleRowLeft,
-            SpriteId::GridMiddleRowRight,
-            SpriteId::GridMiddleRowExtra,
-        ],
-        [
-            SpriteId::GridBottomRowLeft,
-            SpriteId::GridBottomRowRight,
-            SpriteId::GridBottomRowExtra,
-        ],
-    ] {
+    for row in GRID_ROWS {
         for sprite in row {
             at(state, sprite, grid, GRID_Z);
         }
@@ -485,6 +528,119 @@ fn place_panel(state: &mut MatchState, rules: &MatchRules) {
         .wrapping_add(BANNER_FROM_GRID);
     at(state, SpriteId::ResultOnHalftime, banner, HUD_Z);
     at(state, SpriteId::ResultAfterTheGame, banner, HUD_Z);
+    place_panel_across(state, rules);
+}
+
+/// The panel's sprites' columns (upstream `ShowResult`'s): the original's 336 columns centred
+/// in the view (the names, the goals, the dash, the scorers, the banners), the grid across the
+/// HUD's box; the second team's tens left of its ones, the first's right, a total's 1s nudged.
+fn place_panel_across(state: &mut MatchState, rules: &MatchRules) {
+    let left = render_camera_x(state, rules.view);
+    let wide = left.wrapping_add(rules.view.wide_margin());
+    let (margin, box_width) = rules.view.hud_box();
+    let hud = left.wrapping_add(margin);
+    let mut at = |sprite: SpriteId, x: i16| {
+        let placed = &mut state.sprites[sprite];
+        placed.x = placed.x.with_whole(x);
+    };
+    let team1_width = rules.name_widths.team1.cast_signed();
+    at(
+        SpriteId::Team1Name,
+        wide.wrapping_add(TEAM1_RIGHT).wrapping_sub(team1_width),
+    );
+    for [left_cell, right_cell, extra] in GRID_ROWS {
+        at(left_cell, hud);
+        at(right_cell, hud.wrapping_add(GRID_CELL));
+        at(extra, hud.wrapping_add(box_width).wrapping_sub(GRID_CELL));
+    }
+    at(SpriteId::Team2Name, wide.wrapping_add(TEAM2_LEFT));
+    let column = |state: &MatchState, sprite: SpriteId| state.sprites[sprite].x.whole();
+    let visible = |state: &MatchState, sprite: SpriteId| state.sprites[sprite].visible != 0;
+    let at = |state: &mut MatchState, sprite: SpriteId, x: i16| {
+        let placed = &mut state.sprites[sprite];
+        placed.x = placed.x.with_whole(x);
+    };
+    at(
+        state,
+        SpriteId::Team1GoalsDigit2,
+        wide.wrapping_add(TEAM1_GOALS),
+    );
+    if visible(state, SpriteId::Team1GoalsDigit1) {
+        let x = column(state, SpriteId::Team1GoalsDigit2).wrapping_sub(BIG_DIGIT_WIDTH);
+        at(state, SpriteId::Team1GoalsDigit1, x);
+    }
+    let [team1_tens, team1_ones] = digits(state.result.team1_total_goals);
+    if visible(state, SpriteId::Team1TotalGoalsDigit2) {
+        let mut x = wide.wrapping_add(TEAM1_TOTAL);
+        if team1_ones == 1 {
+            x = x.wrapping_add(ONE_NUDGE);
+        }
+        at(state, SpriteId::Team1TotalGoalsDigit2, x);
+        if visible(state, SpriteId::Team1TotalGoalsDigit1) {
+            let mut x = x.wrapping_sub(SMALL_DIGIT_WIDTH);
+            if team1_tens == 1 {
+                x = x.wrapping_add(ONE_NUDGE);
+            }
+            at(state, SpriteId::Team1TotalGoalsDigit1, x);
+        }
+    }
+    let goals = wide.wrapping_add(TEAM2_GOALS);
+    at(state, SpriteId::Team2GoalsDigit2, goals);
+    if visible(state, SpriteId::Team2GoalsDigit1) {
+        at(state, SpriteId::Team2GoalsDigit1, goals);
+        at(
+            state,
+            SpriteId::Team2GoalsDigit2,
+            goals.wrapping_add(BIG_DIGIT_WIDTH),
+        );
+    }
+    let [team2_tens, _] = digits(state.result.team2_total_goals);
+    if visible(state, SpriteId::Team2TotalGoalsDigit2) {
+        let total = wide.wrapping_add(TEAM2_TOTAL);
+        at(state, SpriteId::Team2TotalGoalsDigit2, total);
+        if visible(state, SpriteId::Team2TotalGoalsDigit1) {
+            at(state, SpriteId::Team2TotalGoalsDigit1, total);
+            let mut ones = total.wrapping_add(SMALL_DIGIT_WIDTH);
+            if team2_tens == 1 {
+                ones = ones.wrapping_sub(ONE_NUDGE);
+            }
+            at(state, SpriteId::Team2TotalGoalsDigit2, ones);
+        }
+    }
+    at(state, SpriteId::Dash, wide.wrapping_add(DASH_X));
+    let widths = [
+        state.result.team1_scorer_sprites_widths,
+        state.result.team2_scorer_sprites_widths,
+    ];
+    for (team, (rows, widths)) in SCORER_ROWS.iter().zip(widths).enumerate() {
+        for (&row, &width) in rows.iter().zip(widths.iter()) {
+            if width == 0 {
+                break;
+            }
+            let x = if team == 0 {
+                wide.wrapping_add(TEAM1_RIGHT)
+                    .wrapping_sub(width.cast_signed())
+            } else {
+                wide.wrapping_add(TEAM2_LEFT)
+            };
+            at(state, row, x);
+        }
+    }
+    at(
+        state,
+        SpriteId::ResultOnHalftime,
+        wide.wrapping_add(BANNER_X),
+    );
+    at(
+        state,
+        SpriteId::ResultAfterTheGame,
+        wide.wrapping_add(BANNER_X),
+    );
+}
+
+/// A total's digits: its tens (all of them past its ones), its ones.
+fn digits(total: u16) -> [u16; 2] {
+    [total / DIGIT_BASE, total % DIGIT_BASE]
 }
 
 #[cfg(test)]

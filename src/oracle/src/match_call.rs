@@ -237,6 +237,12 @@ pub enum MatchFn {
     AdvanceClock,
     /// `ReadTimerDelta`: answers the ticks.
     ReadTimerDelta,
+    /// A frame stepped as src/netplay_match.c's step steps it, the players' controls and keys:
+    /// `MatchStep_ApplyInput`, `GameLoop_Frame`; a frame played or held, `MatchStep_AdvanceClock`,
+    /// the camera set where it is (`GameLoop_EndFrame`'s `SetCameraCoordinates`) and the vertical
+    /// blank's fade ticks, no audio. Answers the frame's `GameFrameResult`, or [`STEP_PAUSED`]
+    /// when the pause is held once its keys are read.
+    Step([(u8, u8); 2]),
     /// `FadeOutToBlack`, waited for: answers the fade-out's level after (`_fadeCommand`).
     FadeOutToBlack,
     /// `FadeIn`, waited for: as [`MatchFn::FadeOutToBlack`].
@@ -398,6 +404,8 @@ pub struct MatchSetup {
     pub pitch: u8,
     /// The players' names' widths (`_plNamesLengthTable`).
     pub name_widths: [u8; 32],
+    /// The game's first team's name's width (`_team1NameLength`).
+    pub team1_name_width: u16,
     /// A second leg: whether the tie's second game, the first leg's goals (`_secondLeg`,
     /// `_playing2ndGame`, `_team1GoalsFirstLeg`, `_team2GoalsFirstLeg`), none.
     pub second_leg: Option<(bool, (u16, u16))>,
@@ -428,6 +436,10 @@ pub struct MatchSetup {
     /// The teams as they kicked off, none to leave them.
     pub kick_off: Option<KickOffSetup>,
 }
+
+/// [`MatchFn::Step`]'s answer for a frame held paused, once its pause's keys are read (upstream
+/// waits for the keyboard inside the frame).
+pub const STEP_PAUSED: i64 = 5;
 
 /// The bytes of a team's game record in the C struct's own layout (`sizeof(TeamGame)`).
 pub const TEAM_GAME: usize = 1018;

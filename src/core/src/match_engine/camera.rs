@@ -160,6 +160,32 @@ pub fn render_camera_x(state: &MatchState, view: SimView) -> i16 {
     Fixed::from_raw(view_origin_x(state.camera.camera_x, i32::from(view.width))).whole()
 }
 
+/// The camera's y as the screen sees it (upstream `Render_CameraY`), the screen the view the
+/// match is simulated in: the game camera's.
+#[must_use]
+pub fn render_camera_y(state: &MatchState, view: SimView) -> i16 {
+    Fixed::from_raw(view_origin_y(
+        state.camera.camera_y,
+        view,
+        i32::from(view.height),
+    ))
+    .whole()
+}
+
+/// The camera's x centred across the pitch (upstream `SIM_CAMERA_CENTRE_X`: 168 at the original's
+/// width).
+#[must_use]
+pub(super) fn sim_camera_centre_x(view: SimView) -> i16 {
+    PITCH_WIDTH.wrapping_sub(view.width) / 2
+}
+
+/// The camera's y at most in a match (upstream `SIM_CAMERA_MAX_Y`: 592 at the original's 272
+/// lines).
+#[must_use]
+pub(super) fn sim_camera_max_y(view: SimView) -> i16 {
+    MAX_Y_AT_200.wrapping_sub(view.height.wrapping_sub(LIMIT_LINES))
+}
+
 /// The height that goes with the simulation's draw width (upstream `Sim_DrawHeight`): the
 /// original's 272 lines when it draws wider than the original and the view is shorter, the
 /// view's otherwise.
@@ -429,7 +455,7 @@ pub fn move_camera(
             MAX_Y_TRAINING_AT_200.wrapping_sub(lines_past),
         )
     } else {
-        (MIN_Y, MAX_Y_AT_200.wrapping_sub(lines_past))
+        (MIN_Y, sim_camera_max_y(view))
     };
     let target_y = target_y.max(min_y).min(max_y);
     let dx = target_x.wrapping_sub(camera.camera_x.whole());

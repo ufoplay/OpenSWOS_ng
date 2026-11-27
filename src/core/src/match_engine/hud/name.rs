@@ -2,8 +2,11 @@
 //! the scorer's, blinking; the booked player's, blinking; the last player before the
 //! goalkeeper's; the last player who played the ball's, for a while once nobody has it. Its
 //! picture by his place's ordinal (a long bench's substitute from place 17 on his own), its
-//! height by the corner and the release's view. A HUD sprite's x is the view's.
+//! place by the corner across the HUD's box (the view's width, a widescreen's capped and
+//! centred; the right corners less the name's width) and the release's view, as the screen the
+//! view the match is simulated in sees the camera. The draw list's cull reads its x.
 
+use super::super::camera::{render_camera_x, render_camera_y};
 use super::super::game_types::PlayState;
 use super::super::portable::{Pointer, TeamSide};
 use super::super::records::TeamInfo;
@@ -53,7 +56,7 @@ const LONG_BENCH_PLACES: i16 = 10;
 /// The name's depth, also added to its height (`8000`).
 const NAME_DEPTH: i16 = 8000;
 
-/// The hidden name's height and depth (`25000`).
+/// The hidden name's place and depth (`25000`).
 const HIDDEN: i16 = 25000;
 
 /// The name's rows from the view's top at the bottom corners, the Amiga's and the DOS
@@ -67,6 +70,14 @@ const TOP_RIGHT_ROWS: (i16, i16) = (14, 8);
 /// The name's rows from the view's top at the top-left corner, the Amiga's and the DOS
 /// release's (flush with the top).
 const TOP_LEFT_ROWS: (i16, i16) = (14, 0);
+
+/// The name's columns in from the HUD box's left at the bottom-left corner (`+10`), and from
+/// its right at the right corners (`HUD_WIDTH - 10`).
+const SIDE_COLUMNS: i16 = 10;
+
+/// The name's columns in from the HUD box's left at the top-left corner, the Amiga's and the
+/// DOS release's.
+const TOP_LEFT_COLUMNS: (i16, i16) = (20, 12);
 
 /// Whose name is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -204,25 +215,44 @@ fn place(
             .map(|at| state.bench.pl_ordinals_table[at])
             .ok_or(HudError::NoPlace(ordinal))
     };
+    let width = |at: Option<usize>| {
+        at.and_then(|at| state.bench.pl_names_length_table_copy.get(at))
+            .map(|&width| i16::from(width.cast_signed()))
+            .ok_or(HudError::NoPlace(ordinal))
+    };
     let at = usize::try_from(ordinal.wrapping_sub(1)).ok();
-    let mut picture = name_sprite(entry(at)?, TeamSide::Top);
+    let (mut picture, mut name_width) = (name_sprite(entry(at)?, TeamSide::Top), width(at)?);
     if info(state, team)?.in_game_team != Pointer::To(TeamSide::Top) {
-        picture = name_sprite(entry(at.map(|at| at + GAME_PLACES))?, TeamSide::Bottom);
+        let at = at.map(|at| at + GAME_PLACES);
+        (picture, name_width) = (name_sprite(entry(at)?, TeamSide::Bottom), width(at)?);
     }
-    let rows = match state.result.current_player_indicator_position {
-        BOTTOM_LEFT | BOTTOM_RIGHT => BOTTOM_ROWS,
-        TOP_RIGHT => TOP_RIGHT_ROWS,
-        _ => TOP_LEFT_ROWS,
+    let corner = state.result.current_player_indicator_position;
+    let (rows, columns) = match corner {
+        BOTTOM_LEFT => (BOTTOM_ROWS, None),
+        BOTTOM_RIGHT => (BOTTOM_ROWS, Some(name_width)),
+        TOP_RIGHT => (TOP_RIGHT_ROWS, Some(name_width)),
+        _ => (TOP_LEFT_ROWS, None),
     };
     let row = if rules.dos_view { rows.1 } else { rows.0 };
-    let y = state
-        .camera
-        .camera_y
-        .whole()
+    let y = render_camera_y(state, rules.view)
         .wrapping_add(NAME_DEPTH)
         .wrapping_add(row);
+    let (margin, box_width) = rules.view.hud_box();
+    let left = render_camera_x(state, rules.view).wrapping_add(margin);
+    let x = match (corner, columns) {
+        (BOTTOM_LEFT, _) => left.wrapping_add(SIDE_COLUMNS),
+        (_, Some(name_width)) => left
+            .wrapping_add(box_width.wrapping_sub(SIDE_COLUMNS))
+            .wrapping_sub(name_width),
+        (_, None) => left.wrapping_add(if rules.dos_view {
+            TOP_LEFT_COLUMNS.1
+        } else {
+            TOP_LEFT_COLUMNS.0
+        }),
+    };
     let name = &mut state.sprites[SpriteId::CurrentPlayerName];
     name.image_index = picture;
+    name.x = name.x.with_whole(x);
     name.y = name.y.with_whole(y);
     name.z = name.z.with_whole(NAME_DEPTH);
     Ok(())
@@ -232,6 +262,7 @@ fn place(
 fn hide(state: &mut MatchState) {
     let name = &mut state.sprites[SpriteId::CurrentPlayerName];
     name.image_index = NO_PICTURE;
+    name.x = name.x.with_whole(HIDDEN);
     name.y = name.y.with_whole(HIDDEN);
     name.z = name.z.with_whole(HIDDEN);
     state.ball.last_player_before_goalkeeper = Pointer::Null;

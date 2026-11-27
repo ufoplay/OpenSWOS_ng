@@ -43,9 +43,12 @@ use super::bindings::team_control_c as control;
 use super::bindings::test_rules_c as test_rules;
 use super::bindings::update_players_c as players;
 use super::{engine, sim_state, stubs, style};
+use std::panic::panic_any;
+
 use crate::match_call::{
     BenchSetup, FacesSetup, FormSetup, HIL_SCENES_LEN, KeyQueueSetup, KickOffSetup, MatchExtra,
-    MatchFn, MatchSetup, PICTURES, PictureGeometry, TACTICS_RECORD, TACTICS_SLOTS, TEAM_RECORD,
+    MatchFn, MatchSetup, PICTURES, PictureGeometry, STEP_PAUSED, TACTICS_RECORD, TACTICS_SLOTS,
+    TEAM_RECORD,
 };
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
@@ -372,6 +375,7 @@ pub(crate) fn call(
         globals::_screen_width = std::ffi::c_int::from(setup.view.0);
         globals::_screen_height = std::ffi::c_int::from(setup.view.1);
         bulk::_plNamesLengthTable = setup.name_widths;
+        data::_team1NameLength = [setup.team1_name_width];
         let (second, (playing, (first1, first2))) = match setup.second_leg {
             Some(leg) => (1, leg),
             None => (0, (false, (0, 0))),
@@ -780,6 +784,7 @@ pub(crate) fn call(
             }
             MatchFn::AdvanceClock => match_step::MatchStep_AdvanceClock(),
             MatchFn::ReadTimerDelta => return answered(i64::from(game_utils::ReadTimerDelta())),
+            MatchFn::Step(inputs) => return answered(step(inputs)),
             MatchFn::FadeOutToBlack => {
                 fade::upstream_FadeOutToBlack();
                 return answered(i64::from(fade::_fadeCommand));
@@ -1033,6 +1038,46 @@ fn team_code(pointer: *const std::ffi::c_void) -> u8 {
     (0..=3)
         .find(|&code| std::ptr::eq(team_pointer(code), pointer))
         .unwrap_or(u8::MAX)
+}
+
+/// [`MatchFn::Step`]: the frame stepped as netplay's step steps it.
+///
+/// # Safety
+///
+/// Upstream's calls, on globals the lock's holder owns.
+unsafe fn step(inputs: [(u8, u8); 2]) -> i64 {
+    /// A frame played and one the statistics held (`GAME_FRAME_DONE`, `GAME_FRAME_HELD`).
+    const ENDED: [u32; 2] = [0, 1];
+    /// A whole part's shift in 16.16.
+    const WHOLE: u32 = 16;
+    // SAFETY: the caller's.
+    unsafe {
+        let inputs = inputs.map(|(controls, key)| match_step::MatchPlayerInput { controls, key });
+        match_step::MatchStep_ApplyInput(inputs.as_ptr(), -1);
+        game_loop::_gFrameStepInput = 1;
+        engine::reset_pause_passes();
+        // The render stack empty, as the DrawSprites arm leaves it (a match's draw list never
+        // is).
+        sprites::_renderStackPtr = (&raw mut sprites::_renderStackBase).cast();
+        sprites::_plane01RenderStackPtr = (&raw mut sprites::_plane01RenderStackBase).cast();
+        sprites::_plane23RenderStackPtr = (&raw mut sprites::_plane23RenderStackBase).cast();
+        let mut result = None;
+        match super::halting(|| result = Some(game_loop::GameLoop_Frame())) {
+            Ok(()) => {}
+            Err(engine::PAUSE_HELD) => return STEP_PAUSED,
+            Err(code) => panic_any(super::stubs::UpstreamPanic(code)),
+        }
+        let result = result.expect("the frame returned");
+        if ENDED.contains(&result) {
+            match_step::MatchStep_AdvanceClock();
+            let whole = |raw: i32| i16::try_from(raw >> WHOLE).expect("a whole part");
+            engine::SetCameraCoordinates(whole(camera::_cameraX.raw), whole(camera::_cameraY.raw));
+            fade::FadeOutTick();
+            fade::FadeInTick();
+            sfx::_audioDbgFlagA = 0;
+        }
+        i64::from(result)
+    }
 }
 
 /// The state saved after a call, its extra and `answer`.

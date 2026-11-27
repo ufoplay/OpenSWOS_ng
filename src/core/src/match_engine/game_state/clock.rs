@@ -10,6 +10,7 @@
 use openswos_game_style::GameStyle;
 use thiserror::Error;
 
+use super::super::camera::{render_camera_x, render_camera_y};
 use super::super::display::{DisplayError, init_display_sprites};
 use super::super::game_types::PlayState;
 use super::super::match_setup::{
@@ -80,8 +81,14 @@ const ADDED_CLOCK: i16 = 1304;
 /// The clock's height from the camera's top (`0x2721`): drawn over everything.
 const CLOCK_Y: i16 = 0x2721;
 
-/// The DOS release's view's clock: this many rows up.
+/// The clock's columns from the HUD box's left (`0x14`).
+const CLOCK_X: i16 = 0x14;
+
+/// The DOS release's view's clock: this many rows up, this many columns left.
 const DOS_CLOCK_UP: i16 = 16;
+
+/// See [`DOS_CLOCK_UP`].
+const DOS_CLOCK_LEFT: i16 = 6;
 
 /// The name indicator's place that moves the clock down, and by how much.
 const INDICATOR_BELOW: u16 = 4;
@@ -311,14 +318,20 @@ pub fn update_time(
         };
         state.result.copy_time_sprite = 0;
     }
-    let mut y = state.camera.camera_y.whole().wrapping_add(CLOCK_Y);
+    let (margin, _) = rules.view.hud_box();
+    let mut x = render_camera_x(state, rules.view)
+        .wrapping_add(margin)
+        .wrapping_add(CLOCK_X);
+    let mut y = render_camera_y(state, rules.view).wrapping_add(CLOCK_Y);
     if rules.dos_view {
         y = y.wrapping_sub(DOS_CLOCK_UP);
+        x = x.wrapping_sub(DOS_CLOCK_LEFT);
     }
     if state.result.current_player_indicator_position == INDICATOR_BELOW {
         y = y.wrapping_add(INDICATOR_SHIFT);
     }
     let clock = &mut state.sprites[SpriteId::CurrentTime];
+    clock.x = clock.x.with_whole(x);
     clock.y = clock.y.with_whole(y);
     clock.z = clock.z.with_whole(CLOCK_Z);
     Ok(())

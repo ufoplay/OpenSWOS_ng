@@ -395,17 +395,26 @@ Today the state's records and their encoding:
   cleared, the match started; the card chance and the game's draw answered (`SetUpDraws`);
   refused for a game's length past the card chances'.
 - `game_state`'s `result` and `clock`: the clock reset, the result panel hidden, shown, counted
-  down (its heights in the simulated view; a HUD sprite's x is the view's), the names' widths
-  copied (`rules::NameWidths`), the match clock (the game's length's step, half time, full
+  down (its places in the simulated view: the original's columns centred, the grid across the
+  HUD's box, `rules::SimView`), the names' widths copied (`rules::NameWidths`), the match clock (the game's length's step, half time, full
   time and a second leg's away goals, extra time, the shoot-out, the last minute's play-on).
 - `hud`'s `name`: the player's name in a corner (upstream's game_hud.c `SetCurrentPlayerName`):
   the scorer's, the booked player's, the last player before the goalkeeper's, the last player
-  who played the ball's by the nobody's-ball timer; refused where upstream reads through no team
-  or player, or past the name tables.
+  who played the ball's by the nobody's-ball timer, placed across the HUD's box; refused where
+  upstream reads through no team or player, or past the name tables.
 - `keys`: the match's keys (upstream's game_loop.c `MainKeysCheck`, menu_system.c `GetKey`): the
   keyboard's queue (`KeyQueue`, outside the state) read, each key's command (the chants' fade
-  waited for), the match left; refused where upstream reads past the session's formations. `match_step`: a frame's inputs (the
-  bench's button, the keys pressed) and ticks (upstream's match_step.c, `ReadTimerDelta`).
+  waited for), the match left; refused where upstream reads past the session's formations.
+  `match_step`: a frame's inputs (the bench's button, the keys pressed) and ticks (upstream's
+  match_step.c, `ReadTimerDelta`).
+- `game_loop`: a match played a frame at a time (upstream's game_loop.c `GameLoop`'s body and
+  `GameLoop_Frame`, stepped as netplay_match.c's step): `Match` (the state and what it keeps
+  outside it: its rules, form, faces and formations, the keyboard's queue, the .HIL's scenes, the
+  draw queue, the audio's flag), `Match::kick_off` (the set-up, the loop's start) and
+  `Match::step` (the inputs applied, the frame, its ticks, its end: the camera, the vertical
+  blank's fade tick). A frame held paused goes on inside the pause at the next step; the
+  highlights' and an instant replay's playback, the drawing and the window's quit are the
+  view's.
 - `fade`: the fades (upstream's fade.c): the vertical blank's fade ticks, the waits for a fade
   out, in, and out and in as upstream's waits run the ticks (no tick of the match's clocks);
   refused where a fade-out ends with a fade-in and upstream waits for ever. The palettes are the

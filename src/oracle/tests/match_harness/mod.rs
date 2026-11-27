@@ -454,6 +454,7 @@ pub fn alike_answer(
         },
         pitch: u8::try_from(rules.pitch.index()).expect("7 pitches"),
         name_widths: rules.name_widths.game,
+        team1_name_width: rules.name_widths.team1,
         second_leg: rules
             .second_leg
             .map(|leg| (leg.playing_second_game, leg.first_leg_goals)),

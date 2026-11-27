@@ -7,7 +7,7 @@
 //! view's; only a mode of the arcade blocks the adverts (`_blockAdvertisements`, never in a
 //! match).
 
-use super::camera::sim_draw_camera_x;
+use super::camera::{render_camera_x, render_camera_y, sim_draw_camera_x};
 use super::display::{DisplayError, init_display_sprites};
 use super::game_types::{GameState, PlayState};
 use super::random::rand;
@@ -270,7 +270,7 @@ pub fn update_corner_flag_sprite(state: &mut MatchState, rules: &MatchRules) {
 /// The spinning S each frame (upstream `SpinBig_S_Sprite`): none unless spinning; turned by the
 /// frame's ticks but in the bench's menu's other states, the statistics or their timer; above
 /// the camera's view, lower with the player indicator at its third place.
-pub fn spin_big_s_sprite(state: &mut MatchState) {
+pub fn spin_big_s_sprite(state: &mut MatchState, rules: &MatchRules) {
     state.sprites[SpriteId::BigS].image_index = NO_PICTURE;
     if state.adverts.spin_big_s == 0 {
         return;
@@ -289,7 +289,10 @@ pub fn spin_big_s_sprite(state: &mut MatchState) {
     let picture = (state.adverts.big_sindex >> 1)
         .cast_signed()
         .wrapping_add(S_PICTURE);
-    let camera = (state.camera.camera_x.whole(), state.camera.camera_y.whole());
+    let camera = (
+        render_camera_x(state, rules.view),
+        render_camera_y(state, rules.view),
+    );
     let lower = state.result.current_player_indicator_position == S_INDICATOR.0;
     let sprite = &mut state.sprites[SpriteId::BigS];
     sprite.image_index = picture;
@@ -322,12 +325,12 @@ mod tests {
     #[test]
     fn the_s_spins_only_when_asked() {
         let mut state = MatchState::default();
-        spin_big_s_sprite(&mut state);
+        spin_big_s_sprite(&mut state, &MatchRules::default());
         assert_eq!(state.sprites[SpriteId::BigS].image_index, NO_PICTURE);
         state.adverts.spin_big_s = 1;
         state.adverts.big_sindex = S_STEPS;
         state.clock.last_frame_ticks = 2;
-        spin_big_s_sprite(&mut state);
+        spin_big_s_sprite(&mut state, &MatchRules::default());
         assert_eq!(state.adverts.big_sindex, 1);
         assert_eq!(state.sprites[SpriteId::BigS].image_index, S_PICTURE);
     }
@@ -339,13 +342,13 @@ mod tests {
         state.adverts.spin_big_s = 1;
         state.camera.camera_x = Fixed::from_parts(CAMERA.0, 0);
         state.camera.camera_y = Fixed::from_parts(CAMERA.1, 0);
-        spin_big_s_sprite(&mut state);
+        spin_big_s_sprite(&mut state, &MatchRules::default());
         let sprite = state.sprites[SpriteId::BigS];
         assert_eq!(sprite.x.whole(), CAMERA.0 + S_OFFSET.0);
         assert_eq!(sprite.y.whole(), CAMERA.1 + S_OFFSET.1);
         assert_eq!(sprite.z.whole(), S_DEPTH);
         state.result.current_player_indicator_position = S_INDICATOR.0;
-        spin_big_s_sprite(&mut state);
+        spin_big_s_sprite(&mut state, &MatchRules::default());
         let lower = state.sprites[SpriteId::BigS];
         assert_eq!(lower.y.whole(), CAMERA.1 + S_OFFSET.1 + S_INDICATOR.1);
     }

@@ -239,8 +239,9 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   wrapping ones included; its entries sprites, depths often equal), built from at most 78
   visible sprites; the animation gate's sprites; a player walked off (the leaving states and
   others, near his exit point or not).
-- `tests/result_clock.rs`, `game_state`'s result panel and clock (the HUD's display-local fields
-  left out): the panel at each timer's start, counted down and hidden, in several views; the
+- `tests/result_clock.rs`, `game_state`'s result panel and clock: the panel at each timer's
+  start, counted down and hidden, in several views up to wider than the HUD's box (the first
+  team's name's width drawn: `MatchSetup::team1_name_width`); the
   clock at the halves', the game's and extra time's minutes, the last minute's play-on, the
   winners, away goals, extra time and the shoot-out, both views' clocks.
 - `tests/adverts.rs`, `adverts`: the adverts reset, shown, hidden and their frame (training, in
@@ -253,8 +254,8 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   player who played the ball in play and out of it (his team with the ball or not, its
   controlled player or none), the nobody's-ball counters at their edges, the name tables'
   ordinals (a long bench's substitutes' and past them), the players' ordinals about the tables'
-  edges, both releases' views; the HUD sprite's x left out. The oracle's
-  `Platform_RequestScreenshot` does nothing.
+  edges, both releases' views, views up to wider than the HUD's box, the camera across the
+  pitch. The oracle's `Platform_RequestScreenshot` does nothing.
 - `tests/keys.rs`, `keys`, `match_step`: every key's command and keys of none in the flags' and
   the game's states the guards read; the match left by either game team (humans or none, played
   or not, the walk-out's goals over the session's formations, which the oracle's call reckons as
@@ -262,6 +263,14 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   bench's button and keys pressed, held and deferred; the clock and the frame's ticks. The
   oracle's `FadeOutAndIn` counts its fades and runs upstream's, `EscConfirm_Wanted` says no, and
   `_custom` is its own storage.
+- `tests/frame.rs`, `game_loop`: a match kicked off on a random state from random teams (a long
+  bench or not, any game's length, training or not, both releases), then up to 24 frames of
+  random sticks, fire, bench buttons and keys, an event set at one of them (the pause, the
+  statistics up, an instant replay under way, the game's end); each frame run from our state on
+  both sides (`MatchFn::Step`: netplay's frame step), the state (the HUD sprites' places too),
+  the frame's result, the cues, the keyboard's queue and the .HIL's scenes alike. The pause is
+  held once its keys are read (the oracle's `Platform_VBlank` unwinds: `STEP_PAUSED`); the
+  frame's drawing, recorder, mods, arcade and detours' playback are the oracle's stubs'.
 - `tests/fade.rs`, `fade`: a vertical blank's fade ticks and the waits for a fade out, in, and
   out and in, from the screen faded in, out or any word, a fade-in at each level, asked for, none
   or any; upstream's fade-out's level after each answered (none under way).

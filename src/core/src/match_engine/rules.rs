@@ -176,6 +176,9 @@ pub struct NameWidths {
     pub game: [u8; 32],
     /// A long bench's places past the game's 16, each team's 10 (`s_nameLen`).
     pub long_bench: [[u8; 10]; 2],
+    /// The game's first team's name's (`_team1NameLength`: its name sprite's, the result
+    /// panel's).
+    pub team1: u16,
 }
 
 /// A two-legged tie's second leg.
@@ -317,6 +320,27 @@ impl Default for SimView {
             height: SCREEN_HEIGHT,
             draw_width: i32::from(SCREEN_WIDTH),
         }
+    }
+}
+
+/// The HUD box's widest (display.h `WIDESCREEN_WIDTH`: 16:9's).
+const WIDESCREEN_WIDTH: i16 = 480;
+
+impl SimView {
+    /// The HUD's box across the view, as the screen of this view sees it (`HUD_MARGIN`,
+    /// `HUD_WIDTH`): its left from the view's left, its width (the view's, capped at a
+    /// widescreen's and centred).
+    #[must_use]
+    pub fn hud_box(&self) -> (i16, i16) {
+        let width = self.width.min(WIDESCREEN_WIDTH);
+        (self.width.wrapping_sub(width) / 2, width)
+    }
+
+    /// The original's view's left from this view's left (`WIDE_MARGIN`): the result panel's and
+    /// the clock's 336 columns centred.
+    #[must_use]
+    pub fn wide_margin(&self) -> i16 {
+        self.width.wrapping_sub(SCREEN_WIDTH) / 2
     }
 }
 

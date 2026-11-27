@@ -120,6 +120,8 @@ const PRESET_7: u16 = 7;
 /// `DOS_EV_*`), which its audio turns into its own samples and comments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DosEvent {
+    /// `DOS_EV_MATCH_START`: the argument the top team's shirt's colour, a training game's bit.
+    MatchStart = 1,
     /// `DOS_EV_TICK`: once a frame.
     Tick = 3,
     /// `DOS_EV_KICK`.

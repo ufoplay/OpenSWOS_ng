@@ -37,7 +37,8 @@ include_dirs = ["src", "include"]
 # `TacticsData_SelectRelease`) is recorded, the table left as compiled; a 16-pixel sprite's
 # drawing (`DrawSprite16Pixels`, the crowd's tiles), the statistics' (`DrawStatistics`) and the
 # sprites' (the blits, the Amiga's bands' copper lists: src/sprites.c) do nothing, as do a
-# fade's palettes (`ApplyFadeStep`, src/fade.c).
+# fade's palettes (`ApplyFadeStep`, src/fade.c), and the highlights' and an instant replay's
+# playback a frame leaves for (`PlayHighlightsLoop`, `PlayInstantReplayLoop`: src/game_loop.c).
 replaced = [
     "VerifyTeamLoaded",
     "Career_ApplyPostMatchPlayerStatModsIfCareerTeam",
@@ -59,6 +60,8 @@ replaced = [
     "RenderSpriteBandsToCopperLists",
     "GetPlayer",
     "ApplyFadeStep",
+    "PlayHighlightsLoop",
+    "PlayInstantReplayLoop",
 ]
 
 # The units the tests call: their functions, the globals they read and write (by name), the
@@ -768,7 +771,8 @@ path = "src/swos_amiga_data_imports.c"
 # player's availability is checked in (`IsPlayerInjured`); whether the computer plays each of
 # the game's teams (`AI_SetControlsDirection`); who plays each of them and their records
 # (`InitTeamsData`); the pitch's ball factors and their tables (`UpdateBall`), its type
-# (`InitGameRestoreTeams` latches them by it).
+# (`InitGameRestoreTeams` latches them by it); the game's first team's name's width (the result
+# panel's, `ShowResult`).
 variables = [
     "_keyCount",
     "_teamsCountryNumbers",
@@ -805,6 +809,7 @@ variables = [
     "_gameLenSecondsTable",
     "_fansSidesSwapped",
     "_pitchNumberAndType",
+    "_team1NameLength",
 ]
 
 [[data]]
@@ -981,12 +986,14 @@ path = "src/game_init.c"
 functions = ["InitTeamsData"]
 variables = []
 
-# The match's keys (M6 #10h): run on a loaded match state; the fades and the confirmation the
-# oracle's.
+# The match's keys (M6 #10h) and its frame (M6 #10l, input a frame at a time:
+# `_gFrameStepInput`), run on a loaded match state; the confirmation the oracle's, the frame's
+# drawing, recording, mods and detours its stubs'; the pause held once its keys are read
+# (`Platform_VBlank`'s).
 [[unit]]
 path = "src/game_loop.c"
-functions = ["MainKeysCheck"]
-variables = []
+functions = ["MainKeysCheck", "GameLoop_Frame"]
+variables = ["_gFrameStepInput", "_paused"]
 
 # A frame's key read from the keyboard's queue (M6 #10h).
 [[unit]]

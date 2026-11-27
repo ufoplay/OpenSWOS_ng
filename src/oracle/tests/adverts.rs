@@ -83,8 +83,8 @@ const OURS: [Ours; 6] = [
         update_corner_flag_sprite(state, rules);
         true
     },
-    |state, _| {
-        spin_big_s_sprite(state);
+    |state, rules| {
+        spin_big_s_sprite(state, rules);
         true
     },
 ];
