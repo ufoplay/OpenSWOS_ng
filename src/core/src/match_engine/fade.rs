@@ -46,6 +46,7 @@ pub fn fade_in_tick(state: &mut MatchState) {
     if flow.fade_init_flag == FADE_SENTINEL {
         return;
     }
+    // A fade asked for starts at no level (a level of none is set to none alike).
     if flow.fade_init_flag.cast_signed() < 0 {
         flow.fade_init_flag = 0;
     }
@@ -69,6 +70,7 @@ fn fade_out_tick(state: &mut MatchState, command: &mut u16) {
     }
     *command = command.wrapping_sub(FADE_STEP);
     if command.cast_signed() < 0 {
+        // None under way again: the wait's own, read no more once the screen is faded out.
         *command = FADE_SENTINEL;
         state.flow.fade_state = 0;
     }
