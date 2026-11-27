@@ -1104,6 +1104,13 @@ functions = [
 ]
 variables = ["_audioDbgFlagA"]
 
+# The teams' kits in the match (M6 #10o): two team files' kits into the in-game teams', run on a
+# loaded match state.
+[[unit]]
+path = "src/team_colors.c"
+functions = ["SetTeamSecondaryColors", "SetInGameTeamsPrimaryColors", "SetInGameTeamsFirstKits"]
+variables = []
+
 # The screen's fades (M6 #10k): their ticks and the waits for them, run on a loaded match state;
 # the waits' vertical blank its fade ticks (the oracle's `RunInt3HandlerThrottled`). The waits
 # are renamed `upstream_*`: the oracle's stubs of their names run them, the fades out and in

@@ -395,6 +395,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/highlight_c.rs"));
     }
 
+    /// src/team_colors.c.
+    pub(crate) mod team_colors_c {
+        include!(concat!(env!("OUT_DIR"), "/team_colors_c.rs"));
+    }
+
     /// src/fade.c.
     pub(crate) mod fade_c {
         include!(concat!(env!("OUT_DIR"), "/fade_c.rs"));

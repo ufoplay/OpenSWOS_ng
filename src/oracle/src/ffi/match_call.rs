@@ -39,6 +39,7 @@ use super::bindings::swos_amiga_data_imports_c as data;
 use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::swos_globals_c as globals;
 use super::bindings::tackle_foul_c as tackle;
+use super::bindings::team_colors_c as colors;
 use super::bindings::team_control_c as control;
 use super::bindings::test_rules_c as test_rules;
 use super::bindings::update_players_c as players;
@@ -46,9 +47,9 @@ use super::{engine, sim_state, stubs, style};
 use std::panic::panic_any;
 
 use crate::match_call::{
-    BenchSetup, FacesSetup, FormSetup, GOALIE_FACES, HIL_SCENES_LEN, KeyQueueSetup, KickOffSetup,
-    MatchExtra, MatchFn, MatchSetup, PICTURES, PictureGeometry, STEP_PAUSED, TACTICS_RECORD,
-    TACTICS_SLOTS, TEAM_RECORD,
+    BenchSetup, FILE_KITS, FacesSetup, FormSetup, GOALIE_FACES, HIL_SCENES_LEN, KeyQueueSetup,
+    KickOffSetup, MatchExtra, MatchFn, MatchSetup, PICTURES, PictureGeometry, STEP_PAUSED,
+    TACTICS_RECORD, TACTICS_SLOTS, TEAM_RECORD,
 };
 
 /// Both tiers of the match state (`SIM_TIER_ALL`).
@@ -158,6 +159,47 @@ unsafe fn set_faces(faces: &FacesSetup) {
         let goalkeepers = (&raw mut player_sprites::_goalieFaces).cast::<u8>();
         goalkeepers.copy_from_nonoverlapping(faces.goalkeepers.as_ptr(), faces.goalkeepers.len());
         FACE3_OFFSETS = faces.face3;
+    }
+}
+
+/// [`MatchFn::Kits`]: two team files of `kits` (zeroed but for them), each in-game team's second
+/// kit its file's first, then the kits worn.
+///
+/// # Safety
+///
+/// Upstream's calls, on globals the lock's holder owns.
+unsafe fn kits(kits: [[u8; FILE_KITS]; 2], chosen: bool) {
+    /// The kits' first byte in a team file (`prShirtType`).
+    const KITS_AT: usize = 26;
+    // SAFETY: the caller's; a team file is plain bytes, its kits within it.
+    unsafe {
+        let mut files: [colors::TeamFile; 2] = std::mem::zeroed();
+        for (file, kit) in files.iter_mut().zip(kits) {
+            (&raw mut *file)
+                .cast::<u8>()
+                .add(KITS_AT)
+                .copy_from_nonoverlapping(kit.as_ptr(), FILE_KITS);
+        }
+        let teams = [
+            (&raw mut sim::_topTeamInGame).cast(),
+            (&raw mut sim::_bottomTeamInGame).cast(),
+        ];
+        for (file, team) in files.iter().zip(teams) {
+            colors::SetTeamSecondaryColors(
+                u16::from(file.prShirtType),
+                file.prStripesColor,
+                file.prBasicColor,
+                file.prShortsColor,
+                file.prSocksColor,
+                team,
+            );
+        }
+        let [top, bottom] = &mut files;
+        if chosen {
+            colors::SetInGameTeamsFirstKits(top, bottom);
+        } else {
+            colors::SetInGameTeamsPrimaryColors(top, bottom);
+        }
     }
 }
 
@@ -797,6 +839,7 @@ pub(crate) fn call(
             MatchFn::AdvanceClock => match_step::MatchStep_AdvanceClock(),
             MatchFn::ReadTimerDelta => return answered(i64::from(game_utils::ReadTimerDelta())),
             MatchFn::Step(inputs) => return answered(step(inputs, setup.go_into_highlights)),
+            MatchFn::Kits(top, bottom, chosen) => kits([top, bottom], chosen),
             MatchFn::DetermineGoalieFaces => {
                 let faces = &raw mut player_sprites::_goalieFaces;
                 player_sprites::DetermineGoalieFaces(

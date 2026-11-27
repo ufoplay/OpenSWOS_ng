@@ -420,6 +420,8 @@ Today the state's records and their encoding:
   `DrawReplayFrame`, `RestoreCameraPosition`): the camera to each recorded place (the screen's
   back to the simulation's), the crowd's mood and patterns, the camera put back; refused with the
   highlights' flag set (their camera the view's reconstruction).
+- `kits`: the teams' kits in the match (upstream's team_colors.c): the files' kits measured, the
+  pair worn, the fallbacks, a chosen kit, the match's colours; refused past the colours' tables.
 - `fade`: the fades (upstream's fade.c): the vertical blank's fade ticks, the waits for a fade
   out, in, and out and in as upstream's waits run the ticks (no tick of the match's clocks);
   refused where a fade-out ends with a fade-in and upstream waits for ever. The palettes are the

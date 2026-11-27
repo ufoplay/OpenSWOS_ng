@@ -243,6 +243,10 @@ pub enum MatchFn {
     /// blank's fade ticks, no audio. Answers the frame's `GameFrameResult`, or [`STEP_PAUSED`]
     /// when the pause is held once its keys are read.
     Step([(u8, u8); 2]),
+    /// The in-game teams' kits from two team files' (their kits' 10 bytes each, the shirt's
+    /// pattern first): `SetTeamSecondaryColors` of each file's first kit, then
+    /// `SetInGameTeamsFirstKits` when chosen, `SetInGameTeamsPrimaryColors` otherwise.
+    Kits([u8; FILE_KITS], [u8; FILE_KITS], bool),
     /// `DetermineGoalieFaces` for both in-game teams into `_goalieFaces` (read with
     /// [`Oracle::goalie_faces`]).
     DetermineGoalieFaces,
@@ -442,6 +446,9 @@ pub struct MatchSetup {
     /// (`_normalReplayRunning`): [`MatchFn::Step`]'s.
     pub go_into_highlights: bool,
 }
+
+/// A team file's kits' bytes (`prShirtType` to `secSocksColor`).
+pub const FILE_KITS: usize = 10;
 
 /// The goalkeepers' faces' bytes (`sizeof(GoalieFaceState)`).
 pub const GOALIE_FACES: usize = 10;

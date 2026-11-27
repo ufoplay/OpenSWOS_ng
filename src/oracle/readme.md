@@ -275,6 +275,9 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   oracle's `Platform_VBlank` unwinds outside a replay: `STEP_PAUSED`); the frame's drawing,
   recorder, mods, arcade, the replay's drawing hooks and the highlights' playback (its end's
   flags cleared) are the oracle's stubs'.
+- `tests/kits.rs`, `kits`: two team files' kits (every pattern, colours mostly the eleven,
+  look-alike stripes, one-colour kits, the same kit twice), chosen or not (`MatchFn::Kits`:
+  `SetTeamSecondaryColors`, `SetInGameTeamsPrimaryColors`, `SetInGameTeamsFirstKits`).
 - `tests/fade.rs`, `fade`: a vertical blank's fade ticks and the waits for a fade out, in, and
   out and in, from the screen faded in, out or any word, a fade-in at each level, asked for, none
   or any; upstream's fade-out's level after each answered (none under way).
