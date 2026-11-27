@@ -19,7 +19,7 @@ use openswos_core::match_engine::form::{FormRoll, GameTeam};
 use openswos_core::match_engine::game_loop::{FrameResult, Match, MatchSetUp};
 use openswos_core::match_engine::highlight::HilScenes;
 use openswos_core::match_engine::input::{Controls, PlayerInput};
-use openswos_core::match_engine::keys::{KEYCODES, KeyQueue};
+use openswos_core::match_engine::keys::{KEY_QUEUE_LEN, KEYCODES, KeyQueue};
 use openswos_core::match_engine::match_setup::KickOff;
 use openswos_core::match_engine::player_sprites::Faces;
 use openswos_core::match_engine::rules::MatchRules;
@@ -71,6 +71,10 @@ const STICK: [u8; 7] = [0, 0x01, 0x02, 0x04, 0x08, 0x20, 0x40];
 
 /// Face 3's frames' offsets drawn up to (its frames past the players' pictures' first).
 const FACE3_OFFSETS: i16 = 64;
+
+/// The keys an instant replay reads as it plays: the pause, a scene kept, the replay's and the
+/// highlights' keys, the statistics (`P`, space, `R`, `H`, `S`).
+const REPLAY_KEYS: [u8; 5] = [0x50, 0x20, 0x52, 0x48, 0x53];
 
 /// What a case sets before one of its frames: nothing, the pause, the user's statistics up, an
 /// instant replay under way, the game ended.
@@ -206,7 +210,11 @@ proptest! {
             (50u16..150, 50u16..150),
             (prop::bool::weighted(0.8), (0i16..=FACE3_OFFSETS, 0i16..=FACE3_OFFSETS)),
         ),
-        (frames, (event, at)) in (prop::collection::vec(inputs(), 1..=FRAMES), event()),
+        (frames, (event, at), replay_keys) in (
+            prop::collection::vec(inputs(), 1..=FRAMES),
+            event(),
+            prop::collection::vec(prop::sample::select(REPLAY_KEYS.to_vec()), 0..=KEY_QUEUE_LEN),
+        ),
     ) {
         let mut oracle = Oracle::lock();
         let shape = Shape { long_bench, ..Shape::default() };
@@ -255,6 +263,12 @@ proptest! {
         for (frame, drawn) in frames.into_iter().enumerate() {
             if frame == at {
                 set(&mut game.state, event);
+                // An instant replay's keys queued, read as it plays (its pause, a scene kept).
+                if event == Event::Replay {
+                    for &key in &replay_keys {
+                        game.keys.press(key);
+                    }
+                }
             }
             let players = drawn.map(|(controls, key)| PlayerInput { controls: Controls(controls), key });
             if game.clone().step(players).is_err() || !within_span(&game.state) {
