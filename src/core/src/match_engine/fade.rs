@@ -24,7 +24,8 @@ const FADE_STEP: u16 = 0x0020;
 /// A fade's full level (`FADE_MAX`).
 const FADE_MAX: u16 = 0x0080;
 
-/// The most vertical blanks a fade takes: its levels from none to full.
+/// The most vertical blanks a fade takes: its levels from none to full (past them, the fades
+/// done, nothing changes).
 const FADE_TICKS: u16 = FADE_MAX / FADE_STEP + 1;
 
 /// The screen faded in (`_fadeState`'s 1; 0 faded out).
@@ -193,6 +194,12 @@ mod tests {
         assert_eq!(
             (past.flow.fade_init_flag, past.flow.fade_state),
             (FADE_SENTINEL, 1)
+        );
+        let mut between = faded(0, 0x61);
+        fade_in_tick(&mut between);
+        assert_eq!(
+            between.flow.fade_state, 1,
+            "a level between the steps past the full one"
         );
         let mut wrapping = faded(0, 0x7FF0);
         fade_in_tick(&mut wrapping);
