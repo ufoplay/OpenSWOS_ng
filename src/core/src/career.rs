@@ -11,6 +11,7 @@ pub mod gate;
 pub mod market;
 pub mod match_form;
 pub mod match_stats;
+pub mod offers;
 pub mod params;
 pub mod roster;
 pub mod season_money;

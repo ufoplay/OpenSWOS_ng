@@ -492,7 +492,8 @@ pub(crate) extern "C-unwind" fn RenderSpriteBandsToCopperLists() {}
 /// of that number (the first's when both are), its base and the player's index's records (a
 /// word's bytes); else, as upstream's, the menus' current team's when it is its number
 /// (`_currentTeamNumber`: `_currentTeam`), the career club's when it is the career's
-/// (`_selTeamNumber`: `_careerTeam`); none for another team.
+/// (`_selTeamNumber`: `_careerTeam`), another's by `GetTeamPointer` when a career test asks
+/// (`stubs::CAREER_TEAMS`); none for another team else.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn GetPlayer(team: u16, player: u16) -> *mut u8 {
     let offset = usize::from(player.wrapping_mul(PLAYER_RECORD));
@@ -511,6 +512,8 @@ pub(crate) extern "C-unwind" fn GetPlayer(team: u16, player: u16) -> *mut u8 {
             (&raw mut super::bindings::career_team_buffers_c::_currentTeam).cast::<u8>()
         } else if team == super::stubs::_selTeamNumber {
             (&raw mut super::bindings::career_team_buffers_c::_careerTeam).cast::<u8>()
+        } else if super::stubs::CAREER_TEAMS {
+            super::stubs::GetTeamPointer(team).cast::<u8>()
         } else {
             return std::ptr::null_mut();
         };

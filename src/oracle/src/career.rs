@@ -122,6 +122,26 @@ pub enum RosterCall {
     PickContestPlayer,
 }
 
+/// A unit of upstream's moving the clubs' offers for the career club's players and its transfer
+/// list (src/transfer_market.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OfferCall {
+    /// `ProcessOfferExpiryCountdown`.
+    CountDown,
+    /// `UpdateAndExpireTransferOffers`.
+    Update,
+    /// `GenerateRandomTransferOffers`.
+    Generate,
+    /// `CreateRandomTransferOfferForPlayer` for the club's player of this record.
+    Create(u16),
+    /// `CheckForTransferOffers`: 0 an unseen offer, 1 none.
+    HasUnseen,
+    /// `FindPlayerOnTransferMarket` of this record: 0 listed, 1 not.
+    FindListed(u16),
+    /// `AddPlayerToTransferMarket` of this record.
+    AddListed(u16),
+}
+
 /// A unit of upstream's filling or updating the career's markets (src/transfer_market.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FillCall {
@@ -648,6 +668,28 @@ impl Oracle {
         season: bool,
     ) -> Result<Option<usize>, u16> {
         ffi::career::market_fill(call, season)
+    }
+
+    /// Upstream's `call` on the clubs' offers or the transfer list, on the career's globals and
+    /// the career's held teams (`GetTeamPointer` upstream's), rule A's world or 96/97
+    /// (`World_Current`), a training game or not: what it returns, if anything.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_offers(
+        &mut self,
+        call: OfferCall,
+        (rule_a, training): (bool, bool),
+    ) -> Result<Option<i16>, u16> {
+        ffi::career::offers(call, (rule_a, training))
+    }
+
+    /// Whether upstream holds a club of `country` in division `league` outside its country's
+    /// league (src/teams.c `Team_IsOutsideLeague`, by the compiled competitions).
+    #[must_use]
+    pub fn outside_league(&mut self, country: u8, league: u8) -> bool {
+        ffi::career::outside_league(country, league)
     }
 
     /// Upstream's career after a match (`UpdateCareerAfterMatch`) on the career's globals, the

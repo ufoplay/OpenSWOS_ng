@@ -50,7 +50,6 @@ replaced = [
     "LongBench_LeagueMatch",
     "LongBench_FrOrder",
     "LongBench_InitPlace",
-    "GetTeamPointer",
     "ShowMenu",
     "Stadium_LongBenchPages",
     "DataJson_LoadWorldTeamFile",
@@ -589,9 +588,12 @@ variables = ["UQ_CP", "UQ_NCP"]
 # next loaded); its other functions are the career's (M7).
 [[unit]]
 path = "src/career_teams.c"
-functions = ["DIY_AdvanceToNextCompetitionSlot", "CareerTeams_FindInCache"]
-# The transfer market's teams' lookup (M7 #6c), a static function.
+functions = ["DIY_AdvanceToNextCompetitionSlot", "CareerTeams_FindInCache", "GetTeamPointer"]
+# The transfer market's teams' lookup (M7 #6c), a static function. A team's record by its number
+# (`GetTeamPointer`) renamed `upstream_*`: the oracle's stub of its name gives the match's teams,
+# or upstream's (the career's held teams) when a career test asks (M7 #6f).
 statics = ["findTeamInTmdBuffer"]
+renamed = ["GetTeamPointer"]
 variables = []
 
 # The simulation of a match nobody plays, a function at a time as M5 #8 ports it: a player's
@@ -645,6 +647,7 @@ functions = [
     "GetAveragePlayerPriceInSelectedTeams",
     "GetDisplayedPlayerValue",
     "RemovePlayerFromTeam",
+    "Team_IsOutsideLeague",
 ]
 variables = ["_currentTeamNumber", "_playerPositions"]
 
@@ -1474,6 +1477,13 @@ functions = [
     "Career_GenerateTrialistForTeamPlayer",
     "Career_ConvertPlayerToTrialistFromName",
     "AddCareerTeamPlayer",
+    "ProcessOfferExpiryCountdown",
+    "UpdateAndExpireTransferOffers",
+    "GenerateRandomTransferOffers",
+    "CreateRandomTransferOfferForPlayer",
+    "CheckForTransferOffers",
+    "FindPlayerOnTransferMarket",
+    "AddPlayerToTransferMarket",
     "FillCareerTeamPlayers",
     "UpdateHomeMarketPlayers",
     "LoadPoolplyrDat",

@@ -442,6 +442,18 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   his own club (`Oracle::career_trialist`: `Career_GenerateTrialistForTeamPlayer`,
   `Career_ConvertPlayerToTrialistFromName` with the club its team; `ModHooks_PlayerCreated` the
   oracle's no-op) alike, the career and the generator after, by World 1996-97's numbering.
+- `tests/career_offers.rs`, the clubs' offers: a random career (the club's forms, loans, prices
+  and statuses; its offers, slots and transfer list; its selected and transfer market's teams of
+  World 1996-97's countries, their divisions random; the menus' copy now and then one of them),
+  random params, rule A's world or not (`World_Current`), a training game now and then:
+  `ProcessOfferExpiryCountdown`, `UpdateAndExpireTransferOffers`, `GenerateRandomTransferOffers`,
+  `CreateRandomTransferOfferForPlayer`, `CheckForTransferOffers`, `FindPlayerOnTransferMarket`,
+  `AddPlayerToTransferMarket` (`Oracle::career_offers`; upstream's `GetTeamPointer` renamed, the
+  stub of its name giving it when a career test asks, `GetPlayer`'s another club's through it;
+  the team files never loaded: `_teamFileBuffer`, `_continueMenu`, `ShowFsErrorByCode`,
+  `World_GlobalBase` the oracle's, unreached) alike, what each returns, the career and the
+  generator after. Upstream's clubs outside their leagues (`Oracle::outside_league`,
+  `Team_IsOutsideLeague`) are the world's rule ours takes.
 - `tests/career_params.rs`, the career's params: a random world's `career_params.json` (a
   random subset of the knobs in a random order, values at their clamps' edges, a per-division
   knob of none to six values, notes; an empty file) loaded by upstream's

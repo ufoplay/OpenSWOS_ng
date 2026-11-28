@@ -226,6 +226,11 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   (`pick_team`), a trialist's origin (`origin`: one player's first name and another's last word,
   his nationality and face), the club's player made a trialist (`generate_trialist`) or one of
   his own club (`convert_to_trialist`: his skills by the club's prices and a random player's).
+- `career::offers`: the clubs' offers for the club's players (M7 #6f): counted down, updated,
+  drawn, made (`create_offer`: a club of the club's country or abroad that may bid for his price,
+  a second player wanted, its own offered in part exchange, the cash and the raises), an unseen
+  one found; the world gives whether a club is outside its league and rule A (`OfferWorld`).
+  `market::transfer_list`: the club's transfer list.
 - `career::params`: the career's params (M7 #2a, D12), `CareerParams::of` a world's
   `rules/career_params.json` over upstream's compiled defaults (src/career_params.c), as
   upstream's `DataJson_LoadCareerParams` reads it: a knob left keeps its default, a per-division

@@ -13,8 +13,8 @@ use super::bindings::swos_amiga_data_imports_c as imports;
 use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::teams_c as teams;
 use crate::career::{
-    BoardFn, CLUB_RECORD, CareerFn, FillCall, MarketFn, RosterCall, RosterOutcome, ScalarField,
-    ScalarKind, ScalarValue, SeasonTotals, SquadFn, StatsSides,
+    BoardFn, CLUB_RECORD, CareerFn, FillCall, MarketFn, OfferCall, RosterCall, RosterOutcome,
+    ScalarField, ScalarKind, ScalarValue, SeasonTotals, SquadFn, StatsSides,
 };
 
 unsafe extern "C" {
@@ -1509,6 +1509,55 @@ pub(crate) fn market_fill(call: FillCall, season: bool) -> Result<Option<usize>,
         });
         super::stubs::_gameType = game;
         halt.map(|()| found)
+    }
+}
+
+/// Upstream's `call` on the clubs' offers or the transfer list (the career's held teams
+/// upstream's `GetTeamPointer`'s, rule A's world or 96/97, a training game or not): what it
+/// returns, if anything; or its halt.
+pub(crate) fn offers(
+    call: OfferCall,
+    (rule_a, training): (bool, bool),
+) -> Result<Option<i16>, u16> {
+    use super::bindings::transfer_market_c as market;
+    // SAFETY: the lock's holder's globals set, then upstream's function on them, then reset.
+    unsafe {
+        super::stubs::CAREER_TEAMS = true;
+        super::stubs::WORLD = if rule_a {
+            super::stubs::WORLD_2627
+        } else {
+            super::stubs::WORLD_9697
+        };
+        imports::_trainingGame = [u16::from(training)];
+        let mut answer = None;
+        let halt = super::halting(|| match call {
+            OfferCall::CountDown => market::ProcessOfferExpiryCountdown(),
+            OfferCall::Update => market::UpdateAndExpireTransferOffers(),
+            OfferCall::Generate => market::GenerateRandomTransferOffers(),
+            OfferCall::Create(slot) => market::CreateRandomTransferOfferForPlayer(slot),
+            OfferCall::HasUnseen => answer = Some(market::CheckForTransferOffers()),
+            OfferCall::FindListed(slot) => answer = Some(market::FindPlayerOnTransferMarket(slot)),
+            OfferCall::AddListed(slot) => market::AddPlayerToTransferMarket(slot),
+        });
+        super::stubs::CAREER_TEAMS = false;
+        super::stubs::WORLD = super::stubs::WORLD_9697;
+        imports::_trainingGame = [0];
+        halt.map(|()| answer)
+    }
+}
+
+/// Whether upstream holds a club of `country` in division `league` outside its country's
+/// league (`Team_IsOutsideLeague`, on a team record of them).
+pub(crate) fn outside_league(country: u8, league: u8) -> bool {
+    /// A team record's division's offset.
+    const LEAGUE_AT: usize = 25;
+    let mut record: Box<[u64; TEAM_LEN.div_ceil(WORD)]> = Box::new([0; TEAM_LEN.div_ceil(WORD)]);
+    let bytes = record.as_mut_ptr().cast::<u8>();
+    // SAFETY: writes within the record's words, then upstream's function reading it.
+    unsafe {
+        bytes.write(country);
+        bytes.add(LEAGUE_AT).write(league);
+        teams::Team_IsOutsideLeague(bytes.cast()) != 0
     }
 }
 

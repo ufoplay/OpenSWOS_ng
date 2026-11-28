@@ -940,14 +940,57 @@ pub(crate) extern "C-unwind" fn ModHooks_CareerEvent(
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn LongBench_LeagueMatch(_on: i32) {}
 
+/// A team file's records at most (`TEAM_FILE_MAX_TEAMS`), a record's bytes, its count word's.
+const TEAM_FILE_TEAMS: usize = 256;
+
+/// See [`TEAM_FILE_TEAMS`].
+const TEAM_RECORD: usize = 684;
+
+/// See [`TEAM_FILE_TEAMS`].
+const COUNT_WORD: usize = 2;
+
+/// The team files' buffer's bytes (`TEAM_FILE_BUFFER_SIZE`: a count word, then the records).
+const TEAM_FILE_BUFFER: usize = COUNT_WORD + TEAM_RECORD * TEAM_FILE_TEAMS;
+
+/// The team file loaded (src/swos_amiga_data_stubs.c `_teamFileBuffer`), which upstream's
+/// `GetTeamPointer` loads a team not held into: never loaded here (the career tests hold their
+/// teams), its storage the link's.
+#[unsafe(no_mangle)]
+pub(crate) static mut _teamFileBuffer: [u8; TEAM_FILE_BUFFER] = [0; TEAM_FILE_BUFFER];
+
+/// The file system's error screen (src/menus.c `_continueMenu`, the view's): never shown here.
+#[unsafe(no_mangle)]
+pub(crate) static mut _continueMenu: [u8; 1] = [0];
+
+/// A file system error shown (src/menus.c `ShowFsErrorByCode`, the view's): never reached here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ShowFsErrorByCode(_code: u16) {
+    unreachable!("a team file's error: the career tests hold their teams")
+}
+
+/// A team file's first global number (src/world.c `World_GlobalBase`): never reached here, no
+/// team file loaded.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_GlobalBase(_file: u8) -> u16 {
+    unreachable!("a team file's numbers: the career tests hold their teams")
+}
+
+/// Whether a team's record by its number is upstream's (the career's held teams: a career
+/// test's), not the match's teams'.
+pub(crate) static mut CAREER_TEAMS: bool = false;
+
 /// A team's record by its number (src/career_teams.c `GetTeamPointer`, which loads the team
-/// files): the form's team of that number (the first's when both are); no other team is
-/// loaded here.
+/// files): upstream's when a career test asks ([`CAREER_TEAMS`]: the career's held teams, the
+/// team files never loaded); else the form's team of that number (the first's when both are), no
+/// other team loaded here.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn GetTeamPointer(team: u16) -> *mut std::ffi::c_void {
     // SAFETY: plain reads of globals the lock's holder owns; the address is the C's, for it to
     // read through.
     unsafe {
+        if CAREER_TEAMS {
+            return super::bindings::career_teams_c::upstream_GetTeamPointer(team).cast();
+        }
         let teams = &raw mut super::match_call::FORM_TEAMS;
         for at in 0..2 {
             let record = (&raw mut (*teams)[at]).cast::<u8>();

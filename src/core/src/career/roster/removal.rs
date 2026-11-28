@@ -15,6 +15,7 @@ use super::{
     POSITION_SHIFT, Roster, RosterError, STARTERS, WorldSquad, checked, numbers_kept, ordered,
     record_of,
 };
+use crate::career::market::transfer_list::{self, TransferListError};
 use crate::career::market::{prune_offers, remove_player_from_offers};
 use crate::career::state::CareerState;
 use crate::career::tables::REPLACEMENT_ORDERS;
@@ -76,7 +77,8 @@ pub fn remove_player<W: WorldSquad>(
     let mut next = state.clone();
     let club = next.scalars.sel_team_number;
     remove_player_from_offers(&mut next, club, ordinal)?;
-    remove_from_transfer_list(&mut next, slot)?;
+    transfer_list::remove(&mut next, u16::from(ordinal))
+        .map_err(|TransferListError(count)| RosterError::TransferList(count))?;
     if usize::from(next.scalars.sel_team_selected_player_position) == slot {
         next.scalars.sel_team_selected_player_position = NONE;
     }
@@ -86,30 +88,6 @@ pub fn remove_player<W: WorldSquad>(
     next.set_club(&club)?;
     prune_offers(&mut next, roster.params)?;
     *state = next;
-    Ok(())
-}
-
-/// The club's player of record `slot` off the transfer list (`RemovePlayerFromTransferMarket`):
-/// the entries after his moved up, one fewer.
-fn remove_from_transfer_list(state: &mut CareerState, slot: usize) -> Result<(), RosterError> {
-    let scalars = &mut state.scalars;
-    let count = scalars.num_players_on_transfer_market;
-    if count == 0 {
-        return Ok(());
-    }
-    let list = scalars
-        .players_on_transfer_market_ids
-        .as_mut()
-        .filter(|list| list.len() >= usize::from(count))
-        .ok_or(RosterError::TransferList(count))?;
-    let listed = usize::from(count);
-    if let Some(found) = list[..listed]
-        .iter()
-        .position(|&id| usize::from(id) == slot)
-    {
-        list.copy_within(found + 1..listed, found);
-        scalars.num_players_on_transfer_market = count - 1;
-    }
     Ok(())
 }
 
