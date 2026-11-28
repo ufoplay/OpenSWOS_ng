@@ -244,6 +244,11 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   second generator saved and reseeded by the record and the season, its teams selected (#8g1),
   started from its record, readied (`init_teams`, `InitTeams`) and played (#8f), the results'
   squads and loads the career's (`CareerLoads`), the session put back.
+- `career::season_scratch`: the season end's divisions' scratch (M7 #8h2a, `Scratch`): each
+  team's move of division by its global number, loaded from the career's table and saved back;
+  a league's promotions and relegations counted (`count_moves`), a play-off's weights applied
+  (`apply_weights`), the club's moves noted for its animations; a league's qualified indices
+  gathered (`gather_qualified`); the checks' halts (`validate`).
 - `career::european_entries`: the European cups' entrants at a season's end (M7 #8e): a
   European country's qualified clubs into the cups' lists and the transfer market's pool
   (`qualify_country`: its champion, its cup's finalist, its next places, a title holder

@@ -317,3 +317,51 @@ pub(super) fn run_with(
         &mut *stubs::DIY_MENUS.lock().expect("the menus"),
     ))
 }
+
+/// Upstream's season end's scratch `call` (0 the league's moves counted, 1 a play-off's
+/// `weights` applied, 2 the checks, 3 the qualified teams' indices gathered, 4 the scratch made
+/// from the career's table, 5 written back) on the competition under way `image` and the scratch
+/// `scratch`, the career's held teams its loads: the competition, the scratch and the indices
+/// gathered after; or its halt. `second_files` are the countries over two files (country,
+/// second) the call sees.
+pub(crate) fn scratch_call(
+    call: u8,
+    image: &[u8; IMAGE_LEN],
+    (scratch, weights, second_files): (&[u8], &[u8], &[(u8, u8)]),
+) -> Result<crate::play::ScratchOutcome, u16> {
+    /// The indices' buffer's words: the most upstream's loop runs (a signed word's count).
+    const GATHERED: usize = 0x8000;
+    write_competition(image);
+    // SAFETY: plain reads and writes of the lock's holder's globals, each within its array;
+    // upstream's functions on them, the weights and the buffer arrays of their sizes.
+    unsafe {
+        let buffer = (&raw mut bulk::_diyLeagueScratchBuffer).cast::<u8>();
+        let len = len_of(&raw const bulk::_diyLeagueScratchBuffer);
+        buffer.copy_from_nonoverlapping(scratch.as_ptr(), scratch.len().min(len));
+        stubs::CAREER_TEAMS = true;
+        stubs::set_second_files(second_files);
+        let mut gathered = vec![0u16; GATHERED];
+        let mut written = 0;
+        let called = super::halting(|| match call {
+            0 => diy::DIY_UpdatePromotionRelegationScratchCounts(),
+            1 => diy::DIY_ApplyPromotionRelegationWeightsToScratch(weights.as_ptr()),
+            2 => diy::DIY_ValidateLeagueScratchBuffer(),
+            3 => {
+                let start = gathered.as_mut_ptr().cast::<u8>();
+                let end = diy::DIY_CopyCompetitionTeamIndexTable(start);
+                written = (end.addr() - start.addr()) / 2;
+            }
+            4 => diy::DIY_LoadLeagueScratchFromTable(),
+            _ => diy::DIY_SaveLeagueScratchToTable(),
+        });
+        stubs::CAREER_TEAMS = false;
+        stubs::set_second_files(&[]);
+        called?;
+        let after = std::slice::from_raw_parts(buffer, len).to_vec();
+        Ok((
+            super::league::image(),
+            after,
+            gathered[..written.min(GATHERED)].to_vec(),
+        ))
+    }
+}

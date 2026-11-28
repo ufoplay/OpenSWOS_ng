@@ -322,13 +322,20 @@ pub(crate) unsafe extern "C-unwind" fn World_TeamPools(
     }
 }
 
-/// A country's second team file (src/world.c `World_SecondFile`), 0 none.
+/// A country's second team file (src/world.c `World_SecondFile`), 0 none: World 2026-27's
+/// while [`WORLD_2627_TABLES`] is on, else a test's (the first set, as [`set_second_files`]).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn World_SecondFile(country: u8) -> u8 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let second_files = unsafe { (&raw const SECOND_FILES).as_ref() }.expect("a global");
+    let set = second_files
+        .iter()
+        .find(|&&(of, _)| of == country)
+        .map_or(0, |&(_, second)| second);
     // SAFETY: the accessor reads the world's static tables.
     world_2627(
         || unsafe { super::bindings::world_data_c::WorldData2627_SecondFile(country) },
-        0,
+        set,
     )
 }
 

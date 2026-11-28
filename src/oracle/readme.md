@@ -345,6 +345,15 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   oracle's stubs, `ShowDiyLeaguesTournamentMenu` sorting the league's table as upstream's does,
   both recording the menus shown) alike: the competition, the tournament's state, the menus, the
   career's last matches and simulated flag, the squads and the generator.
+- `tests/career_season_scratch.rs`, the season end's divisions' scratch: a random competition
+  under way (its league's table of the career's teams, its cup's grid, ties and teams), a random
+  scratch around the loaded file's numbers, a file loaded or none, a country over two files now
+  and then (`World_SecondFile` answers the test's second files while World 2026-27's tables are
+  off), random weights: `DIY_UpdatePromotionRelegationScratchCounts`,
+  `DIY_ApplyPromotionRelegationWeightsToScratch`, `DIY_ValidateLeagueScratchBuffer`,
+  `DIY_CopyCompetitionTeamIndexTable`, `DIY_LoadLeagueScratchFromTable`,
+  `DIY_SaveLeagueScratchToTable` (`Oracle::scratch_call`) alike: the competition, the scratch,
+  the indices gathered and the career after, each halt.
 - `tests/career_entrant_caches.rs`, the qualified teams' caches: a random competition under way
   (its league's order and teams, its cup's grid, results and teams, held by the career mostly),
   random entrants: `DIY_CachePrimaryQualifiedTeamsGrid`, `…Secondary…`, `…Tertiary…`,

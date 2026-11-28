@@ -52,6 +52,9 @@ const STAGE_LEGS: usize = 20;
 /// The offset of the league's teams (`leagueTeamIds`).
 const LEAGUE_TEAMS: usize = 310;
 
+/// A league's qualified teams by division (`qualifiedTeamsByDivision[8]`).
+const QUALIFIED_BY_DIVISION: usize = 438;
+
 /// The offset of the season's months (the league section's `phaseStartMonths`).
 pub const PHASE_MONTHS: usize = 470;
 
@@ -397,6 +400,13 @@ impl RunningCompetition {
         LEAGUE_TEAMS + (index + 1) * <TeamBytes as Field>::LEN <= IMAGE_LEN
     }
 
+    /// Whether a league's qualified team `index` (`qualifiedTeamsByDivision`) lies within the
+    /// image.
+    #[must_use]
+    pub fn has_qualified_team_by_division(index: usize) -> bool {
+        QUALIFIED_BY_DIVISION + (index + 1) * <u16 as Field>::LEN <= IMAGE_LEN
+    }
+
     /// Standings row `index`.
     ///
     /// # Panics
@@ -535,7 +545,7 @@ impl RunningCompetition {
         /// A cup's second-leg aggregates, packed goals by match (`cupAggregateScores[48]`).
         cup_aggregate_score, set_cup_aggregate_score: u16 = 342;
         /// A league's qualified teams, by division (`qualifiedTeamsByDivision[8]`).
-        qualified_team_by_division, set_qualified_team_by_division: u16 = 438;
+        qualified_team_by_division, set_qualified_team_by_division: u16 = QUALIFIED_BY_DIVISION;
         /// Each phase's first month (section `phaseStartMonths[128]`; a split league's days'
         /// weeks, `splitWeeks[48]`, the same bytes).
         phase_start_month, set_phase_start_month: u8 = 470;

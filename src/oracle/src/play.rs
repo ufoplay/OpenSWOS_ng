@@ -63,6 +63,9 @@ pub struct MovesCounted {
 /// the league's, 1 the cup's, each its view-only argument).
 pub type Advanced = (Box<[u8; IMAGE_LEN]>, Box<[u8; STATE_LEN]>, Vec<(u8, u16)>);
 
+/// A scratch call's outcome: the competition, the scratch, the indices gathered.
+pub type ScratchOutcome = (Box<[u8; IMAGE_LEN]>, Vec<u8>, Vec<u16>);
+
 /// Which of upstream's advances from a record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FromRecordCall {
@@ -117,6 +120,26 @@ impl Oracle {
     )]
     pub fn auto_advance(&mut self, setup: &AdvanceSetup) -> Result<crate::play::Advanced, u16> {
         ffi::play::auto_advance(setup)
+    }
+
+    /// Upstream's season end's scratch `call` (0 `DIY_UpdatePromotionRelegationScratchCounts`, 1
+    /// `DIY_ApplyPromotionRelegationWeightsToScratch` of `weights`, 2
+    /// `DIY_ValidateLeagueScratchBuffer`, 3 `DIY_CopyCompetitionTeamIndexTable`, 4
+    /// `DIY_LoadLeagueScratchFromTable`, 5 `DIY_SaveLeagueScratchToTable`) on competition `image`
+    /// and scratch `scratch`, the career's held teams its loads, `second_files` the countries
+    /// over two team files (country, second file): the competition, the scratch and the indices
+    /// gathered after.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn scratch_call(
+        &mut self,
+        call: u8,
+        image: &[u8; IMAGE_LEN],
+        (scratch, weights, second_files): (&[u8], &[u8], &[(u8, u8)]),
+    ) -> Result<ScratchOutcome, u16> {
+        ffi::play::scratch_call(call, image, (scratch, weights, second_files))
     }
 
     /// Upstream's advance of compiled record `record` (`call`), its matches simulated by

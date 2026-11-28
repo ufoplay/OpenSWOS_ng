@@ -101,6 +101,12 @@ impl TeamNumbering {
             squad_numbers: false,
         }
     }
+
+    /// Team file `file`'s first global team number set to `base`, for tests.
+    #[cfg(test)]
+    pub(crate) fn set_base(&mut self, file: TeamFileNumber, base: u16) {
+        self.bases[usize::from(file.0)] = base;
+    }
 }
 
 /// The slots of a country's own file, before its second file's (upstream `World_Slot`: 256).
