@@ -354,6 +354,14 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   knockouts and the other confederations' cups none: `WorldEurope_Active`, `WorldEurope_Places`,
   `Conti_Country` the oracle's stubs) alike: each halt, the qualification, the holders, the
   generator and the career after.
+- `tests/career_from_record.rs`, a competition advanced from its record: each World 1996-97
+  knockout of the country tables and the career contests, each career tournament (but those
+  whose lists their seasons fill) and each country league's division, its teams selected from
+  synthetic team files (England's real records renumbered), what runs varied, its matches
+  simulated: `Career_AutoAdvanceCupCompetitionFromRecord`, `…LeagueCompetitionFromRecord`,
+  `Career_AutoAdvanceInternationalCompetitionFixtures` (`Oracle::advance_from_record`; upstream's
+  `VerifyTeamLoaded` the career's held teams', `upstream_VerifyTeamLoaded`) alike: the competition,
+  the state, the menus, the generator and the career after.
 - `tests/career_init_teams.rs`, a competition's teams readied: random selected teams, clubs,
   loaded careers, clubs staying in their old clubs: `InitTeams` (`Oracle::career_init_teams`)
   alike: the career after.

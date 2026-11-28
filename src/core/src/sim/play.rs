@@ -117,6 +117,11 @@ impl<'a, L: Fn(TeamBytes) -> Option<LoadedTeam>> Simulation<'a, L> {
             last: None,
         }
     }
+    /// The competition's teams loaded by `teams` from now on (a competition the career started
+    /// since).
+    pub fn set_teams(&mut self, teams: L) {
+        self.teams = teams;
+    }
 
     /// The squad of `identity` (-1 the career club).
     ///

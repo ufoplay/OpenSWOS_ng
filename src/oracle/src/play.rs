@@ -63,6 +63,17 @@ pub struct MovesCounted {
 /// the league's, 1 the cup's, each its view-only argument).
 pub type Advanced = (Box<[u8; IMAGE_LEN]>, Box<[u8; STATE_LEN]>, Vec<(u8, u16)>);
 
+/// Which of upstream's advances from a record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FromRecordCall {
+    /// `Career_AutoAdvanceCupCompetitionFromRecord`.
+    Cup,
+    /// `Career_AutoAdvanceLeagueCompetitionFromRecord`.
+    League,
+    /// `Career_AutoAdvanceInternationalCompetitionFixtures` of a division.
+    International(u16),
+}
+
 /// Which of upstream's auto-advances.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdvanceCall {
@@ -106,6 +117,24 @@ impl Oracle {
     )]
     pub fn auto_advance(&mut self, setup: &AdvanceSetup) -> Result<crate::play::Advanced, u16> {
         ffi::play::auto_advance(setup)
+    }
+
+    /// Upstream's advance of compiled record `record` (`call`), its matches simulated by
+    /// upstream's simulation (as [`Oracle::set_simulation`] sets it), the career's held teams
+    /// the teams' loads (the career set before), what runs and the session's pitch type
+    /// (`session`): the competition, the tournament's state and the DIY menus shown; none when
+    /// the tables have no such record.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn advance_from_record(
+        &mut self,
+        record: crate::league::CompiledRecord,
+        call: FromRecordCall,
+        session: ((bool, bool, bool, bool), u16),
+    ) -> Option<Result<Advanced, u16>> {
+        ffi::play::from_record(record, call, session)
     }
 }
 

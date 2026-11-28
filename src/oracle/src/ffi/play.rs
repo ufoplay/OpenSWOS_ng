@@ -217,12 +217,80 @@ pub(crate) fn auto_advance(
 /// is disarmed and the flags cleared after.
 pub(super) fn run_advance(
     call: crate::play::AdvanceCall,
-    (career, season_update, international, highlighted): (bool, bool, bool, bool),
+    running: (bool, bool, bool, bool),
     selected: usize,
 ) -> Result<Vec<(u8, u16)>, u16> {
     use super::bindings::career_status_c as status;
-    use super::bindings::swos_data_typed_stubs_c as typed;
     use crate::play::AdvanceCall;
+    run_with(running, selected, || {
+        // SAFETY: upstream's functions on the globals set; their externs the compiled data's
+        // and the stubs.
+        unsafe {
+            match call {
+                AdvanceCall::League => status::Career_AutoAdvanceLeagueFixtures(),
+                AdvanceCall::Cup => status::Career_AutoAdvanceCupMatches(),
+                AdvanceCall::Stages => status::Career_AutoAdvanceCompetitionSlots(),
+            }
+        }
+    })
+}
+
+/// Upstream's advance from a compiled record (`Career_AutoAdvanceCupCompetitionFromRecord`,
+/// `…LeagueCompetitionFromRecord`, `Career_AutoAdvanceInternationalCompetitionFixtures`), its
+/// matches simulated (as armed), the career's held teams its teams' loads, the session's pitch
+/// type `pitch_type`, the competition under way and the tournament's state cleared first: the
+/// competition, the tournament's state and the menus shown; or its halt; none when the tables
+/// have no such record.
+pub(crate) fn from_record(
+    record: crate::league::CompiledRecord,
+    call: crate::play::FromRecordCall,
+    (running, pitch_type): ((bool, bool, bool, bool), u16),
+) -> Option<Result<crate::play::Advanced, u16>> {
+    use super::bindings::career_status_c as status;
+    use crate::play::FromRecordCall;
+    // SAFETY: plain writes of globals the lock's holder owns (the competition under way cleared
+    // within its size, the tournament's state cleared).
+    unsafe {
+        stubs::CAREER_TEAMS = true;
+        stubs::_pitchType = pitch_type;
+        (&raw mut diy::_diyCompetitionStart)
+            .cast::<u8>()
+            .write_bytes(0, IMAGE_LEN);
+    }
+    write(&[0; STATE_LEN]);
+    super::sim_play::arm();
+    let outcome = super::league::with_compiled(record, |pointer| {
+        run_with(running, 0, || {
+            // SAFETY: upstream's functions on the record and the globals set.
+            unsafe {
+                match call {
+                    FromRecordCall::Cup => {
+                        status::Career_AutoAdvanceCupCompetitionFromRecord(pointer)
+                    }
+                    FromRecordCall::League => {
+                        status::Career_AutoAdvanceLeagueCompetitionFromRecord(pointer);
+                    }
+                    FromRecordCall::International(index) => {
+                        status::Career_AutoAdvanceInternationalCompetitionFixtures(pointer, index);
+                    }
+                }
+            }
+        })
+    });
+    super::sim_play::disarm();
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { stubs::CAREER_TEAMS = false };
+    outcome.map(|outcome| outcome.map(|menus| (image(), read(), menus)))
+}
+
+/// `call` with what `running` set (and `selected` teams counted), the simulation armed: the
+/// menus shown; or its halt. The simulation is disarmed and the flags cleared after.
+pub(super) fn run_with(
+    (career, season_update, international, highlighted): (bool, bool, bool, bool),
+    selected: usize,
+    call: impl FnOnce(),
+) -> Result<Vec<(u8, u16)>, u16> {
+    use super::bindings::swos_data_typed_stubs_c as typed;
     /// None (`_highlightedLeagueTeamId`'s 0xFFFF).
     const NONE: u16 = u16::MAX;
     stubs::DIY_MENUS.lock().expect("the menus").clear();
@@ -236,15 +304,7 @@ pub(super) fn run_advance(
         // The selected teams the advance's bounds check its rows' teams against.
         stubs::_numSelectedTeams = u16::try_from(selected).expect("160 teams");
     }
-    // SAFETY: upstream's functions on the globals set; their externs the compiled data's and
-    // the stubs.
-    let advanced = super::halting(|| unsafe {
-        match call {
-            AdvanceCall::League => status::Career_AutoAdvanceLeagueFixtures(),
-            AdvanceCall::Cup => status::Career_AutoAdvanceCupMatches(),
-            AdvanceCall::Stages => status::Career_AutoAdvanceCompetitionSlots(),
-        }
-    });
+    let advanced = super::halting(call);
     super::sim_play::disarm();
     // SAFETY: plain writes to globals the lock's holder owns.
     unsafe {

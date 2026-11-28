@@ -239,8 +239,11 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   selected teams as the fixtures move on (the results' squads theirs, `CareerSquads`); the menu
   each ends on handed to the caller (`Shown`; the league's table sorted first, as its launcher
   sorts it).
-- `career::from_record`: a competition advanced from its record (M7 #8g2): its teams readied for
-  its matches first (`init_teams`, `InitTeams`).
+- `career::from_record`: a competition advanced from its record (M7 #8g2, `advance_from_record`):
+  a loaded career's cup, league's tournament or international division (`RecordStart`), the
+  second generator saved and reseeded by the record and the season, its teams selected (#8g1),
+  started from its record, readied (`init_teams`, `InitTeams`) and played (#8f), the results'
+  squads and loads the career's (`CareerLoads`), the session put back.
 - `career::european_entries`: the European cups' entrants at a season's end (M7 #8e): a
   European country's qualified clubs into the cups' lists and the transfer market's pool
   (`qualify_country`: its champion, its cup's finalist, its next places, a title holder

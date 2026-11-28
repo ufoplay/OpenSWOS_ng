@@ -1,11 +1,43 @@
 //! A competition advanced from its record (docs/PLAN.md M7 #8g2; upstream src/career_status.c
 //! `Career_AutoAdvanceCupCompetitionFromRecord`, `Career_AutoAdvanceLeagueCompetitionFromRecord`,
-//! `Career_AutoAdvanceInternationalCompetitionFixtures`; src/match_sim.c `InitTeams`): first its
-//! teams readied for its matches (`init_teams`).
+//! `Career_AutoAdvanceInternationalCompetitionFixtures`; src/match_sim.c `InitTeams`): a loaded
+//! career's advance of a competition the season does not play for the club (a cup, a league's
+//! tournament, an international competition's division), from its record: the second generator
+//! saved and reseeded by the record and the season, the competition's teams selected
+//! ([`select_teams`]), the career pool's settled players put on them, the competition started from
+//! its record, its teams readied ([`init_teams`]), played to the calendar's phase or its end
+//! ([`advance_cup`], [`advance_stages`], [`advance_league`]), the view's phase, the season and the
+//! generator put back.
+//!
+//! The English cups' second records (`_englishCup_1`, `_englishLeagueCup_1`, which upstream
+//! advances for the first ones) are the world's: the caller gives the record advanced.
 
-use super::state::{CareerState, CareerStateError};
-use crate::sim::MatchTeam;
+use thiserror::Error;
 
+use openswos_rng::{NothingSaved, Rng, SaveStackFull};
+use openswos_team_resource::TeamControls;
+
+use super::auto_advance::{
+    AdvanceError, CareerSquads, Play, Running, Show, advance_cup, advance_league, advance_stages,
+};
+use super::match_stats::Game;
+use super::pool::{self, PoolError};
+use super::selection::{SelectionError, SelectionWorld, Spec, select_teams};
+use super::state::{CareerState, CareerStateError, HeldTeam};
+use super::team_file::{TeamFiles, TeamReader};
+use crate::competition::cup::{CupHooks, CupStart, StartError as CupStartError, start_cup};
+use crate::competition::league::split::{Split, SplitState};
+use crate::competition::league::{DivisionStart, StartError as LeagueStartError, start_division};
+use crate::competition::league_phase::{PhaseContests, PhaseHost};
+use crate::competition::running::{RunningCompetition, TeamBytes};
+use crate::competition::schedule::{Schedule, Schedules};
+use crate::competition::start::LoadedTeam;
+use crate::competition::table::{TableTeams, TeamNumbers};
+use crate::competition::tournament::{
+    StartError as TournamentStartError, TournamentStart, TournamentState, start_tournament,
+};
+use crate::competition::value::Prices;
+use crate::sim::{MatchTeam, RECORD_LEN, Simulation, Squads};
 /// A team's players' values to compute again (`TEAM_VALUES_DIRTY`).
 const VALUES_DIRTY: u8 = 1;
 
@@ -76,6 +108,348 @@ pub fn init_teams(state: &mut CareerState, loaded: bool) -> Result<(), CareerSta
         );
         state.set_club(&club)?;
     }
+    Ok(())
+}
+
+/// A team record's name's offset and length (`team.teamName[17]`).
+const NAME_AT: usize = 5;
+
+/// See [`NAME_AT`].
+const NAME_LEN: usize = 17;
+
+/// The career club's identity in a competition.
+const CAREER_CLUB: i32 = -1;
+
+/// The competition a record starts, as the world gives it.
+#[derive(Debug, Clone, Copy)]
+pub enum RecordStart<'a> {
+    /// A cup's (`Career_AutoAdvanceCupCompetitionFromRecord`).
+    Cup(&'a CupStart<'a>),
+    /// A league's tournament (`Career_AutoAdvanceLeagueCompetitionFromRecord`).
+    Tournament(&'a TournamentStart<'a>),
+    /// An international competition's division
+    /// (`Career_AutoAdvanceInternationalCompetitionFixtures`).
+    Division(&'a DivisionStart<'a>),
+}
+
+/// A record advanced: its competition's start, its teams' spec, its id (its record's first
+/// byte, the second generator's seed's high byte).
+#[derive(Debug, Clone, Copy)]
+pub struct FromRecord<'a> {
+    /// Its competition's start.
+    pub start: RecordStart<'a>,
+    /// Its teams' spec.
+    pub spec: Spec<'a>,
+    /// Its id.
+    pub comp_id: u8,
+}
+
+/// What a record's competition is played with: the team files, the selection's world, the
+/// round robins (the world's, a league's groups' of a size), the world's splits and league
+/// phases, a split's state, the phases' host, the cups' hooks.
+pub struct RecordPlay<'a, F, S> {
+    /// The team files.
+    pub reader: &'a TeamReader<'a, F>,
+    /// The selection's world.
+    pub selection: &'a SelectionWorld<'a, S>,
+    /// The world's round robins (a division's start).
+    pub schedules: &'a Schedules,
+    /// The round robin of a league's groups of a size.
+    pub schedule: &'a dyn Fn(u8) -> Option<Schedule>,
+    /// The world's splits.
+    pub splits: &'a [Split],
+    /// The contests the world plays as league phases.
+    pub phases: &'a PhaseContests,
+    /// A split league's state.
+    pub split: &'a mut SplitState,
+    /// The world around a league phase.
+    pub host: &'a mut dyn PhaseHost,
+    /// The world's knockout components.
+    pub hooks: &'a mut dyn CupHooks,
+}
+
+/// Why a record's competition cannot be advanced as upstream's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum FromRecordError {
+    /// The second generator's save stack.
+    #[error(transparent)]
+    SaveStack(#[from] SaveStackFull),
+    /// The second generator's save stack holds no save.
+    #[error(transparent)]
+    Restore(#[from] NothingSaved),
+    /// The teams' selection.
+    #[error(transparent)]
+    Selection(#[from] SelectionError),
+    /// The career pool.
+    #[error(transparent)]
+    Pool(#[from] PoolError),
+    /// A cup's start.
+    #[error(transparent)]
+    CupStart(#[from] CupStartError),
+    /// A division's start.
+    #[error(transparent)]
+    DivisionStart(#[from] LeagueStartError),
+    /// A tournament's start.
+    #[error(transparent)]
+    TournamentStart(#[from] TournamentStartError),
+    /// The career's state.
+    #[error(transparent)]
+    State(#[from] CareerStateError),
+    /// The advance.
+    #[error(transparent)]
+    Advance(#[from] AdvanceError),
+}
+
+/// The career's teams a competition reads (`VerifyTeamLoaded`): its cache's, by identity, as
+/// the career held them once its teams were selected.
+#[derive(Debug, Clone)]
+struct Held {
+    /// The career as it was.
+    state: CareerState,
+    /// Whether an automatic advance runs (the cache's).
+    auto_advance: bool,
+}
+
+impl Held {
+    /// The record of identity `identity`: a selected team's, the career club's.
+    fn record(&self, identity: i32) -> Option<&[u8; RECORD_LEN]> {
+        match usize::try_from(identity) {
+            Ok(index) => self.state.held_record(HeldTeam::Selected(index)),
+            Err(_) if identity == CAREER_CLUB => self.state.held_record(HeldTeam::Club),
+            Err(_) => None,
+        }
+    }
+
+    /// The team of number `bytes` as a competition loads it: its identity, its controls, its
+    /// prices; none the cache holds not (the menus' current team among them).
+    fn loaded(&self, bytes: TeamBytes) -> Option<LoadedTeam> {
+        let identity = match self
+            .state
+            .cached_team(u16::from_be_bytes(bytes), self.auto_advance)?
+        {
+            HeldTeam::Selected(index) => i32::try_from(index).ok()?,
+            HeldTeam::Club => CAREER_CLUB,
+            HeldTeam::Current | HeldTeam::Tmd(_) | HeldTeam::File(_) => return None,
+        };
+        let record = self.record(identity)?;
+        Some(LoadedTeam {
+            identity,
+            controls: TeamControls::try_from(record[CONTROLS_AT]).ok()?,
+            prices: prices_of(record),
+        })
+    }
+}
+
+impl TableTeams for Held {
+    fn name(&self, identity: i32) -> Option<Vec<u8>> {
+        let name = &self.record(identity)?[NAME_AT..NAME_AT + NAME_LEN];
+        Some(name.iter().copied().take_while(|&byte| byte != 0).collect())
+    }
+
+    fn numbers(&self, identity: i32) -> Option<TeamNumbers> {
+        let record = self.record(identity)?;
+        Some(TeamNumbers {
+            word: u16::from_be_bytes([record[0], record[1]]),
+            global: MatchTeam::selected(record).global_number().cast_unsigned(),
+        })
+    }
+
+    fn prices(&self, identity: i32) -> Option<Prices> {
+        self.record(identity).map(prices_of)
+    }
+}
+
+/// A results' source whose squads and teams' loads are the career's: a competition the career
+/// starts from its record loads its teams from the career's.
+pub trait CareerLoads: CareerSquads {
+    /// The competition's teams' loads from now on.
+    fn set_loads(&mut self, loads: Loads);
+}
+
+/// The loads of a competition's teams by their numbers.
+pub type Loads = Box<dyn Fn(TeamBytes) -> Option<LoadedTeam>>;
+
+impl CareerLoads for Simulation<'_, Loads> {
+    fn set_loads(&mut self, loads: Loads) {
+        self.set_teams(loads);
+    }
+}
+
+/// A team record's controls' offset (`team.teamControls`).
+const CONTROLS_AT: usize = 4;
+
+/// A team record's valued players' prices.
+fn prices_of(record: &[u8; RECORD_LEN]) -> Prices {
+    let team = MatchTeam::selected(record);
+    std::array::from_fn(|slot| team.price(slot).cast_unsigned())
+}
+
+/// A loaded career's advance of a record's competition
+/// (`Career_AutoAdvanceCupCompetitionFromRecord`, `…LeagueCompetitionFromRecord`,
+/// `Career_AutoAdvanceInternationalCompetitionFixtures`): the career loaded, the key cache's end
+/// marked unless the season's update or an international advance runs, the team file loaded
+/// none; the second generator saved and reseeded by the record's id and the season (with the
+/// session's seed); the competition's teams selected ([`select_teams`]) into its list, the
+/// pool's settled players put on them; the competition started from its record; its teams
+/// readied ([`init_teams`]), the results' squads theirs; played ([`advance_cup`],
+/// [`advance_stages`], [`advance_league`]); the squads back into the career, the view's phase,
+/// the season and the second generator put back, the career unloaded.
+///
+/// # Errors
+///
+/// [`FromRecordError`]'s; the state is left part changed, as upstream's halts leave it.
+pub fn advance_from_record<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
+    state: &mut CareerState,
+    (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
+    (record, play): (&FromRecord<'_>, &mut RecordPlay<'_, F, S>),
+    (results, running, game): (&mut R, Running, Game),
+    show: Show<'_>,
+    rng: &mut Rng,
+) -> Result<(), FromRecordError> {
+    state.scalars.career_loaded_flag = 1;
+    if !running.season_update && !running.international {
+        state.scalars.team_selection_key_cache_end = 1;
+    }
+    state.teams.file = None;
+    rng.save_rand2_state()?;
+    let (view, season) = (
+        state.scalars.view_random_phase,
+        state.scalars.season_playing,
+    );
+    rng.randomize2(
+        u16::from_be_bytes([record.comp_id, season]),
+        state.scalars.random_seed,
+    );
+    state.scalars.num_selected_teams_inner = 0;
+    let selecting = super::selection::Selecting {
+        game,
+        loaded: true,
+        auto_advance: running.career,
+    };
+    let numbers = select_teams(
+        state,
+        (play.reader, play.selection),
+        record.spec,
+        selecting,
+        rng,
+    )?;
+    for (place, &team) in numbers.iter().enumerate() {
+        let bytes = team.to_be_bytes();
+        match record.start {
+            RecordStart::Cup(_) => competition.set_cup_team(place, bytes),
+            RecordStart::Tournament(_) => tournament.set_team(place, bytes),
+            RecordStart::Division(_) => competition.set_league_team(place, bytes),
+        }
+    }
+    pool::apply_settled(state, game)?;
+    let held = Held {
+        state: state.clone(),
+        auto_advance: running.career,
+    };
+    {
+        let loader = |bytes: TeamBytes| held.loaded(bytes);
+        match record.start {
+            RecordStart::Cup(start) => {
+                start_cup(competition, start, loader, &mut *play.hooks, rng)?;
+            }
+            RecordStart::Tournament(start) => start_tournament(
+                tournament,
+                competition,
+                start,
+                (loader, &held),
+                &mut *play.host,
+                rng,
+            )?,
+            RecordStart::Division(start) => {
+                start_division(competition, start, play.schedules, play.splits, loader, rng)?;
+            }
+        }
+    }
+    init_teams(state, true)?;
+    let counted = usize::from(state.scalars.num_selected_teams_inner);
+    let squads = results.squads_mut();
+    *squads = Squads {
+        selected: state
+            .teams
+            .selected
+            .iter()
+            .take(counted)
+            .map(MatchTeam::selected)
+            .collect(),
+        career: Some(state.club_team()?),
+    };
+    let owned = held.clone();
+    results.set_loads(Box::new(move |bytes| owned.loaded(bytes)));
+    {
+        let loader = |bytes: TeamBytes| held.loaded(bytes);
+        let stages = match record.start {
+            RecordStart::Tournament(start) => start.stage_rules(),
+            RecordStart::Cup(_) | RecordStart::Division(_) => {
+                crate::competition::tournament::StageRules {
+                    reset_names: crate::competition::tournament::ResetNames {
+                        tournament: &[],
+                        league: &[],
+                        cup: &[],
+                    },
+                    own_draw: None,
+                    splits: play.splits,
+                    phases: play.phases,
+                }
+            }
+        };
+        let mut advance = Play {
+            schedule: play.schedule,
+            splits: play.splits,
+            phases: play.phases,
+            split: &mut *play.split,
+            host: &mut *play.host,
+            names: &held,
+            teams: &loader,
+            hooks: &mut *play.hooks,
+            stages,
+        };
+        let playing = (&mut *competition, &mut *tournament);
+        match record.start {
+            RecordStart::Cup(_) => {
+                advance_cup(
+                    state,
+                    playing,
+                    (&mut advance, results),
+                    (running, game, show),
+                    rng,
+                )?;
+            }
+            RecordStart::Tournament(_) => {
+                advance_stages(
+                    state,
+                    playing,
+                    (&mut advance, results),
+                    (running, game, show),
+                    rng,
+                )?;
+            }
+            RecordStart::Division(_) => {
+                advance_league(
+                    state,
+                    playing,
+                    (&mut advance, results),
+                    (running, game, show),
+                    rng,
+                )?;
+            }
+        }
+    }
+    let squads = results.squads_mut();
+    for (record, team) in state.teams.selected.iter_mut().zip(&squads.selected) {
+        record.copy_from_slice(team.image());
+    }
+    if let Some(club) = squads.career.clone() {
+        state.set_club(&club)?;
+    }
+    state.scalars.view_random_phase = view;
+    state.scalars.season_playing = season;
+    rng.restore_rand2_state()?;
+    state.scalars.career_loaded_flag = 0;
     Ok(())
 }
 

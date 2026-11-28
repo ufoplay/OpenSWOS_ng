@@ -607,14 +607,20 @@ pub(crate) const CAREER_COUNTRY: u8 = 0xFF;
 /// ([`Oracle::assign_teams`](crate::Oracle::assign_teams)): none unless it did.
 pub(crate) static mut ASSIGNED: [Option<u16>; SELECTED_TEAMS] = [None; SELECTED_TEAMS];
 
-/// Upstream's team loader (src/career_teams.c `VerifyTeamLoaded`): the career club for a team
-/// of [`CAREER_COUNTRY`], otherwise the selected team the number is assigned to
+/// Upstream's team loader (src/career_teams.c `VerifyTeamLoaded`): upstream's own when a career
+/// test asks ([`CAREER_TEAMS`]: the career's held teams); else the career club for a team of
+/// [`CAREER_COUNTRY`], otherwise the selected team the number is assigned to
 /// ([`ASSIGNED`]), else the one of the number's ordinal, so the identity upstream derives
 /// from the record (`diy_team_to_identity`) is that team's.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn VerifyTeamLoaded(
     team: u16,
 ) -> *mut super::bindings::diy_competition_c::TeamFileEx {
+    // SAFETY: a plain read of a global the lock's holder owns; upstream's loader on the
+    // career's held teams when a career test asks.
+    if unsafe { CAREER_TEAMS } {
+        return unsafe { super::bindings::career_teams_c::upstream_VerifyTeamLoaded(team) }.cast();
+    }
     let [country, ordinal] = team.to_be_bytes();
     if country == CAREER_COUNTRY {
         return (&raw mut super::bindings::diy_competition_c::_careerTeam).cast();

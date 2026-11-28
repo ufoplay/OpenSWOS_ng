@@ -653,12 +653,13 @@ functions = [
     "CareerTeams_FindInCache",
     "GetTeamPointer",
     "Career_InitCompetitionTeamSelection_Dispatch",
+    "VerifyTeamLoaded",
 ]
 # The transfer market's teams' lookup (M7 #6c), a static function. A team's record by its number
 # (`GetTeamPointer`) renamed `upstream_*`: the oracle's stub of its name gives the match's teams,
 # or upstream's (the career's held teams) when a career test asks (M7 #6f).
 statics = ["findTeamInTmdBuffer"]
-renamed = ["GetTeamPointer"]
+renamed = ["GetTeamPointer", "VerifyTeamLoaded"]
 variables = []
 
 # The simulation of a match nobody plays, a function at a time as M5 #8 ports it: a player's
@@ -744,6 +745,9 @@ functions = [
     "Career_AutoAdvanceLeagueFixtures",
     "Career_AutoAdvanceCupMatches",
     "Career_AutoAdvanceCompetitionSlots",
+    "Career_AutoAdvanceCupCompetitionFromRecord",
+    "Career_AutoAdvanceLeagueCompetitionFromRecord",
+    "Career_AutoAdvanceInternationalCompetitionFixtures",
     "ClampNewBalanceAndUpdateClubStatus",
     "ClearOverdraftStateIfRecovered",
     "ApplyWeeklyFinancialDeductions",
