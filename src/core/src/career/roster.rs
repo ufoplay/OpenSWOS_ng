@@ -473,7 +473,7 @@ fn name_of(team: &MatchTeam, slot: usize) -> Vec<u8> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::career::state::{Contests, Markets, SeasonTotals, Teams};
+    use crate::career::state::{Contests, Markets, Parked, SeasonTotals, Teams};
     use crate::competition::running::{IMAGE_LEN, RunningCompetition};
     use crate::sim::{CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN};
     use openswos_career_save_resource::CareerScalars;
@@ -567,6 +567,7 @@ pub(crate) mod tests {
                 tmd: Vec::new(),
                 current: Box::new([0; CAREER_RECORD_LEN]),
                 file: None,
+                parked: Parked::default(),
             },
             contests: Contests::default(),
         };

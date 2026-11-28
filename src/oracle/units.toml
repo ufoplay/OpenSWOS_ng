@@ -671,6 +671,11 @@ functions = [
     "GetTeamPointer",
     "Career_InitCompetitionTeamSelection_Dispatch",
     "VerifyTeamLoaded",
+    "SaveSelectedTeams",
+    "RestoreSelectedTeams",
+    "Career_ParkedTeams",
+    "Career_LoadCompetitionSlotStateFromBuffer",
+    "Career_StoreCompetitionSlotStateToBuffer",
 ]
 # The transfer market's teams' lookup (M7 #6c), a static function. A team's record by its number
 # (`GetTeamPointer`) renamed `upstream_*`: the oracle's stub of its name gives the match's teams,

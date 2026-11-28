@@ -358,6 +358,11 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   seasons' flags varied: `Career_UpdateEuropeanChampionshipCompetitions`,
   `Career_UpdateWorldCupCompetitions` (`Oracle::update_national`) alike: the finals' copies'
   lists in the career, the competition, the tournament's state, the menus.
+- `tests/career_parked_slots.rs`, the parked selection and the slots: random selections, parked
+  teams (`Oracle::set_parked_teams`, `Career_ParkedTeams`' buffer) and counts:
+  `SaveSelectedTeams`, `RestoreSelectedTeams` (`Oracle::park_selected_teams`) alike, each halt;
+  random slots of each type, competitions and states: `Career_LoadCompetitionSlotStateFromBuffer`,
+  `Career_StoreCompetitionSlotStateToBuffer` (`Oracle::slot_call`) alike.
 - `tests/career_season_end.rs`, a country's season end: each country of World 1996-97's
   advanced on both sides from synthetic team files of its league's divisions (the listed cups'
   files besides), the career club outside or in its league, stale qualified teams' caches:

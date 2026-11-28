@@ -5,7 +5,7 @@
 
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::state::{
-    CareerState, Contests, CupPick, Markets, PICK_LIST_LEN, SeasonTotals, TeamFile, Teams,
+    CareerState, Contests, CupPick, Markets, PICK_LIST_LEN, Parked, SeasonTotals, TeamFile, Teams,
 };
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
@@ -277,11 +277,13 @@ pub fn load(
         tmd,
         current,
         file,
+        parked,
     } = &state.teams;
     let file = file
         .as_ref()
         .map(|TeamFile { number, records }| (*number, records.clone()));
     oracle.set_career_teams(&(selected.clone(), tmd.clone(), **current, file));
+    oracle.set_parked_teams(&(parked.count, parked.records.clone()));
     let Contests {
         team_lists,
         dynamic,
@@ -327,11 +329,13 @@ pub fn read(oracle: &mut Oracle, fields: &[ScalarField]) -> Result<CareerState, 
         job_offers,
     };
     let (selected, tmd, current, file) = oracle.career_teams();
+    let (count, records) = oracle.parked_teams();
     let teams = Teams {
         selected,
         tmd,
         current: Box::new(current),
         file: file.map(|(number, records)| TeamFile { number, records }),
+        parked: Parked { count, records },
     };
     let (team_lists, dynamic, ids) = oracle.career_contests();
     let mut pick_list = [CupPick::Empty; PICK_LIST_LEN];

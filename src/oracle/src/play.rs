@@ -71,6 +71,16 @@ pub type FinishedCall = (u16, u8, u8, u8, u16);
 /// finishes told.
 pub type CountryEnded = (Advanced, Vec<u8>, Vec<FinishedCall>);
 
+/// The bytes of a slot (`sizeof(CompetitionSlotBuffer)`).
+pub const SLOT_BYTES: usize = STATE_LEN + IMAGE_LEN;
+
+/// A slot call's outcome: the slot, the competition, the tournament's state.
+pub type SlotOutcome = (
+    Box<[u8; SLOT_BYTES]>,
+    Box<[u8; IMAGE_LEN]>,
+    Box<[u8; STATE_LEN]>,
+);
+
 /// A scratch call's outcome: the competition, the scratch, the indices gathered.
 pub type ScratchOutcome = (Box<[u8; IMAGE_LEN]>, Vec<u8>, Vec<u16>);
 
@@ -202,6 +212,19 @@ impl Oracle {
         session: ((bool, bool, bool, bool), u16),
     ) -> Result<Advanced, u16> {
         ffi::play::update_national(call, session)
+    }
+
+    /// Upstream's `Career_LoadCompetitionSlotStateFromBuffer` (or with `store` its
+    /// `Career_StoreCompetitionSlotStateToBuffer`) of slot `slot`, the competition under way
+    /// `image` and the tournament's state `state` set first: the slot, the competition and the
+    /// tournament's state after.
+    pub fn slot_call(
+        &mut self,
+        store: bool,
+        slot: &[u8; SLOT_BYTES],
+        (image, state): (&[u8; IMAGE_LEN], &[u8; STATE_LEN]),
+    ) -> SlotOutcome {
+        ffi::play::slot_call(store, slot, (image, state))
     }
 
     /// Upstream's season end of country `country`'s competitions

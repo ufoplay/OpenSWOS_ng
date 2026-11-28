@@ -10,6 +10,17 @@ use super::tournament::{STATE_LEN, TournamentState};
 /// The bytes of a slot (`sizeof(CompetitionSlotBuffer)`).
 pub const SLOT_LEN: usize = STATE_LEN + IMAGE_LEN;
 
+/// The bytes of a cup's competition a slot keeps (upstream `DIY_CUP_COPY_WORDS`' words: through
+/// its bracket's team offsets, `offsetof(DIYCompetitionEx, bracketScratch.scratchTail)`, a
+/// 64-bit build's).
+const CUP_BYTES: usize = 1100;
+
+/// A league's slot's type word, a cup's (its first word: the competition's type).
+const LEAGUE_SLOT: u16 = 0;
+
+/// See [`LEAGUE_SLOT`].
+const CUP_SLOT: u16 = 1;
+
 /// A career's competition slot: upstream's image of it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SlotBuffer {
@@ -30,6 +41,44 @@ impl SlotBuffer {
     #[must_use]
     pub fn image(&self) -> &[u8; SLOT_LEN] {
         &self.image
+    }
+
+    /// The slot's type, its first word.
+    fn kind(&self) -> u16 {
+        let [low, high, ..] = *self.image;
+        u16::from_le_bytes([low, high])
+    }
+
+    /// The slot loaded (upstream `Career_LoadCompetitionSlotStateFromBuffer`): by its type, a
+    /// league's the competition under way whole, a cup's its first bytes through its bracket's
+    /// team offsets (the rest kept), any other's the tournament's state and its stage's
+    /// competition.
+    pub fn load(&self, competition: &mut RunningCompetition, tournament: &mut TournamentState) {
+        match self.kind() {
+            LEAGUE_SLOT => *competition = self.competition(),
+            CUP_SLOT => {
+                let mut image = *competition.image();
+                image[..CUP_BYTES].copy_from_slice(&self.image[..CUP_BYTES]);
+                *competition = RunningCompetition::from_image(&image);
+            }
+            _ => {
+                *tournament = self.tournament();
+                *competition = self.stage();
+            }
+        }
+    }
+
+    /// The slot stored (upstream `Career_StoreCompetitionSlotStateToBuffer`), by its own type as
+    /// it is: [`SlotBuffer::load`]'s bytes the other way.
+    pub fn store(&mut self, competition: &RunningCompetition, tournament: &TournamentState) {
+        match self.kind() {
+            LEAGUE_SLOT => self.image[..IMAGE_LEN].copy_from_slice(competition.image()),
+            CUP_SLOT => self.image[..CUP_BYTES].copy_from_slice(&competition.image()[..CUP_BYTES]),
+            _ => {
+                self.image[..STATE_LEN].copy_from_slice(tournament.image());
+                self.image[STATE_LEN..].copy_from_slice(competition.image());
+            }
+        }
     }
 
     /// The slot read as a competition under way (its first bytes: a league's, a cup's).
@@ -68,5 +117,57 @@ mod tests {
         assert_eq!(slot.tournament().competition_type(), 2);
         assert_eq!(slot.stage().competition_type(), 1);
         assert_eq!(slot.image(), &image);
+    }
+
+    /// A slot of type `kind`, its bytes their offsets' low bytes past its type word.
+    fn slot(kind: u8) -> SlotBuffer {
+        let mut image: [u8; SLOT_LEN] = std::array::from_fn(|at| at.to_le_bytes()[0]);
+        image[..2].copy_from_slice(&[kind, 0]);
+        SlotBuffer::from_image(&image)
+    }
+
+    #[test]
+    fn a_slot_loads_and_stores_by_its_type() {
+        let ones = RunningCompetition::from_image(&[1; IMAGE_LEN]);
+        let state = TournamentState::from_image(&[2; STATE_LEN]);
+        // A league's: the competition whole.
+        let league = slot(0);
+        let (mut competition, mut tournament) = (ones.clone(), state.clone());
+        league.load(&mut competition, &mut tournament);
+        assert_eq!(competition.image()[..], league.image()[..IMAGE_LEN]);
+        assert_eq!(tournament, state, "the tournament's state kept");
+        // A cup's: its first bytes, the rest kept.
+        let cup = slot(1);
+        let mut competition = ones.clone();
+        cup.load(&mut competition, &mut TournamentState::default());
+        assert_eq!(competition.image()[..CUP_BYTES], cup.image()[..CUP_BYTES]);
+        assert!(
+            competition.image()[CUP_BYTES..]
+                .iter()
+                .all(|&byte| byte == 1)
+        );
+        // Any other's: the tournament's state and its stage.
+        for kind in [2, u8::MAX] {
+            let tournament_slot = slot(kind);
+            let (mut competition, mut tournament) = (ones.clone(), state.clone());
+            tournament_slot.load(&mut competition, &mut tournament);
+            assert_eq!(tournament.image()[..], tournament_slot.image()[..STATE_LEN]);
+            assert_eq!(
+                competition.image()[..],
+                tournament_slot.image()[STATE_LEN..]
+            );
+        }
+        // Stored back: the same bytes the other way, the rest of the slot kept.
+        let mut stored = slot(1);
+        stored.store(&ones, &state);
+        assert!(stored.image()[..CUP_BYTES].iter().all(|&byte| byte == 1));
+        assert_eq!(stored.image()[CUP_BYTES..], slot(1).image()[CUP_BYTES..]);
+        let mut stored = slot(0);
+        stored.store(&ones, &state);
+        assert_eq!(stored.image()[IMAGE_LEN..], slot(0).image()[IMAGE_LEN..]);
+        let mut stored = slot(2);
+        stored.store(&ones, &state);
+        assert_eq!(stored.image()[..STATE_LEN], *state.image());
+        assert_eq!(stored.image()[STATE_LEN..], *ones.image());
     }
 }

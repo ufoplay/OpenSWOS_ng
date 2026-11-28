@@ -171,7 +171,7 @@ proptest! {
         };
         let markets = Markets { foreign_pool, ..Markets::default() };
         let file = loaded.map(|(number, records)| TeamFile { number: number.min(NO_FILE - 1), records });
-        let teams = Teams { selected, tmd: Vec::new(), current: Box::new([0; CAREER_RECORD_LEN]), file };
+        let teams = Teams { selected, tmd: Vec::new(), current: Box::new([0; CAREER_RECORD_LEN]), file, ..Teams::default() };
         let drawn = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets, teams, contests: Contests::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;

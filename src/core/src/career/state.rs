@@ -9,6 +9,7 @@ use thiserror::Error;
 
 use openswos_career_save_resource::CareerScalars;
 
+use super::selection::SELECTED_TEAMS;
 use crate::competition::value::Prices;
 use crate::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, MatchTeam, RECORD_LEN};
 
@@ -101,6 +102,7 @@ impl CupPick {
 
 /// The career's other teams, upstream's records as the save writes them: the competitions'
 /// selected teams (`_selectedTeams`, the scalars' `num_selected_teams_inner` of them counted),
+/// the selection parked while a season's end plays others' (`savedTeamsBackupBuffer`),
 /// the transfer market's (the TMD pool, `_tmdFileBuffer`, the scalars' `tmd_team_count` of them
 /// counted), the menus' current team (`_currentTeam`, a career club's buffer: its record and 16
 /// reserves); the world's team file loaded (`_teamFileBuffer`, not saved).
@@ -115,18 +117,32 @@ pub struct Teams {
     /// The team file loaded: none when none is, or when the career pool changed since
     /// (`_teamsLoaded`, `_lastLoadedExtNumber`'s 255).
     pub file: Option<TeamFile>,
+    /// The selection parked.
+    pub parked: Parked,
 }
 
 impl Default for Teams {
-    /// None, the current team cleared, no team file loaded.
+    /// None, the current team cleared, no team file loaded, none parked.
     fn default() -> Self {
         Self {
             selected: Vec::new(),
             tmd: Vec::new(),
             current: Box::new([0; CAREER_RECORD_LEN]),
             file: None,
+            parked: Parked::default(),
         }
     }
+}
+
+/// The selection parked (upstream `savedTeamsBackupBuffer`, `SaveSelectedTeams`'): the teams
+/// counted then, and the selected teams' records (upstream parks the whole array: past these
+/// records, none's).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Parked {
+    /// The selected teams counted.
+    pub count: u16,
+    /// The selected teams' records.
+    pub records: Vec<[u8; RECORD_LEN]>,
 }
 
 /// A world's team file as the career loaded it (`_teamFileBuffer`): its number
@@ -251,9 +267,48 @@ pub enum CareerStateError {
     /// A record is not the club's length.
     #[error("a record of {0} bytes is not the club's")]
     RecordLength(usize),
+    /// More selected teams counted than the selection holds (upstream halts in
+    /// `RestoreSelectedTeams`).
+    #[error("{0} selected teams counted, more than the selection holds")]
+    SelectedPastTeams(u16),
 }
 
 impl CareerState {
+    /// The selection parked (upstream `SaveSelectedTeams`): the teams counted and every
+    /// selected team's record, none counted after.
+    pub fn park_selected(&mut self) {
+        let teams = &mut self.teams;
+        let len = teams.selected.len().max(teams.parked.records.len());
+        let mut records = teams.selected.clone();
+        records.resize(len, [0; RECORD_LEN]);
+        teams.parked = Parked {
+            count: self.scalars.num_selected_teams_inner,
+            records,
+        };
+        self.scalars.num_selected_teams_inner = 0;
+    }
+
+    /// The parked selection put back (upstream `RestoreSelectedTeams`): the teams counted
+    /// then, every selected team's record (the parked; past them, none's); it stays parked.
+    ///
+    /// # Errors
+    ///
+    /// [`CareerStateError::SelectedPastTeams`] when more teams are counted now than the
+    /// selection holds: upstream halts.
+    pub fn restore_selected(&mut self) -> Result<(), CareerStateError> {
+        let counted = self.scalars.num_selected_teams_inner;
+        if usize::from(counted) > SELECTED_TEAMS {
+            return Err(CareerStateError::SelectedPastTeams(counted));
+        }
+        let teams = &mut self.teams;
+        let len = teams.selected.len().max(teams.parked.records.len());
+        let mut records = teams.parked.records.clone();
+        records.resize(len, [0; RECORD_LEN]);
+        teams.selected = records;
+        self.scalars.num_selected_teams_inner = teams.parked.count;
+        Ok(())
+    }
+
     /// The team of number `number` the career's cache holds (`findTeamInCache`): the menus'
     /// current team when it is its number (`_currentTeamNumber`), the career club during an
     /// automatic advance (`auto_advance`, `_careerAutoAdvanceInProgress`) by its record's number
@@ -427,6 +482,57 @@ impl CareerState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_selection_parks_and_comes_back_whole() {
+        let mut state = state();
+        state.teams.selected = vec![[1; RECORD_LEN], [2; RECORD_LEN]];
+        state.teams.parked = Parked {
+            count: 9,
+            records: vec![[7; RECORD_LEN]; 3],
+        };
+        state.scalars.num_selected_teams_inner = 2;
+        state.park_selected();
+        assert_eq!(
+            state.scalars.num_selected_teams_inner, 0,
+            "none counted after"
+        );
+        assert_eq!(
+            state.teams.parked,
+            Parked {
+                count: 2,
+                records: vec![[1; RECORD_LEN], [2; RECORD_LEN], [0; RECORD_LEN]],
+            },
+            "the whole selection, past it none's"
+        );
+        state.teams.selected = vec![[5; RECORD_LEN]; 4];
+        state.scalars.num_selected_teams_inner = 4;
+        state.restore_selected().expect("put back");
+        assert_eq!(state.scalars.num_selected_teams_inner, 2);
+        assert_eq!(
+            state.teams.selected,
+            [
+                [1; RECORD_LEN],
+                [2; RECORD_LEN],
+                [0; RECORD_LEN],
+                [0; RECORD_LEN]
+            ]
+        );
+        assert_eq!(state.teams.parked.count, 2, "it stays parked");
+    }
+
+    #[test]
+    fn a_count_past_the_selection_does_not_come_back() {
+        let mut state = state();
+        let past = u16::try_from(SELECTED_TEAMS).expect("a word") + 1;
+        state.scalars.num_selected_teams_inner = past - 1;
+        assert_eq!(state.restore_selected(), Ok(()));
+        state.scalars.num_selected_teams_inner = past;
+        assert_eq!(
+            state.restore_selected(),
+            Err(CareerStateError::SelectedPastTeams(past))
+        );
+    }
 
     fn state() -> CareerState {
         let scalars = CareerScalars {

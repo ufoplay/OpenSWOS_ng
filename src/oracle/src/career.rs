@@ -925,6 +925,28 @@ impl Oracle {
         ffi::career::teams()
     }
 
+    /// The selection parked set (`savedTeamsBackupBuffer`: the teams counted, the records, past
+    /// them cleared).
+    pub fn set_parked_teams(&mut self, parked: &(u16, Vec<[u8; POOL_TEAM_LEN]>)) {
+        ffi::career::set_parked(parked);
+    }
+
+    /// The selection parked as upstream has it, as many records as the last set.
+    #[must_use]
+    pub fn parked_teams(&mut self) -> (u16, Vec<[u8; POOL_TEAM_LEN]>) {
+        ffi::career::parked()
+    }
+
+    /// Upstream's `SaveSelectedTeams` (`restore` false) or `RestoreSelectedTeams` on the career
+    /// set.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn park_selected_teams(&mut self, restore: bool) -> Result<(), u16> {
+        ffi::career::park_selected(restore)
+    }
+
     /// Upstream's cached team of number `number` (`CareerTeams_FindInCache`, during an
     /// automatic advance or not): 0 the current team, 1 the career club, 2 + its place a selected
     /// team; none when the cache holds none.

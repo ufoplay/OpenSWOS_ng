@@ -3076,3 +3076,66 @@ pub(crate) fn cache_entrants(
     }
     Ok(super::league::image())
 }
+
+/// The parked selection's records the last set held.
+static PARKED_LENGTH: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+
+/// The selection parked set (src/career_teams.c `savedTeamsBackupBuffer`, through
+/// `Career_ParkedTeams`): the count (its raw word), the records, past them cleared.
+pub(crate) fn set_parked((count, records): &(u16, Vec<[u8; TEAM_LEN]>)) {
+    use super::bindings::career_teams_c as teams;
+    assert!(
+        records.len() <= super::stubs::SELECTED_TEAMS,
+        "the parked teams"
+    );
+    *PARKED_LENGTH.lock().expect("the length") = records.len();
+    // SAFETY: upstream's accessors of its static buffer, then plain writes within its
+    // records (checked).
+    unsafe {
+        let mut held = 0;
+        let base = teams::Career_ParkedTeams(&raw mut held).cast::<u8>();
+        base.write_bytes(0, super::stubs::SELECTED_TEAMS * TEAM_LEN);
+        for (at, record) in records.iter().enumerate() {
+            base.add(at * TEAM_LEN)
+                .copy_from_nonoverlapping(record.as_ptr(), TEAM_LEN);
+        }
+        base.sub(2).cast::<u16>().write_unaligned(*count);
+    }
+}
+
+/// The selection parked as upstream has it: its raw count, as many records as the last set.
+pub(crate) fn parked() -> (u16, Vec<[u8; TEAM_LEN]>) {
+    use super::bindings::career_teams_c as teams;
+    let len = *PARKED_LENGTH.lock().expect("the length");
+    // SAFETY: upstream's accessor of its static buffer (its count the buffer's first word,
+    // read raw), then plain reads within its records.
+    unsafe {
+        let mut held = 0;
+        let base = teams::Career_ParkedTeams(&raw mut held).cast::<u8>();
+        let count = base.sub(2).cast::<u16>().read_unaligned();
+        let records = (0..len)
+            .map(|at| {
+                std::slice::from_raw_parts(base.add(at * TEAM_LEN), TEAM_LEN)
+                    .try_into()
+                    .expect("a record")
+            })
+            .collect();
+        (count, records)
+    }
+}
+
+/// Upstream's `SaveSelectedTeams`, or with `restore` its `RestoreSelectedTeams`: its halt's
+/// reason when it halts.
+pub(crate) fn park_selected(restore: bool) -> Result<(), u16> {
+    use super::bindings::career_teams_c as teams;
+    super::halting(|| {
+        // SAFETY: upstream's functions on the globals set.
+        unsafe {
+            if restore {
+                teams::RestoreSelectedTeams();
+            } else {
+                teams::SaveSelectedTeams();
+            }
+        }
+    })
+}

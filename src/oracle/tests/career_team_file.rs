@@ -263,7 +263,7 @@ proptest! {
             club: Box::new(club_buffer),
             season: SeasonTotals::default(),
             markets: Markets { foreign_pool, ..Markets::default() },
-            teams: Teams { selected, tmd, current: Box::new(current_buffer), file },
+            teams: Teams { selected, tmd, current: Box::new(current_buffer), file, ..Teams::default() },
             contests: Contests::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;

@@ -9,6 +9,9 @@ use super::league::image;
 use super::running::IMAGE_LEN;
 use super::stubs;
 use super::tournament::{STATE_LEN, read, write};
+
+/// The bytes of a slot (`sizeof(CompetitionSlotBuffer)`).
+pub(crate) const SLOT_BYTES: usize = STATE_LEN + IMAGE_LEN;
 use crate::play::{MovesCounted, ResultSetup, Teams, team_word};
 
 /// The bytes of a standings row: a team's record is its row's offset.
@@ -492,4 +495,28 @@ pub(crate) fn update_national(
     // SAFETY: a plain write of a global the lock's holder owns.
     unsafe { stubs::CAREER_TEAMS = false };
     outcome.map(|menus| (super::league::image(), read(), menus))
+}
+
+/// Upstream's `Career_LoadCompetitionSlotStateFromBuffer` (or with `store` its
+/// `Career_StoreCompetitionSlotStateToBuffer`) of slot `slot`, the competition under way
+/// `image` and the tournament's state `state` set first: the slot, the competition and the
+/// tournament's state after.
+pub(crate) fn slot_call(
+    store: bool,
+    slot: &[u8; SLOT_BYTES],
+    (image, state): (&[u8; IMAGE_LEN], &[u8; STATE_LEN]),
+) -> crate::play::SlotOutcome {
+    use super::bindings::career_teams_c as teams;
+    write_competition(image);
+    write(state);
+    let mut buffer = Box::new(*slot);
+    // SAFETY: upstream's functions on a slot of its size and the globals set.
+    unsafe {
+        if store {
+            teams::Career_StoreCompetitionSlotStateToBuffer(buffer.as_mut_ptr());
+        } else {
+            teams::Career_LoadCompetitionSlotStateFromBuffer(buffer.as_mut_ptr());
+        }
+    }
+    (buffer, super::league::image(), read())
 }

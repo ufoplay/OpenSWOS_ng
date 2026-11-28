@@ -568,7 +568,7 @@ fn low_word(value: u32) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::career::state::{Contests, Markets, SeasonTotals, Teams};
+    use crate::career::state::{Contests, Markets, Parked, SeasonTotals, Teams};
     use crate::sim::CAREER_RECORD_LEN;
     use openswos_career_save_resource::CareerScalars;
     use openswos_rng::Generator;
@@ -651,6 +651,7 @@ mod tests {
                 tmd: Vec::new(),
                 current: Box::new([0; CAREER_RECORD_LEN]),
                 file: None,
+                parked: Parked::default(),
             },
             contests: Contests::default(),
         }

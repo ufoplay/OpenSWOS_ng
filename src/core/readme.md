@@ -150,7 +150,8 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   a `sim::MatchTeam`; the season's totals the save leaves (`SeasonTotals`); the markets and
   offers, upstream's records, and the world's transfer pool as the career holds it (`Markets`,
   M7 #6a, #6e); the other teams, the selected, the transfer
-  market's and the current team, the team file loaded (`Teams`, M7 #6c, #6c2); the career's
+  market's and the current team, the team file loaded, the selection parked (`Teams`, M7 #6c,
+  #6c2, #8h2c1: `park_selected`, `restore_selected`); the career's
   contests' copies' team lists and team counts (`Contests`, M7 #8b); the teams looked up by their numbers
   (`CareerState::cached_team`, `held_team`, `cached_prices`); the club's players where
   upstream's `GetPlayer` reaches them (`club_players`: the current team's buffer when it is the
@@ -171,7 +172,8 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   `career::state::SeasonTotals` holds the season's totals the save leaves.
 - `competition::slot`: a career's competition slot (`CompetitionSlotBuffer`, M7 #2d2a): its
   tournament's state, its current stage's snapshot, and the competition a league's or a cup's
-  reads over the same bytes.
+  reads over the same bytes; loaded into the competition under way and stored back by its type
+  (M7 #8h2c1, `load`, `store`).
 - `competition::place`: a team's place in a competition and its dearer teams (M7 #2d2a;
   upstream `FindTeamInDIY`, `GetMoreExpensiveTeamsCount`): every path (a league's standing, a
   cup's bracket, a tournament's stages), on a career's slot or the working tournament, a world's

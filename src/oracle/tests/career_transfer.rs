@@ -553,7 +553,7 @@ proptest! {
             club: Box::new(club),
             season: SeasonTotals::default(),
             markets,
-            teams: Teams { selected, tmd, current: Box::new(current), file: None },
+            teams: Teams { selected, tmd, current: Box::new(current), file: None, ..Teams::default() },
             contests: Contests::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
