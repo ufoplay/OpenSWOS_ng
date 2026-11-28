@@ -8,12 +8,15 @@
 use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 
-use super::country::{Advancing, SeasonEndError};
+use super::country::{Advancing, SeasonEndError, load_own};
+use super::menus::{edit_slot, show_cup};
 use crate::career::auto_advance::{Running, Show};
 use crate::career::european_entries::Entrants;
-use crate::career::from_record::{CareerLoads, FromRecord, RecordPlay, RecordStart};
+use crate::career::from_record::{
+    CareerLoads, FromRecord, FromRecordError, RecordPlay, RecordStart,
+};
 use crate::career::match_stats::Game;
-use crate::career::selection::Spec;
+use crate::career::selection::{Selecting, Spec, select_teams};
 use crate::career::state::CareerState;
 use crate::career::team_file::TeamFiles;
 use crate::competition::cup::WorldKnockout;
@@ -34,6 +37,9 @@ pub struct EuropeanSlot<'a> {
     pub cup: usize,
     /// The pitch.
     pub pitch: Pitch,
+    /// Whether it is the career's own (upstream's `_quaternaryCompetitionPtr` its copy), played
+    /// in the European cups' slot.
+    pub own: bool,
 }
 
 /// The numbers of the first `count` teams of a copy's list (`{country, ordinal}` pairs), a
@@ -88,6 +94,9 @@ pub fn update_european_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
         show,
         rng,
     };
+    if slot.own {
+        return own_european_cup(state, &mut advancing, (slot, entrants), header.kind);
+    }
     match (header.kind, contest) {
         (CompetitionType::Cup, _) => {
             let resolved = WorldKnockout::resolve(world, contest, Source::CareerCopy)
@@ -152,5 +161,90 @@ pub fn update_european_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
         (&mut *advancing.competition, slot.cup),
         running.career,
     )?;
+    Ok(())
+}
+
+/// The career's own European cup at the season's end (its slot updates' own branches): the
+/// parked selection back, the European cups' slot loaded; a knockout its teams selected anew from
+/// its own (`reloadEuroCupTeamSelectionFromRestoredField`), its cup's menu shown; a tournament its
+/// teams selected anew from its own in a world of league phases (`reloadLeaguePhaseSelection`),
+/// its slot's menu ([`edit_slot`]); its title holder copied; a knockout, or a tournament of a world
+/// of league phases, the parked selection back again (the parked kept the league's); the selection
+/// parked.
+fn own_european_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
+    state: &mut CareerState,
+    advancing: &mut Advancing<'_, '_, F, S, R>,
+    (slot, entrants): (&EuropeanSlot<'_>, &mut Entrants),
+    kind: CompetitionType,
+) -> Result<(), SeasonEndError> {
+    load_own(state, advancing, |state| {
+        &state.scalars.euro_cups_competition_context
+    })?;
+    let phases = advancing.play.phases.plays_any();
+    let restore_again = match kind {
+        CompetitionType::Cup => {
+            let teams = cup_teams(advancing.competition);
+            reselect(state, advancing, &teams)?;
+            show_cup(advancing);
+            true
+        }
+        CompetitionType::Tournament => {
+            if phases {
+                let teams = tournament_teams(advancing.tournament);
+                reselect(state, advancing, &teams)?;
+            }
+            edit_slot(state, advancing)?;
+            phases
+        }
+        CompetitionType::League => return Err(SeasonEndError::Record),
+    };
+    entrants.copy_holder(
+        state,
+        (&mut *advancing.competition, slot.cup),
+        advancing.running.career,
+    )?;
+    if restore_again {
+        state.restore_selected()?;
+    }
+    state.park_selected();
+    Ok(())
+}
+
+/// A cup's teams (`cupTeamIds`, as many as it counts: none below 0; those within the image).
+fn cup_teams(competition: &RunningCompetition) -> Vec<u16> {
+    (0..competition.num_teams().max(0))
+        .map_while(|index| competition.cup_team_signed(index).map(u16::from_be_bytes))
+        .collect()
+}
+
+/// A tournament's teams (`teamIds`, as many as it counts: none below 0; those within the
+/// image).
+fn tournament_teams(tournament: &TournamentState) -> Vec<u16> {
+    (0..tournament.num_teams().max(0))
+        .map_while(|index| tournament.team_signed(index).map(u16::from_be_bytes))
+        .collect()
+}
+
+/// The selection made anew of `teams` (`AppendTeamsToSelectionFromTmdOrTeamFile`, none counted
+/// first): the career's held, the transfer market's or their files'.
+fn reselect<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
+    state: &mut CareerState,
+    advancing: &mut Advancing<'_, '_, F, S, R>,
+    teams: &[u16],
+) -> Result<(), SeasonEndError> {
+    state.scalars.num_selected_teams_inner = 0;
+    let selecting = Selecting {
+        game: advancing.game,
+        loaded: state.scalars.career_loaded_flag != 0,
+        auto_advance: advancing.running.career,
+    };
+    select_teams(
+        state,
+        (advancing.play.reader, advancing.play.selection),
+        Spec::Listed(teams),
+        selecting,
+        advancing.rng,
+    )
+    .map_err(FromRecordError::from)?;
     Ok(())
 }

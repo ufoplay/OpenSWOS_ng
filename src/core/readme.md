@@ -252,6 +252,9 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   advanced from another record); a country's competitions advanced, none of them the career's
   own (`end_country`, #8h2b2: its divisions, their play-offs, its cups, the qualified teams
   cached, the scratch's moves and checks, the world's components told: `SeasonEndComponents`);
+  the career's own of them played in their slots (#8h2c2, `Own`: the parked selection back, the
+  slot loaded, its menu shown, the selection parked again; #8h2c3 the career's own European cup
+  and qualifier likewise, a tournament's slot's menu `DIY_EditCompetitionSlot`'s data);
   a European cup's slot, not the career's own (`update_european_cup`, #8h3a: its career copy
   advanced from its record, its teams and seeds its copy's list, its title holder cached); a
   national coach's finals' qualifiers (`update_championship`, `update_world_cup`, #8h3b: in a

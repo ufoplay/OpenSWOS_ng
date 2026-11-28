@@ -11,7 +11,8 @@
 use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 
-use super::country::{Advancing, SeasonEndError};
+use super::country::{Advancing, SeasonEndError, load_own};
+use super::menus::{edit_slot, show_table, sort};
 use crate::career::auto_advance::{Running, Show};
 use crate::career::from_record::{CareerLoads, FromRecord, Held, RecordPlay, RecordStart};
 use crate::career::match_stats::Game;
@@ -19,7 +20,7 @@ use crate::career::season_scratch::looped;
 use crate::career::selection::Spec;
 use crate::career::state::CareerState;
 use crate::career::team_file::TeamFiles;
-use crate::competition::league::{LeagueRules, WorldDivision, sort_table};
+use crate::competition::league::WorldDivision;
 use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::slot::SlotBuffer;
 use crate::competition::start::Pitch;
@@ -35,8 +36,12 @@ const WORLD_CUP_SEASON: u8 = 0x40;
 /// The World Cup's host this season the primary slot's winner (`_someTeamFlags` bit 7).
 const HOST_THE_WINNER: u8 = 0x80;
 
-/// Upstream's halt for a World Cup qualifier neither a group nor a tournament (`0x1992`).
+/// Upstream's halt for a World Cup qualifier neither a group nor a tournament (`0x1992`), the
+/// career's own (`0x1991`).
 const NEITHER: u16 = 0x1992;
+
+/// See [`NEITHER`].
+const OWN_NEITHER: u16 = 0x1991;
 
 /// A standings row's bytes: an entry's offset by row.
 const ROW_BYTES: u32 = 18;
@@ -77,6 +82,9 @@ pub struct NationalEnd<'a> {
     pub world_cup: Finals<'a>,
     /// The pitch.
     pub pitch: Pitch,
+    /// The career's own qualifier (upstream's `_currentCompetitionPtr` its copy), played in the
+    /// primary slot: its career contest.
+    pub own: Option<usize>,
 }
 
 /// The championship's qualifiers at the season's end
@@ -111,8 +119,16 @@ pub fn update_championship<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
     };
     let mut qualified = vec![state.scalars.euro_championship_qual_team.to_be_bytes()];
     for qualifier in end.championship.qualifiers {
-        advance_group(state, &mut advancing, (end, qualifier))?;
-        qualified.extend(table_first(state, &mut advancing, qualifier.places)?);
+        if end.own == Some(qualifier.contest) {
+            // The career's own: its slot, its table's menu.
+            load_primary(state, &mut advancing)?;
+            show_table(state, &mut advancing)?;
+            qualified.extend(table_first(state, &mut advancing, qualifier.places)?);
+            state.park_selected();
+        } else {
+            advance_group(state, &mut advancing, (end, qualifier))?;
+            qualified.extend(table_first(state, &mut advancing, qualifier.places)?);
+        }
     }
     write_list(state, end.championship.contest, &qualified)
 }
@@ -163,6 +179,23 @@ pub fn update_world_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     let world = end.world;
     for qualifier in end.world_cup.qualifiers {
         let contest = contest_of(world, qualifier.contest)?;
+        if end.own == Some(qualifier.contest) {
+            // The career's own: its slot, its menu.
+            load_primary(state, &mut advancing)?;
+            match world.header(contest).kind {
+                CompetitionType::Tournament => {
+                    edit_slot(state, &mut advancing)?;
+                    qualified.extend(order_first(state, &mut advancing, (end, qualifier))?);
+                }
+                CompetitionType::League => {
+                    show_table(state, &mut advancing)?;
+                    qualified.extend(table_first(state, &mut advancing, qualifier.places)?);
+                }
+                CompetitionType::Cup => return Err(SeasonEndError::Halt(OWN_NEITHER)),
+            }
+            state.park_selected();
+            continue;
+        }
         match world.header(contest).kind {
             CompetitionType::Tournament => {
                 advance_tournament(state, &mut advancing, (end, qualifier.contest))?;
@@ -176,6 +209,17 @@ pub fn update_world_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         }
     }
     write_list(state, end.world_cup.contest, &qualified)
+}
+
+/// The career's own qualifier's slot loaded, the parked selection back first
+/// (`Career_CopyCompetitionFileBufferToOrFromActive`: the primary slot).
+fn load_primary<F, S, R>(
+    state: &mut CareerState,
+    advancing: &mut Advancing<'_, '_, F, S, R>,
+) -> Result<(), SeasonEndError> {
+    load_own(state, advancing, |state| {
+        &state.scalars.primary_competition_context
+    })
 }
 
 /// The competition of career contest `contest`.
@@ -305,16 +349,8 @@ fn table_first<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     advancing: &mut Advancing<'_, '_, F, S, R>,
     count: u16,
 ) -> Result<Vec<TeamBytes>, SeasonEndError> {
-    let competition = &mut *advancing.competition;
-    let size = u8::try_from(competition.total_matches_in_round()).ok();
-    let schedule = size.and_then(|size| (advancing.play.schedule)(size));
-    let rules = LeagueRules {
-        schedule: schedule.as_ref(),
-        splits: advancing.play.splits,
-        phases: advancing.play.phases,
-    };
-    let held = Held::new(state, advancing.running.career);
-    sort_table(competition, &rules, &held)?;
+    sort(state, advancing)?;
+    let competition = &*advancing.competition;
     (0..looped(count))
         .map(|place| {
             if !RunningCompetition::has_team_entry(place) {

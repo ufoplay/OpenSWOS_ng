@@ -19,19 +19,26 @@ mod squad_names;
 use std::collections::BTreeMap;
 
 use openswos_career_save_resource::CareerScalars;
+use openswos_core::career::auto_advance::Shown;
 use openswos_core::career::from_record::FromRecordError;
+use openswos_core::career::from_record::{FromRecord, RecordStart, advance_from_record};
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::season_end::{
     Finals, NationalEnd, Qualifier, SeasonEndError, update_championship, update_world_cup,
 };
 use openswos_core::career::selection::SelectionError;
+use openswos_core::career::selection::Spec;
 use openswos_core::career::state::Contests;
-use openswos_core::competition::running::RunningCompetition;
+use openswos_core::competition::league::WorldDivision;
+use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::SLOT_LEN;
+use openswos_core::competition::slot::SlotBuffer;
 use openswos_core::competition::start::Pitch;
+use openswos_core::competition::tournament::{TournamentState, WorldTournament};
+use openswos_core::world::{CompetitionRef, Source};
 use openswos_oracle::Oracle;
 use season_harness::{
-    CLUB, SEASONAL, Setting, WORLD, add_listed, compare, play_case, session_flags,
+    CLUB, Ours, SEASONAL, Setting, WORLD, add_listed, compare, play_prepared, session_flags,
 };
 
 /// The European Championship's finals' copy's career contest, its eight groups' and the teams
@@ -174,6 +181,20 @@ const FINALS_LIST: usize = 32;
 /// winner (`_someTeamFlags`).
 const FLAGS: [u8; 4] = [0x01, 0x40, 0xC0, 0x00];
 
+/// The championship's qualifiers the career's own (their places in its list): its first group,
+/// its last.
+const OWN_CHAMPIONSHIP: [usize; 2] = [0, 7];
+
+/// The World Cup's qualifiers the career's own: a group, North America's and South America's
+/// tournaments, Oceania's group (of the count the career keeps).
+const OWN_WORLD_CUP: [usize; 4] = [3, 8, 9, 12];
+
+/// The places in [`FLAGS`] of the championship's finals' seasons, the World Cup's.
+const CHAMPIONSHIP_SEASONS: [usize; 1] = [0];
+
+/// See [`CHAMPIONSHIP_SEASONS`].
+const WORLD_CUP_SEASONS: [usize; 2] = [1, 2];
+
 /// A tournament header's winner's offset in a slot (its tournament's state first).
 const WINNER_AT: usize = 62;
 
@@ -191,12 +212,10 @@ fn legitimate(error: &SeasonEndError) -> bool {
     )
 }
 
-/// The scalars of case `index`: its season's flags, a loaded career's, the qualified team, the
-/// host, the primary slot's winner.
+/// The scalars of case `index`: its season's flags, the qualified team, the host, the primary
+/// slot's winner.
 fn adjust(scalars: &mut CareerScalars, index: usize) {
     scalars.some_team_flags = FLAGS[index % FLAGS.len()];
-    // A loaded career's, as the oracle's calls run (its flag kept when nothing advances).
-    scalars.career_loaded_flag = 1;
     [
         scalars.euro_championship_qual_team,
         scalars.world_cup_host_team,
@@ -240,9 +259,89 @@ fn contests(index: usize) -> (Contests, BTreeMap<u8, season_harness::FileClubs>)
     )
 }
 
-/// Case `index` of `call` (0 the championship's, 1 the World Cup's) on both sides, each side
-/// alike after: whether ours updated it (not refused).
-fn check(oracle: &mut Oracle, call: u8, index: usize) -> bool {
+/// The career's own qualifier `qualifier` prepared on ours: its copy advanced from its record
+/// (a group as a division of its own, the count the career keeps for it if any; a tournament
+/// its seeds its list), its image in the primary slot (a tournament's its state and its stage),
+/// its selection parked.
+fn prepare_own(ours: &mut Ours<'_, '_>, qualifier: &Qualifier) {
+    let world = &*WORLD;
+    let competition = world.career()[qualifier.contest]
+        .competition
+        .expect("a qualifier");
+    let header = world.header(competition);
+    let list: Vec<u16> = ours.state.contests.team_lists[qualifier.contest]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&pair| u16::from_be_bytes(pair))
+        .collect();
+    let mut running = RunningCompetition::from_image(&[0; IMAGE_LEN]);
+    let mut tournament = TournamentState::default();
+    let mut show = |_: &mut RunningCompetition, _: Shown| {};
+    let mut slot_image = [0; SLOT_LEN];
+    match competition {
+        CompetitionRef::Tournament(record) => {
+            let teams = world.tournament(record).record.rounds[0].team_count.byte();
+            let seeds: Vec<[u8; 2]> = list.iter().map(|team| team.to_be_bytes()).collect();
+            let resolved = WorldTournament::resolve(world, competition, Source::CareerCopy)
+                .expect("a tournament")
+                .with_seeds(&seeds);
+            let start = resolved.start(Pitch::Seasonal);
+            advance_from_record(
+                &mut ours.state,
+                (&mut running, &mut tournament),
+                (
+                    &FromRecord {
+                        start: RecordStart::Tournament(&start),
+                        spec: Spec::Listed(&list[..usize::from(teams)]),
+                        comp_id: header.comp_id.byte(),
+                    },
+                    &mut *ours.play,
+                ),
+                (&mut *ours.preparation, ours.running, Game::Career),
+                &mut show,
+                &mut ours.rng,
+            )
+            .expect("the qualifier's season");
+            slot_image[..2].copy_from_slice(&tournament.competition_type().to_le_bytes());
+        }
+        CompetitionRef::Cup(_) | CompetitionRef::League(_) | CompetitionRef::Playoff(_) => {
+            let mut resolved =
+                WorldDivision::resolve(world, competition, Source::CareerCopy, 0).expect("a group");
+            if let Some(counted) = qualifier.counted {
+                let count = ours.state.contests.dynamic[counted];
+                resolved = resolved.with_teams(count.cast_signed());
+            }
+            let start = resolved.start(Pitch::Seasonal);
+            let [teams, ..] = start.record.divisions[0];
+            advance_from_record(
+                &mut ours.state,
+                (&mut running, &mut tournament),
+                (
+                    &FromRecord {
+                        start: RecordStart::Division(&start),
+                        spec: Spec::Listed(&list[..usize::try_from(teams).expect("a count")]),
+                        comp_id: header.comp_id.byte(),
+                    },
+                    &mut *ours.play,
+                ),
+                (&mut *ours.preparation, ours.running, Game::Career),
+                &mut show,
+                &mut ours.rng,
+            )
+            .expect("the qualifier's season");
+        }
+    }
+    let mut slot = SlotBuffer::from_image(&slot_image);
+    slot.store(&running, &tournament);
+    ours.state.scalars.primary_competition_context = slot.image().to_vec();
+    ours.state.park_selected();
+}
+
+/// Case `index` of `call` (0 the championship's, 1 the World Cup's) on both sides, the career's
+/// own the qualifier `own` names (its slot prepared on ours, [`prepare_own`]), each side alike
+/// after: whether ours updated it (not refused).
+fn check(oracle: &mut Oracle, call: u8, (index, own): (usize, Option<&Qualifier>)) -> bool {
     let world = &*WORLD;
     let (contests, files) = contests(index);
     let setting = Setting {
@@ -263,8 +362,14 @@ fn check(oracle: &mut Oracle, call: u8, index: usize) -> bool {
             qualifiers: &WORLD_CUP.1,
         },
         pitch: Pitch::Seasonal,
+        own: own.map(|qualifier| qualifier.contest),
     };
-    let (outcome, played) = play_case(oracle, &setting, |ours| {
+    let prepare = |ours: &mut Ours<'_, '_>| {
+        if let Some(qualifier) = own {
+            prepare_own(ours, qualifier);
+        }
+    };
+    let (outcome, played) = play_prepared(oracle, &setting, prepare, |ours| {
         let shown = &mut ours.shown;
         let mut show = |_: &mut RunningCompetition, menu| shown.push(menu);
         let update = if call == 0 {
@@ -282,14 +387,21 @@ fn check(oracle: &mut Oracle, call: u8, index: usize) -> bool {
             &mut ours.rng,
         )
     });
-    let id = format!("call {call}, case {index}");
+    let id = format!(
+        "call {call}, case {index}, own {:?}",
+        own.map(|qualifier| qualifier.contest)
+    );
     if let Err(error) = outcome {
         assert!(legitimate(&error), "{id}: refused: {error}");
         return false;
     }
     let flags = session_flags(season_harness::running(index));
     let advanced = oracle
-        .update_national(call, (flags, SEASONAL))
+        .update_national(
+            call,
+            (flags, SEASONAL),
+            own.map(|qualifier| qualifier.contest),
+        )
         .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
     compare(oracle, &id, played, advanced);
     true
@@ -299,9 +411,27 @@ fn check(oracle: &mut Oracle, call: u8, index: usize) -> bool {
 fn the_finals_qualifiers_update_as_upstreams() {
     let mut oracle = Oracle::lock();
     for call in 0..2 {
+        let qualifiers: &[Qualifier] = if call == 0 {
+            &CHAMPIONSHIP.1
+        } else {
+            &WORLD_CUP.1
+        };
         let updated = (0..2 * FLAGS.len())
-            .filter(|&index| check(&mut oracle, call, index))
+            .filter(|&index| check(&mut oracle, call, (index, None)))
             .count();
         assert!(updated > FLAGS.len(), "call {call}: {updated} updated");
+        // A qualifier the career's own in its finals' season: groups, regions' tournaments.
+        let (picks, seasons): (&[usize], &[usize]) = if call == 0 {
+            (&OWN_CHAMPIONSHIP, &CHAMPIONSHIP_SEASONS)
+        } else {
+            (&OWN_WORLD_CUP, &WORLD_CUP_SEASONS)
+        };
+        for (turn, &pick) in picks.iter().enumerate() {
+            let index = FLAGS.len() * turn + seasons[turn % seasons.len()];
+            assert!(
+                check(&mut oracle, call, (index, Some(&qualifiers[pick]))),
+                "call {call}: own qualifier {pick} refused"
+            );
+        }
     }
 }

@@ -67,6 +67,22 @@ pub type Advanced = (Box<[u8; IMAGE_LEN]>, Box<[u8; STATE_LEN]>, Vec<(u8, u16)>)
 /// the season, its id, its kind (`MODCOMP_*`), its division, its winner.
 pub type FinishedCall = (u16, u8, u8, u8, u16);
 
+/// The career's own records of a country's season end (`_currentCompetitionPtr` its league,
+/// `_secondaryCompetitionPtr` its cup, `_tertiaryCompetitionPtr` its league cup,
+/// `_diyCompetitionPtr` a division's play-off: `_div1Playoffs` of 1, `_div2Playoffs` of 2,
+/// `_div3Playoffs` of 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct OwnRecords {
+    /// Its league.
+    pub league: bool,
+    /// Its cup.
+    pub cup: bool,
+    /// Its league cup.
+    pub league_cup: bool,
+    /// A division's play-off.
+    pub playoff: Option<u8>,
+}
+
 /// A country's season end's outcome: the last competition advanced, the scratch after, the
 /// finishes told.
 pub type CountryEnded = (Advanced, Vec<u8>, Vec<FinishedCall>);
@@ -179,8 +195,9 @@ impl Oracle {
     }
 
     /// Upstream's season-end update of European cup `cup`'s slot (0
-    /// `Career_UpdateEuroCupCompetitionSlot`, 1 `…CupWinnersCup…`, 2 `…UefaCup…`), not the
-    /// career's own, its matches simulated (as [`Oracle::set_simulation`] sets it), the career's
+    /// `Career_UpdateEuroCupCompetitionSlot`, 1 `…CupWinnersCup…`, 2 `…UefaCup…`), the career's
+    /// own when `own` names its career contest (`_quaternaryCompetitionPtr` its copy; its slot
+    /// and the parked selection the career's set), its matches simulated (as [`Oracle::set_simulation`] sets it), the career's
     /// held teams their loads, what runs and the session's pitch type (`session`): the
     /// competition, the tournament's state and the menus shown after (the qualified teams'
     /// caches [`Oracle::european_entrants`]').
@@ -192,13 +209,15 @@ impl Oracle {
         &mut self,
         cup: u8,
         session: ((bool, bool, bool, bool), u16),
+        own: Option<usize>,
     ) -> Result<Advanced, u16> {
-        ffi::play::update_european_slot(cup, session)
+        ffi::play::update_european_slot(cup, session, own)
     }
 
     /// Upstream's season-end update of a national coach's finals' qualifiers (0
     /// `Career_UpdateEuropeanChampionshipCompetitions`, 1 `Career_UpdateWorldCupCompetitions`),
-    /// none of them the career's own, its matches simulated (as [`Oracle::set_simulation`] sets
+    /// the career's own the qualifier `own` names by its career contest (`_currentCompetitionPtr`
+    /// its copy; its slot and the parked selection the career's set), its matches simulated (as [`Oracle::set_simulation`] sets
     /// it), the career's held teams their loads, what runs and the session's pitch type
     /// (`session`): the competition, the tournament's state and the menus shown after (the
     /// finals' copies' lists the career's contests').
@@ -210,8 +229,9 @@ impl Oracle {
         &mut self,
         call: u8,
         session: ((bool, bool, bool, bool), u16),
+        own: Option<usize>,
     ) -> Result<Advanced, u16> {
-        ffi::play::update_national(call, session)
+        ffi::play::update_national(call, session, own)
     }
 
     /// Upstream's `Career_LoadCompetitionSlotStateFromBuffer` (or with `store` its
@@ -228,7 +248,7 @@ impl Oracle {
     }
 
     /// Upstream's season end of country `country`'s competitions
-    /// (`Career_ProcessCompetitionForNextSeason`), none of them the career's own, its matches
+    /// (`Career_ProcessCompetitionForNextSeason`), the career's own those `own` names, its matches
     /// simulated (as [`Oracle::set_simulation`] sets it), the career's held teams their loads,
     /// what runs and the session's pitch type (`session`), the scratch `scratch` (the qualified
     /// teams' caches as [`Oracle::set_european_entrants`] sets them): the last competition
@@ -241,9 +261,9 @@ impl Oracle {
         &mut self,
         country: u8,
         session: ((bool, bool, bool, bool), u16),
-        scratch: &[u8],
+        (scratch, own): (&[u8], OwnRecords),
     ) -> Result<CountryEnded, u16> {
-        ffi::play::end_country(country, session, scratch)
+        ffi::play::end_country(country, session, (scratch, own))
     }
 }
 

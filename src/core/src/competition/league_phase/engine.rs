@@ -100,6 +100,12 @@ impl PhaseContests {
         Self(Vec::new())
     }
 
+    /// Whether the world plays any league phase (upstream `World_LeaguePhaseCups`' any).
+    #[must_use]
+    pub fn plays_any(&self) -> bool {
+        !self.0.is_empty()
+    }
+
     /// The format of competition `competition`'s league phase, none when it plays none
     /// (upstream `ours_id`).
     #[must_use]

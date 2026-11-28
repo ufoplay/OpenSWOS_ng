@@ -349,7 +349,8 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   career copy of World 1996-97 advanced on both sides, its list the record's seeds turned by the
   case (their files synthetic), the club outside or among its teams:
   `Career_UpdateEuroCupCompetitionSlot`, `…CupWinnersCup…`, `…UefaCup…`
-  (`Oracle::update_european_slot`, the career's European cup none) alike. The season end's
+  (`Oracle::update_european_slot`) alike, every other case the cup the career's own (its slot
+  prepared on ours, `_quaternaryCompetitionPtr` its copy). The season end's
   tests share `tests/season_harness` (World 1996-97, the synthetic files, the career set on both
   sides, ours played, each side compared).
 - `tests/career_national_qualifiers.rs`, a national coach's finals' qualifiers: World 1996-97's
@@ -357,7 +358,15 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   the career keeps), their copies' lists synthetic national teams turned case by case, the
   seasons' flags varied: `Career_UpdateEuropeanChampionshipCompetitions`,
   `Career_UpdateWorldCupCompetitions` (`Oracle::update_national`) alike: the finals' copies'
-  lists in the career, the competition, the tournament's state, the menus.
+  lists in the career, the competition, the tournament's state, the menus; now and then a
+  group or a region's tournament the career's own (its slot prepared on ours).
+- `tests/career_own_season_end.rs`, the career's own competitions at a season's end: the club's
+  country of World 1996-97 ended on both sides, its own competitions' slots prepared on ours as
+  a season leaves them (each advanced from its record, its image in its slot, the club's
+  division's selection parked; `season_harness::play_prepared`): England with the club in each
+  division (its play-off its own, the manager sacked now and then), countries whose cups the
+  club plays (Japan's league cup among them): `Career_ProcessCompetitionForNextSeason` with the
+  career's pointers set (`Oracle::end_country`'s `OwnRecords`) alike.
 - `tests/career_parked_slots.rs`, the parked selection and the slots: random selections, parked
   teams (`Oracle::set_parked_teams`, `Career_ParkedTeams`' buffer) and counts:
   `SaveSelectedTeams`, `RestoreSelectedTeams` (`Oracle::park_selected_teams`) alike, each halt;

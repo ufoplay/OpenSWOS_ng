@@ -318,6 +318,14 @@ fn game_type_code(game: GameType) -> u16 {
 }
 
 impl Variant {
+    /// The variant in a career's game (a season's end's: only a career ends a season).
+    pub(crate) fn in_career(self) -> Self {
+        Self {
+            game: GameType::Career,
+            ..self
+        }
+    }
+
     /// The core's session over `tactics` and their `orders` (its month the competition's).
     pub(crate) fn session<'a>(
         &self,

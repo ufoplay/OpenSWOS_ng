@@ -289,6 +289,17 @@ pub(crate) fn from_record(
 /// `call` with what `running` set (and `selected` teams counted), the simulation armed: the
 /// menus shown; or its halt. The simulation is disarmed and the flags cleared after.
 pub(super) fn run_with(
+    running: (bool, bool, bool, bool),
+    selected: usize,
+    call: impl FnOnce(),
+) -> Result<Vec<(u8, u16)>, u16> {
+    // SAFETY: a plain write to a global the lock's holder owns.
+    unsafe { stubs::_careerLoadedFlag = 1 };
+    run_kept(running, selected, call)
+}
+
+/// [`run_with`], the career's loaded flag as the career set it (a season end's calls).
+pub(super) fn run_kept(
     (career, season_update, international, highlighted): (bool, bool, bool, bool),
     selected: usize,
     call: impl FnOnce(),
@@ -303,7 +314,6 @@ pub(super) fn run_with(
         typed::_seasonUpdateInProgress = u16::from(season_update);
         typed::_internationalAutoAdvanceFlag = u16::from(international);
         typed::_highlightedLeagueTeamId = if highlighted { 0 } else { NONE };
-        stubs::_careerLoadedFlag = 1;
         // The selected teams the advance's bounds check its rows' teams against.
         stubs::_numSelectedTeams = u16::try_from(selected).expect("160 teams");
     }
@@ -370,18 +380,51 @@ pub(crate) fn scratch_call(
 }
 
 /// Upstream's season end of country `country`'s competitions (src/career_season.c
-/// `Career_ProcessCompetitionForNextSeason`), none of them the career's own (its competitions'
-/// pointers none), its matches simulated (as armed), the career's held teams its teams' loads,
+/// `Career_ProcessCompetitionForNextSeason`), the career's own those `own` names (its
+/// competitions' pointers, the others none; their slots and the parked selection the career's
+/// set), its matches simulated (as armed), the career's held teams its teams' loads,
 /// the session's pitch type `pitch_type`, the scratch `scratch`, the competition under way and
 /// the tournament's state cleared first: the competition, the tournament's state, the menus
 /// shown, the scratch and the competitions' finishes told after; or its halt.
 pub(crate) fn end_country(
     country: u8,
     (running, pitch_type): ((bool, bool, bool, bool), u16),
-    scratch: &[u8],
+    (scratch, own): (&[u8], crate::play::OwnRecords),
 ) -> Result<crate::play::CountryEnded, u16> {
     use super::bindings::career_season_c as season;
+    use super::bindings::competition_data_c as data;
     use super::bindings::swos_data_typed_stubs_c as typed;
+    let crate::play::OwnRecords {
+        league,
+        cup,
+        league_cup,
+        playoff,
+    } = own;
+    // The career's own records: the country's league and cups, a division's play-off.
+    let league = league
+        .then(|| {
+            super::league::with_compiled(
+                crate::league::CompiledRecord::CountryLeague(country),
+                |record| record,
+            )
+        })
+        .flatten();
+    let cup_of = |own: bool, slot| {
+        own.then(|| {
+            super::league::with_compiled(
+                crate::league::CompiledRecord::CountryCup { country, slot },
+                |record| record,
+            )
+        })
+        .flatten()
+    };
+    let (cup, league_cup) = (cup_of(cup, 0), cup_of(league_cup, 1));
+    // The play-offs' addresses, statics upstream defines.
+    let playoff = playoff.map(|division| match division {
+        1 => (&raw mut data::_div1Playoffs).cast::<u8>(),
+        2 => (&raw mut data::_div2Playoffs).cast::<u8>(),
+        _ => (&raw mut data::_div3Playoffs).cast::<u8>(),
+    });
     // SAFETY: plain writes of globals the lock's holder owns (the competition under way cleared
     // within its size, the scratch within its), the career's competitions none.
     unsafe {
@@ -393,15 +436,15 @@ pub(crate) fn end_country(
         let buffer = (&raw mut bulk::_diyLeagueScratchBuffer).cast::<u8>();
         let len = len_of(&raw const bulk::_diyLeagueScratchBuffer);
         buffer.copy_from_nonoverlapping(scratch.as_ptr(), scratch.len().min(len));
-        typed::_currentCompetitionPtr = std::ptr::null_mut();
-        typed::_secondaryCompetitionPtr = std::ptr::null_mut();
-        typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
-        typed::_diyCompetitionPtr = std::ptr::null_mut();
+        typed::_currentCompetitionPtr = league.unwrap_or(std::ptr::null_mut());
+        typed::_secondaryCompetitionPtr = cup.unwrap_or(std::ptr::null_mut());
+        typed::_tertiaryCompetitionPtr = league_cup.unwrap_or(std::ptr::null_mut());
+        typed::_diyCompetitionPtr = playoff.unwrap_or(std::ptr::null_mut());
     }
     write(&[0; STATE_LEN]);
     stubs::FINISHED.lock().expect("the finishes").clear();
     super::sim_play::arm();
-    let outcome = run_with(running, 0, || {
+    let outcome = run_kept(running, 0, || {
         // SAFETY: upstream's function on the globals set.
         unsafe { season::Career_ProcessCompetitionForNextSeason(u16::from(country)) }
     });
@@ -426,6 +469,7 @@ pub(crate) fn end_country(
 pub(crate) fn update_european_slot(
     cup: u8,
     (running, pitch_type): ((bool, bool, bool, bool), u16),
+    own: Option<usize>,
 ) -> Result<crate::play::Advanced, u16> {
     use super::bindings::career_eurocups_c as eurocups;
     use super::bindings::swos_data_typed_stubs_c as typed;
@@ -437,11 +481,11 @@ pub(crate) fn update_european_slot(
         (&raw mut diy::_diyCompetitionStart)
             .cast::<u8>()
             .write_bytes(0, IMAGE_LEN);
-        typed::_quaternaryCompetitionPtr = std::ptr::null_mut();
+        typed::_quaternaryCompetitionPtr = own.map_or(std::ptr::null_mut(), contest_copy);
     }
     write(&[0; STATE_LEN]);
     super::sim_play::arm();
-    let outcome = run_with(running, 0, || {
+    let outcome = run_kept(running, 0, || {
         // SAFETY: upstream's functions on the globals set.
         unsafe {
             match cup {
@@ -466,6 +510,7 @@ pub(crate) fn update_european_slot(
 pub(crate) fn update_national(
     call: u8,
     (running, pitch_type): ((bool, bool, bool, bool), u16),
+    own: Option<usize>,
 ) -> Result<crate::play::Advanced, u16> {
     use super::bindings::career_eurocups_c as eurocups;
     use super::bindings::swos_data_typed_stubs_c as typed;
@@ -477,11 +522,11 @@ pub(crate) fn update_national(
         (&raw mut diy::_diyCompetitionStart)
             .cast::<u8>()
             .write_bytes(0, IMAGE_LEN);
-        typed::_currentCompetitionPtr = std::ptr::null_mut();
+        typed::_currentCompetitionPtr = own.map_or(std::ptr::null_mut(), contest_copy);
     }
     write(&[0; STATE_LEN]);
     super::sim_play::arm();
-    let outcome = run_with(running, 0, || {
+    let outcome = run_kept(running, 0, || {
         // SAFETY: upstream's functions on the globals set.
         unsafe {
             if call == 0 {
@@ -519,4 +564,16 @@ pub(crate) fn slot_call(
         }
     }
     (buffer, super::league::image(), read())
+}
+
+/// The copy career contest `contest` is played in (`_careerContests[contest].competitionCopy`),
+/// none for a contest past the index.
+fn contest_copy(contest: usize) -> *mut u8 {
+    use super::bindings::competition_data_c as data;
+    // SAFETY: a plain read of a global the lock's holder owns.
+    unsafe { data::_careerContests }
+        .get(contest)
+        .map_or(std::ptr::null_mut(), |contest| {
+            contest.competitionCopy.cast()
+        })
 }

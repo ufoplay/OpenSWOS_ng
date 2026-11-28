@@ -207,6 +207,8 @@ pub struct Ours<'s, 'p> {
     pub play: &'s mut RecordPlay<'p, Files, fn(u8) -> Option<u8>>,
     /// The results.
     pub simulation: &'s mut Simulation<'p, Loads>,
+    /// A preparation's results, apart (the case's own left as upstream's).
+    pub preparation: &'s mut Simulation<'p, Loads>,
     /// What runs.
     pub running: Running,
     /// The generators.
@@ -246,6 +248,19 @@ pub fn play_case<T>(
     setting: &Setting,
     ours: impl FnOnce(&mut Ours<'_, '_>) -> T,
 ) -> (T, Played) {
+    play_prepared(oracle, setting, |_| {}, ours)
+}
+
+/// `setting` set on upstream's side and ours, the career prepared by `prepare` on ours (its
+/// results apart, its generators put back) and set on upstream's again, then `ours` played on
+/// ours (the competition under way and the tournament's state cleared first, as upstream's
+/// calls clear theirs): its outcome and ours after.
+pub fn play_prepared<T>(
+    oracle: &mut Oracle,
+    setting: &Setting,
+    prepare: impl FnOnce(&mut Ours<'_, '_>),
+    ours: impl FnOnce(&mut Ours<'_, '_>) -> T,
+) -> (T, Played) {
     let world = &*WORLD;
     let index = setting.index;
     let fields = oracle.career_scalar_fields();
@@ -266,7 +281,8 @@ pub fn play_case<T>(
         .collect();
     let world_files = records_of(&setting.files, &templates);
     oracle.set_world_team_files(world_files.clone(), bases);
-    let variant = variant(index);
+    // A career's game: only a career ends a season.
+    let variant = variant(index).in_career();
     let session = variant.oracle_session(&england, &records);
     let mut scalars = CareerScalars {
         sel_team_number: setting.club,
@@ -357,14 +373,17 @@ pub fn play_case<T>(
         host: &mut host,
         hooks: &mut hooks,
     };
-    let mut simulation = Simulation::new(
-        Squads {
-            selected: Vec::new(),
-            career: None,
-        },
-        variant.session(&tactics, &orders),
-        england.loader(),
-    );
+    let simulation = || {
+        Simulation::new(
+            Squads {
+                selected: Vec::new(),
+                career: None,
+            },
+            variant.session(&tactics, &orders),
+            england.loader(),
+        )
+    };
+    let (mut preparation, mut simulation) = (simulation(), simulation());
     let mut rng = Rng::default();
     rng.secondary = Generator {
         seed,
@@ -378,6 +397,7 @@ pub fn play_case<T>(
         tournament: TournamentState::from_image(&[0; STATE_LEN]),
         play: &mut play,
         simulation: &mut simulation,
+        preparation: &mut preparation,
         running: running(index),
         rng,
         entrants: Entrants {
@@ -389,6 +409,13 @@ pub fn play_case<T>(
         },
         shown: Vec::new(),
     };
+    let generators = side.rng.clone();
+    prepare(&mut side);
+    side.rng = generators;
+    load(oracle, &fields, &side.state).expect("the career prepared");
+    side.state = read(oracle, &fields).expect("the career read");
+    side.competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
+    side.tournament = TournamentState::from_image(&[0; STATE_LEN]);
     let outcome = ours(&mut side);
     let Ours {
         state,

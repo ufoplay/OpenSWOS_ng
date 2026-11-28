@@ -22,7 +22,7 @@ use openswos_common::TeamFileNumber;
 use openswos_core::career::from_record::FromRecordError;
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::season_end::{
-    CountryEnd, EndRecords, Finished, FinishedKind, SeasonEndComponents, SeasonEndError,
+    CountryEnd, EndRecords, Finished, FinishedKind, Own, SeasonEndComponents, SeasonEndError,
     end_country,
 };
 use openswos_core::career::season_scratch::{GLOBAL_TEAM_NUMBERS, Scratch, ScratchError};
@@ -71,6 +71,8 @@ impl SeasonEndComponents for Recorded {
     fn competition_finished(&mut self, finished: Finished) {
         self.finished.push(finished);
     }
+
+    fn restore_early_table(&mut self, _: &mut RunningCompetition, _: u16) {}
 
     fn table_ended(&mut self, _: TeamFileNumber) {}
 
@@ -185,6 +187,7 @@ fn check(oracle: &mut Oracle, (country, index): (TeamFileNumber, usize), moves: 
         world,
         country,
         pitch: Pitch::Seasonal,
+        own: Own::default(),
     };
     let (outcome, played) = play_case(oracle, &setting, |ours| {
         let shown = &mut ours.shown;
@@ -207,7 +210,13 @@ fn check(oracle: &mut Oracle, (country, index): (TeamFileNumber, usize), moves: 
     });
     let id = format!("country {}", country.0);
     let flags = session_flags(season_harness::running(index));
-    let mut theirs = || oracle.end_country(country.0, (flags, SEASONAL), moves);
+    let mut theirs = || {
+        oracle.end_country(
+            country.0,
+            (flags, SEASONAL),
+            (moves, openswos_oracle::play::OwnRecords::default()),
+        )
+    };
     match outcome {
         Err(SeasonEndError::Halt(code) | SeasonEndError::Scratch(ScratchError::Halt(code))) => {
             assert_eq!(theirs().err(), Some(code), "{id}: upstream's halt");
