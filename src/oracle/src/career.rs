@@ -139,6 +139,12 @@ pub struct NationalTables {
     pub drawn: u16,
 }
 
+/// A competition's teams selected: the competition under way and the tournament's state after.
+pub type SelectedCompetition = (
+    Box<[u8; crate::running::IMAGE_LEN]>,
+    Box<[u8; crate::tournament::STATE_LEN]>,
+);
+
 /// A unit of upstream's European cups' entrants (src/career_eurocups.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntrantsCall {
@@ -809,6 +815,29 @@ impl Oracle {
     #[must_use]
     pub fn national_season_tables(&mut self) -> NationalTables {
         ffi::career::national_tables()
+    }
+
+    /// The regions' weights of a cup's and a tournament's clubs drawn from a team file.
+    #[must_use]
+    pub fn region_weights(&mut self) -> ([u8; 32], [u8; 32]) {
+        ffi::career::region_weights()
+    }
+
+    /// Upstream's competition's teams selected (`Career_InitCompetitionTeamSelection_Dispatch`)
+    /// of record `spec`'s bytes and division `index`, in a game of `game_type`, the career
+    /// `loaded` or not, an automatic advance running or not: the competition under way and the
+    /// tournament's state after (both cleared first).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn select_competition_teams(
+        &mut self,
+        spec: &[u8],
+        index: u16,
+        session: (u16, bool, bool),
+    ) -> Result<SelectedCompetition, u16> {
+        ffi::career::select_teams(spec, index, session)
     }
 
     /// The season end's European entrants set (`_primaryQualifiedTeamGrids`' run, the rest of

@@ -362,6 +362,11 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   classic world's groups none, `World_Nationals` the oracle's stub) alike: the tour's region,
   each halt, the generators and the career after (the contests' lists and counts, the season's
   competitions, `_careerCupPickList` by the save's ids in the career harness).
+- `tests/career_selection.rs`, a competition's teams selected: random records' specs (listed
+  teams, a division's, a cup's or a tournament's drawn), team files, selected teams, transfer
+  markets, clubs, games and generators: `Career_InitCompetitionTeamSelection_Dispatch`
+  (`Oracle::select_competition_teams`, the regions' weights `Oracle::region_weights`) alike: the
+  competition's lists, each halt, the generator and the career after.
 - `tests/career_season_review.rs`, the season's review: a random career at a season's end (its
   slots `slot_harness`'s, the competitions in play by upstream's ids, a national manager now and
   then, his nationality, trophies, review), random params, the stage titles

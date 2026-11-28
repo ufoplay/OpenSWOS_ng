@@ -2996,3 +2996,47 @@ pub(crate) fn trialist(slot: u16, convert: bool) -> Result<(), u16> {
         }
     })
 }
+
+/// The regions' weights of a cup's and a tournament's clubs drawn from a team file
+/// (`_careerRegionPickWeightsTable`, `…2`).
+pub(crate) fn region_weights() -> ([u8; 32], [u8; 32]) {
+    use super::bindings::competition_data_c as data;
+    // SAFETY: plain reads of tables the lock's holder owns.
+    unsafe {
+        (
+            data::_careerRegionPickWeightsTable,
+            data::_careerRegionPickWeightsTable2,
+        )
+    }
+}
+
+/// Upstream's competition's teams selected (`Career_InitCompetitionTeamSelection_Dispatch`) of
+/// the record `spec` (its bytes), the division `index`, in a game of `game_type`, the career
+/// `loaded` or not, an automatic advance running or not, the competition under way and the
+/// tournament's state cleared first: the two after; or its halt.
+pub(crate) fn select_teams(
+    spec: &[u8],
+    index: u16,
+    (game_type, loaded, auto_advance): (u16, bool, bool),
+) -> Result<crate::career::SelectedCompetition, u16> {
+    use super::bindings::career_teams_c as career_teams;
+    use super::bindings::diy_competition_c as diy;
+    let mut spec = spec.to_vec();
+    // SAFETY: plain writes of the lock's holder's globals (the two cleared within their sizes),
+    // then upstream's function on them, the spec a buffer of its record's size.
+    unsafe {
+        (&raw mut diy::_diyCompetitionStart)
+            .cast::<u8>()
+            .write_bytes(0, super::running::IMAGE_LEN);
+        super::tournament::write(&[0; super::tournament::STATE_LEN]);
+        super::stubs::_gameType = game_type;
+        super::stubs::_careerLoadedFlag = u16::from(loaded);
+        imports::_careerAutoAdvanceInProgress = [u16::from(auto_advance)];
+        let selected = super::halting(|| {
+            career_teams::Career_InitCompetitionTeamSelection_Dispatch(spec.as_mut_ptr(), index)
+        });
+        imports::_careerAutoAdvanceInProgress = [0];
+        selected?;
+    }
+    Ok((super::league::image(), super::tournament::read()))
+}

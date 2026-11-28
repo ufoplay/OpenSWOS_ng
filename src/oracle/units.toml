@@ -648,7 +648,12 @@ variables = ["UQ_CP", "UQ_NCP"]
 # next loaded); its other functions are the career's (M7).
 [[unit]]
 path = "src/career_teams.c"
-functions = ["DIY_AdvanceToNextCompetitionSlot", "CareerTeams_FindInCache", "GetTeamPointer"]
+functions = [
+    "DIY_AdvanceToNextCompetitionSlot",
+    "CareerTeams_FindInCache",
+    "GetTeamPointer",
+    "Career_InitCompetitionTeamSelection_Dispatch",
+]
 # The transfer market's teams' lookup (M7 #6c), a static function. A team's record by its number
 # (`GetTeamPointer`) renamed `upstream_*`: the oracle's stub of its name gives the match's teams,
 # or upstream's (the career's held teams) when a career test asks (M7 #6f).
@@ -1129,6 +1134,9 @@ variables = [
     "_ecQualifyingGroupsTable",
     "_worldCupQualifyingGroupsTable",
     "_tourStringTable",
+    # The regions' weights of a cup's and a tournament's clubs drawn from a team file (M7 #8g1).
+    "_careerRegionPickWeightsTable",
+    "_careerRegionPickWeightsTable2",
 ]
 
 [[data]]

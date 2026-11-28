@@ -252,6 +252,10 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   sorted by price; the friendlies' teams drawn among the world's national teams
   (`NationalWorld`); the season's competitions kept in `CareerState::contests`
   (`state::CupPick`).
+- `career::selection`: a competition's teams selected (M7 #8g1, `select_teams`): its record's
+  listed teams or its team file's (a league's division's clubs, a cup's and a tournament's drawn
+  region by region, `Spec`), their records put among the career's selected teams when the career
+  holds none of them; the regions' weights and second files the world's (`SelectionWorld`).
 - `career::season_review`: the season's review (M7 #8a): the last national call
   (`update_nationality_call`), the review (`season_review`), the chairman's word
   (`season_opinion`, `chairman_opinion`); `career::national`, the world's national teams.

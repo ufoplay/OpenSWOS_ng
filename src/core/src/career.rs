@@ -24,6 +24,7 @@ pub mod pool;
 pub mod roster;
 pub mod season_money;
 pub mod season_review;
+pub mod selection;
 pub mod squad;
 pub mod state;
 pub mod tables;
