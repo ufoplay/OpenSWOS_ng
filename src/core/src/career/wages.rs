@@ -7,8 +7,10 @@
 //! (`Career_RemovePlayerWeeklyWageAndRecalcWeeklyWages`).
 //!
 //! The club is the career's (`_selTeamNumber`'s record, `_careerTeam`, and its line-up,
-//! `_currentMatchPlayers`). Upstream reads the menu's current team instead when it is the club
-//! (`_currentTeamNumber`, `_currentTeam`, `_playerPositions`), a copy the view keeps.
+//! `_currentMatchPlayers`). A wage reckoned reads the player where upstream's `GetPlayer`
+//! reaches him (`CareerState::club_players`: the menus' current team's copy when it is the
+//! club, `_currentTeamNumber`, `_currentTeam`); the other functions take the club's players
+//! their caller reads.
 
 use thiserror::Error;
 
@@ -87,6 +89,11 @@ pub enum WageError {
         /// The record it fields.
         record: u8,
     },
+    /// A trialist's or a reserve's wage while the menus show the club: upstream reads his form
+    /// modifier by the distance of the current team's copy of him from the club's record (an
+    /// address of the build's layout).
+    #[error("the player of record {0} shown: his form modifier is the build's layout's")]
+    ShownModifier(usize),
     /// The club's state does not give its team.
     #[error(transparent)]
     State(#[from] CareerStateError),
@@ -176,16 +183,23 @@ fn step(club: &MatchTeam, slot: usize) -> Result<u8, WageError> {
 ///
 /// # Errors
 ///
-/// As [`displayed_value`]; [`WageError::Divisor`], and as [`total_wages`]. The state is left.
+/// As [`displayed_value`]; [`WageError::ShownModifier`], [`WageError::Divisor`], and as
+/// [`total_wages`]. The state is left.
 pub fn update_wage(
     state: &mut CareerState,
     params: &CareerParams,
     slot: usize,
     facts: WageFacts,
 ) -> Result<(), WageError> {
-    let club = state.club_team()?;
-    let base = value_base(state, &club, slot)?;
+    let club = state.club_players()?;
+    if slot >= CAREER_LINE_UP {
+        return Err(WageError::Player(slot));
+    }
     let form = club.form(slot).cast_unsigned();
+    if state.club_players_in_current() && (form == TRIALIST || form == RESERVE) {
+        return Err(WageError::ShownModifier(slot));
+    }
+    let base = value_base(state, &club, slot)?;
     let share = if form == TRIALIST {
         Some(UnsignedKnob::WageTrialistPct)
     } else if form == RESERVE || facts.own_extra {
@@ -238,16 +252,18 @@ fn set_wage(state: &mut CareerState, slot: usize, wage: i32) -> Result<(), WageE
     Ok(())
 }
 
-/// The club's weekly wages (`recalcTotalWeeklyWages`): the wages of the players its line-up's
-/// first `_careerNumPlayers` places field, in a 32-bit word that wraps.
+/// The club's weekly wages (`recalcTotalWeeklyWages`): the wages of the players the first
+/// `_careerNumPlayers` places of its order field (upstream's `GetPlayerAtIndex`'s: its line-up,
+/// the menus' positions when they show the club, `CareerState::club_order`), in a 32-bit word
+/// that wraps.
 ///
 /// # Errors
 ///
-/// [`WageError::Players`] past the line-up's places, [`WageError::LineUp`] when a place
-/// fields a record past the wages.
+/// [`WageError::Players`] past the order's places, [`WageError::LineUp`] when a place fields a
+/// record past the wages.
 pub fn total_wages(state: &CareerState, wages: &[i32]) -> Result<u32, WageError> {
     let players = state.scalars.career_num_players;
-    let line_up = &state.scalars.current_match_players;
+    let line_up = state.club_order();
     let places = line_up
         .get(..usize::from(players))
         .ok_or(WageError::Players(players))?;
@@ -284,9 +300,14 @@ mod tests {
     /// The first player record's offset in the club's.
     const FIRST: usize = RECORD_LEN - PLAYER_LEN * 16;
 
+    /// The club's number (the menus' current team none).
+    const CLUB: u16 = 0x0B01;
+
     fn career(players: u16) -> CareerState {
         let scalars = CareerScalars {
+            sel_team_number: CLUB,
             current_match_players: (0..32).collect(),
+            player_positions: (0..32).collect(),
             career_num_players: players,
             player_form_modifiers: vec![0; 32],
             weekly_wage_by_player_index: vec![0; 32],
@@ -387,6 +408,40 @@ mod tests {
         update_wage(&mut state, &params, 5, facts).expect("a wage");
         assert_eq!(state.scalars.weekly_wage_by_player_index[5], 0);
         assert_eq!(state.scalars.weekly_player_wages, 7);
+    }
+
+    #[test]
+    fn a_wage_reads_the_menus_copy_of_the_club_when_it_shows_it() {
+        let mut state = career(3);
+        state.scalars.current_team_number = CLUB;
+        set(&mut state, 5, PRICE, 10);
+        let params = CareerParams::default();
+        update_wage(&mut state, &params, 5, WageFacts::default()).expect("a wage");
+        // The copy's player: price 0, value index 5, its base 25 (thousands).
+        let wage = 25 * 1000 / 768 * 96;
+        assert_eq!(state.scalars.weekly_wage_by_player_index[5], wage);
+        state.teams.current[FIRST + 5 * PLAYER_LEN + FORM] = TRIALIST;
+        assert_eq!(
+            update_wage(&mut state, &params, 5, WageFacts::default()),
+            Err(WageError::ShownModifier(5))
+        );
+        assert_eq!(
+            update_wage(&mut state, &params, 32, WageFacts::default()),
+            Err(WageError::Player(32))
+        );
+        // The total by the menus' positions, not the line-up (its third place another's).
+        state.scalars.player_positions = vec![5, 0, 0];
+        state.scalars.current_match_players[2] = 9;
+        state.scalars.weekly_wage_by_player_index[9] = 3;
+        assert_eq!(
+            total_wages(&state, &state.scalars.weekly_wage_by_player_index),
+            Ok(wage.cast_unsigned())
+        );
+        state.scalars.current_team_number = 0;
+        assert_eq!(
+            total_wages(&state, &state.scalars.weekly_wage_by_player_index),
+            Ok(3)
+        );
     }
 
     #[test]

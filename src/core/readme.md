@@ -152,7 +152,8 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   market's and the current team (`Teams`, M7 #6c), looked up by their numbers
   (`CareerState::cached_team`, `held_team`, `cached_prices`); the club's players where
   upstream's `GetPlayer` reaches them (`club_players`: the current team's buffer when it is the
-  club, M7 #6d).
+  club, M7 #6d) and the order its `GetPlayerAtIndex` reaches them by (`club_order`: the menus'
+  positions then), which the wages follow.
 - `career::board`: the board's confidence (M7 #3a): the club's lead over its expected rank
   (`confidence_delta`), the confidence (`confidence_score`), the trophies' score
   (`update_confidence_score`), the history moved on (`push_confidence_history`).

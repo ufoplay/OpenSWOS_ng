@@ -553,17 +553,21 @@ static mut WAGE_FACTS: [(bool, u8); WAGE_RECORDS] = [(false, 0); WAGE_RECORDS];
 /// The club's records the wages' facts cover.
 const WAGE_RECORDS: usize = 32;
 
-/// The club's record a player's (`PlayerFile *`) is, if one of the club's.
+/// The club's record a player's (`PlayerFile *`) is, if one of the club's or of the menus'
+/// current team's copy of it.
 fn club_record(player: *const c_void) -> Option<usize> {
     /// A team record's header's bytes (`sizeof(TeamFile)`).
     const HEADER: usize = 76;
     /// A player's record's bytes.
     const PLAYER: usize = 38;
-    let club = (&raw const buffers::_careerTeam).addr();
-    let offset = player.addr().checked_sub(club + HEADER)?;
-    (offset % PLAYER == 0)
-        .then_some(offset / PLAYER)
-        .filter(|&record| record < WAGE_RECORDS)
+    let record_in = |buffer: usize| {
+        let offset = player.addr().checked_sub(buffer + HEADER)?;
+        (offset % PLAYER == 0)
+            .then_some(offset / PLAYER)
+            .filter(|&record| record < WAGE_RECORDS)
+    };
+    record_in((&raw const buffers::_careerTeam).addr())
+        .or_else(|| record_in((&raw const buffers::_currentTeam).addr()))
 }
 
 /// Whether a player is one of a world club's own extras (src/squad_extras.c): the test's.

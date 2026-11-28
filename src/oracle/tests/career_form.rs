@@ -116,7 +116,10 @@ fn legitimate(error: FormError, state: &CareerState) -> bool {
         FormError::Wage(WageError::Players(players)) => usize::from(players) > CAREER_LINE_UP,
         FormError::Wage(WageError::LineUp { record, .. }) => usize::from(record) >= CAREER_LINE_UP,
         FormError::Wage(WageError::Player(slot)) => slot >= CAREER_LINE_UP,
-        FormError::Wage(WageError::Entries(_) | WageError::State(_)) | FormError::State(_) => false,
+        FormError::Wage(
+            WageError::Entries(_) | WageError::ShownModifier(_) | WageError::State(_),
+        )
+        | FormError::State(_) => false,
     }
 }
 

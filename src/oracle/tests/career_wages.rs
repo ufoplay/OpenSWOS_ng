@@ -2,16 +2,19 @@
 //! career's tables (`_avgTeamValues`, `_avgTeamValueBases`, `kPlayerAgeToFormDivisorTable`) as
 //! upstream's; on a random career club (its 32 records random, their prices mostly within the
 //! steps, their forms now and then a trialist's or a reserve's, its form modifiers, wages and
-//! line-up random, its players mostly within its places, the wages' divisor mostly not zero),
-//! random wage params (`wage_trialist_pct`, `wage_reserve_pct`, `wage_scale`, `wage_pct`, by
-//! upstream's loader) and random world facts of each record (a world club's own extra, a B
-//! team's call-up's kind, the oracle's stubs): a player's age-adjusted form, displayed value
-//! and value's base (`GetAgeAdjustedPlayerFormFactor`, `GetDisplayedPlayerValue`,
-//! `GetAvgTeamValueBaseForCurrentPlayer`), his wage reckoned
-//! (`Career_UpdatePlayerWeeklyWageCache`) or removed
+//! line-up random, its players mostly within its places, the wages' divisor mostly not zero;
+//! the menus' current team now and then the club, its copy random), random wage params
+//! (`wage_trialist_pct`, `wage_reserve_pct`, `wage_scale`, `wage_pct`, by upstream's loader)
+//! and random world facts of each record (a world club's own extra, a B team's call-up's kind,
+//! the oracle's stubs): a player's age-adjusted form, displayed value and value's base
+//! (`GetAgeAdjustedPlayerFormFactor`, `GetDisplayedPlayerValue`,
+//! `GetAvgTeamValueBaseForCurrentPlayer`, the base of the player `GetPlayer` reaches), his wage
+//! reckoned (`Career_UpdatePlayerWeeklyWageCache`) or removed
 //! (`Career_RemovePlayerWeeklyWageAndRecalcWeeklyWages`), the career after alike. Cases ours
 //! refuses (a record past the club's, a price past the steps, a zero divisor, a line-up past
-//! the wages: upstream reads past its tables or divides by zero) are left out.
+//! the wages: upstream reads past its tables or divides by zero; a trialist's or a reserve's
+//! wage or base while the menus show the club: upstream reads his modifier at an address of
+//! its layout) are left out.
 #![cfg(not(oracle_unavailable))]
 
 mod career_harness;
@@ -77,27 +80,32 @@ fn club() -> impl Strategy<Value = Vec<u8>> {
         })
 }
 
-/// The club's money and line-up: its form modifiers, its wages, its line-up (mostly within
-/// its records), its players (mostly within its places), the wages' divisor (mostly not zero),
-/// its number (not the menus' current team's, none).
+/// The club's money and line-up: its form modifiers, its wages, its line-up and the menus'
+/// positions (mostly within its records), its players (mostly within its places), the wages'
+/// divisor (mostly not zero), its number (not the menus' current team's, none: the test makes
+/// it the current team's now and then, the copy's players random).
 fn scalars() -> impl Strategy<Value = CareerScalars> {
     let places = u8::try_from(CAREER_LINE_UP).expect("32");
     (
         prop::collection::vec(any::<u8>(), CAREER_LINE_UP),
         prop::collection::vec(prop_oneof![-5000..5000i32, any::<i32>()], CAREER_LINE_UP),
         prop::collection::vec(
-            prop_oneof![60 => 0..places, 1 => any::<u8>()],
-            CAREER_LINE_UP,
+            prop::collection::vec(
+                prop_oneof![60 => 0..places, 1 => any::<u8>()],
+                CAREER_LINE_UP,
+            ),
+            2,
         ),
         prop_oneof![30 => 0..=u16::from(places), 1 => any::<u16>()],
         prop_oneof![30 => 1..=u16::MAX, 1 => Just(0)],
         1..=u16::MAX,
     )
         .prop_map(
-            |(modifiers, wages, line_up, players, divisor, number)| CareerScalars {
+            |(modifiers, wages, mut orders, players, divisor, number)| CareerScalars {
                 player_form_modifiers: modifiers,
                 weekly_wage_by_player_index: wages,
-                current_match_players: line_up,
+                player_positions: orders.pop().expect("the menus' positions"),
+                current_match_players: orders.pop().expect("the line-up"),
                 career_num_players: players,
                 wage_scaling_divisor: divisor,
                 sel_team_number: number,
@@ -156,12 +164,18 @@ fn legitimate(state: &CareerState, error: WageError) -> bool {
     match error {
         WageError::Player(slot) => slot >= CAREER_LINE_UP,
         WageError::Price { slot, price } => {
-            state.club[FIRST + slot * PLAYER_LEN + PRICE] == price && price >= STEPS
+            let at = FIRST + slot * PLAYER_LEN + PRICE;
+            let copy = state.club_players_in_current() && state.teams.current[at] == price;
+            (state.club[at] == price || copy) && price >= STEPS
         }
         WageError::Divisor => scalars.wage_scaling_divisor == 0,
         WageError::Players(players) => usize::from(players) > CAREER_LINE_UP,
         WageError::LineUp { place, record } => {
-            scalars.current_match_players[place] == record && usize::from(record) >= CAREER_LINE_UP
+            state.club_order()[place] == record && usize::from(record) >= CAREER_LINE_UP
+        }
+        WageError::ShownModifier(slot) => {
+            let form = state.teams.current[FIRST + slot * PLAYER_LEN + FORM];
+            state.club_players_in_current() && TRIAL_FORMS.contains(&form)
         }
         WageError::Entries(_) | WageError::State(_) => false,
     }
@@ -187,12 +201,18 @@ proptest! {
     fn the_club_s_wages_are_upstream_s(
         (club, scalars) in (club(), scalars()),
         (text, facts) in (params(), facts()),
-        case in case(),
+        (case, current, shown) in (case(), club(), prop_oneof![3 => Just(false), 1 => Just(true)]),
     ) {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
         let club: [u8; CAREER_RECORD_LEN] = club.try_into().expect("the club's bytes");
-        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default() };
+        let current: [u8; CAREER_RECORD_LEN] = current.try_into().expect("the copy's bytes");
+        let mut scalars = scalars;
+        if shown {
+            scalars.current_team_number = scalars.sel_team_number;
+        }
+        let teams = Teams { current: Box::new(current), ..Teams::default() };
+        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         oracle.set_wage_facts(facts);
@@ -203,10 +223,19 @@ proptest! {
         let outcome = match case {
             Case::Value(slot) => {
                 let slot = usize::from(slot);
+                // The base is of the player upstream's `GetPlayer` reaches: the copy's when the
+                // menus show the club, its trialists' and reserves' modifiers the layout's.
+                let players = state.club_players().map_err(|error| TestCaseError::fail(error.to_string()))?;
+                let shown = slot < CAREER_LINE_UP
+                    && state.club_players_in_current()
+                    && TRIAL_FORMS.contains(&players.form(slot).cast_unsigned());
+                if shown {
+                    return Ok(());
+                }
                 (
                     age_adjusted_form(&state, &team, slot),
                     displayed_value(&state, &team, slot),
-                    value_base(&state, &team, slot),
+                    value_base(&state, &players, slot),
                 )
             }
             Case::Call(CareerFn::UpdateWage { slot }) => {

@@ -172,6 +172,7 @@ mod tests {
 
     fn state() -> CareerState {
         let scalars = CareerScalars {
+            sel_team_number: 0x0B01,
             current_match_players: (0..32).collect(),
             career_num_players: 16,
             player_form_modifiers: vec![12; 32],

@@ -245,6 +245,19 @@ impl CareerState {
         self.scalars.current_team_number == self.scalars.sel_team_number
     }
 
+    /// The order upstream's `GetPlayerAtIndex` reaches the club's players by
+    /// (`GetPlayerAtIndex(_selTeamNumber, …)`): the menus' current team's positions
+    /// (`_playerPositions`) when it is the club ([`Self::club_players_in_current`]), else the
+    /// club's line-up (`_currentMatchPlayers`).
+    #[must_use]
+    pub fn club_order(&self) -> &[u8] {
+        if self.club_players_in_current() {
+            &self.scalars.player_positions
+        } else {
+            &self.scalars.current_match_players
+        }
+    }
+
     /// The club's players where upstream's `GetPlayer` reaches them
     /// ([`Self::club_players_in_current`]), fielding the scalars' line-up.
     ///
@@ -367,8 +380,14 @@ mod tests {
             .set_club_players(&line_up)
             .expect("a career's record");
         assert_eq!((changed.club[0], changed.teams.current[0]), (0, 8));
+        state.scalars.player_positions = vec![9; CAREER_LINE_UP];
+        assert_eq!(
+            state.club_order(),
+            state.scalars.current_match_players.as_slice()
+        );
         state.scalars.current_team_number = 0x0B01;
         assert!(state.club_players_in_current());
+        assert_eq!(state.club_order(), [9; CAREER_LINE_UP]);
         assert_eq!(state.club_players().map(|team| team.image()[0]), Ok(8));
         state.set_club_players(&line_up).expect("a career's record");
         assert_eq!((state.club[0], state.teams.current[0]), (7, 0));
