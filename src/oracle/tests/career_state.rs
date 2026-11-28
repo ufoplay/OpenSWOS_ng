@@ -11,7 +11,7 @@ mod career_harness;
 use career_harness::{fields, load, normalized, random_values, read, scalars_of, table_values};
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::state::{
-    CareerState, JOB_OFFER_LEN, MARKET_PLAYER_LEN, Markets, ORIGINAL_FOREIGN_POOL,
+    CareerState, Contests, JOB_OFFER_LEN, MARKET_PLAYER_LEN, Markets, ORIGINAL_FOREIGN_POOL,
     ORIGINAL_JOB_OFFERS, POOL_RECORD_LEN, POOL_RECORDS, SeasonTotals, TRANSFER_OFFER_LEN,
     TRANSFER_OFFERS, Teams,
 };
@@ -99,9 +99,46 @@ proptest! {
             season: SeasonTotals::default(),
             markets,
             teams: Teams::default(),
+            contests: Contests::default(),
         };
         load(&mut oracle, &fields, &state).map_err(TestCaseError::fail)?;
         let back = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         prop_assert_eq!(back.markets, state.markets);
     }
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(32))]
+
+    /// The career's contests' copies (each's team list of its template's length, random; the
+    /// two copies' team counts) set in upstream's globals and read back as themselves.
+    #[test]
+    fn the_contests_copies_are_upstream_s(
+        bytes in prop::collection::vec(any::<u8>(), CONTEST_BYTES),
+        dynamic in any::<[u8; 2]>(),
+    ) {
+        let mut oracle = Oracle::lock();
+        let fields = oracle.career_scalar_fields();
+        let mut drawn = bytes.into_iter();
+        let team_lists: Vec<Vec<u8>> = oracle
+            .career_contest_list_lengths()
+            .into_iter()
+            .map(|len| drawn.by_ref().take(len.unwrap_or_default()).collect())
+            .collect();
+        prop_assert!(team_lists.iter().any(|list| !list.is_empty()), "some copies hold lists");
+        let state = CareerState {
+            scalars: CareerScalars { current_match_players: (0..32).collect(), ..CareerScalars::default() },
+            club: Box::new([0; CAREER_RECORD_LEN]),
+            season: SeasonTotals::default(),
+            markets: Markets::default(),
+            teams: Teams::default(),
+            contests: Contests { team_lists, dynamic },
+        };
+        load(&mut oracle, &fields, &state).map_err(TestCaseError::fail)?;
+        let back = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
+        prop_assert_eq!(back.contests, state.contests);
+    }
+}
+
+/// The bytes the contests' copies' team lists are drawn from, at most.
+const CONTEST_BYTES: usize = 8192;

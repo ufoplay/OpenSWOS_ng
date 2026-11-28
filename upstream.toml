@@ -441,7 +441,7 @@ checkout = [
 "src/car_rebuild_names_dos.inc" = { area = "out_of_scope", status = "not_ported", notes = "build/debug/diagnostics (out of scope)" }
 "src/career_autopilot.c" = { area = "core", status = "todo", notes = "the career autopilot: the golden careers' test driver" }
 "src/career_board_confidence.c" = { area = "core", status = "todo", notes = "career" }
-"src/career_comp_copies.c" = { area = "core", status = "todo", notes = "career" }
+"src/career_comp_copies.c" = { area = "core", status = "partial", migrated_at = "df643c28354d454cfe2788613b38b7b142282d1a", rust = ["src/core/src/career/state.rs"], notes = "career: the career's contests' copies' storage. M7 #8b: what the career changes of them, each copy's team list and the two copies' team counts (core::career::state::Contests); the rest of each copy its world's record" }
 "src/career_copa.c" = { area = "core", status = "todo", notes = "career" }
 "src/career_counters.c" = { area = "core", status = "partial", migrated_at = "df643c28354d454cfe2788613b38b7b142282d1a", rust = ["src/core/src/career/state.rs"], notes = "career: the career's globals' storage. M7 #1: those the save's scalar table names (core::career::state's scalars: career_save::CareerScalars) and the club's record (_careerTeam); what they mean with the units that read them" }
 "src/career_diy_league_state.c" = { area = "core", status = "partial", migrated_at = "df643c28354d454cfe2788613b38b7b142282d1a", rust = ["src/core/src/career/state.rs"], notes = "career: the career's globals' storage. M7 #1: those the save's scalar table names (core::career::state's scalars: career_save::CareerScalars) and the club's record (_careerTeam); what they mean with the units that read them" }

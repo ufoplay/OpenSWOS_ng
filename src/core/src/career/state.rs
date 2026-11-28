@@ -25,6 +25,21 @@ pub struct CareerState {
     pub markets: Markets,
     /// The career's other teams.
     pub teams: Teams,
+    /// The career's contests' copies as it changes them.
+    pub contests: Contests,
+}
+
+/// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,
+/// the rest of each its world's record): each copy's team list (`comp_copy_teamlists`: its
+/// `{country, ordinal}` byte pairs, empty for a copy without one, in the contests' order), the
+/// team counts the career sets in two copies (`comp_copy_dynamic`: World Cup qualifying group
+/// 8's and Oceania's qualification's byte 13).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Contests {
+    /// Each copy's team list.
+    pub team_lists: Vec<Vec<u8>>,
+    /// The two copies' team counts.
+    pub dynamic: [u8; 2],
 }
 
 /// The career's other teams, upstream's records as the save writes them: the competitions'
@@ -370,6 +385,7 @@ mod tests {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams::default(),
+            contests: Contests::default(),
         }
     }
 

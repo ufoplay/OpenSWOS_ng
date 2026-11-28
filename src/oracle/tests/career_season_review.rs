@@ -24,7 +24,7 @@ use openswos_core::career::params::CareerParams;
 use openswos_core::career::season_review::{
     ReviewError, chairman_opinion, season_review, update_nationality_call,
 };
-use openswos_core::career::state::{CareerState, Markets, SeasonTotals, Teams};
+use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::trophies::{Class, Played};
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::place::{PlaceError, Zones};
@@ -166,7 +166,7 @@ proptest! {
         scalars.tertiary_competition_context = images[2].clone();
         scalars.euro_cups_competition_context = images[3].clone();
         let club: [u8; CAREER_RECORD_LEN] = club.try_into().expect("the club's bytes");
-        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default() };
+        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default() };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let _ = oracle.load_career_params(&folder(), &text);
         let params = CareerParams::of(Some(&CareerParamsJsonFormat::import(&text).expect("params")));

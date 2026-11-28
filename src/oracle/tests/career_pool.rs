@@ -20,7 +20,7 @@ use openswos_core::career::pool::{
     PoolError, add_pool_player, apply_all, apply_pending, apply_settled, patch_team,
 };
 use openswos_core::career::state::{
-    CareerState, MARKET_PLAYER_LEN, Markets, SeasonTotals, TeamFile, Teams,
+    CareerState, Contests, MARKET_PLAYER_LEN, Markets, SeasonTotals, TeamFile, Teams,
 };
 use openswos_core::sim::{CAREER_RECORD_LEN, PLAYER_LEN, PLAYERS, RECORD_LEN};
 use openswos_oracle::Oracle;
@@ -172,7 +172,7 @@ proptest! {
         let markets = Markets { foreign_pool, ..Markets::default() };
         let file = loaded.map(|(number, records)| TeamFile { number: number.min(NO_FILE - 1), records });
         let teams = Teams { selected, tmd: Vec::new(), current: Box::new([0; CAREER_RECORD_LEN]), file };
-        let drawn = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets, teams };
+        let drawn = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets, teams, contests: Contests::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let game = if season { Game::Season } else { Game::Career };

@@ -180,7 +180,7 @@ fn deduct_week(state: &mut CareerState) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::career::state::{Markets, SeasonTotals, Teams};
+    use crate::career::state::{Contests, Markets, SeasonTotals, Teams};
     use crate::sim::CAREER_RECORD_LEN;
 
     /// A key cache's bytes in the tests.
@@ -228,6 +228,7 @@ mod tests {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams::default(),
+            contests: Contests::default(),
         }
     }
 

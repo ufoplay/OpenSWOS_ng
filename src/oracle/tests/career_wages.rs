@@ -24,7 +24,7 @@ use openswos_career_params_json_resource::CareerParamsJsonFormat;
 use openswos_career_save_resource::CareerScalars;
 use openswos_common::Importer;
 use openswos_core::career::params::CareerParams;
-use openswos_core::career::state::{CareerState, Markets, SeasonTotals, Teams};
+use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::tables::{FORM_DIVISORS, VALUE_BASES, VALUE_INDICES};
 use openswos_core::career::wages::{
     WageError, WageFacts, age_adjusted_form, displayed_value, remove_wage, update_wage, value_base,
@@ -212,7 +212,7 @@ proptest! {
             scalars.current_team_number = scalars.sel_team_number;
         }
         let teams = Teams { current: Box::new(current), ..Teams::default() };
-        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams };
+        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams, contests: Contests::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         oracle.set_wage_facts(facts);

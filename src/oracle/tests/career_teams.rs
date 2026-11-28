@@ -11,7 +11,7 @@ mod career_harness;
 
 use career_harness::{load, read};
 use openswos_career_save_resource::CareerScalars;
-use openswos_core::career::state::{CareerState, HeldTeam, Markets, SeasonTotals, Teams};
+use openswos_core::career::state::{CareerState, Contests, HeldTeam, Markets, SeasonTotals, Teams};
 use openswos_core::sim::{CAREER_RECORD_LEN, RECORD_LEN};
 use openswos_oracle::Oracle;
 use proptest::prelude::*;
@@ -73,6 +73,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams { selected, tmd, current, file: None },
+            contests: Contests::default(),
         };
         load(&mut oracle, &fields, &state).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;

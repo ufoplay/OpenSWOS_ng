@@ -30,7 +30,7 @@ use openswos_core::career::match_stats::Game;
 use openswos_core::career::national::NationalTeam;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::state::{
-    CareerState, JOB_OFFER_LEN, Markets, ORIGINAL_JOB_OFFERS, SeasonTotals, Teams,
+    CareerState, Contests, JOB_OFFER_LEN, Markets, ORIGINAL_JOB_OFFERS, SeasonTotals, Teams,
 };
 use openswos_core::career::team_file::{TeamFileError, TeamFiles, TeamReader};
 use openswos_core::competition::league::split::SplitState;
@@ -334,6 +334,7 @@ proptest! {
             season: SeasonTotals { weeks_deducted: weeks, ..SeasonTotals::default() },
             markets,
             teams: Teams { selected, tmd, ..Teams::default() },
+            contests: Contests::default(),
         };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let ((seed, xor_index, xor_key), (seed2, xor_index2, xor_key2)) = (rand, rand2);

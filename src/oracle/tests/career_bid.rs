@@ -23,7 +23,7 @@ use openswos_common::Importer;
 use openswos_core::career::bid::{Bid, BidError, TOO_MANY_PLAYERS, Verdict, evaluate_bid};
 use openswos_core::career::offers::OfferError;
 use openswos_core::career::params::CareerParams;
-use openswos_core::career::state::{CareerState, Markets, SeasonTotals, Teams};
+use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::tables::VALUE_BASES;
 use openswos_core::career::wages::WageError;
 use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN};
@@ -213,7 +213,7 @@ proptest! {
             scalars.current_team_number = seller;
         }
         let state_teams = Teams { selected, tmd, current: Box::new(current), file: None };
-        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: state_teams };
+        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: state_teams, contests: Contests::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (rand_seed, xor_index, xor_key) = rand2;
         oracle.set_rand2_state(RandState { seed: rand_seed, xor_index, xor_key });

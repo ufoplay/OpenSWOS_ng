@@ -322,7 +322,10 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   (`_careerTeam`), set in upstream's globals and read back as `core::career::state::CareerState`,
   loaded again and read back as themselves; the markets' records (a pool of 432 or more, five
   offers, queues of 5 to 20) set and read back as themselves (`Oracle::set_career_markets`,
-  `career_markets`). The career's storage files are data units; the globals the oracle's stubs
+  `career_markets`); the career's contests' copies (each's team list of its template's length,
+  the two copies' team counts) set and read back as themselves (`Oracle::set_career_contests`,
+  `career_contests`: the copies made from their templates, as a career's start does). The
+  career's storage files are data units; the globals the oracle's stubs
   already hold are `replaced` (weak).
 - `tests/career_bid.rs`, the club's bids: a random career (its markets holding some of the selling
   club's players, its tries, the month and the seeds), random bids (one or two wanted, none to two

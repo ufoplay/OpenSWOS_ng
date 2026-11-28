@@ -16,7 +16,7 @@ mod squad_names;
 
 use career_harness::{load, read};
 use openswos_career_save_resource::CareerScalars;
-use openswos_core::career::state::{CareerState, Markets, SeasonTotals, Teams};
+use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::trialist::{TrialistError, convert_to_trialist, generate_trialist};
 use openswos_core::sim::{CAREER_RECORD_LEN, PLAYER_LEN};
 use openswos_oracle::Oracle;
@@ -79,6 +79,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams { selected, tmd, current, file: None },
+            contests: Contests::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;

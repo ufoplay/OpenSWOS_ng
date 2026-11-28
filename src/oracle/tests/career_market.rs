@@ -22,7 +22,7 @@ use openswos_core::career::market::{
 };
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::state::{
-    CareerState, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams,
+    CareerState, Contests, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams,
 };
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
@@ -258,7 +258,7 @@ proptest! {
         scalars.home_market_players.resize(size("home_market_players"), 0);
         scalars.foreign_market_players.resize(size("foreign_market_players"), 0);
         let markets = Markets { transfer_offers: offers.try_into().expect("five offers"), ..Markets::default() };
-        let drawn = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets, teams: Teams::default() };
+        let drawn = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets, teams: Teams::default(), contests: Contests::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let _ = oracle.load_career_params(&folder(), &text);

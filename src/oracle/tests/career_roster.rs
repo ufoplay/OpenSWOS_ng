@@ -42,7 +42,8 @@ use openswos_core::career::roster::{
     add_trial_player_at, adjust_for_trialists, leaving_coming, new_player_place, remove_player,
 };
 use openswos_core::career::state::{
-    CareerState, HeldTeam, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams,
+    CareerState, Contests, HeldTeam, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS,
+    Teams,
 };
 use openswos_core::career::trialist::TrialistError;
 use openswos_core::career::wages::{WageError, WageFacts};
@@ -521,6 +522,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets,
             teams: Teams { selected, tmd, current, file: None },
+            contests: Contests::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand;

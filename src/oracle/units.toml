@@ -1035,6 +1035,8 @@ variables = [
 
 [[data]]
 path = "src/career_comp_copies.c"
+# The career's contests' copies the season changes (M7 #8b): the two whose team counts it sets.
+variables = ["_worldCupQualifyingGroup8Copy", "_oceaniaWorldCupQualificationCopy"]
 
 [[data]]
 path = "src/simulation_data.c"

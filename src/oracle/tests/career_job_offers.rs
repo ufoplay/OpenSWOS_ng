@@ -24,7 +24,9 @@ use openswos_core::career::job_offers::{
 };
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::params::CareerParams;
-use openswos_core::career::state::{CareerState, JOB_OFFER_LEN, Markets, SeasonTotals, Teams};
+use openswos_core::career::state::{
+    CareerState, Contests, JOB_OFFER_LEN, Markets, SeasonTotals, Teams,
+};
 use openswos_core::career::team_file::{TeamFileError, TeamFiles, TeamReader};
 use openswos_core::sim::{CAREER_RECORD_LEN, RECORD_LEN};
 use openswos_core::world::TEAM_FILES;
@@ -232,6 +234,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets,
             teams: Teams { selected, ..Teams::default() },
+            contests: Contests::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;

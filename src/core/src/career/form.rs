@@ -157,7 +157,7 @@ pub fn apply_after_match(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::career::state::{Markets, SeasonTotals, Teams};
+    use crate::career::state::{Contests, Markets, SeasonTotals, Teams};
     use crate::sim::{CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN};
     use openswos_career_save_resource::CareerScalars;
 
@@ -186,6 +186,7 @@ mod tests {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams::default(),
+            contests: Contests::default(),
         }
     }
 

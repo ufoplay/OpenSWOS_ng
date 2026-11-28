@@ -35,8 +35,8 @@ use openswos_core::career::match_stats::Game;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::roster::NoWorldSquad;
 use openswos_core::career::state::{
-    CareerState, MARKET_PLAYER_LEN, Markets, ORIGINAL_FOREIGN_POOL, POOL_RECORD_LEN, POOL_RECORDS,
-    SeasonTotals, Teams,
+    CareerState, Contests, MARKET_PLAYER_LEN, Markets, ORIGINAL_FOREIGN_POOL, POOL_RECORD_LEN,
+    POOL_RECORDS, SeasonTotals, Teams,
 };
 use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN};
 use openswos_oracle::Oracle;
@@ -255,7 +255,7 @@ proptest! {
         };
         let markets = Markets { foreign_pool, transfer_pool: pool.clone(), ..Markets::default() };
         let teams = Teams { selected, ..Teams::default() };
-        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets, teams };
+        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets, teams, contests: Contests::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;
         oracle.set_rand2_state(RandState { seed, xor_index, xor_key });

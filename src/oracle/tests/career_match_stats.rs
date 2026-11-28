@@ -24,7 +24,7 @@ use openswos_core::career::match_form::{ClubSide, MatchFormError, Score, form_af
 use openswos_core::career::match_stats::{
     Game, Played, Side, Sides, StatsError, stats_after_match,
 };
-use openswos_core::career::state::{CareerState, Markets, SeasonTotals, Teams};
+use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::tables::FORM_DELTAS;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN, StatusRules};
@@ -214,6 +214,7 @@ fn career(scalars: CareerScalars, club: [u8; CAREER_RECORD_LEN]) -> CareerState 
         season: SeasonTotals::default(),
         markets: Markets::default(),
         teams: Teams::default(),
+        contests: Contests::default(),
     }
 }
 

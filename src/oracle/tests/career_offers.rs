@@ -33,7 +33,7 @@ use openswos_core::career::offers::{
 };
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::state::{
-    CareerState, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams,
+    CareerState, Contests, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams,
 };
 use openswos_core::career::tables::VALUE_BASES;
 use openswos_core::career::wages::WageError;
@@ -322,7 +322,7 @@ proptest! {
             .collect();
         let markets = Markets { transfer_offers: transfer_offers.try_into().expect("five offers"), ..Markets::default() };
         let teams = Teams { selected, tmd, current: Box::new(current), file: None };
-        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets, teams };
+        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets, teams, contests: Contests::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;
         oracle.set_rand2_state(RandState { seed, xor_index, xor_key });

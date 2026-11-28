@@ -150,7 +150,8 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   a `sim::MatchTeam`; the season's totals the save leaves (`SeasonTotals`); the markets and
   offers, upstream's records, and the world's transfer pool as the career holds it (`Markets`,
   M7 #6a, #6e); the other teams, the selected, the transfer
-  market's and the current team (`Teams`, M7 #6c), looked up by their numbers
+  market's and the current team, the team file loaded (`Teams`, M7 #6c, #6c2); the career's
+  contests' copies' team lists and team counts (`Contests`, M7 #8b); the teams looked up by their numbers
   (`CareerState::cached_team`, `held_team`, `cached_prices`); the club's players where
   upstream's `GetPlayer` reaches them (`club_players`: the current team's buffer when it is the
   club, M7 #6d) and the order its `GetPlayerAtIndex` reaches them by (`club_order`: the menus'

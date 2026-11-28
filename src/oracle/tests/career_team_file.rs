@@ -21,7 +21,7 @@ use openswos_common::TeamFileNumber;
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::pool::PoolError;
 use openswos_core::career::state::{
-    CareerState, HeldTeam, MARKET_PLAYER_LEN, Markets, SeasonTotals, TeamFile, Teams,
+    CareerState, Contests, HeldTeam, MARKET_PLAYER_LEN, Markets, SeasonTotals, TeamFile, Teams,
 };
 use openswos_core::career::team_file::{
     PLACE_PAST, PlayerRef, TeamFileError, TeamFiles, TeamReader, load_team_file, player_at,
@@ -264,6 +264,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets: Markets { foreign_pool, ..Markets::default() },
             teams: Teams { selected, tmd, current: Box::new(current_buffer), file },
+            contests: Contests::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;

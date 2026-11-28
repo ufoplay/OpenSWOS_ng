@@ -33,8 +33,8 @@ use openswos_core::career::params::CareerParams;
 use openswos_core::career::pool::PoolError;
 use openswos_core::career::roster::{ExtraPlayer, Roster, RosterError, WorldSquad};
 use openswos_core::career::state::{
-    CareerState, MARKET_PLAYER_LEN, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS,
-    Teams,
+    CareerState, Contests, MARKET_PLAYER_LEN, Markets, SeasonTotals, TRANSFER_OFFER_LEN,
+    TRANSFER_OFFERS, Teams,
 };
 use openswos_core::career::team_file::{TeamFileError, TeamFiles, TeamReader};
 use openswos_core::career::transfer::{
@@ -554,6 +554,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets,
             teams: Teams { selected, tmd, current: Box::new(current), file: None },
+            contests: Contests::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;

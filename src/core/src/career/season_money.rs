@@ -461,7 +461,7 @@ fn low_half(value: i32) -> i16 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::career::state::{Markets, Teams};
+    use crate::career::state::{Contests, Markets, Teams};
     use crate::competition::league::split::SplitState;
     use crate::competition::running::IMAGE_LEN;
     use crate::sim::CAREER_RECORD_LEN;
@@ -512,6 +512,7 @@ mod tests {
             },
             markets: Markets::default(),
             teams: Teams::default(),
+            contests: Contests::default(),
         }
     }
 

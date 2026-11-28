@@ -2174,6 +2174,158 @@ pub(crate) fn national_jobs() -> NationalJobs {
     }
 }
 
+/// The career's contests' copies' team lists set last: as many as the oracle reads back.
+static CONTEST_LISTS: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+
+/// The career contests' entries (`_careerContests`, up to its end).
+fn contest_entries() -> Vec<super::bindings::competition_data_c::CompetitionCareer> {
+    /// The table's end (`competition` all ones).
+    const END: usize = 0xFFFF_FFFF;
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let contests = unsafe { super::bindings::competition_data_c::_careerContests };
+    contests
+        .into_iter()
+        .take_while(|contest| {
+            contest.competition.addr() != END && !contest.competitionCopy.is_null()
+        })
+        .collect()
+}
+
+/// Where a contest's copy holds its team list (upstream `emit_comp_copy_teamlists`): past its
+/// text pointers by its byte 7's distance, to its template's end; none when that lies before its
+/// texts' end or past the record.
+///
+/// # Safety
+///
+/// The copy is a record of its template's size.
+unsafe fn team_list_of(
+    contest: &super::bindings::competition_data_c::CompetitionCareer,
+) -> Option<std::ops::Range<usize>> {
+    /// A record's name's offset byte, its list's distance byte, a pointer's growth past 32 bits.
+    const NAME_OFFSET_AT: usize = 5;
+    /// See [`NAME_OFFSET_AT`].
+    const DISTANCE_AT: usize = 7;
+    /// See [`NAME_OFFSET_AT`].
+    const GROWTH: usize = 2 * (std::mem::size_of::<*const u8>() - std::mem::size_of::<u32>());
+    /// The texts' pointers (`char *text[2]`).
+    const TEXTS: usize = 2 * std::mem::size_of::<*const u8>();
+    // SAFETY: the caller's.
+    unsafe {
+        let base = contest.competitionCopy.cast::<u8>();
+        let name = base.add(NAME_OFFSET_AT).read().cast_signed();
+        let text_end = if name == 0 {
+            DISTANCE_AT
+        } else {
+            usize::try_from(i32::try_from(NAME_OFFSET_AT).expect("small") + i32::from(name))
+                .unwrap_or_default()
+                + TEXTS
+        };
+        let off = DISTANCE_AT + usize::from(base.add(DISTANCE_AT).read()) + GROWTH;
+        let size = usize::from(contest.templateSize);
+        (off >= text_end && off < size).then_some(off..size)
+    }
+}
+
+/// The two copies whose byte 13 the career sets (World Cup qualifying group 8's, Oceania's
+/// qualification's), that byte.
+const DYNAMIC_AT: usize = 0xD;
+
+/// The career's contests' copies set: when any team list is, every copy made from its template
+/// first (as a career's start does), then each list over its copy's; the two copies' team
+/// counts.
+pub(crate) fn set_contests((lists, dynamic): &(Vec<Vec<u8>>, [u8; 2])) {
+    use super::bindings::career_comp_copies_c as copies;
+    let entries = contest_entries();
+    // SAFETY: plain writes of the lock's holder's records, each within its template's size.
+    unsafe {
+        if !lists.is_empty() {
+            for contest in &entries {
+                contest
+                    .competitionCopy
+                    .cast::<u8>()
+                    .copy_from_nonoverlapping(
+                        contest.competition.cast::<u8>(),
+                        usize::from(contest.templateSize),
+                    );
+            }
+            for (contest, list) in entries.iter().zip(lists) {
+                if let Some(range) = team_list_of(contest) {
+                    let count = list.len().min(range.len());
+                    contest
+                        .competitionCopy
+                        .cast::<u8>()
+                        .add(range.start)
+                        .copy_from_nonoverlapping(list.as_ptr(), count);
+                }
+            }
+        }
+        let [group8, oceania] = *dynamic;
+        (&raw mut copies::_worldCupQualifyingGroup8Copy)
+            .cast::<u8>()
+            .add(DYNAMIC_AT)
+            .write(group8);
+        (&raw mut copies::_oceaniaWorldCupQualificationCopy)
+            .cast::<u8>()
+            .add(DYNAMIC_AT)
+            .write(oceania);
+    }
+    *CONTEST_LISTS.lock().expect("the lists") = lists.len().min(entries.len());
+}
+
+/// The career's contests' copies as upstream has them: as many team lists as the last set (each
+/// empty without one), the two copies' team counts.
+pub(crate) fn contests() -> (Vec<Vec<u8>>, [u8; 2]) {
+    use super::bindings::career_comp_copies_c as copies;
+    let count = *CONTEST_LISTS.lock().expect("the lists");
+    // SAFETY: plain reads of the lock's holder's records, each within its template's size.
+    unsafe {
+        let lists = contest_entries()
+            .iter()
+            .take(count)
+            .map(|contest| {
+                team_list_of(contest).map_or_else(Vec::new, |range| {
+                    std::slice::from_raw_parts(
+                        contest.competitionCopy.cast::<u8>().add(range.start),
+                        range.len(),
+                    )
+                    .to_vec()
+                })
+            })
+            .collect();
+        let group8 = (&raw const copies::_worldCupQualifyingGroup8Copy)
+            .cast::<u8>()
+            .add(DYNAMIC_AT)
+            .read();
+        let oceania = (&raw const copies::_oceaniaWorldCupQualificationCopy)
+            .cast::<u8>()
+            .add(DYNAMIC_AT)
+            .read();
+        (lists, [group8, oceania])
+    }
+}
+
+/// The team lists' lengths of the career's contests' copies made from their templates (none for a
+/// copy without one).
+pub(crate) fn contest_list_lengths() -> Vec<Option<usize>> {
+    let entries = contest_entries();
+    // SAFETY: each copy made from its template (as `set_contests` does), then measured.
+    unsafe {
+        for contest in &entries {
+            contest
+                .competitionCopy
+                .cast::<u8>()
+                .copy_from_nonoverlapping(
+                    contest.competition.cast::<u8>(),
+                    usize::from(contest.templateSize),
+                );
+        }
+        entries
+            .iter()
+            .map(|contest| team_list_of(contest).map(|range| range.len()))
+            .collect()
+    }
+}
+
 /// Where `found` lies among the career's teams: 0 the current team, 1 the career club, 2 + its
 /// place a selected team, 1000 + its place a transfer market's, 2000 + its place the team
 /// file's; and its offset in its team's record.

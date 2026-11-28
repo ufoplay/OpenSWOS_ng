@@ -20,7 +20,7 @@ use openswos_core::career::finances::{
     FinanceError, MOST_BALANCE, WorldMoney, clamp_balance, clear_overdraft_if_recovered,
     commit_balance, deduct_weeks,
 };
-use openswos_core::career::state::{CareerState, Markets, SeasonTotals, Teams};
+use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::career::CareerFn;
@@ -179,7 +179,7 @@ proptest! {
     fn the_career_s_money_is_upstream_s((scalars, season) in money(), function in function()) {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
-        let drawn = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season, markets: Markets::default(), teams: Teams::default() };
+        let drawn = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season, markets: Markets::default(), teams: Teams::default(), contests: Contests::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let mut ours_state = state.clone();

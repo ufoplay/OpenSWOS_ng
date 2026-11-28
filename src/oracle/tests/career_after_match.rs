@@ -25,7 +25,7 @@ use openswos_core::career::chairman::{ChairmanError, Others};
 use openswos_core::career::contest::PickError;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::roster::{ExtraPlayer, Roster, RosterError, WorldSquad};
-use openswos_core::career::state::{CareerState, Markets, SeasonTotals, Teams};
+use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::trialist::TrialistError;
 use openswos_core::career::wages::{WageError, WageFacts};
 use openswos_core::competition::league::split::SplitState;
@@ -317,7 +317,7 @@ proptest! {
         scalars.num_selected_teams_inner = u16::try_from(teams.len()).expect("few");
         let selected = teams.iter().map(|(_, record)| *record).collect();
         let current = Box::new([0; CAREER_RECORD_LEN]);
-        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams { selected, tmd: Vec::new(), current, file: None } };
+        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams { selected, tmd: Vec::new(), current, file: None }, contests: Contests::default() };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let state_of = |(seed, xor_index, xor_key): (u8, u8, u8)| RandState { seed, xor_index, xor_key };
         oracle.set_rand_state(state_of(rand));

@@ -240,6 +240,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/swos_data_typed_stubs_c.rs"));
     }
 
+    /// src/career_comp_copies.c (data): the career's contests' copies the season changes.
+    pub(crate) mod career_comp_copies_c {
+        include!(concat!(env!("OUT_DIR"), "/career_comp_copies_c.rs"));
+    }
+
     /// src/swos_amiga_ptr_imports.c (data): the round robins by size, the divisions' default
     /// names, the lists of records, the tournament's state.
     pub(crate) mod swos_amiga_ptr_imports_c {

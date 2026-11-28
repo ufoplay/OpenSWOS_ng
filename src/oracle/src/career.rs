@@ -747,6 +747,27 @@ impl Oracle {
         ffi::career::market(function)
     }
 
+    /// The career's contests' copies set (`_careerContests`' copies: when any team list is, each
+    /// made from its template, then the lists over theirs; World Cup qualifying group 8's and
+    /// Oceania's copies' team counts).
+    pub fn set_career_contests(&mut self, contests: &(Vec<Vec<u8>>, [u8; 2])) {
+        ffi::career::set_contests(contests);
+    }
+
+    /// The career's contests' copies as upstream has them: as many team lists as the last set,
+    /// the two copies' team counts.
+    #[must_use]
+    pub fn career_contests(&mut self) -> (Vec<Vec<u8>>, [u8; 2]) {
+        ffi::career::contests()
+    }
+
+    /// The team lists' lengths of the career's contests' copies made from their templates (none
+    /// for a copy without one).
+    #[must_use]
+    pub fn career_contest_list_lengths(&mut self) -> Vec<Option<usize>> {
+        ffi::career::contest_list_lengths()
+    }
+
     /// The career's other teams set (`_selectedTeams`, `_tmdFileBuffer`, each past its records
     /// cleared; `_currentTeam`).
     pub fn set_career_teams(&mut self, teams: &TeamRecords) {
