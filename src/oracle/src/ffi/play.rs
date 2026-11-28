@@ -365,3 +365,51 @@ pub(crate) fn scratch_call(
         ))
     }
 }
+
+/// Upstream's season end of country `country`'s competitions (src/career_season.c
+/// `Career_ProcessCompetitionForNextSeason`), none of them the career's own (its competitions'
+/// pointers none), its matches simulated (as armed), the career's held teams its teams' loads,
+/// the session's pitch type `pitch_type`, the scratch `scratch`, the competition under way and
+/// the tournament's state cleared first: the competition, the tournament's state, the menus
+/// shown, the scratch and the competitions' finishes told after; or its halt.
+pub(crate) fn end_country(
+    country: u8,
+    (running, pitch_type): ((bool, bool, bool, bool), u16),
+    scratch: &[u8],
+) -> Result<crate::play::CountryEnded, u16> {
+    use super::bindings::career_season_c as season;
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    // SAFETY: plain writes of globals the lock's holder owns (the competition under way cleared
+    // within its size, the scratch within its), the career's competitions none.
+    unsafe {
+        stubs::CAREER_TEAMS = true;
+        stubs::_pitchType = pitch_type;
+        (&raw mut diy::_diyCompetitionStart)
+            .cast::<u8>()
+            .write_bytes(0, IMAGE_LEN);
+        let buffer = (&raw mut bulk::_diyLeagueScratchBuffer).cast::<u8>();
+        let len = len_of(&raw const bulk::_diyLeagueScratchBuffer);
+        buffer.copy_from_nonoverlapping(scratch.as_ptr(), scratch.len().min(len));
+        typed::_currentCompetitionPtr = std::ptr::null_mut();
+        typed::_secondaryCompetitionPtr = std::ptr::null_mut();
+        typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
+        typed::_diyCompetitionPtr = std::ptr::null_mut();
+    }
+    write(&[0; STATE_LEN]);
+    stubs::FINISHED.lock().expect("the finishes").clear();
+    super::sim_play::arm();
+    let outcome = run_with(running, 0, || {
+        // SAFETY: upstream's function on the globals set.
+        unsafe { season::Career_ProcessCompetitionForNextSeason(u16::from(country)) }
+    });
+    super::sim_play::disarm();
+    // SAFETY: plain reads and a write of globals the lock's holder owns, within their sizes.
+    let after = unsafe {
+        stubs::CAREER_TEAMS = false;
+        let buffer = (&raw const bulk::_diyLeagueScratchBuffer).cast::<u8>();
+        let len = len_of(&raw const bulk::_diyLeagueScratchBuffer);
+        std::slice::from_raw_parts(buffer, len).to_vec()
+    };
+    let finished = std::mem::take(&mut *stubs::FINISHED.lock().expect("the finishes"));
+    outcome.map(|menus| ((super::league::image(), read(), menus), after, finished))
+}

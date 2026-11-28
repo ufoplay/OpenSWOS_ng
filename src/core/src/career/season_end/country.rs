@@ -1,0 +1,542 @@
+//! A country's competitions advanced at the season's end, none of them the career's own
+//! (docs/PLAN.md M7 #8h2b2; upstream src/career_season.c `Career_ProcessCompetitionForNextSeason`,
+//! `processPrimaryCompetitionForNextSeason`, `processDiyLeagueQualificationEntry`'s automatic
+//! branch, `Career_ProcessSecondaryCompetitionForNextSeason`,
+//! `Career_ProcessTertiaryCompetitionForNextSeason`, `careerCompetitionFinished`): its league's
+//! divisions, their promotion play-offs, its cups, each advanced from its record; the qualified
+//! teams cached, the divisions' moves in the scratch, the world's components told.
+
+use openswos_common::TeamFileNumber;
+use openswos_competitions_json_resource::CompetitionType;
+use openswos_rng::Rng;
+use thiserror::Error;
+
+use super::{DivisionPlayoff, division_playoff};
+use crate::career::auto_advance::{Running, Show};
+use crate::career::european_entries::{Entrants, EntrantsError};
+use crate::career::from_record::{
+    CareerLoads, FromRecord, FromRecordError, Held, RecordPlay, RecordStart, advance_from_record,
+};
+use crate::career::match_stats::Game;
+use crate::career::season_scratch::{Scratch, ScratchError, gather_qualified};
+use crate::career::selection::Spec;
+use crate::career::state::CareerState;
+use crate::career::team_file::TeamFiles;
+use crate::competition::cup::WorldKnockout;
+use crate::competition::league::PlayError;
+use crate::competition::league::WorldDivision;
+use crate::competition::national_cups::league_cup_europe;
+use crate::competition::running::RunningCompetition;
+use crate::competition::start::Pitch;
+use crate::competition::table::TableTeams;
+use crate::competition::tournament::TournamentState;
+use crate::world::{CompetitionRef, Cup, CupRef, LeagueRef, Source, TableContent, World};
+/// No team (`0xFFFF`): the tertiary's cached winner cleared, the club's number while a
+/// play-off plays.
+const NONE: u16 = u16::MAX;
+
+/// The career club's controls while a play-off plays: the computer's (`teamControls` 1).
+const COMPUTER: u8 = 1;
+
+/// A team record's controls' offset (`team.teamControls`).
+const CONTROLS_AT: usize = 4;
+
+/// The qualified teams' indices a country's divisions gather at most
+/// (`_diyQualifiedTeamIndices[16]`).
+pub const QUALIFIED_INDICES: usize = 16;
+
+/// Upstream's halt for a competition of the wrong type, or a play-off of no list (`0x3003`).
+const WRONG_RECORD: u16 = 0x3003;
+
+/// What finished, for the career's mods (`MODCOMP_*`, include/mod_api.h).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FinishedKind {
+    /// A league's division.
+    League,
+    /// The national cup.
+    SecondCup,
+    /// The league cup.
+    ThirdCup,
+}
+
+/// A competition finished: its id, its kind, its division, its winner's team word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Finished {
+    /// Its id.
+    pub comp_id: u8,
+    /// Its kind.
+    pub kind: FinishedKind,
+    /// Its division (a league's).
+    pub division: u8,
+    /// Its winner.
+    pub winner: u16,
+}
+
+/// A world's components a country's season end calls (upstream's calls into them; World
+/// 1996-97 plays none of them).
+pub trait SeasonEndComponents {
+    /// The country's season end starts (`LeaguePlayoffs_Begin`).
+    fn begin(&mut self);
+    /// Division `division`'s table settled (`LeaguePlayoffs_KeepTable`).
+    ///
+    /// # Errors
+    ///
+    /// A table past its order or of a team of no numbers.
+    fn keep_table(
+        &mut self,
+        competition: &RunningCompetition,
+        teams: &dyn TableTeams,
+        division: u16,
+    ) -> Result<(), PlayError>;
+    /// A competition finished (`ModHooks_CompetitionFinished`).
+    fn competition_finished(&mut self, finished: Finished);
+    /// The country's top division's table ended (`SuperCup_TableEnded`).
+    fn table_ended(&mut self, country: TeamFileNumber);
+    /// Its national cup ended: its winner and finalist (`SuperCup_CupEnded`).
+    fn cup_ended(&mut self, country: TeamFileNumber, winner: u16, finalist: u16);
+    /// The country's moves decided (`LeaguePlayoffs_Decide` on the career's divisions' table
+    /// and the scratch, `WorldWinners_SeasonDecided`, `States_SeasonEnd`).
+    fn decide(&mut self, country: TeamFileNumber, table: &[u8], scratch: &mut [u8]);
+}
+
+/// What a country's season end reads: the world, the country, the pitch its competitions play
+/// on.
+#[derive(Debug, Clone, Copy)]
+pub struct CountryEnd<'a> {
+    /// The world.
+    pub world: &'a World,
+    /// The country.
+    pub country: TeamFileNumber,
+    /// The pitch.
+    pub pitch: Pitch,
+}
+
+/// The season end's records a country's competitions write: the qualified teams' caches, the
+/// divisions' scratch.
+pub struct EndRecords<'a> {
+    /// The qualified teams' caches.
+    pub entrants: &'a mut Entrants,
+    /// The divisions' scratch.
+    pub scratch: &'a mut Scratch,
+}
+
+/// Why a country's season end cannot be played as upstream's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum SeasonEndError {
+    /// Upstream halts (`PanicHaltLoop`) with this reason.
+    #[error("upstream halts with {0:#06x}")]
+    Halt(u16),
+    /// A country of no table of its own, or of no league (upstream reads past its tables).
+    #[error("country {0} has no league of its own")]
+    NoLeague(u8),
+    /// A record the world resolves to no competition.
+    #[error("a record of no competition")]
+    Record,
+    /// More qualified teams' indices than upstream's array holds, or one past those gathered
+    /// (upstream writes or reads past it).
+    #[error("qualified teams' indices past upstream's")]
+    Indices,
+    /// A play-off's link shorter than its teams' indices (upstream reads past it).
+    #[error("a play-off's link past its bytes")]
+    Link,
+    /// A competition's advance.
+    #[error(transparent)]
+    Advance(#[from] FromRecordError),
+    /// The qualified teams' caches.
+    #[error(transparent)]
+    Entrants(#[from] EntrantsError),
+    /// The divisions' scratch.
+    #[error(transparent)]
+    Scratch(#[from] ScratchError),
+    /// A table kept.
+    #[error(transparent)]
+    Table(#[from] PlayError),
+}
+
+/// A country's competitions advanced from their records: the competition under way and the
+/// tournament's state, the records' play, the results, what runs, the menus, the generators.
+struct Advancing<'c, 'p, F, S, R> {
+    /// The competition under way.
+    competition: &'c mut RunningCompetition,
+    /// The tournament's state.
+    tournament: &'c mut TournamentState,
+    /// The records' play.
+    play: &'c mut RecordPlay<'p, F, S>,
+    /// The results.
+    results: &'c mut R,
+    /// What runs.
+    running: Running,
+    /// The game.
+    game: Game,
+    /// The menus.
+    show: Show<'c>,
+    /// The generators.
+    rng: &'c mut Rng,
+}
+
+impl<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads> Advancing<'_, '_, F, S, R> {
+    /// `record` advanced from its record ([`advance_from_record`]).
+    fn advance(
+        &mut self,
+        state: &mut CareerState,
+        record: &FromRecord<'_>,
+    ) -> Result<(), FromRecordError> {
+        advance_from_record(
+            state,
+            (&mut *self.competition, &mut *self.tournament),
+            (record, &mut *self.play),
+            (&mut *self.results, self.running, self.game),
+            &mut *self.show,
+            self.rng,
+        )
+    }
+
+    /// The winner of the competition just advanced, of `kind` ([`winner`]).
+    fn winner(&self, kind: FinishedKind) -> Option<u16> {
+        winner(self.competition, self.tournament, kind)
+    }
+}
+
+/// The winner of `competition` just advanced, of `kind` (upstream `careerCompetitionFinished`):
+/// its result; a cup's of none, the tournament's when it finished. None for none.
+fn winner(
+    competition: &RunningCompetition,
+    tournament: &TournamentState,
+    kind: FinishedKind,
+) -> Option<u16> {
+    let mut winner = competition.result_code().cast_unsigned();
+    let league = matches!(kind, FinishedKind::League);
+    if !league && winner == NONE && tournament.competition_finished() != 0 {
+        winner = tournament.result_code().cast_unsigned();
+    }
+    (winner != NONE).then_some(winner)
+}
+
+/// Country `country`'s league and cups (its `_competitionsTable` entry: the primary, the
+/// secondary and tertiary).
+fn own_competitions(
+    world: &World,
+    country: TeamFileNumber,
+) -> Result<(LeagueRef, &[CupRef]), SeasonEndError> {
+    let no_league = SeasonEndError::NoLeague(country.0);
+    let table = world
+        .country_tables()
+        .iter()
+        .find(|table| table.number == country)
+        .ok_or(no_league)?;
+    match &table.content {
+        TableContent::Own { leagues, cups, .. } => {
+            Ok((*leagues.first().ok_or(no_league)?, cups.as_slice()))
+        }
+        TableContent::Region(_) => Err(no_league),
+    }
+}
+
+/// The numbers of a cup record's listed teams, as many as it counts (none below 0).
+fn listed(cup: &Cup) -> Vec<u16> {
+    let teams = usize::try_from(cup.record.teams.byte().cast_signed()).unwrap_or_default();
+    cup.seeds
+        .iter()
+        .map(|seed| u16::from_be_bytes([seed.file.0, seed.ordinal.0]))
+        .take(teams)
+        .collect()
+}
+
+/// A cup of the country advanced at the season's end
+/// (`Career_ProcessSecondaryCompetitionForNextSeason`, `…Tertiary…`): a cup's record (else a
+/// halt), advanced from the record the world names in its stead
+/// (`Career_AutoAdvanceCupCompetitionFromRecord`), its teams its listed ones or its file's.
+fn advance_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
+    state: &mut CareerState,
+    advancing: &mut Advancing<'_, '_, F, S, R>,
+    (end, cup): (&CountryEnd<'_>, CupRef),
+) -> Result<(), SeasonEndError> {
+    let world = end.world;
+    match world.cup(cup).record.comp.kind {
+        CompetitionType::Cup => {}
+        CompetitionType::League | CompetitionType::Tournament => {
+            return Err(SeasonEndError::Halt(WRONG_RECORD));
+        }
+    }
+    let advanced = world.advanced_from(cup);
+    let resolved = WorldKnockout::resolve(world, CompetitionRef::Cup(advanced), Source::Record)
+        .map_err(|_| SeasonEndError::Record)?;
+    let start = resolved.start(end.pitch);
+    let record = world.cup(advanced);
+    let header = &record.record.comp;
+    let listed = listed(record);
+    let spec = if header.team_list_offset.byte() == 0 {
+        Spec::Cup {
+            file: header.team_number.byte(),
+            teams: i16::from(record.record.teams.byte().cast_signed()),
+        }
+    } else {
+        Spec::Listed(&listed)
+    };
+    advancing.advance(
+        state,
+        &FromRecord {
+            start: RecordStart::Cup(&start),
+            spec,
+            comp_id: header.comp_id.byte(),
+        },
+    )?;
+    Ok(())
+}
+
+/// A division's promotion play-off played (`processDiyLeagueQualificationEntry`'s automatic
+/// branch): the career club no one's to play for and the computer's while it plays; its teams
+/// the gathered qualified teams its link's indices name (a play-off's record of no list
+/// halts), advanced from its record; its link's weights applied to the scratch by its places.
+fn play_off<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
+    state: &mut CareerState,
+    advancing: &mut Advancing<'_, '_, F, S, R>,
+    (end, playoff, gathered): (&CountryEnd<'_>, &DivisionPlayoff, &[u16]),
+    scratch: &mut Scratch,
+) -> Result<(), SeasonEndError> {
+    let world = end.world;
+    let record = &world.playoff(playoff.playoff).record;
+    // Faithful to the original: its teams a signed byte's count (none below 1).
+    let count = usize::try_from(record.teams.byte().cast_signed()).unwrap_or_default();
+    let saved = (state.scalars.sel_team_number, state.club[CONTROLS_AT]);
+    state.scalars.sel_team_number = NONE;
+    state.club[CONTROLS_AT] = COMPUTER;
+    if record.comp.team_list_offset.byte() == 0 {
+        return Err(SeasonEndError::Halt(WRONG_RECORD));
+    }
+    let teams = (0..count)
+        .map(|at| {
+            let word = playoff
+                .link
+                .get(2 * at..2 * at + 2)
+                .ok_or(SeasonEndError::Link)?;
+            let index = u16::from_be_bytes([word[0], word[1]]);
+            // The gathered words as upstream reads them: big-endian, the image's bytes.
+            gathered
+                .get(usize::from(index))
+                .map(|&word| word.swap_bytes())
+                .ok_or(SeasonEndError::Indices)
+        })
+        .collect::<Result<Vec<u16>, _>>()?;
+    let resolved = WorldKnockout::resolve(
+        world,
+        CompetitionRef::Playoff(playoff.playoff),
+        Source::Record,
+    )
+    .map_err(|_| SeasonEndError::Record)?;
+    let start = resolved.start(end.pitch);
+    advancing.advance(
+        state,
+        &FromRecord {
+            start: RecordStart::Cup(&start),
+            spec: Spec::Listed(&teams),
+            comp_id: record.comp.comp_id.byte(),
+        },
+    )?;
+    let weights = playoff.link.get(2 * count..).ok_or(SeasonEndError::Link)?;
+    scratch.apply_weights(
+        state,
+        (&mut *advancing.competition, weights),
+        advancing.running.career,
+    )?;
+    (state.scalars.sel_team_number, state.club[CONTROLS_AT]) = saved;
+    Ok(())
+}
+
+/// A country's competitions at the season's end, none of them the career's own
+/// (`Career_ProcessCompetitionForNextSeason`): the tertiary's cached winner none; its league's
+/// divisions each advanced from its record (`Career_AutoAdvanceInternationalCompetitionFixtures`),
+/// the top's qualified teams cached, its finish told, its moves counted in the scratch, its
+/// table kept, its qualified teams' indices gathered; each division's promotion play-off played
+/// ([`division_playoff`]); the top table's end told; its cup advanced (the record the world
+/// names in its stead), its qualified teams cached, its finish and end told; its league cup
+/// likewise, its winner none of a cup of no European place
+/// ([`league_cup_europe`](crate::competition::national_cups::league_cup_europe)); the scratch
+/// checked; the country's moves decided by its components.
+///
+/// # Errors
+///
+/// [`SeasonEndError`]'s: the state is left part changed, as upstream's halts leave it.
+pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
+    state: &mut CareerState,
+    (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
+    (end, records): (&CountryEnd<'_>, EndRecords<'_>),
+    (play, results, components): (
+        &mut RecordPlay<'_, F, S>,
+        &mut R,
+        &mut dyn SeasonEndComponents,
+    ),
+    (running, game): (Running, Game),
+    show: Show<'_>,
+    rng: &mut Rng,
+) -> Result<(), SeasonEndError> {
+    let EndRecords { entrants, scratch } = records;
+    let world = end.world;
+    let auto_advance = running.career;
+    entrants.tertiary = NONE;
+    let (league, cups) = own_competitions(world, end.country)?;
+    let mut advancing = Advancing {
+        competition,
+        tournament,
+        play,
+        results,
+        running,
+        game,
+        show,
+        rng,
+    };
+    let record = &world.league(league).record;
+    match record.comp.kind {
+        CompetitionType::League => {}
+        // A world's leagues are leagues (its checks): upstream's paths of the others unreached.
+        CompetitionType::Cup | CompetitionType::Tournament => return Err(SeasonEndError::Record),
+    }
+    let comp_id = record.comp.comp_id.byte();
+    let file = record.comp.team_number.byte();
+    let divisions = record.divisions_count.byte();
+    components.begin();
+    let mut gathered = Vec::new();
+    for division in 0..divisions {
+        let index = usize::from(division);
+        let teams = record
+            .divisions
+            .get(index)
+            .ok_or(SeasonEndError::Record)?
+            .teams
+            .byte();
+        let resolved =
+            WorldDivision::resolve(world, CompetitionRef::League(league), Source::Record, index)
+                .map_err(|_| SeasonEndError::Record)?;
+        let start = resolved.start(end.pitch);
+        advancing.advance(
+            state,
+            &FromRecord {
+                start: RecordStart::Division(&start),
+                spec: Spec::Division {
+                    file,
+                    division,
+                    teams: i16::from(teams.cast_signed()),
+                },
+                comp_id,
+            },
+        )?;
+        if division == 0 {
+            entrants.cache_primary(state, advancing.competition, auto_advance)?;
+        }
+        if let Some(winner) = advancing.winner(FinishedKind::League) {
+            components.competition_finished(Finished {
+                comp_id,
+                kind: FinishedKind::League,
+                division,
+                winner,
+            });
+        }
+        scratch.count_moves(state, advancing.competition)?;
+        let held = Held::new(state, auto_advance);
+        components.keep_table(advancing.competition, &held, u16::from(division))?;
+        gather_qualified(advancing.competition, &mut gathered)?;
+        if gathered.len() > QUALIFIED_INDICES {
+            return Err(SeasonEndError::Indices);
+        }
+    }
+    for division in 0..usize::from(divisions) {
+        if let Some(playoff) = division_playoff(world, league, division) {
+            play_off(state, &mut advancing, (end, &playoff, &gathered), scratch)?;
+        }
+    }
+    components.table_ended(end.country);
+    if let Some(&cup) = cups.first() {
+        advance_cup(state, &mut advancing, (end, cup))?;
+        entrants.cache_secondary(state, advancing.competition, auto_advance)?;
+        finished(
+            &advancing,
+            components,
+            world.cup(cup),
+            FinishedKind::SecondCup,
+        );
+        let [winner, finalist, ..] = entrants.secondary;
+        components.cup_ended(end.country, winner, finalist);
+        if let Some(&league_cup) = cups.get(1) {
+            advance_cup(state, &mut advancing, (end, league_cup))?;
+            entrants.cache_tertiary(state, advancing.competition, auto_advance)?;
+            finished(
+                &advancing,
+                components,
+                world.cup(league_cup),
+                FinishedKind::ThirdCup,
+            );
+            if !league_cup_europe(world.national_cups(), league_cup) {
+                entrants.tertiary = NONE;
+            }
+        }
+    }
+    scratch.validate(state, world.team_numbering())?;
+    components.decide(
+        end.country,
+        &state.scalars.diy_league_season_state_table,
+        &mut scratch.moves,
+    );
+    Ok(())
+}
+
+/// Cup `cup`'s finish told, of `kind`, its winner any.
+fn finished<F, S, R>(
+    advancing: &Advancing<'_, '_, F, S, R>,
+    components: &mut dyn SeasonEndComponents,
+    cup: &Cup,
+    kind: FinishedKind,
+) where
+    F: TeamFiles,
+    S: Fn(u8) -> Option<u8>,
+    R: CareerLoads,
+{
+    if let Some(winner) = advancing.winner(kind) {
+        components.competition_finished(Finished {
+            comp_id: cup.record.comp.comp_id.byte(),
+            kind,
+            division: 0,
+            winner,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::competition::running::IMAGE_LEN;
+    use crate::competition::tournament::STATE_LEN;
+
+    /// A team's word.
+    const TEAM: u16 = 0x0E05;
+
+    /// See [`TEAM`].
+    const OTHER: u16 = 0x0E07;
+
+    #[test]
+    fn a_competitions_winner_is_its_result_a_cups_of_none_the_tournaments() {
+        let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
+        let mut tournament = TournamentState::from_image(&[0; STATE_LEN]);
+        tournament.set_result_code(OTHER.cast_signed());
+        competition.set_result_code(TEAM.cast_signed());
+        assert_eq!(
+            winner(&competition, &tournament, FinishedKind::SecondCup),
+            Some(TEAM)
+        );
+        competition.set_result_code(NONE.cast_signed());
+        assert_eq!(
+            winner(&competition, &tournament, FinishedKind::SecondCup),
+            None,
+            "unfinished"
+        );
+        tournament.set_competition_finished(1);
+        assert_eq!(
+            winner(&competition, &tournament, FinishedKind::ThirdCup),
+            Some(OTHER)
+        );
+        assert_eq!(
+            winner(&competition, &tournament, FinishedKind::League),
+            None,
+            "a league's own"
+        );
+    }
+}

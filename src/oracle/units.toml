@@ -315,6 +315,7 @@ functions = [
     "ShowChairmanOpinionAboutTheSeason",
     "Career_PrepareEuropeanCupQualificationState",
     "Career_SetCupPickList_ForSelectedRegion",
+    "Career_ProcessCompetitionForNextSeason",
 ]
 variables = []
 
@@ -964,6 +965,7 @@ variables = [
     "_secondaryCompetitionPtr",
     "_tertiaryCompetitionPtr",
     "_quaternaryCompetitionPtr",
+    "_diyCompetitionPtr",
     "_poolplyrLoaded",
     "_lastLoadedExtNumber",
     "_teamsLoaded",

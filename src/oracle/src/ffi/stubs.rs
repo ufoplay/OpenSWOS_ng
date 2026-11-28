@@ -1094,6 +1094,52 @@ pub(crate) static mut _gameLength: u16 = 0;
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn LoadPitchMap(_map: u16) {}
 
+/// A country's top table ended (src/world_supercup.c `SuperCup_TableEnded`): a world of no
+/// Super Cups' (the oracle's), none kept.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SuperCup_TableEnded(_country: u8) {}
+
+/// A country's cup ended (src/world_supercup.c `SuperCup_CupEnded`): none kept, as
+/// [`SuperCup_TableEnded`].
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SuperCup_CupEnded(_country: u8, _winner: u16, _finalist: u16) {}
+
+/// A country's state championships' season end (src/states.c `States_SeasonEnd`): a world of
+/// none (the oracle's).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn States_SeasonEnd(_country: u8) {}
+
+/// The season's winners decided (src/world_winners.c `WorldWinners_SeasonDecided`): a world of
+/// no winners' page (the oracle's).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldWinners_SeasonDecided() {}
+
+/// A division's early table put back (src/world_playoff.c `WorldPlayoff_RestoreEarlyTable`): a
+/// world of no career play-offs (the oracle's), none kept.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_RestoreEarlyTable(_division: u16) {}
+
+/// The competitions' finishes upstream told the career's mods, in order, until a test takes
+/// them.
+pub(crate) static FINISHED: std::sync::Mutex<Vec<crate::play::FinishedCall>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// A competition's finish told the career's mods (src/mod_hooks.c
+/// `ModHooks_CompetitionFinished`): recorded.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_CompetitionFinished(
+    season: u16,
+    competition: u8,
+    kind: u8,
+    division: u8,
+    winner: u16,
+) {
+    FINISHED
+        .lock()
+        .expect("the finishes")
+        .push((season, competition, kind, division, winner));
+}
+
 /// The DIY competitions' menus shown (`ShowDiyLeaguesTournamentMenu`'s: 0, `ShowDIYCupMenuWithParams`'s:
 /// 1), each with its view-only argument, in order, until a test takes them.
 pub(crate) static DIY_MENUS: std::sync::Mutex<Vec<(u8, u16)>> = std::sync::Mutex::new(Vec::new());

@@ -345,6 +345,14 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   oracle's stubs, `ShowDiyLeaguesTournamentMenu` sorting the league's table as upstream's does,
   both recording the menus shown) alike: the competition, the tournament's state, the menus, the
   career's last matches and simulated flag, the squads and the generator.
+- `tests/career_season_end.rs`, a country's season end: each country of World 1996-97's
+  advanced on both sides from synthetic team files of its league's divisions (the listed cups'
+  files besides), the career club outside or in its league, stale qualified teams' caches:
+  `Career_ProcessCompetitionForNextSeason` (`Oracle::end_country`; the career's competitions'
+  pointers none; the world components' hooks the oracle's no-ops, `ModHooks_CompetitionFinished`
+  recorded) alike: the last competition, the tournament's state, the menus, the caches, the
+  scratch, the finishes told, the career and the second generator; an unbalanced scratch's
+  halt.
 - `tests/career_season_scratch.rs`, the season end's divisions' scratch: a random competition
   under way (its league's table of the career's teams, its cup's grid, ties and teams), a random
   scratch around the loaded file's numbers, a file loaded or none, a country over two files now

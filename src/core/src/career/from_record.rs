@@ -203,7 +203,7 @@ pub enum FromRecordError {
 /// The career's teams a competition reads (`VerifyTeamLoaded`): its cache's, by identity, as
 /// the career held them once its teams were selected.
 #[derive(Debug, Clone)]
-struct Held {
+pub(crate) struct Held {
     /// The career as it was.
     state: CareerState,
     /// Whether an automatic advance runs (the cache's).
@@ -211,6 +211,14 @@ struct Held {
 }
 
 impl Held {
+    /// The career's teams as `state` holds them now, an automatic advance running or not.
+    pub(crate) fn new(state: &CareerState, auto_advance: bool) -> Self {
+        Self {
+            state: state.clone(),
+            auto_advance,
+        }
+    }
+
     /// The record of identity `identity`: a selected team's, the career club's.
     fn record(&self, identity: i32) -> Option<&[u8; RECORD_LEN]> {
         match usize::try_from(identity) {
@@ -342,10 +350,7 @@ pub fn advance_from_record<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
         }
     }
     pool::apply_settled(state, game)?;
-    let held = Held {
-        state: state.clone(),
-        auto_advance: running.career,
-    };
+    let held = Held::new(state, running.career);
     {
         let loader = |bytes: TeamBytes| held.loaded(bytes);
         match record.start {

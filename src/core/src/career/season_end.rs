@@ -1,10 +1,17 @@
 //! A country's competitions at the season's end (docs/PLAN.md M7 #8h2; upstream
-//! src/career_season.c `Career_ProcessCompetitionForNextSeason` and its parts). So far the
-//! promotion play-off a league's division leads to (`processDiyLeagueQualificationEntry`'s
-//! walk): its play-off and its link, the qualified teams' indices then the weights its places
-//! move them by.
+//! src/career_season.c `Career_ProcessCompetitionForNextSeason` and its parts): the promotion
+//! play-off a league's division leads to (`processDiyLeagueQualificationEntry`'s walk: its
+//! play-off and its link, the qualified teams' indices then the weights its places move them
+//! by); a country's competitions advanced ([`end_country`]).
+
+mod country;
 
 use openswos_common::json::JsonByte;
+
+pub use country::{
+    CountryEnd, EndRecords, Finished, FinishedKind, QUALIFIED_INDICES, SeasonEndComponents,
+    SeasonEndError, end_country,
+};
 
 use crate::world::{LeagueBlock, LeagueLink, LeagueRef, PlayoffRef, World};
 

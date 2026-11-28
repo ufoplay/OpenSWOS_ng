@@ -63,6 +63,14 @@ pub struct MovesCounted {
 /// the league's, 1 the cup's, each its view-only argument).
 pub type Advanced = (Box<[u8; IMAGE_LEN]>, Box<[u8; STATE_LEN]>, Vec<(u8, u16)>);
 
+/// A competition's finish upstream tells the career's mods (`ModHooks_CompetitionFinished`):
+/// the season, its id, its kind (`MODCOMP_*`), its division, its winner.
+pub type FinishedCall = (u16, u8, u8, u8, u16);
+
+/// A country's season end's outcome: the last competition advanced, the scratch after, the
+/// finishes told.
+pub type CountryEnded = (Advanced, Vec<u8>, Vec<FinishedCall>);
+
 /// A scratch call's outcome: the competition, the scratch, the indices gathered.
 pub type ScratchOutcome = (Box<[u8; IMAGE_LEN]>, Vec<u8>, Vec<u16>);
 
@@ -158,6 +166,25 @@ impl Oracle {
         session: ((bool, bool, bool, bool), u16),
     ) -> Option<Result<Advanced, u16>> {
         ffi::play::from_record(record, call, session)
+    }
+
+    /// Upstream's season end of country `country`'s competitions
+    /// (`Career_ProcessCompetitionForNextSeason`), none of them the career's own, its matches
+    /// simulated (as [`Oracle::set_simulation`] sets it), the career's held teams their loads,
+    /// what runs and the session's pitch type (`session`), the scratch `scratch` (the qualified
+    /// teams' caches as [`Oracle::set_european_entrants`] sets them): the last competition
+    /// advanced, the scratch after and the finishes told.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn end_country(
+        &mut self,
+        country: u8,
+        session: ((bool, bool, bool, bool), u16),
+        scratch: &[u8],
+    ) -> Result<CountryEnded, u16> {
+        ffi::play::end_country(country, session, scratch)
     }
 }
 
