@@ -175,6 +175,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/transfer_market_c.rs"));
     }
 
+    /// src/job_offers.c: the job offers' queues.
+    pub(crate) mod job_offers_c {
+        include!(concat!(env!("OUT_DIR"), "/job_offers_c.rs"));
+    }
+
     /// src/career_transfer_market.c (data): the career's offers.
     pub(crate) mod career_transfer_market_c {
         include!(concat!(env!("OUT_DIR"), "/career_transfer_market_c.rs"));

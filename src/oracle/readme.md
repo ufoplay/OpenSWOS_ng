@@ -330,6 +330,10 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   the bid set in `_offerOrdinals`, the verdict read from `_teamWillingToSellOrExchange`, its
   screen `_playerTransferMenu` the oracle's) alike, the chairman's message, the career and the
   generator after.
+- `tests/career_job_offers.rs`, the job offers' queues: random queues of new and shown offers
+  (clubs held or in a world file, names set, unset or without an end, funds some or none),
+  random params and calls (`Oracle::career_job_offers`: src/job_offers.c's queue functions)
+  alike: the answer, the career and the second generator after.
 - `tests/career_transfer.rs`, buying and selling: a random career (the club's records, players,
   line-up, transfer list, offers, slots and money), its selected teams and the transfer market's,
   a world file of the club's country holding others, the markets and a pool; the other club held

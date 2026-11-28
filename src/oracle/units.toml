@@ -296,6 +296,23 @@ variables = ["g_leagueStages", "g_promedio", "g_leagueWinners", "LeaguePlayoffs_
 # the oracle's stub).
 types = ["WorldPlayoffState"]
 
+# The job offers' queues (M7 #7a): a club's team read through upstream's `GetTeamPointer` (the
+# oracle's stub, the career's held teams and the tests' world files).
+[[unit]]
+path = "src/job_offers.c"
+functions = [
+    "IsOldJobOffer",
+    "IsNewJobOffer",
+    "AddJobOffer",
+    "RemoveJobOffer",
+    "JobOffers_RemoveOffer",
+    "JobOffers_MaybeExpireSomeNewOffers",
+    "JobOffers_FillMissingNewOfferTeamNames",
+    "JobOffers_RemoveExpiredOffers",
+    "JobOffers_ConvertNewOfferToOffer",
+]
+variables = []
+
 # A world's off-file pools (M5 #9b5c): the identities' map and queue at the season end; the
 # records' loaders are the career's (stubbed: none).
 [[unit]]

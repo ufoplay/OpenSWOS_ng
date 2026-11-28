@@ -13,9 +13,9 @@ use super::bindings::swos_amiga_data_imports_c as imports;
 use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::teams_c as teams;
 use crate::career::{
-    BidOrdinals, BoardFn, CLUB_RECORD, CareerFn, FillCall, MarketFn, OfferCall, POOL_PLAYER_LEN,
-    POOL_TEAM_LEN, PoolCall, RosterCall, RosterOutcome, ScalarField, ScalarKind, ScalarValue,
-    SeasonTotals, SquadFn, StatsSides, TeamLookup, TransferCall, TransferOutcome,
+    BidOrdinals, BoardFn, CLUB_RECORD, CareerFn, FillCall, JobOfferCall, MarketFn, OfferCall,
+    POOL_PLAYER_LEN, POOL_TEAM_LEN, PoolCall, RosterCall, RosterOutcome, ScalarField, ScalarKind,
+    ScalarValue, SeasonTotals, SquadFn, StatsSides, TeamLookup, TransferCall, TransferOutcome,
 };
 
 unsafe extern "C" {
@@ -2009,6 +2009,46 @@ pub(crate) fn transfer(call: TransferCall, season: bool) -> Result<TransferOutco
             sales,
             leaving,
         })
+    }
+}
+
+/// Upstream's `call` on the job offers' queues, its teams upstream's `GetTeamPointer`'s, a
+/// season's game or a career's: what it returns, if anything; or its halt.
+pub(crate) fn job_offers(call: JobOfferCall, season: bool) -> Result<Option<i16>, u16> {
+    use super::bindings::job_offers_c as jobs;
+    /// The games: a season's, a career's (`GAME_TYPE_SEASON`, `GAME_TYPE_CAREER`).
+    const GAMES: (u16, u16) = (3, 4);
+    let (season_game, career_game) = GAMES;
+    // SAFETY: the lock's holder's globals set, then upstream's function on them, then reset.
+    unsafe {
+        let game = super::stubs::_gameType;
+        super::stubs::_gameType = if season { season_game } else { career_game };
+        super::stubs::CAREER_TEAMS = true;
+        let mut answer = None;
+        let halt = super::halting(|| match call {
+            JobOfferCall::Holds(new, team) => {
+                answer = Some(if new {
+                    jobs::IsNewJobOffer(team)
+                } else {
+                    jobs::IsOldJobOffer(team)
+                });
+            }
+            JobOfferCall::Add(team, funds) => jobs::AddJobOffer(team, funds),
+            JobOfferCall::Remove(new, team) => {
+                if new {
+                    jobs::RemoveJobOffer(team);
+                } else {
+                    jobs::JobOffers_RemoveOffer(team);
+                }
+            }
+            JobOfferCall::MaybeWithdraw => jobs::JobOffers_MaybeExpireSomeNewOffers(),
+            JobOfferCall::FillNames => jobs::JobOffers_FillMissingNewOfferTeamNames(),
+            JobOfferCall::RemoveWithdrawn => jobs::JobOffers_RemoveExpiredOffers(),
+            JobOfferCall::Show(team, funds) => jobs::JobOffers_ConvertNewOfferToOffer(team, funds),
+        });
+        super::stubs::CAREER_TEAMS = false;
+        super::stubs::_gameType = game;
+        halt.map(|()| answer)
     }
 }
 

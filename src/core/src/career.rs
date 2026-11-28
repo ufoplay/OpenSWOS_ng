@@ -9,6 +9,7 @@ pub mod contest;
 pub mod finances;
 pub mod form;
 pub mod gate;
+pub mod job_offers;
 pub mod market;
 pub mod match_form;
 pub mod match_stats;

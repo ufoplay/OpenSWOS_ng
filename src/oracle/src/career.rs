@@ -114,6 +114,26 @@ pub enum CareerFn {
     },
 }
 
+/// A unit of upstream's job offers' queues (src/job_offers.c); a queue the new offers (`new`)
+/// or the shown ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobOfferCall {
+    /// `IsNewJobOffer` or `IsOldJobOffer` of this club.
+    Holds(bool, u16),
+    /// `AddJobOffer` of this club and funds.
+    Add(u16, u32),
+    /// `RemoveJobOffer` or `JobOffers_RemoveOffer` of this club.
+    Remove(bool, u16),
+    /// `JobOffers_MaybeExpireSomeNewOffers`.
+    MaybeWithdraw,
+    /// `JobOffers_FillMissingNewOfferTeamNames`.
+    FillNames,
+    /// `JobOffers_RemoveExpiredOffers`.
+    RemoveWithdrawn,
+    /// `JobOffers_ConvertNewOfferToOffer` of this club and funds.
+    Show(u16, u32),
+}
+
 /// A unit of upstream's buying and selling (src/transfer_market.c), its deal set in
 /// `_offerOrdinals` when it reads one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -762,6 +782,20 @@ impl Oracle {
         squad_numbers: bool,
     ) -> Result<RosterOutcome, u16> {
         ffi::career::roster(call, squad_numbers)
+    }
+
+    /// Upstream's `call` on the job offers' queues on the career's globals (its teams upstream's
+    /// `GetTeamPointer`'s, a season's game or a career's): what it returns, if anything.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_job_offers(
+        &mut self,
+        call: JobOfferCall,
+        season: bool,
+    ) -> Result<Option<i16>, u16> {
+        ffi::career::job_offers(call, season)
     }
 
     /// Upstream's `call` buying or selling on the career's globals (its teams upstream's

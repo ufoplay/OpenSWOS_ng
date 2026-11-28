@@ -222,6 +222,10 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
 - `career::team_file`: the world's team files as the career reads them (M7 #6c2): a team not
   held read from its file (`team_pointer`), the file loaded once and kept (`load_team_file`,
   `TeamFiles` the world's), a player by his record or his place (`player_of`, `player_at`).
+- `career::job_offers`: the job offers' queues (M7 #7a): whether a queue holds a club's offer
+  (`holds`), a new one added (`add_new`), one removed (`remove`), the new ones withdrawn now and
+  then (`maybe_withdraw`), their names given (`fill_names`), the withdrawn removed
+  (`remove_withdrawn`), a new one shown (`show`).
 - `career::transfer`: buying and selling (M7 #6i): a player off the markets
   (`remove_from_team`), bought (`buy_player`), sold (`sell_player`), a deal accepted either way
   (`accept_sale`, `accept_purchase`; `Deal`, `Market`). `career::trialist::convert_other_to_trialist`
