@@ -228,6 +228,9 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   (`remove_withdrawn`), a new one shown (`show`). `job_offers::generate`: a job offer made now and
   then (M7 #7b, `maybe_offer`, the world's national teams and the club's standing a `JobWorld`; a
   club's funds, `starting_balance`).
+- `career::season_review`: the season's review (M7 #8a): the last national call
+  (`update_nationality_call`), the review (`season_review`), the chairman's word
+  (`season_opinion`, `chairman_opinion`); `career::national`, the world's national teams.
 - `career::transfer`: buying and selling (M7 #6i): a player off the markets
   (`remove_from_team`), bought (`buy_player`), sold (`sell_player`), a deal accepted either way
   (`accept_sale`, `accept_purchase`; `Deal`, `Market`). `career::trialist::convert_other_to_trialist`

@@ -180,6 +180,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/job_offers_c.rs"));
     }
 
+    /// src/career_season.c: the season's review.
+    pub(crate) mod career_season_c {
+        include!(concat!(env!("OUT_DIR"), "/career_season_c.rs"));
+    }
+
     /// src/career_transfer_market.c (data): the career's offers.
     pub(crate) mod career_transfer_market_c {
         include!(concat!(env!("OUT_DIR"), "/career_transfer_market_c.rs"));

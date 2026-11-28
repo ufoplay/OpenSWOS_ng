@@ -114,6 +114,21 @@ pub enum CareerFn {
     },
 }
 
+/// Upstream's national teams (each's number, nationality, clubs' team file and skill), the first
+/// drawn's count and those counted, the seasons they hire in.
+pub type NationalJobs = (Vec<(u16, u8, u8, u16)>, (u16, u16), (u32, u32));
+
+/// A unit of upstream's season's review (src/career_season.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewCall {
+    /// `SeasonFinished_ComputeSeasonReview`.
+    Review,
+    /// `ShowChairmanOpinionAboutTheSeason`.
+    Opinion,
+    /// `Career_UpdateLastNationalityCall`.
+    NationalityCall,
+}
+
 /// A unit of upstream's job offers' queues (src/job_offers.c); a queue the new offers (`new`)
 /// or the shown ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -798,6 +813,23 @@ impl Oracle {
         ffi::career::job_offers(call, season)
     }
 
+    /// Upstream's `call` on the season's review on the career's globals: the current, secondary,
+    /// tertiary and European competitions' ids (none: not in play), the club's stage titles
+    /// (`WorldPlayoff_StageWins`, the oracle's stub), the selected teams `teams`; what it returns,
+    /// if anything, and the chairman's messages shown.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_review(
+        &mut self,
+        call: ReviewCall,
+        (ids, stage_wins): ([Option<u8>; 4], i32),
+        teams: &[([u8; 2], [u8; POOL_TEAM_LEN])],
+    ) -> Result<(Option<u16>, Vec<u16>), u16> {
+        ffi::career::review(call, (ids, stage_wins), teams)
+    }
+
     /// Upstream's job offer made now and then (`Career_MaybeGenerateJobOffer`) on the career's
     /// globals, the selected teams `teams` (each's number for the stubbed loader, its record),
     /// its teams upstream's `GetTeamPointer`'s, a season's game or a career's.
@@ -813,11 +845,11 @@ impl Oracle {
         ffi::career::job_offer(teams, season)
     }
 
-    /// The national teams upstream offers jobs of (`_nationalTeams`: each's number and skill, the
-    /// first `_nat_teams_rand_limit1` drawn), the seasons they hire in (`_nationalSelectorSeasonMaskA`,
-    /// `…MaskB`).
+    /// The national teams upstream holds (`_nationalTeams`: each's number, nationality, clubs' team
+    /// file and skill; the first `_nat_teams_rand_limit1` drawn for jobs), the seasons they hire in
+    /// (`_nationalSelectorSeasonMaskA`, `…MaskB`).
     #[must_use]
-    pub fn national_jobs(&mut self) -> (Vec<(u16, u16)>, u16, (u32, u32)) {
+    pub fn national_jobs(&mut self) -> NationalJobs {
         ffi::career::national_jobs()
     }
 

@@ -13,9 +13,10 @@ use super::bindings::swos_amiga_data_imports_c as imports;
 use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::teams_c as teams;
 use crate::career::{
-    BidOrdinals, BoardFn, CLUB_RECORD, CareerFn, FillCall, JobOfferCall, MarketFn, OfferCall,
-    POOL_PLAYER_LEN, POOL_TEAM_LEN, PoolCall, RosterCall, RosterOutcome, ScalarField, ScalarKind,
-    ScalarValue, SeasonTotals, SquadFn, StatsSides, TeamLookup, TransferCall, TransferOutcome,
+    BidOrdinals, BoardFn, CLUB_RECORD, CareerFn, FillCall, JobOfferCall, MarketFn, NationalJobs,
+    OfferCall, POOL_PLAYER_LEN, POOL_TEAM_LEN, PoolCall, ReviewCall, RosterCall, RosterOutcome,
+    ScalarField, ScalarKind, ScalarValue, SeasonTotals, SquadFn, StatsSides, TeamLookup,
+    TransferCall, TransferOutcome,
 };
 
 unsafe extern "C" {
@@ -1064,11 +1065,32 @@ pub(crate) fn trophies(
     (ids, tier): ([Option<u8>; 4], i32),
     teams: &[([u8; 2], [u8; TEAM_LEN])],
 ) -> Result<(), u16> {
-    use super::bindings::swos_data_typed_stubs_c as typed;
     // SAFETY: the lock's holder's globals set, then upstream's function.
     unsafe {
         set_selected(teams);
         CONTI_TIER = tier;
+        let halt = with_in_play(ids, || {
+            if reputation {
+                status::UpdateCareerReputationBonuses();
+            } else {
+                status::UpdateBoardConfidenceModifiers();
+            }
+        });
+        CONTI_TIER = -1;
+        halt
+    }
+}
+
+/// `run` (upstream's function) with the current, secondary, tertiary and European competitions'
+/// pointers at records of `ids` (none: not in play), then cleared: its halt, if any.
+///
+/// # Safety
+///
+/// The lock's holder's.
+unsafe fn with_in_play(ids: [Option<u8>; 4], run: impl FnOnce()) -> Result<(), u16> {
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    // SAFETY: the caller's; each pointer at its record or none, then cleared.
+    unsafe {
         let records = (&raw mut IN_PLAY_RECORDS).cast::<[u8; 2]>();
         let pointer = |at: usize| match ids[at] {
             Some(id) => {
@@ -1082,19 +1104,57 @@ pub(crate) fn trophies(
         typed::_secondaryCompetitionPtr = pointer(1);
         typed::_tertiaryCompetitionPtr = pointer(2);
         typed::_quaternaryCompetitionPtr = pointer(3);
-        let halt = super::halting(|| {
-            if reputation {
-                status::UpdateCareerReputationBonuses();
-            } else {
-                status::UpdateBoardConfidenceModifiers();
-            }
-        });
+        let halt = super::halting(run);
         typed::_currentCompetitionPtr = std::ptr::null_mut();
         typed::_secondaryCompetitionPtr = std::ptr::null_mut();
         typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
         typed::_quaternaryCompetitionPtr = std::ptr::null_mut();
-        CONTI_TIER = -1;
         halt
+    }
+}
+
+/// The stage titles a world's league in zones gives the club this season, a test's
+/// (`WorldPlayoff_StageWins`).
+static mut STAGE_WINS: i32 = 0;
+
+/// The club's stage titles this season (src/world_playoff.c `WorldPlayoff_StageWins`): the
+/// test's ([`STAGE_WINS`]).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_StageWins() -> i32 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    unsafe { STAGE_WINS }
+}
+
+/// Upstream's `call` on the season's review on the career's globals, the competitions in play of
+/// `ids` (as [`with_in_play`]'s), `stage_wins` stage titles, the selected teams `teams`: what it
+/// returns, if anything, and the chairman's messages shown; or its halt.
+pub(crate) fn review(
+    call: ReviewCall,
+    (ids, stage_wins): ([Option<u8>; 4], i32),
+    teams: &[([u8; 2], [u8; TEAM_LEN])],
+) -> Result<(Option<u16>, Vec<u16>), u16> {
+    use super::bindings::career_season_c as season;
+    SHOWN.lock().expect("the messages").clear();
+    // SAFETY: the lock's holder's globals set, then upstream's function, then reset.
+    unsafe {
+        set_selected(teams);
+        STAGE_WINS = stage_wins;
+        let mut answer = None;
+        let halt = with_in_play(ids, || match call {
+            ReviewCall::Review => season::SeasonFinished_ComputeSeasonReview(),
+            ReviewCall::Opinion => season::ShowChairmanOpinionAboutTheSeason(),
+            ReviewCall::NationalityCall => {
+                answer = Some(season::Career_UpdateLastNationalityCall());
+            }
+        });
+        STAGE_WINS = 0;
+        let shown = std::mem::take(&mut *SHOWN.lock().expect("the messages"));
+        halt.map(|()| {
+            (
+                answer,
+                shown.into_iter().map(|(message, _)| message).collect(),
+            )
+        })
     }
 }
 
@@ -2073,14 +2133,19 @@ pub(crate) fn job_offer(teams: &[([u8; 2], [u8; TEAM_LEN])], season: bool) -> Re
     }
 }
 
-/// The national teams upstream offers jobs of: each's number and skill (its record's bytes 0, 1
-/// and its big-endian 4 and 5), the first drawn's count, the seasons they hire in.
-pub(crate) fn national_jobs() -> (Vec<(u16, u16)>, u16, (u32, u32)) {
+/// The national teams upstream holds: each's number, nationality, clubs' team file and skill
+/// (its record's bytes 0 and 1, 2, 3, its big-endian 4 and 5), the first drawn's count, the
+/// seasons they hire in.
+pub(crate) fn national_jobs() -> NationalJobs {
     use super::bindings::competition_data_c as data;
     /// A national team's record's bytes, its skill's offset.
     const RECORD: usize = 6;
     /// See [`RECORD`].
     const SKILL_AT: usize = 4;
+    /// A national team's record's nationality's offset, its clubs' team file's.
+    const NATIONALITY_AT: usize = 2;
+    /// See [`NATIONALITY_AT`].
+    const CLUB_FILE_AT: usize = 3;
     // SAFETY: plain reads of the tables the lock's holder owns.
     unsafe {
         let table = &raw const bulk::_nationalTeams;
@@ -2090,14 +2155,17 @@ pub(crate) fn national_jobs() -> (Vec<(u16, u16)>, u16, (u32, u32)) {
             .map(|record| {
                 (
                     u16::from_be_bytes([record[0], record[1]]),
+                    record[NATIONALITY_AT],
+                    record[CLUB_FILE_AT],
                     u16::from_be_bytes([record[SKILL_AT], record[SKILL_AT + 1]]),
                 )
             })
             .collect();
         let [picks] = imports::_nat_teams_rand_limit1;
+        let [counted] = imports::_numNationalTeams;
         (
             records,
-            picks,
+            (picks, counted),
             (
                 data::_nationalSelectorSeasonMaskA,
                 data::_nationalSelectorSeasonMaskB,

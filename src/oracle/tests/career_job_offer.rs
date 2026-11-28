@@ -25,8 +25,9 @@ use openswos_career_save_resource::CareerScalars;
 use openswos_common::{Importer, TeamFileNumber};
 use openswos_core::career::board::{BoardError, confidence_score};
 use openswos_core::career::job_offers::JobOfferError;
-use openswos_core::career::job_offers::generate::{JobWorld, NationalJob, maybe_offer};
+use openswos_core::career::job_offers::generate::{JobWorld, maybe_offer};
 use openswos_core::career::match_stats::Game;
+use openswos_core::career::national::NationalTeam;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::state::{
     CareerState, JOB_OFFER_LEN, Markets, ORIGINAL_JOB_OFFERS, SeasonTotals, Teams,
@@ -287,8 +288,8 @@ proptest! {
         let outside = OUTSIDE.get_or_init(|| {
             COUNTRIES.iter().flat_map(|&country| (0..=u8::MAX).map(move |league| (country, league))).map(|(country, league)| oracle.outside_league(country, league)).collect()
         });
-        let (national, picks, hiring) = oracle.national_jobs();
-        let national: Vec<NationalJob> = national.into_iter().map(|(team, skill)| NationalJob { team, skill }).collect();
+        let (national, (picks, _), hiring) = oracle.national_jobs();
+        let national: Vec<NationalTeam> = national.into_iter().map(|(team, nationality, club_file, skill)| NationalTeam { team, nationality, club_file, skill }).collect();
         let numbering = squad_names::WORLD.team_numbering().clone();
         let bases = (0..TEAM_FILES).map(|file| numbering.base(TeamFileNumber(u8::try_from(file).expect("a file")))).collect();
         let world = vec![(file_code, filed)];

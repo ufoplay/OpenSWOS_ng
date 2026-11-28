@@ -19,6 +19,7 @@ use openswos_rng::Rng;
 
 use super::{JobOfferError, Queue, add_new, holds};
 use crate::career::board::BoardError;
+use crate::career::national::NationalTeam;
 use crate::career::params::CareerParams;
 use crate::career::state::CareerState;
 use crate::career::tables::{VALUE_BASES, VALUE_INDICES};
@@ -86,15 +87,6 @@ const FIRST_MASK_FILE: u8 = 0x50;
 /// A team record's division's offset (`league`).
 const LEAGUE_AT: usize = 25;
 
-/// A national team's job the world holds (`NationalTeamRecord`): its number, its skill.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NationalJob {
-    /// Its team's number (its file first).
-    pub team: u16,
-    /// Its skill (`skillOrPrice`).
-    pub skill: u16,
-}
-
 /// What a job offer reads of the world and of the club's standing: its national teams (each
 /// drawn among the first `picks`, `_nat_teams_rand_limit1`), the seasons its national teams hire
 /// in (`_nationalSelectorSeasonMaskA`, of file 0x50's, and `…MaskB`), whether a club of a country
@@ -103,7 +95,7 @@ pub struct NationalJob {
 /// primary slot), each asked only when upstream asks.
 pub struct JobWorld<'a, O, C, P> {
     /// The national teams.
-    pub national: &'a [NationalJob],
+    pub national: &'a [NationalTeam],
     /// The national teams a draw picks among.
     pub picks: u16,
     /// The seasons national teams hire in: file 0x50's, the others'.
@@ -680,8 +672,10 @@ mod tests {
     const DOUBTED: i16 = 199;
 
     /// The national teams of the tests.
-    const JOBS: [NationalJob; 1] = [NationalJob {
+    const JOBS: [NationalTeam; 1] = [NationalTeam {
         team: NATIONAL,
+        nationality: 0,
+        club_file: 0,
         skill: 0,
     }];
 

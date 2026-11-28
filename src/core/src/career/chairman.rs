@@ -36,12 +36,34 @@ pub enum ChairmanMessage {
     ThreeMoreMatches,
     /// Sacked for the league position (12).
     YoureSackedForPosition,
+    /// The chairman's opinion of the club's season: excellent (13), good (14), average (15),
+    /// poor (16), terrible (17).
+    OpinionExcellent,
+    /// See [`Self::OpinionExcellent`].
+    OpinionGood,
+    /// See [`Self::OpinionExcellent`].
+    OpinionAverage,
+    /// See [`Self::OpinionExcellent`].
+    OpinionPoor,
+    /// See [`Self::OpinionExcellent`].
+    OpinionTerrible,
     /// A trialist left the club (24).
     TrialPlayerLeft,
     /// A reserve left the club (25).
     ReservePlayerLeft,
     /// A player joined the club on trial (26).
     PlayerJoinedOnTrial,
+    /// A national team's season: an excellent job (27), a good season (28), up and down (29), not
+    /// a very good one (30), a very disappointing one (31).
+    ExcellentJobThisSeason,
+    /// See [`Self::ExcellentJobThisSeason`].
+    GoodSeason,
+    /// See [`Self::ExcellentJobThisSeason`].
+    UpAndDownSeason,
+    /// See [`Self::ExcellentJobThisSeason`].
+    NotAVeryGoodSeason,
+    /// See [`Self::ExcellentJobThisSeason`].
+    VeryDisappointingSeason,
     /// The contract not renewed (38).
     ContractNotRenewed,
 }
@@ -60,9 +82,19 @@ impl ChairmanMessage {
             Self::ImproveLeaguePositionSoon => 10,
             Self::ThreeMoreMatches => 11,
             Self::YoureSackedForPosition => 12,
+            Self::OpinionExcellent => 13,
+            Self::OpinionGood => 14,
+            Self::OpinionAverage => 15,
+            Self::OpinionPoor => 16,
+            Self::OpinionTerrible => 17,
             Self::TrialPlayerLeft => 24,
             Self::ReservePlayerLeft => 25,
             Self::PlayerJoinedOnTrial => 26,
+            Self::ExcellentJobThisSeason => 27,
+            Self::GoodSeason => 28,
+            Self::UpAndDownSeason => 29,
+            Self::NotAVeryGoodSeason => 30,
+            Self::VeryDisappointingSeason => 31,
             Self::ContractNotRenewed => 38,
         }
     }
