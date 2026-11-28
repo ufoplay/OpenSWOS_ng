@@ -1,6 +1,7 @@
 //! The career's tables (upstream's data, the original's): a price step's value index
 //! (`_avgTeamValues`), a value index's base in thousands of pounds (`_avgTeamValueBases`), a
-//! price step's form divisor (`kPlayerAgeToFormDivisorTable`).
+//! price step's form divisor (`kPlayerAgeToFormDivisorTable`); a trialist's skills
+//! (`_trialistSkillDistribution`, `_trialistSkillTemplates`, `_trialistSkillBitMasks`).
 
 /// Each price step's value index (src/swos_data_bulk_imports.c `_avgTeamValues`, signed
 /// bytes): the original's 50 steps, then a team's average's further ones.
@@ -30,4 +31,44 @@ pub const VALUE_BASES: [u16; 92] = [
 pub const FORM_DIVISORS: [u8; 50] = [
     4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 8, 8, 8,
     8, 8, 8, 9, 9, 9, 10, 10, 12, 12, 12, 15, 15, 15, 15, 15, 15, 15,
+];
+
+/// A trialist's skill's draw: the chance in 100 of each step, from -90 % (src/swos_data_bulk_imports.c
+/// `_trialistSkillDistribution`, its last a stop).
+pub const TRIALIST_DISTRIBUTION: [u8; 20] = [
+    1, 1, 2, 2, 3, 4, 5, 8, 14, 20, 14, 8, 5, 4, 3, 2, 2, 1, 1, 0,
+];
+
+/// A trialist's skills by his skill level (16) and position (8): four bytes each, his passing,
+/// velocity and heading, tackling and control, speed and finishing, a goalkeeper's last his price
+/// (`_trialistSkillTemplates`).
+pub const TRIALIST_TEMPLATES: [u8; 512] = [
+    0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 16, 0, 0, 1, 0,
+    16, 0, 0, 0, 4, 0, 1, 17, 16, 1, 0, 32, 2, 0, 16, 33, 0, 0, 0, 16, 16, 1, 16, 16, 16, 2, 16,
+    16, 0, 1, 2, 16, 1, 0, 0, 0, 6, 1, 1, 33, 17, 2, 16, 0, 16, 1, 18, 32, 16, 0, 1, 1, 65, 0, 0,
+    33, 17, 3, 0, 1, 0, 0, 16, 17, 18, 0, 0, 0, 8, 1, 32, 33, 64, 1, 1, 49, 33, 2, 33, 16, 0, 1, 1,
+    49, 33, 2, 33, 2, 16, 2, 33, 48, 1, 1, 19, 1, 17, 0, 0, 0, 11, 1, 2, 65, 19, 1, 16, 67, 64, 1,
+    3, 18, 50, 2, 16, 49, 32, 1, 19, 3, 49, 2, 34, 32, 19, 1, 21, 18, 34, 0, 0, 0, 14, 1, 20, 66,
+    49, 0, 16, 83, 50, 1, 34, 19, 50, 3, 34, 18, 48, 1, 19, 36, 20, 3, 17, 99, 32, 1, 34, 17, 38,
+    0, 0, 0, 16, 1, 17, 99, 51, 2, 33, 50, 98, 3, 37, 65, 17, 1, 33, 21, 113, 3, 33, 51, 49, 4, 50,
+    80, 20, 1, 50, 51, 36, 0, 0, 0, 19, 2, 33, 82, 114, 3, 53, 49, 65, 2, 51, 115, 19, 1, 36, 37,
+    52, 2, 33, 22, 114, 6, 19, 65, 33, 2, 51, 67, 37, 0, 0, 0, 24, 3, 49, 82, 114, 3, 37, 98, 66,
+    2, 51, 101, 51, 3, 49, 50, 98, 2, 53, 39, 68, 4, 34, 100, 66, 2, 38, 68, 38, 0, 0, 0, 28, 2,
+    67, 116, 100, 4, 35, 66, 114, 2, 71, 115, 52, 4, 36, 51, 115, 2, 66, 55, 116, 7, 68, 97, 50, 4,
+    55, 35, 53, 0, 0, 0, 31, 5, 67, 83, 115, 2, 66, 116, 116, 5, 55, 113, 53, 4, 53, 70, 98, 3, 65,
+    87, 117, 7, 82, 115, 52, 2, 54, 52, 71, 0, 0, 0, 35, 5, 54, 115, 116, 4, 65, 116, 116, 3, 87,
+    117, 85, 4, 84, 53, 115, 4, 50, 103, 117, 7, 83, 116, 68, 5, 71, 52, 55, 0, 0, 0, 38, 5, 84,
+    117, 116, 5, 83, 117, 117, 4, 87, 117, 102, 5, 86, 55, 117, 4, 69, 87, 116, 7, 69, 117, 83, 5,
+    87, 84, 87, 0, 0, 0, 41, 6, 102, 116, 118, 5, 86, 117, 115, 5, 71, 118, 69, 5, 70, 103, 118, 6,
+    86, 87, 117, 7, 86, 118, 99, 5, 87, 102, 87, 0, 0, 0, 46, 6, 102, 118, 118, 6, 102, 118, 118,
+    6, 103, 118, 102, 6, 102, 103, 118, 6, 102, 103, 118, 7, 102, 118, 102, 6, 103, 102, 103, 0, 0,
+    0, 48, 7, 119, 118, 118, 7, 103, 119, 119, 7, 119, 118, 118, 7, 119, 119, 119, 7, 118, 119,
+    119, 7, 119, 119, 102, 6, 119, 118, 103,
+];
+
+/// The bits a trialist's skills take besides his template's, by his position, as the template
+/// (`_trialistSkillBitMasks`).
+pub const TRIALIST_MASKS: [u8; 32] = [
+    0, 0, 0, 0, 0, 0, 128, 128, 0, 0, 128, 128, 0, 8, 128, 0, 0, 0, 8, 128, 0, 0, 8, 128, 8, 0,
+    128, 0, 0, 8, 0, 8,
 ];

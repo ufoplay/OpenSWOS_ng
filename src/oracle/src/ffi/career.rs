@@ -1383,3 +1383,28 @@ pub(crate) fn tmd_team(number: u16) -> Option<usize> {
         Some(usize::try_from(found.offset_from(pool)).expect("a pool's team") / TEAM_LEN)
     }
 }
+
+/// A mod's new player (src/mod_hooks.c `ModHooks_PlayerCreated`): no mod, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_PlayerCreated(
+    _team: u16,
+    _slot: u8,
+    _kind: u8,
+    _player: *mut c_void,
+) {
+}
+
+/// Upstream's trialist of the club's player of record `slot`: made one
+/// (`Career_GenerateTrialistForTeamPlayer`) or, `convert`, made one of his own club
+/// (`Career_ConvertPlayerToTrialistFromName`, the club its team); its halt, if any.
+pub(crate) fn trialist(slot: u16, convert: bool) -> Result<(), u16> {
+    use super::bindings::transfer_market_c as market;
+    // SAFETY: upstream's function on the career's globals the lock's holder owns.
+    super::halting(|| unsafe {
+        if convert {
+            market::Career_ConvertPlayerToTrialistFromName(super::stubs::_selTeamNumber, slot);
+        } else {
+            market::Career_GenerateTrialistForTeamPlayer(slot);
+        }
+    })
+}

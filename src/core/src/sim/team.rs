@@ -232,6 +232,15 @@ impl MatchTeam {
         self.get(PLAYERS_OFFSET + slot * PLAYER_LEN + PLAYER_NAME + at)
     }
 
+    /// Sets byte `at` of a player's name.
+    ///
+    /// # Panics
+    ///
+    /// When the byte reaches past the image.
+    pub fn set_name_byte(&mut self, slot: usize, at: usize, byte: u8) {
+        self.set(PLAYERS_OFFSET + slot * PLAYER_LEN + PLAYER_NAME + at, byte);
+    }
+
     /// A player's goals in competition column `column` (`goalStats[4]`: a column past the four
     /// reaches the bytes after them).
     ///
@@ -272,6 +281,19 @@ impl MatchTeam {
             self.speed_finishing(slot),
         ]
     }
+
+    /// Sets a player's four skill bytes, in [`Self::skills`]' order.
+    ///
+    /// # Panics
+    ///
+    /// When the skills reach past the image.
+    pub fn set_skills(&mut self, slot: usize, skills: [u8; 4]) {
+        let [passing, velocity_heading, tackling_control, speed_finishing] = skills;
+        self.set_passing(slot, passing);
+        self.set_velocity_heading(slot, velocity_heading);
+        self.set_tackling_control(slot, tackling_control);
+        self.set_speed_finishing(slot, speed_finishing);
+    }
 }
 
 #[cfg(test)]
@@ -311,6 +333,22 @@ mod tests {
         team.set_goals(0, 4, 9);
         assert_eq!(team.form(0), 9);
         assert_eq!(team.line_up(RECORD_LEN), None);
+    }
+
+    #[test]
+    fn a_name_s_bytes_and_the_skills_are_set_in_place() {
+        let mut team = MatchTeam::selected(&image::<RECORD_LEN>());
+        team.set_name_byte(1, 0, b'A');
+        team.set_name_byte(1, 22, 0);
+        team.set_skills(1, [1, 2, 3, 4]);
+        assert_eq!((team.name_byte(1, 0), team.name_byte(1, 22)), (b'A', 0));
+        // The name's neighbours, and the skills' (the face before them, the price after).
+        assert_eq!((team.shirt(1), team.name_byte(1, 1)), (116, 118));
+        assert_eq!(team.skills(1), [1, 2, 3, 4]);
+        assert_eq!(
+            (team.cards_injuries(1), team.price(1)),
+            (141, 146_u8.cast_signed())
+        );
     }
 
     #[test]

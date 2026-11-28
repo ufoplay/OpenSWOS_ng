@@ -490,10 +490,12 @@ pub(crate) extern "C-unwind" fn RenderSpriteBandsToCopperLists() {}
 
 /// A team's player's record, less its team's header (src/teams.c `GetPlayer`): the form's team
 /// of that number (the first's when both are), its base and the player's index's records (a
-/// word's bytes); else the career club's when it is the career's (`_selTeamNumber`:
-/// `_careerTeam`); none for another team.
+/// word's bytes); else, as upstream's, the menus' current team's when it is its number
+/// (`_currentTeamNumber`: `_currentTeam`), the career club's when it is the career's
+/// (`_selTeamNumber`: `_careerTeam`); none for another team.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn GetPlayer(team: u16, player: u16) -> *mut u8 {
+    let offset = usize::from(player.wrapping_mul(PLAYER_RECORD));
     // SAFETY: plain reads of globals the lock's holder owns; the address is the C's, for it to
     // read through.
     unsafe {
@@ -502,17 +504,18 @@ pub(crate) extern "C-unwind" fn GetPlayer(team: u16, player: u16) -> *mut u8 {
             let record = (&raw mut (*teams)[at]).cast::<u8>();
             let number = u16::from_be_bytes([record.read(), record.add(1).read()]);
             if number == team {
-                let offset = player.wrapping_mul(PLAYER_RECORD);
-                return record.wrapping_add(usize::from(offset));
+                return record.wrapping_add(offset);
             }
         }
-        if team == super::stubs::_selTeamNumber {
-            let club = (&raw mut super::bindings::career_team_buffers_c::_careerTeam).cast::<u8>();
-            let offset = player.wrapping_mul(PLAYER_RECORD);
-            return club.wrapping_add(usize::from(offset));
-        }
+        let buffers = if team == super::stubs::_currentTeamNumber {
+            (&raw mut super::bindings::career_team_buffers_c::_currentTeam).cast::<u8>()
+        } else if team == super::stubs::_selTeamNumber {
+            (&raw mut super::bindings::career_team_buffers_c::_careerTeam).cast::<u8>()
+        } else {
+            return std::ptr::null_mut();
+        };
+        buffers.wrapping_add(offset)
     }
-    std::ptr::null_mut()
 }
 
 /// The words of the Amiga's custom chip's registers (`struct Custom`, 0x1C0 bytes).

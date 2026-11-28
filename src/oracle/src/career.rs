@@ -552,6 +552,17 @@ impl Oracle {
         ffi::career::tmd_team(number)
     }
 
+    /// Upstream's trialist of the club's player of record `slot` on the career's globals: made
+    /// one (`Career_GenerateTrialistForTeamPlayer`) or, `convert`, made one of his own club
+    /// (`Career_ConvertPlayerToTrialistFromName`).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_trialist(&mut self, slot: u16, convert: bool) -> Result<(), u16> {
+        ffi::career::trialist(slot, convert)
+    }
+
     /// Upstream's career tables.
     #[must_use]
     pub fn career_tables(&mut self) -> CareerTables {

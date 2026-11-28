@@ -224,18 +224,7 @@ impl CareerState {
     ///
     /// [`CareerStateError::LineUpLength`] when the scalars' line-up is not 32 places.
     pub fn club_team(&self) -> Result<MatchTeam, CareerStateError> {
-        let line_up = &self.scalars.current_match_players;
-        let order: [u8; CAREER_LINE_UP] = line_up
-            .as_slice()
-            .try_into()
-            .map_err(|_| CareerStateError::LineUpLength(line_up.len()))?;
-        Ok(MatchTeam::career(
-            &self.club,
-            CareerLineUp {
-                order,
-                players: self.scalars.career_num_players,
-            },
-        ))
+        Ok(MatchTeam::career(&self.club, self.line_up()?))
     }
 
     /// The club's record set to `team`'s (the club after a match or a simulated result).
@@ -244,11 +233,67 @@ impl CareerState {
     ///
     /// [`CareerStateError::RecordLength`] when `team` is not a career club's record.
     pub fn set_club(&mut self, team: &MatchTeam) -> Result<(), CareerStateError> {
-        let image = team.image();
-        *self.club = image
-            .try_into()
-            .map_err(|_| CareerStateError::RecordLength(image.len()))?;
+        *self.club = Self::record_of(team)?;
         Ok(())
+    }
+
+    /// Whether upstream's `GetPlayer` reaches the club's players (`GetPlayer(_selTeamNumber, …)`)
+    /// in the menus' current team: when it is the club (`_currentTeamNumber`); else in the club's
+    /// record.
+    #[must_use]
+    pub fn club_players_in_current(&self) -> bool {
+        self.scalars.current_team_number == self.scalars.sel_team_number
+    }
+
+    /// The club's players where upstream's `GetPlayer` reaches them
+    /// ([`Self::club_players_in_current`]), fielding the scalars' line-up.
+    ///
+    /// # Errors
+    ///
+    /// [`CareerStateError::LineUpLength`] when the scalars' line-up is not 32 places.
+    pub fn club_players(&self) -> Result<MatchTeam, CareerStateError> {
+        let buffer = if self.club_players_in_current() {
+            &self.teams.current
+        } else {
+            &self.club
+        };
+        Ok(MatchTeam::career(buffer, self.line_up()?))
+    }
+
+    /// The buffer [`Self::club_players`] reads set to `team`'s.
+    ///
+    /// # Errors
+    ///
+    /// [`CareerStateError::RecordLength`] when `team` is not a career club's record.
+    pub fn set_club_players(&mut self, team: &MatchTeam) -> Result<(), CareerStateError> {
+        let record = Self::record_of(team)?;
+        if self.club_players_in_current() {
+            *self.teams.current = record;
+        } else {
+            *self.club = record;
+        }
+        Ok(())
+    }
+
+    /// The scalars' line-up and players.
+    fn line_up(&self) -> Result<CareerLineUp, CareerStateError> {
+        let line_up = &self.scalars.current_match_players;
+        let order: [u8; CAREER_LINE_UP] = line_up
+            .as_slice()
+            .try_into()
+            .map_err(|_| CareerStateError::LineUpLength(line_up.len()))?;
+        Ok(CareerLineUp {
+            order,
+            players: self.scalars.career_num_players,
+        })
+    }
+
+    /// `team`'s image as a career club's record.
+    fn record_of(team: &MatchTeam) -> Result<[u8; CAREER_RECORD_LEN], CareerStateError> {
+        let image = team.image();
+        image
+            .try_into()
+            .map_err(|_| CareerStateError::RecordLength(image.len()))
     }
 }
 
@@ -306,6 +351,31 @@ mod tests {
         assert_eq!(
             state.set_club(&selected),
             Err(CareerStateError::RecordLength(crate::sim::RECORD_LEN))
+        );
+    }
+
+    #[test]
+    fn the_club_s_players_are_the_current_team_s_when_it_is_the_club() {
+        let mut state = state();
+        state.scalars.sel_team_number = 0x0B01;
+        state.teams.current[0] = 8;
+        let line_up = MatchTeam::career(&[0; CAREER_RECORD_LEN], state.line_up().expect("32"));
+        assert!(!state.club_players_in_current());
+        assert_eq!(state.club_players().map(|team| team.image()[0]), Ok(7));
+        let mut changed = state.clone();
+        changed
+            .set_club_players(&line_up)
+            .expect("a career's record");
+        assert_eq!((changed.club[0], changed.teams.current[0]), (0, 8));
+        state.scalars.current_team_number = 0x0B01;
+        assert!(state.club_players_in_current());
+        assert_eq!(state.club_players().map(|team| team.image()[0]), Ok(8));
+        state.set_club_players(&line_up).expect("a career's record");
+        assert_eq!((state.club[0], state.teams.current[0]), (7, 0));
+        let selected = MatchTeam::selected(&[0; RECORD_LEN]);
+        assert_eq!(
+            state.set_club_players(&selected),
+            Err(CareerStateError::RecordLength(RECORD_LEN))
         );
     }
 

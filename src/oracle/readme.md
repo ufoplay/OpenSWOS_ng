@@ -393,13 +393,21 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   params (by upstream's loader) and random world facts of each record (`Oracle::set_wage_facts`:
   the stubs of `SquadExtras_IsOwnExtra` and `BTeam_CalledKind`): a player's form, value and base
   (`Oracle::career_player_value`), his wage reckoned or removed (`CareerFn::UpdateWage`,
-  `RemoveWage`), the career after alike. The oracle's `GetPlayer` gives the career club's records
-  for `_selTeamNumber`.
+  `RemoveWage`), the career after alike. The oracle's `GetPlayer` gives, as upstream's, the
+  menus' current team's records for `_currentTeamNumber`, the career club's for
+  `_selTeamNumber`.
 - `tests/career_market.rs`, the markets' lists: a random career (its offers, slots, pool, squad
   and the two lists' entries random, now and then the player drawn's; their counts at their
   limits now and then) and random quota and capacities params: each list's function
   (`Oracle::career_market`, src/transfer_market.c a unit, its `_cGetPlayerAtIndexFileIdx` the
   oracle's) alike, what it returns and the career after.
+- `tests/career_trialist.rs`, the club's trialists: a random career (its selected and transfer
+  market's teams mostly of the club's country, their players' names one to three words, now and
+  then long, a removed player's or led by a space; the menus' current team now and then the
+  club) and the second generator at a random state: the club's player made a trialist or one of
+  his own club (`Oracle::career_trialist`: `Career_GenerateTrialistForTeamPlayer`,
+  `Career_ConvertPlayerToTrialistFromName` with the club its team; `ModHooks_PlayerCreated` the
+  oracle's no-op) alike, the career and the generator after, by World 1996-97's numbering.
 - `tests/career_params.rs`, the career's params: a random world's `career_params.json` (a
   random subset of the knobs in a random order, values at their clamps' edges, a per-division
   knob of none to six values, notes; an empty file) loaded by upstream's

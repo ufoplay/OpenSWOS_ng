@@ -150,7 +150,9 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   a `sim::MatchTeam`; the season's totals the save leaves (`SeasonTotals`); the markets and
   offers, upstream's records (`Markets`, M7 #6a); the other teams, the selected, the transfer
   market's and the current team (`Teams`, M7 #6c), looked up by their numbers
-  (`CareerState::cached_team`, `held_team`, `cached_prices`).
+  (`CareerState::cached_team`, `held_team`, `cached_prices`); the club's players where
+  upstream's `GetPlayer` reaches them (`club_players`: the current team's buffer when it is the
+  club, M7 #6d).
 - `career::board`: the board's confidence (M7 #3a): the club's lead over its expected rank
   (`confidence_delta`), the confidence (`confidence_score`), the trophies' score
   (`update_confidence_score`), the history moved on (`push_confidence_history`).
@@ -194,10 +196,14 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   (`update_wage`: a trialist's and a reserve's share, the scale, the params' percent; a world's
   facts of him, `WageFacts`), the club's total by its line-up (`total_wages`), a wage removed
   (`remove_wage`). `career::tables` holds upstream's value indices, value bases and form
-  divisors.
+  divisors, and the trialists' skill tables.
 - `career::market`: the markets' lists (M7 #6b): the transfer pool's and the offers' swap slots
   left, the offers removed and pruned, the career contest's and the foreign market's players
   found, added and removed (`List`).
+- `career::trialist`: the club's trialists (M7 #6d): a team drawn of the club's country
+  (`pick_team`), a trialist's origin (`origin`: one player's first name and another's last word,
+  his nationality and face), the club's player made a trialist (`generate_trialist`) or one of
+  his own club (`convert_to_trialist`: his skills by the club's prices and a random player's).
 - `career::params`: the career's params (M7 #2a, D12), `CareerParams::of` a world's
   `rules/career_params.json` over upstream's compiled defaults (src/career_params.c), as
   upstream's `DataJson_LoadCareerParams` reads it: a knob left keeps its default, a per-division

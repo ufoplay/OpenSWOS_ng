@@ -1429,7 +1429,8 @@ variables = ["_careerForeignMarketPlayers"]
 path = "src/career_setup.c"
 
 # The transfer market (M7 #6): its lists (#6b), the transfer pool's and the offers' slots, the
-# offers removed and pruned, the career contest's and the foreign market's players.
+# offers removed and pruned, the career contest's and the foreign market's players; the club's
+# trialists (#6d; a mod's new player, `ModHooks_PlayerCreated`, the oracle's stub: no mod).
 [[unit]]
 path = "src/transfer_market.c"
 functions = [
@@ -1445,5 +1446,7 @@ functions = [
     "RemoveForeignMarketPlayer",
     "FindPlayerInCareerOrForeignMarket",
     "RemovePlayerFromTransferOffers",
+    "Career_GenerateTrialistForTeamPlayer",
+    "Career_ConvertPlayerToTrialistFromName",
 ]
 variables = []
