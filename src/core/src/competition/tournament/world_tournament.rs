@@ -10,6 +10,7 @@ use super::record::{RecordError, SeedRoom, TournamentRecord};
 use super::start::{ResetNames, TournamentStart};
 use crate::competition::league::split::Split;
 use crate::competition::league_phase::PhaseContests;
+use crate::competition::running::TeamBytes;
 use crate::competition::start::Pitch;
 use crate::world::{CompetitionRef, Source, World};
 
@@ -96,6 +97,19 @@ impl WorldTournament {
         })
     }
 
+    /// The tournament with the seed list `seeds` in its record's stead (a career copy's, which
+    /// the career keeps: upstream's copy's `teamSeedList`), its record's room padded with none
+    /// (`[0, 0]`), what is past the room left out.
+    #[must_use]
+    pub fn with_seeds(mut self, seeds: &[TeamBytes]) -> Self {
+        let room = self.record.seeds.len();
+        let mut list = vec![[0; 2]; room];
+        let count = seeds.len().min(room);
+        list[..count].copy_from_slice(&seeds[..count]);
+        self.record.seeds = list;
+        self
+    }
+
     /// What [`start_tournament`](super::start_tournament) takes for it, on the session's
     /// `pitch`.
     #[must_use]
@@ -179,6 +193,20 @@ mod tests {
         assert_eq!(own_draw.stage(0), &super::super::StageDraw::Keep(16));
         assert_eq!(start.stage_rules().own_draw, Some(own_draw));
         assert!(tournament.continental, "its copy too");
+    }
+
+    #[test]
+    fn a_career_copys_list_seeds_it_in_its_records_room() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let tournament = resolved(&world, "_euroCup", Source::CareerCopy).expect("resolved");
+        let room = tournament.record.seeds.len();
+        let seeds = tournament.with_seeds(&[[8, 1], [0, 2]]);
+        let start = seeds.start(Pitch::Seasonal);
+        assert_eq!(start.record.seeds.len(), room, "its room");
+        assert_eq!(&start.record.seeds[..3], &[[8, 1], [0, 2], [0, 0]]);
+        let past = vec![[8, 3]; room + 1];
+        let tournament = resolved(&world, "_euroCup", Source::CareerCopy).expect("resolved");
+        assert_eq!(tournament.with_seeds(&past).record.seeds, past[..room]);
     }
 
     #[test]

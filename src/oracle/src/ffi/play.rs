@@ -413,3 +413,83 @@ pub(crate) fn end_country(
     let finished = std::mem::take(&mut *stubs::FINISHED.lock().expect("the finishes"));
     outcome.map(|menus| ((super::league::image(), read(), menus), after, finished))
 }
+
+/// Upstream's season-end update of European cup `cup`'s slot (src/career_eurocups.c: 0
+/// `Career_UpdateEuroCupCompetitionSlot`, 1 `…CupWinnersCup…`, 2 `…UefaCup…`), not the
+/// career's own (`_quaternaryCompetitionPtr` none), its matches simulated (as armed), the
+/// career's held teams its loads, the session's pitch type `pitch_type`, the competition under
+/// way and the tournament's state cleared first: the competition, the tournament's state and
+/// the menus shown; or its halt.
+pub(crate) fn update_european_slot(
+    cup: u8,
+    (running, pitch_type): ((bool, bool, bool, bool), u16),
+) -> Result<crate::play::Advanced, u16> {
+    use super::bindings::career_eurocups_c as eurocups;
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    // SAFETY: plain writes of globals the lock's holder owns (the competition under way cleared
+    // within its size), the career's European cup none.
+    unsafe {
+        stubs::CAREER_TEAMS = true;
+        stubs::_pitchType = pitch_type;
+        (&raw mut diy::_diyCompetitionStart)
+            .cast::<u8>()
+            .write_bytes(0, IMAGE_LEN);
+        typed::_quaternaryCompetitionPtr = std::ptr::null_mut();
+    }
+    write(&[0; STATE_LEN]);
+    super::sim_play::arm();
+    let outcome = run_with(running, 0, || {
+        // SAFETY: upstream's functions on the globals set.
+        unsafe {
+            match cup {
+                0 => eurocups::Career_UpdateEuroCupCompetitionSlot(),
+                1 => eurocups::Career_UpdateCupWinnersCupCompetitionSlot(),
+                _ => eurocups::Career_UpdateUefaCupCompetitionSlot(),
+            }
+        }
+    });
+    super::sim_play::disarm();
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { stubs::CAREER_TEAMS = false };
+    outcome.map(|menus| (super::league::image(), read(), menus))
+}
+
+/// Upstream's season-end update of a national coach's finals' qualifiers (src/career_eurocups.c:
+/// 0 `Career_UpdateEuropeanChampionshipCompetitions`, 1 `Career_UpdateWorldCupCompetitions`),
+/// none of them the career's own (`_currentCompetitionPtr` none), its matches simulated (as
+/// armed), the career's held teams its loads, the session's pitch type `pitch_type`, the
+/// competition under way and the tournament's state cleared first: the competition, the
+/// tournament's state and the menus shown; or its halt.
+pub(crate) fn update_national(
+    call: u8,
+    (running, pitch_type): ((bool, bool, bool, bool), u16),
+) -> Result<crate::play::Advanced, u16> {
+    use super::bindings::career_eurocups_c as eurocups;
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    // SAFETY: plain writes of globals the lock's holder owns (the competition under way cleared
+    // within its size), the career's competition none.
+    unsafe {
+        stubs::CAREER_TEAMS = true;
+        stubs::_pitchType = pitch_type;
+        (&raw mut diy::_diyCompetitionStart)
+            .cast::<u8>()
+            .write_bytes(0, IMAGE_LEN);
+        typed::_currentCompetitionPtr = std::ptr::null_mut();
+    }
+    write(&[0; STATE_LEN]);
+    super::sim_play::arm();
+    let outcome = run_with(running, 0, || {
+        // SAFETY: upstream's functions on the globals set.
+        unsafe {
+            if call == 0 {
+                eurocups::Career_UpdateEuropeanChampionshipCompetitions();
+            } else {
+                eurocups::Career_UpdateWorldCupCompetitions();
+            }
+        }
+    });
+    super::sim_play::disarm();
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { stubs::CAREER_TEAMS = false };
+    outcome.map(|menus| (super::league::image(), read(), menus))
+}

@@ -168,6 +168,42 @@ impl Oracle {
         ffi::play::from_record(record, call, session)
     }
 
+    /// Upstream's season-end update of European cup `cup`'s slot (0
+    /// `Career_UpdateEuroCupCompetitionSlot`, 1 `…CupWinnersCup…`, 2 `…UefaCup…`), not the
+    /// career's own, its matches simulated (as [`Oracle::set_simulation`] sets it), the career's
+    /// held teams their loads, what runs and the session's pitch type (`session`): the
+    /// competition, the tournament's state and the menus shown after (the qualified teams'
+    /// caches [`Oracle::european_entrants`]').
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn update_european_slot(
+        &mut self,
+        cup: u8,
+        session: ((bool, bool, bool, bool), u16),
+    ) -> Result<Advanced, u16> {
+        ffi::play::update_european_slot(cup, session)
+    }
+
+    /// Upstream's season-end update of a national coach's finals' qualifiers (0
+    /// `Career_UpdateEuropeanChampionshipCompetitions`, 1 `Career_UpdateWorldCupCompetitions`),
+    /// none of them the career's own, its matches simulated (as [`Oracle::set_simulation`] sets
+    /// it), the career's held teams their loads, what runs and the session's pitch type
+    /// (`session`): the competition, the tournament's state and the menus shown after (the
+    /// finals' copies' lists the career's contests').
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn update_national(
+        &mut self,
+        call: u8,
+        session: ((bool, bool, bool, bool), u16),
+    ) -> Result<Advanced, u16> {
+        ffi::play::update_national(call, session)
+    }
+
     /// Upstream's season end of country `country`'s competitions
     /// (`Career_ProcessCompetitionForNextSeason`), none of them the career's own, its matches
     /// simulated (as [`Oracle::set_simulation`] sets it), the career's held teams their loads,

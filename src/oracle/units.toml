@@ -339,6 +339,11 @@ functions = [
     "Career_CopyEuroCupTeamGridAndTitleHolder",
     "Career_CopyCupWinnersCupTeamGridAndTitleHolder",
     "Career_CopyUefaCupTeamGridAndTitleHolder",
+    "Career_UpdateEuroCupCompetitionSlot",
+    "Career_UpdateCupWinnersCupCompetitionSlot",
+    "Career_UpdateUefaCupCompetitionSlot",
+    "Career_UpdateEuropeanChampionshipCompetitions",
+    "Career_UpdateWorldCupCompetitions",
 ]
 variables = []
 

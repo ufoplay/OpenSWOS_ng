@@ -29,7 +29,7 @@ use crate::competition::national_cups::league_cup_europe;
 use crate::competition::running::RunningCompetition;
 use crate::competition::start::Pitch;
 use crate::competition::table::TableTeams;
-use crate::competition::tournament::TournamentState;
+use crate::competition::tournament::{NextStageError, TournamentState};
 use crate::world::{CompetitionRef, Cup, CupRef, LeagueRef, Source, TableContent, World};
 /// No team (`0xFFFF`): the tertiary's cached winner cleared, the club's number while a
 /// play-off plays.
@@ -139,6 +139,9 @@ pub enum SeasonEndError {
     /// A play-off's link shorter than its teams' indices (upstream reads past it).
     #[error("a play-off's link past its bytes")]
     Link,
+    /// A place, a row or a list past upstream's tables (upstream reads or writes past them).
+    #[error("past upstream's tables")]
+    Past,
     /// A competition's advance.
     #[error(transparent)]
     Advance(#[from] FromRecordError),
@@ -151,32 +154,35 @@ pub enum SeasonEndError {
     /// A table kept.
     #[error(transparent)]
     Table(#[from] PlayError),
+    /// A tournament's stage ended.
+    #[error(transparent)]
+    Stage(#[from] NextStageError),
 }
 
 /// A country's competitions advanced from their records: the competition under way and the
 /// tournament's state, the records' play, the results, what runs, the menus, the generators.
-struct Advancing<'c, 'p, F, S, R> {
+pub(super) struct Advancing<'c, 'p, F, S, R> {
     /// The competition under way.
-    competition: &'c mut RunningCompetition,
+    pub(super) competition: &'c mut RunningCompetition,
     /// The tournament's state.
-    tournament: &'c mut TournamentState,
+    pub(super) tournament: &'c mut TournamentState,
     /// The records' play.
-    play: &'c mut RecordPlay<'p, F, S>,
+    pub(super) play: &'c mut RecordPlay<'p, F, S>,
     /// The results.
-    results: &'c mut R,
+    pub(super) results: &'c mut R,
     /// What runs.
-    running: Running,
+    pub(super) running: Running,
     /// The game.
-    game: Game,
+    pub(super) game: Game,
     /// The menus.
-    show: Show<'c>,
+    pub(super) show: Show<'c>,
     /// The generators.
-    rng: &'c mut Rng,
+    pub(super) rng: &'c mut Rng,
 }
 
 impl<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads> Advancing<'_, '_, F, S, R> {
     /// `record` advanced from its record ([`advance_from_record`]).
-    fn advance(
+    pub(super) fn advance(
         &mut self,
         state: &mut CareerState,
         record: &FromRecord<'_>,

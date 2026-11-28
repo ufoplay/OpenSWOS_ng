@@ -244,7 +244,7 @@ fn held_of(identity: i32) -> HeldTeam {
 
 /// The times upstream's loop over `count` runs (`for (int16_t i = count - 1; i >= 0; i--)`).
 /// Faithful to the original: a count past `0x8000` runs none.
-fn looped(count: u16) -> usize {
+pub(crate) fn looped(count: u16) -> usize {
     if count.wrapping_sub(1).cast_signed() < 0 {
         0
     } else {

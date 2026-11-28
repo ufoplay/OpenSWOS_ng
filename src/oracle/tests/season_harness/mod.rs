@@ -1,0 +1,485 @@
+//! The season end's tests' harness: World 1996-97, synthetic team files (a league's divisions'
+//! clubs, a listed competition's teams' files), a loaded career set on both sides the same (its
+//! club, its contests' lists, stale qualified teams' caches, the second generator, the
+//! simulation), ours played on it, then each side compared (the competition, the tournament's
+//! state, the menus, the caches, the second generator, the career).
+#![allow(dead_code)]
+
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+use crate::career_harness::{load, read};
+use crate::phase_host::Quiet;
+use crate::sim_setup::core_tactics;
+use crate::simulated::{england, variant};
+use crate::squad_names;
+use openswos_career_save_resource::CareerScalars;
+use openswos_common::TeamFileNumber;
+use openswos_core::career::auto_advance::{Running, Shown};
+use openswos_core::career::european_entries::{Entrants, GRIDS};
+use openswos_core::career::from_record::{Loads, RecordPlay};
+use openswos_core::career::match_stats::Game;
+use openswos_core::career::season_scratch::GLOBAL_TEAM_NUMBERS;
+use openswos_core::career::selection::{SELECTED_TEAMS, SelectionWorld};
+use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, TeamFile, Teams};
+use openswos_core::career::team_file::{TeamFiles, TeamReader};
+use openswos_core::competition::cup::NoComponents;
+use openswos_core::competition::league::split::SplitState;
+use openswos_core::competition::league_phase::PhaseContests;
+use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
+use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
+use openswos_core::sim::{RECORD_LEN, Simulation, Squads, formation_orders};
+use openswos_core::world::{TEAM_FILES, World};
+use openswos_oracle::Oracle;
+use openswos_oracle::play::Advanced;
+use openswos_oracle::rng::RandState;
+use openswos_rng::{Generator, Rng};
+use openswos_test_utils::world_1996_97_path;
+use openswos_world_package_resource::{PackageFiles, WorldPackage};
+
+/// World 1996-97's package's `WORLD.ini`, its fingerprint none.
+const WORLD_INI: &str = "tag = 9697\nname = World 1996-97\nfingerprint = 0000000000000000\n";
+
+/// World 1996-97, from its committed package.
+pub static WORLD: LazyLock<World> = LazyLock::new(|| {
+    let mut files = PackageFiles::read_dir(&world_1996_97_path()).expect("the committed package");
+    files
+        .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
+        .expect("a safe path");
+    let opened = WorldPackage::from_files(&files).expect("the package opens");
+    World::from_package(&opened.package).expect("a valid world")
+});
+
+/// The session's pitch (upstream's seasonal type).
+pub const SEASONAL: u16 = 0xFFFE;
+
+/// No league phase.
+const NO_PHASES: &PhaseContests = &PhaseContests::none();
+
+/// The name pointer's bytes (an address: the C's own).
+const NAME_POINTER: std::ops::Range<usize> = 40..48;
+
+/// A team record's league's offset.
+const LEAGUE_AT: usize = 25;
+
+/// The regions a listed file's clubs are of.
+const REGIONS: u8 = 5;
+
+/// The listed teams' files' clubs past their highest ordinal listed.
+const SPARE: u8 = 3;
+
+/// A division's file's first ordinal.
+pub const ORDINAL_OFFSET: u8 = 7;
+
+/// The club's number: of no file the competitions list.
+pub const CLUB: u16 = 0xFE01;
+
+/// None (no menus' current team, no job accepted).
+pub const NONE: u16 = u16::MAX;
+
+/// A team record's global number's bytes.
+const GLOBAL_AT: std::ops::Range<usize> = 2..4;
+
+/// A stale cache's team.
+const STALE: u16 = 0x1234;
+
+/// A stale cache's record's bytes.
+const STALE_RECORD: u8 = 0x5A;
+
+/// A world of the test's files, amending none.
+pub struct Files(Vec<(u8, Vec<[u8; RECORD_LEN]>)>);
+
+impl TeamFiles for Files {
+    fn records(&self, number: u8) -> Option<Vec<[u8; RECORD_LEN]>> {
+        self.0
+            .iter()
+            .find(|(file, _)| *file == number)
+            .map(|(_, records)| records.clone())
+    }
+
+    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+}
+
+/// A synthetic team file's clubs: a league's, each division's count; or a listed
+/// competition's teams', so many clubs of regions by ordinal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileClubs {
+    /// A league's divisions' counts.
+    Divisions(Vec<u8>),
+    /// A listed competition's teams' clubs.
+    Listed(u8),
+}
+
+/// The files of `teams`, each its clubs past the highest ordinal listed, into `files` (a
+/// league's file kept).
+pub fn add_listed(files: &mut BTreeMap<u8, FileClubs>, teams: &[u16]) {
+    for &team in teams {
+        let [file, ordinal] = team.to_be_bytes();
+        let clubs = ordinal.saturating_add(SPARE);
+        match files.entry(file).or_insert(FileClubs::Listed(clubs)) {
+            FileClubs::Listed(most) => *most = (*most).max(clubs),
+            FileClubs::Divisions(_) => {}
+        }
+    }
+}
+
+/// A record of `file`'s `ordinal`: one of `templates` (England's real teams) renumbered, a
+/// region by its ordinal.
+fn club(templates: &[[u8; RECORD_LEN]], file: u8, ordinal: u8) -> [u8; RECORD_LEN] {
+    let mut record = templates[usize::from(ordinal) % templates.len()];
+    record[0] = file;
+    record[1] = ordinal;
+    record[LEAGUE_AT] = ordinal % REGIONS;
+    record
+}
+
+/// The records of `files`, each one of `templates` renumbered: a league's file's divisions'
+/// clubs from [`ORDINAL_OFFSET`] on, each its division its league byte; a listed one's clubs.
+fn records_of(
+    files: &BTreeMap<u8, FileClubs>,
+    templates: &[[u8; RECORD_LEN]],
+) -> Vec<(u8, Vec<[u8; RECORD_LEN]>)> {
+    files
+        .iter()
+        .map(|(&file, clubs)| {
+            let records = match clubs {
+                FileClubs::Listed(count) => (0..*count)
+                    .map(|ordinal| club(templates, file, ordinal))
+                    .collect(),
+                FileClubs::Divisions(counts) => {
+                    let mut records = Vec::new();
+                    let mut ordinal = ORDINAL_OFFSET;
+                    for (division, &count) in counts.iter().enumerate() {
+                        for _ in 0..count {
+                            let mut record = club(templates, file, ordinal);
+                            record[LEAGUE_AT] = u8::try_from(division).expect("few");
+                            records.push(record);
+                            ordinal = ordinal.wrapping_add(1);
+                        }
+                    }
+                    records
+                }
+            };
+            (file, records)
+        })
+        .collect()
+}
+
+/// What runs for case `index`: the season's update, an advance of the career now and then.
+pub fn running(index: usize) -> Running {
+    Running {
+        season_update: true,
+        career: index.is_multiple_of(2),
+        international: false,
+        highlighted: false,
+    }
+}
+
+/// A case's setting: its files, its index (its seeds, what runs), its club, its contests' lists,
+/// its scalars' own (by its index).
+pub struct Setting {
+    /// The files.
+    pub files: BTreeMap<u8, FileClubs>,
+    /// The index.
+    pub index: usize,
+    /// The career club's number.
+    pub club: u16,
+    /// The contests' copies' lists.
+    pub contests: Contests,
+    /// Its scalars' own.
+    pub adjust: fn(&mut CareerScalars, usize),
+}
+
+/// No scalars of a case's own.
+pub fn no_adjust(_: &mut CareerScalars, _: usize) {}
+
+/// Ours' side of a case: the career, the competition under way and the tournament's state, the
+/// records' play, the results, what runs, the generators, the qualified teams' caches, the
+/// menus shown.
+pub struct Ours<'s, 'p> {
+    /// The career.
+    pub state: CareerState,
+    /// The competition under way.
+    pub competition: RunningCompetition,
+    /// The tournament's state.
+    pub tournament: TournamentState,
+    /// The records' play.
+    pub play: &'s mut RecordPlay<'p, Files, fn(u8) -> Option<u8>>,
+    /// The results.
+    pub simulation: &'s mut Simulation<'p, Loads>,
+    /// What runs.
+    pub running: Running,
+    /// The generators.
+    pub rng: Rng,
+    /// The qualified teams' caches.
+    pub entrants: Entrants,
+    /// The menus shown.
+    pub shown: Vec<Shown>,
+}
+
+/// Ours after a case: the career, the competition, the tournament's state, the generators, the
+/// caches, the menus.
+pub struct Played {
+    /// The career.
+    pub state: CareerState,
+    /// The competition.
+    pub competition: RunningCompetition,
+    /// The tournament's state.
+    pub tournament: TournamentState,
+    /// The generators.
+    pub rng: Rng,
+    /// The caches.
+    pub entrants: Entrants,
+    /// The menus.
+    pub shown: Vec<Shown>,
+}
+
+/// No country's second team file.
+fn no_second_file(_: u8) -> Option<u8> {
+    None
+}
+
+/// `setting` set on upstream's side and ours, then `ours` played on ours: its outcome and ours
+/// after.
+pub fn play_case<T>(
+    oracle: &mut Oracle,
+    setting: &Setting,
+    ours: impl FnOnce(&mut Ours<'_, '_>) -> T,
+) -> (T, Played) {
+    let world = &*WORLD;
+    let index = setting.index;
+    let fields = oracle.career_scalar_fields();
+    let records = oracle.compiled_tactics();
+    let weights = oracle.region_weights();
+    let numbering = squad_names::WORLD.team_numbering().clone();
+    let bases: Vec<u16> = (0..TEAM_FILES)
+        .map(|file| numbering.base(TeamFileNumber(u8::try_from(file).expect("a file"))))
+        .collect();
+    let tactics = core_tactics(&records);
+    let orders = formation_orders(&tactics);
+    let england = england();
+    let templates: Vec<[u8; RECORD_LEN]> = england
+        .squads
+        .selected
+        .iter()
+        .map(|team| team.image().try_into().expect("a record"))
+        .collect();
+    let world_files = records_of(&setting.files, &templates);
+    oracle.set_world_team_files(world_files.clone(), bases);
+    let variant = variant(index);
+    let session = variant.oracle_session(&england, &records);
+    let mut scalars = CareerScalars {
+        sel_team_number: setting.club,
+        current_team_number: NONE,
+        team_no_offer_accepted: NONE,
+        season_playing: u8::try_from(index % 7).expect("small"),
+        view_random_phase: u8::try_from(index % 11).expect("small"),
+        random_seed: u16::try_from(index * 31 % 997).expect("small"),
+        game_type: session.game_type,
+        pitch_type: SEASONAL,
+        current_match_players: (0..32).collect(),
+        diy_league_season_state_table: vec![0; GLOBAL_TEAM_NUMBERS],
+        ..CareerScalars::default()
+    };
+    (setting.adjust)(&mut scalars, index);
+    let drawn = CareerState {
+        scalars,
+        club: Box::new([0; openswos_core::sim::CAREER_RECORD_LEN]),
+        season: SeasonTotals::default(),
+        markets: Markets::default(),
+        teams: Teams {
+            selected: vec![[0; RECORD_LEN]; SELECTED_TEAMS],
+            file: world_files.first().map(|(number, _)| TeamFile {
+                number: *number,
+                records: vec![[0; RECORD_LEN]; 2],
+            }),
+            ..Teams::default()
+        },
+        contests: setting.contests.clone(),
+    };
+    load(oracle, &fields, &drawn).expect("the career");
+    oracle.set_simulation(&session);
+    let seed = u8::try_from(index % 256).expect("a byte");
+    oracle.set_rand2_state(RandState {
+        seed,
+        xor_index: seed,
+        xor_key: 0,
+    });
+    let mut club_record = *read(oracle, &fields).expect("the career read").club;
+    // A club of the files: its file's record (its strength its slot's).
+    if let Some(record) = world_files
+        .iter()
+        .flat_map(|(_, records)| records)
+        .find(|record| record[..2] == setting.club.to_be_bytes())
+    {
+        club_record[..RECORD_LEN].copy_from_slice(record);
+    }
+    club_record[..2].copy_from_slice(&setting.club.to_be_bytes());
+    // Its global number its file's slot's, as a career's club has it.
+    let [file, ordinal] = setting.club.to_be_bytes();
+    let global = numbering.base(TeamFileNumber(file)) + u16::from(ordinal);
+    club_record[GLOBAL_AT].copy_from_slice(&global.to_le_bytes());
+    oracle.set_career_club(&club_record);
+    // Stale caches: what the season end writes, or clears, is seen.
+    let entrants_before = (
+        vec![[STALE_RECORD; RECORD_LEN]; GRIDS],
+        [STALE; 9],
+        [STALE; 3],
+        STALE,
+        [STALE; 3],
+    );
+    oracle.set_european_entrants(&entrants_before);
+    let state = read(oracle, &fields).expect("the career read");
+    let files = Files(world_files);
+    let reader = TeamReader {
+        files: &files,
+        numbering: &numbering,
+        game: Game::Career,
+        auto_advance: false,
+    };
+    let selection = SelectionWorld {
+        cup_weights: &weights.0,
+        tournament_weights: &weights.1,
+        second_file: no_second_file as fn(u8) -> Option<u8>,
+    };
+    let schedule = |size: u8| world.schedules().of_size(size).cloned();
+    let mut split = SplitState::default();
+    let mut host = Quiet;
+    let mut hooks = NoComponents;
+    let mut play = RecordPlay {
+        reader: &reader,
+        selection: &selection,
+        schedules: world.schedules(),
+        schedule: &schedule,
+        splits: world.splits(),
+        phases: NO_PHASES,
+        split: &mut split,
+        host: &mut host,
+        hooks: &mut hooks,
+    };
+    let mut simulation = Simulation::new(
+        Squads {
+            selected: Vec::new(),
+            career: None,
+        },
+        variant.session(&tactics, &orders),
+        england.loader(),
+    );
+    let mut rng = Rng::default();
+    rng.secondary = Generator {
+        seed,
+        xor_index: seed,
+        xor_key: 0,
+    };
+    let (records_before, primary, secondary, tertiary, holders) = entrants_before;
+    let mut side = Ours {
+        state,
+        competition: RunningCompetition::from_image(&[0; IMAGE_LEN]),
+        tournament: TournamentState::from_image(&[0; STATE_LEN]),
+        play: &mut play,
+        simulation: &mut simulation,
+        running: running(index),
+        rng,
+        entrants: Entrants {
+            records: records_before,
+            primary,
+            secondary,
+            tertiary,
+            holders,
+        },
+        shown: Vec::new(),
+    };
+    let outcome = ours(&mut side);
+    let Ours {
+        state,
+        competition,
+        tournament,
+        rng,
+        entrants,
+        shown,
+        ..
+    } = side;
+    (
+        outcome,
+        Played {
+            state,
+            competition,
+            tournament,
+            rng,
+            entrants,
+            shown,
+        },
+    )
+}
+
+/// What runs, as upstream's calls take it.
+pub fn session_flags(running: Running) -> (bool, bool, bool, bool) {
+    (
+        running.career,
+        running.season_update,
+        running.international,
+        running.highlighted,
+    )
+}
+
+/// Ours after case `id` (`played`) and upstream's (`advanced`, the oracle's globals) alike: the
+/// competition, the tournament's state, the menus, the qualified teams' caches, the second
+/// generator, the career.
+pub fn compare(oracle: &mut Oracle, id: &str, played: Played, advanced: Advanced) {
+    let (image, state_after, menus) = advanced;
+    let Played {
+        state,
+        competition,
+        tournament,
+        rng,
+        entrants,
+        shown,
+    } = played;
+    let mut their_image = *image;
+    their_image[NAME_POINTER].copy_from_slice(&competition.image()[NAME_POINTER]);
+    for (offset, (&mine, &upstream)) in competition.image().iter().zip(&their_image).enumerate() {
+        assert_eq!(mine, upstream, "{id}: competition byte {offset}");
+    }
+    let mut their_state = *state_after;
+    their_state[NAME_POINTER].copy_from_slice(&tournament.image()[NAME_POINTER]);
+    for (offset, (&mine, &upstream)) in tournament.image().iter().zip(&their_state).enumerate() {
+        assert_eq!(mine, upstream, "{id}: state byte {offset}");
+    }
+    let ours_shown: Vec<(u8, u16)> = shown
+        .iter()
+        .map(|&menu| match menu {
+            Shown::League { view_only } => (0, u16::from(view_only)),
+            Shown::Cup { view_only } => (1, u16::from(view_only)),
+        })
+        .collect();
+    assert_eq!(ours_shown, menus, "{id}: the menus");
+    let Entrants {
+        records,
+        primary,
+        secondary,
+        tertiary,
+        holders,
+    } = entrants;
+    assert_eq!(
+        oracle.european_entrants(),
+        (records, primary, secondary, tertiary, holders),
+        "{id}: the qualified teams' caches"
+    );
+    let Generator {
+        seed,
+        xor_index,
+        xor_key,
+    } = rng.secondary;
+    assert_eq!(
+        oracle.rand2_state(),
+        RandState {
+            seed,
+            xor_index,
+            xor_key
+        },
+        "{id}: the second generator"
+    );
+    let fields = oracle.career_scalar_fields();
+    let theirs_career = read(oracle, &fields).expect("the career read");
+    assert_eq!(theirs_career, state, "{id}: the career after");
+}

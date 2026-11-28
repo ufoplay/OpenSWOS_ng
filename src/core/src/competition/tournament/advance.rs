@@ -149,6 +149,28 @@ pub fn next_stage(
         state.set_current_round_index(1);
         return Ok(Advance::Ended);
     }
+    end_stage(state, competition, rules, (table_teams, host), rng)?;
+    state.set_round_complete(current.wrapping_add(1).cast_signed());
+    load(state, competition, rules, (&teams, table_teams), host, rng)?;
+    Ok(Advance::Loaded)
+}
+
+/// The tournament's current stage ended (upstream `DIY_SyncCompetitionTeamGridOrBuildBracket`,
+/// [`next_stage`]'s own part): a stage of groups' teams ranked, a knockout's winners put first,
+/// into the order the next stage draws from (as [`next_stage`]); the stage's progress kept,
+/// nothing loaded.
+///
+/// # Errors
+///
+/// As [`next_stage`]'s but a load's.
+pub fn end_stage(
+    state: &mut TournamentState,
+    competition: &mut RunningCompetition,
+    rules: &StageRules<'_>,
+    (table_teams, host): (&impl TableTeams, &mut dyn PhaseHost),
+    rng: &mut Rng,
+) -> Result<(), NextStageError> {
+    let current = state.round_complete().cast_unsigned();
     let stage = slot(current).map_err(|_| NextStageError::StagePastState(current))?;
     let ranking = rules
         .own_draw
@@ -163,9 +185,7 @@ pub fn next_stage(
     } else {
         knockout_end(state, competition, stage, ranking, &league, table_teams)?;
     }
-    state.set_round_complete(current.wrapping_add(1).cast_signed());
-    load(state, competition, rules, (&teams, table_teams), host, rng)?;
-    Ok(Advance::Loaded)
+    Ok(())
 }
 
 /// A count as upstream walks it: a word that, as a signed one, below 1 walks none.

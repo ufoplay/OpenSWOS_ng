@@ -103,6 +103,15 @@ impl WorldDivision {
         })
     }
 
+    /// The division with `teams` teams in its record's stead (a career copy's count, which the
+    /// career sets: upstream's copy's division byte).
+    #[must_use]
+    pub fn with_teams(mut self, teams: i8) -> Self {
+        let [count, ..] = &mut self.record.divisions[self.division];
+        *count = teams;
+        self
+    }
+
     /// What [`start_division`](super::start_division) takes for it, on the session's `pitch`.
     #[must_use]
     pub fn start(&self, pitch: Pitch) -> DivisionStart<'_> {
@@ -148,6 +157,17 @@ mod tests {
         division: usize,
     ) -> Result<WorldDivision, ResolveError> {
         WorldDivision::resolve(world, competition(world, id), source, division)
+    }
+
+    #[test]
+    fn a_career_copys_count_is_its_divisions_teams() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let division =
+            resolved(&world, "_albanianLeague", Source::CareerCopy, 0).expect("resolved");
+        let [teams, rest @ ..] = division.record.divisions[0];
+        let counted = division.with_teams(teams + 4);
+        let [counted_teams, counted_rest @ ..] = counted.start(Pitch::Seasonal).record.divisions[0];
+        assert_eq!((counted_teams, counted_rest), (teams + 4, rest));
     }
 
     #[test]

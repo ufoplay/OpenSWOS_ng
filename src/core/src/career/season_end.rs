@@ -2,9 +2,13 @@
 //! src/career_season.c `Career_ProcessCompetitionForNextSeason` and its parts): the promotion
 //! play-off a league's division leads to (`processDiyLeagueQualificationEntry`'s walk: its
 //! play-off and its link, the qualified teams' indices then the weights its places move them
-//! by); a country's competitions advanced ([`end_country`]).
+//! by); a country's competitions advanced ([`end_country`]); the European cups' slots
+//! ([`update_european_cup`]); a national coach's finals' qualifiers ([`update_championship`],
+//! [`update_world_cup`]).
 
 mod country;
+mod europe;
+mod national;
 
 use openswos_common::json::JsonByte;
 
@@ -12,6 +16,8 @@ pub use country::{
     CountryEnd, EndRecords, Finished, FinishedKind, QUALIFIED_INDICES, SeasonEndComponents,
     SeasonEndError, end_country,
 };
+pub use europe::{EuropeanSlot, update_european_cup};
+pub use national::{Finals, NationalEnd, Qualifier, update_championship, update_world_cup};
 
 use crate::world::{LeagueBlock, LeagueLink, LeagueRef, PlayoffRef, World};
 

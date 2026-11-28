@@ -345,6 +345,19 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   oracle's stubs, `ShowDiyLeaguesTournamentMenu` sorting the league's table as upstream's does,
   both recording the menus shown) alike: the competition, the tournament's state, the menus, the
   career's last matches and simulated flag, the squads and the generator.
+- `tests/career_european_slots.rs`, the European cups' slots at the season's end: each cup's
+  career copy of World 1996-97 advanced on both sides, its list the record's seeds turned by the
+  case (their files synthetic), the club outside or among its teams:
+  `Career_UpdateEuroCupCompetitionSlot`, `…CupWinnersCup…`, `…UefaCup…`
+  (`Oracle::update_european_slot`, the career's European cup none) alike. The season end's
+  tests share `tests/season_harness` (World 1996-97, the synthetic files, the career set on both
+  sides, ours played, each side compared).
+- `tests/career_national_qualifiers.rs`, a national coach's finals' qualifiers: World 1996-97's
+  championship and World Cup qualifiers (upstream's lists of copies and places, the two counts
+  the career keeps), their copies' lists synthetic national teams turned case by case, the
+  seasons' flags varied: `Career_UpdateEuropeanChampionshipCompetitions`,
+  `Career_UpdateWorldCupCompetitions` (`Oracle::update_national`) alike: the finals' copies'
+  lists in the career, the competition, the tournament's state, the menus.
 - `tests/career_season_end.rs`, a country's season end: each country of World 1996-97's
   advanced on both sides from synthetic team files of its league's divisions (the listed cups'
   files besides), the career club outside or in its league, stale qualified teams' caches:

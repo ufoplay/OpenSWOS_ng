@@ -249,7 +249,12 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   pairs, for the leagues `rules/competition_classes.json` names; `World::advanced_from`, the cups
   advanced from another record); a country's competitions advanced, none of them the career's
   own (`end_country`, #8h2b2: its divisions, their play-offs, its cups, the qualified teams
-  cached, the scratch's moves and checks, the world's components told: `SeasonEndComponents`).
+  cached, the scratch's moves and checks, the world's components told: `SeasonEndComponents`);
+  a European cup's slot, not the career's own (`update_european_cup`, #8h3a: its career copy
+  advanced from its record, its teams and seeds its copy's list, its title holder cached); a
+  national coach's finals' qualifiers (`update_championship`, `update_world_cup`, #8h3b: in a
+  finals' season each qualifier's copy advanced, its qualified teams into the finals' copy's
+  list; the World Cup's host the primary slot's winner).
 - `career::season_scratch`: the season end's divisions' scratch (M7 #8h2a, `Scratch`): each
   team's move of division by its global number, loaded from the career's table and saved back;
   a league's promotions and relegations counted (`count_moves`), a play-off's weights applied

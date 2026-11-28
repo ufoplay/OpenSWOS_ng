@@ -17,7 +17,7 @@ mod start;
 mod state;
 mod world_tournament;
 
-pub use advance::{Advance, NextStageError, next_stage};
+pub use advance::{Advance, NextStageError, end_stage, next_stage};
 pub use own_draw::{BestPlaced, OwnDraw, Ranking, StageDraw};
 pub(crate) use own_draw::{ORDER_PLACES, PATTERN_GROUPS};
 pub use record::{PHASE_SEEDS, RecordError, SEEDS, SeedRoom, TournamentRecord};
