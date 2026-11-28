@@ -229,6 +229,9 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   (`remove_withdrawn`), a new one shown (`show`). `job_offers::generate`: a job offer made now and
   then (M7 #7b, `maybe_offer`, the world's national teams and the club's standing a `JobWorld`; a
   club's funds, `starting_balance`).
+- `career::europe`: the European cups' qualification set up (M7 #8c, `prepare_qualification`:
+  each cup's countries from the world's seed groups, `EuropeanSeeds`, the club's places;
+  `Qualification`).
 - `career::season_review`: the season's review (M7 #8a): the last national call
   (`update_nationality_call`), the review (`season_review`), the chairman's word
   (`season_opinion`, `chairman_opinion`); `career::national`, the world's national teams.

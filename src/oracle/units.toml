@@ -306,6 +306,7 @@ functions = [
     "SeasonFinished_ComputeSeasonReview",
     "ShowSeasonOpinion",
     "ShowChairmanOpinionAboutTheSeason",
+    "Career_PrepareEuropeanCupQualificationState",
 ]
 variables = []
 
@@ -853,6 +854,9 @@ variables = [
     "_playerFormDeltaRandomTable",
     "_keyBuffer",
     "_nationalTeams",
+    "_euroCupEligibleCompetitionIds",
+    "_cupWinnersCupEligibleCompetitionIds",
+    "_uefaCupEligibleCompetitionIds",
 ]
 
 [[data]]
@@ -976,6 +980,9 @@ variables = [
     "_trainingGame",
     "_nat_teams_rand_limit1",
     "_numNationalTeams",
+    "_euroCupQualifiedTeamCount",
+    "_cupWinnersCupQualifiedTeamCount",
+    "_uefaCupQualifiedTeamCount",
     "_inEditTactics",
     "_team1Computer",
     "_team2Computer",
@@ -1068,8 +1075,12 @@ variables = ["_careerNumPlayers"]
 path = "src/swos_amiga_ptr_imports.c"
 # The round robins by size; the divisions' default names; the cups' round names; the national
 # teams' competitions and the continental suspensions' track (lists of records); the
-# tournament's state a career's match's money reads its stages from.
+# tournament's state a career's match's money reads its stages from; the European cups'
+# qualification's seed groups (M7 #8c).
 variables = [
+    "_euroCupQualGroupSeedLists_4_6_11",
+    "_euroCupQualGroupSeedListsReduced_4_6_11",
+    "_euroCupQualGroupSeedBuckets_15_18_22",
     "_fixtureSchedulePtrTable",
     "_divisionStringTable",
     "_cupRoundStringTable",

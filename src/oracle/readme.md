@@ -333,6 +333,11 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   the bid set in `_offerOrdinals`, the verdict read from `_teamWillingToSellOrExchange`, its
   screen `_playerTransferMenu` the oracle's) alike, the chairman's message, the career and the
   generator after.
+- `tests/career_europe.rs`, the European cups' qualification set up: random seed groups'
+  orders (upstream's, through its seed tables' pointers, `Oracle::set_european_seeds`), clubs,
+  jobs accepted and national managers, the second generator: `Career_PrepareEuropeanCupQualificationState`
+  (`Oracle::career_prepare_qualification`) alike: each cup's countries and qualified, the
+  groups' orders and the generator after.
 - `tests/career_season_review.rs`, the season's review: a random career at a season's end (its
   slots `slot_harness`'s, the competitions in play by upstream's ids, a national manager now and
   then, his nationality, trophies, review), random params, the stage titles

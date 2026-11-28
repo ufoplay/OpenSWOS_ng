@@ -834,6 +834,29 @@ impl Oracle {
         ffi::career::job_offers(call, season)
     }
 
+    /// The European cups' seed groups as upstream has them (each cup's, each group's countries
+    /// in their order and how many are taken).
+    #[must_use]
+    pub fn european_seeds(&mut self) -> [Vec<(Vec<u8>, u16)>; 3] {
+        ffi::career::european_seeds()
+    }
+
+    /// The European cups' seed groups set (each group's countries in order).
+    pub fn set_european_seeds(&mut self, cups: &[Vec<Vec<u8>>; 3]) {
+        ffi::career::set_european_seeds(cups);
+    }
+
+    /// Upstream's European cups' qualification set up
+    /// (`Career_PrepareEuropeanCupQualificationState`) on the career's globals: each cup's
+    /// countries, its clubs qualified.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_prepare_qualification(&mut self) -> Result<([Vec<u8>; 3], [u16; 3]), u16> {
+        ffi::career::prepare_qualification()
+    }
+
     /// Upstream's `call` on the season's review on the career's globals: the current, secondary,
     /// tertiary and European competitions' ids (none: not in play), the club's stage titles
     /// (`WorldPlayoff_StageWins`, the oracle's stub), the selected teams `teams`; what it returns,

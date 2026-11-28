@@ -2326,6 +2326,105 @@ pub(crate) fn contest_list_lengths() -> Vec<Option<usize>> {
     }
 }
 
+/// The European cups' seed tables (`_euroCupQualGroupSeedLists_4_6_11`,
+/// `…Reduced_4_6_11`, `…Buckets_15_18_22`): each's groups, to its end.
+fn seed_tables() -> [Vec<super::bindings::swos_amiga_ptr_imports_c::SeedListGroupEntry>; 3] {
+    use super::bindings::swos_amiga_ptr_imports_c as pointers;
+    /// A table's end (`ptr` all ones).
+    const END: usize = usize::MAX;
+    // SAFETY: plain reads of tables the lock's holder owns.
+    let tables = unsafe {
+        [
+            pointers::_euroCupQualGroupSeedLists_4_6_11,
+            pointers::_euroCupQualGroupSeedListsReduced_4_6_11,
+            pointers::_euroCupQualGroupSeedBuckets_15_18_22,
+        ]
+    };
+    tables.map(|table| {
+        table
+            .into_iter()
+            .take_while(|entry| entry.ptr.addr() != END)
+            .collect()
+    })
+}
+
+/// The European cups' seed groups as upstream has them: each cup's, each group's countries in
+/// their order and how many are taken.
+pub(crate) fn european_seeds() -> [Vec<(Vec<u8>, u16)>; 3] {
+    seed_tables().map(|entries| {
+        entries
+            .iter()
+            .map(|entry| {
+                // SAFETY: each group points at its size's bytes, the lock's holder's.
+                let countries = unsafe {
+                    std::slice::from_raw_parts(entry.ptr.cast::<u8>(), usize::from(entry._size))
+                }
+                .to_vec();
+                (countries, entry.count)
+            })
+            .collect()
+    })
+}
+
+/// The European cups' seed groups set: each group's countries in order (as many as its size).
+pub(crate) fn set_european_seeds(cups: &[Vec<Vec<u8>>; 3]) {
+    for (entries, groups) in seed_tables().iter().zip(cups) {
+        for (entry, countries) in entries.iter().zip(groups) {
+            let count = countries.len().min(usize::from(entry._size));
+            // SAFETY: within the group's size, the lock's holder's.
+            unsafe {
+                entry
+                    .ptr
+                    .cast::<u8>()
+                    .copy_from_nonoverlapping(countries.as_ptr(), count)
+            };
+        }
+    }
+}
+
+/// Upstream's European cups' qualification set up (`Career_PrepareEuropeanCupQualificationState`)
+/// on the career's globals: each cup's countries (its eligible list, its groups' takes' total of
+/// them), its clubs qualified; or its halt.
+pub(crate) fn prepare_qualification() -> Result<([Vec<u8>; 3], [u16; 3]), u16> {
+    use super::bindings::career_season_c as season;
+    let [champions_len, winners_len, uefa_len] = seed_tables().map(|entries| {
+        entries
+            .iter()
+            .map(|entry| usize::from(entry.count))
+            .sum::<usize>()
+    });
+    // SAFETY: upstream's function on the lock's holder's globals, then its lists read, within
+    // their arrays.
+    unsafe {
+        super::halting(|| season::Career_PrepareEuropeanCupQualificationState())?;
+        let read = |array: &[u8], len: usize| array[..len.min(array.len())].to_vec();
+        let eligible = [
+            read(
+                (&raw const bulk::_euroCupEligibleCompetitionIds)
+                    .as_ref()
+                    .expect("a global"),
+                champions_len,
+            ),
+            read(
+                (&raw const bulk::_cupWinnersCupEligibleCompetitionIds)
+                    .as_ref()
+                    .expect("a global"),
+                winners_len,
+            ),
+            read(
+                (&raw const bulk::_uefaCupEligibleCompetitionIds)
+                    .as_ref()
+                    .expect("a global"),
+                uefa_len,
+            ),
+        ];
+        let [champions] = imports::_euroCupQualifiedTeamCount;
+        let [winners] = imports::_cupWinnersCupQualifiedTeamCount;
+        let [uefa] = imports::_uefaCupQualifiedTeamCount;
+        Ok((eligible, [champions, winners, uefa]))
+    }
+}
+
 /// Where `found` lies among the career's teams: 0 the current team, 1 the career club, 2 + its
 /// place a selected team, 1000 + its place a transfer market's, 2000 + its place the team
 /// file's; and its offset in its team's record.
