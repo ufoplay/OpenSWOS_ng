@@ -92,7 +92,12 @@ fn number(places: usize) -> impl Strategy<Value = Result<usize, u16>> {
 fn legitimate(error: EntrantsError) -> bool {
     match error {
         EntrantsError::PastRecords | EntrantsError::NoEntrant | EntrantsError::NoSwap => true,
-        EntrantsError::Halt(_) | EntrantsError::List(_) | EntrantsError::Pool => false,
+        EntrantsError::Halt(_)
+        | EntrantsError::List(_)
+        | EntrantsError::Pool
+        | EntrantsError::NotHeld(_)
+        | EntrantsError::PastLeague
+        | EntrantsError::Cup(_) => false,
     }
 }
 

@@ -249,7 +249,8 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   (`qualify_country`: its champion, its cup's finalist, its next places, a title holder
   skipped), each cup's title holder swapped for a drawn entrant of another country
   (`draw_holders`); the season end's qualified teams' records and the holders (`Entrants`); the
-  pool's append and removal (`append_to_pool`, `remove_from_pool`).
+  pool's append and removal (`append_to_pool`, `remove_from_pool`); the qualified teams' caches
+  (M7 #8h1: `Entrants::cache_primary`, `cache_secondary`, `cache_tertiary`, `copy_holder`).
 - `career::national_season`: a national coach's season set up (M7 #8d, `set_up_season`): the
   season's competitions by his region and the season's kind (`RegionPicks`), an invitation
   tournament now and then a tour; the World Cup's qualifying groups and the other regions'

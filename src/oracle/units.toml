@@ -327,6 +327,12 @@ path = "src/career_eurocups.c"
 functions = [
     "Career_ProcessCompetitionForEuropeanCupQualification",
     "Career_DrawEuropeanCupTeamsAndCopyGrids",
+    "DIY_CachePrimaryQualifiedTeamsGrid",
+    "DIY_CacheSecondaryQualifiedTeamsGrid",
+    "DIY_CacheTertiaryQualifiedTeamGrid",
+    "Career_CopyEuroCupTeamGridAndTitleHolder",
+    "Career_CopyCupWinnersCupTeamGridAndTitleHolder",
+    "Career_CopyUefaCupTeamGridAndTitleHolder",
 ]
 variables = []
 

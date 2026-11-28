@@ -18,6 +18,8 @@ use openswos_rng::Rng;
 
 use super::europe::{CUPS, Qualification};
 use super::state::CareerState;
+use crate::competition::cup::{CupPlayError, winners_first};
+use crate::competition::running::RunningCompetition;
 use crate::sim::RECORD_LEN;
 use crate::world::TeamNumbering;
 
@@ -118,6 +120,15 @@ pub enum EntrantsError {
     /// The pool's records fewer than its count (upstream's buffer holds them).
     #[error("the pool's records fewer than its count")]
     Pool,
+    /// A team the career holds none of (upstream halts in `VerifyTeamLoaded`).
+    #[error("team {0:#06x} is not held")]
+    NotHeld(u16),
+    /// A place or a team past the competition's (upstream reads past it).
+    #[error("a place past the competition's")]
+    PastLeague,
+    /// A cup's winners.
+    #[error(transparent)]
+    Cup(#[from] CupPlayError),
 }
 
 /// The number of a team's `record` (its first two bytes).
@@ -389,6 +400,136 @@ pub fn draw_holders<E>(
         }
     }
     Ok(())
+}
+
+/// The league's places cached (`DIY_CachePrimaryQualifiedTeamsGrid`: nine, fewer when the league
+/// has fewer teams).
+const PRIMARY_PLACES: u16 = 9;
+
+/// A standings row's bytes: the league's order's offsets count in them (`divu #$12`).
+const ROW_BYTES: u32 = 18;
+
+/// The team of number `team`'s record the career holds (`VerifyTeamLoaded`: the cache's, its
+/// first 684 bytes a club's).
+fn held(
+    state: &CareerState,
+    team: u16,
+    auto_advance: bool,
+) -> Result<[u8; RECORD_LEN], EntrantsError> {
+    state
+        .cached_team(team, auto_advance)
+        .and_then(|held| state.held_record(held))
+        .copied()
+        .ok_or(EntrantsError::NotHeld(team))
+}
+
+impl Entrants {
+    /// The league's qualified teams cached (`DIY_CachePrimaryQualifiedTeamsGrid`): from its
+    /// order's first places (nine, or as many as it has teams), each's team (its order's offset a
+    /// row's, `divu #18`, the league's team of that row) its number and the record the career
+    /// holds of it.
+    ///
+    /// # Errors
+    ///
+    /// [`EntrantsError::NotHeld`] for a team the career holds none of (upstream halts),
+    /// [`EntrantsError::PastLeague`] for a place or row past the league; the entrants are left
+    /// part changed.
+    pub fn cache_primary(
+        &mut self,
+        state: &CareerState,
+        competition: &RunningCompetition,
+        auto_advance: bool,
+    ) -> Result<(), EntrantsError> {
+        let count = PRIMARY_PLACES.min(competition.num_teams().cast_unsigned());
+        for place in 0..usize::from(count) {
+            if !RunningCompetition::has_team_entry(place) {
+                return Err(EntrantsError::PastLeague);
+            }
+            let offset = competition.team_entry_offset(place);
+            let row = i32::from(offset.cast_signed()).cast_unsigned() / ROW_BYTES;
+            let row = usize::try_from(row).map_err(|_| EntrantsError::PastLeague)?;
+            if !RunningCompetition::has_league_team(row) {
+                return Err(EntrantsError::PastLeague);
+            }
+            let team = u16::from_be_bytes(competition.league_team(row));
+            self.primary[place] = team;
+            self.records[place] = held(state, team, auto_advance)?;
+        }
+        Ok(())
+    }
+
+    /// The cup's qualified teams cached (`DIY_CacheSecondaryQualifiedTeamsGrid`): its ties'
+    /// winners put first ([`winners_first`]), then its grid's first three each's team (the cup's
+    /// team of that place, signed) its number and the record the career holds of it.
+    ///
+    /// # Errors
+    ///
+    /// The winners' refusal, [`EntrantsError::NotHeld`], [`EntrantsError::PastLeague`] for a
+    /// team past the cup; left part changed.
+    pub fn cache_secondary(
+        &mut self,
+        state: &CareerState,
+        competition: &mut RunningCompetition,
+        auto_advance: bool,
+    ) -> Result<(), EntrantsError> {
+        winners_first(competition)?;
+        for place in 0..SECONDARY {
+            let team = grid_team(competition, place)?;
+            self.secondary[place] = team;
+            self.records[CUP_FIRST + place] = held(state, team, auto_advance)?;
+        }
+        Ok(())
+    }
+
+    /// The tertiary's qualified team cached (`DIY_CacheTertiaryQualifiedTeamGrid`): its winner
+    /// put first, its team its number and its record.
+    ///
+    /// # Errors
+    ///
+    /// As [`Entrants::cache_secondary`]'s.
+    pub fn cache_tertiary(
+        &mut self,
+        state: &CareerState,
+        competition: &mut RunningCompetition,
+        auto_advance: bool,
+    ) -> Result<(), EntrantsError> {
+        winners_first(competition)?;
+        let team = grid_team(competition, 0)?;
+        self.tertiary = team;
+        self.records[TERTIARY] = held(state, team, auto_advance)?;
+        Ok(())
+    }
+
+    /// Cup `cup`'s title holder copied (`Career_CopyEuroCupTeamGridAndTitleHolder`, `…CupWinners…`,
+    /// `…Uefa…`): its winner put first, its team the holder and its record the holder's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Entrants::cache_secondary`]'s.
+    pub fn copy_holder(
+        &mut self,
+        state: &CareerState,
+        (competition, cup): (&mut RunningCompetition, usize),
+        auto_advance: bool,
+    ) -> Result<(), EntrantsError> {
+        winners_first(competition)?;
+        let team = grid_team(competition, 0)?;
+        self.holders[cup] = team;
+        self.records[HOLDERS + cup] = held(state, team, auto_advance)?;
+        Ok(())
+    }
+}
+
+/// The team of a cup's grid's place `place` (`cupTeamIds[(int8)teamGridPairings[place]]`).
+fn grid_team(competition: &RunningCompetition, place: usize) -> Result<u16, EntrantsError> {
+    if !RunningCompetition::has_grid_pairing(place) {
+        return Err(EntrantsError::PastLeague);
+    }
+    let index = competition.grid_pairing(place).cast_signed();
+    competition
+        .cup_team_signed(i16::from(index))
+        .map(u16::from_be_bytes)
+        .ok_or(EntrantsError::PastLeague)
 }
 
 #[cfg(test)]

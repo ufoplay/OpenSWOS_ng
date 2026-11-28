@@ -15,7 +15,7 @@ mod rounds;
 mod world_knockout;
 
 pub use hooks::{CupHooks, DecidedTie, NoComponents};
-pub(super) use play::winners_first;
+pub(crate) use play::winners_first;
 pub use play::{
     CupFixture, CupPlayError, Decision, ResultFlags, cup_fixture, decide, next_round,
     play_cup_match,

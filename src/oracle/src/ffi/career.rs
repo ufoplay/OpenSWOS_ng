@@ -3046,3 +3046,33 @@ pub(crate) fn init_teams() {
     // SAFETY: upstream's function on the lock's holder's globals.
     unsafe { super::bindings::match_sim_c::InitTeams() };
 }
+
+/// Upstream's cache of the competition under way `image`'s qualified teams (`call`: 0 the
+/// league's, 1 the cup's, 2 the tertiary's, 3 to 5 a cup's title holder), the career's held teams
+/// its loads: the competition after; or its halt.
+pub(crate) fn cache_entrants(
+    image: &[u8; super::running::IMAGE_LEN],
+    call: u8,
+) -> Result<Box<[u8; super::running::IMAGE_LEN]>, u16> {
+    use super::bindings::career_eurocups_c as eurocups;
+    use super::bindings::diy_competition_c as diy;
+    // SAFETY: a plain write of the struct's size to a global the lock's holder owns, then
+    // upstream's function on it and the career's teams.
+    unsafe {
+        (&raw mut diy::_diyCompetitionStart)
+            .cast::<u8>()
+            .copy_from_nonoverlapping(image.as_ptr(), super::running::IMAGE_LEN);
+        super::stubs::CAREER_TEAMS = true;
+        let cached = super::halting(|| match call {
+            0 => eurocups::DIY_CachePrimaryQualifiedTeamsGrid(),
+            1 => eurocups::DIY_CacheSecondaryQualifiedTeamsGrid(),
+            2 => eurocups::DIY_CacheTertiaryQualifiedTeamGrid(),
+            3 => eurocups::Career_CopyEuroCupTeamGridAndTitleHolder(),
+            4 => eurocups::Career_CopyCupWinnersCupTeamGridAndTitleHolder(),
+            _ => eurocups::Career_CopyUefaCupTeamGridAndTitleHolder(),
+        });
+        super::stubs::CAREER_TEAMS = false;
+        cached?;
+    }
+    Ok(super::league::image())
+}

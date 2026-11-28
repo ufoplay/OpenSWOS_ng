@@ -817,6 +817,22 @@ impl Oracle {
         ffi::career::national_tables()
     }
 
+    /// Upstream's cache of competition `image`'s qualified teams (`call`: 0 the league's
+    /// `DIY_CachePrimaryQualifiedTeamsGrid`, 1 the cup's, 2 the tertiary's, 3 to 5 a cup's title
+    /// holder's `Career_Copy…TeamGridAndTitleHolder`), the career's held teams its loads: the
+    /// competition after.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn cache_entrants(
+        &mut self,
+        image: &[u8; crate::running::IMAGE_LEN],
+        call: u8,
+    ) -> Result<Box<[u8; crate::running::IMAGE_LEN]>, u16> {
+        ffi::career::cache_entrants(image, call)
+    }
+
     /// Upstream's competition's teams readied (`InitTeams`) on the career's globals.
     pub fn career_init_teams(&mut self) {
         ffi::career::init_teams();

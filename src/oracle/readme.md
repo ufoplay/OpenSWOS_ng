@@ -345,6 +345,11 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   oracle's stubs, `ShowDiyLeaguesTournamentMenu` sorting the league's table as upstream's does,
   both recording the menus shown) alike: the competition, the tournament's state, the menus, the
   career's last matches and simulated flag, the squads and the generator.
+- `tests/career_entrant_caches.rs`, the qualified teams' caches: a random competition under way
+  (its league's order and teams, its cup's grid, results and teams, held by the career mostly),
+  random entrants: `DIY_CachePrimaryQualifiedTeamsGrid`, `…Secondary…`, `…Tertiary…`,
+  `Career_Copy…TeamGridAndTitleHolder` (`Oracle::cache_entrants`) alike: the entrants and the
+  competition after, each halt.
 - `tests/career_european_entries.rs`, the European cups' entrants: a random qualification under
   way (`Oracle::set_european_qualification`: each cup's eligible countries, its entrants so far in
   its copy's list, the lists' pointers), random qualified teams' records, their numbers and the

@@ -857,9 +857,7 @@ fn winners_and_losers(
 /// # Errors
 ///
 /// [`CupPlayError::TiesPastGrid`] when the round's ties are past the grid.
-pub(in crate::competition) fn winners_first(
-    competition: &mut RunningCompetition,
-) -> Result<(), CupPlayError> {
+pub(crate) fn winners_first(competition: &mut RunningCompetition) -> Result<(), CupPlayError> {
     let (winners, losers) = winners_and_losers(competition)?;
     for (place, team) in winners.into_iter().chain(losers).enumerate() {
         competition.set_grid_pairing(place, team);
