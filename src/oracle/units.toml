@@ -297,7 +297,8 @@ variables = ["g_leagueStages", "g_promedio", "g_leagueWinners", "LeaguePlayoffs_
 types = ["WorldPlayoffState"]
 
 # The job offers' queues (M7 #7a): a club's team read through upstream's `GetTeamPointer` (the
-# oracle's stub, the career's held teams and the tests' world files).
+# oracle's stub, the career's held teams and the tests' world files). A job offer made (#7b: the
+# board's confidence and the league's places upstream's, on the teams the stubbed loader gives).
 [[unit]]
 path = "src/job_offers.c"
 functions = [
@@ -310,6 +311,7 @@ functions = [
     "JobOffers_FillMissingNewOfferTeamNames",
     "JobOffers_RemoveExpiredOffers",
     "JobOffers_ConvertNewOfferToOffer",
+    "Career_MaybeGenerateJobOffer",
 ]
 variables = []
 
@@ -837,6 +839,7 @@ variables = [
     "_team2GoalCounterByPlayer",
     "_playerFormDeltaRandomTable",
     "_keyBuffer",
+    "_nationalTeams",
 ]
 
 [[data]]
@@ -958,6 +961,7 @@ variables = [
     "_cachedPenaltyShootoutTeam1Score",
     "_cachedPenaltyShootoutTeam2Score",
     "_trainingGame",
+    "_nat_teams_rand_limit1",
     "_inEditTactics",
     "_team1Computer",
     "_team2Computer",
@@ -1000,6 +1004,8 @@ path = "src/competition_data.c"
 # records a cup is started from); the tournaments no table of records reaches.
 variables = [
     "_careerCompetitionIdRemapTable",
+    "_nationalSelectorSeasonMaskA",
+    "_nationalSelectorSeasonMaskB",
     "_careerContests",
     "_competitionsTable",
     "_div1Playoffs",

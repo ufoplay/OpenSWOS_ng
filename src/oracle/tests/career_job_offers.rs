@@ -186,7 +186,15 @@ fn legitimate(error: JobOfferError) -> bool {
     match error {
         JobOfferError::Count(_) | JobOfferError::Name | JobOfferError::NotOffered(_) => true,
         JobOfferError::TeamFile(TeamFileError::NoFile(_) | TeamFileError::NotInFile(_)) => true,
-        JobOfferError::TeamFile(_) => false,
+        JobOfferError::TeamFile(_)
+        | JobOfferError::Divisor
+        | JobOfferError::Season(_)
+        | JobOfferError::Slot(_)
+        | JobOfferError::Teams
+        | JobOfferError::Team(_)
+        | JobOfferError::Value(_)
+        | JobOfferError::Board(_)
+        | JobOfferError::Place(_) => false,
     }
 }
 

@@ -8,12 +8,16 @@
 
 use thiserror::Error;
 
+pub mod generate;
+
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_rng::Rng;
 
+use super::board::BoardError;
 use super::params::CareerParams;
 use super::state::{CareerState, JOB_OFFER_LEN};
 use super::team_file::{TeamFileError, TeamFiles, TeamReader, team_pointer};
+use crate::competition::place::PlaceError;
 
 /// A job offer's record's offsets: its club's number (host order), its name (`teamName[18]`, the
 /// first byte 0xFF unset), its funds.
@@ -61,6 +65,30 @@ pub enum JobOfferError {
     /// A club's team read.
     #[error(transparent)]
     TeamFile(#[from] TeamFileError),
+    /// The wage divisor the phase gate divides by is none (upstream divides by zero).
+    #[error("a wage divisor of none")]
+    Divisor,
+    /// A season past the hiring masks' bits (upstream shifts past them).
+    #[error("season {0} past the national teams' hiring")]
+    Season(u16),
+    /// The club's league's slot not a slot's.
+    #[error("a league's slot of {0} bytes")]
+    Slot(usize),
+    /// The club's league of one team (upstream divides by its places past the first).
+    #[error("a league of one team")]
+    Teams,
+    /// A team drawn past those held (upstream reads past them).
+    #[error("team {0} drawn past those held")]
+    Team(usize),
+    /// A team's average price past the value indices (upstream reads past them).
+    #[error("an average price of {0} past the value indices")]
+    Value(u16),
+    /// The board's confidence.
+    #[error(transparent)]
+    Board(#[from] BoardError),
+    /// The club's place in its league.
+    #[error(transparent)]
+    Place(#[from] PlaceError),
 }
 
 /// A job offer's club's number.

@@ -2052,6 +2052,60 @@ pub(crate) fn job_offers(call: JobOfferCall, season: bool) -> Result<Option<i16>
     }
 }
 
+/// Upstream's job offer made now and then on the career's globals, the selected teams `teams`
+/// written (`set_selected`), its teams upstream's `GetTeamPointer`'s, a season's game or a
+/// career's; or its halt.
+pub(crate) fn job_offer(teams: &[([u8; 2], [u8; TEAM_LEN])], season: bool) -> Result<(), u16> {
+    use super::bindings::job_offers_c as jobs;
+    /// The games: a season's, a career's (`GAME_TYPE_SEASON`, `GAME_TYPE_CAREER`).
+    const GAMES: (u16, u16) = (3, 4);
+    let (season_game, career_game) = GAMES;
+    // SAFETY: the lock's holder's globals set, then upstream's function on them, then reset.
+    unsafe {
+        set_selected(teams);
+        let game = super::stubs::_gameType;
+        super::stubs::_gameType = if season { season_game } else { career_game };
+        super::stubs::CAREER_TEAMS = true;
+        let halt = super::halting(|| jobs::Career_MaybeGenerateJobOffer());
+        super::stubs::CAREER_TEAMS = false;
+        super::stubs::_gameType = game;
+        halt
+    }
+}
+
+/// The national teams upstream offers jobs of: each's number and skill (its record's bytes 0, 1
+/// and its big-endian 4 and 5), the first drawn's count, the seasons they hire in.
+pub(crate) fn national_jobs() -> (Vec<(u16, u16)>, u16, (u32, u32)) {
+    use super::bindings::competition_data_c as data;
+    /// A national team's record's bytes, its skill's offset.
+    const RECORD: usize = 6;
+    /// See [`RECORD`].
+    const SKILL_AT: usize = 4;
+    // SAFETY: plain reads of the tables the lock's holder owns.
+    unsafe {
+        let table = &raw const bulk::_nationalTeams;
+        let (records, _) = (*table).as_chunks::<RECORD>();
+        let records = records
+            .iter()
+            .map(|record| {
+                (
+                    u16::from_be_bytes([record[0], record[1]]),
+                    u16::from_be_bytes([record[SKILL_AT], record[SKILL_AT + 1]]),
+                )
+            })
+            .collect();
+        let [picks] = imports::_nat_teams_rand_limit1;
+        (
+            records,
+            picks,
+            (
+                data::_nationalSelectorSeasonMaskA,
+                data::_nationalSelectorSeasonMaskB,
+            ),
+        )
+    }
+}
+
 /// Where `found` lies among the career's teams: 0 the current team, 1 the career club, 2 + its
 /// place a selected team, 1000 + its place a transfer market's, 2000 + its place the team
 /// file's; and its offset in its team's record.

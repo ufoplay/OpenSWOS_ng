@@ -798,6 +798,29 @@ impl Oracle {
         ffi::career::job_offers(call, season)
     }
 
+    /// Upstream's job offer made now and then (`Career_MaybeGenerateJobOffer`) on the career's
+    /// globals, the selected teams `teams` (each's number for the stubbed loader, its record),
+    /// its teams upstream's `GetTeamPointer`'s, a season's game or a career's.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_job_offer(
+        &mut self,
+        teams: &[([u8; 2], [u8; POOL_TEAM_LEN])],
+        season: bool,
+    ) -> Result<(), u16> {
+        ffi::career::job_offer(teams, season)
+    }
+
+    /// The national teams upstream offers jobs of (`_nationalTeams`: each's number and skill, the
+    /// first `_nat_teams_rand_limit1` drawn), the seasons they hire in (`_nationalSelectorSeasonMaskA`,
+    /// `…MaskB`).
+    #[must_use]
+    pub fn national_jobs(&mut self) -> (Vec<(u16, u16)>, u16, (u32, u32)) {
+        ffi::career::national_jobs()
+    }
+
     /// Upstream's `call` buying or selling on the career's globals (its teams upstream's
     /// `GetTeamPointer`'s, a season's game or a career's): the chairman's messages shown, the
     /// world's calls (the players past a team's 16 listed as gone, `SquadExtras_Bought`; the
