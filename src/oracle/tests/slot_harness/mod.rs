@@ -274,3 +274,31 @@ pub fn loaded(teams: &[([u8; 2], [u8; RECORD])], number: u16) -> Prices {
         .or_else(|| teams.get(usize::from(number.to_be_bytes()[1]) % SELECTED));
     record.map_or([0; VALUED], |(_, record)| prices_of(record))
 }
+
+/// A tournament state's offsets: its finished flag (`compFinished`), its league's warnings
+/// (`leagueWarningsEnabled`).
+pub const FINISHED_AT: usize = 80;
+
+/// See [`FINISHED_AT`].
+pub const WARNINGS_AT: usize = 104;
+
+/// A slot's image of `drawn`, the club in it, its league's warnings, its places and its
+/// finished flag set.
+pub fn slot_with(
+    drawn: &mut Drawn,
+    at: usize,
+    club: u16,
+    (warnings, places, finished): (bool, (u16, u16), bool),
+) -> Vec<u8> {
+    let place = at % drawn.numbers.len();
+    drawn.numbers[place] = club.to_be_bytes();
+    let (slot, _, _, _) = searched(drawn, false);
+    let mut tournament = slot.tournament();
+    tournament.set_current_round_index(places.0.cast_signed());
+    tournament.set_num_rounds(places.1.cast_signed());
+    let mut image = slot.image().to_vec();
+    image[..tournament.image().len()].copy_from_slice(tournament.image());
+    image[WARNINGS_AT..WARNINGS_AT + 2].copy_from_slice(&u16::from(warnings).to_le_bytes());
+    image[FINISHED_AT..FINISHED_AT + 2].copy_from_slice(&u16::from(finished).to_le_bytes());
+    image
+}

@@ -27,14 +27,7 @@ use openswos_oracle::Oracle;
 use openswos_oracle::rng::RandState;
 use openswos_rng::{Generator, Rng};
 use proptest::prelude::*;
-use slot_harness::{CLUB_COUNTRY, Drawn, RECORD, drawn, loaded, record, searched};
-
-/// A tournament state's offsets: its finished flag (`compFinished`), its league's warnings
-/// (`leagueWarningsEnabled`).
-const FINISHED_AT: usize = 80;
-
-/// See [`FINISHED_AT`].
-const WARNINGS_AT: usize = 104;
+use slot_harness::{CLUB_COUNTRY, RECORD, drawn, loaded, record, slot_with};
 
 /// A warning's state: mostly one of the steps, now and then any.
 fn warning() -> impl Strategy<Value = u16> {
@@ -98,27 +91,6 @@ fn scalars() -> impl Strategy<Value = CareerScalars> {
                 }
             },
         )
-}
-
-/// A slot's image of `drawn`, the club in it, its league's warnings, its places and its
-/// finished flag set.
-fn slot_with(
-    drawn: &mut Drawn,
-    at: usize,
-    club: u16,
-    (warnings, places, finished): (bool, (u16, u16), bool),
-) -> Vec<u8> {
-    let place = at % drawn.numbers.len();
-    drawn.numbers[place] = club.to_be_bytes();
-    let (slot, _, _, _) = searched(drawn, false);
-    let mut tournament = slot.tournament();
-    tournament.set_current_round_index(places.0.cast_signed());
-    tournament.set_num_rounds(places.1.cast_signed());
-    let mut image = slot.image().to_vec();
-    image[..tournament.image().len()].copy_from_slice(tournament.image());
-    image[WARNINGS_AT..WARNINGS_AT + 2].copy_from_slice(&u16::from(warnings).to_le_bytes());
-    image[FINISHED_AT..FINISHED_AT + 2].copy_from_slice(&u16::from(finished).to_le_bytes());
-    image
 }
 
 /// Whether ours refuses for a reason upstream divides by zero or reads past for.

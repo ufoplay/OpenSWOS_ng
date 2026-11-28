@@ -659,7 +659,8 @@ variables = ["_currentTeamNumber", "_playerPositions"]
 # src/bteam.c, the oracle's stubs) and the form divisors' table, the match's money (a world's
 # gate saturation and financial fair play, `WorldFinance_On`, `Ffp_Gate`, the oracle's stubs).
 # The club's players leaving and coming after a match (M7 #5a: `CheckPlayersLeavingComing`, a
-# trialist joining). The rest is the career's (M7).
+# trialist joining); the career after a match (#5b: `UpdateCareerAfterMatch`). The rest is the
+# career's (M7).
 [[unit]]
 path = "src/career_status.c"
 functions = [
@@ -700,6 +701,7 @@ functions = [
     "CheckPlayersLeavingComing",
     "AddTrialPlayer",
     "TrainingMatch_AddTrialPlayerAtPosition",
+    "UpdateCareerAfterMatch",
 ]
 statics = ["kPlayerAgeToFormDivisorTable"]
 renamed = [
@@ -1442,7 +1444,9 @@ path = "src/career_setup.c"
 
 # The transfer market (M7 #6): its lists (#6b), the transfer pool's and the offers' slots, the
 # offers removed and pruned, the career contest's and the foreign market's players; the club's
-# trialists (#6d; a mod's new player, `ModHooks_PlayerCreated`, the oracle's stub: no mod).
+# trialists (#6d; a mod's new player, `ModHooks_PlayerCreated`, the oracle's stub: no mod); the
+# career contest's pick (M7 #5b: a world's own players' pick and records, `SquadExtras_MarketPick`,
+# `SquadExtras_Player`, the oracle's stubs: none).
 [[unit]]
 path = "src/transfer_market.c"
 functions = [
@@ -1460,5 +1464,6 @@ functions = [
     "RemovePlayerFromTransferOffers",
     "Career_GenerateTrialistForTeamPlayer",
     "Career_ConvertPlayerToTrialistFromName",
+    "AddCareerTeamPlayer",
 ]
 variables = []

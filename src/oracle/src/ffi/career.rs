@@ -994,6 +994,19 @@ pub(crate) extern "C-unwind" fn World_SquadNumbers() -> i32 {
     i32::from(unsafe { SQUAD_NUMBERS })
 }
 
+/// The player of a club the career contest picks (src/squad_extras.c `SquadExtras_MarketPick`):
+/// the draw of its 16 (no world's own players past them).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SquadExtras_MarketPick(_team: u16, pick: u16) -> u16 {
+    pick
+}
+
+/// A world club's own player past its 16 (src/squad_extras.c `SquadExtras_Player`): none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SquadExtras_Player(_team: u16, _index: u16) -> *mut c_void {
+    std::ptr::null_mut()
+}
+
 /// The records told left since the call began (`SquadExtras_OwnLeaving`).
 static LEAVING: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
 
@@ -1007,8 +1020,11 @@ pub(crate) extern "C-unwind" fn SquadExtras_OwnLeaving(slot: u16) {
 /// Upstream's `call` moving the club's players on the career's globals, the world's own squad
 /// numbers `squad_numbers`: the messages shown and the records told left, or its halt.
 pub(crate) fn roster(call: RosterCall, squad_numbers: bool) -> Result<RosterOutcome, u16> {
-    // SAFETY: a plain write of a global the lock's holder owns.
-    unsafe { SQUAD_NUMBERS = squad_numbers };
+    // SAFETY: plain writes of globals the lock's holder owns.
+    unsafe {
+        SQUAD_NUMBERS = squad_numbers;
+        imports::_plNameForMessage = [0];
+    }
     SHOWN.lock().expect("the messages").clear();
     LEAVING.lock().expect("the records").clear();
     // SAFETY: upstream's functions on the career's globals the lock's holder owns.
@@ -1022,6 +1038,9 @@ pub(crate) fn roster(call: RosterCall, squad_numbers: bool) -> Result<RosterOutc
                 status::TrainingMatch_AddTrialPlayerAtPosition(position);
             }
             RosterCall::Remove(slot) => teams::RemovePlayerFromTeam(slot),
+            RosterCall::PickContestPlayer => {
+                super::bindings::transfer_market_c::AddCareerTeamPlayer();
+            }
         }
     });
     // SAFETY: as above.
@@ -1041,8 +1060,36 @@ pub(crate) fn chairman(
     (others, tick): ([bool; 2], u16),
     teams: &[([u8; 2], [u8; TEAM_LEN])],
 ) -> Result<Vec<u16>, u16> {
+    let halt = in_play((others, tick), teams, || {
+        // SAFETY: upstream's functions on the career's globals the lock's holder owns.
+        unsafe {
+            if sack {
+                status::MaybeSackManagerAfterSeasonReview();
+            } else {
+                status::UpdateCareerChairmanWarningsAfterMatch();
+            }
+        }
+    });
+    halt.map(|outcome| {
+        outcome
+            .shown
+            .into_iter()
+            .map(|(message, _)| message)
+            .collect()
+    })
+}
+
+/// `run` (upstream's function) with the selected teams `teams` written (`set_selected`), the
+/// secondary and tertiary slots in play or not, the game's tick, no name for a message: the
+/// messages shown and the records told left, or its halt.
+fn in_play(
+    (others, tick): ([bool; 2], u16),
+    teams: &[([u8; 2], [u8; TEAM_LEN])],
+    run: impl FnOnce(),
+) -> Result<RosterOutcome, u16> {
     use super::bindings::swos_data_typed_stubs_c as typed;
-    // SAFETY: the lock's holder's globals set, then upstream's function.
+    // SAFETY: the lock's holder's globals set, then upstream's function, then the pointers
+    // cleared.
     unsafe {
         set_selected(teams);
         let records = (&raw mut IN_PLAY_RECORDS).cast::<[u8; 2]>();
@@ -1058,21 +1105,35 @@ pub(crate) fn chairman(
             std::ptr::null_mut()
         };
         imports::_currentGameTick = [tick];
+        imports::_plNameForMessage = [0];
         SHOWN.lock().expect("the messages").clear();
-        let halt = super::halting(|| {
-            if sack {
-                status::MaybeSackManagerAfterSeasonReview();
-            } else {
-                status::UpdateCareerChairmanWarningsAfterMatch();
-            }
-        });
+        LEAVING.lock().expect("the records").clear();
+        let halt = super::halting(run);
         typed::_secondaryCompetitionPtr = std::ptr::null_mut();
         typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
-        halt.map(|()| {
-            let shown = std::mem::take(&mut *SHOWN.lock().expect("the messages"));
-            shown.into_iter().map(|(message, _)| message).collect()
+        halt.map(|()| RosterOutcome {
+            shown: std::mem::take(&mut *SHOWN.lock().expect("the messages")),
+            leaving: std::mem::take(&mut *LEAVING.lock().expect("the records")),
         })
     }
+}
+
+/// Upstream's career after a match (`UpdateCareerAfterMatch`) on the career's globals, as
+/// [`in_play`] sets them, the world's own squad numbers `squad_numbers`.
+pub(crate) fn after_match(
+    (others, tick): ([bool; 2], u16),
+    teams: &[([u8; 2], [u8; TEAM_LEN])],
+    squad_numbers: bool,
+) -> Result<RosterOutcome, u16> {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { SQUAD_NUMBERS = squad_numbers };
+    // SAFETY: upstream's function on the career's globals the lock's holder owns.
+    let outcome = in_play((others, tick), teams, || unsafe {
+        status::UpdateCareerAfterMatch();
+    });
+    // SAFETY: as above.
+    unsafe { SQUAD_NUMBERS = false };
+    outcome
 }
 
 /// Upstream's squad's `function` on the career's globals, the current and the secondary

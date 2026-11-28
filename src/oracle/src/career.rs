@@ -118,6 +118,8 @@ pub enum RosterCall {
     AddTrialPlayerAt(u16),
     /// `RemovePlayerFromTeam` of the club's player of this record.
     Remove(u16),
+    /// `AddCareerTeamPlayer`.
+    PickContestPlayer,
 }
 
 /// What a [`RosterCall`] did besides the career: the chairman's messages shown (each's code,
@@ -599,6 +601,24 @@ impl Oracle {
         squad_numbers: bool,
     ) -> Result<RosterOutcome, u16> {
         ffi::career::roster(call, squad_numbers)
+    }
+
+    /// Upstream's career after a match (`UpdateCareerAfterMatch`) on the career's globals, the
+    /// secondary and tertiary slots in play or not, the game's tick, the selected teams `teams`
+    /// (each its number and record: the chairman's loader gives their prices), the world's own
+    /// squad numbers `squad_numbers`: the messages shown (each name its own only for the squad's
+    /// news) and the records told left.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_after_match(
+        &mut self,
+        in_play: ([bool; 2], u16),
+        teams: &[([u8; 2], [u8; 684])],
+        squad_numbers: bool,
+    ) -> Result<RosterOutcome, u16> {
+        ffi::career::after_match(in_play, teams, squad_numbers)
     }
 
     /// Upstream's career tables.

@@ -1,8 +1,10 @@
 //! The career (docs/PLAN.md M7): its state, typed as the save's schema has it (§3, D4), its
 //! world's params (D12), and the units that move it on.
 
+pub mod after_match;
 pub mod board;
 pub mod chairman;
+pub mod contest;
 pub mod finances;
 pub mod form;
 pub mod gate;

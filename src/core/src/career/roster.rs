@@ -90,6 +90,23 @@ pub trait WorldSquad {
 
     /// What the world says of the club's player of record `slot`'s wage.
     fn wage_facts(&self, state: &CareerState, slot: usize) -> WageFacts;
+
+    /// The player of team `team` the career contest picks, its draw `pick` of the 16
+    /// (`SquadExtras_MarketPick`: a world club's own players past its 16 as likely, by the second
+    /// generator).
+    fn market_pick(&mut self, team: u16, pick: u16, rng: &mut Rng) -> u16;
+
+    /// Team `team`'s own player `pick` past its 16 (`SquadExtras_Player`), none without him.
+    fn extra_player(&self, team: u16, pick: u16) -> Option<ExtraPlayer>;
+}
+
+/// What the career contest's pick reads of a world club's own player past its 16.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExtraPlayer {
+    /// His price step.
+    pub price: u8,
+    /// His position and face.
+    pub position_and_face: u8,
 }
 
 /// A world without squad components.
@@ -101,6 +118,14 @@ impl WorldSquad for NoWorldSquad {
 
     fn wage_facts(&self, _: &CareerState, _: usize) -> WageFacts {
         WageFacts::default()
+    }
+
+    fn market_pick(&mut self, _: u16, pick: u16, _: &mut Rng) -> u16 {
+        pick
+    }
+
+    fn extra_player(&self, _: u16, _: u16) -> Option<ExtraPlayer> {
+        None
     }
 }
 

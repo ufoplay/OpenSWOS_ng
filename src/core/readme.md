@@ -207,7 +207,13 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   leaving), `add_trial_player`, `add_trial_player_at` (his free record, squad number, place and
   form modifier), `remove_player` (his offers, transfer listing, goals and wage gone, his place
   taken by his position's order's best, the line-up and the training match's players closed
-  up); the chairman's news (`SquadNews`); a world's say (`WorldSquad`, `NoWorldSquad`).
+  up); the chairman's news (`SquadNews`); a world's say (`WorldSquad`, `NoWorldSquad`: its own
+  players leaving, the wage facts, the contest's picks among its own players).
+- `career::contest`: the career contest's pick (M7 #5b): the club's price range
+  (`price_range`) and a selected team's player of its country into the contest
+  (`pick_contest_player`).
+- `career::after_match`: the career after a match (M7 #5b, `after_match`): the balance and the
+  overdraft, the chairman's warnings, the contest's picks, the players leaving and coming.
 - `career::trialist`: the club's trialists (M7 #6d): a team drawn of the club's country
   (`pick_team`), a trialist's origin (`origin`: one player's first name and another's last word,
   his nationality and face), the club's player made a trialist (`generate_trialist`) or one of

@@ -401,13 +401,21 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   limits now and then) and random quota and capacities params: each list's function
   (`Oracle::career_market`, src/transfer_market.c a unit, its `_cGetPlayerAtIndexFileIdx` the
   oracle's) alike, what it returns and the career after.
+- `tests/career_after_match.rs`, the career after a match: a random career (the chairman's slots
+  of `tests/slot_harness`, the roster's club, the selected teams the slots' and some of the
+  club's country, both the chairman's loader's and the contest's), both generators random:
+  `UpdateCareerAfterMatch` (`Oracle::career_after_match`, the chairman's setting of the slots in
+  play and the tick shared with `career_chairman`) alike: the messages, the records told left,
+  each halt, the career and the generators after.
 - `tests/career_roster.rs`, the club's players leaving and coming: a random career (its 32
   records' positions, names, shirts and forms, half a trialist's or a reserve's; its players 0
   to 32; its line-up, the menus' positions and the training match's players mostly orders of
   its records; the club shown now and then; its transfer list, offers and teams; the primary
   slot's type and counts), random offers' params, the world's squad numbers or not, both
   generators random: each unit (`Oracle::career_roster`: `CheckPlayersLeavingComing`,
-  `AddTrialPlayer`, `TrainingMatch_AddTrialPlayerAtPosition`, `RemovePlayerFromTeam`; the
+  `AddTrialPlayer`, `TrainingMatch_AddTrialPlayerAtPosition`, `RemovePlayerFromTeam`,
+  `AddCareerTeamPlayer` (a world's own players' pick and records, `SquadExtras_MarketPick`,
+  `SquadExtras_Player`, the oracle's stubs: none); the
   chairman's messages recorded with their names, `_plNameForMessage`; `World_SquadNumbers` and
   `SquadExtras_OwnLeaving` the oracle's stubs) alike: the messages, the records told left, each
   halt, the career and the generators after. The teams' names are drawn by
