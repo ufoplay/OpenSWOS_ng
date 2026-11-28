@@ -317,6 +317,17 @@ path = "src/career_init.c"
 functions = ["Career_RandomizeInvitationTournamentCup"]
 variables = []
 
+# The European cups' entrants at a season's end (M7 #8e): a country's qualified clubs, the title
+# holders' swaps (a world's league phases, knockouts and other confederations' cups their
+# components': none in the oracle's worlds but World 2026-27's tables).
+[[unit]]
+path = "src/career_eurocups.c"
+functions = [
+    "Career_ProcessCompetitionForEuropeanCupQualification",
+    "Career_DrawEuropeanCupTeamsAndCopyGrids",
+]
+variables = []
+
 # A classic world's qualifying groups (M7 #8d): none in the oracle's worlds (`World_Nationals`,
 # the oracle's stub).
 [[unit]]
@@ -931,6 +942,7 @@ variables = [
     "_lastLoadedExtNumber",
     "_teamsLoaded",
     "_careerCupPickList",
+    "_currentCompetitionIndex",
 ]
 
 [[data]]
@@ -996,6 +1008,17 @@ variables = [
     "_trainingGame",
     "_nat_teams_rand_limit1",
     "_natTeamsRandLimit2",
+    "_euroCupTeamListPtr",
+    "_cupWinnersCupTeamListPtr",
+    "_uefaCupTeamListPtr",
+    "_euroCupTeamListWritePtr",
+    "_cupWinnersCupTeamListWritePtr",
+    "_uefaCupTeamListWritePtr",
+    "_euroCupTitleHolderTeamId",
+    "_cupWinnersCupTitleHolderTeamId",
+    "_uefaCupTitleHolderTeamId",
+    "_cachedSecondaryQualifiedTeamIds",
+    "_cachedTertiaryQualifiedTeamId",
     "_numNationalTeams",
     "_euroCupQualifiedTeamCount",
     "_cupWinnersCupQualifiedTeamCount",

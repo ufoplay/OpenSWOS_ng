@@ -139,6 +139,20 @@ pub struct NationalTables {
     pub drawn: u16,
 }
 
+/// A unit of upstream's European cups' entrants (src/career_eurocups.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntrantsCall {
+    /// `Career_ProcessCompetitionForEuropeanCupQualification` of a country
+    /// (`_currentCompetitionIndex`).
+    Qualify(u8),
+    /// `Career_DrawEuropeanCupTeamsAndCopyGrids`.
+    Draw,
+}
+
+/// The season end's European entrants: the qualified teams' records, the league's numbers, the
+/// cup's, the tertiary's, the cups' title holders.
+pub type EntrantRecords = ffi::career::EntrantRecords;
+
 /// A unit of upstream's season's review (src/career_season.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReviewCall {
@@ -795,6 +809,40 @@ impl Oracle {
     #[must_use]
     pub fn national_season_tables(&mut self) -> NationalTables {
         ffi::career::national_tables()
+    }
+
+    /// The season end's European entrants set (`_primaryQualifiedTeamGrids`' run, the rest of
+    /// it cleared; the qualified teams' numbers, the title holders).
+    pub fn set_european_entrants(&mut self, entrants: &EntrantRecords) {
+        ffi::career::set_entrants(entrants);
+    }
+
+    /// The season end's European entrants as upstream has them.
+    #[must_use]
+    pub fn european_entrants(&mut self) -> EntrantRecords {
+        ffi::career::entrants()
+    }
+
+    /// The European cups' qualification under way set: each cup's eligible countries, its
+    /// entrants' count (its list's places in its copy's, the career contests' first three).
+    pub fn set_european_qualification(&mut self, qualification: &([Vec<u8>; 3], [u16; 3])) {
+        ffi::career::set_european_qualification(qualification);
+    }
+
+    /// The European cups' qualification under way as upstream has it (the eligible countries as
+    /// many as set last).
+    #[must_use]
+    pub fn european_qualification(&mut self) -> ([Vec<u8>; 3], [u16; 3]) {
+        ffi::career::european_qualification()
+    }
+
+    /// Upstream's `call` on the European cups' entrants, on the career's globals.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_european_entrants(&mut self, call: EntrantsCall) -> Result<(), u16> {
+        ffi::career::european_entrants(call)
     }
 
     /// Upstream's national coach's season set up (`Career_SetCupPickList_ForSelectedRegion`) on

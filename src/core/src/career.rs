@@ -7,6 +7,7 @@ pub mod board;
 pub mod chairman;
 pub mod contest;
 pub mod europe;
+pub mod european_entries;
 pub mod finances;
 pub mod form;
 pub mod gate;

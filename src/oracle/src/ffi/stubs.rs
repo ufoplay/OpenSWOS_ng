@@ -265,6 +265,25 @@ pub(crate) extern "C-unwind" fn World_Nationals() -> *const std::ffi::c_void {
     std::ptr::null()
 }
 
+/// Whether a classic world's European knockouts are installed (src/world_europe.c
+/// `WorldEurope_Active`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldEurope_Active() -> i32 {
+    0
+}
+
+/// A classic world's European places of a country (src/world_europe.c `WorldEurope_Places`):
+/// none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldEurope_Places(_country: u8) -> *const u8 {
+    std::ptr::null()
+}
+
+/// A world's other confederations' cups' country's table at the season end (src/conti_season.c
+/// `Conti_Country`): none in the oracle's worlds' seasons the tests play.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Conti_Country() {}
+
 /// The world's leagues with parallel groups (src/world_baked.c `World_LeagueGroups`).
 ///
 /// # Safety

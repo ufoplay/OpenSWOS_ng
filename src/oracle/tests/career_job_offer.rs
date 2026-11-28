@@ -135,10 +135,10 @@ fn params() -> impl Strategy<Value = Vec<u8>> {
         ),
         (
             prop_oneof![1 => Just(42u16), 2 => 128..256u16],
-            prop_oneof![3 => Just((100u16, 75u16)), 1 => (50..200u16, 10..100u16)],
+            prop_oneof![3 => Just((100u16, 75u16)), 1 => (50..200u16, 10..100u16), 1 => (100..200u16, 75..100u16)],
         ),
         (
-            prop_oneof![3 => Just(0u16), 1 => 0..256u16],
+            prop_oneof![2 => Just(0u16), 1 => 0..256u16],
             prop_oneof![2 => Just(0u16), 1 => 128..256u16],
             prop_oneof![3 => Just(0u16), 1 => 0..256u16],
         ),
@@ -189,9 +189,11 @@ fn scalars() -> impl Strategy<Value = CareerScalars> {
         (
             prop::array::uniform4(prop_oneof![-100..100i16, any::<i16>()]),
             prop_oneof![10 => 0..30u16, 1 => any::<u16>()],
+            // A reputation past a word's sign bit now and then (its window's widening at once
+            // to none).
             (
-                prop_oneof![3 => 0..60u16, 1 => any::<u16>()],
-                prop_oneof![3 => 0..60u16, 1 => any::<u16>()],
+                prop_oneof![6 => 0..60u16, 1 => any::<u16>(), 1 => 0x8000..=u16::MAX],
+                prop_oneof![4 => 0..60u16, 1 => any::<u16>(), 2 => 0xC000..=u16::MAX],
             ),
             0..4u16,
         ),

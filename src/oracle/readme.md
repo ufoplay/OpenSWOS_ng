@@ -338,6 +338,15 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   jobs accepted and national managers, the second generator: `Career_PrepareEuropeanCupQualificationState`
   (`Oracle::career_prepare_qualification`) alike: each cup's countries and qualified, the
   groups' orders and the generator after.
+- `tests/career_european_entries.rs`, the European cups' entrants: a random qualification under
+  way (`Oracle::set_european_qualification`: each cup's eligible countries, its entrants so far in
+  its copy's list, the lists' pointers), random qualified teams' records, their numbers and the
+  title holders (`Oracle::set_european_entrants`), the transfer market's pool, a country, the
+  second generator: `Career_ProcessCompetitionForEuropeanCupQualification` and
+  `Career_DrawEuropeanCupTeamsAndCopyGrids` (`Oracle::career_european_entrants`; a classic world's
+  knockouts and the other confederations' cups none: `WorldEurope_Active`, `WorldEurope_Places`,
+  `Conti_Country` the oracle's stubs) alike: each halt, the qualification, the holders, the
+  generator and the career after.
 - `tests/career_national_season.rs`, a national coach's season set up: upstream's regions'
   lists, groups, contests' records and national teams as the world's
   (`Oracle::national_season_tables`, `Oracle::career_contest_templates`), random national teams'

@@ -2528,6 +2528,175 @@ pub(crate) fn european_seeds() -> [Vec<(Vec<u8>, u16)>; 3] {
     })
 }
 
+/// The season end's European entrants upstream holds: the qualified teams' records (the run from
+/// `_primaryQualifiedTeamGrids` to `_uefaCupTitleHolderGrid`), the league's numbers, the cup's, the
+/// tertiary's, the cups' title holders.
+pub(crate) type EntrantRecords = (Vec<[u8; TEAM_LEN]>, [u16; 9], [u16; 3], u16, [u16; 3]);
+
+/// The qualified teams' records of the run (the league's 9, the cup's 3, 2 unnamed, the
+/// tertiary's, the 3 holders').
+const GRIDS: usize = 16;
+
+/// The season end's European entrants set: the records (the rest of the run cleared), the
+/// numbers, the holders.
+pub(crate) fn set_entrants((records, primary, secondary, tertiary, holders): &EntrantRecords) {
+    use super::bindings::swos_globals_c as globals;
+    assert!(records.len() <= GRIDS, "the qualified teams' records");
+    let [champions, winners, uefa] = *holders;
+    // SAFETY: plain writes of globals the lock's holder owns, the records within the run.
+    unsafe {
+        let grids = (&raw mut globals::_primaryQualifiedTeamGrids).cast::<u8>();
+        grids.write_bytes(0, GRIDS * TEAM_LEN);
+        for (at, record) in records.iter().enumerate() {
+            grids
+                .add(at * TEAM_LEN)
+                .copy_from_nonoverlapping(record.as_ptr(), TEAM_LEN);
+        }
+        imports::_cachedPrimaryQualifiedTeamIds = *primary;
+        imports::_cachedSecondaryQualifiedTeamIds = *secondary;
+        imports::_cachedTertiaryQualifiedTeamId = [*tertiary];
+        imports::_euroCupTitleHolderTeamId = [champions];
+        imports::_cupWinnersCupTitleHolderTeamId = [winners];
+        imports::_uefaCupTitleHolderTeamId = [uefa];
+    }
+}
+
+/// The season end's European entrants as upstream has them.
+pub(crate) fn entrants() -> EntrantRecords {
+    use super::bindings::swos_globals_c as globals;
+    // SAFETY: plain reads of globals the lock's holder owns, the records within the run.
+    unsafe {
+        let grids = (&raw const globals::_primaryQualifiedTeamGrids).cast::<u8>();
+        let records = (0..GRIDS)
+            .map(|at| {
+                std::slice::from_raw_parts(grids.add(at * TEAM_LEN), TEAM_LEN)
+                    .try_into()
+                    .expect("a record")
+            })
+            .collect();
+        let [tertiary] = imports::_cachedTertiaryQualifiedTeamId;
+        let [champions] = imports::_euroCupTitleHolderTeamId;
+        let [winners] = imports::_cupWinnersCupTitleHolderTeamId;
+        let [uefa] = imports::_uefaCupTitleHolderTeamId;
+        (
+            records,
+            imports::_cachedPrimaryQualifiedTeamIds,
+            imports::_cachedSecondaryQualifiedTeamIds,
+            tertiary,
+            [champions, winners, uefa],
+        )
+    }
+}
+
+/// The eligible countries' lengths set last.
+static ELIGIBLE_LENGTHS: std::sync::Mutex<[usize; 3]> = std::sync::Mutex::new([0; 3]);
+
+/// The eligible countries' lists of the three cups (`_euroCupEligibleCompetitionIds`, …).
+///
+/// # Safety
+///
+/// The lock's holder's globals.
+unsafe fn eligible_lists() -> [*mut u8; 3] {
+    [
+        (&raw mut bulk::_euroCupEligibleCompetitionIds).cast::<u8>(),
+        (&raw mut bulk::_cupWinnersCupEligibleCompetitionIds).cast::<u8>(),
+        (&raw mut bulk::_uefaCupEligibleCompetitionIds).cast::<u8>(),
+    ]
+}
+
+/// The length of the array `array` points at.
+fn array_len<T, const N: usize>(_array: *const [T; N]) -> usize {
+    N
+}
+
+/// The eligible countries' lists' sizes.
+fn eligible_sizes() -> [usize; 3] {
+    [
+        array_len(&raw const bulk::_euroCupEligibleCompetitionIds),
+        array_len(&raw const bulk::_cupWinnersCupEligibleCompetitionIds),
+        array_len(&raw const bulk::_uefaCupEligibleCompetitionIds),
+    ]
+}
+
+/// The European cups' qualification under way set: each cup's eligible countries (a list's end
+/// after them), its entrants' count, its list's place and its next entrant's in its copy
+/// (`_euroCupTeamListPtr`, `_euroCupTeamListWritePtr`, …: the career contests' first three).
+pub(crate) fn set_european_qualification((eligible, qualified): &([Vec<u8>; 3], [u16; 3])) {
+    /// A list's end.
+    const END: u8 = 0xFF;
+    let entries = contest_entries();
+    let sizes = eligible_sizes();
+    // SAFETY: plain writes of the lock's holder's globals, each list within its array (checked),
+    // the pointers into the copies' lists.
+    unsafe {
+        for ((list, countries), size) in eligible_lists().into_iter().zip(eligible).zip(sizes) {
+            assert!(countries.len() < size, "the eligible countries");
+            list.copy_from_nonoverlapping(countries.as_ptr(), countries.len());
+            list.add(countries.len()).write(END);
+        }
+        let places: Vec<usize> = entries
+            .iter()
+            .take(3)
+            .map(|contest| {
+                let range = team_list_of(contest).expect("a cup's list");
+                contest
+                    .competitionCopy
+                    .cast::<u8>()
+                    .add(range.start)
+                    .expose_provenance()
+            })
+            .collect();
+        let next = |cup: usize| places[cup] + usize::from(qualified[cup]) * 2;
+        imports::_euroCupTeamListPtr = [places[0]];
+        imports::_cupWinnersCupTeamListPtr = [places[1]];
+        imports::_uefaCupTeamListPtr = [places[2]];
+        imports::_euroCupTeamListWritePtr = [next(0)];
+        imports::_cupWinnersCupTeamListWritePtr = [next(1)];
+        imports::_uefaCupTeamListWritePtr = [next(2)];
+        let [champions, winners, uefa] = *qualified;
+        imports::_euroCupQualifiedTeamCount = [champions];
+        imports::_cupWinnersCupQualifiedTeamCount = [winners];
+        imports::_uefaCupQualifiedTeamCount = [uefa];
+    }
+    *ELIGIBLE_LENGTHS.lock().expect("the lengths") = eligible.each_ref().map(Vec::len);
+}
+
+/// The European cups' qualification under way as upstream has it: each cup's eligible countries
+/// (as many as set last), its entrants' count.
+pub(crate) fn european_qualification() -> ([Vec<u8>; 3], [u16; 3]) {
+    let lengths = *ELIGIBLE_LENGTHS.lock().expect("the lengths");
+    // SAFETY: plain reads of the lock's holder's globals, within their arrays (as set).
+    unsafe {
+        let lists = eligible_lists();
+        let eligible = std::array::from_fn(|cup| {
+            std::slice::from_raw_parts(lists[cup], lengths[cup]).to_vec()
+        });
+        let [champions] = imports::_euroCupQualifiedTeamCount;
+        let [winners] = imports::_cupWinnersCupQualifiedTeamCount;
+        let [uefa] = imports::_uefaCupQualifiedTeamCount;
+        (eligible, [champions, winners, uefa])
+    }
+}
+
+/// Upstream's `call` on the European cups' entrants, on the career's globals.
+pub(crate) fn european_entrants(call: crate::career::EntrantsCall) -> Result<(), u16> {
+    use super::bindings::career_eurocups_c as eurocups;
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    use crate::career::EntrantsCall;
+    // SAFETY: upstream's functions on the lock's holder's globals.
+    unsafe {
+        match call {
+            EntrantsCall::Qualify(country) => {
+                typed::_currentCompetitionIndex = country;
+                super::halting(|| eurocups::Career_ProcessCompetitionForEuropeanCupQualification())
+            }
+            EntrantsCall::Draw => {
+                super::halting(|| eurocups::Career_DrawEuropeanCupTeamsAndCopyGrids())
+            }
+        }
+    }
+}
+
 /// The European cups' seed groups set: each group's countries in order (as many as its size).
 pub(crate) fn set_european_seeds(cups: &[Vec<Vec<u8>>; 3]) {
     for (entries, groups) in seed_tables().iter().zip(cups) {

@@ -1,0 +1,719 @@
+//! The European cups' entrants at a season's end (docs/PLAN.md M7 #8e; upstream
+//! src/career_eurocups.c `Career_ProcessCompetitionForEuropeanCupQualification`,
+//! `Career_DrawEuropeanCupTeamsAndCopyGrids` and their helpers, src/career_teams.c
+//! `Career_AppendTeamToTmdTeamPool`, `Career_RemoveTeamFromTmdTeamPool`): each European country's
+//! qualified clubs into the cups' lists and the transfer market's pool (its champion the
+//! champions' cup's, its cup's finalist not its champion the cup winners', its next places the
+//! UEFA Cup's, as many as the country's places, a title holder skipped), then each cup's title
+//! holder swapped by a draw for one of its entrants of another country.
+//!
+//! A world's league phases (`UefaQual_Country`: the qualifying rounds), a classic world's
+//! knockouts (`WorldEurope_Places`) and its other confederations' cups (`Conti_Country`) are their
+//! components' (none in World 1996-97).
+
+use thiserror::Error;
+
+use openswos_common::TeamFileNumber;
+use openswos_rng::Rng;
+
+use super::europe::{CUPS, Qualification};
+use super::state::CareerState;
+use crate::sim::RECORD_LEN;
+use crate::world::TeamNumbering;
+
+/// None (a title holder's, a tertiary's: `0xFFFF`).
+pub const NONE: u16 = u16::MAX;
+
+/// An eligible country's place once taken (`0xFE`).
+const TAKEN: u8 = 0xFE;
+
+/// The qualified teams' records the season end holds (upstream's run from
+/// `_primaryQualifiedTeamGrids`): the league's top nine, the cup's three, two unnamed, the
+/// tertiary's, each cup's title holder.
+pub const GRIDS: usize = 16;
+
+/// The league's qualified teams (`_cachedPrimaryQualifiedTeamIds[9]`).
+pub const PRIMARY: usize = 9;
+
+/// The cup's qualified teams (`_cachedSecondaryQualifiedTeamIds[3]`).
+pub const SECONDARY: usize = 3;
+
+/// The first record the cup winners' cup's entrant is looked for at (slot 9: past the league's).
+const CUP_FIRST: usize = 9;
+
+/// The tertiary's record (`_tertiaryQualifiedTeamGrid`), the first title holder's
+/// (`_euroCupTitleHolderGrid`), where the UEFA Cup's walk wraps to the league's second.
+const TERTIARY: usize = 12;
+
+/// See [`TERTIARY`].
+const HOLDERS: usize = 13;
+
+/// The UEFA Cup's walk's first record when no tertiary qualified (the league's second).
+const LEAGUE_SECOND: usize = 1;
+
+/// The transfer market's pool's records (`TMD_POOL_RECORDS`, a worlds' build's).
+pub const TMD_POOL: usize = 160;
+
+/// Upstream's halts: a team in the pool already, the pool full, a holder's swap that changed
+/// the pool's count.
+const IN_POOL: u16 = 0x3443;
+
+/// See [`IN_POOL`].
+const POOL_FULL: u16 = 0x3444;
+
+/// See [`IN_POOL`].
+const SWAP_COUNT: u16 = 0x8997;
+
+/// A draw's shift (`lsr`, by 8).
+const DRAW_SHIFT: u32 = 8;
+
+/// A team's number's bytes in a list.
+const TEAM_BYTES: usize = 2;
+
+/// The season end's European entrants: the qualified teams' records by place and their numbers,
+/// the cups' title holders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entrants {
+    /// The qualified teams' records ([`GRIDS`]).
+    pub records: Vec<[u8; RECORD_LEN]>,
+    /// The league's qualified teams' numbers.
+    pub primary: [u16; PRIMARY],
+    /// The cup's qualified teams' numbers.
+    pub secondary: [u16; SECONDARY],
+    /// The tertiary's qualified team's number, [`NONE`].
+    pub tertiary: u16,
+    /// Each cup's title holder, [`NONE`].
+    pub holders: [u16; CUPS],
+}
+
+/// What the entrants read of the world: whether a country is European, its numbering, the cups'
+/// contests (their copies' lists the entrants').
+pub struct EntrantsWorld<'a, E> {
+    /// Whether a country is European.
+    pub european: E,
+    /// The world's numbering.
+    pub numbering: &'a TeamNumbering,
+    /// The cups' contests, by their index in the career index.
+    pub cups: [u8; CUPS],
+}
+
+/// Why the entrants cannot be set as upstream's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum EntrantsError {
+    /// Upstream halts (`PanicHaltLoop`) with this reason.
+    #[error("upstream halts with {0:#06x}")]
+    Halt(u16),
+    /// A walk past the records (upstream reads past them).
+    #[error("a walk past the qualified teams' records")]
+    PastRecords,
+    /// No record left the UEFA Cup's walk may take (upstream walks forever).
+    #[error("no qualified team left for the UEFA Cup")]
+    NoEntrant,
+    /// No entrant a holder may swap with (upstream draws forever).
+    #[error("no entrant a holder may swap with")]
+    NoSwap,
+    /// A cup's list too short for its entrants, or no contest's (upstream writes past it).
+    #[error("contest {0}'s team list too short")]
+    List(u8),
+    /// The pool's records fewer than its count (upstream's buffer holds them).
+    #[error("the pool's records fewer than its count")]
+    Pool,
+}
+
+/// The number of a team's `record` (its first two bytes).
+fn number_of(record: &[u8; RECORD_LEN]) -> u16 {
+    u16::from_be_bytes([record[0], record[1]])
+}
+
+/// Team `team`'s place in the transfer market's pool (`SearchTeamInTmdFile`), none.
+fn in_pool(state: &CareerState, team: u16) -> Option<usize> {
+    let count = usize::from(state.scalars.tmd_team_count);
+    state
+        .teams
+        .tmd
+        .iter()
+        .take(count)
+        .position(|record| number_of(record) == team)
+}
+
+/// `record` appended to the transfer market's pool (`Career_AppendTeamToTmdTeamPool`), halting
+/// when its team is in it already or the pool is full.
+///
+/// # Errors
+///
+/// The halts; the pool's records fewer than its count.
+pub fn append_to_pool(
+    state: &mut CareerState,
+    record: &[u8; RECORD_LEN],
+) -> Result<(), EntrantsError> {
+    if in_pool(state, number_of(record)).is_some() {
+        return Err(EntrantsError::Halt(IN_POOL));
+    }
+    let count = usize::from(state.scalars.tmd_team_count);
+    if count >= TMD_POOL {
+        return Err(EntrantsError::Halt(POOL_FULL));
+    }
+    let tmd = &mut state.teams.tmd;
+    match tmd.len().cmp(&count) {
+        std::cmp::Ordering::Greater => tmd[count] = *record,
+        std::cmp::Ordering::Equal => tmd.push(*record),
+        std::cmp::Ordering::Less => return Err(EntrantsError::Pool),
+    }
+    state.scalars.tmd_team_count += 1;
+    Ok(())
+}
+
+/// Team `team` taken from the transfer market's pool (`Career_RemoveTeamFromTmdTeamPool`), the
+/// records after it moved up (the last left as it was); nothing when it is not in it.
+pub fn remove_from_pool(state: &mut CareerState, team: u16) {
+    let Some(at) = in_pool(state, team) else {
+        return;
+    };
+    let count = usize::from(state.scalars.tmd_team_count);
+    state.teams.tmd.copy_within(at + 1..count, at);
+    state.scalars.tmd_team_count -= 1;
+}
+
+impl Entrants {
+    /// The record at `at`, refused past the records.
+    fn record(&self, at: usize) -> Result<&[u8; RECORD_LEN], EntrantsError> {
+        self.records.get(at).ok_or(EntrantsError::PastRecords)
+    }
+
+    /// The title holder `team` is no more (`Career_ClearEuropeanCupTitleHolderIfMatchTeam`: the
+    /// first cup's it holds).
+    fn clear_holder(&mut self, team: u16) {
+        if let Some(holder) = self.holders.iter_mut().find(|holder| **holder == team) {
+            *holder = NONE;
+        }
+    }
+}
+
+/// Whether `team` is among a cup's list's first `count` (`isTeamInList`).
+fn listed(list: &[u8], count: u16, team: u16) -> bool {
+    let (teams, _) = list.as_chunks::<TEAM_BYTES>();
+    teams
+        .iter()
+        .take(usize::from(count))
+        .any(|&bytes| u16::from_be_bytes(bytes) == team)
+}
+
+/// Country `country` taken from a cup's eligible countries (`tryConsumeCompetitionIdFromList`:
+/// its first place marked taken), whether it was there.
+fn take(eligible: &mut [u8], country: u8) -> bool {
+    eligible
+        .iter_mut()
+        .find(|place| **place == country)
+        .map(|place| *place = TAKEN)
+        .is_some()
+}
+
+/// The entrant of `record` appended to cup `cup`'s list (`appendTeamToList`) and to the pool.
+fn enter(
+    state: &mut CareerState,
+    (qualification, contest, cup): (&mut Qualification, u8, usize),
+    record: &[u8; RECORD_LEN],
+) -> Result<(), EntrantsError> {
+    let at = usize::from(qualification.qualified[cup]) * TEAM_BYTES;
+    state
+        .contests
+        .team_lists
+        .get_mut(usize::from(contest))
+        .and_then(|list| list.get_mut(at..at + TEAM_BYTES))
+        .ok_or(EntrantsError::List(contest))?
+        .copy_from_slice(&record[..TEAM_BYTES]);
+    qualification.qualified[cup] += 1;
+    append_to_pool(state, record)
+}
+
+/// The cups' indices among [`CUPS`]: the champions', the cup winners', the UEFA Cup.
+const CHAMPIONS: usize = 0;
+
+/// See [`CHAMPIONS`].
+const CUP_WINNERS: usize = 1;
+
+/// See [`CHAMPIONS`].
+const UEFA: usize = 2;
+
+/// A country's entrants (`Career_ProcessCompetitionForEuropeanCupQualification`), a European
+/// one's only: when the champions' cup takes it, its champion (the league's first record; a
+/// title holder it is holds no more); when the cup winners' cup does, from the cup's records on
+/// the first not the league's champion nor the champions' cup's holder; for each UEFA Cup place
+/// it has, from the tertiary's record (when it qualified one) or the league's second on, wrapping
+/// before the holders' to the league's second, the next not the league's nor the cup's champion,
+/// nor the first two cups' holders, nor in the cup winners' or the UEFA Cup's list.
+///
+/// # Errors
+///
+/// The pool's halts, and [`EntrantsError`]'s refusals: the state is left part changed, as
+/// upstream's halts leave it.
+pub fn qualify_country<E: Fn(u8) -> bool>(
+    state: &mut CareerState,
+    (qualification, entrants): (&mut Qualification, &mut Entrants),
+    country: u8,
+    world: &EntrantsWorld<'_, E>,
+) -> Result<(), EntrantsError> {
+    if !(world.european)(country) {
+        return Ok(());
+    }
+    let [champions, winners, uefa] = world.cups;
+    if take(&mut qualification.eligible[CHAMPIONS], country) {
+        let record = *entrants.record(0)?;
+        entrants.clear_holder(number_of(&record));
+        enter(state, (qualification, champions, CHAMPIONS), &record)?;
+    }
+    if take(&mut qualification.eligible[CUP_WINNERS], country) {
+        let mut at = CUP_FIRST;
+        let record = loop {
+            let record = *entrants.record(at)?;
+            let team = number_of(&record);
+            if team != entrants.primary[0] && team != entrants.holders[CHAMPIONS] {
+                break record;
+            }
+            at += 1;
+        };
+        entrants.clear_holder(number_of(&record));
+        enter(state, (qualification, winners, CUP_WINNERS), &record)?;
+    }
+    let mut at = if entrants.tertiary == NONE {
+        LEAGUE_SECOND
+    } else {
+        TERTIARY
+    };
+    let mut first = true;
+    while take(&mut qualification.eligible[UEFA], country) {
+        let mut walked = 0;
+        let record = loop {
+            if first {
+                first = false;
+            } else {
+                at += 1;
+                if at == HOLDERS {
+                    at = LEAGUE_SECOND;
+                }
+            }
+            walked += 1;
+            if walked > HOLDERS {
+                return Err(EntrantsError::NoEntrant);
+            }
+            let record = *entrants.record(at)?;
+            let team = number_of(&record);
+            let lists = &state.contests.team_lists;
+            let list = |contest: u8| {
+                lists
+                    .get(usize::from(contest))
+                    .map_or(&[][..], Vec::as_slice)
+            };
+            if team == entrants.primary[0]
+                || team == entrants.secondary[0]
+                || team == entrants.holders[CHAMPIONS]
+                || team == entrants.holders[CUP_WINNERS]
+                || listed(list(winners), qualification.qualified[CUP_WINNERS], team)
+                || listed(list(uefa), qualification.qualified[UEFA], team)
+            {
+                continue;
+            }
+            break record;
+        };
+        entrants.clear_holder(number_of(&record));
+        enter(state, (qualification, uefa, UEFA), &record)?;
+    }
+    Ok(())
+}
+
+/// Each cup's title holder swapped in (`Career_DrawEuropeanCupTeamsAndCopyGrids`,
+/// `drawRandomTeamFromPoolAndCopyGrid`): a cup with a holder, an entrant drawn by the second
+/// generator among its list's, again while of the holder's country or of the club's (the job
+/// accepted's when one was: the country of its team file), put out of the list and the pool for
+/// the holder's record (halting when the pool's count changes: an entrant not in it).
+///
+/// # Errors
+///
+/// The halts, and [`EntrantsError`]'s refusals: the state is left part changed, as upstream's
+/// halts leave it.
+pub fn draw_holders<E>(
+    state: &mut CareerState,
+    (qualification, entrants): (&Qualification, &Entrants),
+    world: &EntrantsWorld<'_, E>,
+    rng: &mut Rng,
+) -> Result<(), EntrantsError> {
+    let scalars = &state.scalars;
+    let club = if scalars.team_no_offer_accepted == NONE {
+        scalars.sel_team_number
+    } else {
+        scalars.team_no_offer_accepted
+    };
+    let [club_file, _] = club.to_be_bytes();
+    let club_country = world.numbering.file_country(TeamFileNumber(club_file)).0;
+    for (cup, (&holder, &contest)) in entrants.holders.iter().zip(&world.cups).enumerate() {
+        if holder == NONE {
+            continue;
+        }
+        let [holder_country, _] = holder.to_be_bytes();
+        let count = qualification.qualified[cup];
+        let list = state
+            .contests
+            .team_lists
+            .get_mut(usize::from(contest))
+            .ok_or(EntrantsError::List(contest))?;
+        let entrants_of = |list: &[u8], at: usize| -> Result<u16, EntrantsError> {
+            list.get(at * TEAM_BYTES..(at + 1) * TEAM_BYTES)
+                .map(|bytes| u16::from_be_bytes([bytes[0], bytes[1]]))
+                .ok_or(EntrantsError::List(contest))
+        };
+        let swappable = |team: u16| {
+            let [country, _] = team.to_be_bytes();
+            country != holder_country && country != club_country
+        };
+        let mut any = false;
+        for at in 0..usize::from(count) {
+            any |= swappable(entrants_of(list, at)?);
+        }
+        if !any {
+            return Err(EntrantsError::NoSwap);
+        }
+        let at = loop {
+            let at = usize::try_from((u32::from(rng.rand2()) * u32::from(count)) >> DRAW_SHIFT)
+                .expect("a place");
+            if swappable(entrants_of(list, at)?) {
+                break at;
+            }
+        };
+        let removed = entrants_of(list, at)?;
+        list[at * TEAM_BYTES..(at + 1) * TEAM_BYTES].copy_from_slice(&holder.to_be_bytes());
+        let before = state.scalars.tmd_team_count;
+        remove_from_pool(state, removed);
+        append_to_pool(state, entrants.record(HOLDERS + cup)?)?;
+        if state.scalars.tmd_team_count != before {
+            return Err(EntrantsError::Halt(SWAP_COUNT));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::career::roster::tests::{career, fixed, numbering};
+
+    /// The tests' countries: the club's (European), two others (European), one not.
+    const HOME: u8 = 0x0A;
+
+    /// See [`HOME`].
+    const ITALY: u8 = 0x0E;
+
+    /// See [`HOME`].
+    const SPAIN: u8 = 0x14;
+
+    /// See [`HOME`].
+    const BRAZIL: u8 = 0x2A;
+
+    /// A team of `country`'s `ordinal`.
+    fn of(country: u8, ordinal: u8) -> u16 {
+        u16::from_be_bytes([country, ordinal])
+    }
+
+    /// A record of team `team`, its other bytes `fill`.
+    fn record(team: u16, fill: u8) -> [u8; RECORD_LEN] {
+        let mut record = [fill; RECORD_LEN];
+        record[..TEAM_BYTES].copy_from_slice(&team.to_be_bytes());
+        record
+    }
+
+    /// Entrants of Italy's teams by place (ordinals 0 to 15), their numbers the records', no
+    /// tertiary, no holders.
+    fn italy() -> Entrants {
+        let records: Vec<[u8; RECORD_LEN]> = (0..GRIDS)
+            .map(|at| record(of(ITALY, u8::try_from(at).expect("few")), 1))
+            .collect();
+        Entrants {
+            primary: std::array::from_fn(|at| number_of(&records[at])),
+            secondary: std::array::from_fn(|at| number_of(&records[CUP_FIRST + at])),
+            tertiary: NONE,
+            holders: [NONE; CUPS],
+            records,
+        }
+    }
+
+    /// A qualification of Italy's places: `places` of each cup's, none qualified.
+    fn places_of(places: [usize; CUPS]) -> Qualification {
+        Qualification {
+            eligible: places.map(|count| {
+                let mut eligible = vec![SPAIN];
+                eligible.extend(std::iter::repeat_n(ITALY, count));
+                eligible
+            }),
+            qualified: [0; CUPS],
+        }
+    }
+
+    /// The tests' career: its cups' lists of 8 teams, an empty pool.
+    fn pool_state() -> CareerState {
+        let mut state = career();
+        state.contests.team_lists = vec![vec![0; 8 * TEAM_BYTES]; CUPS];
+        state.scalars.tmd_team_count = 0;
+        state.teams.tmd = Vec::new();
+        state
+    }
+
+    /// `f` with the tests' world: European but Brazil, the cups' contests 0 to 2.
+    fn with_world<T>(f: impl FnOnce(&EntrantsWorld<'_, fn(u8) -> bool>) -> T) -> T {
+        let numbering = numbering(false);
+        f(&EntrantsWorld {
+            european: |country| country != BRAZIL,
+            numbering: &numbering,
+            cups: [0, 1, 2],
+        })
+    }
+
+    /// Cup `cup`'s first `count` entrants.
+    fn list(state: &CareerState, cup: usize, count: u16) -> Vec<u16> {
+        let (teams, _) = state.contests.team_lists[cup].as_chunks::<TEAM_BYTES>();
+        teams
+            .iter()
+            .take(usize::from(count))
+            .map(|&bytes| u16::from_be_bytes(bytes))
+            .collect()
+    }
+
+    #[test]
+    fn the_pool_takes_a_team_once_to_its_size() {
+        let mut state = pool_state();
+        append_to_pool(&mut state, &record(of(ITALY, 1), 0)).expect("appended");
+        assert_eq!(state.scalars.tmd_team_count, 1);
+        assert_eq!(
+            append_to_pool(&mut state, &record(of(ITALY, 1), 2)),
+            Err(EntrantsError::Halt(IN_POOL))
+        );
+        // A record past the count overwritten.
+        state.teams.tmd.push(record(of(SPAIN, 9), 0));
+        state.teams.tmd.push(record(of(SPAIN, 8), 0));
+        append_to_pool(&mut state, &record(of(ITALY, 2), 0)).expect("appended");
+        assert_eq!(number_of(&state.teams.tmd[1]), of(ITALY, 2));
+        assert_eq!(state.teams.tmd.len(), 3);
+        // Fewer records than counted: refused.
+        state.scalars.tmd_team_count = 5;
+        assert_eq!(
+            append_to_pool(&mut state, &record(of(ITALY, 3), 0)),
+            Err(EntrantsError::Pool)
+        );
+        state.scalars.tmd_team_count = u16::try_from(TMD_POOL).expect("a count");
+        assert_eq!(
+            append_to_pool(&mut state, &record(of(ITALY, 3), 0)),
+            Err(EntrantsError::Halt(POOL_FULL))
+        );
+    }
+
+    #[test]
+    fn a_team_leaves_the_pool_the_rest_moved_up() {
+        let mut state = pool_state();
+        for ordinal in 0..3 {
+            append_to_pool(&mut state, &record(of(ITALY, ordinal), 0)).expect("appended");
+        }
+        remove_from_pool(&mut state, of(SPAIN, 0));
+        assert_eq!(state.scalars.tmd_team_count, 3);
+        remove_from_pool(&mut state, of(ITALY, 0));
+        assert_eq!(state.scalars.tmd_team_count, 2);
+        let numbers: Vec<u16> = state.teams.tmd.iter().map(number_of).collect();
+        // The last left as it was.
+        assert_eq!(numbers, [of(ITALY, 1), of(ITALY, 2), of(ITALY, 2)]);
+        // A team past the count is not in the pool.
+        remove_from_pool(&mut state, of(ITALY, 2));
+        remove_from_pool(&mut state, of(ITALY, 2));
+        assert_eq!(state.scalars.tmd_team_count, 1);
+    }
+
+    #[test]
+    fn an_eligible_country_is_taken_once_a_place() {
+        let mut eligible = vec![SPAIN, ITALY, ITALY];
+        assert!(take(&mut eligible, ITALY));
+        assert_eq!(eligible, [SPAIN, TAKEN, ITALY]);
+        assert!(take(&mut eligible, ITALY));
+        assert!(!take(&mut eligible, ITALY));
+        assert!(!take(&mut eligible, HOME));
+        assert!(listed(&[0x0E, 1, 0x0E, 2], 2, of(ITALY, 2)));
+        assert!(!listed(&[0x0E, 1, 0x0E, 2], 1, of(ITALY, 2)));
+    }
+
+    #[test]
+    fn a_country_s_champion_cup_winner_and_next_enter() {
+        with_world(|world| {
+            let mut state = pool_state();
+            let mut qualification = places_of([1, 1, 2]);
+            let mut entrants = italy();
+            // The cup's first the league's champion, its second the champions' cup's holder.
+            entrants.records[CUP_FIRST] = record(of(ITALY, 0), 1);
+            entrants.records[CUP_FIRST + 1] = record(of(SPAIN, 5), 1);
+            entrants.holders = [of(SPAIN, 5), of(ITALY, 0), NONE];
+            qualify_country(
+                &mut state,
+                (&mut qualification, &mut entrants),
+                ITALY,
+                world,
+            )
+            .expect("entered");
+            assert_eq!(qualification.qualified, [1, 1, 2]);
+            assert_eq!(list(&state, 0, 1), [of(ITALY, 0)]);
+            assert_eq!(list(&state, 1, 1), [of(ITALY, 11)]);
+            // From the league's second, its champion and the cup's skipped.
+            assert_eq!(list(&state, 2, 2), [of(ITALY, 1), of(ITALY, 2)]);
+            // The champion held the cup winners' cup: no more.
+            assert_eq!(entrants.holders, [of(SPAIN, 5), NONE, NONE]);
+            assert_eq!(qualification.eligible[2], [SPAIN, TAKEN, TAKEN]);
+            assert_eq!(state.scalars.tmd_team_count, 4);
+        });
+    }
+
+    #[test]
+    fn the_uefa_cup_s_walk_starts_at_the_tertiary_and_wraps() {
+        with_world(|world| {
+            let mut state = pool_state();
+            let mut qualification = places_of([0, 0, 3]);
+            let mut entrants = italy();
+            entrants.tertiary = of(ITALY, 12);
+            // The league's second the cup's champion.
+            entrants.secondary[0] = of(ITALY, 1);
+            qualify_country(
+                &mut state,
+                (&mut qualification, &mut entrants),
+                ITALY,
+                world,
+            )
+            .expect("entered");
+            assert_eq!(
+                list(&state, 2, 3),
+                [of(ITALY, 12), of(ITALY, 2), of(ITALY, 3)]
+            );
+        });
+    }
+
+    #[test]
+    fn walks_past_their_records_are_refused() {
+        with_world(|world| {
+            // Every cup record the league's champion's: the cup winners' walk past them.
+            let mut state = pool_state();
+            let mut qualification = places_of([0, 1, 0]);
+            let mut entrants = italy();
+            for at in CUP_FIRST..GRIDS {
+                entrants.records[at] = record(of(ITALY, 0), 1);
+            }
+            let walked = qualify_country(
+                &mut state,
+                (&mut qualification, &mut entrants),
+                ITALY,
+                world,
+            );
+            assert_eq!(walked, Err(EntrantsError::PastRecords));
+            // Every record of the UEFA Cup's walk listed already: none left.
+            let mut state = pool_state();
+            let mut qualification = places_of([0, 0, 2]);
+            let mut entrants = italy();
+            for at in 0..GRIDS {
+                entrants.records[at] = record(of(ITALY, 1), 1);
+            }
+            entrants.primary[0] = of(ITALY, 1);
+            let none = qualify_country(
+                &mut state,
+                (&mut qualification, &mut entrants),
+                ITALY,
+                world,
+            );
+            assert_eq!(none, Err(EntrantsError::NoEntrant));
+            // Not European: nothing.
+            let mut state = pool_state();
+            let mut qualification = places_of([1, 1, 1]);
+            let before = qualification.clone();
+            let mut entrants = italy();
+            qualify_country(
+                &mut state,
+                (&mut qualification, &mut entrants),
+                BRAZIL,
+                world,
+            )
+            .expect("none");
+            assert_eq!(qualification, before);
+        });
+    }
+
+    #[test]
+    fn a_cup_s_list_too_short_is_refused() {
+        with_world(|world| {
+            let mut state = pool_state();
+            state.contests.team_lists[0].clear();
+            let mut qualification = places_of([1, 0, 0]);
+            let mut entrants = italy();
+            let refused = qualify_country(
+                &mut state,
+                (&mut qualification, &mut entrants),
+                ITALY,
+                world,
+            );
+            assert_eq!(refused, Err(EntrantsError::List(0)));
+        });
+    }
+
+    #[test]
+    fn a_holder_swaps_with_an_entrant_of_another_country() {
+        with_world(|world| {
+            let mut state = pool_state();
+            state.scalars.sel_team_number = of(HOME, 1);
+            state.scalars.team_no_offer_accepted = NONE;
+            let mut qualification = places_of([0, 0, 0]);
+            let mut entrants = italy();
+            // The champions' cup's: of the holder's country, the club's, then Spain's.
+            for team in [of(ITALY, 3), of(HOME, 2), of(SPAIN, 4)] {
+                let entrant = record(team, 0);
+                enter(&mut state, (&mut qualification, 0, 0), &entrant).expect("entered");
+            }
+            entrants.holders = [of(ITALY, 9), NONE, NONE];
+            entrants.records[HOLDERS] = record(of(ITALY, 9), 7);
+            // Draws of 200: the third of three (200 * 3 >> 8 = 2).
+            draw_holders(
+                &mut state,
+                (&qualification, &entrants),
+                world,
+                &mut fixed(200),
+            )
+            .expect("swapped");
+            assert_eq!(
+                list(&state, 0, 3),
+                [of(ITALY, 3), of(HOME, 2), of(ITALY, 9)]
+            );
+            let pooled: Vec<u16> = state.teams.tmd.iter().take(3).map(number_of).collect();
+            assert_eq!(pooled, [of(ITALY, 3), of(HOME, 2), of(ITALY, 9)]);
+            assert_eq!(state.teams.tmd[2][TEAM_BYTES], 7);
+        });
+    }
+
+    #[test]
+    fn a_holder_with_no_entrant_to_swap_is_refused_or_halts() {
+        with_world(|world| {
+            let mut state = pool_state();
+            state.scalars.sel_team_number = of(HOME, 1);
+            state.scalars.team_no_offer_accepted = of(SPAIN, 1);
+            let mut qualification = places_of([0, 0, 0]);
+            let entrant = record(of(SPAIN, 4), 0);
+            enter(&mut state, (&mut qualification, 1, 1), &entrant).expect("entered");
+            let mut entrants = italy();
+            entrants.holders = [NONE, of(ITALY, 9), NONE];
+            // The job accepted's country: none.
+            let none = draw_holders(
+                &mut state,
+                (&qualification, &entrants),
+                world,
+                &mut fixed(0),
+            );
+            assert_eq!(none, Err(EntrantsError::NoSwap));
+            // An entrant not in the pool: its count changed.
+            state.scalars.team_no_offer_accepted = NONE;
+            state.scalars.tmd_team_count = 0;
+            let halted = draw_holders(
+                &mut state,
+                (&qualification, &entrants),
+                world,
+                &mut fixed(0),
+            );
+            assert_eq!(halted, Err(EntrantsError::Halt(SWAP_COUNT)));
+        });
+    }
+}

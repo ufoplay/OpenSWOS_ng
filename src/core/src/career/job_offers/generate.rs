@@ -514,7 +514,18 @@ fn search_national<O, C, P>(
         if low == 0 {
             return Ok(None);
         }
-        low = low.saturating_sub(WIDEN);
+        low = widened(low);
+    }
+}
+
+/// The window's least lowered by 8 (`repLow -= 8`), none below none. Faithful to the original:
+/// a least of a word's sign bit (0x8008 and more) reads as below none and becomes none at once.
+fn widened(low: u16) -> u16 {
+    let lowered = low.wrapping_sub(WIDEN);
+    if lowered.cast_signed() < 0 {
+        0
+    } else {
+        lowered
     }
 }
 
@@ -552,7 +563,7 @@ where
         if low == 0 {
             return Ok(None);
         }
-        low = low.saturating_sub(WIDEN);
+        low = widened(low);
     }
 }
 
@@ -799,5 +810,16 @@ mod tests {
             Err(JobOfferError::Season(32))
         );
         assert_eq!(state, before);
+    }
+
+    #[test]
+    fn the_window_widens_by_eight_to_none_a_signed_word_at_once() {
+        assert_eq!(widened(100), 92);
+        assert_eq!(widened(5), 0);
+        assert_eq!(widened(8), 0);
+        assert_eq!(widened(0x8007), 0x7FFF);
+        // Faithful to the original: past a word's sign bit, none at once.
+        assert_eq!(widened(0x8008), 0);
+        assert_eq!(widened(0x9C40), 0);
     }
 }

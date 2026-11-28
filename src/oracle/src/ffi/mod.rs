@@ -186,6 +186,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/career_season_c.rs"));
     }
 
+    /// src/career_eurocups.c: the European cups' entrants at a season's end.
+    pub(crate) mod career_eurocups_c {
+        include!(concat!(env!("OUT_DIR"), "/career_eurocups_c.rs"));
+    }
+
     /// src/career_init.c: a national coach's season's invitation tournament.
     pub(crate) mod career_init_c {
         include!(concat!(env!("OUT_DIR"), "/career_init_c.rs"));
