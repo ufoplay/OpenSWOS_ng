@@ -212,6 +212,8 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   taken by his position's order's best, the line-up and the training match's players closed
   up); the chairman's news (`SquadNews`); a world's say (`WorldSquad`, `NoWorldSquad`: its own
   players leaving, the wage facts, the contest's picks among its own players).
+- `career::bid`: the club's bids for another club's players (M7 #6g, `evaluate_bid`): the asking
+  price, the bid accepted, countered or refused (`Verdict`).
 - `career::contest`: the career contest's pick (M7 #5b): the club's price range
   (`price_range`) and a selected team's player of its country into the contest
   (`pick_contest_player`).

@@ -142,6 +142,24 @@ pub enum OfferCall {
     AddListed(u16),
 }
 
+/// The club's bid as upstream's screens set it (`_offerOrdinals`): the selling club, the players
+/// wanted (the second -1 for none), the club's offered (-1 for none), the cash.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BidOrdinals {
+    /// The selling club's number (`teamOffering`).
+    pub seller: u16,
+    /// The player wanted (`offerPrimaryPlayerOrdinal`).
+    pub primary: u16,
+    /// The second wanted (`numExtraPlayersWanted`).
+    pub second: i16,
+    /// The club's player offered (`offerSwapPlayerOrdinal`).
+    pub swap: i16,
+    /// The club's second offered (`offerExtraPlayerOrdinal`).
+    pub extra: i16,
+    /// The cash (`offerAmount`).
+    pub amount: u16,
+}
+
 /// A unit of upstream's filling or updating the career's markets (src/transfer_market.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FillCall {
@@ -683,6 +701,18 @@ impl Oracle {
         (rule_a, training): (bool, bool),
     ) -> Result<Option<i16>, u16> {
         ffi::career::offers(call, (rule_a, training))
+    }
+
+    /// Upstream's weighing of the club's `bid` (`EvaluateTransferOfferNegotiation`, its screen
+    /// the oracle's none) on the career's globals and its held teams: what the selling club says
+    /// (`_teamWillingToSellOrExchange`, none when the call leaves it), the chairman's messages
+    /// shown.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_bid(&mut self, bid: BidOrdinals) -> Result<(Option<i16>, Vec<u16>), u16> {
+        ffi::career::bid(bid)
     }
 
     /// Whether upstream holds a club of `country` in division `league` outside its country's

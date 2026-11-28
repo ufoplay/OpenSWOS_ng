@@ -597,7 +597,7 @@ fn pick_swap(
 /// The value base of team `team`'s player of record `slot` (`GetAvgTeamValueBaseForCurrentPlayer`
 /// through `GetPlayer`): the menus' current team's or the club's by the club's path
 /// (`GetDisplayedPlayerValue`'s, with his form), another's by his price alone.
-fn value_of(state: &CareerState, team: u16, slot: usize) -> Result<u16, OfferError> {
+pub(crate) fn value_of(state: &CareerState, team: u16, slot: usize) -> Result<u16, OfferError> {
     let scalars = &state.scalars;
     if team == scalars.current_team_number || team == scalars.sel_team_number {
         let players = if team == scalars.current_team_number {
@@ -668,7 +668,7 @@ fn ordered(state: &CareerState, place: usize) -> Result<usize, OfferError> {
 
 /// `value` snapped to the nearest value base (`SnapToNearestAvgTeamValueBase`: none for none, a
 /// midpoint's the higher).
-fn snap(value: u16) -> Result<u16, OfferError> {
+pub(crate) fn snap(value: u16) -> Result<u16, OfferError> {
     if value == 0 {
         return Ok(0);
     }

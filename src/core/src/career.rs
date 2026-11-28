@@ -2,6 +2,7 @@
 //! world's params (D12), and the units that move it on.
 
 pub mod after_match;
+pub mod bid;
 pub mod board;
 pub mod chairman;
 pub mod contest;

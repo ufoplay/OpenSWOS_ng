@@ -878,8 +878,14 @@ variables = [
 path = "src/swos_globals.c"
 # The career's European candidates' grids (a title play-off's champion put first, M5 #9b5c); the
 # sound's bank's buffer, which the transfer pool's file loads into (`_poolplyrDatBuffer` its alias,
-# M7 #6e).
-variables = ["_primaryQualifiedTeamGrids", "_screen_width", "_screen_height", "_sfxInsBankBacking"]
+# M7 #6e); the bid the screens set (`_offerOrdinals`, M7 #6g).
+variables = [
+    "_primaryQualifiedTeamGrids",
+    "_screen_width",
+    "_screen_height",
+    "_sfxInsBankBacking",
+    "_offerOrdinals",
+]
 
 [[data]]
 path = "src/strings_data.c"
@@ -917,6 +923,7 @@ variables = [
     "_findTeamInDIY_SuppressSideEffectsFlag",
     "_currentMessage",
     "_plNameForMessage",
+    "_teamWillingToSellOrExchange",
     "_currentGameTick",
     "_careerAutoAdvanceInProgress",
     "_teamsCountryNumbers",
@@ -1484,6 +1491,7 @@ functions = [
     "CheckForTransferOffers",
     "FindPlayerOnTransferMarket",
     "AddPlayerToTransferMarket",
+    "EvaluateTransferOfferNegotiation",
     "FillCareerTeamPlayers",
     "UpdateHomeMarketPlayers",
     "LoadPoolplyrDat",

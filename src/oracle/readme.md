@@ -324,6 +324,12 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   offers, queues of 5 to 20) set and read back as themselves (`Oracle::set_career_markets`,
   `career_markets`). The career's storage files are data units; the globals the oracle's stubs
   already hold are `replaced` (weak).
+- `tests/career_bid.rs`, the club's bids: a random career (its markets holding some of the selling
+  club's players, its tries, the month and the seeds), random bids (one or two wanted, none to two
+  offered, the cash about the values): `EvaluateTransferOfferNegotiation` (`Oracle::career_bid`:
+  the bid set in `_offerOrdinals`, the verdict read from `_teamWillingToSellOrExchange`, its
+  screen `_playerTransferMenu` the oracle's) alike, the chairman's message, the career and the
+  generator after.
 - `tests/career_board.rs`, the board's confidence: a random career (its league's slot a random
   competition of the club's, its expected rank, history, trophies' score and flags, division; a
   national team's manager now and then): the confidence, the trophies' score updated, the history

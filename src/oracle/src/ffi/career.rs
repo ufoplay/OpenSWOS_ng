@@ -13,8 +13,8 @@ use super::bindings::swos_amiga_data_imports_c as imports;
 use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::teams_c as teams;
 use crate::career::{
-    BoardFn, CLUB_RECORD, CareerFn, FillCall, MarketFn, OfferCall, RosterCall, RosterOutcome,
-    ScalarField, ScalarKind, ScalarValue, SeasonTotals, SquadFn, StatsSides,
+    BidOrdinals, BoardFn, CLUB_RECORD, CareerFn, FillCall, MarketFn, OfferCall, RosterCall,
+    RosterOutcome, ScalarField, ScalarKind, ScalarValue, SeasonTotals, SquadFn, StatsSides,
 };
 
 unsafe extern "C" {
@@ -1543,6 +1543,49 @@ pub(crate) fn offers(
         super::stubs::WORLD = super::stubs::WORLD_9697;
         imports::_trainingGame = [0];
         halt.map(|()| answer)
+    }
+}
+
+/// Upstream's weighing of the club's bid (`EvaluateTransferOfferNegotiation`) on the career's
+/// globals and held teams: what the selling club says (none when the call leaves it), the
+/// chairman's messages shown; or its halt.
+pub(crate) fn bid(bid: BidOrdinals) -> Result<(Option<i16>, Vec<u16>), u16> {
+    use super::bindings::swos_globals_c as globals;
+    use super::bindings::transfer_market_c as market;
+    /// What the verdict holds before the call: none of upstream's.
+    const UNSET: u16 = 0x7FFF;
+    let BidOrdinals {
+        seller,
+        primary,
+        second,
+        swap,
+        extra,
+        amount,
+    } = bid;
+    // SAFETY: the lock's holder's globals set, then upstream's function on them, then reset.
+    unsafe {
+        let ordinals = &raw mut globals::_offerOrdinals;
+        (*ordinals).teamOffering = seller;
+        (*ordinals).offerPrimaryPlayerOrdinal = primary;
+        (*ordinals).numExtraPlayersWanted = second;
+        (*ordinals).offerSwapPlayerOrdinal = swap;
+        (*ordinals).offerExtraPlayerOrdinal = extra;
+        (*ordinals).offerAmount = amount;
+        imports::_teamWillingToSellOrExchange = [UNSET];
+        super::stubs::CAREER_TEAMS = true;
+        SHOWN.lock().expect("the messages").clear();
+        let halt = super::halting(|| {
+            market::EvaluateTransferOfferNegotiation();
+        });
+        super::stubs::CAREER_TEAMS = false;
+        let [willing] = imports::_teamWillingToSellOrExchange;
+        let shown = std::mem::take(&mut *SHOWN.lock().expect("the messages"));
+        halt.map(|()| {
+            (
+                (willing != UNSET).then_some(willing.cast_signed()),
+                shown.into_iter().map(|(message, _)| message).collect(),
+            )
+        })
     }
 }
 

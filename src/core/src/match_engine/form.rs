@@ -216,7 +216,7 @@ impl Draws {
 }
 
 /// A player's draw by his record and the day (upstream `GetPlayerRandomNum`).
-fn player_draw(record: &MatchTeam, slot: usize, day: Day) -> u16 {
+pub(crate) fn player_draw(record: &MatchTeam, slot: usize, day: Day) -> u16 {
     let index = record.price(slot).cast_unsigned()
         ^ (record.position_and_face(slot) & DRAW_FACE_MASK)
         ^ record.name_byte(slot, 0)

@@ -958,6 +958,11 @@ const TEAM_FILE_BUFFER: usize = COUNT_WORD + TEAM_RECORD * TEAM_FILE_TEAMS;
 #[unsafe(no_mangle)]
 pub(crate) static mut _teamFileBuffer: [u8; TEAM_FILE_BUFFER] = [0; TEAM_FILE_BUFFER];
 
+/// The bid's screen (src/menus.c `_playerTransferMenu`, the view's): `ShowMenu` the oracle's
+/// none, its address alone taken.
+#[unsafe(no_mangle)]
+pub(crate) static mut _playerTransferMenu: [u8; 1] = [0];
+
 /// The file system's error screen (src/menus.c `_continueMenu`, the view's): never shown here.
 #[unsafe(no_mangle)]
 pub(crate) static mut _continueMenu: [u8; 1] = [0];
