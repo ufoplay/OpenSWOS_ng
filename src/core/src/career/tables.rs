@@ -1,7 +1,9 @@
 //! The career's tables (upstream's data, the original's): a price step's value index
 //! (`_avgTeamValues`), a value index's base in thousands of pounds (`_avgTeamValueBases`), a
 //! price step's form divisor (`kPlayerAgeToFormDivisorTable`); a trialist's skills
-//! (`_trialistSkillDistribution`, `_trialistSkillTemplates`, `_trialistSkillBitMasks`).
+//! (`_trialistSkillDistribution`, `_trialistSkillTemplates`, `_trialistSkillBitMasks`); a new
+//! trialist's position (`trialPlayerPositionTable`), the positions a leaving player's place is
+//! taken by (`replPosSearchOrderTable`).
 
 /// Each price step's value index (src/swos_data_bulk_imports.c `_avgTeamValues`, signed
 /// bytes): the original's 50 steps, then a team's average's further ones.
@@ -71,4 +73,21 @@ pub const TRIALIST_TEMPLATES: [u8; 512] = [
 pub const TRIALIST_MASKS: [u8; 32] = [
     0, 0, 0, 0, 0, 0, 128, 128, 0, 0, 128, 128, 0, 8, 128, 0, 0, 0, 8, 128, 0, 0, 8, 128, 8, 0,
     128, 0, 0, 8, 0, 8,
+];
+
+/// A new trialist's position by a draw of 11 (src/career_status.c `trialPlayerPositionTable`:
+/// 0 the goalkeeper to 7 the striker; its last never drawn).
+pub const TRIAL_POSITIONS: [u8; 12] = [3, 3, 6, 6, 7, 7, 0, 1, 2, 4, 5, 0];
+
+/// The positions, in turn, whose players take a leaving player's place, by his position
+/// (src/teams.c `replPosSearchOrderTable`, each row's 0xFF end left out).
+pub const REPLACEMENT_ORDERS: [[u8; 8]; 8] = [
+    [0, 3, 6, 7, 1, 2, 4, 5],
+    [1, 3, 2, 4, 6, 5, 7, 0],
+    [2, 3, 1, 5, 6, 4, 7, 0],
+    [3, 1, 2, 6, 4, 5, 7, 0],
+    [4, 6, 5, 3, 1, 2, 7, 0],
+    [5, 6, 4, 3, 2, 1, 7, 0],
+    [6, 4, 5, 3, 1, 2, 7, 0],
+    [7, 6, 4, 5, 3, 1, 2, 0],
 ];

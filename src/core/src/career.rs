@@ -8,6 +8,7 @@ pub mod form;
 pub mod gate;
 pub mod market;
 pub mod params;
+pub mod roster;
 pub mod season_money;
 pub mod squad;
 pub mod state;

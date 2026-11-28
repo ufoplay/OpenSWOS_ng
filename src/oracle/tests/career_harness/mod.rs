@@ -91,7 +91,13 @@ pub fn scalars_of(
     fields: &[ScalarField],
     values: &[(String, ScalarValue)],
 ) -> Result<CareerScalars, String> {
-    let defaults = serde_json::to_value(CareerScalars::default()).expect("the scalars serialise");
+    // Every field's key, the transfer list's among them (an option, none by default: the save
+    // writes it as words or, before 2026-11-05, as bytes).
+    let defaults = serde_json::to_value(CareerScalars {
+        players_on_transfer_market_ids: Some(Vec::new()),
+        ..CareerScalars::default()
+    })
+    .expect("the scalars serialise");
     let mut map = Map::new();
     for (name, value) in values {
         let Some(default) = defaults.get(name) else {

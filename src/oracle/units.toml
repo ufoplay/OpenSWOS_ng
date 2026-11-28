@@ -637,10 +637,17 @@ variables = ["_goalieFaces", "_useIndividualPlayerSkinColor"]
 
 # The teams' players' draws (M6 #10e: `GetPlayerRandomNum`, the form's seed); a player's record
 # (`GetPlayer`) is the oracle's, from the call's teams. The selected teams' average value (M6
-# #10p), over the selected teams the oracle holds.
+# #10p), over the selected teams the oracle holds. A player removed from the career club (M7
+# #5a: `RemovePlayerFromTeam`; a world's squad numbers, `World_SquadNumbers`, and own players
+# leaving, `SquadExtras_OwnLeaving`, the oracle's stubs).
 [[unit]]
 path = "src/teams.c"
-functions = ["GetPlayerRandomNum", "GetAveragePlayerPriceInSelectedTeams", "GetDisplayedPlayerValue"]
+functions = [
+    "GetPlayerRandomNum",
+    "GetAveragePlayerPriceInSelectedTeams",
+    "GetDisplayedPlayerValue",
+    "RemovePlayerFromTeam",
+]
 variables = ["_currentTeamNumber", "_playerPositions"]
 
 # The career's players' status: whether a player is available (`IsPlayerInjured`), the available
@@ -651,7 +658,8 @@ variables = ["_currentTeamNumber", "_playerPositions"]
 # stub), the wages' cache (a world's own extras and B team's call-ups, src/squad_extras.c and
 # src/bteam.c, the oracle's stubs) and the form divisors' table, the match's money (a world's
 # gate saturation and financial fair play, `WorldFinance_On`, `Ffp_Gate`, the oracle's stubs).
-# The rest is the career's (M7).
+# The club's players leaving and coming after a match (M7 #5a: `CheckPlayersLeavingComing`, a
+# trialist joining). The rest is the career's (M7).
 [[unit]]
 path = "src/career_status.c"
 functions = [
@@ -689,6 +697,9 @@ functions = [
     "GetNumberOfSubstitutes",
     "GetNumberOfSubstitutesInSelectionList",
     "GetNumberOfAvailableStartingPlayers",
+    "CheckPlayersLeavingComing",
+    "AddTrialPlayer",
+    "TrainingMatch_AddTrialPlayerAtPosition",
 ]
 statics = ["kPlayerAgeToFormDivisorTable"]
 renamed = [
@@ -892,6 +903,7 @@ variables = [
     "_diyCompHasGroupStage",
     "_findTeamInDIY_SuppressSideEffectsFlag",
     "_currentMessage",
+    "_plNameForMessage",
     "_currentGameTick",
     "_careerAutoAdvanceInProgress",
     "_teamsCountryNumbers",

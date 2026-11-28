@@ -13,8 +13,8 @@ use super::bindings::swos_amiga_data_imports_c as imports;
 use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::teams_c as teams;
 use crate::career::{
-    BoardFn, CLUB_RECORD, CareerFn, MarketFn, ScalarField, ScalarKind, ScalarValue, SeasonTotals,
-    SquadFn,
+    BoardFn, CLUB_RECORD, CareerFn, MarketFn, RosterCall, RosterOutcome, ScalarField, ScalarKind,
+    ScalarValue, SeasonTotals, SquadFn,
 };
 
 unsafe extern "C" {
@@ -953,15 +953,83 @@ pub(crate) fn trophies(
     }
 }
 
-/// The chairman's messages shown since the call began (`_currentMessage` at each).
-static SHOWN: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+/// The chairman's messages shown since the call began (`_currentMessage` at each, and the name
+/// `_plNameForMessage` points at).
+static SHOWN: std::sync::Mutex<Vec<(u16, Vec<u8>)>> = std::sync::Mutex::new(Vec::new());
 
-/// The chairman's message shown (src/menus.c `ShowChairmanMessage`, the view's): recorded.
+/// A player's name's bytes (`playerName[23]`).
+const NAME_LEN: usize = 23;
+
+/// The chairman's message shown (src/menus.c `ShowChairmanMessage`, the view's): recorded, with
+/// the name the message shows (to its 0, at most a player's name's bytes; none without one).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ShowChairmanMessage() {
+    // SAFETY: plain reads of globals the lock's holder owns; the name's pointer is upstream's,
+    // into a player's record of its globals, read within his name's bytes.
+    let (message, name) = unsafe {
+        let [message] = imports::_currentMessage;
+        let [address] = imports::_plNameForMessage;
+        let name: *const u8 = std::ptr::with_exposed_provenance(address);
+        let name = if name.is_null() {
+            Vec::new()
+        } else {
+            (0..NAME_LEN)
+                .map(|at| name.add(at).read())
+                .take_while(|&byte| byte != 0)
+                .collect()
+        };
+        (message, name)
+    };
+    SHOWN.lock().expect("the messages").push((message, name));
+}
+
+/// A world's own squad numbers (src/world_baked.c `World_SquadNumbers`): the test's.
+static mut SQUAD_NUMBERS: bool = false;
+
+/// Whether the world numbers its clubs' players by their own squad numbers
+/// (src/world_baked.c): the test's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_SquadNumbers() -> i32 {
     // SAFETY: a plain read of a global the lock's holder owns.
-    let [message] = unsafe { imports::_currentMessage };
-    SHOWN.lock().expect("the messages").push(message);
+    i32::from(unsafe { SQUAD_NUMBERS })
+}
+
+/// The records told left since the call began (`SquadExtras_OwnLeaving`).
+static LEAVING: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+
+/// One of the career club's players leaving it (src/squad_extras.c `SquadExtras_OwnLeaving`: a
+/// world club's own players past its 16 listed as gone): recorded.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SquadExtras_OwnLeaving(slot: u16) {
+    LEAVING.lock().expect("the records").push(slot);
+}
+
+/// Upstream's `call` moving the club's players on the career's globals, the world's own squad
+/// numbers `squad_numbers`: the messages shown and the records told left, or its halt.
+pub(crate) fn roster(call: RosterCall, squad_numbers: bool) -> Result<RosterOutcome, u16> {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { SQUAD_NUMBERS = squad_numbers };
+    SHOWN.lock().expect("the messages").clear();
+    LEAVING.lock().expect("the records").clear();
+    // SAFETY: upstream's functions on the career's globals the lock's holder owns.
+    let halt = super::halting(|| unsafe {
+        match call {
+            RosterCall::LeavingComing => status::CheckPlayersLeavingComing(),
+            RosterCall::AddTrialPlayer => {
+                status::AddTrialPlayer();
+            }
+            RosterCall::AddTrialPlayerAt(position) => {
+                status::TrainingMatch_AddTrialPlayerAtPosition(position);
+            }
+            RosterCall::Remove(slot) => teams::RemovePlayerFromTeam(slot),
+        }
+    });
+    // SAFETY: as above.
+    unsafe { SQUAD_NUMBERS = false };
+    halt.map(|()| RosterOutcome {
+        shown: std::mem::take(&mut *SHOWN.lock().expect("the messages")),
+        leaving: std::mem::take(&mut *LEAVING.lock().expect("the records")),
+    })
 }
 
 /// Upstream's chairman (`MaybeSackManagerAfterSeasonReview` when `sack`, else
@@ -1000,7 +1068,10 @@ pub(crate) fn chairman(
         });
         typed::_secondaryCompetitionPtr = std::ptr::null_mut();
         typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
-        halt.map(|()| std::mem::take(&mut *SHOWN.lock().expect("the messages")))
+        halt.map(|()| {
+            let shown = std::mem::take(&mut *SHOWN.lock().expect("the messages"));
+            shown.into_iter().map(|(message, _)| message).collect()
+        })
     }
 }
 

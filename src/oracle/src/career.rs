@@ -107,6 +107,30 @@ pub enum CareerFn {
     },
 }
 
+/// A unit of upstream's moving the career club's players (src/career_status.c, src/teams.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RosterCall {
+    /// `CheckPlayersLeavingComing`.
+    LeavingComing,
+    /// `AddTrialPlayer`.
+    AddTrialPlayer,
+    /// `TrainingMatch_AddTrialPlayerAtPosition` of this position.
+    AddTrialPlayerAt(u16),
+    /// `RemovePlayerFromTeam` of the club's player of this record.
+    Remove(u16),
+}
+
+/// What a [`RosterCall`] did besides the career: the chairman's messages shown (each's code,
+/// `_currentMessage`, and the name it shows, `_plNameForMessage`'s to its 0, at most 23 bytes),
+/// the records the world was told left (`SquadExtras_OwnLeaving`, the oracle's stub).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RosterOutcome {
+    /// The messages shown.
+    pub shown: Vec<(u16, Vec<u8>)>,
+    /// The records told left.
+    pub leaving: Vec<u16>,
+}
+
 /// A transfer market's list's function of upstream's (src/transfer_market.c); a list is the
 /// career contest's (`contest`) or the foreign market's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -561,6 +585,20 @@ impl Oracle {
     /// Upstream's halt's reason.
     pub fn career_trialist(&mut self, slot: u16, convert: bool) -> Result<(), u16> {
         ffi::career::trialist(slot, convert)
+    }
+
+    /// Upstream's `call` moving the club's players on the career's globals, the world's own
+    /// squad numbers `squad_numbers` (src/world_baked.c `World_SquadNumbers`, the oracle's stub).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_roster(
+        &mut self,
+        call: RosterCall,
+        squad_numbers: bool,
+    ) -> Result<RosterOutcome, u16> {
+        ffi::career::roster(call, squad_numbers)
     }
 
     /// Upstream's career tables.

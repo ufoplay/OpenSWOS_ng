@@ -34,6 +34,12 @@ pub enum ChairmanMessage {
     ThreeMoreMatches,
     /// Sacked for the league position (12).
     YoureSackedForPosition,
+    /// A trialist left the club (24).
+    TrialPlayerLeft,
+    /// A reserve left the club (25).
+    ReservePlayerLeft,
+    /// A player joined the club on trial (26).
+    PlayerJoinedOnTrial,
     /// The contract not renewed (38).
     ContractNotRenewed,
 }
@@ -51,6 +57,9 @@ impl ChairmanMessage {
             Self::ImproveLeaguePositionSoon => 10,
             Self::ThreeMoreMatches => 11,
             Self::YoureSackedForPosition => 12,
+            Self::TrialPlayerLeft => 24,
+            Self::ReservePlayerLeft => 25,
+            Self::PlayerJoinedOnTrial => 26,
             Self::ContractNotRenewed => 38,
         }
     }
