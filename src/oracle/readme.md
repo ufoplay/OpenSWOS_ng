@@ -443,7 +443,10 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   generators random: each unit (`Oracle::career_roster`: `CheckPlayersLeavingComing`,
   `AddTrialPlayer`, `TrainingMatch_AddTrialPlayerAtPosition`, `RemovePlayerFromTeam`,
   `AddCareerTeamPlayer` (a world's own players' pick and records, `SquadExtras_MarketPick`,
-  `SquadExtras_Player`, the oracle's stubs: none); the
+  `SquadExtras_Player`, the oracle's stubs: none), `TrainingMatch_AddTrialPlayerToSelectedTeam`,
+  `TrainingMatch_AdjustSelectedTeamRosterForTrialists` (the club, the menus' current team or a
+  selected team counted; a random availability's mode, bench and game; a world's B team's
+  call-ups, `BTeam_CalledKind`, the oracle's stub, random), `Career_NewPlayerSquadPos`; the
   chairman's messages recorded with their names, `_plNameForMessage`; `World_SquadNumbers` and
   `SquadExtras_OwnLeaving` the oracle's stubs) alike: the messages, the records told left, each
   halt, the career and the generators after. The teams' names are drawn by

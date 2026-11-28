@@ -82,6 +82,10 @@ impl WorldSquad for Told {
     fn extra_player(&self, _: u16, _: u16) -> Option<ExtraPlayer> {
         None
     }
+
+    fn called_up(&self, _: &CareerState, _: usize) -> bool {
+        false
+    }
 }
 
 /// The club's record of number `number`: each player's position, form (half a trialist's or a
@@ -230,7 +234,8 @@ fn legitimate(error: AfterMatchError, state: &CareerState, wild: bool) -> bool {
             | RosterError::Wage(_)
             | RosterError::Trialist(_)
             | RosterError::Market(_)
-            | RosterError::State(_),
+            | RosterError::State(_)
+            | RosterError::Count(_),
         )
         | AfterMatchError::Pick(PickError::Team(_) | PickError::Market(_) | PickError::State(_)) => {
             false
@@ -356,7 +361,7 @@ proptest! {
         let shown = done.warning.map(|message| (message.code(), Vec::new())).into_iter()
             .chain(done.news.map(|news| (news.message.code(), news.name)))
             .collect();
-        prop_assert_eq!(theirs, Ok(RosterOutcome { shown, leaving: told.0 }));
+        prop_assert_eq!(theirs, Ok(RosterOutcome { shown, leaving: told.0, answer: None }));
         let first = oracle.rand_state();
         prop_assert_eq!((first.seed, first.xor_index, first.xor_key), (rng.primary.seed, rng.primary.xor_index, rng.primary.xor_key), "the first generator");
         let Generator { seed, xor_index, xor_key } = rng.secondary;

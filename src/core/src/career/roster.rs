@@ -4,13 +4,15 @@
 //! `RemovePlayerFromTeam` and the units it calls, `removal`): after a match, now and then a
 //! trialist joins the club (by the first generator: a free record of his, his place in the
 //! line-up after the match's starters and substitutes, a form modifier of his) or one of its
-//! trialists or reserves leaves it (his record removed, his place taken).
+//! trialists or reserves leaves it (his record removed, his place taken). Before a match, the
+//! trialists it needs (`match_trialists`).
 //!
 //! The club's players are where upstream's `GetPlayer` reaches them, its order where its
 //! `GetPlayerAtIndex` does (`CareerState::club_players`, `club_order`: the menus' copy and
 //! positions when they show the club); the line-up the units move is the club's
 //! (`_currentMatchPlayers`), as upstream's.
 
+pub mod match_trialists;
 pub mod removal;
 
 use thiserror::Error;
@@ -25,9 +27,10 @@ use super::tables::TRIAL_POSITIONS;
 use super::trialist::{TrialistError, convert_to_trialist};
 use super::wages::{WageError, WageFacts, update_wage};
 use crate::competition::slot::{SLOT_LEN, SlotBuffer};
-use crate::sim::{CAREER_LINE_UP, MatchTeam};
+use crate::sim::{CAREER_LINE_UP, MatchTeam, SimError};
 use crate::world::TeamNumbering;
 
+pub use match_trialists::{add_match_trialist, adjust_for_trialists, new_player_place};
 pub use removal::remove_player;
 
 /// The club's players below which a trialist may join (`< 30`).
@@ -98,6 +101,10 @@ pub trait WorldSquad {
 
     /// Team `team`'s own player `pick` past its 16 (`SquadExtras_Player`), none without him.
     fn extra_player(&self, team: u16, pick: u16) -> Option<ExtraPlayer>;
+
+    /// Whether the club's player of record `slot` is one of a world's B team called up, of any
+    /// kind (`BTeam_CalledKind`: none dropped for a match's trialists).
+    fn called_up(&self, state: &CareerState, slot: usize) -> bool;
 }
 
 /// What the career contest's pick reads of a world club's own player past its 16.
@@ -126,6 +133,10 @@ impl WorldSquad for NoWorldSquad {
 
     fn extra_player(&self, _: u16, _: u16) -> Option<ExtraPlayer> {
         None
+    }
+
+    fn called_up(&self, _: &CareerState, _: usize) -> bool {
+        false
     }
 }
 
@@ -193,6 +204,9 @@ pub enum RosterError {
     /// The club's state does not give its team.
     #[error(transparent)]
     State(#[from] CareerStateError),
+    /// A team's players counted.
+    #[error(transparent)]
+    Count(#[from] SimError),
 }
 
 /// The club's players after a match (`CheckPlayersLeavingComing`): none for a national team's

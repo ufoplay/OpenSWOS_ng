@@ -13,9 +13,14 @@
 //! match (`CheckPlayersLeavingComing`), a trialist joining (`AddTrialPlayer`,
 //! `TrainingMatch_AddTrialPlayerAtPosition`) or a player removed (`RemovePlayerFromTeam`, mostly
 //! one the line-up fields), a selected team's player into the career contest
-//! (`AddCareerTeamPlayer`, the contest holding some of theirs). What the chairman says (each
-//! message's code and name), the records the world is told left, each halt, the career and the
-//! generators after alike. Cases ours refuses (records or players past the club's, a place past its
+//! (`AddCareerTeamPlayer`, the contest holding some of theirs), a trialist joining for a match
+//! (`TrainingMatch_AddTrialPlayerToSelectedTeam`), the squad made ready for a match or a training
+//! game (`TrainingMatch_AdjustSelectedTeamRosterForTrialists`: the club, the menus' current team
+//! or a selected team counted, a random availability's mode and bench, the club's players now and
+//! then on loan, injured or a B team's call-ups, the params' count's mode random), a new player's
+//! place (`Career_NewPlayerSquadPos`). What the chairman says (each message's code and name), the
+//! records the world is told left, the place, each halt, the career and the generators after
+//! alike. Cases ours refuses (records or players past the club's, a place past its
 //! players, a price past the steps, a zero divisor, no players or no selected team of the club's
 //! country to make a trialist by, a trialist's wage while the menus show the club: upstream reads
 //! or writes past its arrays, divides by zero, draws for ever, or reads a modifier at an address of
@@ -33,17 +38,17 @@ use openswos_core::career::contest::{PickError, pick_contest_player};
 use openswos_core::career::market::MarketError;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::roster::{
-    ExtraPlayer, Roster, RosterError, WorldSquad, add_trial_player, add_trial_player_at,
-    leaving_coming, remove_player,
+    ExtraPlayer, Roster, RosterError, WorldSquad, add_match_trialist, add_trial_player,
+    add_trial_player_at, adjust_for_trialists, leaving_coming, new_player_place, remove_player,
 };
 use openswos_core::career::state::{
-    CareerState, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams,
+    CareerState, HeldTeam, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams,
 };
 use openswos_core::career::trialist::TrialistError;
 use openswos_core::career::wages::{WageError, WageFacts};
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::SLOT_LEN;
-use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN};
+use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN, SimError, StatusRules};
 use openswos_oracle::Oracle;
 use openswos_oracle::career::{RosterCall, RosterOutcome, WageFacts as OracleFacts};
 use openswos_oracle::rng::RandState;
@@ -88,17 +93,20 @@ const RECORDS: u8 = 32;
 /// The career contest's entries' bytes.
 const CONTEST_ENTRY_LEN: usize = 4;
 
-/// The world told of the records leaving, its wage facts none.
+/// The world told of the records leaving; each record's B team's call-up's kind (0 none).
 #[derive(Debug, Default)]
-struct Told(Vec<u16>);
+struct Told(Vec<u16>, Vec<u8>);
 
 impl WorldSquad for Told {
     fn own_leaving(&mut self, _: &CareerState, slot: usize) {
         self.0.push(u16::try_from(slot).expect("a record"));
     }
 
-    fn wage_facts(&self, _: &CareerState, _: usize) -> WageFacts {
-        WageFacts::default()
+    fn wage_facts(&self, _: &CareerState, slot: usize) -> WageFacts {
+        WageFacts {
+            own_extra: false,
+            match_call_up: self.1.get(slot) == Some(&MATCH_CALL_UP),
+        }
     }
 
     fn market_pick(&mut self, _: u16, pick: u16, _: &mut Rng) -> u16 {
@@ -108,7 +116,26 @@ impl WorldSquad for Told {
     fn extra_player(&self, _: u16, _: u16) -> Option<ExtraPlayer> {
         None
     }
+
+    fn called_up(&self, _: &CareerState, slot: usize) -> bool {
+        self.1.get(slot).is_some_and(|&kind| kind != 0)
+    }
 }
+
+/// A B team's call-up's kind for a match (`BTeam_CalledKind` 1), the kinds at most.
+const MATCH_CALL_UP: u8 = 1;
+
+/// See [`MATCH_CALL_UP`].
+const CALL_UP_KINDS: u8 = 3;
+
+/// A player's cards and injuries' injury keeping him out.
+const INJURED: u8 = 0x08;
+
+/// A player record's cards and injuries' offset; a team record's line-up's.
+const CARDS_AT: usize = 27;
+
+/// See [`CARDS_AT`].
+const LINE_UP_AT: usize = 60;
 
 /// Why ours refuses: a roster's unit or the contest's pick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,6 +156,7 @@ fn club() -> impl Strategy<Value = [u8; CAREER_RECORD_LEN]> {
         prop_oneof![20 => 0..STEPS, 1 => any::<u8>(), 1 => Just(u8::MAX)],
         prop_oneof![3 => 1..=40u8, 1 => any::<u8>()],
         name(),
+        prop_oneof![6 => Just(0u8), 1 => Just(INJURED), 1 => any::<u8>()],
     );
     (
         prop::collection::vec(any::<u8>(), CAREER_RECORD_LEN),
@@ -140,9 +168,10 @@ fn club() -> impl Strategy<Value = [u8; CAREER_RECORD_LEN]> {
             let [country, ordinal] = number.to_be_bytes();
             club[0] = country;
             club[1] = ordinal;
-            for (slot, ((position, face), form, price, shirt, name)) in
+            for (slot, ((position, face), form, price, shirt, name, cards)) in
                 players.into_iter().enumerate()
             {
+                club[FIRST + slot * PLAYER_LEN + CARDS_AT] = cards;
                 let at = FIRST + slot * PLAYER_LEN;
                 club[at + FACE_AT] =
                     position << POSITION_SHIFT | face & !(u8::MAX << POSITION_SHIFT);
@@ -278,18 +307,37 @@ fn scalars() -> impl Strategy<Value = CareerScalars> {
         )
 }
 
+/// A drawn call: its kind, position and place; a squad's readying's mode, bench, team and game.
+type DrawnCall = ((u8, u16, usize), (i16, u16, u16, bool));
+
 /// The call: the check after a match, a trialist joining (of a position drawn or given), a
-/// player removed (mostly one the line-up fields: its place's, by a draw of the places).
-fn call() -> impl Strategy<Value = (u8, u16, usize)> {
+/// player removed (mostly one the line-up fields: its place's, by a draw of the places), a
+/// trialist joining for a match, the squad made ready for one (its availability's mode, its
+/// bench, the team counted, a training game or not), a new player's place.
+fn call() -> impl Strategy<Value = DrawnCall> {
     (
-        prop_oneof![1 => Just(0u8), 1 => Just(1), 3 => Just(2), 2 => Just(3), 3 => Just(4)],
-        0..8u16,
-        prop_oneof![4 => 0..CAREER_LINE_UP, 1 => 32..64usize],
+        (
+            prop_oneof![
+                1 => Just(0u8), 1 => Just(1), 3 => Just(2), 2 => Just(3), 3 => Just(4),
+                1 => Just(5), 4 => Just(6), 1 => Just(7),
+            ],
+            0..8u16,
+            prop_oneof![4 => 0..CAREER_LINE_UP, 1 => 32..64usize],
+        ),
+        (
+            prop_oneof![2 => Just(0i16), 2 => Just(1), 2 => Just(-1), 1 => any::<i16>()],
+            prop_oneof![6 => 0..=8u16, 2 => 11..=13u16, 1 => 9..=30u16, 1 => any::<u16>()],
+            prop_oneof![6 => Just(0u16), 1 => Just(1), 1 => 2..8u16],
+            prop::bool::weighted(0.3),
+        ),
     )
 }
 
 /// The call of `kind` on `state`'s line-up.
-fn roster_call((kind, position, place): (u8, u16, usize), state: &CareerState) -> RosterCall {
+fn roster_call(
+    ((kind, position, place), (mode, bench, team, training)): DrawnCall,
+    state: &CareerState,
+) -> RosterCall {
     let players = usize::from(state.scalars.career_num_players).clamp(1, CAREER_LINE_UP);
     let slot = if place < CAREER_LINE_UP {
         u16::from(state.scalars.current_match_players[place % players])
@@ -301,6 +349,17 @@ fn roster_call((kind, position, place): (u8, u16, usize), state: &CareerState) -
         1 => RosterCall::AddTrialPlayerAt(position),
         2 => RosterCall::Remove(slot),
         3 => RosterCall::PickContestPlayer,
+        5 => RosterCall::AddMatchTrialist(position),
+        6 => {
+            let teams = 2 + state.scalars.num_selected_teams_inner;
+            RosterCall::Adjust {
+                mode,
+                bench,
+                team: team % teams,
+                training,
+            }
+        }
+        7 => RosterCall::NewPlayerPlace,
         _ => RosterCall::LeavingComing,
     }
 }
@@ -335,12 +394,18 @@ fn legitimate(error: RosterError, state: &CareerState) -> bool {
             .players_on_transfer_market_ids
             .as_ref()
             .is_none_or(|list| list.len() < usize::from(count)),
+        RosterError::Count(
+            SimError::LineUpPastOrder(_)
+            | SimError::PlayerPastTeam(_)
+            | SimError::RecordPastTeam(_),
+        ) => true,
         RosterError::Halt(_)
         | RosterError::Entries(_)
         | RosterError::Wage(_)
         | RosterError::Trialist(_)
         | RosterError::Market(_)
-        | RosterError::State(_) => false,
+        | RosterError::State(_)
+        | RosterError::Count(_) => false,
     }
 }
 
@@ -361,13 +426,19 @@ fn legitimate_pick(error: PickError, state: &CareerState) -> bool {
 
 /// Random offers' params, as a world's `career_params.json`.
 fn params() -> impl Strategy<Value = Vec<u8>> {
-    (prop_oneof![Just(0u16), Just(1)], 400..600u16, 15..=45u16).prop_map(|(mode, pool, listing)| {
-        format!(
-            "{{\"transfer_quota_mode\": {mode}, \"foreign_pool_capacity\": {pool}, \
-             \"foreign_listing_capacity\": {listing}}}"
-        )
-        .into_bytes()
-    })
+    (
+        prop_oneof![Just(0u16), Just(1)],
+        400..600u16,
+        15..=45u16,
+        prop_oneof![Just(0u16), Just(1)],
+    )
+        .prop_map(|(mode, pool, listing, trialists)| {
+            format!(
+                "{{\"transfer_quota_mode\": {mode}, \"foreign_pool_capacity\": {pool}, \
+                 \"foreign_listing_capacity\": {listing}, \"trialist_count_mode\": {trialists}}}"
+            )
+            .into_bytes()
+        })
 }
 
 /// The folder the oracle's params file is put in.
@@ -393,11 +464,17 @@ proptest! {
             params(),
             prop_oneof![3 => Just(false), 1 => Just(true)],
         ),
-        (contest, club_selected) in (
+        (contest, club_selected, kinds, line_ups) in (
             prop::collection::vec((any::<prop::sample::Index>(), 0..16u8), 0..6),
             prop_oneof![2 => Just(false), 1 => Just(true)],
+            prop::collection::vec(prop_oneof![8 => Just(0u8), 1 => 1..=CALL_UP_KINDS], CAREER_LINE_UP),
+            prop::option::weighted(0.8, 0..16u8),
         ),
-        (rand, rand2) in (any::<(u8, u8, u8)>(), any::<(u8, u8, u8)>()),
+        (rand, rand2, edited) in (
+            any::<(u8, u8, u8)>(),
+            any::<(u8, u8, u8)>(),
+            prop::option::weighted(0.3, 0..=32u16),
+        ),
     ) {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
@@ -409,8 +486,18 @@ proptest! {
         if shown {
             scalars.current_team_number = CLUB;
         }
-        // The club among the selected teams now and then, as its competitions hold it.
+        // The menus' edited team's players: mostly the club's, now and then others.
+        scalars.num_players = edited.unwrap_or(scalars.career_num_players);
+        // The club among the selected teams now and then, as its competitions hold it; their
+        // line-ups and the menus' copy's mostly their 16 in turn.
         let mut selected = selected;
+        let mut current: [u8; CAREER_RECORD_LEN] = current.try_into().expect("the copy's bytes");
+        if let Some(turn) = line_ups {
+            let line_up: Vec<u8> = (0..16).map(|at| (at + turn) % 16).collect();
+            for record in selected.iter_mut().map(|record| &mut record[..]).chain([&mut current[..]]) {
+                record[LINE_UP_AT..LINE_UP_AT + 16].copy_from_slice(&line_up);
+            }
+        }
         if club_selected {
             selected[0][..2].copy_from_slice(&CLUB.to_be_bytes());
         }
@@ -422,7 +509,7 @@ proptest! {
         }
         scalars.home_market_players = entries;
         scalars.num_home_market_players = u16::try_from(contest.len()).expect("few");
-        let current = Box::new(current.try_into().expect("the copy's bytes"));
+        let current = Box::new(current);
         let markets = Markets { transfer_offers: offers.try_into().expect("five offers"), ..Markets::default() };
         let drawn = CareerState {
             scalars,
@@ -436,7 +523,8 @@ proptest! {
         oracle.set_rand_state(RandState { seed, xor_index, xor_key });
         let (seed, xor_index, xor_key) = rand2;
         oracle.set_rand2_state(RandState { seed, xor_index, xor_key });
-        oracle.set_wage_facts([OracleFacts { own_extra: false, call_up: 0 }; CAREER_LINE_UP]);
+        let facts: Vec<OracleFacts> = kinds.iter().map(|&call_up| OracleFacts { own_extra: false, call_up }).collect();
+        oracle.set_wage_facts(facts.try_into().expect("32 facts"));
         let _ = oracle.load_career_params(&folder(), &text);
         let params = CareerParams::of(Some(&CareerParamsJsonFormat::import(&text).expect("params")));
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
@@ -449,8 +537,9 @@ proptest! {
         let (seed, xor_index, xor_key) = rand2;
         rng.secondary = Generator { seed, xor_index, xor_key };
         let mut ours = state.clone();
-        let mut told = Told::default();
+        let mut told = Told(Vec::new(), kinds);
         let mut roster = Roster { params: &params, numbering: &numbering, world: &mut told };
+        let mut answer = None;
         let outcome: Result<Vec<(u16, Vec<u8>)>, Refusal> = match call {
             RosterCall::LeavingComing => leaving_coming(&mut ours, &mut roster, &mut rng)
                 .map(|news| news.into_iter().map(|news| (news.message.code(), news.name)).collect())
@@ -472,6 +561,29 @@ proptest! {
                     .map(|()| Vec::new())
                     .map_err(Refusal::Pick)
             }
+            RosterCall::AddMatchTrialist(position) => {
+                let position = u8::try_from(position).expect("a position");
+                add_match_trialist(&mut ours, &mut roster, position, &mut rng)
+                    .map(|_| Vec::new())
+                    .map_err(Refusal::Roster)
+            }
+            RosterCall::Adjust { mode, bench, team, training } => {
+                let team = match team {
+                    0 => HeldTeam::Club,
+                    1 => HeldTeam::Current,
+                    selected => HeldTeam::Selected(usize::from(selected - 2)),
+                };
+                let rules = StatusRules { mode, training, no_injuries_cards: false };
+                adjust_for_trialists(&mut ours, &mut roster, (team, rules, bench), &mut rng)
+                    .map(|()| Vec::new())
+                    .map_err(Refusal::Roster)
+            }
+            RosterCall::NewPlayerPlace => new_player_place(&ours)
+                .map(|place| {
+                    answer = Some(place);
+                    Vec::new()
+                })
+                .map_err(Refusal::Roster),
         };
         let shown = match outcome {
             Ok(shown) => shown,
@@ -491,7 +603,7 @@ proptest! {
             }
         };
         let theirs = oracle.career_roster(call, squad_numbers);
-        prop_assert_eq!(theirs, Ok(RosterOutcome { shown, leaving: told.0 }));
+        prop_assert_eq!(theirs, Ok(RosterOutcome { shown, leaving: told.0, answer }));
         let Generator { seed, xor_index, xor_key } = rng.primary;
         prop_assert_eq!(oracle.rand_state(), RandState { seed, xor_index, xor_key }, "the first generator");
         let Generator { seed, xor_index, xor_key } = rng.secondary;

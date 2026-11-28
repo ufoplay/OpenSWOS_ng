@@ -147,6 +147,22 @@ pub enum RosterCall {
     Remove(u16),
     /// `AddCareerTeamPlayer`.
     PickContestPlayer,
+    /// `TrainingMatch_AddTrialPlayerToSelectedTeam` of this position.
+    AddMatchTrialist(u16),
+    /// `TrainingMatch_AdjustSelectedTeamRosterForTrialists`.
+    Adjust {
+        /// The players' availability's mode (`excludeFlags`).
+        mode: i16,
+        /// The match's bench (`baseCount`).
+        bench: u16,
+        /// The team counted (`teamPtr`): 0 the career club, 1 the menus' current team, 2 + its
+        /// place a selected team.
+        team: u16,
+        /// A training game (`_trainingGame`).
+        training: bool,
+    },
+    /// `Career_NewPlayerSquadPos`.
+    NewPlayerPlace,
 }
 
 /// A unit of upstream's moving the clubs' offers for the career club's players and its transfer
@@ -206,7 +222,7 @@ pub enum FillCall {
     UpdateForeign,
 }
 
-/// What a [`RosterCall`] did besides the career: the chairman's messages shown (each's code,
+/// What a [`RosterCall`] did besides the career, and what it returns: the chairman's messages shown (each's code,
 /// `_currentMessage`, and the name it shows, `_plNameForMessage`'s to its 0, at most 23 bytes),
 /// the records the world was told left (`SquadExtras_OwnLeaving`, the oracle's stub).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -215,6 +231,8 @@ pub struct RosterOutcome {
     pub shown: Vec<(u16, Vec<u8>)>,
     /// The records told left.
     pub leaving: Vec<u16>,
+    /// What the call returns, if anything (`Career_NewPlayerSquadPos`'s place).
+    pub answer: Option<u16>,
 }
 
 /// A transfer market's list's function of upstream's (src/transfer_market.c); a list is the

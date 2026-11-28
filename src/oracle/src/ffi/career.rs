@@ -1191,7 +1191,9 @@ pub(crate) fn roster(call: RosterCall, squad_numbers: bool) -> Result<RosterOutc
     }
     SHOWN.lock().expect("the messages").clear();
     LEAVING.lock().expect("the records").clear();
-    // SAFETY: upstream's functions on the career's globals the lock's holder owns.
+    let mut answer = None;
+    // SAFETY: upstream's functions on the career's globals the lock's holder owns; a team's
+    // record by its place among the selected teams the test set.
     let halt = super::halting(|| unsafe {
         match call {
             RosterCall::LeavingComing => status::CheckPlayersLeavingComing(),
@@ -1205,13 +1207,47 @@ pub(crate) fn roster(call: RosterCall, squad_numbers: bool) -> Result<RosterOutc
             RosterCall::PickContestPlayer => {
                 super::bindings::transfer_market_c::AddCareerTeamPlayer();
             }
+            RosterCall::AddMatchTrialist(position) => {
+                super::bindings::transfer_market_c::TrainingMatch_AddTrialPlayerToSelectedTeam(
+                    position,
+                );
+            }
+            RosterCall::Adjust {
+                mode,
+                bench,
+                team,
+                training,
+            } => {
+                use super::bindings::diy_competition_c as diy;
+                let record = match team {
+                    0 => (&raw mut buffers::_careerTeam).cast::<u8>(),
+                    1 => (&raw mut buffers::_currentTeam).cast::<u8>(),
+                    selected => (&raw mut diy::_selectedTeams)
+                        .cast::<u8>()
+                        .add(usize::from(selected - 2) * TEAM_LEN),
+                };
+                imports::_trainingGame = [u16::from(training)];
+                super::bindings::transfer_market_c::TrainingMatch_AdjustSelectedTeamRosterForTrialists(
+                    mode.cast_unsigned(),
+                    bench,
+                    record.cast(),
+                );
+                imports::_trainingGame = [0];
+            }
+            RosterCall::NewPlayerPlace => {
+                answer = Some(super::bindings::transfer_market_c::Career_NewPlayerSquadPos());
+            }
         }
     });
     // SAFETY: as above.
-    unsafe { SQUAD_NUMBERS = false };
+    unsafe {
+        SQUAD_NUMBERS = false;
+        imports::_trainingGame = [0];
+    }
     halt.map(|()| RosterOutcome {
         shown: std::mem::take(&mut *SHOWN.lock().expect("the messages")),
         leaving: std::mem::take(&mut *LEAVING.lock().expect("the records")),
+        answer,
     })
 }
 
@@ -1278,6 +1314,7 @@ fn in_play(
         halt.map(|()| RosterOutcome {
             shown: std::mem::take(&mut *SHOWN.lock().expect("the messages")),
             leaving: std::mem::take(&mut *LEAVING.lock().expect("the records")),
+            answer: None,
         })
     }
 }

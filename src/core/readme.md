@@ -212,7 +212,11 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   form modifier), `remove_player` (his offers, transfer listing, goals and wage gone, his place
   taken by his position's order's best, the line-up and the training match's players closed
   up); the chairman's news (`SquadNews`); a world's say (`WorldSquad`, `NoWorldSquad`: its own
-  players leaving, the wage facts, the contest's picks among its own players).
+  players leaving, the wage facts, the contest's picks among its own players, its B team's
+  call-ups). `roster::match_trialists` (M7 #6j): the trialists a match brings in
+  (`adjust_for_trialists`: a goalkeeper or an outfield player on loan dropped past the fit a
+  match wants, trialists added until it has them; `add_match_trialist`), a new player's place
+  (`new_player_place`).
 - `career::bid`: the club's bids for another club's players (M7 #6g, `evaluate_bid`): the asking
   price, the bid accepted, countered or refused (`Verdict`).
 - `career::pool`: the career pool (M7 #6h): another club's player the career changed into it
