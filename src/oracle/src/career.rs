@@ -118,6 +118,27 @@ pub enum CareerFn {
 /// drawn's count and those counted, the seasons they hire in.
 pub type NationalJobs = (Vec<(u16, u8, u8, u16)>, (u16, u16), (u32, u32));
 
+/// The career's contests' copies' team lists, the two copies' team counts, a national coach's
+/// season's competitions (the save's ids).
+pub type ContestRecords = (Vec<Vec<u8>>, [u8; 2], [i32; 5]);
+
+/// Upstream's national coach's seasons' tables, as the save's ids of the career contests: the
+/// regions' competitions' lists (Europe's eight in `setCupPickList_Europe`'s order, then South
+/// America's, Africa's, Asia's, North America's and Oceania's six each in
+/// `setCupPickListCommon`'s), the World Cup's and the European Championship's qualifying groups,
+/// the national teams the friendlies are drawn among (`_natTeamsRandLimit2`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NationalTables {
+    /// The regions' competitions' lists.
+    pub picks: Vec<[i32; 5]>,
+    /// The World Cup's qualifying groups.
+    pub world_groups: [i32; 8],
+    /// The European Championship's qualifying groups.
+    pub championship_groups: [i32; 8],
+    /// The national teams drawn among.
+    pub drawn: u16,
+}
+
 /// A unit of upstream's season's review (src/career_season.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReviewCall {
@@ -749,16 +770,42 @@ impl Oracle {
 
     /// The career's contests' copies set (`_careerContests`' copies: when any team list is, each
     /// made from its template, then the lists over theirs; World Cup qualifying group 8's and
-    /// Oceania's copies' team counts).
-    pub fn set_career_contests(&mut self, contests: &(Vec<Vec<u8>>, [u8; 2])) {
+    /// Oceania's copies' team counts) and a national coach's season's competitions
+    /// (`_careerCupPickList`, by the save's ids).
+    pub fn set_career_contests(&mut self, contests: &ContestRecords) {
         ffi::career::set_contests(contests);
     }
 
     /// The career's contests' copies as upstream has them: as many team lists as the last set,
-    /// the two copies' team counts.
+    /// the two copies' team counts, the season's competitions (the save's ids).
     #[must_use]
-    pub fn career_contests(&mut self) -> (Vec<Vec<u8>>, [u8; 2]) {
+    pub fn career_contests(&mut self) -> ContestRecords {
         ffi::career::contests()
+    }
+
+    /// The career contests' templates' records (`_careerContests`' `competition`, each its
+    /// template's size).
+    #[must_use]
+    pub fn career_contest_templates(&mut self) -> Vec<Vec<u8>> {
+        ffi::career::contest_templates()
+    }
+
+    /// Upstream's national coach's seasons' tables (src/competition_data.c): each region's
+    /// competitions' lists, the qualifying groups', the national teams drawn among.
+    #[must_use]
+    pub fn national_season_tables(&mut self) -> NationalTables {
+        ffi::career::national_tables()
+    }
+
+    /// Upstream's national coach's season set up (`Career_SetCupPickList_ForSelectedRegion`) on
+    /// the career's globals: the tour's region (its copy's name's index among the tours' names),
+    /// none for another name.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_national_season(&mut self) -> Result<Option<usize>, u16> {
+        ffi::career::national_season()
     }
 
     /// The team lists' lengths of the career's contests' copies made from their templates (none

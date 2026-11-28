@@ -2233,9 +2233,13 @@ const DYNAMIC_AT: usize = 0xD;
 /// The career's contests' copies set: when any team list is, every copy made from its template
 /// first (as a career's start does), then each list over its copy's; the two copies' team
 /// counts.
-pub(crate) fn set_contests((lists, dynamic): &(Vec<Vec<u8>>, [u8; 2])) {
+pub(crate) fn set_contests((lists, dynamic, picks): &crate::career::ContestRecords) {
     use super::bindings::career_comp_copies_c as copies;
+    use super::bindings::swos_data_typed_stubs_c as typed;
     let entries = contest_entries();
+    let pointers = picks.map(|id| pick_pointer(id, &entries));
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { typed::_careerCupPickList = pointers };
     // SAFETY: plain writes of the lock's holder's records, each within its template's size.
     unsafe {
         if !lists.is_empty() {
@@ -2274,9 +2278,13 @@ pub(crate) fn set_contests((lists, dynamic): &(Vec<Vec<u8>>, [u8; 2])) {
 
 /// The career's contests' copies as upstream has them: as many team lists as the last set (each
 /// empty without one), the two copies' team counts.
-pub(crate) fn contests() -> (Vec<Vec<u8>>, [u8; 2]) {
+pub(crate) fn contests() -> crate::career::ContestRecords {
     use super::bindings::career_comp_copies_c as copies;
+    use super::bindings::swos_data_typed_stubs_c as typed;
     let count = *CONTEST_LISTS.lock().expect("the lists");
+    let entries = contest_entries();
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let picks = unsafe { typed::_careerCupPickList }.map(|pointer| pick_id(pointer, &entries));
     // SAFETY: plain reads of the lock's holder's records, each within its template's size.
     unsafe {
         let lists = contest_entries()
@@ -2300,7 +2308,161 @@ pub(crate) fn contests() -> (Vec<Vec<u8>>, [u8; 2]) {
             .cast::<u8>()
             .add(DYNAMIC_AT)
             .read();
-        (lists, [group8, oceania])
+        (lists, [group8, oceania], picks)
+    }
+}
+
+/// A national coach's season's competitions' marks (`(void *)-1` the end, `-2` the division's)
+/// and the save's ids of them, of none and of a pointer of no contest's copy (`cup_pick_id`).
+const PICK_END: i32 = -1;
+
+/// See [`PICK_END`].
+const PICK_DIVISION: i32 = -2;
+
+/// See [`PICK_END`].
+const PICK_NONE: i32 = -3;
+
+/// See [`PICK_END`].
+const PICK_UNKNOWN: i32 = -4;
+
+/// The pointer of a mark's id (`(void *)-1`, `(void *)-2`).
+fn mark_pointer(id: i32) -> usize {
+    usize::MAX - usize::try_from(-1 - id).expect("a mark")
+}
+
+/// The save's id of a season's competition's `pointer` (save_format_json.c `cup_pick_id`): a
+/// contest's index by its copy, a mark's, none's, a pointer of no copy's.
+fn pick_id<T>(
+    pointer: *mut T,
+    entries: &[super::bindings::competition_data_c::CompetitionCareer],
+) -> i32 {
+    let address = pointer.addr();
+    if address == mark_pointer(PICK_END) {
+        PICK_END
+    } else if address == mark_pointer(PICK_DIVISION) {
+        PICK_DIVISION
+    } else if address == 0 {
+        PICK_NONE
+    } else {
+        entries
+            .iter()
+            .position(|contest| contest.competitionCopy.addr() == address)
+            .map_or(PICK_UNKNOWN, |index| {
+                i32::try_from(index).expect("few contests")
+            })
+    }
+}
+
+/// The pointer of a season's competition's save `id` (`cup_pick_ptr`).
+fn pick_pointer(
+    id: i32,
+    entries: &[super::bindings::competition_data_c::CompetitionCareer],
+) -> *mut c_void {
+    match id {
+        PICK_END | PICK_DIVISION => std::ptr::without_provenance_mut(mark_pointer(id)),
+        index => usize::try_from(index)
+            .ok()
+            .and_then(|index| entries.get(index))
+            .map_or(std::ptr::null_mut(), |contest| {
+                contest.competitionCopy.cast()
+            }),
+    }
+}
+
+/// The career contests' templates' records, each its template's size.
+pub(crate) fn contest_templates() -> Vec<Vec<u8>> {
+    contest_entries()
+        .iter()
+        .map(|contest| {
+            // SAFETY: each template is a record of its size, the lock's holder's.
+            unsafe {
+                std::slice::from_raw_parts(
+                    contest.competition.cast::<u8>(),
+                    usize::from(contest.templateSize),
+                )
+            }
+            .to_vec()
+        })
+        .collect()
+}
+
+/// Upstream's national coach's seasons' tables, as the save's ids of the career contests.
+pub(crate) fn national_tables() -> crate::career::NationalTables {
+    use super::bindings::competition_data_c as data;
+    let entries = contest_entries();
+    let ids = |table: [*mut data::Competition; 5]| table.map(|pointer| pick_id(pointer, &entries));
+    let groups =
+        |table: [*mut data::Competition; 8]| table.map(|pointer| pick_id(pointer, &entries));
+    // SAFETY: plain reads of tables the lock's holder owns.
+    unsafe {
+        let picks = vec![
+            ids(data::_cupPickListEuropeWorldCupFriendly),
+            ids(data::_cupPickLisEuropeWorldCupInviteFriendly),
+            ids(data::_cupPickLisEuropeEuroChampsFriendly),
+            ids(data::_cupPickListEuropeEuroChampsInviteFriendly),
+            ids(data::_cupPickListEuropeInviteTournamentFriendlyAlt),
+            ids(data::_cupPickEuropeNoCupFriendlyAlt),
+            ids(data::_cupPickListEuropeInviteTournamentFriendly),
+            ids(data::_cupPickEuropeNoCupFriendly),
+            ids(data::_cupPickSAmericaWorldCupFriendly),
+            ids(data::_cupPickSAmericaWorldCupInvite),
+            ids(data::_cupPickSAmericaCopaAmericaFinalist),
+            ids(data::_cupPickSAmericaCopaAmericaNonFinalist),
+            ids(data::_cupPickSAmericaCopaAmericaFriendly),
+            ids(data::_cupPickSAmericaInviteFriendly),
+            ids(data::_cupPickAfricaWorldCupFriendly),
+            ids(data::_cupPickAfricaWorldCupInvite),
+            ids(data::_cupPickAfricaAfricanCupFinalist),
+            ids(data::_cupPickAfricaAfricanCupNonFinalist),
+            ids(data::_cupPickAfricaAfricanCupFriendly),
+            ids(data::_cupPickAfricaInviteFriendly),
+            ids(data::_cupPickAsiaWorldCupFriendly),
+            ids(data::_cupPickAsiaWorldCupInvite),
+            ids(data::_cupPickAsiaAsianCupFinalist),
+            ids(data::_cupPickAsiaAsianCupNonFinalist),
+            ids(data::_cupPickAsiaAsianCupFriendly),
+            ids(data::_cupPickAsiaInviteFriendly),
+            ids(data::_cupPickNAmericaWorldCupFriendly),
+            ids(data::_cupPickNAmericaWorldCupInvite),
+            ids(data::_cupPickNAmericaNaCupFinalist),
+            ids(data::_cupPickNAmericaNaCupNonFinalist),
+            ids(data::_cupPickNAmericaNaCupFriendly),
+            ids(data::_cupPickNAmericaInviteFriendly),
+            ids(data::_cupPickOceaniaWorldCupFriendly),
+            ids(data::_cupPickOceaniaWorldCupInvite),
+            ids(data::_cupPickOceaniaOceaniaCupFinalist),
+            ids(data::_cupPickOceaniaOceaniaCupNonFinalist),
+            ids(data::_cupPickOceaniaOceaniaCupFriendly),
+            ids(data::_cupPickOceaniaInviteFriendly),
+        ];
+        let [drawn] = imports::_natTeamsRandLimit2;
+        crate::career::NationalTables {
+            picks,
+            world_groups: groups(data::_worldCupQualifyingGroupsTable),
+            championship_groups: groups(data::_ecQualifyingGroupsTable),
+            drawn,
+        }
+    }
+}
+
+/// Upstream's national coach's season set up (`Career_SetCupPickList_ForSelectedRegion`) on the
+/// career's globals: the tour's copy's name's index among the tours' names, none for another.
+pub(crate) fn national_season() -> Result<Option<usize>, u16> {
+    use super::bindings::career_comp_copies_c as copies;
+    use super::bindings::career_season_c as season;
+    use super::bindings::competition_data_c as data;
+    use super::bindings::world_data_c::CompetitionCup;
+    // SAFETY: upstream's function on the lock's holder's globals (its list's argument unused),
+    // then the tour's copy's name read where its record holds it, unaligned.
+    unsafe {
+        super::halting(|| season::Career_SetCupPickList_ForSelectedRegion(std::ptr::null_mut()))?;
+        let name = (&raw const copies::_tourCopy)
+            .cast::<u8>()
+            .add(std::mem::offset_of!(CompetitionCup, name))
+            .cast::<*mut std::os::raw::c_char>()
+            .read_unaligned();
+        let tours = data::_tourStringTable;
+        Ok(tours.iter().position(|&tour| tour == name))
     }
 }
 

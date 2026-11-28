@@ -180,9 +180,20 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/job_offers_c.rs"));
     }
 
-    /// src/career_season.c: the season's review.
+    /// src/career_season.c: the season's review, the European cups' qualification, a national
+    /// coach's season.
     pub(crate) mod career_season_c {
         include!(concat!(env!("OUT_DIR"), "/career_season_c.rs"));
+    }
+
+    /// src/career_init.c: a national coach's season's invitation tournament.
+    pub(crate) mod career_init_c {
+        include!(concat!(env!("OUT_DIR"), "/career_init_c.rs"));
+    }
+
+    /// src/world_nationals.c: a classic world's qualifying groups.
+    pub(crate) mod world_nationals_c {
+        include!(concat!(env!("OUT_DIR"), "/world_nationals_c.rs"));
     }
 
     /// src/career_transfer_market.c (data): the career's offers.

@@ -33,13 +33,70 @@ pub struct CareerState {
 /// the rest of each its world's record): each copy's team list (`comp_copy_teamlists`: its
 /// `{country, ordinal}` byte pairs, empty for a copy without one, in the contests' order), the
 /// team counts the career sets in two copies (`comp_copy_dynamic`: World Cup qualifying group
-/// 8's and Oceania's qualification's byte 13).
+/// 8's and Oceania's qualification's byte 13); a national coach's season's competitions
+/// (`_careerCupPickList`, the save's `cup_pick_list`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Contests {
     /// Each copy's team list.
     pub team_lists: Vec<Vec<u8>>,
     /// The two copies' team counts.
     pub dynamic: [u8; 2],
+    /// A national coach's season's competitions.
+    pub pick_list: [CupPick; PICK_LIST_LEN],
+}
+
+/// The entries of a national coach's season's competitions (upstream `_careerCupPickList[5]`).
+pub const PICK_LIST_LEN: usize = 5;
+
+/// An entry of a season's competitions, as a country's competition table lists them (upstream's
+/// `_competitionsTable` rows and `_cupPick…` tables: the primary, its division's mark, the
+/// secondary and tertiary, the end).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CupPick {
+    /// None (a null pointer; the save's -3).
+    #[default]
+    Empty,
+    /// A career contest's copy, by its index in the career index.
+    Contest(u8),
+    /// The primary's division mark (`-2`).
+    Division,
+    /// The list's end (`-1`).
+    End,
+}
+
+/// The save's id of a [`CupPick::Division`] (`-2`).
+const DIVISION_ID: i32 = -2;
+
+/// The save's id of a [`CupPick::End`] (`-1`).
+const END_ID: i32 = -1;
+
+/// The save's id of a [`CupPick::Empty`] (`-3`).
+const EMPTY_ID: i32 = -3;
+
+impl CupPick {
+    /// Its id in the save (`cup_pick_id`: a contest's index, -1 the end, -2 the division's mark,
+    /// -3 none).
+    #[must_use]
+    pub fn id(self) -> i32 {
+        match self {
+            Self::Empty => EMPTY_ID,
+            Self::Contest(index) => i32::from(index),
+            Self::Division => DIVISION_ID,
+            Self::End => END_ID,
+        }
+    }
+
+    /// The entry of save id `id` (`cup_pick_ptr`), none for an id the save does not give a
+    /// contest's index or a mark (upstream's -4, a pointer of no contest's copy, among them).
+    #[must_use]
+    pub fn of_id(id: i32) -> Option<Self> {
+        match id {
+            END_ID => Some(Self::End),
+            DIVISION_ID => Some(Self::Division),
+            EMPTY_ID => Some(Self::Empty),
+            index => u8::try_from(index).ok().map(Self::Contest),
+        }
+    }
 }
 
 /// The career's other teams, upstream's records as the save writes them: the competitions'
@@ -453,6 +510,29 @@ mod tests {
         assert_eq!(
             state.set_club_players(&selected),
             Err(CareerStateError::RecordLength(RECORD_LEN))
+        );
+    }
+
+    #[test]
+    fn a_pick_s_save_id_round_trips() {
+        for pick in [
+            CupPick::Empty,
+            CupPick::Contest(0),
+            CupPick::Contest(47),
+            CupPick::Division,
+            CupPick::End,
+        ] {
+            assert_eq!(CupPick::of_id(pick.id()), Some(pick));
+        }
+        assert_eq!(CupPick::Contest(5).id(), 5);
+        assert_eq!(CupPick::End.id(), -1);
+        assert_eq!(CupPick::Division.id(), -2);
+        assert_eq!(CupPick::Empty.id(), -3);
+        assert_eq!(CupPick::of_id(-4), None);
+        assert_eq!(CupPick::of_id(256), None);
+        assert_eq!(
+            Contests::default().pick_list,
+            [CupPick::Empty; PICK_LIST_LEN]
         );
     }
 

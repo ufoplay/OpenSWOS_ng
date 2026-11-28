@@ -307,7 +307,21 @@ functions = [
     "ShowSeasonOpinion",
     "ShowChairmanOpinionAboutTheSeason",
     "Career_PrepareEuropeanCupQualificationState",
+    "Career_SetCupPickList_ForSelectedRegion",
 ]
+variables = []
+
+# A national coach's season's invitation tournament, now and then a tour (M7 #8d).
+[[unit]]
+path = "src/career_init.c"
+functions = ["Career_RandomizeInvitationTournamentCup"]
+variables = []
+
+# A classic world's qualifying groups (M7 #8d): none in the oracle's worlds (`World_Nationals`,
+# the oracle's stub).
+[[unit]]
+path = "src/world_nationals.c"
+functions = ["WorldNationals_FillWorldCupGroups", "WorldNationals_FillEuroGroups"]
 variables = []
 
 # The job offers' queues (M7 #7a): a club's team read through upstream's `GetTeamPointer` (the
@@ -854,6 +868,7 @@ variables = [
     "_playerFormDeltaRandomTable",
     "_keyBuffer",
     "_nationalTeams",
+    "_teamSortBuffer",
     "_euroCupEligibleCompetitionIds",
     "_cupWinnersCupEligibleCompetitionIds",
     "_uefaCupEligibleCompetitionIds",
@@ -915,6 +930,7 @@ variables = [
     "_poolplyrLoaded",
     "_lastLoadedExtNumber",
     "_teamsLoaded",
+    "_careerCupPickList",
 ]
 
 [[data]]
@@ -979,6 +995,7 @@ variables = [
     "_cachedPenaltyShootoutTeam2Score",
     "_trainingGame",
     "_nat_teams_rand_limit1",
+    "_natTeamsRandLimit2",
     "_numNationalTeams",
     "_euroCupQualifiedTeamCount",
     "_cupWinnersCupQualifiedTeamCount",
@@ -1038,12 +1055,56 @@ variables = [
     "_uruguayanPlayoffs",
     "_worldCup",
     "_europeanChampionships",
+    # A national coach's seasons' competitions by region (M7 #8d), the qualifying groups' and
+    # the tours' names' tables.
+    "_cupPickListEuropeWorldCupFriendly",
+    "_cupPickLisEuropeWorldCupInviteFriendly",
+    "_cupPickLisEuropeEuroChampsFriendly",
+    "_cupPickListEuropeEuroChampsInviteFriendly",
+    "_cupPickListEuropeInviteTournamentFriendlyAlt",
+    "_cupPickEuropeNoCupFriendlyAlt",
+    "_cupPickListEuropeInviteTournamentFriendly",
+    "_cupPickEuropeNoCupFriendly",
+    "_cupPickSAmericaWorldCupFriendly",
+    "_cupPickSAmericaWorldCupInvite",
+    "_cupPickSAmericaCopaAmericaFinalist",
+    "_cupPickSAmericaCopaAmericaNonFinalist",
+    "_cupPickSAmericaCopaAmericaFriendly",
+    "_cupPickSAmericaInviteFriendly",
+    "_cupPickAfricaWorldCupFriendly",
+    "_cupPickAfricaWorldCupInvite",
+    "_cupPickAfricaAfricanCupFinalist",
+    "_cupPickAfricaAfricanCupNonFinalist",
+    "_cupPickAfricaAfricanCupFriendly",
+    "_cupPickAfricaInviteFriendly",
+    "_cupPickAsiaWorldCupFriendly",
+    "_cupPickAsiaWorldCupInvite",
+    "_cupPickAsiaAsianCupFinalist",
+    "_cupPickAsiaAsianCupNonFinalist",
+    "_cupPickAsiaAsianCupFriendly",
+    "_cupPickAsiaInviteFriendly",
+    "_cupPickNAmericaWorldCupFriendly",
+    "_cupPickNAmericaWorldCupInvite",
+    "_cupPickNAmericaNaCupFinalist",
+    "_cupPickNAmericaNaCupNonFinalist",
+    "_cupPickNAmericaNaCupFriendly",
+    "_cupPickNAmericaInviteFriendly",
+    "_cupPickOceaniaWorldCupFriendly",
+    "_cupPickOceaniaWorldCupInvite",
+    "_cupPickOceaniaOceaniaCupFinalist",
+    "_cupPickOceaniaOceaniaCupNonFinalist",
+    "_cupPickOceaniaOceaniaCupFriendly",
+    "_cupPickOceaniaInviteFriendly",
+    "_ecQualifyingGroupsTable",
+    "_worldCupQualifyingGroupsTable",
+    "_tourStringTable",
 ]
 
 [[data]]
 path = "src/career_comp_copies.c"
-# The career's contests' copies the season changes (M7 #8b): the two whose team counts it sets.
-variables = ["_worldCupQualifyingGroup8Copy", "_oceaniaWorldCupQualificationCopy"]
+# The career's contests' copies the season changes (M7 #8b): the two whose team counts it sets;
+# the tour's, whose name a national coach's season points at its region's (#8d).
+variables = ["_worldCupQualifyingGroup8Copy", "_oceaniaWorldCupQualificationCopy", "_tourCopy"]
 
 [[data]]
 path = "src/simulation_data.c"

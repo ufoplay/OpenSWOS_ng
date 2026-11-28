@@ -232,6 +232,13 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
 - `career::europe`: the European cups' qualification set up (M7 #8c, `prepare_qualification`:
   each cup's countries from the world's seed groups, `EuropeanSeeds`, the club's places;
   `Qualification`).
+- `career::national_season`: a national coach's season set up (M7 #8d, `set_up_season`): the
+  season's competitions by his region and the season's kind (`RegionPicks`), an invitation
+  tournament now and then a tour; the World Cup's qualifying groups and the other regions'
+  qualifications, the grouped region's championship's groups, from the national teams' files
+  sorted by price; the friendlies' teams drawn among the world's national teams
+  (`NationalWorld`); the season's competitions kept in `CareerState::contests`
+  (`state::CupPick`).
 - `career::season_review`: the season's review (M7 #8a): the last national call
   (`update_nationality_call`), the review (`season_review`), the chairman's word
   (`season_opinion`, `chairman_opinion`); `career::national`, the world's national teams.

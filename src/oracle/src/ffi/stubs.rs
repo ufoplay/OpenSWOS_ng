@@ -258,6 +258,13 @@ pub(crate) unsafe extern "C-unwind" fn World_Promedio(
     }
 }
 
+/// A classic world's national teams' cycles (src/world_baked.c `World_Nationals`): none, as the
+/// oracle's worlds have (World 1996-97's, World 2026-27's).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_Nationals() -> *const std::ffi::c_void {
+    std::ptr::null()
+}
+
 /// The world's leagues with parallel groups (src/world_baked.c `World_LeagueGroups`).
 ///
 /// # Safety

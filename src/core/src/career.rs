@@ -15,6 +15,7 @@ pub mod market;
 pub mod match_form;
 pub mod match_stats;
 pub mod national;
+pub mod national_season;
 pub mod offers;
 pub mod params;
 pub mod pool;

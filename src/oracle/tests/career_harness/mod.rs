@@ -4,7 +4,9 @@
 #![allow(dead_code)]
 
 use openswos_career_save_resource::CareerScalars;
-use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, TeamFile, Teams};
+use openswos_core::career::state::{
+    CareerState, Contests, CupPick, Markets, PICK_LIST_LEN, SeasonTotals, TeamFile, Teams,
+};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::career::{self, CLUB_RECORD, ScalarField, ScalarKind, ScalarValue};
@@ -283,8 +285,9 @@ pub fn load(
     let Contests {
         team_lists,
         dynamic,
+        pick_list,
     } = &state.contests;
-    oracle.set_career_contests(&(team_lists.clone(), *dynamic));
+    oracle.set_career_contests(&(team_lists.clone(), *dynamic, pick_list.map(CupPick::id)));
     Ok(())
 }
 
@@ -330,7 +333,11 @@ pub fn read(oracle: &mut Oracle, fields: &[ScalarField]) -> Result<CareerState, 
         current: Box::new(current),
         file: file.map(|(number, records)| TeamFile { number, records }),
     };
-    let (team_lists, dynamic) = oracle.career_contests();
+    let (team_lists, dynamic, ids) = oracle.career_contests();
+    let mut pick_list = [CupPick::Empty; PICK_LIST_LEN];
+    for (pick, id) in pick_list.iter_mut().zip(ids) {
+        *pick = CupPick::of_id(id).ok_or_else(|| format!("a pick of no contest: {id}"))?;
+    }
     Ok(CareerState {
         scalars,
         club,
@@ -340,6 +347,7 @@ pub fn read(oracle: &mut Oracle, fields: &[ScalarField]) -> Result<CareerState, 
         contests: Contests {
             team_lists,
             dynamic,
+            pick_list,
         },
     })
 }

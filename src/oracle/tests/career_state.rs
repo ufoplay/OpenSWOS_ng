@@ -11,9 +11,9 @@ mod career_harness;
 use career_harness::{fields, load, normalized, random_values, read, scalars_of, table_values};
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::state::{
-    CareerState, Contests, JOB_OFFER_LEN, MARKET_PLAYER_LEN, Markets, ORIGINAL_FOREIGN_POOL,
-    ORIGINAL_JOB_OFFERS, POOL_RECORD_LEN, POOL_RECORDS, SeasonTotals, TRANSFER_OFFER_LEN,
-    TRANSFER_OFFERS, Teams,
+    CareerState, Contests, CupPick, JOB_OFFER_LEN, MARKET_PLAYER_LEN, Markets,
+    ORIGINAL_FOREIGN_POOL, ORIGINAL_JOB_OFFERS, POOL_RECORD_LEN, POOL_RECORDS, SeasonTotals,
+    TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams,
 };
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
@@ -111,11 +111,18 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(32))]
 
     /// The career's contests' copies (each's team list of its template's length, random; the
-    /// two copies' team counts) set in upstream's globals and read back as themselves.
+    /// two copies' team counts) and a national coach's season's competitions (random contests
+    /// and marks) set in upstream's globals and read back as themselves.
     #[test]
     fn the_contests_copies_are_upstream_s(
         bytes in prop::collection::vec(any::<u8>(), CONTEST_BYTES),
         dynamic in any::<[u8; 2]>(),
+        picks in prop::array::uniform5(prop_oneof![
+            Just(CupPick::Empty),
+            Just(CupPick::Division),
+            Just(CupPick::End),
+            (0..CONTESTS).prop_map(CupPick::Contest),
+        ]),
     ) {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
@@ -132,7 +139,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams::default(),
-            contests: Contests { team_lists, dynamic },
+            contests: Contests { team_lists, dynamic, pick_list: picks },
         };
         load(&mut oracle, &fields, &state).map_err(TestCaseError::fail)?;
         let back = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
@@ -142,3 +149,6 @@ proptest! {
 
 /// The bytes the contests' copies' team lists are drawn from, at most.
 const CONTEST_BYTES: usize = 8192;
+
+/// The career contests' copies (upstream's 34, src/career_comp_copies.c).
+const CONTESTS: u8 = 34;

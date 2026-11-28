@@ -338,6 +338,14 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   jobs accepted and national managers, the second generator: `Career_PrepareEuropeanCupQualificationState`
   (`Oracle::career_prepare_qualification`) alike: each cup's countries and qualified, the
   groups' orders and the generator after.
+- `tests/career_national_season.rs`, a national coach's season set up: upstream's regions'
+  lists, groups, contests' records and national teams as the world's
+  (`Oracle::national_season_tables`, `Oracle::career_contest_templates`), random national teams'
+  files (`Oracle::set_world_team_files`), coaches, hosts, seasons' kinds, contests and both
+  generators: `Career_SetCupPickList_ForSelectedRegion` (`Oracle::career_national_season`; a
+  classic world's groups none, `World_Nationals` the oracle's stub) alike: the tour's region,
+  each halt, the generators and the career after (the contests' lists and counts, the season's
+  competitions, `_careerCupPickList` by the save's ids in the career harness).
 - `tests/career_season_review.rs`, the season's review: a random career at a season's end (its
   slots `slot_harness`'s, the competitions in play by upstream's ids, a national manager now and
   then, his nationality, trophies, review), random params, the stage titles
