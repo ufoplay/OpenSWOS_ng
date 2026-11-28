@@ -21,6 +21,7 @@ pub(crate) mod play;
 pub(crate) mod rng;
 pub(crate) mod rules_library;
 pub(crate) mod running;
+pub(crate) mod season_record;
 pub(crate) mod sim;
 pub(crate) mod sim_play;
 pub(crate) mod sim_result;
@@ -215,6 +216,11 @@ mod bindings {
     /// src/career_foreign_market.c (data): the foreign market's pool.
     pub(crate) mod career_foreign_market_c {
         include!(concat!(env!("OUT_DIR"), "/career_foreign_market_c.rs"));
+    }
+
+    /// src/career_season_info.c (data): the manager's record of each season.
+    pub(crate) mod career_season_info_c {
+        include!(concat!(env!("OUT_DIR"), "/career_season_info_c.rs"));
     }
 
     /// src/career_params.c (data): the career's params.

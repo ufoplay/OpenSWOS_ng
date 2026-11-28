@@ -94,7 +94,7 @@ proptest! {
             current_match_players: (0..32).collect(),
             ..CareerScalars::default()
         };
-        let drawn = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default() };
+        let drawn = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default(), seasons: Vec::new() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;
         oracle.set_rand2_state(RandState { seed, xor_index, xor_key });

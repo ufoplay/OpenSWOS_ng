@@ -394,6 +394,7 @@ mod tests {
             markets: Markets::default(),
             teams: Teams::default(),
             contests: Contests::default(),
+            seasons: Vec::new(),
         }
     }
 

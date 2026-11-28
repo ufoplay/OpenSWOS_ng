@@ -84,7 +84,7 @@ proptest! {
                 parked: Parked { count: parked_count, records: parked },
                 ..Teams::default()
             },
-            contests: Contests::default(),
+            contests: Contests::default(), seasons: Vec::new(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let mut ours = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;

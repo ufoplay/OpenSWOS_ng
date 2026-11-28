@@ -336,7 +336,7 @@ pub fn chairman_opinion(
             UnsignedKnob::BoardTertiaryTop2Bonus,
         ),
         (
-            played.european,
+            played.european.is_some(),
             &scalars.euro_cups_competition_context,
             UnsignedKnob::BoardEuroTop2Bonus,
         ),

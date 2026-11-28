@@ -654,6 +654,7 @@ mod tests {
                 parked: Parked::default(),
             },
             contests: Contests::default(),
+            seasons: Vec::new(),
         }
     }
 

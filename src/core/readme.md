@@ -228,7 +228,8 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
 - `career::job_offers`: the job offers' queues (M7 #7a): whether a queue holds a club's offer
   (`holds`), a new one added (`add_new`), one removed (`remove`), the new ones withdrawn now and
   then (`maybe_withdraw`), their names given (`fill_names`), the withdrawn removed
-  (`remove_withdrawn`), a new one shown (`show`). `job_offers::generate`: a job offer made now and
+  (`remove_withdrawn`), a new one shown (`show`), one accepted (`accept`, M7 #8i2).
+  `job_offers::generate`: a job offer made now and
   then (M7 #7b, `maybe_offer`, the world's national teams and the club's standing a `JobWorld`; a
   club's funds, `starting_balance`).
 - `career::europe`: the European cups' qualification set up (M7 #8c, `prepare_qualification`:
@@ -285,6 +286,11 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   listed teams or its team file's (a league's division's clubs, a cup's and a tournament's drawn
   region by region, `Spec`), their records put among the career's selected teams when the career
   holds none of them; the regions' weights and second files the world's (`SelectionWorld`).
+- `career::season_record`: the manager's record of the season shown (M7 #8i2;
+  `CareerState::seasons`, `current_season`): filled (`fill_current_season`: the trophies won,
+  a world's own by its components, `RecordComponents`; the manager's status, the board's totals,
+  the best scorers; the club's result in each competition in play whose line the record names);
+  a promotion or a relegation stored (`store_promotion`).
 - `career::season_review`: the season's review (M7 #8a): the last national call
   (`update_nationality_call`), the review (`season_review`), the chairman's word
   (`season_opinion`, `chairman_opinion`); `career::national`, the world's national teams.

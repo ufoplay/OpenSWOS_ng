@@ -396,7 +396,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams::default(),
-            contests: Contests { team_lists, dynamic, pick_list },
+            contests: Contests { team_lists, dynamic, pick_list }, seasons: Vec::new(),
         };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let ((seed, xor_index, xor_key), (seed2, xor_index2, xor_key2)) = (rand, rand2);

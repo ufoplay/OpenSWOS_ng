@@ -1,6 +1,8 @@
 //! The career's state (M7 #1): upstream's career globals set and read by its save's scalar table
 //! (src/save_format_json.c `s_career_scalars`), each field as the save writes and loads it.
 
+use openswos_career_save_resource::SeasonInformation;
+
 use crate::Oracle;
 use crate::ffi;
 
@@ -253,6 +255,23 @@ pub const POOL_PLAYER_LEN: usize = 38;
 
 /// The bytes of a team's record (`sizeof(TeamFileEx)`).
 pub const POOL_TEAM_LEN: usize = 684;
+
+/// What a world's components answer the season's record with (World 2026-27's; World
+/// 1996-97's none): the Super Cups won this season (the national one, the UEFA one:
+/// `SuperCup_RecordLine`), a title won after the league (`WorldPlayoff_TitleWon`), the European
+/// cups' league phases (`LeaguePhase_IsCup`), another confederation's trophy's bit
+/// (`Conti_TrophyBit`, -1 none).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordHooks {
+    /// The Super Cups won: the national one, the UEFA one.
+    pub super_cups: [bool; 2],
+    /// A title won after the league.
+    pub title_won: bool,
+    /// The European cups' league phases.
+    pub league_phases: bool,
+    /// Another confederation's trophy's bit, -1 none.
+    pub trophy_bit: i32,
+}
 
 /// A unit of upstream's moving the career club's players (src/career_status.c, src/teams.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -713,6 +732,58 @@ impl Oracle {
         teams: &[([u8; 2], [u8; 684])],
     ) -> Result<(), u16> {
         ffi::career::trophies(reputation, (ids, tier), teams)
+    }
+
+    /// The manager's record of each season set (`_seasonInformationsArray`: `seasons`, the rest
+    /// none), each name of a competition a pointer at its own copy (none for an empty one).
+    ///
+    /// # Panics
+    ///
+    /// Past upstream's 40 rows.
+    pub fn set_season_records(&mut self, seasons: &[SeasonInformation]) {
+        ffi::season_record::set_seasons(seasons);
+    }
+
+    /// The manager's record of each season as upstream holds it, as many rows as the last set.
+    #[must_use]
+    pub fn season_records(&mut self) -> Vec<SeasonInformation> {
+        ffi::season_record::seasons()
+    }
+
+    /// Upstream's `Career_FillCurrentSeasonInfo` on the career's globals: a career's game, or
+    /// `game`'s type; the competitions in play of `ids` and the other confederation's trophy
+    /// tier as [`Oracle::career_trophies`]'s; the world components' answers `hooks`; the
+    /// selected teams `teams`.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn fill_season_record(
+        &mut self,
+        (game, ids, tier): (Option<u16>, [Option<u8>; 4], i32),
+        hooks: RecordHooks,
+        teams: &[([u8; 2], [u8; 684])],
+    ) -> Result<(), u16> {
+        ffi::season_record::fill((game, ids, tier), hooks, teams)
+    }
+
+    /// Upstream's `Career_StorePromotionRelegationInSeasonInfo` on the career's globals.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn store_promotion_record(&mut self) -> Result<(), u16> {
+        ffi::season_record::store_promotion()
+    }
+
+    /// Upstream's `AcceptJobOffer` on the career's globals: the menu's choice the new offer of
+    /// its place `new` (below 0x8000), or with none the old one of place `old`.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn accept_job_offer(&mut self, (new, old): (Option<u16>, u16)) -> Result<(), u16> {
+        ffi::season_record::accept_job_offer(new, old)
     }
 
     /// Upstream's chairman (`MaybeSackManagerAfterSeasonReview` when `sack`, else

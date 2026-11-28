@@ -570,6 +570,7 @@ pub(crate) mod tests {
                 parked: Parked::default(),
             },
             contests: Contests::default(),
+            seasons: Vec::new(),
         };
         let mut team = state.club_team().expect("the club");
         let (positions, prices) = CYCLE;

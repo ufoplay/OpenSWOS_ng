@@ -38,6 +38,13 @@ const SLOT_LEN: usize = 118;
 /// The offset of a slot's months (`progressionTable[90]`).
 const SLOT_MONTHS: usize = 28;
 
+/// The offsets of a slot's format and teams (`isLeagueFormat`, `numTeams`: as
+/// `slot_fields!`'s).
+const SLOT_LEAGUE_FORMAT: usize = 4;
+
+/// See [`SLOT_LEAGUE_FORMAT`].
+const SLOT_NUM_TEAMS: usize = 8;
+
 /// Generates an indexed getter and setter for each field of a stage's slot, by the stage: a
 /// stage past the six reaches the bytes after them, as upstream's code does.
 macro_rules! slot_fields {
@@ -161,6 +168,17 @@ impl TournamentState {
         slot_matches, set_slot_matches: u16 = 26;
     }
 
+    /// The format and teams of the slot before the first (upstream's pointer one slot back: the
+    /// team ids' bytes there).
+    #[must_use]
+    pub fn before_first_slot(&self) -> (u16, u16) {
+        let base = SLOTS - SLOT_LEN;
+        (
+            self.get(base + SLOT_LEAGUE_FORMAT),
+            self.get(base + SLOT_NUM_TEAMS),
+        )
+    }
+
     /// Whether `stage`'s slot's fields (all but its months) lie within the image (the seventh's
     /// are the team order's bytes, as upstream's are).
     #[must_use]
@@ -253,6 +271,15 @@ mod tests {
         state.set_slot_month(0, 0, 0x38);
         assert_eq!(state.image()[SLOTS + SLOT_MONTHS], 0x38);
         assert_eq!(state.slot_month(0, 0), 0x38);
+    }
+
+    #[test]
+    fn the_slot_before_the_first_is_the_team_ids_bytes() {
+        let mut state = TournamentState::default();
+        // The bytes one slot before the first: teams 39 and 41's.
+        state.set_team(39, [0x01, 0x02]);
+        state.set_team(41, [0x03, 0x04]);
+        assert_eq!(state.before_first_slot(), (0x0201, 0x0403));
     }
 
     #[test]

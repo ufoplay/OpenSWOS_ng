@@ -2,12 +2,12 @@
 //! schema types it (D4, §3): the save's scalar table (`career_save::CareerScalars`, upstream
 //! `s_career_scalars`) and the career club's record with its reserves (`_careerTeam`), fielding
 //! its match line-up (the scalars' `_currentMatchPlayers`, `_careerNumPlayers`); its markets and
-//! offers, upstream's records (the save's sections); and the season's totals upstream keeps
-//! outside the save.
+//! offers, upstream's records (the save's sections); the manager's record of each season (the
+//! save's `season_informations`); and the season's totals upstream keeps outside the save.
 
 use thiserror::Error;
 
-use openswos_career_save_resource::CareerScalars;
+use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 
 use super::selection::SELECTED_TEAMS;
 use crate::competition::value::Prices;
@@ -28,6 +28,11 @@ pub struct CareerState {
     pub teams: Teams,
     /// The career's contests' copies as it changes them.
     pub contests: Contests,
+    /// The manager's record of each season (`_seasonInformationsArray`, `CAREER_MAX_SEASONS`
+    /// rows as upstream holds them; the save's `season_informations`), the season shown's the
+    /// scalars' `current_season_showing`. A competition's name a row's lines give is empty for
+    /// none (upstream's pointer null, as its loader makes an empty one).
+    pub seasons: Vec<SeasonInformation>,
 }
 
 /// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,
@@ -271,9 +276,37 @@ pub enum CareerStateError {
     /// `RestoreSelectedTeams`).
     #[error("{0} selected teams counted, more than the selection holds")]
     SelectedPastTeams(u16),
+    /// The season shown past the seasons' rows (upstream reads or writes past its array).
+    #[error("season {0} past the seasons' records")]
+    SeasonPast(u16),
 }
 
 impl CareerState {
+    /// The season shown's record (upstream `GetCurrentSeasonPointer`: the scalars'
+    /// `current_season_showing`'s row).
+    ///
+    /// # Errors
+    ///
+    /// [`CareerStateError::SeasonPast`] past the seasons' rows.
+    pub fn current_season(&self) -> Result<&SeasonInformation, CareerStateError> {
+        let showing = self.scalars.current_season_showing;
+        self.seasons
+            .get(usize::from(showing))
+            .ok_or(CareerStateError::SeasonPast(showing))
+    }
+
+    /// The season shown's record, to change, as [`Self::current_season`]'s.
+    ///
+    /// # Errors
+    ///
+    /// [`CareerStateError::SeasonPast`] past the seasons' rows.
+    pub fn current_season_mut(&mut self) -> Result<&mut SeasonInformation, CareerStateError> {
+        let showing = self.scalars.current_season_showing;
+        self.seasons
+            .get_mut(usize::from(showing))
+            .ok_or(CareerStateError::SeasonPast(showing))
+    }
+
     /// The selection parked (upstream `SaveSelectedTeams`): the teams counted and every
     /// selected team's record, none counted after.
     pub fn park_selected(&mut self) {
@@ -549,7 +582,23 @@ mod tests {
             markets: Markets::default(),
             teams: Teams::default(),
             contests: Contests::default(),
+            seasons: vec![SeasonInformation::default(); 2],
         }
+    }
+
+    #[test]
+    fn the_season_shown_is_its_row() {
+        let mut state = state();
+        state.scalars.current_season_showing = 1;
+        state.current_season_mut().expect("a row").club_no = 9;
+        assert_eq!(state.seasons[1].club_no, 9);
+        assert_eq!(state.current_season().expect("a row").club_no, 9);
+        state.scalars.current_season_showing = 2;
+        assert_eq!(state.current_season(), Err(CareerStateError::SeasonPast(2)));
+        assert_eq!(
+            state.current_season_mut().map(|_| ()),
+            Err(CareerStateError::SeasonPast(2))
+        );
     }
 
     #[test]

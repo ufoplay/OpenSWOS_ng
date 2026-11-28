@@ -290,6 +290,7 @@ pub fn load(
         pick_list,
     } = &state.contests;
     oracle.set_career_contests(&(team_lists.clone(), *dynamic, pick_list.map(CupPick::id)));
+    oracle.set_season_records(&state.seasons);
     Ok(())
 }
 
@@ -353,6 +354,7 @@ pub fn read(oracle: &mut Oracle, fields: &[ScalarField]) -> Result<CareerState, 
             dynamic,
             pick_list,
         },
+        seasons: oracle.season_records(),
     })
 }
 

@@ -388,6 +388,17 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   recorded) alike: the last competition, the tournament's state, the menus, the caches, the
   scratch, the finishes told, the career and the second generator; an unbalanced scratch's
   halt.
+- `tests/career_season_record.rs`, the manager's record of the season shown: a random career at
+  a season's end (the trophies' test's slots and competitions in play, `tests/class_harness`'s
+  ids and classes; the club's players' goals often alike, their names ended; the record's 40
+  rows random, their lines named or not; a world's components' answers random, the oracle's
+  stubs': `SuperCup_RecordLine`, `WorldPlayoff_TitleWon`, `LeaguePhase_IsCup`,
+  `Conti_TrophyBit`), a career's game or a season's: `Career_FillCurrentSeasonInfo`
+  (`Oracle::fill_season_record`) alike, each halt alike; a promotion or a relegation stored
+  (`Career_StorePromotionRelegationInSeasonInfo`) and a job offer accepted (`AcceptJobOffer`, a
+  new one or a shown one) alike. The career's harness sets and reads the rows
+  (`Oracle::set_season_records`, `season_records`: as many as the last set, the lines' names
+  each a pointer at its own copy).
 - `tests/career_season_scratch.rs`, the season end's divisions' scratch: a random competition
   under way (its league's table of the career's teams, its cup's grid, ties and teams), a random
   scratch around the loaded file's numbers, a file loaded or none, a country over two files now

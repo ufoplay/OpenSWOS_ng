@@ -150,14 +150,14 @@ proptest! {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
         let club: [u8; CAREER_RECORD_LEN] = club.try_into().expect("the club's bytes");
-        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default() };
+        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default(), seasons: Vec::new() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let played = Played {
             current: ids[0].map_or(Class::Other, class_of),
             secondary: ids[1].map(class_of),
             tertiary: None,
-            european: false,
+            european: None,
             conti_tier: None,
         };
         let mut ours = state.clone();

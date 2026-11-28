@@ -196,7 +196,9 @@ fn legitimate(error: JobOfferError) -> bool {
         | JobOfferError::Team(_)
         | JobOfferError::Value(_)
         | JobOfferError::Board(_)
-        | JobOfferError::Place(_) => false,
+        | JobOfferError::Place(_)
+        | JobOfferError::Offer(_)
+        | JobOfferError::State(_) => false,
     }
 }
 
@@ -234,7 +236,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets,
             teams: Teams { selected, ..Teams::default() },
-            contests: Contests::default(),
+            contests: Contests::default(), seasons: Vec::new(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;

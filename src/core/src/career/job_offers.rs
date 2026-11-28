@@ -1,10 +1,10 @@
 //! The job offers' queues (docs/PLAN.md M7 #7a; upstream src/job_offers.c `IsOldJobOffer`,
 //! `IsNewJobOffer`, `AddJobOffer`, `RemoveJobOffer`, `JobOffers_RemoveOffer`,
 //! `JobOffers_MaybeExpireSomeNewOffers`, `JobOffers_FillMissingNewOfferTeamNames`,
-//! `JobOffers_RemoveExpiredOffers`, `JobOffers_ConvertNewOfferToOffer`): the clubs' offers of a
-//! job, new ones first in their queue (`Markets::new_job_offers`), shown ones after
-//! (`Markets::job_offers`), each a club's number, its name and its funds; a new one withdrawn
-//! now and then, the withdrawn ones removed, a new one made a shown one.
+//! `JobOffers_RemoveExpiredOffers`, `JobOffers_ConvertNewOfferToOffer`, `AcceptJobOffer`): the
+//! clubs' offers of a job, new ones first in their queue (`Markets::new_job_offers`), shown ones
+//! after (`Markets::job_offers`), each a club's number, its name and its funds; a new one
+//! withdrawn now and then, the withdrawn ones removed, a new one made a shown one; one accepted.
 
 use thiserror::Error;
 
@@ -15,7 +15,7 @@ use openswos_rng::Rng;
 
 use super::board::BoardError;
 use super::params::CareerParams;
-use super::state::{CareerState, JOB_OFFER_LEN};
+use super::state::{CareerState, CareerStateError, JOB_OFFER_LEN};
 use super::team_file::{TeamFileError, TeamFiles, TeamReader, team_pointer};
 use crate::competition::place::PlaceError;
 
@@ -37,6 +37,9 @@ const TEAM_NAME_AT: usize = 5;
 
 /// See [`TEAM_NAME_AT`].
 const TEAM_NAME_LEN: usize = 17;
+
+/// The manager's status in the season's record once he accepts a job (`managerStatus` 1).
+const ACCEPTED: i8 = 1;
 
 /// The draw below which a new offer is withdrawn (`Rand2() < 0x20`).
 const WITHDRAWN: u16 = 0x20;
@@ -89,6 +92,12 @@ pub enum JobOfferError {
     /// The club's place in its league.
     #[error(transparent)]
     Place(#[from] PlaceError),
+    /// An offer chosen past its queue's records (upstream reads past them).
+    #[error("job offer {0} past its queue's records")]
+    Offer(usize),
+    /// The season shown past the seasons' records.
+    #[error(transparent)]
+    State(#[from] CareerStateError),
 }
 
 /// A job offer's club's number.
@@ -187,6 +196,35 @@ pub fn remove(state: &mut CareerState, queue: Queue, team: u16) -> Result<(), Jo
     let used = usize::from(*counted);
     records.copy_within(at + 1..used, at);
     *counted -= 1;
+    Ok(())
+}
+
+/// Offer `ordinal` of `queue` accepted (`AcceptJobOffer`, the menu's choice: a new offer by its
+/// place, else a shown one): its club and its funds the accepted, both queues emptied, the
+/// season shown's record marked accepted unless its manager was sacked (a status below zero).
+///
+/// # Errors
+///
+/// [`JobOfferError::Offer`] past the queue's records, [`JobOfferError::State`] past the
+/// seasons'; the state is left.
+pub fn accept(
+    state: &mut CareerState,
+    (queue, ordinal): (Queue, usize),
+) -> Result<(), JobOfferError> {
+    let records = match queue {
+        Queue::New => &state.markets.new_job_offers,
+        Queue::Shown => &state.markets.job_offers,
+    };
+    let offer = *records.get(ordinal).ok_or(JobOfferError::Offer(ordinal))?;
+    let status = state.current_season()?.manager_status;
+    let scalars = &mut state.scalars;
+    scalars.team_no_offer_accepted = team_of(&offer);
+    scalars.team_funds_accepted = amount_of(&offer).cast_signed();
+    scalars.num_new_job_offers = 0;
+    scalars.num_job_offers = 0;
+    if status >= 0 {
+        state.current_season_mut()?.manager_status = ACCEPTED;
+    }
     Ok(())
 }
 
@@ -312,6 +350,8 @@ pub fn show(
 
 #[cfg(test)]
 mod tests {
+    use openswos_career_save_resource::SeasonInformation;
+
     use super::*;
     use crate::career::match_stats::Game;
     use crate::career::roster::tests::{career, fixed, numbering};
@@ -458,5 +498,40 @@ mod tests {
             state.markets.new_job_offers[0][NAME_AT..NAME_AT + 4],
             *b"ABC\0"
         );
+    }
+
+    #[test]
+    fn an_accepted_offer_empties_the_queues_and_marks_the_season() {
+        let mut state = with_offers(&[offer(OTHER, b"OTHER\0", 7)], &[offer(THIRD, b"T\0", 9)]);
+        state.seasons = vec![SeasonInformation::default(); 2];
+        state.scalars.current_season_showing = 1;
+        accept(&mut state, (Queue::Shown, 0)).expect("accepted");
+        let scalars = &state.scalars;
+        assert_eq!(
+            (scalars.team_no_offer_accepted, scalars.team_funds_accepted),
+            (THIRD, 9)
+        );
+        assert_eq!((scalars.num_new_job_offers, scalars.num_job_offers), (0, 0));
+        assert_eq!(state.seasons[1].manager_status, ACCEPTED);
+        let mut sacked = with_offers(&[offer(OTHER, b"OTHER\0", 7)], &[]);
+        sacked.seasons = vec![SeasonInformation {
+            manager_status: -1,
+            ..SeasonInformation::default()
+        }];
+        accept(&mut sacked, (Queue::New, 0)).expect("accepted");
+        assert_eq!(sacked.scalars.team_no_offer_accepted, OTHER);
+        assert_eq!(sacked.seasons[0].manager_status, -1);
+        let past = sacked.markets.new_job_offers.len();
+        assert_eq!(
+            accept(&mut sacked, (Queue::New, past)),
+            Err(JobOfferError::Offer(past))
+        );
+        sacked.scalars.current_season_showing = 1;
+        let before = sacked.clone();
+        assert_eq!(
+            accept(&mut sacked, (Queue::New, 0)),
+            Err(JobOfferError::State(CareerStateError::SeasonPast(1)))
+        );
+        assert_eq!(sacked, before);
     }
 }

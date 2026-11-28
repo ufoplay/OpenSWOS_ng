@@ -246,7 +246,9 @@ fn legitimate(error: JobOfferError, wild: bool) -> bool {
         | JobOfferError::Slot(_)
         | JobOfferError::TeamFile(_)
         | JobOfferError::Board(_)
-        | JobOfferError::Place(_) => false,
+        | JobOfferError::Place(_)
+        | JobOfferError::Offer(_)
+        | JobOfferError::State(_) => false,
     }
 }
 
@@ -266,7 +268,9 @@ fn halt_of(error: JobOfferError) -> Option<u16> {
         | JobOfferError::Team(_)
         | JobOfferError::Value(_)
         | JobOfferError::Board(_)
-        | JobOfferError::Place(_) => None,
+        | JobOfferError::Place(_)
+        | JobOfferError::Offer(_)
+        | JobOfferError::State(_) => None,
     }
 }
 
@@ -336,7 +340,7 @@ proptest! {
             season: SeasonTotals { weeks_deducted: weeks, ..SeasonTotals::default() },
             markets,
             teams: Teams { selected, tmd, ..Teams::default() },
-            contests: Contests::default(),
+            contests: Contests::default(), seasons: Vec::new(),
         };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let ((seed, xor_index, xor_key), (seed2, xor_index2, xor_key2)) = (rand, rand2);

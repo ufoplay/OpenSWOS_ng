@@ -79,7 +79,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams { selected, tmd, current, file: None, ..Teams::default() },
-            contests: Contests::default(),
+            contests: Contests::default(), seasons: Vec::new(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;

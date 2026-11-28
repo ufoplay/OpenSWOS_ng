@@ -312,6 +312,7 @@ pub fn play_prepared<T>(
             ..Teams::default()
         },
         contests: setting.contests.clone(),
+        seasons: Vec::new(),
     };
     load(oracle, &fields, &drawn).expect("the career");
     oracle.set_simulation(&session);

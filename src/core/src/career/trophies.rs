@@ -38,8 +38,9 @@ pub enum Class {
 }
 
 impl Class {
-    /// Whether it is a qualifier.
-    fn qualifier(self) -> bool {
+    /// Whether it is a qualifier (`comp_is_wc_qualifier`, `comp_is_ec_qualifier`).
+    #[must_use]
+    pub fn qualifier(self) -> bool {
         match self {
             Self::WorldCupQualifier(_) | Self::ChampionshipQualifier(_) => true,
             Self::Friendly
@@ -53,7 +54,7 @@ impl Class {
 }
 
 /// The competitions in play: the current one's class (`_currentCompetitionPtr`, the league's
-/// slot's), the secondary's and the tertiary's when in play, whether the European cups' is, and
+/// slot's), the secondary's, the tertiary's and the European cups' when in play, and
 /// a world's other confederation's tie's trophy tier (`Conti_TrophyTier`: none for -1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Played {
@@ -63,8 +64,8 @@ pub struct Played {
     pub secondary: Option<Class>,
     /// The tertiary slot's, when in play.
     pub tertiary: Option<Class>,
-    /// Whether the European cups' slot is.
-    pub european: bool,
+    /// The European cups' slot's, when in play (`_quaternaryCompetitionPtr`).
+    pub european: Option<Class>,
     /// The other confederation's tie's trophy tier.
     pub conti_tier: Option<u16>,
 }
@@ -323,7 +324,7 @@ fn winners(state: &mut CareerState, played: &Played) -> Result<(), TrophyError> 
     scalars.major_trophy_bonus_active = 0;
     scalars.cup_bonus_1_active = 0;
     scalars.cup_bonus_2_active = 0;
-    if !played.european || !winner(&scalars.euro_cups_competition_context)? {
+    if played.european.is_none() || !winner(&scalars.euro_cups_competition_context)? {
         return Ok(());
     }
     let index = scalars.euro_cup_slot_index;
@@ -510,6 +511,7 @@ mod tests {
             markets: Markets::default(),
             teams: Teams::default(),
             contests: Contests::default(),
+            seasons: Vec::new(),
         }
     }
 
@@ -518,7 +520,7 @@ mod tests {
             current,
             secondary: Some(Class::Other),
             tertiary: Some(Class::Other),
-            european: true,
+            european: Some(Class::Other),
             conti_tier: None,
         }
     }

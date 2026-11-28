@@ -265,7 +265,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams { selected, file, ..Teams::default() },
-            contests: Contests::default(),
+            contests: Contests::default(), seasons: Vec::new(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let mut state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;

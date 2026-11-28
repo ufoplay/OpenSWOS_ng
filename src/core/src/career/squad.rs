@@ -275,6 +275,7 @@ mod tests {
             markets: Markets::default(),
             teams: Teams::default(),
             contests: Contests::default(),
+            seasons: Vec::new(),
         }
     }
 
@@ -283,7 +284,7 @@ mod tests {
             current,
             secondary,
             tertiary: None,
-            european: false,
+            european: None,
             conti_tier: None,
         }
     }

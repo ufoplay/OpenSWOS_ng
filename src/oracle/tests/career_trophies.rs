@@ -12,9 +12,11 @@
 #![cfg(not(oracle_unavailable))]
 
 mod career_harness;
+mod class_harness;
 mod slot_harness;
 
 use career_harness::{load, read};
+use class_harness::{class_of, id};
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::trophies::{
@@ -36,40 +38,6 @@ const WINNER_AT: usize = 62;
 /// A league's fewest substitutes (`minSubstitutes`, a word at 104): none, its group stage's
 /// flag (`_diyCompHasGroupStage`) for a qualifier's table.
 const MIN_SUBSTITUTES_AT: usize = 104;
-
-/// The ids drawn: upstream's European cups', the World Cup's, its qualifiers', the invitation's,
-/// the tour's, the friendly's, the championships', their qualifiers', the continental cups', a
-/// league's, a cup's, the Libertadores.
-const IDS: [u8; 40] = [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
-    26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 46, 118, 162,
-];
-
-/// Upstream's class of competition `id` (include/comp_identity.h, and the qualifiers' places
-/// `UpdateBoardConfidenceModifiers` gives them).
-fn class_of(id: u8) -> Class {
-    match id {
-        20 => Class::Friendly,
-        19 => Class::Tour,
-        18 => Class::Invitation,
-        3 => Class::WorldCup,
-        21 | 31..=35 => Class::ContinentalCup,
-        13 => Class::WorldCupQualifier(3),
-        14 => Class::WorldCupQualifier(4),
-        15 => Class::WorldCupQualifier(5),
-        16 => Class::WorldCupQualifier(2),
-        17 | 12 => Class::WorldCupQualifier(1),
-        5..=11 => Class::WorldCupQualifier(2),
-        30 => Class::ChampionshipQualifier(1),
-        23..=29 => Class::ChampionshipQualifier(2),
-        _ => Class::Other,
-    }
-}
-
-/// A competition's id: upstream's, now and then any.
-fn id() -> impl Strategy<Value = u8> {
-    prop_oneof![10 => prop::sample::select(IDS.to_vec()), 1 => any::<u8>()]
-}
 
 /// The career at a season's end.
 fn scalars() -> impl Strategy<Value = CareerScalars> {
@@ -207,7 +175,7 @@ proptest! {
         scalars.tertiary_competition_context = images[2].clone();
         scalars.euro_cups_competition_context = images[3].clone();
         let club: [u8; CAREER_RECORD_LEN] = club.try_into().expect("the club's bytes");
-        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default() };
+        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default(), seasons: Vec::new() };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let mut numbers: Vec<[u8; 2]> = slots.iter().flat_map(|drawn| drawn.numbers.iter().copied()).filter(|number| number[0] != CLUB_COUNTRY).collect();
@@ -226,7 +194,7 @@ proptest! {
             current: ids[0].map_or(Class::Other, class_of),
             secondary: ids[1].map(class_of),
             tertiary: ids[2].map(class_of),
-            european: ids[3].is_some(),
+            european: ids[3].map(class_of),
             conti_tier: u16::try_from(tier).ok(),
         };
         let mut ours = state.clone();
@@ -284,12 +252,12 @@ proptest! {
         let mut image = slot.image().to_vec();
         image[MIN_SUBSTITUTES_AT..MIN_SUBSTITUTES_AT + 2].fill(0);
         scalars.primary_competition_context = image;
-        let drawn_state = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default() };
+        let drawn_state = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default(), seasons: Vec::new() };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let teams: Vec<([u8; 2], [u8; RECORD])> = league.numbers.iter().copied().filter(|number| number[0] != CLUB_COUNTRY).zip(records).collect();
         let prices = |number: u16| Some(loaded(&teams, number));
-        let played = Played { current: class_of(id), secondary: None, tertiary: None, european: false, conti_tier: None };
+        let played = Played { current: class_of(id), secondary: None, tertiary: None, european: None, conti_tier: None };
         let mut ours = state.clone();
         let mut split = SplitState::default();
         update_modifiers(&mut ours, &played, Zones { splits: &[], state: &mut split }, &prices).map_err(|error| TestCaseError::fail(error.to_string()))?;

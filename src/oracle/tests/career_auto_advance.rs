@@ -320,6 +320,7 @@ fn world_1996_97s_leagues_auto_advance_as_upstream_s() {
             markets: Markets::default(),
             teams: CareerTeams::default(),
             contests: Contests::default(),
+            seasons: Vec::new(),
         };
         let running = running(index);
         let mut our_tournament = TournamentState::from_image(&state_image);
@@ -585,6 +586,7 @@ fn world_1996_97s_knockouts_auto_advance_as_upstream_s() {
             markets: Markets::default(),
             teams: CareerTeams::default(),
             contests: Contests::default(),
+            seasons: Vec::new(),
         };
         let running = running(index);
         let mut our_tournament = TournamentState::default();
@@ -732,6 +734,7 @@ fn world_1996_97s_tournaments_auto_advance_as_upstream_s() {
             markets: Markets::default(),
             teams: CareerTeams::default(),
             contests: Contests::default(),
+            seasons: Vec::new(),
         };
         let running = running(index);
         for advance in 0..ADVANCES {

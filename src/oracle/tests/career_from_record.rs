@@ -334,6 +334,7 @@ fn check(env: &mut Env<'_>, case: &Case<'_>) -> bool {
             ..Teams::default()
         },
         contests: Contests::default(),
+        seasons: Vec::new(),
     };
     let mut drawn = drawn;
     drawn.scalars.num_selected_teams_inner = COUNTED_BEFORE;

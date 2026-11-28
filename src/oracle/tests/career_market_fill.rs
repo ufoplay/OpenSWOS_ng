@@ -255,7 +255,7 @@ proptest! {
         };
         let markets = Markets { foreign_pool, transfer_pool: pool.clone(), ..Markets::default() };
         let teams = Teams { selected, ..Teams::default() };
-        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets, teams, contests: Contests::default() };
+        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets, teams, contests: Contests::default(), seasons: Vec::new() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;
         oracle.set_rand2_state(RandState { seed, xor_index, xor_key });

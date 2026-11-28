@@ -134,7 +134,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams { selected, ..Teams::default() },
-            contests: Contests::default(),
+            contests: Contests::default(), seasons: Vec::new(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let records: Vec<[u8; RECORD_LEN]> = records.into_iter().map(|bytes| bytes.try_into().expect("a record")).collect();

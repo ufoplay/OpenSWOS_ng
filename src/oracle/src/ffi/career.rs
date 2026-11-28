@@ -878,7 +878,7 @@ pub(crate) enum SearchedBuffer<'a> {
 /// # Safety
 ///
 /// The lock's holder's; the records their size (checked).
-unsafe fn set_selected(teams: &[([u8; 2], [u8; TEAM_LEN])]) {
+pub(super) unsafe fn set_selected(teams: &[([u8; 2], [u8; TEAM_LEN])]) {
     use super::bindings::diy_competition_c as diy;
     // SAFETY: the caller's.
     unsafe {
@@ -1045,7 +1045,7 @@ pub(crate) fn board(function: BoardFn, teams: &[([u8; 2], [u8; TEAM_LEN])]) -> R
 }
 
 /// The trophy tier a world's other confederation's tie gives (`Conti_TrophyTier`): the test's.
-static mut CONTI_TIER: i32 = -1;
+pub(super) static mut CONTI_TIER: i32 = -1;
 
 /// The trophy tier of a cup of another confederation (src/conti_season.c): the test's.
 #[unsafe(no_mangle)]
@@ -1088,7 +1088,7 @@ pub(crate) fn trophies(
 /// # Safety
 ///
 /// The lock's holder's.
-unsafe fn with_in_play(ids: [Option<u8>; 4], run: impl FnOnce()) -> Result<(), u16> {
+pub(super) unsafe fn with_in_play(ids: [Option<u8>; 4], run: impl FnOnce()) -> Result<(), u16> {
     use super::bindings::swos_data_typed_stubs_c as typed;
     // SAFETY: the caller's; each pointer at its record or none, then cleared.
     unsafe {
@@ -1460,7 +1460,7 @@ pub(crate) fn squad(function: SquadFn, ids: [Option<u8>; 2], statuses: bool) -> 
 }
 
 /// The career's game type (`GAME_TYPE_CAREER`).
-const CAREER_GAME: u16 = 4;
+pub(super) const CAREER_GAME: u16 = 4;
 
 /// Upstream's form after a match on the career's globals: of the club's player of record `slot`
 /// (`Career_UpdateSinglePlayerPostMatchStats`), or, `stand_ins` given, of its line-up's eleven
