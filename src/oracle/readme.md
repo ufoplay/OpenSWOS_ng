@@ -354,6 +354,9 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   knockouts and the other confederations' cups none: `WorldEurope_Active`, `WorldEurope_Places`,
   `Conti_Country` the oracle's stubs) alike: each halt, the qualification, the holders, the
   generator and the career after.
+- `tests/career_init_teams.rs`, a competition's teams readied: random selected teams, clubs,
+  loaded careers, clubs staying in their old clubs: `InitTeams` (`Oracle::career_init_teams`)
+  alike: the career after.
 - `tests/career_national_season.rs`, a national coach's season set up: upstream's regions'
   lists, groups, contests' records and national teams as the world's
   (`Oracle::national_season_tables`, `Oracle::career_contest_templates`), random national teams'

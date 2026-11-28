@@ -3040,3 +3040,9 @@ pub(crate) fn select_teams(
     }
     Ok((super::league::image(), super::tournament::read()))
 }
+
+/// Upstream's competition's teams readied (`InitTeams`) on the career's globals.
+pub(crate) fn init_teams() {
+    // SAFETY: upstream's function on the lock's holder's globals.
+    unsafe { super::bindings::match_sim_c::InitTeams() };
+}

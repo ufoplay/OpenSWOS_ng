@@ -670,6 +670,7 @@ variables = []
 path = "src/match_sim.c"
 functions = [
     "GetPlayerPrice",
+    "InitTeams",
     "UpdatePlayerPositionAndReturnRole",
     "ComputeOldPlayerSkillForViewResult",
     "CalcTeamPriceRankPercentOffset",

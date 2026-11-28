@@ -817,6 +817,11 @@ impl Oracle {
         ffi::career::national_tables()
     }
 
+    /// Upstream's competition's teams readied (`InitTeams`) on the career's globals.
+    pub fn career_init_teams(&mut self) {
+        ffi::career::init_teams();
+    }
+
     /// The regions' weights of a cup's and a tournament's clubs drawn from a team file.
     #[must_use]
     pub fn region_weights(&mut self) -> ([u8; 32], [u8; 32]) {
