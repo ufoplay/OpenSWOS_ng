@@ -219,6 +219,9 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   (`new_player_place`).
 - `career::bid`: the club's bids for another club's players (M7 #6g, `evaluate_bid`): the asking
   price, the bid accepted, countered or refused (`Verdict`).
+- `career::team_file`: the world's team files as the career reads them (M7 #6c2): a team not
+  held read from its file (`team_pointer`), the file loaded once and kept (`load_team_file`,
+  `TeamFiles` the world's), a player by his record or his place (`player_of`, `player_at`).
 - `career::pool`: the career pool (M7 #6h): another club's player the career changed into it
   (`add_pool_player`), a team's record patched with its players (`patch_team`), the selected
   teams given them (`apply_all`, `apply_settled`, `apply_pending`: the pending of a range of the

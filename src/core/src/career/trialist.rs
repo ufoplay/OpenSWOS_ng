@@ -532,6 +532,7 @@ mod tests {
                 selected,
                 tmd: Vec::new(),
                 current: Box::new([0; CAREER_RECORD_LEN]),
+                file: None,
             },
         }
     }

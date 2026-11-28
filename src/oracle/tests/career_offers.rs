@@ -321,7 +321,7 @@ proptest! {
             })
             .collect();
         let markets = Markets { transfer_offers: transfer_offers.try_into().expect("five offers"), ..Markets::default() };
-        let teams = Teams { selected, tmd, current: Box::new(current) };
+        let teams = Teams { selected, tmd, current: Box::new(current), file: None };
         let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets, teams };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;

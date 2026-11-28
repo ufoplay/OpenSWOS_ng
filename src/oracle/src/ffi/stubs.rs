@@ -518,14 +518,40 @@ pub(crate) extern "C-unwind" fn WorldPlayoff_StageTitle(_stage: i32) -> *const c
     std::ptr::null()
 }
 
-/// The records' loaders a pool's swaps read (the career's, src/data_json.c): none.
+/// A country's team file loaded (src/data_json.c, the career's; a pool's swaps read it too): the
+/// test's world file of that number ([`WORLD_FILES`]: its count word, host-native, and its
+/// records), its records' count; else none.
+///
+/// # Safety
+///
+/// `buffer` is the team files' buffer (`_teamFileBuffer`), as upstream's loader passes it.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn DataJson_LoadTeamFileForCountry(
-    _country: c_int,
-    _buffer: *mut u8,
-    _most: c_int,
+pub(crate) unsafe extern "C-unwind" fn DataJson_LoadTeamFileForCountry(
+    country: c_int,
+    buffer: *mut u8,
+    most: c_int,
 ) -> c_int {
-    0
+    let files = WORLD_FILES.lock().expect("the files");
+    let Some((_, records)) = files
+        .iter()
+        .find(|(number, _)| c_int::from(*number) == country)
+    else {
+        return 0;
+    };
+    let count = records.len().min(usize::try_from(most).unwrap_or_default());
+    // SAFETY: the buffer holds a count word and the most records upstream asks for.
+    unsafe {
+        let word = u16::try_from(count)
+            .expect("a file's records")
+            .to_ne_bytes();
+        buffer.copy_from_nonoverlapping(word.as_ptr(), COUNT_WORD);
+        for (at, record) in records.iter().take(count).enumerate() {
+            buffer
+                .add(COUNT_WORD + at * TEAM_RECORD)
+                .copy_from_nonoverlapping(record.as_ptr(), TEAM_RECORD);
+        }
+    }
+    c_int::try_from(count).expect("a file's records")
 }
 
 /// See [`DataJson_LoadTeamFileForCountry`].
@@ -941,20 +967,20 @@ pub(crate) extern "C-unwind" fn ModHooks_CareerEvent(
 pub(crate) extern "C-unwind" fn LongBench_LeagueMatch(_on: i32) {}
 
 /// A team file's records at most (`TEAM_FILE_MAX_TEAMS`), a record's bytes, its count word's.
-const TEAM_FILE_TEAMS: usize = 256;
+pub(crate) const TEAM_FILE_TEAMS: usize = 256;
 
 /// See [`TEAM_FILE_TEAMS`].
 const TEAM_RECORD: usize = 684;
 
 /// See [`TEAM_FILE_TEAMS`].
-const COUNT_WORD: usize = 2;
+pub(crate) const COUNT_WORD: usize = 2;
 
 /// The team files' buffer's bytes (`TEAM_FILE_BUFFER_SIZE`: a count word, then the records).
 const TEAM_FILE_BUFFER: usize = COUNT_WORD + TEAM_RECORD * TEAM_FILE_TEAMS;
 
 /// The team file loaded (src/swos_amiga_data_stubs.c `_teamFileBuffer`), which upstream's
-/// `GetTeamPointer` loads a team not held into: never loaded here (the career tests hold their
-/// teams), its storage the link's.
+/// `GetTeamPointer` loads a team not held into: a test's world files'
+/// ([`WORLD_FILES`]), its storage the link's.
 #[unsafe(no_mangle)]
 pub(crate) static mut _teamFileBuffer: [u8; TEAM_FILE_BUFFER] = [0; TEAM_FILE_BUFFER];
 
@@ -973,11 +999,23 @@ pub(crate) extern "C-unwind" fn ShowFsErrorByCode(_code: u16) {
     unreachable!("a team file's error: the career tests hold their teams")
 }
 
-/// A team file's first global number (src/world.c `World_GlobalBase`): never reached here, no
-/// team file loaded.
+/// The world's team files a test sets (`DataJson_LoadTeamFileForCountry`'s): each's number and
+/// records; none by default.
+pub(crate) static WORLD_FILES: std::sync::Mutex<Vec<(u8, Vec<[u8; TEAM_RECORD]>)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Each team file's first global number a test sets (`World_GlobalBase`'s): none by default.
+pub(crate) static FILE_BASES: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+
+/// A team file's first global number (src/world.c `World_GlobalBase`): the test's
+/// ([`FILE_BASES`]); never reached without them.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn World_GlobalBase(_file: u8) -> u16 {
-    unreachable!("a team file's numbers: the career tests hold their teams")
+pub(crate) extern "C-unwind" fn World_GlobalBase(file: u8) -> u16 {
+    *FILE_BASES
+        .lock()
+        .expect("the bases")
+        .get(usize::from(file))
+        .expect("a team file's numbers: the test's bases")
 }
 
 /// Whether a team's record by its number is upstream's (the career's held teams: a career

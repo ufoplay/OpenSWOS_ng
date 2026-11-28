@@ -72,7 +72,7 @@ proptest! {
             club,
             season: SeasonTotals::default(),
             markets: Markets::default(),
-            teams: Teams { selected, tmd, current },
+            teams: Teams { selected, tmd, current, file: None },
         };
         load(&mut oracle, &fields, &state).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
@@ -81,6 +81,7 @@ proptest! {
             HeldTeam::Club => 1,
             HeldTeam::Selected(at) => 2 + at,
             HeldTeam::Tmd(at) => 1000 + at,
+            HeldTeam::File(at) => 2000 + at,
         };
         prop_assert_eq!(
             oracle.career_cached_team(number, auto_advance),
@@ -89,7 +90,7 @@ proptest! {
         );
         let tmd = match state.held_team(number, auto_advance) {
             Some(HeldTeam::Tmd(at)) => Some(at),
-            Some(HeldTeam::Current | HeldTeam::Club | HeldTeam::Selected(_)) | None => {
+            Some(HeldTeam::Current | HeldTeam::Club | HeldTeam::Selected(_) | HeldTeam::File(_)) | None => {
                 let counted = usize::from(state.scalars.tmd_team_count);
                 state.teams.tmd.iter().take(counted).position(|record| u16::from_be_bytes([record[0], record[1]]) == number)
             }

@@ -330,12 +330,20 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   the bid set in `_offerOrdinals`, the verdict read from `_teamWillingToSellOrExchange`, its
   screen `_playerTransferMenu` the oracle's) alike, the chairman's message, the career and the
   generator after.
+- `tests/career_team_file.rs`, the world's team files: random held teams, world files of two
+  countries (`Oracle::set_world_team_files`: `DataJson_LoadTeamFileForCountry` and
+  `World_GlobalBase`, the oracle's stubs, serving them and World 1996-97's first global numbers),
+  a file loaded or not, a pool, both games: `GetTeamPointer`, `LoadTeamFile`, `GetPlayerAtIndex`
+  (`Oracle::career_team_lookup`; `GetPlayer` the oracle's) alike, the team reached, the player's
+  record and the career after (the harness sets and reads the file loaded: `_teamFileBuffer`,
+  `_lastLoadedExtNumber`, `_teamsLoaded`).
 - `tests/career_pool.rs`, the career pool: a random pool (its players mostly of a few teams',
   placed within a team's, of few phases; its count and those pending now and then past them),
   random selected teams of those few, the view's phase, a season's game now and then; a player
   added, a team's record patched, the selected teams given the pool's players (all, the settled,
-  the pending of random phases): `AddCareerPoolPlayer`…`DIY_AdvanceFixtureIndex`
-  (`Oracle::career_pool`) alike, the career and the record patched after.
+  the pending of random phases; a file loaded now and then, which a player added marks stale):
+  `AddCareerPoolPlayer`…`DIY_AdvanceFixtureIndex` (`Oracle::career_pool`) alike, the career and
+  the record patched after.
 - `tests/career_board.rs`, the board's confidence: a random career (its league's slot a random
   competition of the club's, its expected rank, history, trophies' score and flags, division; a
   national team's manager now and then): the confidence, the trophies' score updated, the history

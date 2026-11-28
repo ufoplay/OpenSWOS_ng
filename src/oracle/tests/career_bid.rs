@@ -212,7 +212,7 @@ proptest! {
             current[..RECORD_LEN].copy_from_slice(&selling);
             scalars.current_team_number = seller;
         }
-        let state_teams = Teams { selected, tmd, current: Box::new(current) };
+        let state_teams = Teams { selected, tmd, current: Box::new(current), file: None };
         let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: state_teams };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (rand_seed, xor_index, xor_key) = rand2;

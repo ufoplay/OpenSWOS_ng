@@ -550,6 +550,7 @@ pub(crate) mod tests {
                 selected: vec![selected()],
                 tmd: Vec::new(),
                 current: Box::new([0; CAREER_RECORD_LEN]),
+                file: None,
             },
         };
         let mut team = state.club_team().expect("the club");

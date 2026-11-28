@@ -222,7 +222,7 @@ fn keepers_fit(
             };
             MatchTeam::career(&state.teams.current, line_up)
         }
-        HeldTeam::Selected(_) | HeldTeam::Tmd(_) => record_team(state, team)?,
+        HeldTeam::Selected(_) | HeldTeam::Tmd(_) | HeldTeam::File(_) => record_team(state, team)?,
     };
     Ok(available_keepers(&counted, rules)?.available)
 }
@@ -237,7 +237,9 @@ fn outfield_fit(
 ) -> Result<u16, RosterError> {
     let counted = match team {
         HeldTeam::Club => state.club_team()?,
-        HeldTeam::Current | HeldTeam::Selected(_) | HeldTeam::Tmd(_) => record_team(state, team)?,
+        HeldTeam::Current | HeldTeam::Selected(_) | HeldTeam::Tmd(_) | HeldTeam::File(_) => {
+            record_team(state, team)?
+        }
     };
     Ok(available_starters(&counted, rules)?.available)
 }

@@ -31,7 +31,7 @@ pub struct CareerState {
 /// selected teams (`_selectedTeams`, the scalars' `num_selected_teams_inner` of them counted),
 /// the transfer market's (the TMD pool, `_tmdFileBuffer`, the scalars' `tmd_team_count` of them
 /// counted), the menus' current team (`_currentTeam`, a career club's buffer: its record and 16
-/// reserves).
+/// reserves); the world's team file loaded (`_teamFileBuffer`, not saved).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Teams {
     /// The selected teams.
@@ -40,17 +40,32 @@ pub struct Teams {
     pub tmd: Vec<[u8; RECORD_LEN]>,
     /// The current team.
     pub current: Box<[u8; CAREER_RECORD_LEN]>,
+    /// The team file loaded: none when none is, or when the career pool changed since
+    /// (`_teamsLoaded`, `_lastLoadedExtNumber`'s 255).
+    pub file: Option<TeamFile>,
 }
 
 impl Default for Teams {
-    /// None, the current team cleared.
+    /// None, the current team cleared, no team file loaded.
     fn default() -> Self {
         Self {
             selected: Vec::new(),
             tmd: Vec::new(),
             current: Box::new([0; CAREER_RECORD_LEN]),
+            file: None,
         }
     }
+}
+
+/// A world's team file as the career loaded it (`_teamFileBuffer`): its number
+/// (`_lastLoadedExtNumber`), its records (each's global number set, the career's changes to its
+/// teams on them).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamFile {
+    /// Its number.
+    pub number: u8,
+    /// Its records.
+    pub records: Vec<[u8; RECORD_LEN]>,
 }
 
 /// A team the career holds: the menus' current team, the career club, a selected team (its
@@ -65,6 +80,8 @@ pub enum HeldTeam {
     Selected(usize),
     /// A transfer market's team.
     Tmd(usize),
+    /// A record of the team file loaded.
+    File(usize),
 }
 
 /// The bytes of a foreign market player's record (`sizeof(MarketPlayer)`: his team's number,
@@ -217,8 +234,8 @@ impl CareerState {
         Some(std::array::from_fn(|slot| team.price(slot).cast_unsigned()))
     }
 
-    /// The record of `team`: a selected or a transfer market's team's, or the first 684 bytes of
-    /// the current team's or the club's buffer.
+    /// The record of `team`: a selected, a transfer market's or the team file's team's, or the
+    /// first 684 bytes of the current team's or the club's buffer.
     #[must_use]
     pub fn held_record(&self, team: HeldTeam) -> Option<&[u8; RECORD_LEN]> {
         match team {
@@ -226,6 +243,19 @@ impl CareerState {
             HeldTeam::Club => self.club.first_chunk::<RECORD_LEN>(),
             HeldTeam::Selected(at) => self.teams.selected.get(at),
             HeldTeam::Tmd(at) => self.teams.tmd.get(at),
+            HeldTeam::File(at) => self.teams.file.as_ref()?.records.get(at),
+        }
+    }
+
+    /// The record of `team` to change, as [`Self::held_record`]'s.
+    #[must_use]
+    pub fn held_record_mut(&mut self, team: HeldTeam) -> Option<&mut [u8; RECORD_LEN]> {
+        match team {
+            HeldTeam::Current => self.teams.current.first_chunk_mut::<RECORD_LEN>(),
+            HeldTeam::Club => self.club.first_chunk_mut::<RECORD_LEN>(),
+            HeldTeam::Selected(at) => self.teams.selected.get_mut(at),
+            HeldTeam::Tmd(at) => self.teams.tmd.get_mut(at),
+            HeldTeam::File(at) => self.teams.file.as_mut()?.records.get_mut(at),
         }
     }
 

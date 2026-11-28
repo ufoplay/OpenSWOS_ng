@@ -60,7 +60,8 @@ pub enum ScalarValue {
 pub type MarketRecords = ffi::career::MarketRecords;
 
 /// The career's other teams' records: the selected teams, the transfer market's, the current
-/// team (upstream's `TeamFileEx` records, the current team a career club's buffer).
+/// team (upstream's `TeamFileEx` records, the current team a career club's buffer), the team
+/// file loaded.
 pub type TeamRecords = ffi::career::TeamRecords;
 
 /// The season's totals upstream keeps outside the save (src/swos_amiga_data_imports.c).
@@ -111,6 +112,17 @@ pub enum CareerFn {
         /// The period start's credit.
         credit: i32,
     },
+}
+
+/// A lookup of upstream's among the career's teams (src/career_teams.c, src/teams.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeamLookup {
+    /// `GetTeamPointer` of this team's number.
+    Pointer(u16),
+    /// `LoadTeamFile` of this team file's number.
+    Load(u8),
+    /// `GetPlayerAtIndex` of this team's number and this place.
+    PlayerAt(u16, u16),
 }
 
 /// A unit of upstream's career pool (src/transfer_market.c).
@@ -718,6 +730,34 @@ impl Oracle {
         squad_numbers: bool,
     ) -> Result<RosterOutcome, u16> {
         ffi::career::roster(call, squad_numbers)
+    }
+
+    /// The world's team files upstream's loader reads (each's number and records) and each team
+    /// file's first global number, by file number (`DataJson_LoadTeamFileForCountry`,
+    /// `World_GlobalBase`, the oracle's stubs).
+    pub fn set_world_team_files(
+        &mut self,
+        files: Vec<(u8, Vec<[u8; POOL_TEAM_LEN]>)>,
+        bases: Vec<u16>,
+    ) {
+        ffi::career::set_world_files(files, bases);
+    }
+
+    /// Upstream's `lookup` among the career's teams (`GetTeamPointer` its own: the team files
+    /// loaded; an automatic advance or not, a season's game or a career's): the team reached (0
+    /// the current team, 1 the career club, 2 + its place a selected team, 1000 + its place a
+    /// transfer market's, 2000 + its place the team file's) and the player's record in it; or,
+    /// for a file's load, its result.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_team_lookup(
+        &mut self,
+        lookup: TeamLookup,
+        (auto_advance, season): (bool, bool),
+    ) -> Result<(usize, usize), u16> {
+        ffi::career::team_lookup(lookup, (auto_advance, season))
     }
 
     /// Upstream's `call` on the career pool, on the career's globals, a season's game or a

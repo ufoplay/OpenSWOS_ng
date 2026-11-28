@@ -7,8 +7,8 @@
 //! file's, or the selected teams' (all of them, those settled, or those still pending of a range
 //! of phases).
 //!
-//! Upstream also marks the team file's cache stale when a player is added
-//! (`_lastLoadedExtNumber = 255`): it joins with the team files (#6c2).
+//! A player added marks the team file loaded stale (`_lastLoadedExtNumber = 255`): the next team
+//! read from a file loads it again, the pool's players on it (`career::team_file`).
 
 use thiserror::Error;
 
@@ -57,7 +57,8 @@ pub enum PoolError {
 
 /// The player `ordinal` of team `team`, his record `player`, into the career pool
 /// (`AddCareerPoolPlayer`): the next record, his team's number (its country first), his place,
-/// the view's phase (`_viewRandomPhase`); the pool's players counted on, one more pending.
+/// the view's phase (`_viewRandomPhase`); the pool's players counted on, one more pending; the
+/// team file loaded marked stale.
 ///
 /// # Errors
 ///
@@ -80,6 +81,7 @@ pub fn add_pool_player(
     entry[PLAYER_AT..].copy_from_slice(player);
     scalars.num_foreign_market_players_2 = count.wrapping_add(1);
     scalars.pending_foreign_player_count = scalars.pending_foreign_player_count.wrapping_add(1);
+    state.teams.file = None;
     Ok(())
 }
 

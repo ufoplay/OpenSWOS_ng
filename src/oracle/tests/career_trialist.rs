@@ -76,7 +76,7 @@ proptest! {
             club: Box::new(club),
             season: SeasonTotals::default(),
             markets: Markets::default(),
-            teams: Teams { selected, tmd, current },
+            teams: Teams { selected, tmd, current, file: None },
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;

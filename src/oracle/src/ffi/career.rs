@@ -15,7 +15,7 @@ use super::bindings::teams_c as teams;
 use crate::career::{
     BidOrdinals, BoardFn, CLUB_RECORD, CareerFn, FillCall, MarketFn, OfferCall, POOL_PLAYER_LEN,
     POOL_TEAM_LEN, PoolCall, RosterCall, RosterOutcome, ScalarField, ScalarKind, ScalarValue,
-    SeasonTotals, SquadFn, StatsSides,
+    SeasonTotals, SquadFn, StatsSides, TeamLookup,
 };
 
 unsafe extern "C" {
@@ -1817,8 +1817,184 @@ pub(crate) fn market(function: MarketFn) -> Result<u32, u16> {
 }
 
 /// The career's other teams' records, as the oracle sets and reads them: the selected teams, the
-/// transfer market's, the current team.
-pub(crate) type TeamRecords = (Vec<[u8; TEAM_LEN]>, Vec<[u8; TEAM_LEN]>, [u8; CLUB_RECORD]);
+/// transfer market's, the current team, the team file loaded (its number and records; none when
+/// none is, or it is marked stale).
+pub(crate) type TeamRecords = (
+    Vec<[u8; TEAM_LEN]>,
+    Vec<[u8; TEAM_LEN]>,
+    [u8; CLUB_RECORD],
+    Option<(u8, Vec<[u8; TEAM_LEN]>)>,
+);
+
+/// No team file loaded's number (`_lastLoadedExtNumber`'s 255).
+const NO_FILE_LOADED: u8 = 0xFF;
+
+/// The team file loaded set (`_teamFileBuffer`'s count word and records, `_lastLoadedExtNumber`,
+/// `_teamsLoaded`); none, none loaded.
+fn set_file(file: Option<&(u8, Vec<[u8; TEAM_LEN]>)>) {
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    use super::stubs::{COUNT_WORD, TEAM_FILE_TEAMS};
+    // SAFETY: plain writes of globals the lock's holder owns, within the buffer (checked).
+    unsafe {
+        let buffer = (&raw mut super::stubs::_teamFileBuffer)
+            .as_mut()
+            .expect("a global");
+        buffer.fill(0);
+        match file {
+            Some((number, records)) => {
+                assert!(records.len() <= TEAM_FILE_TEAMS, "a file's records");
+                let count = u16::try_from(records.len()).expect("a file's records");
+                buffer[..COUNT_WORD].copy_from_slice(&count.to_ne_bytes());
+                for (at, record) in records.iter().enumerate() {
+                    let start = COUNT_WORD + at * TEAM_LEN;
+                    buffer[start..start + TEAM_LEN].copy_from_slice(record);
+                }
+                typed::_lastLoadedExtNumber = *number;
+                typed::_teamsLoaded = 1;
+            }
+            None => {
+                typed::_lastLoadedExtNumber = NO_FILE_LOADED;
+                typed::_teamsLoaded = 0;
+            }
+        }
+    }
+}
+
+/// The team file loaded as upstream has it: none when none is or it is marked stale.
+fn file() -> Option<(u8, Vec<[u8; TEAM_LEN]>)> {
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    use super::stubs::{COUNT_WORD, TEAM_FILE_TEAMS};
+    // SAFETY: plain reads of globals the lock's holder owns, within the buffer.
+    unsafe {
+        let number = typed::_lastLoadedExtNumber;
+        if typed::_teamsLoaded == 0 || number == NO_FILE_LOADED {
+            return None;
+        }
+        let buffer = (&raw const super::stubs::_teamFileBuffer)
+            .as_ref()
+            .expect("a global");
+        let count = usize::from(u16::from_ne_bytes([buffer[0], buffer[1]]));
+        let records = (0..count.min(TEAM_FILE_TEAMS))
+            .map(|at| {
+                let start = COUNT_WORD + at * TEAM_LEN;
+                buffer[start..start + TEAM_LEN]
+                    .try_into()
+                    .expect("a record")
+            })
+            .collect();
+        Some((number, records))
+    }
+}
+
+/// The world's team files a test sets, and each file's first global number (by file number):
+/// what upstream's loader reads (`DataJson_LoadTeamFileForCountry`, `World_GlobalBase`, the
+/// oracle's stubs).
+pub(crate) fn set_world_files(files: Vec<(u8, Vec<[u8; TEAM_LEN]>)>, bases: Vec<u16>) {
+    *super::stubs::WORLD_FILES.lock().expect("the files") = files;
+    *super::stubs::FILE_BASES.lock().expect("the bases") = bases;
+}
+
+/// Where `found` lies among the career's teams: 0 the current team, 1 the career club, 2 + its
+/// place a selected team, 1000 + its place a transfer market's, 2000 + its place the team
+/// file's; and its offset in its team's record.
+fn located(found: *const u8) -> (usize, usize) {
+    use super::bindings::diy_competition_c as diy;
+    use super::stubs::{COUNT_WORD, TEAM_FILE_TEAMS};
+    let address = found.addr();
+    let base = |start: *const u8| start.addr();
+    let regions = [
+        (
+            base((&raw const buffers::_currentTeam).cast()),
+            CLUB_RECORD,
+            1,
+            0,
+        ),
+        (
+            base((&raw const buffers::_careerTeam).cast()),
+            CLUB_RECORD,
+            1,
+            1,
+        ),
+        (
+            base((&raw const diy::_selectedTeams).cast()),
+            TEAM_LEN,
+            super::stubs::SELECTED_TEAMS,
+            2,
+        ),
+        (
+            base((&raw const buffers::_tmdFileBuffer).cast()),
+            TEAM_LEN,
+            TMD_RECORDS,
+            1000,
+        ),
+        (
+            // SAFETY: an address past the count word, within the buffer.
+            base(unsafe {
+                (&raw const super::stubs::_teamFileBuffer)
+                    .cast::<u8>()
+                    .add(COUNT_WORD)
+            }),
+            TEAM_LEN,
+            TEAM_FILE_TEAMS,
+            2000,
+        ),
+    ];
+    regions
+        .into_iter()
+        .find_map(|(start, len, count, code)| {
+            let offset = address.checked_sub(start)?;
+            (offset < len * count).then(|| (code + offset / len, offset % len))
+        })
+        .expect("an address among the career's teams")
+}
+
+/// Upstream's lookups of the career's teams and their players (src/career_teams.c
+/// `GetTeamPointer`, src/teams.c `LoadTeamFile`, `GetPlayerAtIndex`; an automatic advance or
+/// not, a career's game or a season's): the team reached (as [`located`]'s code) and the
+/// player's record in it, or the file's load's result; or its halt.
+pub(crate) fn team_lookup(
+    call: TeamLookup,
+    (auto_advance, season): (bool, bool),
+) -> Result<(usize, usize), u16> {
+    use super::bindings::teams_c as teams;
+    /// The games: a season's, a career's (`GAME_TYPE_SEASON`, `GAME_TYPE_CAREER`).
+    const GAMES: (u16, u16) = (3, 4);
+    /// A team record's header's bytes (`sizeof(TeamFile)`): what `GetPlayer`'s address is taken
+    /// before.
+    const HEADER: usize = 76;
+    let (season_game, career_game) = GAMES;
+    // SAFETY: the lock's holder's globals set, then upstream's lookup; the address it gives
+    // compared with the buffers'.
+    unsafe {
+        let game = super::stubs::_gameType;
+        super::stubs::_gameType = if season { season_game } else { career_game };
+        imports::_careerAutoAdvanceInProgress = [u16::from(auto_advance)];
+        super::stubs::CAREER_TEAMS = true;
+        let mut found = (0, 0);
+        let halt = super::halting(|| match call {
+            TeamLookup::Pointer(team) => {
+                found = located(super::stubs::GetTeamPointer(team).cast_const().cast());
+            }
+            TeamLookup::Load(number) => {
+                found = (
+                    usize::from(teams::LoadTeamFile(u16::from(number)).cast_unsigned()),
+                    0,
+                );
+            }
+            TeamLookup::PlayerAt(team, place) => {
+                let player = teams::GetPlayerAtIndex(team, place)
+                    .cast_const()
+                    .wrapping_add(HEADER);
+                let (code, offset) = located(player);
+                found = (code, (offset - HEADER) / POOL_PLAYER_LEN);
+            }
+        });
+        super::stubs::CAREER_TEAMS = false;
+        imports::_careerAutoAdvanceInProgress = [0];
+        super::stubs::_gameType = game;
+        halt.map(|()| found)
+    }
+}
 
 /// The lengths the last teams set: the selected teams', the transfer market's.
 static TEAM_LENGTHS: std::sync::Mutex<(usize, usize)> = std::sync::Mutex::new((0, 0));
@@ -1830,7 +2006,8 @@ const TMD_RECORDS: usize = 160;
 /// rest of each cleared), the current team.
 pub(crate) fn set_teams(teams: &TeamRecords) {
     use super::bindings::diy_competition_c as diy;
-    let (selected, tmd, current) = teams;
+    let (selected, tmd, current, file) = teams;
+    set_file(file.as_ref());
     assert!(
         selected.len() <= super::stubs::SELECTED_TEAMS,
         "the selected teams"
@@ -1886,7 +2063,7 @@ pub(crate) fn teams() -> TeamRecords {
         )
         .try_into()
         .expect("the current team");
-        (selected, tmd, current)
+        (selected, tmd, current, file())
     }
 }
 

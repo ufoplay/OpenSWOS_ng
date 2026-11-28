@@ -6,8 +6,8 @@
 //! those pending mostly within them), random selected teams of those few (now and then twice
 //! one), the view's phase random, a season's game now and then; a random call (a player added,
 //! a team's record patched, the selected teams given the pool's players, the settled or those
-//! pending of random phases, now and then past a byte): the career after alike, a record patched
-//! alike. Cases ours refuses (a full pool, players read past its records, more pending than in
+//! pending of random phases, now and then past a byte), a team file loaded now and then (a
+//! player added marks it stale): the career after alike, a record patched alike. Cases ours refuses (a full pool, players read past its records, more pending than in
 //! it, a place past a team's players: upstream writes or reads past them) are left out.
 #![cfg(not(oracle_unavailable))]
 
@@ -19,7 +19,9 @@ use openswos_core::career::match_stats::Game;
 use openswos_core::career::pool::{
     PoolError, add_pool_player, apply_all, apply_pending, apply_settled, patch_team,
 };
-use openswos_core::career::state::{CareerState, MARKET_PLAYER_LEN, Markets, SeasonTotals, Teams};
+use openswos_core::career::state::{
+    CareerState, MARKET_PLAYER_LEN, Markets, SeasonTotals, TeamFile, Teams,
+};
 use openswos_core::sim::{CAREER_RECORD_LEN, PLAYER_LEN, PLAYERS, RECORD_LEN};
 use openswos_oracle::Oracle;
 use openswos_oracle::career::PoolCall;
@@ -33,6 +35,9 @@ const PHASES: u8 = 8;
 
 /// The pool's records past its players at most (room for one added).
 const ROOM: usize = 3;
+
+/// A team file's number that marks none loaded (`_lastLoadedExtNumber`'s 255).
+const NO_FILE: u8 = 0xFF;
 
 /// A team's number: mostly one of [`TEAMS`].
 fn number() -> impl Strategy<Value = u16> {
@@ -139,10 +144,11 @@ proptest! {
             prop_oneof![6 => Just(None), 1 => any::<u16>().prop_map(Some)],
             prop_oneof![4 => any::<prop::sample::Index>().prop_map(Ok), 1 => any::<u16>().prop_map(Err)],
         ),
-        (selected, phase, season) in (
+        (selected, phase, season, loaded) in (
             prop::collection::vec(team(), 0..5),
             any::<u8>(),
             prop::bool::weighted(0.2),
+            prop::option::weighted(0.3, (any::<u8>(), prop::collection::vec(team(), 1..3))),
         ),
         call in call(),
     ) {
@@ -164,7 +170,8 @@ proptest! {
             ..CareerScalars::default()
         };
         let markets = Markets { foreign_pool, ..Markets::default() };
-        let teams = Teams { selected, tmd: Vec::new(), current: Box::new([0; CAREER_RECORD_LEN]) };
+        let file = loaded.map(|(number, records)| TeamFile { number: number.min(NO_FILE - 1), records });
+        let teams = Teams { selected, tmd: Vec::new(), current: Box::new([0; CAREER_RECORD_LEN]), file };
         let drawn = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets, teams };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;

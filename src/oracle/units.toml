@@ -639,7 +639,9 @@ variables = ["_goalieFaces", "_useIndividualPlayerSkinColor"]
 # (`GetPlayer`) is the oracle's, from the call's teams. The selected teams' average value (M6
 # #10p), over the selected teams the oracle holds. A player removed from the career club (M7
 # #5a: `RemovePlayerFromTeam`; a world's squad numbers, `World_SquadNumbers`, and own players
-# leaving, `SquadExtras_OwnLeaving`, the oracle's stubs).
+# leaving, `SquadExtras_OwnLeaving`, the oracle's stubs). A team file loaded and a player by his
+# place (M7 #6c2: the world's files and their first global numbers the tests', through
+# `DataJson_LoadTeamFileForCountry` and `World_GlobalBase`, the oracle's stubs).
 [[unit]]
 path = "src/teams.c"
 functions = [
@@ -648,6 +650,8 @@ functions = [
     "GetDisplayedPlayerValue",
     "RemovePlayerFromTeam",
     "Team_IsOutsideLeague",
+    "LoadTeamFile",
+    "GetPlayerAtIndex",
 ]
 variables = ["_currentTeamNumber", "_playerPositions"]
 
@@ -863,7 +867,7 @@ variables = [
 path = "src/swos_data_typed_stubs.c"
 # What the match's money writes and nothing reads: a league's receipts' index, the gate's factor;
 # the career's competitions in play besides its league (the season's money counts their slots);
-# whether the transfer pool is loaded (M7 #6e).
+# whether the transfer pool is loaded (M7 #6e); the team file loaded (#6c2).
 variables = [
     "_ballSpeed",
     "_gateReceiptsFactor",
@@ -872,6 +876,8 @@ variables = [
     "_tertiaryCompetitionPtr",
     "_quaternaryCompetitionPtr",
     "_poolplyrLoaded",
+    "_lastLoadedExtNumber",
+    "_teamsLoaded",
 ]
 
 [[data]]

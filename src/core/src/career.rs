@@ -20,6 +20,7 @@ pub mod season_money;
 pub mod squad;
 pub mod state;
 pub mod tables;
+pub mod team_file;
 pub mod trialist;
 pub mod trophies;
 pub mod wages;

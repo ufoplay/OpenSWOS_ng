@@ -313,7 +313,7 @@ proptest! {
         scalars.num_selected_teams_inner = u16::try_from(teams.len()).expect("few");
         let selected = teams.iter().map(|(_, record)| *record).collect();
         let current = Box::new([0; CAREER_RECORD_LEN]);
-        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams { selected, tmd: Vec::new(), current } };
+        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams { selected, tmd: Vec::new(), current, file: None } };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let state_of = |(seed, xor_index, xor_key): (u8, u8, u8)| RandState { seed, xor_index, xor_key };
         oracle.set_rand_state(state_of(rand));
