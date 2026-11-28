@@ -244,6 +244,10 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   second generator saved and reseeded by the record and the season, its teams selected (#8g1),
   started from its record, readied (`init_teams`, `InitTeams`) and played (#8f), the results'
   squads and loads the career's (`CareerLoads`), the session put back.
+- `career::season_end`: a country's competitions at the season's end (M7 #8h2): so far the
+  promotion play-off a league's division leads to (`division_playoff`, #8h2b1: its links' play-off
+  and pairs, for the leagues `rules/competition_classes.json` names; `World::advanced_from`, the
+  cups advanced from another record).
 - `career::season_scratch`: the season end's divisions' scratch (M7 #8h2a, `Scratch`): each
   team's move of division by its global number, loaded from the career's table and saved back;
   a league's promotions and relegations counted (`count_moves`), a play-off's weights applied

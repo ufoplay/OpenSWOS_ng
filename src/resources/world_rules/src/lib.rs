@@ -21,7 +21,7 @@ pub mod team_pools;
 pub mod uefa_seeds;
 
 pub use calendar::Calendar;
-pub use competition_classes::CompetitionClasses;
+pub use competition_classes::{AdvancedFrom, CompetitionClasses};
 pub use country_details::{CountryDetail, CountryDetails};
 pub use draws::{BestPlaced, Draws, OwnDraw, Pattern, Ranking, StageDraw};
 pub use file::{RulesFile, read, write};

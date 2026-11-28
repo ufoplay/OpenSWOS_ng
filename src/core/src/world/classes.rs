@@ -3,12 +3,12 @@
 //! records by address, a competition's own record and the copy a career plays it in apart
 //! (src/swos_amiga_ptr_imports.c): so does each class here.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use openswos_competitions_json_resource::SymbolId;
 use openswos_world_rules_resource::CompetitionClasses;
 
-use super::competitions::{CompetitionRef, competition_ref};
+use super::competitions::{CompetitionRef, CupRef, LeagueRef, Resolver, competition_ref};
 use super::ids::Ids;
 use super::rules::at;
 use super::tables::CareerContest;
@@ -61,6 +61,53 @@ pub(crate) fn classes(
     Some(Classes {
         national_teams: national_teams?,
         continental: continental?,
+    })
+}
+
+/// The season end's classes: the leagues whose divisions play their promotion play-offs, the
+/// cups advanced from another record (by cup).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct SeasonClasses {
+    /// The leagues of promotion play-offs.
+    pub(crate) promotion_play_offs: BTreeSet<LeagueRef>,
+    /// Each cup advanced from another record, and that record.
+    pub(crate) advanced_from: BTreeMap<CupRef, CupRef>,
+}
+
+/// The season end's classes of `file`, each id a league's or a cup's as its list wants:
+/// `None` (each reported) when one is not.
+pub(crate) fn season_classes(
+    file: &CompetitionClasses,
+    resolver: &mut Resolver<'_>,
+) -> Option<SeasonClasses> {
+    let mut valid = true;
+    let mut promotion_play_offs = BTreeSet::new();
+    for (index, id) in file.promotion_play_offs.iter().enumerate() {
+        let field = Field::key("promotion_play_offs").index(index);
+        match resolver.league(id, || at::<CompetitionClasses>(&field)) {
+            Some(league) => {
+                promotion_play_offs.insert(league);
+            }
+            None => valid = false,
+        }
+    }
+    let mut advanced_from = BTreeMap::new();
+    for (index, entry) in file.advanced_from.iter().enumerate() {
+        let field = Field::key("advanced_from").index(index);
+        let cup = resolver.cup(&entry.cup, || at::<CompetitionClasses>(&field.then("cup")));
+        let record = resolver.cup(&entry.record, || {
+            at::<CompetitionClasses>(&field.then("record"))
+        });
+        match (cup, record) {
+            (Some(cup), Some(record)) => {
+                advanced_from.insert(cup, record);
+            }
+            (None, _) | (_, None) => valid = false,
+        }
+    }
+    valid.then_some(SeasonClasses {
+        promotion_play_offs,
+        advanced_from,
     })
 }
 

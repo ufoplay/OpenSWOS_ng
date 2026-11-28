@@ -86,5 +86,18 @@
     "_friendly",
     "_friendlyCopy",
     "_copaLibertadores"
+  ],
+  "promotion_play_offs": [
+    "_englishLeague"
+  ],
+  "advanced_from": [
+    {
+      "cup": "_englishCup",
+      "record": "_englishCup_1"
+    },
+    {
+      "cup": "_englishLeagueCup",
+      "record": "_englishLeagueCup_1"
+    }
   ]
 }

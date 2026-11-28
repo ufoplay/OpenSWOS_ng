@@ -627,6 +627,8 @@ mod tests {
             competition_classes: Some(CompetitionClasses {
                 national_teams: vec![id("_worldCup")],
                 continental: vec![id("_euroCup"), id("_copaLibertadores")],
+                promotion_play_offs: Vec::new(),
+                advanced_from: Vec::new(),
             }),
             draws: None,
             league_splits: None,

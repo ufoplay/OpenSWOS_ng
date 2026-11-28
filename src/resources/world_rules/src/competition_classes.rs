@@ -14,9 +14,13 @@ use crate::file::RulesFile;
 /// ```json
 /// {
 ///   "national_teams": ["_worldCup", "_worldCup2Copy"],
-///   "continental": ["_worldCup", "_euroCup", "_euroCupCopy", "_copaLibertadores"]
+///   "continental": ["_worldCup", "_euroCup", "_euroCupCopy", "_copaLibertadores"],
+///   "promotion_play_offs": ["_englishLeague"],
+///   "advanced_from": [{ "cup": "_englishCup", "record": "_englishCup_1" }]
 /// }
 /// ```
+///
+/// `promotion_play_offs` and `advanced_from` may be absent: none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CompetitionClasses {
@@ -28,6 +32,26 @@ pub struct CompetitionClasses {
     /// one's (upstream diy_competition.c `continental_record`:
     /// `_europeanCupsandNationalTeamCompetitionsAndQualifications`, and the ids it names).
     pub continental: Vec<SymbolId>,
+    /// The leagues whose divisions play their promotion play-offs at the season's end, as
+    /// their links lead (upstream career_season.c `processDiyLeagueQualificationEntry`: the
+    /// English league's, `COMPID_englishLeague`, alone). Leagues by id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub promotion_play_offs: Vec<SymbolId>,
+    /// The cups advanced from another record in their stead (upstream career_status.c
+    /// `Career_AutoAdvanceCupCompetitionFromRecord`: the English cups from their second
+    /// records, `COMPID_englishCup` and `COMPID_englishLeagueCup`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub advanced_from: Vec<AdvancedFrom>,
+}
+
+/// A cup advanced from another record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdvancedFrom {
+    /// The cup, by id.
+    pub cup: SymbolId,
+    /// The record it is advanced from, a cup's id.
+    pub record: SymbolId,
 }
 
 impl RulesFile for CompetitionClasses {
@@ -53,6 +77,26 @@ mod tests {
             [id("_euroCup"), id("_copaLibertadores")]
         );
         assert_eq!(write(&classes), TEXT.as_bytes());
+    }
+
+    #[test]
+    fn the_season_ends_classes_read_and_write_back() {
+        let text = "{\n  \"national_teams\": [],\n  \"continental\": [],\n  \
+            \"promotion_play_offs\": [\n    \"_englishLeague\"\n  ],\n  \"advanced_from\": [\n    \
+            {\n      \"cup\": \"_englishCup\",\n      \"record\": \"_englishCup_1\"\n    }\n  ]\n}\n";
+        let classes: CompetitionClasses = read(text.as_bytes()).expect("classes");
+        let id = |text: &str| SymbolId(text.to_owned());
+        assert_eq!(classes.promotion_play_offs, [id("_englishLeague")]);
+        assert_eq!(
+            classes.advanced_from,
+            [AdvancedFrom {
+                cup: id("_englishCup"),
+                record: id("_englishCup_1")
+            }]
+        );
+        assert_eq!(write(&classes), text.as_bytes());
+        let none: CompetitionClasses = read(TEXT.as_bytes()).expect("classes");
+        assert!(none.promotion_play_offs.is_empty() && none.advanced_from.is_empty());
     }
 
     #[test]

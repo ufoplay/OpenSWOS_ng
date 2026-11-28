@@ -23,6 +23,7 @@ pub mod offers;
 pub mod params;
 pub mod pool;
 pub mod roster;
+pub mod season_end;
 pub mod season_money;
 pub mod season_review;
 pub mod season_scratch;

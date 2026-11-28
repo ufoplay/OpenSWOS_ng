@@ -239,6 +239,8 @@ pub(crate) fn competition_classes() -> CompetitionClasses {
     CompetitionClasses {
         national_teams: ids(&["_friendlyCopy"]),
         continental: ids(&["_euroCup", "_euroCupCopy", "_friendly", "_friendlyCopy"]),
+        promotion_play_offs: Vec::new(),
+        advanced_from: Vec::new(),
     }
 }
 

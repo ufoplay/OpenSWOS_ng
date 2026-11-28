@@ -588,6 +588,8 @@ mod tests {
             competition_classes: Some(CompetitionClasses {
                 national_teams: Vec::new(),
                 continental: Vec::new(),
+                promotion_play_offs: Vec::new(),
+                advanced_from: Vec::new(),
             }),
             draws: Some(Draws {
                 own_draws: Vec::new(),

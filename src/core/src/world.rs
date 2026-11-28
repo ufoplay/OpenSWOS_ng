@@ -47,7 +47,7 @@ pub use tables::{
 };
 pub use texts::{NameBytes, Texts};
 
-use self::classes::Classes;
+use self::classes::{Classes, SeasonClasses};
 use self::competitions::{Resolver, competition_ref};
 pub(crate) use self::files::Slot;
 use self::ids::Ids;
@@ -107,6 +107,9 @@ pub struct World {
     texts: Texts,
     /// Its classes of competition.
     classes: Classes,
+    /// Its season end's classes: the leagues of promotion play-offs, the cups advanced from
+    /// another record.
+    season_classes: SeasonClasses,
     /// Its tournaments drawn by their own tables, with the places a first stage keeps.
     own_draws: BTreeMap<TournamentRef, OwnDraw>,
     /// Its split divisions (`rules/league_splits.json`), in their order.
@@ -414,6 +417,24 @@ impl World {
             .find(|pool| pool.country == country.0)
     }
 
+    /// Whether league `league`'s divisions play their promotion play-offs at the season's end
+    /// (`rules/competition_classes.json`).
+    #[must_use]
+    pub fn promotion_play_offs(&self, league: LeagueRef) -> bool {
+        self.season_classes.promotion_play_offs.contains(&league)
+    }
+
+    /// The record cup `cup` is advanced from (`rules/competition_classes.json`): another
+    /// cup's, else its own.
+    #[must_use]
+    pub fn advanced_from(&self, cup: CupRef) -> CupRef {
+        self.season_classes
+            .advanced_from
+            .get(&cup)
+            .copied()
+            .unwrap_or(cup)
+    }
+
     /// Whether `competition`, played from `source`, is a contest of the continental
     /// suspensions' track (`rules/competition_classes.json`).
     #[must_use]
@@ -567,6 +588,15 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let (career, country_tables, qualifying_groups) =
         (career?, country_tables?, qualifying_groups?);
     let classes = classes::classes(rules.competition_classes, &ids, &career, problems);
+    let season_classes = classes::season_classes(
+        rules.competition_classes,
+        &mut Resolver {
+            ids: &ids,
+            countries: &countries,
+            texts: &texts,
+            problems,
+        },
+    );
     let own_draws = draws::own_draws(rules.draws, &ids, problems);
     let splits = splits::splits(rules.league_splits, problems);
     let team_numbering = team_numbering?;
@@ -622,6 +652,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         odd_tournament_groups: rules.fixtures.odd_tournament_groups,
         texts,
         classes: classes?,
+        season_classes: season_classes?,
         own_draws: own_draws?,
         splits: splits?,
         play_off_rules: play_off_rules?,
@@ -854,6 +885,63 @@ mod tests {
                  copy is called _albanianLeagueCopy",
                 "rules/competition_classes.json: national_teams[1]: no competition or career \
                  copy is called _europeTable",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_season_ends_classes_name_leagues_and_cups() {
+        let mut package = package();
+        let classes = package
+            .rules
+            .competition_classes
+            .as_mut()
+            .expect("the classes");
+        classes.promotion_play_offs = vec![id("_englishLeague")];
+        classes.advanced_from = vec![rules_file::AdvancedFrom {
+            cup: id("_albanianCup"),
+            record: id("_cupWinnersCup"),
+        }];
+        let world = World::from_package(&package).expect("a valid world");
+        let league = |name| match world.competition(&id(name)) {
+            Some(CompetitionRef::League(league)) => league,
+            other => panic!("{name}: {other:?}"),
+        };
+        let cup = |name| match world.competition(&id(name)) {
+            Some(CompetitionRef::Cup(cup)) => cup,
+            other => panic!("{name}: {other:?}"),
+        };
+        assert!(world.promotion_play_offs(league("_englishLeague")));
+        assert!(!world.promotion_play_offs(league("_albanianLeague")));
+        assert_eq!(
+            world.advanced_from(cup("_albanianCup")),
+            cup("_cupWinnersCup")
+        );
+        assert_eq!(world.advanced_from(cup("_friendly")), cup("_friendly"));
+    }
+
+    #[test]
+    fn the_season_ends_classes_name_only_leagues_and_cups() {
+        let mut package = package();
+        let classes = package
+            .rules
+            .competition_classes
+            .as_mut()
+            .expect("the classes");
+        classes.promotion_play_offs = vec![id("_albanianCup"), id("_nowhere")];
+        classes.advanced_from = vec![rules_file::AdvancedFrom {
+            cup: id("_englishLeague"),
+            record: id("_friendly"),
+        }];
+        assert_eq!(
+            problems(&package),
+            [
+                "rules/competition_classes.json: promotion_play_offs[0]: _albanianCup is a cup, \
+                 not a league",
+                "rules/competition_classes.json: promotion_play_offs[1]: no league is called \
+                 _nowhere",
+                "rules/competition_classes.json: advanced_from[0].cup: _englishLeague is a \
+                 league, not a cup",
             ]
         );
     }

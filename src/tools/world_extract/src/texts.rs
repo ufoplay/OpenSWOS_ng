@@ -11,7 +11,7 @@ use openswos_competitions_json_resource::{
     CareerFile, CompetitionsDocument, CompetitionsFile, Names, SymbolId,
 };
 use openswos_oracle::tables::{CompetitionLists, CompiledString, DefaultNames, ListedRecord};
-use openswos_world_rules_resource::{CompetitionClasses, Strings};
+use openswos_world_rules_resource::{AdvancedFrom, CompetitionClasses, Strings};
 
 use crate::error::ExtractError;
 
@@ -22,6 +22,16 @@ use crate::error::ExtractError;
 /// records of them join its class. A Super Cup's tie (`COMPID_worldSuperCup`) joins it only
 /// while the UEFA Super Cup is played (`SuperCup_UefaTie`): World 2026-27's component (M5 #9).
 const CONTINENTAL_COMP_IDS: [u8; 6] = [162, 239, 240, 241, 242, 243];
+
+/// The leagues whose divisions upstream's season end plays the promotion play-offs of
+/// (career_season.c `processDiyLeagueQualificationEntry`: include/comp_identity.h
+/// `COMPID_englishLeague`), by id.
+const PROMOTION_PLAY_OFF_COMP_IDS: [u8; 1] = [46];
+
+/// The cups upstream advances from another record, by id, and that record's
+/// (career_status.c `Career_AutoAdvanceCupCompetitionFromRecord`: `COMPID_englishCup` from
+/// `_englishCup_1`, `COMPID_englishLeagueCup` from `_englishLeagueCup_1`).
+const ADVANCED_FROM_COMP_IDS: [(u8, u8); 2] = [(118, 120), (119, 121)];
 
 /// The career index's file.
 const CAREER: &str = "career.json";
@@ -186,9 +196,26 @@ pub(crate) fn classes(
     let national_teams = named(&lists.national_teams)?;
     let mut continental = named(&lists.continental)?;
     continental.extend(continental_records(competitions));
+    // The records a world has of the ids upstream names (a world of none plays none).
+    let id_of = |comp_id: u8| by_comp_id.get(&comp_id).map(|&id| id.clone());
+    let promotion_play_offs = PROMOTION_PLAY_OFF_COMP_IDS
+        .iter()
+        .filter_map(|&comp_id| id_of(comp_id))
+        .collect();
+    let advanced_from = ADVANCED_FROM_COMP_IDS
+        .iter()
+        .filter_map(|&(cup, record)| {
+            Some(AdvancedFrom {
+                cup: id_of(cup)?,
+                record: id_of(record)?,
+            })
+        })
+        .collect();
     Ok(CompetitionClasses {
         national_teams,
         continental,
+        promotion_play_offs,
+        advanced_from,
     })
 }
 
@@ -364,6 +391,8 @@ mod tests {
             ids(&classes.continental),
             ["_friendly", "_albanianLeague", "_copaLibertadores"]
         );
+        // No English league or cups: none of their season end's classes.
+        assert!(classes.promotion_play_offs.is_empty() && classes.advanced_from.is_empty());
     }
 
     #[test]

@@ -7,6 +7,7 @@ mod common;
 use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_competitions_json_resource::{Continent, SymbolId};
 use openswos_core::World;
+use openswos_core::career::season_end::division_playoff;
 use openswos_core::competition::schedule::{Pair, Schedule};
 use openswos_core::world::{CompetitionRef, GroupEntry, LeagueLink, TableContent};
 
@@ -84,6 +85,63 @@ fn englands_league_links_its_play_offs_and_its_block() {
     assert_eq!(block.id, id("_englishLeagues1"));
     let next = block.next.map(|next| &world.league_block(next).id);
     assert_eq!(next, Some(&id("_englishLeagues2")));
+}
+
+#[test]
+fn englands_divisions_lead_to_their_play_offs_at_the_seasons_end() {
+    let world = world();
+    let league = |name: &str| match world.competition(&id(name)) {
+        Some(CompetitionRef::League(league)) => league,
+        other => panic!("{name}: {other:?}"),
+    };
+    let english = league("_englishLeague");
+    let playoffs: Vec<Option<(String, Vec<u8>)>> = (0..4)
+        .map(|division| {
+            division_playoff(&world, english, division).map(|playoff| {
+                let id = world.playoff(playoff.playoff).record.id.as_str().to_owned();
+                (id, playoff.link)
+            })
+        })
+        .collect();
+    // Each play-off's four qualified teams' indices (big-endian words), then its weights: the
+    // winner up a division.
+    let link = |indices: [u8; 4]| {
+        let mut link: Vec<u8> = indices.iter().flat_map(|&index| [0, index]).collect();
+        link.extend([u8::MAX; 4]);
+        link.extend([0; 12]);
+        link
+    };
+    assert_eq!(
+        playoffs,
+        [
+            None,
+            Some(("_div1Playoffs".to_owned(), link([0, 3, 1, 2]))),
+            Some(("_div2Playoffs".to_owned(), link([4, 7, 5, 6]))),
+            Some(("_div3Playoffs".to_owned(), link([8, 11, 9, 10]))),
+        ]
+    );
+    // The other leagues of links play none (upstream's English league alone).
+    for other in ["_dutchLeague", "_scottishLeague", "_spanishLeague"] {
+        let other = league(other);
+        assert!((0..4).all(|division| division_playoff(&world, other, division).is_none()));
+    }
+    // The English cups advance from their second records.
+    let cup = |name: &str| match world.competition(&id(name)) {
+        Some(CompetitionRef::Cup(cup)) => cup,
+        other => panic!("{name}: {other:?}"),
+    };
+    assert_eq!(
+        world.advanced_from(cup("_englishCup")),
+        cup("_englishCup_1")
+    );
+    assert_eq!(
+        world.advanced_from(cup("_englishLeagueCup")),
+        cup("_englishLeagueCup_1")
+    );
+    assert_eq!(
+        world.advanced_from(cup("_scottishCup")),
+        cup("_scottishCup")
+    );
 }
 
 #[test]
