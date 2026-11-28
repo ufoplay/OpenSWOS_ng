@@ -165,8 +165,9 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   after it (`clamp_balance`, `clear_overdraft_if_recovered`), the week's deductions
   (`deduct_weeks`: each week since the last one charged, by the key cache's current entry, its
   wages and running costs out of the balance and into the bills and the season's totals, a
-  world's weekly income after each through a hook). `career::state::SeasonTotals` holds the
-  season's totals the save leaves.
+  world's weekly income after each through a hook), the season's totals committed once due
+  (`commit_balance`, M7 #6h: the world's period begun through a hook).
+  `career::state::SeasonTotals` holds the season's totals the save leaves.
 - `competition::slot`: a career's competition slot (`CompetitionSlotBuffer`, M7 #2d2a): its
   tournament's state, its current stage's snapshot, and the competition a league's or a cup's
   reads over the same bytes.
@@ -214,6 +215,10 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   players leaving, the wage facts, the contest's picks among its own players).
 - `career::bid`: the club's bids for another club's players (M7 #6g, `evaluate_bid`): the asking
   price, the bid accepted, countered or refused (`Verdict`).
+- `career::pool`: the career pool (M7 #6h): another club's player the career changed into it
+  (`add_pool_player`), a team's record patched with its players (`patch_team`), the selected
+  teams given them (`apply_all`, `apply_settled`, `apply_pending`: the pending of a range of the
+  view's phases).
 - `career::contest`: the career contest's pick (M7 #5b): the club's price range
   (`price_range`) and a selected team's player of its country into the contest
   (`pick_contest_player`).

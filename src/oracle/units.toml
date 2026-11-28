@@ -1465,7 +1465,9 @@ path = "src/career_setup.c"
 # trialists (#6d; a mod's new player, `ModHooks_PlayerCreated`, the oracle's stub: no mod); the
 # career contest's pick (M7 #5b: a world's own players' pick and records, `SquadExtras_MarketPick`,
 # `SquadExtras_Player`, the oracle's stubs: none); the markets' fills and updates (#6e: the pool
-# set loaded by the tests, its file never read).
+# set loaded by the tests, its file never read); the career pool and the season's totals
+# committed (#6h: a world's period, `WorldFinance_PeriodStart`, the oracle's stub crediting the
+# balance).
 [[unit]]
 path = "src/transfer_market.c"
 functions = [
@@ -1499,5 +1501,11 @@ functions = [
     "AddRandomForeignMarketPlayer",
     "FillForeignMarketPlayers",
     "UpdateForeignMarketPlayers",
+    "Career_CommitNewBalanceAndResetFinanceTotals",
+    "AddCareerPoolPlayer",
+    "Career_PatchTeamWithForeignMarketPlayers",
+    "Career_ApplyForeignMarketPlayersToSelectedTeams",
+    "Career_ApplyPendingForeignMarketPlayersToSelectedTeams",
+    "DIY_AdvanceFixtureIndex",
 ]
 variables = []

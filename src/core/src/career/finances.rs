@@ -2,7 +2,9 @@
 //! clamped and the club's status after it (`ClampNewBalanceAndUpdateClubStatus`,
 //! `ClearOverdraftStateIfRecovered`), the week's deductions (`ApplyWeeklyFinancialDeductions`:
 //! the wages and the running costs of each week since the last one charged, a world's weekly
-//! income after each); a world's club money, a component its rules select ([`WorldMoney`]).
+//! income after each); the season's totals committed (`Career_CommitNewBalanceAndResetFinanceTotals`,
+//! src/transfer_market.c: the balance kept as the old one, the totals zeroed, the world's period
+//! begun); a world's club money, a component its rules select ([`WorldMoney`]).
 
 use thiserror::Error;
 
@@ -21,11 +23,15 @@ const IN_DEBT: u16 = u16::MAX;
 const WEEK_AT: usize = 1;
 
 /// A world's club money (src/world_finance.c; a world's `rules/finance.json`, M7 #2e): its weekly
-/// income, its gates' saturation, its financial fair play's count of them. A world without it
-/// is [`NoWorldMoney`].
+/// income, its gates' saturation, its financial fair play's count of them, its statement's
+/// period. A world without it is [`NoWorldMoney`].
 pub trait WorldMoney {
     /// The week's income, after its deductions (`WorldFinance_Charge`).
     fn charge_week(&mut self, state: &mut CareerState);
+
+    /// The statement's period begun, the totals committed (`WorldFinance_PeriodStart`: its TV
+    /// share's period).
+    fn start_period(&mut self, state: &mut CareerState);
 
     /// Whether a match's gate past a word saturates rather than wraps (`WorldFinance_On`).
     fn gate_saturates(&self) -> bool;
@@ -40,6 +46,8 @@ pub struct NoWorldMoney;
 
 impl WorldMoney for NoWorldMoney {
     fn charge_week(&mut self, _state: &mut CareerState) {}
+
+    fn start_period(&mut self, _state: &mut CareerState) {}
 
     fn gate_saturates(&self) -> bool {
         false
@@ -130,6 +138,28 @@ pub fn deduct_weeks(
     Ok(())
 }
 
+/// The season's totals committed, once they are due (`Career_CommitNewBalanceAndResetFinanceTotals`:
+/// `_financeTotalsNeedResetFlag`): the flag cleared, the new balance kept as the old one, the
+/// `world`'s period begun ([`WorldMoney::start_period`]), then the purchases, the sales, the
+/// wages' and running costs' bills, the gate receipts, the starting balance's copy and the
+/// competitions' bonuses zeroed.
+pub fn commit_balance(state: &mut CareerState, world: &mut impl WorldMoney) {
+    if state.scalars.finance_totals_need_reset_flag == 0 {
+        return;
+    }
+    state.scalars.finance_totals_need_reset_flag = 0;
+    state.scalars.old_balance = state.scalars.new_balance;
+    world.start_period(state);
+    let scalars = &mut state.scalars;
+    scalars.player_purchases = 0;
+    scalars.player_sales = 0;
+    scalars.player_wages_bill = 0;
+    scalars.general_running_costs = 0;
+    scalars.gate_receipts = 0;
+    scalars.starting_balance_copy = 0;
+    scalars.competition_bonuses = 0;
+}
+
 /// A week's wages and running costs out of the balance, into the bills and the season's totals
 /// (each in a 32-bit word that wraps, as upstream's).
 fn deduct_week(state: &mut CareerState) {
@@ -162,6 +192,11 @@ mod tests {
 
     impl WorldMoney for Weekly {
         fn charge_week(&mut self, state: &mut CareerState) {
+            self.0 += 1;
+            state.scalars.new_balance += 1;
+        }
+
+        fn start_period(&mut self, state: &mut CareerState) {
             self.0 += 1;
             state.scalars.new_balance += 1;
         }
@@ -201,6 +236,7 @@ mod tests {
         let mut state = state(5, 2);
         let mut world = NoWorldMoney;
         world.charge_week(&mut state);
+        world.start_period(&mut state);
         world.count_gate(&mut state, 7);
         assert_eq!(state, self::state(5, 2));
         assert!(!world.gate_saturates());
@@ -281,6 +317,38 @@ mod tests {
             assert_eq!(state.scalars.last_financial_week_index, kept);
             assert_eq!(state.scalars.overdraft_streak, 1, "clamped all the same");
         }
+    }
+
+    #[test]
+    fn the_totals_are_committed_once_due_the_world_s_period_begun() {
+        let mut state = state(5, 2);
+        let totals = |scalars: &CareerScalars| {
+            [
+                scalars.player_purchases,
+                scalars.player_sales,
+                scalars.player_wages_bill,
+                scalars.general_running_costs,
+                scalars.gate_receipts,
+                scalars.starting_balance_copy,
+                scalars.competition_bonuses,
+            ]
+        };
+        let scalars = &mut state.scalars;
+        (scalars.player_purchases, scalars.player_sales) = (11, 12);
+        (scalars.gate_receipts, scalars.starting_balance_copy) = (13, 14);
+        (scalars.competition_bonuses, scalars.old_balance) = (15, 16);
+        let before = state.clone();
+        let mut world = Weekly::default();
+        commit_balance(&mut state, &mut world);
+        assert_eq!((state.clone(), world.0), (before.clone(), 0), "not due");
+        state.scalars.finance_totals_need_reset_flag = 2;
+        commit_balance(&mut state, &mut world);
+        assert_eq!(world.0, 1, "the period begun");
+        // The old balance the new before the world's period moved it.
+        assert_eq!(state.scalars.old_balance, before.scalars.new_balance);
+        assert_eq!(state.scalars.new_balance, before.scalars.new_balance + 1);
+        assert_eq!(state.scalars.finance_totals_need_reset_flag, 0);
+        assert_eq!(totals(&state.scalars), [0; 7]);
     }
 
     #[test]

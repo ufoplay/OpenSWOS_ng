@@ -1,0 +1,185 @@
+//! `openswos_core::career::pool` against upstream's src/transfer_market.c `AddCareerPoolPlayer`,
+//! `Career_PatchTeamWithForeignMarketPlayers`, `Career_ApplyForeignMarketPlayersToSelectedTeams`,
+//! `Career_ApplyPendingForeignMarketPlayersToSelectedTeams` and `DIY_AdvanceFixtureIndex`: a
+//! random career pool (its players mostly of a few teams', mostly placed within a team's, their
+//! phases mostly few; its records a few more, its count mostly its players', now and then any;
+//! those pending mostly within them), random selected teams of those few (now and then twice
+//! one), the view's phase random, a season's game now and then; a random call (a player added,
+//! a team's record patched, the selected teams given the pool's players, the settled or those
+//! pending of random phases, now and then past a byte): the career after alike, a record patched
+//! alike. Cases ours refuses (a full pool, players read past its records, more pending than in
+//! it, a place past a team's players: upstream writes or reads past them) are left out.
+#![cfg(not(oracle_unavailable))]
+
+mod career_harness;
+
+use career_harness::{load, read};
+use openswos_career_save_resource::CareerScalars;
+use openswos_core::career::match_stats::Game;
+use openswos_core::career::pool::{
+    PoolError, add_pool_player, apply_all, apply_pending, apply_settled, patch_team,
+};
+use openswos_core::career::state::{CareerState, MARKET_PLAYER_LEN, Markets, SeasonTotals, Teams};
+use openswos_core::sim::{CAREER_RECORD_LEN, PLAYER_LEN, PLAYERS, RECORD_LEN};
+use openswos_oracle::Oracle;
+use openswos_oracle::career::PoolCall;
+use proptest::prelude::*;
+
+/// The teams the pool's players and the selected teams are mostly of.
+const TEAMS: [u16; 3] = [0x0A02, 0x0A03, 0x0B04];
+
+/// The phases a pool player's and a call's are mostly within.
+const PHASES: u8 = 8;
+
+/// The pool's records past its players at most (room for one added).
+const ROOM: usize = 3;
+
+/// A team's number: mostly one of [`TEAMS`].
+fn number() -> impl Strategy<Value = u16> {
+    prop_oneof![8 => prop::sample::select(TEAMS.to_vec()), 1 => any::<u16>()]
+}
+
+/// A player's place in his team: mostly within a team's.
+fn ordinal() -> impl Strategy<Value = u8> {
+    let players = u8::try_from(PLAYERS).expect("a byte");
+    prop_oneof![12 => 0..players, 1 => any::<u8>()]
+}
+
+/// A view's phase: mostly few.
+fn phase() -> impl Strategy<Value = u8> {
+    prop_oneof![3 => 0..PHASES, 1 => any::<u8>()]
+}
+
+/// A call's phase: mostly few, now and then any word.
+fn call_phase() -> impl Strategy<Value = u16> {
+    prop_oneof![3 => (0..PHASES).prop_map(u16::from), 1 => any::<u16>()]
+}
+
+/// A pool record: its team's number, his place, his phase, his player record.
+fn entry() -> impl Strategy<Value = [u8; MARKET_PLAYER_LEN]> {
+    (
+        number(),
+        ordinal(),
+        phase(),
+        prop::collection::vec(any::<u8>(), PLAYER_LEN),
+    )
+        .prop_map(|(team, ordinal, phase, player)| {
+            let mut entry = [0; MARKET_PLAYER_LEN];
+            entry[..2].copy_from_slice(&team.to_be_bytes());
+            entry[2] = ordinal;
+            entry[3] = phase;
+            entry[4..].copy_from_slice(&player);
+            entry
+        })
+}
+
+/// A team's record of a number mostly of [`TEAMS`], its bytes random.
+fn team() -> impl Strategy<Value = [u8; RECORD_LEN]> {
+    (number(), prop::collection::vec(any::<u8>(), RECORD_LEN)).prop_map(|(team, bytes)| {
+        let mut record: [u8; RECORD_LEN] = bytes.try_into().expect("a record");
+        record[..2].copy_from_slice(&team.to_be_bytes());
+        record
+    })
+}
+
+/// A call of the pool's.
+fn call() -> impl Strategy<Value = PoolCall> {
+    let player = prop::collection::vec(any::<u8>(), PLAYER_LEN)
+        .prop_map(|bytes| <[u8; PLAYER_LEN]>::try_from(bytes).expect("a player"));
+    prop_oneof![
+        (number(), ordinal(), player)
+            .prop_map(|(team, ordinal, player)| PoolCall::Add(team, ordinal, player)),
+        team().prop_map(|record| PoolCall::Patch(Box::new(record))),
+        Just(PoolCall::ApplyAll),
+        Just(PoolCall::ApplySettled),
+        (call_phase(), call_phase()).prop_map(|(lo, hi)| PoolCall::ApplyPending(lo, hi)),
+    ]
+}
+
+/// Whether ours refuses for a reason upstream writes or reads past for.
+fn legitimate(error: PoolError, state: &CareerState) -> bool {
+    let records = state.markets.foreign_pool.len();
+    match error {
+        PoolError::Full(count) => usize::from(count) >= records,
+        PoolError::Count(count) => usize::from(count) > records,
+        PoolError::Pending { pending, count } => pending > count,
+        PoolError::Ordinal(ordinal) => usize::from(ordinal) >= PLAYERS,
+        PoolError::Selected(_) => false,
+    }
+}
+
+/// Ours: `call` on `state`, a season's game or a career's; the record patched, if patched.
+fn ours(
+    state: &mut CareerState,
+    call: &PoolCall,
+    game: Game,
+) -> Result<Option<Box<[u8; RECORD_LEN]>>, PoolError> {
+    match call {
+        PoolCall::Add(team, ordinal, player) => add_pool_player(state, (*team, *ordinal), player)?,
+        PoolCall::Patch(record) => {
+            let mut record = record.clone();
+            patch_team(state, &mut record, game)?;
+            return Ok(Some(record));
+        }
+        PoolCall::ApplyAll => apply_all(state, game)?,
+        PoolCall::ApplySettled => apply_settled(state, game)?,
+        PoolCall::ApplyPending(lo, hi) => apply_pending(state, game, (*lo, *hi))?,
+    }
+    Ok(None)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(4096))]
+
+    #[test]
+    fn the_career_pool_is_upstream_s(
+        (pool, room, count, pending) in (
+            prop::collection::vec(entry(), 0..10),
+            0..=ROOM,
+            prop_oneof![6 => Just(None), 1 => any::<u16>().prop_map(Some)],
+            prop_oneof![4 => any::<prop::sample::Index>().prop_map(Ok), 1 => any::<u16>().prop_map(Err)],
+        ),
+        (selected, phase, season) in (
+            prop::collection::vec(team(), 0..5),
+            any::<u8>(),
+            prop::bool::weighted(0.2),
+        ),
+        call in call(),
+    ) {
+        let mut oracle = Oracle::lock();
+        let fields = oracle.career_scalar_fields();
+        let players = u16::try_from(pool.len()).expect("few");
+        let count = count.unwrap_or(players);
+        let pending = match pending {
+            Ok(within) => u16::try_from(within.index(usize::from(count) + 1)).expect("a word"),
+            Err(any) => any,
+        };
+        let mut foreign_pool = pool;
+        foreign_pool.resize(foreign_pool.len() + room, [0; MARKET_PLAYER_LEN]);
+        let scalars = CareerScalars {
+            num_foreign_market_players_2: count,
+            pending_foreign_player_count: pending,
+            view_random_phase: phase,
+            num_selected_teams_inner: u16::try_from(selected.len()).expect("few"),
+            ..CareerScalars::default()
+        };
+        let markets = Markets { foreign_pool, ..Markets::default() };
+        let teams = Teams { selected, tmd: Vec::new(), current: Box::new([0; CAREER_RECORD_LEN]) };
+        let drawn = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets, teams };
+        load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
+        let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
+        let game = if season { Game::Season } else { Game::Career };
+        let mut ours_state = state.clone();
+        let patched = match ours(&mut ours_state, &call, game) {
+            Ok(patched) => patched,
+            Err(error) => {
+                prop_assert!(legitimate(error, &state), "refused: {}", error);
+                prop_assert_eq!(ours_state, state, "left");
+                return Ok(());
+            }
+        };
+        let theirs = oracle.career_pool(call, season);
+        prop_assert_eq!(theirs, Ok(patched), "the record patched");
+        prop_assert_eq!(read(&mut oracle, &fields).map_err(TestCaseError::fail)?, ours_state);
+    }
+}

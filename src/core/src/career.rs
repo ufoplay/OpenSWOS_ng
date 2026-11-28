@@ -14,6 +14,7 @@ pub mod match_form;
 pub mod match_stats;
 pub mod offers;
 pub mod params;
+pub mod pool;
 pub mod roster;
 pub mod season_money;
 pub mod squad;

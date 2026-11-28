@@ -105,7 +105,34 @@ pub enum CareerFn {
         /// The player's record.
         slot: u16,
     },
+    /// `Career_CommitNewBalanceAndResetFinanceTotals`, a world's period start crediting
+    /// `credit`.
+    CommitBalance {
+        /// The period start's credit.
+        credit: i32,
+    },
 }
+
+/// A unit of upstream's career pool (src/transfer_market.c).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PoolCall {
+    /// `AddCareerPoolPlayer` of this team's player in this place, his record.
+    Add(u16, u8, [u8; POOL_PLAYER_LEN]),
+    /// `Career_PatchTeamWithForeignMarketPlayers` of this team's record.
+    Patch(Box<[u8; POOL_TEAM_LEN]>),
+    /// `Career_ApplyForeignMarketPlayersToSelectedTeams`.
+    ApplyAll,
+    /// `Career_ApplyPendingForeignMarketPlayersToSelectedTeams`.
+    ApplySettled,
+    /// `DIY_AdvanceFixtureIndex` of these phases.
+    ApplyPending(u16, u16),
+}
+
+/// The bytes of a player's record (`sizeof(PlayerFile)`).
+pub const POOL_PLAYER_LEN: usize = 38;
+
+/// The bytes of a team's record (`sizeof(TeamFileEx)`).
+pub const POOL_TEAM_LEN: usize = 684;
 
 /// A unit of upstream's moving the career club's players (src/career_status.c, src/teams.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -420,7 +447,8 @@ impl Oracle {
     }
 
     /// Upstream's `function` on the career's globals: the times a world's weekly income was
-    /// charged (`WorldFinance_Charge`, the oracle's stub crediting the balance).
+    /// charged or its period begun (`WorldFinance_Charge`, `WorldFinance_PeriodStart`, the
+    /// oracle's stubs crediting the balance).
     pub fn call_career(&mut self, function: CareerFn) -> u32 {
         ffi::career::call(function)
     }
@@ -672,6 +700,20 @@ impl Oracle {
         squad_numbers: bool,
     ) -> Result<RosterOutcome, u16> {
         ffi::career::roster(call, squad_numbers)
+    }
+
+    /// Upstream's `call` on the career pool, on the career's globals, a season's game or a
+    /// career's: the record patched (`Patch`), else none.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_pool(
+        &mut self,
+        call: PoolCall,
+        season: bool,
+    ) -> Result<Option<Box<[u8; POOL_TEAM_LEN]>>, u16> {
+        ffi::career::pool(call, season)
     }
 
     /// Upstream's `call` filling or updating the career's markets on the career's globals, a

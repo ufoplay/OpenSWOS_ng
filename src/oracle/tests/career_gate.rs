@@ -77,6 +77,8 @@ struct Gates {
 impl WorldMoney for Gates {
     fn charge_week(&mut self, _state: &mut CareerState) {}
 
+    fn start_period(&mut self, _state: &mut CareerState) {}
+
     fn gate_saturates(&self) -> bool {
         self.saturates
     }

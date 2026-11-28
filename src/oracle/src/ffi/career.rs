@@ -13,8 +13,9 @@ use super::bindings::swos_amiga_data_imports_c as imports;
 use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::teams_c as teams;
 use crate::career::{
-    BidOrdinals, BoardFn, CLUB_RECORD, CareerFn, FillCall, MarketFn, OfferCall, RosterCall,
-    RosterOutcome, ScalarField, ScalarKind, ScalarValue, SeasonTotals, SquadFn, StatsSides,
+    BidOrdinals, BoardFn, CLUB_RECORD, CareerFn, FillCall, MarketFn, OfferCall, POOL_PLAYER_LEN,
+    POOL_TEAM_LEN, PoolCall, RosterCall, RosterOutcome, ScalarField, ScalarKind, ScalarValue,
+    SeasonTotals, SquadFn, StatsSides,
 };
 
 unsafe extern "C" {
@@ -488,6 +489,19 @@ pub(crate) unsafe extern "C-unwind" fn WorldFinance_Charge() {
     }
 }
 
+/// A world's period begun (src/world_finance.c `WorldFinance_PeriodStart`, as the season's
+/// totals are committed): the test's credit added to the balance (wrapping), counted as a
+/// charge.
+///
+/// # Safety
+///
+/// Called by upstream's commit of the totals, while the lock's holder runs it.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn WorldFinance_PeriodStart() {
+    // SAFETY: as `WorldFinance_Charge`'s.
+    unsafe { WorldFinance_Charge() }
+}
+
 /// The season's totals set (the globals the save leaves).
 pub(crate) fn set_season(totals: SeasonTotals) {
     // SAFETY: plain writes of globals the lock's holder owns.
@@ -540,6 +554,10 @@ pub(crate) fn call(function: CareerFn) -> u32 {
             CareerFn::UpdateWage { slot } => status::Career_UpdatePlayerWeeklyWageCache(slot),
             CareerFn::RemoveWage { slot } => {
                 status::Career_RemovePlayerWeeklyWageAndRecalcWeeklyWages(slot);
+            }
+            CareerFn::CommitBalance { credit } => {
+                CHARGE_CREDIT = credit;
+                super::bindings::transfer_market_c::Career_CommitNewBalanceAndResetFinanceTotals();
             }
         }
         CHARGES
@@ -1509,6 +1527,44 @@ pub(crate) fn market_fill(call: FillCall, season: bool) -> Result<Option<usize>,
         });
         super::stubs::_gameType = game;
         halt.map(|()| found)
+    }
+}
+
+/// Upstream's `call` on the career pool, a season's game or a career's: the record patched, if
+/// patched; or its halt.
+pub(crate) fn pool(call: PoolCall, season: bool) -> Result<Option<Box<[u8; POOL_TEAM_LEN]>>, u16> {
+    use super::bindings::transfer_market_c as market;
+    /// The games: a season's, a career's (`GAME_TYPE_SEASON`, `GAME_TYPE_CAREER`).
+    const GAMES: (u16, u16) = (3, 4);
+    /// A team record's header's bytes (`sizeof(TeamFile)`): what a player's pointer is taken
+    /// past (`&playerFile[2]`).
+    const HEADER: usize = 76;
+    let (season_game, career_game) = GAMES;
+    // SAFETY: the lock's holder's globals set, then upstream's function on them; a player's
+    // record read from its buffer past the header, a team's patched in its own.
+    unsafe {
+        let game = super::stubs::_gameType;
+        super::stubs::_gameType = if season { season_game } else { career_game };
+        let mut patched = None;
+        let halt = super::halting(|| match &call {
+            PoolCall::Add(team, ordinal, player) => {
+                let mut buffer = [0u8; HEADER + POOL_PLAYER_LEN];
+                buffer[HEADER..].copy_from_slice(player);
+                market::AddCareerPoolPlayer(*team, u16::from(*ordinal), buffer.as_mut_ptr().cast());
+            }
+            PoolCall::Patch(record) => {
+                let mut record = record.clone();
+                market::Career_PatchTeamWithForeignMarketPlayers(record.as_mut_ptr().cast());
+                patched = Some(record);
+            }
+            PoolCall::ApplyAll => market::Career_ApplyForeignMarketPlayersToSelectedTeams(),
+            PoolCall::ApplySettled => {
+                market::Career_ApplyPendingForeignMarketPlayersToSelectedTeams();
+            }
+            PoolCall::ApplyPending(lo, hi) => market::DIY_AdvanceFixtureIndex(*lo, *hi),
+        });
+        super::stubs::_gameType = game;
+        halt.map(|()| patched)
     }
 }
 

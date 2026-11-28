@@ -330,6 +330,12 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   the bid set in `_offerOrdinals`, the verdict read from `_teamWillingToSellOrExchange`, its
   screen `_playerTransferMenu` the oracle's) alike, the chairman's message, the career and the
   generator after.
+- `tests/career_pool.rs`, the career pool: a random pool (its players mostly of a few teams',
+  placed within a team's, of few phases; its count and those pending now and then past them),
+  random selected teams of those few, the view's phase, a season's game now and then; a player
+  added, a team's record patched, the selected teams given the pool's players (all, the settled,
+  the pending of random phases): `AddCareerPoolPlayer`…`DIY_AdvanceFixtureIndex`
+  (`Oracle::career_pool`) alike, the career and the record patched after.
 - `tests/career_board.rs`, the board's confidence: a random career (its league's slot a random
   competition of the club's, its expected rank, history, trophies' score and flags, division; a
   national team's manager now and then): the confidence, the trophies' score updated, the history
@@ -344,9 +350,10 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
 - `tests/career_finances.rs`, the career's money: random balances (near their most, near zero,
   any), weekly wages and running costs, bills, club statuses, season's totals and key cache
   entries (mostly within the cache, the week near the last one charged), the balance clamped,
-  the overdraft's warning lifted and the week's deductions on both sides
-  (`Oracle::call_career`; a world's weekly income `WorldFinance_Charge`, the oracle's stub,
-  crediting a random amount each week, counted); the career after alike
+  the overdraft's warning lifted, the week's deductions and the season's totals committed (their
+  flag now and then set) on both sides (`Oracle::call_career`; a world's weekly income
+  `WorldFinance_Charge` and its period's start `WorldFinance_PeriodStart`, the oracle's stubs,
+  crediting a random amount each time, counted); the career after alike
   (`Oracle::set_career_season`, `career_season`: the totals the save leaves).
 - `tests/competition_place.rs`, a team's place and its dearer teams: a random league, cup or
   tournament (coherent: its teams, order, grid, bracket, stages and current stage's competition;
