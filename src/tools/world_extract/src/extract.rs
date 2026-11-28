@@ -119,6 +119,7 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
             end: SeasonEnd {
                 countries: season_countries,
                 own_country_first: OWN_COUNTRY_FIRST,
+                copa: texts::copa(&package.competitions),
             },
         }),
         fixtures: Some(Fixtures {

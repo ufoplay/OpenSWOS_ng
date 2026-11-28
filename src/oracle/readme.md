@@ -345,6 +345,14 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   oracle's stubs, `ShowDiyLeaguesTournamentMenu` sorting the league's table as upstream's does,
   both recording the menus shown) alike: the competition, the tournament's state, the menus, the
   career's last matches and simulated flag, the squads and the generator.
+- `tests/career_copa.rs`, the Copa Libertadores: random sequences of countries (the Copa's,
+  again, others; a team in the pool already), each its grid's champion and runner-up:
+  `Career_PrepareCopaLibertadoresQualificationState`,
+  `Career_ProcessCompetitionForCopaLibertadoresQualification` and the counts
+  (`Oracle::copa_qualify`) alike, each halt; its slot (`Oracle::update_copa`), the career's own
+  every other case. Every test binary's first lock installs the tournaments upstream's loader
+  appends to the career index (`ffi::appended`: the Copa, from the checkout's
+  `bin/data_json`), as the game does.
 - `tests/career_european_slots.rs`, the European cups' slots at the season's end: each cup's
   career copy of World 1996-97 advanced on both sides, its list the record's seeds turned by the
   case (their files synthetic), the club outside or among its teams:

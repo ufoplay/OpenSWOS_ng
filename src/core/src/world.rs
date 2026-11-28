@@ -32,7 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::{CompetitionHeader, Continent, SymbolId};
 use openswos_world_package_resource::{WorldPackage, WorldTag};
-use openswos_world_rules_resource::SeasonEnd;
+use openswos_world_rules_resource::{CopaQualifying, SeasonEnd};
 
 pub use classes::Source;
 pub use competitions::{
@@ -417,6 +417,19 @@ impl World {
             .find(|pool| pool.country == country.0)
     }
 
+    /// The Copa Libertadores' career contest and its qualification (`rules/season.json`), none
+    /// when the world plays none (or it is no career contest).
+    #[must_use]
+    pub fn copa(&self) -> Option<(usize, &CopaQualifying)> {
+        let copa = self.season_end.copa.as_ref()?;
+        let competition = self.competition(&copa.competition)?;
+        let contest = self
+            .career
+            .iter()
+            .position(|contest| contest.competition == Some(competition))?;
+        Some((contest, copa))
+    }
+
     /// Whether league `league`'s divisions play their promotion play-offs at the season's end
     /// (`rules/competition_classes.json`).
     #[must_use]
@@ -578,7 +591,8 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let playoffs = competitions::playoffs(&files, &mut resolver);
     let qualifying_groups = tables::qualifying_groups(&files, &mut resolver);
     let league_blocks = tables::league_blocks(&files, &mut resolver);
-    let career = tables::career(&files, &mut resolver);
+    let career = tables::career(&files, &mut resolver)
+        .and_then(|career| classes::appended(career, rules.competition_classes, &mut resolver));
     let country_tables = tables::country_tables(&files, &mut resolver);
     let seed_buckets = tables::seed_buckets(&files, &mut resolver);
     let details = rules::country_details(rules.country_details, &countries, problems);

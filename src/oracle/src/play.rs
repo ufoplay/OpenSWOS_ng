@@ -247,6 +247,34 @@ impl Oracle {
         ffi::play::slot_call(store, slot, (image, state))
     }
 
+    /// Upstream's Copa Libertadores' qualification: prepared, then each step's country processed,
+    /// its primary grid's champion and runner-up the step's records: the teams qualified and
+    /// expected (the copy's list and the pool the career's).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn copa_qualify(
+        &mut self,
+        steps: &[(u8, [[u8; crate::career::POOL_TEAM_LEN]; 2])],
+    ) -> Result<(u16, u16), u16> {
+        ffi::play::copa_qualify(steps)
+    }
+
+    /// Upstream's season-end update of the Copa's slot, the career's own when `own` (career
+    /// contest `contest` its copy's), as [`Oracle::update_european_slot`]'s.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn update_copa(
+        &mut self,
+        session: ((bool, bool, bool, bool), u16),
+        own: (usize, bool),
+    ) -> Result<Advanced, u16> {
+        ffi::play::update_copa(session, own)
+    }
+
     /// Upstream's season end of country `country`'s competitions
     /// (`Career_ProcessCompetitionForNextSeason`), the career's own those `own` names, its matches
     /// simulated (as [`Oracle::set_simulation`] sets it), the career's held teams their loads,

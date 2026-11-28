@@ -262,7 +262,8 @@ pub(crate) fn club() -> [u8; CLUB_RECORD] {
 static COMPILED_PARAMS: std::sync::OnceLock<params::CareerParams> = std::sync::OnceLock::new();
 
 /// The folder the data's files are found in, while a load reads them.
-static DATA_FOLDER: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+pub(crate) static DATA_FOLDER: std::sync::Mutex<Option<std::path::PathBuf>> =
+    std::sync::Mutex::new(None);
 
 /// A data file's path (src/swos_io.c `swos_data_path`): `rel` in the folder a load reads from,
 /// written into `buf` (`buf_sz` bytes, its end with them, cut to fit).

@@ -42,6 +42,12 @@ pub struct CompetitionClasses {
     /// records, `COMPID_englishCup` and `COMPID_englishLeagueCup`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub advanced_from: Vec<AdvancedFrom>,
+    /// The tournaments the game's loader adds to the career index, each played in a copy of
+    /// its own (`<id>Copy`), before its end (upstream save_format_json.c
+    /// `DataJson_InstallCompetitionGraph`'s dynamic tournaments, `Comp_AppendCareerContest`:
+    /// those no compiled record shares an id with, the Copa Libertadores). Tournaments by id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub appended_contests: Vec<SymbolId>,
 }
 
 /// A cup advanced from another record.

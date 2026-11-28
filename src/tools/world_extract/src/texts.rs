@@ -7,11 +7,12 @@
 
 use std::collections::BTreeMap;
 
+use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::{
     CareerFile, CompetitionsDocument, CompetitionsFile, Names, SymbolId,
 };
 use openswos_oracle::tables::{CompetitionLists, CompiledString, DefaultNames, ListedRecord};
-use openswos_world_rules_resource::{AdvancedFrom, CompetitionClasses, Strings};
+use openswos_world_rules_resource::{AdvancedFrom, CompetitionClasses, CopaQualifying, Strings};
 
 use crate::error::ExtractError;
 
@@ -32,6 +33,15 @@ const PROMOTION_PLAY_OFF_COMP_IDS: [u8; 1] = [46];
 /// (career_status.c `Career_AutoAdvanceCupCompetitionFromRecord`: `COMPID_englishCup` from
 /// `_englishCup_1`, `COMPID_englishLeagueCup` from `_englishLeagueCup_1`).
 const ADVANCED_FROM_COMP_IDS: [(u8, u8); 2] = [(118, 120), (119, 121)];
+
+/// The tournaments upstream's SDL build has no compiled record of, which its loader adds to the
+/// career index (save_format_json.c `DataJson_InstallCompetitionGraph`; the Amiga's
+/// competition_data_copa_baked.c: include/comp_identity.h `COMPID_copaLibertadores`).
+const APPENDED_COMP_IDS: [u8; 1] = [162];
+
+/// What a career's copy of a contest is named after its record's id (upstream's `*Copy`, the
+/// world's appended contests' copies' names).
+const COPY_SUFFIX: &str = "Copy";
 
 /// The career index's file.
 const CAREER: &str = "career.json";
@@ -211,11 +221,47 @@ pub(crate) fn classes(
             })
         })
         .collect();
+    let appended_contests: Vec<SymbolId> = APPENDED_COMP_IDS
+        .iter()
+        .filter_map(|&comp_id| id_of(comp_id))
+        .collect();
+    // An appended contest's copy is continental when its record is (`continental_record` names
+    // them by id, the copy's too).
+    for id in &appended_contests {
+        if continental.contains(id) {
+            continental.push(SymbolId(format!("{}{COPY_SUFFIX}", id.as_str())));
+        }
+    }
     Ok(CompetitionClasses {
         national_teams,
         continental,
         promotion_play_offs,
         advanced_from,
+        appended_contests,
+    })
+}
+
+/// The Copa Libertadores' countries (src/career_copa.c `s_copaEligibleMaster`).
+const COPA_COUNTRIES: [u8; 10] = [43, 45, 46, 48, 49, 50, 64, 65, 71, 77];
+
+/// Its entrants once all are in (`Career_CopaLibertadoresExpectedTeamCount`).
+const COPA_ENTRANTS: u16 = 20;
+
+/// The Copa Libertadores' qualification of `competitions`: none without its record (by
+/// `COMPID_copaLibertadores`).
+pub(crate) fn copa(
+    competitions: &BTreeMap<String, CompetitionsDocument>,
+) -> Option<CopaQualifying> {
+    let [comp_id] = APPENDED_COMP_IDS;
+    let competition = records(competitions)
+        .into_iter()
+        .find(|record| record.comp_id == comp_id)?
+        .id
+        .clone();
+    Some(CopaQualifying {
+        competition,
+        countries: COPA_COUNTRIES.map(TeamFileNumber).to_vec(),
+        entrants: COPA_ENTRANTS,
     })
 }
 
@@ -386,13 +432,19 @@ mod tests {
             ids.iter().map(SymbolId::as_str).collect()
         }
         assert_eq!(ids(&classes.national_teams), ["_friendlyCopy"]);
-        // The Copa after the list: `continental_record` names it by id.
+        // The Copa after the list: `continental_record` names it by id; its appended copy too.
         assert_eq!(
             ids(&classes.continental),
-            ["_friendly", "_albanianLeague", "_copaLibertadores"]
+            [
+                "_friendly",
+                "_albanianLeague",
+                "_copaLibertadores",
+                "_copaLibertadoresCopy"
+            ]
         );
-        // No English league or cups: none of their season end's classes.
+        // No English league or cups: none of their season end's classes; the Copa appended.
         assert!(classes.promotion_play_offs.is_empty() && classes.advanced_from.is_empty());
+        assert_eq!(ids(&classes.appended_contests), ["_copaLibertadores"]);
     }
 
     #[test]

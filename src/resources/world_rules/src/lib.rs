@@ -34,7 +34,7 @@ pub use league_playoffs::{
 pub use league_splits::{LeagueSplit, LeagueSplits, PointsRule, SplitGroup, SplitPair, SplitStage};
 pub use national_cups::{NationalCup, NationalCups};
 pub use rules::{Rules, RulesError, RulesFileKind};
-pub use season::{Season, SeasonEnd};
+pub use season::{CopaQualifying, Season, SeasonEnd};
 pub use strings::Strings;
 pub use team_files::{SecondFile, TeamFiles};
 pub use team_pools::{TeamPool, TeamPools};

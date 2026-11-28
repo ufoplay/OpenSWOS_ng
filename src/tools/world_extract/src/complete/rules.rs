@@ -100,6 +100,9 @@ pub(super) fn world_2627(
                     .map(TeamFileNumber)
                     .collect(),
                 own_country_first: OWN_COUNTRY_FIRST,
+                // Its other confederations' cups take the Copa's place (conti_season.c
+                // `Conti_ReplacesCopa`).
+                copa: None,
             },
         }),
         fixtures: Some(Fixtures {
@@ -629,6 +632,7 @@ mod tests {
                 continental: vec![id("_euroCup"), id("_copaLibertadores")],
                 promotion_play_offs: Vec::new(),
                 advanced_from: Vec::new(),
+                appended_contests: Vec::new(),
             }),
             draws: None,
             league_splits: None,

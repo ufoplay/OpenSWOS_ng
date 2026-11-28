@@ -4,6 +4,7 @@
 //! the holder of the oracle's lock ([`crate::Oracle`]).
 #![allow(unsafe_code)]
 
+mod appended;
 pub(crate) mod career;
 pub(crate) mod cup;
 pub(crate) mod cup_play;
@@ -184,6 +185,11 @@ mod bindings {
     /// coach's season.
     pub(crate) mod career_season_c {
         include!(concat!(env!("OUT_DIR"), "/career_season_c.rs"));
+    }
+
+    /// src/career_copa.c: the Copa Libertadores' entrants at a season's end and its slot.
+    pub(crate) mod career_copa_c {
+        include!(concat!(env!("OUT_DIR"), "/career_copa_c.rs"));
     }
 
     /// src/career_eurocups.c: the European cups' entrants at a season's end.
@@ -520,6 +526,7 @@ fn halting(call: impl FnOnce()) -> Result<(), u16> {
 
 /// Resets the globals the units touch to upstream's values, and keeps every stub linked.
 pub(crate) fn reset() {
+    appended::install();
     stubs::reset();
     league_split::reset();
     league_playoffs::reset();

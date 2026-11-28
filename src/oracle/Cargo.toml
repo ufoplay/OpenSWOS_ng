@@ -11,6 +11,8 @@ readme = "readme.md"
 publish = false
 
 [dependencies]
+# Upstream's data files the oracle reads at its first lock (the appended contests).
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [build-dependencies]

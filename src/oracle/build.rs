@@ -188,6 +188,11 @@ fn main() {
         },
         PathBuf::from,
     );
+    // The checkout the oracle reads upstream's data files from at run time.
+    println!(
+        "cargo::rustc-env=OPENSWOS_UPSTREAM_CHECKOUT={}",
+        upstream.display()
+    );
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("set by cargo"));
     let checked: Vec<PathBuf> = units
         .unit

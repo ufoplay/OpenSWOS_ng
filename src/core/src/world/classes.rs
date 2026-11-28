@@ -111,6 +111,40 @@ pub(crate) fn season_classes(
     })
 }
 
+/// The career index `career` with the tournaments `file` appends (`appended_contests`), each
+/// a contest played in a copy of its own (`<id>Copy`), before the index's end (its first entry
+/// of no competition; else after it): `None` (each reported) when one is no tournament.
+pub(crate) fn appended(
+    mut career: Vec<CareerContest>,
+    file: &CompetitionClasses,
+    resolver: &mut Resolver<'_>,
+) -> Option<Vec<CareerContest>> {
+    let mut valid = true;
+    let mut end = career
+        .iter()
+        .position(|contest| contest.competition.is_none())
+        .unwrap_or(career.len());
+    for (index, id) in file.appended_contests.iter().enumerate() {
+        let field = Field::key("appended_contests").index(index);
+        let Some(tournament) = resolver.tournament(id, || at::<CompetitionClasses>(&field)) else {
+            valid = false;
+            continue;
+        };
+        career.insert(
+            end,
+            CareerContest {
+                competition: Some(CompetitionRef::Tournament(tournament)),
+                copy: Some(SymbolId(format!("{}{COPY_SUFFIX}", id.as_str()))),
+            },
+        );
+        end += 1;
+    }
+    valid.then_some(career)
+}
+
+/// What a career's copy of a contest is named after its record's id (upstream's `*Copy`).
+const COPY_SUFFIX: &str = "Copy";
+
 /// What `id` names: a competition's own record, or the copy of the career contest whose copy
 /// it names.
 fn contest(id: &SymbolId, ids: &Ids, career: &[CareerContest]) -> Option<(CompetitionRef, Source)> {

@@ -48,8 +48,18 @@ fn upstreams_files_are_a_valid_world() {
             world.career().len(),
             world.country_tables().len(),
         ),
-        (10, 7, 35, 76)
+        (10, 7, 36, 76)
     );
+    // The Copa Libertadores appended to the career index before its end, as the game's loader
+    // appends it; the season's end qualifies its countries' champions and runners-up.
+    let (contest, copa) = world.copa().expect("the Copa");
+    assert_eq!(contest, 34);
+    assert_eq!(
+        world.career()[contest].copy,
+        Some(id("_copaLibertadoresCopy"))
+    );
+    assert_eq!((copa.countries.len(), copa.entrants), (10, 20));
+    assert_eq!(world.career()[35].competition, None, "the index's end");
 }
 
 #[test]

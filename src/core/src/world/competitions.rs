@@ -173,6 +173,16 @@ impl Resolver<'_> {
             .map(|target| CupRef(target.index))
     }
 
+    /// The tournament `id` names.
+    pub(crate) fn tournament(
+        &mut self,
+        id: &SymbolId,
+        location: impl FnOnce() -> Location,
+    ) -> Option<TournamentRef> {
+        self.target(id, Expected::TOURNAMENT, location)
+            .map(|target| TournamentRef(target.index))
+    }
+
     /// The play-off `id` names.
     pub(crate) fn playoff(
         &mut self,

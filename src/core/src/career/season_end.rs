@@ -6,6 +6,7 @@
 //! ([`update_european_cup`]); a national coach's finals' qualifiers ([`update_championship`],
 //! [`update_world_cup`]).
 
+mod copa;
 mod country;
 mod europe;
 mod menus;
@@ -13,6 +14,7 @@ mod national;
 
 use openswos_common::json::JsonByte;
 
+pub use copa::{CopaQualification, CopaWorld, expected_entrants, update_copa};
 pub use country::{
     CountryEnd, EndRecords, Finished, FinishedKind, Own, QUALIFIED_INDICES, SeasonEndComponents,
     SeasonEndError, end_country,

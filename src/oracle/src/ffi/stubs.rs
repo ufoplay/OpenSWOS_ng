@@ -1094,6 +1094,48 @@ pub(crate) static mut _gameLength: u16 = 0;
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn LoadPitchMap(_map: u16) {}
 
+/// Whether a world's other confederations' cups take the Copa Libertadores' place
+/// (src/conti_season.c `Conti_ReplacesCopa`): not the oracle's worlds'.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Conti_ReplacesCopa() -> i32 {
+    0
+}
+
+/// A world's own season's countries (src/world_data.c `World_SeasonCountries`): none, the
+/// original's table serving (World 1996-97's).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_SeasonCountries() -> *const u8 {
+    std::ptr::null()
+}
+
+/// A string symbol's translation (src/translations.c `tr`): none, no translation loaded (the
+/// oracle's), its callers falling back on the compiled strings.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn tr(_symbol: *const std::ffi::c_char) -> *const std::ffi::c_char {
+    std::ptr::null()
+}
+
+/// The compiled string a symbol names (src/translations.c `Translations_SymbolAddr`, over
+/// `_stringSymbols`): none for a name of none.
+///
+/// # Safety
+///
+/// `name` is none or a string ended by a NUL.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn Translations_SymbolAddr(
+    name: *const std::ffi::c_char,
+) -> *const std::ffi::c_void {
+    if name.is_null() {
+        return std::ptr::null();
+    }
+    // SAFETY: the caller's.
+    let name = unsafe { std::ffi::CStr::from_ptr(name) }.to_string_lossy();
+    super::tables::string_table()
+        .into_iter()
+        .find(|(symbol, _)| *symbol == name)
+        .map_or(std::ptr::null(), |(_, address)| address)
+}
+
 /// A country's top table ended (src/world_supercup.c `SuperCup_TableEnded`): a world of no
 /// Super Cups' (the oracle's), none kept.
 #[unsafe(no_mangle)]

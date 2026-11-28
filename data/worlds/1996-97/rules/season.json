@@ -67,6 +67,22 @@
       44,
       62
     ],
-    "own_country_first": true
+    "own_country_first": true,
+    "copa": {
+      "competition": "_copaLibertadores",
+      "countries": [
+        43,
+        45,
+        46,
+        48,
+        49,
+        50,
+        64,
+        65,
+        71,
+        77
+      ],
+      "entrants": 20
+    }
   }
 }

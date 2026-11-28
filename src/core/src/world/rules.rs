@@ -528,6 +528,7 @@ mod tests {
             end: SeasonEnd {
                 countries: numbers.iter().copied().map(TeamFileNumber).collect(),
                 own_country_first: true,
+                copa: None,
             },
         };
         let end = checked(|problems| season_end(&season(&[8, 0]), &countries(), problems))
@@ -568,6 +569,7 @@ mod tests {
                 end: SeasonEnd {
                     countries: Vec::new(),
                     own_country_first: true,
+                    copa: None,
                 },
             }),
             fixtures: Some(Fixtures {
@@ -590,6 +592,7 @@ mod tests {
                 continental: Vec::new(),
                 promotion_play_offs: Vec::new(),
                 advanced_from: Vec::new(),
+                appended_contests: Vec::new(),
             }),
             draws: Some(Draws {
                 own_draws: Vec::new(),

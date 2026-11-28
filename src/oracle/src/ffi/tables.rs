@@ -199,7 +199,7 @@ pub(crate) fn own_draw_tables() -> OwnDrawTables {
 }
 
 /// Every compiled string `_stringSymbols` lists, in its order: its symbol's name and its text.
-fn string_table() -> Vec<(String, *const c_void)> {
+pub(crate) fn string_table() -> Vec<(String, *const c_void)> {
     // SAFETY: upstream defines `_stringSymbols` with `_stringSymbolsCount` entries (the
     // binding declares it of none); each name is a static string ended by a NUL.
     unsafe {

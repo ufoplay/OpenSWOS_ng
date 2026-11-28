@@ -241,6 +241,7 @@ pub(crate) fn competition_classes() -> CompetitionClasses {
         continental: ids(&["_euroCup", "_euroCupCopy", "_friendly", "_friendlyCopy"]),
         promotion_play_offs: Vec::new(),
         advanced_from: Vec::new(),
+        appended_contests: Vec::new(),
     }
 }
 
@@ -275,6 +276,7 @@ pub(crate) fn rules() -> Rules {
             end: SeasonEnd {
                 countries: vec![ENGLAND, ALBANIA],
                 own_country_first: true,
+                copa: None,
             },
         }),
         fixtures: Some(fixtures()),

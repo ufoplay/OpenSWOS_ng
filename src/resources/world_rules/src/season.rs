@@ -2,6 +2,7 @@
 //! with the season end's port (M5).
 
 use openswos_common::TeamFileNumber;
+use openswos_competitions_json_resource::SymbolId;
 use serde::{Deserialize, Serialize};
 
 use crate::file::RulesFile;
@@ -34,6 +35,23 @@ pub struct SeasonEnd {
     /// Whether a club coach's own country ends its season first, then the others in their
     /// order (upstream career_season.c `Career_AdvanceToNextSeason_UpdateCompetitions`).
     pub own_country_first: bool,
+    /// The Copa Libertadores' qualification, none when the world plays none (upstream
+    /// src/career_copa.c).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copa: Option<CopaQualifying>,
+}
+
+/// A continental cup two places each of its countries' leagues qualify for (upstream
+/// src/career_copa.c: the Copa Libertadores).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CopaQualifying {
+    /// The cup, by id: a career contest's (`Comp_ById(COMPID_copaLibertadores)`).
+    pub competition: SymbolId,
+    /// Its countries, in their order (`s_copaEligibleMaster`).
+    pub countries: Vec<TeamFileNumber>,
+    /// Its entrants once all are in (`Career_CopaLibertadoresExpectedTeamCount`'s 20).
+    pub entrants: u16,
 }
 
 impl RulesFile for Season {

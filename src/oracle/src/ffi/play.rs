@@ -12,6 +12,9 @@ use super::tournament::{STATE_LEN, read, write};
 
 /// The bytes of a slot (`sizeof(CompetitionSlotBuffer)`).
 pub(crate) const SLOT_BYTES: usize = STATE_LEN + IMAGE_LEN;
+
+/// The bytes of a team record (`TeamFileEx`).
+pub(crate) const RECORD_LEN: usize = 684;
 use crate::play::{MovesCounted, ResultSetup, Teams, team_word};
 
 /// The bytes of a standings row: a team's record is its row's offset.
@@ -576,4 +579,71 @@ fn contest_copy(contest: usize) -> *mut u8 {
         .map_or(std::ptr::null_mut(), |contest| {
             contest.competitionCopy.cast()
         })
+}
+
+/// Upstream's Copa Libertadores' qualification (src/career_copa.c): prepared
+/// (`Career_PrepareCopaLibertadoresQualificationState`), then each step's country
+/// (`_currentCompetitionIndex`) processed, its primary grid's champion and runner-up the step's
+/// records (`Career_ProcessCompetitionForCopaLibertadoresQualification`): the teams qualified
+/// and expected; or a halt.
+pub(crate) fn copa_qualify(steps: &[(u8, [[u8; RECORD_LEN]; 2])]) -> Result<(u16, u16), u16> {
+    use super::bindings::career_copa_c as copa;
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    super::halting(|| {
+        // SAFETY: upstream's functions on the globals set, the grids written within them.
+        unsafe {
+            copa::Career_PrepareCopaLibertadoresQualificationState();
+            for (country, grid) in steps {
+                let (mut records, primary, secondary, tertiary, holders) =
+                    super::career::entrants();
+                records[..2].copy_from_slice(grid);
+                super::career::set_entrants(&(records, primary, secondary, tertiary, holders));
+                typed::_currentCompetitionIndex = *country;
+                copa::Career_ProcessCompetitionForCopaLibertadoresQualification();
+            }
+        }
+    })?;
+    // SAFETY: upstream's counts.
+    unsafe {
+        Ok((
+            copa::Career_CopaLibertadoresQualifiedTeamCount(),
+            copa::Career_CopaLibertadoresExpectedTeamCount(),
+        ))
+    }
+}
+
+/// Upstream's season-end update of the Copa's slot (src/career_copa.c
+/// `Career_UpdateCopaLibertadoresCompetitionSlot`), the career's own when `own`
+/// (`_quaternaryCompetitionPtr` its copy, career contest `contest`), as
+/// [`update_european_slot`]'s.
+pub(crate) fn update_copa(
+    (running, pitch_type): ((bool, bool, bool, bool), u16),
+    (contest, own): (usize, bool),
+) -> Result<crate::play::Advanced, u16> {
+    use super::bindings::career_copa_c as copa;
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    // SAFETY: plain writes of globals the lock's holder owns (the competition under way cleared
+    // within its size).
+    unsafe {
+        stubs::CAREER_TEAMS = true;
+        stubs::_pitchType = pitch_type;
+        (&raw mut diy::_diyCompetitionStart)
+            .cast::<u8>()
+            .write_bytes(0, IMAGE_LEN);
+        typed::_quaternaryCompetitionPtr = if own {
+            contest_copy(contest)
+        } else {
+            std::ptr::null_mut()
+        };
+    }
+    write(&[0; STATE_LEN]);
+    super::sim_play::arm();
+    let outcome = run_kept(running, 0, || {
+        // SAFETY: upstream's function on the globals set.
+        unsafe { copa::Career_UpdateCopaLibertadoresCompetitionSlot() }
+    });
+    super::sim_play::disarm();
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { stubs::CAREER_TEAMS = false };
+    outcome.map(|menus| (super::league::image(), read(), menus))
 }

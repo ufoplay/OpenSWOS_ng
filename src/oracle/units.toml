@@ -319,6 +319,20 @@ functions = [
 ]
 variables = []
 
+# The Copa Libertadores' entrants at a season's end and its slot (M7 #8i1): its qualification's
+# state the tests read and set.
+[[unit]]
+path = "src/career_copa.c"
+functions = [
+    "Career_PrepareCopaLibertadoresQualificationState",
+    "Career_ProcessCompetitionForCopaLibertadoresQualification",
+    "Career_CopaLibertadoresQualifiedTeamCount",
+    "Career_CopaLibertadoresExpectedTeamCount",
+    "Career_UpdateCopaLibertadoresCompetitionSlot",
+]
+statics = ["s_copaEligibleWork", "s_copaTeamListWritePtr", "s_copaQualifiedTeamCount"]
+variables = []
+
 # A national coach's season's invitation tournament, now and then a tour (M7 #8d).
 [[unit]]
 path = "src/career_init.c"
@@ -1575,10 +1589,12 @@ variables = []
 # loader (M7 #2a), which reads a world's file over the compiled defaults.
 [[unit]]
 path = "src/save_format_json.c"
-functions = ["DataJson_LoadCareerParams"]
+# The career params' load; a tournament's record loaded as the game's loader appends the Copa
+# (`DataJson_InstallCompetitionGraph`'s dynamic tournaments, at the oracle's first lock).
+functions = ["DataJson_LoadCareerParams", "DataJson_LoadCompetitionTournament"]
 variables = []
 constants = ["FLD_.*"]
-types = ["FieldDesc"]
+types = ["FieldDesc", "CompetitionTournament"]
 statics = ["s_career_scalars"]
 
 # The JSON reader the params' loader reads a file with (M7 #2a).
