@@ -39,7 +39,9 @@ fn legitimate(error: TrialistError, state: &CareerState) -> bool {
         TrialistError::Team(_)
         | TrialistError::Name
         | TrialistError::Record(_)
-        | TrialistError::State(_) => false,
+        | TrialistError::State(_)
+        | TrialistError::TeamFile(_)
+        | TrialistError::Pool(_) => false,
     }
 }
 

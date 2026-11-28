@@ -15,7 +15,7 @@ use super::bindings::teams_c as teams;
 use crate::career::{
     BidOrdinals, BoardFn, CLUB_RECORD, CareerFn, FillCall, MarketFn, OfferCall, POOL_PLAYER_LEN,
     POOL_TEAM_LEN, PoolCall, RosterCall, RosterOutcome, ScalarField, ScalarKind, ScalarValue,
-    SeasonTotals, SquadFn, StatsSides, TeamLookup,
+    SeasonTotals, SquadFn, StatsSides, TeamLookup, TransferCall, TransferOutcome,
 };
 
 unsafe extern "C" {
@@ -1892,6 +1892,124 @@ fn file() -> Option<(u8, Vec<[u8; TEAM_LEN]>)> {
 pub(crate) fn set_world_files(files: Vec<(u8, Vec<[u8; TEAM_LEN]>)>, bases: Vec<u16>) {
     *super::stubs::WORLD_FILES.lock().expect("the files") = files;
     *super::stubs::FILE_BASES.lock().expect("the bases") = bases;
+}
+
+/// The players past their team's 16 bought, the players sold to the club, as the stubs heard
+/// them (`SquadExtras_Bought`, `CpuRepl_AfterSale`).
+static WORLD_SALES: std::sync::Mutex<(Vec<TeamPlayer>, Vec<TeamPlayer>)> =
+    std::sync::Mutex::new((Vec::new(), Vec::new()));
+
+/// A team's number and one of its players.
+type TeamPlayer = (u16, u16);
+
+/// A team's players past its 16 (a world's own extras: none here).
+const TEAM_PLAYERS: u16 = 16;
+
+/// A player bought from team `team`'s record `index` (src/squad_extras.c `SquadExtras_Bought`, a
+/// world without its squads): one past the team's 16 heard and taken for gone.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SquadExtras_Bought(team: u16, index: u16, _name: *const i8) -> i32 {
+    if index < TEAM_PLAYERS {
+        return 0;
+    }
+    WORLD_SALES.lock().expect("the sales").0.push((team, index));
+    1
+}
+
+/// Team `team`'s player `slot` sold to the club (src/cpu_repl.c `CpuRepl_AfterSale`, a world
+/// without its option): heard, none taken from its squad.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CpuRepl_AfterSale(team: u16, slot: u16) -> i32 {
+    WORLD_SALES.lock().expect("the sales").1.push((team, slot));
+    0
+}
+
+/// A player moved (src/mod_hooks.c `ModHooks_PlayerMoved`): no mod, nothing in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_PlayerMoved(
+    _from: u16,
+    _from_slot: u8,
+    _to: u16,
+    _to_slot: u8,
+) {
+}
+
+/// Upstream's `call` buying or selling on the career's globals, its teams upstream's
+/// `GetTeamPointer`'s, a season's game or a career's: the messages shown, the world's calls; or
+/// its halt.
+pub(crate) fn transfer(call: TransferCall, season: bool) -> Result<TransferOutcome, u16> {
+    use super::bindings::swos_globals_c as globals;
+    use super::bindings::transfer_market_c as market;
+    /// The games: a season's, a career's (`GAME_TYPE_SEASON`, `GAME_TYPE_CAREER`).
+    const GAMES: (u16, u16) = (3, 4);
+    let (season_game, career_game) = GAMES;
+    let set = |deal: BidOrdinals| {
+        let BidOrdinals {
+            seller,
+            primary,
+            second,
+            swap,
+            extra,
+            amount,
+        } = deal;
+        // SAFETY: plain writes of a global the lock's holder owns.
+        unsafe {
+            let ordinals = &raw mut globals::_offerOrdinals;
+            (*ordinals).teamOffering = seller;
+            (*ordinals).offerPrimaryPlayerOrdinal = primary;
+            (*ordinals).numExtraPlayersWanted = second;
+            (*ordinals).offerSwapPlayerOrdinal = swap;
+            (*ordinals).offerExtraPlayerOrdinal = extra;
+            (*ordinals).offerAmount = amount;
+        }
+    };
+    *WORLD_SALES.lock().expect("the sales") = (Vec::new(), Vec::new());
+    SHOWN.lock().expect("the messages").clear();
+    LEAVING.lock().expect("the records").clear();
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { imports::_plNameForMessage = [0] };
+    // SAFETY: the lock's holder's globals set, then upstream's function on them, then reset.
+    unsafe {
+        let game = super::stubs::_gameType;
+        super::stubs::_gameType = if season { season_game } else { career_game };
+        super::stubs::CAREER_TEAMS = true;
+        CHARGES = 0;
+        let halt = super::halting(|| match call {
+            TransferCall::RemoveFromTeam(team, player) => {
+                market::Career_RemovePlayerFromTeamInternal(team, player);
+            }
+            TransferCall::Convert(team, record) => {
+                market::Career_ConvertPlayerToTrialistFromName(team, record);
+            }
+            TransferCall::Buy(team, record) => {
+                market::Career_RemovePlayerAndAddAsTrialist(team, record)
+            }
+            TransferCall::Sell(team, record) => {
+                market::Career_TransferPlayerAndAddReplacedToMarketPool(team, record);
+            }
+            TransferCall::AcceptSale(deal, credit) => {
+                set(deal);
+                CHARGE_CREDIT = credit;
+                market::Career_AcceptOffer_SellPlayer();
+            }
+            TransferCall::AcceptPurchase(deal, credit) => {
+                set(deal);
+                CHARGE_CREDIT = credit;
+                market::Career_AcceptOffer_BuyPlayer();
+            }
+        });
+        super::stubs::CAREER_TEAMS = false;
+        super::stubs::_gameType = game;
+        let (extras, sales) = std::mem::take(&mut *WORLD_SALES.lock().expect("the sales"));
+        let shown = std::mem::take(&mut *SHOWN.lock().expect("the messages"));
+        let leaving = std::mem::take(&mut *LEAVING.lock().expect("the records"));
+        halt.map(|()| TransferOutcome {
+            shown: shown.into_iter().map(|(message, _)| message).collect(),
+            extras,
+            sales,
+            leaving,
+        })
+    }
 }
 
 /// Where `found` lies among the career's teams: 0 the current team, 1 the career club, 2 + its

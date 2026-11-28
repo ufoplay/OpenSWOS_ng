@@ -86,6 +86,10 @@ impl WorldSquad for Told {
     fn called_up(&self, _: &CareerState, _: usize) -> bool {
         false
     }
+
+    fn extra_left(&mut self, _: u16, _: u16, _: &[u8]) {}
+
+    fn after_sale(&mut self, _: &mut CareerState, _: u16, _: u16) {}
 }
 
 /// The club's record of number `number`: each player's position, form (half a trialist's or a

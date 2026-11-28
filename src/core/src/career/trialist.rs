@@ -14,8 +14,10 @@ use thiserror::Error;
 use openswos_common::TeamFileNumber;
 use openswos_rng::Rng;
 
+use super::pool::{PoolError, add_pool_player};
 use super::state::{CareerState, CareerStateError, HeldTeam};
 use super::tables::{TRIALIST_DISTRIBUTION, TRIALIST_MASKS, TRIALIST_TEMPLATES};
+use super::team_file::{TeamFileError, TeamFiles, TeamReader, player_at, player_of, player_record};
 use crate::competition::value::average_price;
 use crate::sim::{CAREER_LINE_UP, MatchTeam, PLAYER_LEN, RECORD_LEN};
 use crate::world::TeamNumbering;
@@ -34,6 +36,9 @@ const NAME_AT: usize = 3;
 
 /// See [`NAME_AT`].
 const FACE_AT: usize = 26;
+
+/// A player's record's price's offset.
+const PRICE_AT: usize = 32;
 
 /// The first player's record's offset in a team's.
 const FIRST_PLAYER: usize = RECORD_LEN - PLAYER_LEN * 16;
@@ -100,6 +105,16 @@ const POSITION_SHIFT: u8 = 5;
 /// The restarts a name's draw makes at most before it is refused (upstream's never ends).
 const MOST_RESTARTS: u32 = 100_000;
 
+/// The places another club's trialist's level is reckoned over (`numPl = 16`), the records a
+/// team's record holds.
+const PLACES: u16 = 16;
+
+/// See [`PLACES`].
+const PLACES_RECORDS: usize = 16;
+
+/// Another club's trialist's level's draw (`(Rand2() & 3) - 1`: -1 to 2).
+const LEVEL_DRAW: u16 = 3;
+
 /// Why a trialist cannot be made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum TrialistError {
@@ -124,6 +139,12 @@ pub enum TrialistError {
     /// The club's state does not give its team.
     #[error(transparent)]
     State(#[from] CareerStateError),
+    /// Another club's team read.
+    #[error(transparent)]
+    TeamFile(#[from] TeamFileError),
+    /// The career pool.
+    #[error(transparent)]
+    Pool(#[from] PoolError),
 }
 
 /// A trialist's origin: his name (its bytes, its end's 0 aside), his nationality, his face.
@@ -354,8 +375,7 @@ fn with_origin(
 /// drawn, one of its players drawn, a skill draw by the distribution's percents; his level by the
 /// club's average price (its record's, `_careerTeam`, whichever buffer `players` is) twice and the
 /// draw (back to the club's when past 0 to 100) times the drawn player's price, a 100th, a third
-/// (0 to 15); his position's template and bits (a goalkeeper his template's price alone), his
-/// price his skills' sum.
+/// (0 to 15); then his position's template ([`apply_level`]).
 ///
 /// Faithful to the original: the line-up's average price upstream reckons first is overwritten,
 /// but for its division by the players (none: upstream divides by zero).
@@ -413,6 +433,14 @@ fn own_skills(
     let price = i16::from(drawn_price).cast_unsigned();
     let scaled = u32::from(factor.cast_unsigned()) * u32::from(price);
     let level = low_word(scaled / PERCENT) / PRICE_STEPS;
+    apply_level(players, slot, level);
+    Ok(())
+}
+
+/// The skills of a trialist of record `slot` in `players` by his `level`, clamped to 0 to 15
+/// (as a signed word): his position's template and bits (a goalkeeper his template's price
+/// alone), his price his skills' sum (`careerInitTrialistAttributes`' end).
+fn apply_level(players: &mut MatchTeam, slot: usize, level: u16) {
     let level = if level.cast_signed() < 0 {
         0
     } else {
@@ -438,6 +466,96 @@ fn own_skills(
     };
     players.set_price(slot, total.cast_signed());
     players.set_skills(slot, bytes);
+}
+
+/// The level of another club's trialist of position `position` (`careerInitTrialistAttributes`,
+/// another club's path): the average price of team `team`'s players of his position among its
+/// 16 places (`GetPlayerAtIndex`), a third, at most 15, and a draw of -1 to 2 more.
+fn other_level<F: TeamFiles>(
+    state: &mut CareerState,
+    reader: &TeamReader<'_, F>,
+    team: u16,
+    position: u8,
+    rng: &mut Rng,
+) -> Result<u16, TrialistError> {
+    let (mut total, mut count): (u16, u16) = (0, 0);
+    for place in (0..PLACES).rev() {
+        let player = player_at(state, reader, team, place)?;
+        let bytes = player_record(state, player).ok_or(TrialistError::Record(player.record))?;
+        if bytes[FACE_AT] >> POSITION_SHIFT == position {
+            total = total.wrapping_add(u16::from(bytes[PRICE_AT]));
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return Err(TrialistError::NoPlayers);
+    }
+    let average = i32::from(total.cast_signed()) / i32::from(count);
+    let level = (low_word(average.cast_unsigned()) / PRICE_STEPS).min(LEVELS);
+    let adjust = (rng.rand2() & LEVEL_DRAW).cast_signed() - 1;
+    Ok(level.cast_signed().wrapping_add(adjust).cast_unsigned())
+}
+
+/// Another club's player of record `slot` made a trialist of team `team`
+/// (`Career_ConvertPlayerToTrialistFromName`, another club's path): his origin (from the
+/// career's other teams of the team's country, not the team), his name, his goals and statuses
+/// cleared, his skills by his team's players of his position ([`other_level`]); then into the
+/// career pool (`add_pool_player`), one more of the transfer pool's slots used. The team's
+/// players are those upstream's `GetPlayer` reaches ([`player_of`]): the team read, its file's
+/// when it is not held.
+///
+/// The club's own (`team` the club's number) takes the club's path ([`convert_to_trialist`]).
+///
+/// # Errors
+///
+/// A [`TrialistError`]; the state is left (the generator moved).
+pub fn convert_other_to_trialist<F: TeamFiles>(
+    state: &mut CareerState,
+    reader: &TeamReader<'_, F>,
+    (team, slot): (u16, usize),
+    rng: &mut Rng,
+) -> Result<(), TrialistError> {
+    if team == state.scalars.sel_team_number {
+        return convert_to_trialist(state, reader.numbering, slot, rng);
+    }
+    let mut next = state.clone();
+    let player = player_of(&mut next, reader, team, slot)?;
+    if slot >= PLACES_RECORDS {
+        return Err(TrialistError::Record(slot));
+    }
+    let [country, _] = team.to_be_bytes();
+    let found = origin(&next, reader.numbering, (team, country), rng)?;
+    let record = next
+        .held_record(player.team)
+        .ok_or(TrialistError::Record(slot))?;
+    let mut players = MatchTeam::selected(record);
+    players.set_nationality(slot, found.nationality.cast_signed());
+    players.set_position_and_face(
+        slot,
+        (players.position_and_face(slot) & !FACE_MASK) | found.face,
+    );
+    for (at, &letter) in found.name.iter().chain(&[0]).enumerate() {
+        players.set_name_byte(slot, at, letter);
+    }
+    for column in 0..GOALS_COLUMNS {
+        players.set_goals(slot, column, 0);
+    }
+    players.set_cards_injuries(slot, 0);
+    let position = players.position_and_face(slot) >> POSITION_SHIFT;
+    let level = other_level(&mut next, reader, team, position, rng)?;
+    apply_level(&mut players, slot, level);
+    let image: [u8; RECORD_LEN] = players.image().try_into().expect("a record");
+    *next
+        .held_record_mut(player.team)
+        .ok_or(TrialistError::Record(slot))? = image;
+    let start = FIRST_PLAYER + slot * PLAYER_LEN;
+    let bytes: [u8; PLAYER_LEN] = image[start..start + PLAYER_LEN]
+        .try_into()
+        .expect("a player");
+    let ordinal = u8::try_from(slot).expect("a team's record");
+    add_pool_player(&mut next, (team, ordinal), &bytes)?;
+    next.scalars.transfer_pool_slots_used = next.scalars.transfer_pool_slots_used.wrapping_add(1);
+    *state = next;
     Ok(())
 }
 

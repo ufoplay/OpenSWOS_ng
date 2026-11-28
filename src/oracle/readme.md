@@ -330,6 +330,15 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   the bid set in `_offerOrdinals`, the verdict read from `_teamWillingToSellOrExchange`, its
   screen `_playerTransferMenu` the oracle's) alike, the chairman's message, the career and the
   generator after.
+- `tests/career_transfer.rs`, buying and selling: a random career (the club's records, players,
+  line-up, transfer list, offers, slots and money), its selected teams and the transfer market's,
+  a world file of the club's country holding others, the markets and a pool; the other club held
+  or only in its file: `Career_RemovePlayerFromTeamInternal`,
+  `Career_ConvertPlayerToTrialistFromName`, `Career_RemovePlayerAndAddAsTrialist`,
+  `Career_TransferPlayerAndAddReplacedToMarketPool`, `Career_AcceptOffer_SellPlayer`,
+  `Career_AcceptOffer_BuyPlayer` (`Oracle::career_transfer`: the deal set in `_offerOrdinals`;
+  `SquadExtras_Bought`, `CpuRepl_AfterSale`, `ModHooks_PlayerMoved` the oracle's stubs, heard)
+  alike: the messages, the world's calls, each halt, the career and the second generator after.
 - `tests/career_team_file.rs`, the world's team files: random held teams, world files of two
   countries (`Oracle::set_world_team_files`: `DataJson_LoadTeamFileForCountry` and
   `World_GlobalBase`, the oracle's stubs, serving them and World 1996-97's first global numbers),

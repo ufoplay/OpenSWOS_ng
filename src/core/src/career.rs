@@ -21,6 +21,7 @@ pub mod squad;
 pub mod state;
 pub mod tables;
 pub mod team_file;
+pub mod transfer;
 pub mod trialist;
 pub mod trophies;
 pub mod wages;

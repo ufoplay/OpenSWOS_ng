@@ -114,6 +114,24 @@ pub enum CareerFn {
     },
 }
 
+/// A unit of upstream's buying and selling (src/transfer_market.c), its deal set in
+/// `_offerOrdinals` when it reads one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferCall {
+    /// `Career_RemovePlayerFromTeamInternal` of this team and player.
+    RemoveFromTeam(u16, u16),
+    /// `Career_ConvertPlayerToTrialistFromName` of this team and record.
+    Convert(u16, u16),
+    /// `Career_RemovePlayerAndAddAsTrialist` of this team and record.
+    Buy(u16, u16),
+    /// `Career_TransferPlayerAndAddReplacedToMarketPool` of this team and the club's record.
+    Sell(u16, u16),
+    /// `Career_AcceptOffer_SellPlayer` of this deal, a world's period start crediting this.
+    AcceptSale(BidOrdinals, i32),
+    /// `Career_AcceptOffer_BuyPlayer` of this deal, a world's period start crediting this.
+    AcceptPurchase(BidOrdinals, i32),
+}
+
 /// A lookup of upstream's among the career's teams (src/career_teams.c, src/teams.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TeamLookup {
@@ -123,6 +141,20 @@ pub enum TeamLookup {
     Load(u8),
     /// `GetPlayerAtIndex` of this team's number and this place.
     PlayerAt(u16, u16),
+}
+
+/// What a [`TransferCall`] did besides the career: the chairman's messages shown, the world's
+/// calls (the extras bought, the sales), each's team and player.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TransferOutcome {
+    /// The messages shown.
+    pub shown: Vec<u16>,
+    /// The players past their team's 16 bought (`SquadExtras_Bought` of one past 16).
+    pub extras: Vec<(u16, u16)>,
+    /// The players sold to the club (`CpuRepl_AfterSale`).
+    pub sales: Vec<(u16, u16)>,
+    /// The club's records the world was told left (`SquadExtras_OwnLeaving`).
+    pub leaving: Vec<u16>,
 }
 
 /// A unit of upstream's career pool (src/transfer_market.c).
@@ -730,6 +762,22 @@ impl Oracle {
         squad_numbers: bool,
     ) -> Result<RosterOutcome, u16> {
         ffi::career::roster(call, squad_numbers)
+    }
+
+    /// Upstream's `call` buying or selling on the career's globals (its teams upstream's
+    /// `GetTeamPointer`'s, a season's game or a career's): the chairman's messages shown, the
+    /// world's calls (the players past a team's 16 listed as gone, `SquadExtras_Bought`; the
+    /// sales, `CpuRepl_AfterSale`: each's team and player).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_transfer(
+        &mut self,
+        call: TransferCall,
+        season: bool,
+    ) -> Result<TransferOutcome, u16> {
+        ffi::career::transfer(call, season)
     }
 
     /// The world's team files upstream's loader reads (each's number and records) and each team

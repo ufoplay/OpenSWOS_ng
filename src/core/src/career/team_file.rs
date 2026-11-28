@@ -13,11 +13,14 @@ use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 use super::match_stats::Game;
 use super::pool::{PoolError, patch_team};
 use super::state::{CareerState, HeldTeam, TeamFile};
-use crate::sim::{CAREER_LINE_UP, MatchTeam, PLAYERS, RECORD_LEN};
+use crate::sim::{CAREER_LINE_UP, MatchTeam, PLAYER_LEN, PLAYERS, RECORD_LEN};
 use crate::world::TeamNumbering;
 
 /// A team record's offset of its line-up (`playerNumbers[16]`).
 const LINE_UP_AT: usize = 60;
+
+/// The offset of a team record's first player (`sizeof(TeamFile)`).
+const FIRST_PLAYER: usize = RECORD_LEN - PLAYER_LEN * PLAYERS;
 
 /// A player's place past another team's line-up (`GetPlayerAtIndex`'s halt).
 pub const PLACE_PAST: u16 = 0x1146;
@@ -149,6 +152,38 @@ pub struct PlayerRef {
     pub record: usize,
 }
 
+/// The player record `player` reaches: in a career club's buffer (the current team, the club) of
+/// its 32, else in a team's record of its 16.
+#[must_use]
+pub fn player_record(state: &CareerState, player: PlayerRef) -> Option<&[u8; PLAYER_LEN]> {
+    let start = FIRST_PLAYER + player.record * PLAYER_LEN;
+    let bytes: &[u8] = match player.team {
+        HeldTeam::Current => &state.teams.current[..],
+        HeldTeam::Club => &state.club[..],
+        HeldTeam::Selected(_) | HeldTeam::Tmd(_) | HeldTeam::File(_) => {
+            &state.held_record(player.team)?[..]
+        }
+    };
+    bytes.get(start..start + PLAYER_LEN)?.try_into().ok()
+}
+
+/// The player record `player` reaches, to change, as [`player_record`]'s.
+#[must_use]
+pub fn player_record_mut(
+    state: &mut CareerState,
+    player: PlayerRef,
+) -> Option<&mut [u8; PLAYER_LEN]> {
+    let start = FIRST_PLAYER + player.record * PLAYER_LEN;
+    let bytes: &mut [u8] = match player.team {
+        HeldTeam::Current => &mut state.teams.current[..],
+        HeldTeam::Club => &mut state.club[..],
+        HeldTeam::Selected(_) | HeldTeam::Tmd(_) | HeldTeam::File(_) => {
+            &mut state.held_record_mut(player.team)?[..]
+        }
+    };
+    bytes.get_mut(start..start + PLAYER_LEN)?.try_into().ok()
+}
+
 /// The player of record `record` of team `team` (`GetPlayer`): the menus' current team's when
 /// it is its number, the club's when the club's, else the team read ([`team_pointer`]).
 ///
@@ -219,16 +254,12 @@ mod tests {
     use super::*;
     use crate::career::pool::add_pool_player;
     use crate::career::roster::tests::{COUNTRY, career, numbering};
-    use crate::sim::PLAYER_LEN;
 
     /// A team of the club's country no career team is, another its file holds none of.
     const OTHER: u16 = 0x0A07;
 
     /// See [`OTHER`].
     const MISSING: u16 = 0x0A09;
-
-    /// The offset of a team record's first player (`sizeof(TeamFile)`).
-    const FIRST: usize = RECORD_LEN - PLAYER_LEN * PLAYERS;
 
     /// A world of the files it holds, amending none.
     struct Files(Vec<(u8, Vec<[u8; RECORD_LEN]>)>);
@@ -293,10 +324,10 @@ mod tests {
     fn a_file_loaded_is_kept_with_the_career_s_changes_until_the_pool_changes() {
         let mut state = career();
         with_reader(&files(), |reader| team_pointer(&mut state, reader, OTHER)).expect("read");
-        state.held_record_mut(HeldTeam::File(0)).expect("the team")[FIRST] = 9;
+        state.held_record_mut(HeldTeam::File(0)).expect("the team")[FIRST_PLAYER] = 9;
         with_reader(&files(), |reader| team_pointer(&mut state, reader, OTHER)).expect("read");
         assert_eq!(
-            state.held_record(HeldTeam::File(0)).expect("the team")[FIRST],
+            state.held_record(HeldTeam::File(0)).expect("the team")[FIRST_PLAYER],
             9,
             "kept"
         );
@@ -305,8 +336,8 @@ mod tests {
         assert_eq!(state.teams.file, None);
         with_reader(&files(), |reader| team_pointer(&mut state, reader, OTHER)).expect("read");
         let record = state.held_record(HeldTeam::File(0)).expect("the team");
-        assert_eq!(record[FIRST], 1, "the file's again");
-        let third = FIRST + 3 * PLAYER_LEN;
+        assert_eq!(record[FIRST_PLAYER], 1, "the file's again");
+        let third = FIRST_PLAYER + 3 * PLAYER_LEN;
         assert_eq!(record[third..third + PLAYER_LEN], [5; PLAYER_LEN]);
     }
 
@@ -377,7 +408,7 @@ mod tests {
         };
         team_pointer(&mut state, &reader, OTHER).expect("read");
         let record = state.held_record(HeldTeam::File(0)).expect("the team");
-        let third = FIRST + 3 * PLAYER_LEN;
+        let third = FIRST_PLAYER + 3 * PLAYER_LEN;
         assert_eq!(record[third], 1);
     }
 }

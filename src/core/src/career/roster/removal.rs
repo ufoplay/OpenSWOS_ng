@@ -98,7 +98,7 @@ pub fn remove_player<W: WorldSquad>(
 /// club keeps its numbers) shirts; with 16 players his record a new trialist instead, its wage
 /// reckoned; else the line-up closed up from his last place, his name marked removed, the
 /// training match's players closed up (`remove_saved`), one player fewer.
-pub(super) fn remove_from_roster<W: WorldSquad>(
+pub(crate) fn remove_from_roster<W: WorldSquad>(
     state: &mut CareerState,
     roster: &mut Roster<'_, W>,
     slot: usize,

@@ -120,6 +120,10 @@ impl WorldSquad for Told {
     fn called_up(&self, _: &CareerState, slot: usize) -> bool {
         self.1.get(slot).is_some_and(|&kind| kind != 0)
     }
+
+    fn extra_left(&mut self, _: u16, _: u16, _: &[u8]) {}
+
+    fn after_sale(&mut self, _: &mut CareerState, _: u16, _: u16) {}
 }
 
 /// A B team's call-up's kind for a match (`BTeam_CalledKind` 1), the kinds at most.

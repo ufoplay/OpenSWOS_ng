@@ -105,6 +105,15 @@ pub trait WorldSquad {
     /// Whether the club's player of record `slot` is one of a world's B team called up, of any
     /// kind (`BTeam_CalledKind`: none dropped for a match's trialists).
     fn called_up(&self, state: &CareerState, slot: usize) -> bool;
+
+    /// Team `team`'s own player `index` past its 16, named `name`, bought (`SquadExtras_Bought`'s
+    /// `SquadExtras_Left`: listed as gone).
+    fn extra_left(&mut self, team: u16, index: u16, name: &[u8]);
+
+    /// Team `team`'s player in record `slot` sold (bought by the club) and replaced by a trialist
+    /// (`CpuRepl_AfterSale`: a world's option of one of the team's own players past its 16
+    /// instead).
+    fn after_sale(&mut self, state: &mut CareerState, team: u16, slot: u16);
 }
 
 /// What the career contest's pick reads of a world club's own player past its 16.
@@ -138,6 +147,10 @@ impl WorldSquad for NoWorldSquad {
     fn called_up(&self, _: &CareerState, _: usize) -> bool {
         false
     }
+
+    fn extra_left(&mut self, _: u16, _: u16, _: &[u8]) {}
+
+    fn after_sale(&mut self, _: &mut CareerState, _: u16, _: u16) {}
 }
 
 /// What the roster's units take: the career's params (the wages, the offers' limits), the
@@ -341,7 +354,7 @@ pub fn add_trial_player_at<W: WorldSquad>(
 /// A new trialist's place in the line-up: the primary slot read as a competition
 /// (`_primaryCompetitionBuf`), a tournament's teams of its stage, another's first round's legs,
 /// past the starters (in a word).
-fn insert_place(state: &CareerState) -> Result<u16, RosterError> {
+pub(crate) fn insert_place(state: &CareerState) -> Result<u16, RosterError> {
     let context = &state.scalars.primary_competition_context;
     let image: &[u8; SLOT_LEN] = context
         .as_slice()
@@ -361,7 +374,7 @@ fn insert_place(state: &CareerState) -> Result<u16, RosterError> {
 /// number (1 a goalkeeper's), else the first the line-up's other players do not wear (from 1 a
 /// goalkeeper's, from 2 another's); his own when all are worn. The club's record is the
 /// career's (`_selTeamNumber`'s, its players where `GetPlayer` reaches them).
-fn free_squad_number(
+pub(crate) fn free_squad_number(
     state: &mut CareerState,
     numbering: &TeamNumbering,
     slot: usize,
@@ -404,12 +417,15 @@ fn free_squad_number(
 
 /// Whether the club's players keep their own numbers (`SquadNumbers_Kept(&_careerTeam)`): the
 /// world's, or the club's record's flag.
-fn numbers_kept(state: &CareerState, numbering: &TeamNumbering) -> Result<bool, RosterError> {
+pub(crate) fn numbers_kept(
+    state: &CareerState,
+    numbering: &TeamNumbering,
+) -> Result<bool, RosterError> {
     Ok(numbering.squad_numbers || state.club_team()?.match_flags() & NUMBERS_KEPT != 0)
 }
 
 /// The club's players, checked within its line-up's places, and its arrays of its records'.
-fn checked(state: &CareerState) -> Result<usize, RosterError> {
+pub(crate) fn checked(state: &CareerState) -> Result<usize, RosterError> {
     let scalars = &state.scalars;
     let arrays = [
         scalars.current_match_players.len(),
@@ -430,7 +446,7 @@ fn checked(state: &CareerState) -> Result<usize, RosterError> {
 
 /// The record a line-up's byte fields, within the club's (upstream reads past them, its byte
 /// sign-extended).
-fn record_of(byte: u8) -> Result<usize, RosterError> {
+pub(crate) fn record_of(byte: u8) -> Result<usize, RosterError> {
     let record = usize::from(byte);
     if record < CAREER_LINE_UP {
         Ok(record)

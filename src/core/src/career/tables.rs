@@ -93,6 +93,20 @@ pub const REPLACEMENT_ORDERS: [[u8; 8]; 8] = [
     [7, 6, 4, 5, 3, 1, 2, 0],
 ];
 
+/// The positions, in turn, whose cheapest player of a buying club takes the place of the club's
+/// player it buys, by his position (src/player_data.c `_transferReplacementPriorityTable`, each
+/// row's 0xFF end left out).
+pub const TRANSFER_REPLACEMENT_ORDERS: [[u8; 8]; 8] = [
+    [0, 3, 6, 7, 1, 2, 4, 5],
+    [1, 3, 6, 7, 4, 2, 5, 0],
+    [2, 3, 6, 7, 5, 1, 4, 0],
+    [3, 6, 7, 1, 2, 4, 5, 0],
+    [4, 6, 3, 7, 1, 5, 2, 0],
+    [5, 6, 3, 7, 2, 4, 1, 0],
+    [6, 3, 7, 4, 5, 1, 2, 0],
+    [7, 6, 3, 4, 5, 1, 2, 0],
+];
+
 /// A starter's form's change after a match by how far his match value is off his expected one
 /// (18 rows, 0 to 17 steps) and a draw of 8 (src/swos_data_bulk_imports.c
 /// `_playerFormDeltaRandomTable`): up when above it, down when below.

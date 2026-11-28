@@ -222,6 +222,10 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
 - `career::team_file`: the world's team files as the career reads them (M7 #6c2): a team not
   held read from its file (`team_pointer`), the file loaded once and kept (`load_team_file`,
   `TeamFiles` the world's), a player by his record or his place (`player_of`, `player_at`).
+- `career::transfer`: buying and selling (M7 #6i): a player off the markets
+  (`remove_from_team`), bought (`buy_player`), sold (`sell_player`), a deal accepted either way
+  (`accept_sale`, `accept_purchase`; `Deal`, `Market`). `career::trialist::convert_other_to_trialist`
+  (M7 #6d2): another club's record made a trialist of its own, into the pool.
 - `career::pool`: the career pool (M7 #6h): another club's player the career changed into it
   (`add_pool_player`), a team's record patched with its players (`patch_team`), the selected
   teams given them (`apply_all`, `apply_settled`, `apply_pending`: the pending of a range of the

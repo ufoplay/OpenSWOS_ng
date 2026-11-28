@@ -1474,7 +1474,9 @@ path = "src/career_setup.c"
 # set loaded by the tests, its file never read); the career pool and the season's totals
 # committed (#6h: a world's period, `WorldFinance_PeriodStart`, the oracle's stub crediting the
 # balance); the trialists the club's matches bring in (#6j: a world's B team's call-ups,
-# `BTeam_CalledKind`, the oracle's stub).
+# `BTeam_CalledKind`, the oracle's stub); buying and selling (#6i: a world's own players past a
+# team's 16 bought and its sales, `SquadExtras_Bought`, `CpuRepl_AfterSale`, the mods' moves
+# `ModHooks_PlayerMoved`, the oracle's stubs).
 [[unit]]
 path = "src/transfer_market.c"
 functions = [
@@ -1517,5 +1519,10 @@ functions = [
     "TrainingMatch_AddTrialPlayerToSelectedTeam",
     "TrainingMatch_AdjustSelectedTeamRosterForTrialists",
     "Career_NewPlayerSquadPos",
+    "Career_RemovePlayerFromTeamInternal",
+    "Career_RemovePlayerAndAddAsTrialist",
+    "Career_TransferPlayerAndAddReplacedToMarketPool",
+    "Career_AcceptOffer_SellPlayer",
+    "Career_AcceptOffer_BuyPlayer",
 ]
 variables = []

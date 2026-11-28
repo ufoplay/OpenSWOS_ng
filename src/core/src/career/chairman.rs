@@ -18,6 +18,8 @@ use crate::competition::value::Prices;
 /// A message of the chairman's (`_currentMessage`, the chairman's messages' codes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChairmanMessage {
+    /// No further player sales this season (4).
+    NoFurtherSales,
     /// The bank balance is overdrawn (5).
     BankBalanceOverdraft,
     /// The overdraft's last warning (6).
@@ -49,6 +51,7 @@ impl ChairmanMessage {
     #[must_use]
     pub fn code(self) -> u16 {
         match self {
+            Self::NoFurtherSales => 4,
             Self::BankBalanceOverdraft => 5,
             Self::OverdraftLastWarning => 6,
             Self::ClearOverdraftImmediately => 7,
