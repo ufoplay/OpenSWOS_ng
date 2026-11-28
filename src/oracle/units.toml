@@ -44,8 +44,6 @@ include_dirs = ["src", "include"]
 replaced = [
     "VerifyTeamLoaded",
     "ShouldApplyRandomPlayerStatusAfterSim",
-    "Career_UpdateStatsAfterMatch",
-    "UpdateCareerPlayersFormAfterMatch",
     "TacticsData_SelectRelease",
     "InitializeInGameTeamsAndStartGame",
     "SetupPlayers",
@@ -659,8 +657,9 @@ variables = ["_currentTeamNumber", "_playerPositions"]
 # src/bteam.c, the oracle's stubs) and the form divisors' table, the match's money (a world's
 # gate saturation and financial fair play, `WorldFinance_On`, `Ffp_Gate`, the oracle's stubs).
 # The club's players leaving and coming after a match (M7 #5a: `CheckPlayersLeavingComing`, a
-# trialist joining); the career after a match (#5b: `UpdateCareerAfterMatch`). The rest is the
-# career's (M7).
+# trialist joining); the career after a match (#5b: `UpdateCareerAfterMatch`); the club's form by
+# the score and the statistics after a match (#5c: renamed `upstream_*`, the stubs of their names
+# none for the competitions' tests). The rest is the career's (M7).
 [[unit]]
 path = "src/career_status.c"
 functions = [
@@ -702,12 +701,16 @@ functions = [
     "AddTrialPlayer",
     "TrainingMatch_AddTrialPlayerAtPosition",
     "UpdateCareerAfterMatch",
+    "UpdateCareerPlayersFormAfterMatch",
+    "Career_UpdateStatsAfterMatch",
 ]
 statics = ["kPlayerAgeToFormDivisorTable"]
 renamed = [
     "InitInGameTeams_WithMatchParam",
     "Career_ApplyPostMatchPlayerStatModsIfCareerTeam",
     "Career_UpdateSinglePlayerPostMatchStats",
+    "UpdateCareerPlayersFormAfterMatch",
+    "Career_UpdateStatsAfterMatch",
 ]
 variables = []
 
@@ -808,6 +811,7 @@ variables = [
     "_avgTeamValues",
     "_team1GoalCounterByPlayer",
     "_team2GoalCounterByPlayer",
+    "_playerFormDeltaRandomTable",
     "_keyBuffer",
 ]
 
@@ -879,7 +883,7 @@ variables = ["_countriesTable"]
 path = "src/swos_amiga_strings.c"
 # The names a league's, a cup's and a tournament's resets write first; a cup's and a
 # tournament's when its record names none.
-variables = ["_aDiyLeague", "_aDiyCup", "_aDiyTournament", "_aCup_0", "_aLeague_1"]
+variables = ["_aDiyLeague", "_aDiyCup", "_aDiyTournament", "_aCup_0", "_aLeague_1", "_aEuropeanTour"]
 
 [[data]]
 path = "src/swos_amiga_data_imports.c"

@@ -14,7 +14,7 @@ use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::teams_c as teams;
 use crate::career::{
     BoardFn, CLUB_RECORD, CareerFn, MarketFn, RosterCall, RosterOutcome, ScalarField, ScalarKind,
-    ScalarValue, SeasonTotals, SquadFn,
+    ScalarValue, SeasonTotals, SquadFn, StatsSides,
 };
 
 unsafe extern "C" {
@@ -620,7 +620,7 @@ pub(crate) fn player_value(slot: u16) -> (i16, u16, u16) {
 
 /// Upstream's career tables: the price steps' value indices, the value bases, the form
 /// divisors.
-pub(crate) fn tables() -> (Vec<i8>, Vec<u16>, Vec<u8>) {
+pub(crate) fn tables() -> (Vec<i8>, Vec<u16>, Vec<u8>, Vec<u8>) {
     /// The form divisors' entries.
     const DIVISORS: usize = 50;
     // SAFETY: plain reads of upstream's tables, the divisors' its 50 bytes.
@@ -628,7 +628,134 @@ pub(crate) fn tables() -> (Vec<i8>, Vec<u16>, Vec<u8>) {
         let divisors = std::slice::from_raw_parts(form_divisors_table(), DIVISORS).to_vec();
         let indices = bulk::_avgTeamValues;
         let bases = imports::_avgTeamValueBases;
-        (indices.to_vec(), bases.to_vec(), divisors)
+        let deltas = bulk::_playerFormDeltaRandomTable;
+        (indices.to_vec(), bases.to_vec(), divisors, deltas.to_vec())
+    }
+}
+
+/// A word's bytes: the test's buffers are of words, aligned as upstream's records.
+const WORD: usize = 8;
+
+/// The other side's record of a match (a team's, `sizeof(TeamFileEx)` and more, in words).
+type OtherSide = [u64; TEAM_LEN.div_ceil(WORD)];
+
+/// `team`'s number and controls written into `record` (its first bytes and its fifth).
+fn other_side(record: &mut OtherSide, (number, controls): (u16, u8)) -> *mut c_void {
+    /// A team record's controls' offset (`teamControls`).
+    const CONTROLS_AT: usize = 4;
+    let bytes = record.as_mut_ptr().cast::<u8>();
+    let [country, ordinal] = number.to_be_bytes();
+    // SAFETY: within the record's words.
+    unsafe {
+        bytes.write(country);
+        bytes.add(1).write(ordinal);
+        bytes.add(CONTROLS_AT).write(controls);
+    }
+    bytes.cast()
+}
+
+/// Upstream's club's form after a match by its score (`UpdateCareerPlayersFormAfterMatch`, the
+/// renamed upstream's) on the career's globals: the competition `competition` the working one
+/// (`_diyCompetitionStart`) or another, the club the first side or the second, the sides'
+/// `goals` and goals by player record, a training game or not.
+pub(crate) fn form_after_match(
+    (competition, working): (&[u8], bool),
+    club_first: bool,
+    (goals, scorers): ([u16; 2], [[u8; 32]; 2]),
+    training: bool,
+) {
+    use super::bindings::diy_competition_c as diy;
+    assert_eq!(competition.len(), COMPETITION_LEN, "a competition's bytes");
+    let mut other_competition = Box::new([0u64; COMPETITION_LEN / WORD]);
+    let mut other: Box<OtherSide> = Box::new([0; TEAM_LEN.div_ceil(WORD)]);
+    // SAFETY: the lock's holder's globals set (the images their sizes, checked), then upstream's
+    // function on them and the test's buffers.
+    unsafe {
+        let target = if working {
+            (&raw mut diy::_diyCompetitionStart).cast::<u8>()
+        } else {
+            other_competition.as_mut_ptr().cast::<u8>()
+        };
+        target.copy_from_nonoverlapping(competition.as_ptr(), COMPETITION_LEN);
+        let [first, second] = scorers;
+        bulk::_team1GoalCounterByPlayer = first;
+        // (the second's array upstream's 64 bytes: the club's 32 records' its first)
+        bulk::_team2GoalCounterByPlayer[..second.len()].copy_from_slice(&second);
+        imports::_trainingGame = [u16::from(training)];
+        let club = (&raw mut buffers::_careerTeam).cast::<c_void>();
+        let opponent = other_side(&mut other, (0, 0));
+        let (team1, team2) = if club_first {
+            (club, opponent)
+        } else {
+            (opponent, club)
+        };
+        let [goals1, goals2] = goals;
+        status::upstream_UpdateCareerPlayersFormAfterMatch(
+            target.cast(),
+            team1.cast(),
+            team2.cast(),
+            goals1,
+            goals2,
+        );
+        imports::_trainingGame = [0];
+    }
+}
+
+/// Upstream's career's statistics after a match (`Career_UpdateStatsAfterMatch`, the renamed
+/// upstream's) on the career's globals: the working competition `working` (its name a tour's,
+/// `_aEuropeanTour`, or none), the sides, the competition's type, the packed score, aggregate,
+/// shoot-out and flags, a season's game or a career's.
+pub(crate) fn stats_after_match(
+    (working, tour): (&[u8], bool),
+    sides: StatsSides,
+    (kind, played): (u16, [u16; 4]),
+    season: bool,
+) {
+    use super::bindings::diy_competition_c as diy;
+    use super::bindings::swos_amiga_strings_c as strings;
+    /// The name pointer's offset in a competition's image.
+    const NAME_POINTER_AT: usize = 40;
+    /// The games: a season's, a career's (`GAME_TYPE_SEASON`, `GAME_TYPE_CAREER`).
+    const GAMES: (u16, u16) = (3, 4);
+    assert_eq!(working.len(), COMPETITION_LEN, "a competition's bytes");
+    let mut first: Box<OtherSide> = Box::new([0; TEAM_LEN.div_ceil(WORD)]);
+    let mut second: Box<OtherSide> = Box::new([0; TEAM_LEN.div_ceil(WORD)]);
+    // SAFETY: the lock's holder's globals set (the image its size, checked; its name pointer an
+    // address of upstream's strings or none), then upstream's function.
+    unsafe {
+        let target = (&raw mut diy::_diyCompetitionStart).cast::<u8>();
+        target.copy_from_nonoverlapping(working.as_ptr(), COMPETITION_LEN);
+        let name = if tour {
+            (&raw mut strings::_aEuropeanTour).cast::<u8>()
+        } else {
+            std::ptr::null_mut()
+        };
+        target
+            .add(NAME_POINTER_AT)
+            .cast::<*mut u8>()
+            .write_unaligned(name);
+        let club = (&raw mut buffers::_careerTeam).cast::<c_void>();
+        let (team1, team2) = match sides {
+            StatsSides::ClubFirst(other) => (club, other_side(&mut second, other)),
+            StatsSides::ClubSecond(other) => (other_side(&mut first, other), club),
+            StatsSides::Neither([one, two]) => {
+                (other_side(&mut first, one), other_side(&mut second, two))
+            }
+        };
+        let (season_game, career_game) = GAMES;
+        let game = super::stubs::_gameType;
+        super::stubs::_gameType = if season { season_game } else { career_game };
+        let [goals, aggregate, penalty, flags] = played;
+        status::upstream_Career_UpdateStatsAfterMatch(
+            team1.cast(),
+            team2.cast(),
+            kind,
+            goals,
+            aggregate,
+            penalty,
+            flags,
+        );
+        super::stubs::_gameType = game;
     }
 }
 

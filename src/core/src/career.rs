@@ -9,6 +9,8 @@ pub mod finances;
 pub mod form;
 pub mod gate;
 pub mod market;
+pub mod match_form;
+pub mod match_stats;
 pub mod params;
 pub mod roster;
 pub mod season_money;

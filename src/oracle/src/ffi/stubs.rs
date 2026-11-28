@@ -1396,10 +1396,14 @@ pub(crate) extern "C-unwind" fn WorldPlayoff_RoundName(_round: u16, _rounds: u16
     std::ptr::null()
 }
 
-/// The career calendar's cache (src/career_teams.c), which a cup's progress writes in a career
-/// game only (`DIY_RecordCupBracketProgress`, M7): never written here, the game no career.
+/// The career calendar's cache's bytes (src/career_key_cache.c `KEY_CACHE_BUF_SIZE`).
+const KEY_CACHE_LEN: usize = 8192;
+
+/// The career calendar's cache (src/career_key_cache.c), upstream's size: a cup's progress
+/// writes it in a career game only (`DIY_RecordCupBracketProgress`), the career's statistics
+/// after a match (M7 #5c) and the career harness (the save's first 1870 bytes of it).
 #[unsafe(no_mangle)]
-pub(crate) static mut _teamSelectionKeyCache: [u8; 1] = [0];
+pub(crate) static mut _teamSelectionKeyCache: [u8; KEY_CACHE_LEN] = [0; KEY_CACHE_LEN];
 
 /// See [`_teamSelectionKeyCache`].
 #[unsafe(no_mangle)]

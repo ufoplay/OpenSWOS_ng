@@ -396,6 +396,13 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   `RemoveWage`), the career after alike. The oracle's `GetPlayer` gives, as upstream's, the
   menus' current team's records for `_currentTeamNumber`, the career club's for
   `_selTeamNumber`.
+- `tests/career_match_stats.rs`, the career after a match's form and statistics: the form
+  deltas' table as upstream's; random clubs, competitions (the working one or another), scores
+  and generators: `UpdateCareerPlayersFormAfterMatch` (`Oracle::career_form_after_match`, the
+  renamed upstream's; the goals by player record its globals) alike; random statistics, key
+  caches, sides, matches, a tour (the working competition's name `_aEuropeanTour`) or not, a
+  season or a career: `Career_UpdateStatsAfterMatch` (`Oracle::career_stats_after_match`) alike.
+  The key cache's stub is upstream's size (8192 bytes: the harness writes the save's 1870).
 - `tests/career_market.rs`, the markets' lists: a random career (its offers, slots, pool, squad
   and the two lists' entries random, now and then the player drawn's; their counts at their
   limits now and then) and random quota and capacities params: each list's function

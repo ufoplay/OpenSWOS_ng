@@ -3,7 +3,8 @@
 //! price step's form divisor (`kPlayerAgeToFormDivisorTable`); a trialist's skills
 //! (`_trialistSkillDistribution`, `_trialistSkillTemplates`, `_trialistSkillBitMasks`); a new
 //! trialist's position (`trialPlayerPositionTable`), the positions a leaving player's place is
-//! taken by (`replPosSearchOrderTable`).
+//! taken by (`replPosSearchOrderTable`); a starter's form's changes after a match
+//! (`_playerFormDeltaRandomTable`).
 
 /// Each price step's value index (src/swos_data_bulk_imports.c `_avgTeamValues`, signed
 /// bytes): the original's 50 steps, then a team's average's further ones.
@@ -90,4 +91,15 @@ pub const REPLACEMENT_ORDERS: [[u8; 8]; 8] = [
     [5, 6, 4, 3, 2, 1, 7, 0],
     [6, 4, 5, 3, 1, 2, 7, 0],
     [7, 6, 4, 5, 3, 1, 2, 0],
+];
+
+/// A starter's form's change after a match by how far his match value is off his expected one
+/// (18 rows, 0 to 17 steps) and a draw of 8 (src/swos_data_bulk_imports.c
+/// `_playerFormDeltaRandomTable`): up when above it, down when below.
+pub const FORM_DELTAS: [u8; 144] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0,
+    0, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 0, 0, 0, 2, 1, 1, 1, 1, 1, 0, 0,
+    2, 1, 1, 1, 1, 1, 0, 0, 2, 2, 1, 1, 1, 1, 0, 0, 2, 2, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2,
+    0, 0, 1, 1, 1, 2, 2, 2, 0, 1, 1, 1, 1, 2, 2, 2, 0, 1, 1, 1, 1, 2, 2, 2, 0, 1, 1, 1, 1, 2, 2, 3,
+    0, 1, 1, 1, 1, 2, 2, 3, 0, 1, 1, 1, 2, 2, 2, 3,
 ];

@@ -300,6 +300,20 @@ pub struct CareerTables {
     pub value_bases: Vec<u16>,
     /// `kPlayerAgeToFormDivisorTable`.
     pub form_divisors: Vec<u8>,
+    /// `_playerFormDeltaRandomTable`.
+    pub form_deltas: Vec<u8>,
+}
+
+/// A match's sides for upstream's statistics: the club on the first side or the second (the
+/// other team's number and controls given), or neither (both teams').
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatsSides {
+    /// The club first, the other second.
+    ClubFirst((u16, u8)),
+    /// The club second, the other first.
+    ClubSecond((u16, u8)),
+    /// Neither the club.
+    Neither([(u16, u8); 2]),
 }
 
 impl Oracle {
@@ -624,12 +638,42 @@ impl Oracle {
     /// Upstream's career tables.
     #[must_use]
     pub fn career_tables(&mut self) -> CareerTables {
-        let (value_indices, value_bases, form_divisors) = ffi::career::tables();
+        let (value_indices, value_bases, form_divisors, form_deltas) = ffi::career::tables();
         CareerTables {
             value_indices,
             value_bases,
             form_divisors,
+            form_deltas,
         }
+    }
+
+    /// Upstream's club's form after a match by its score (`UpdateCareerPlayersFormAfterMatch`)
+    /// on the career's globals: the competition `competition` (its 2640 bytes) the working one
+    /// or another (`working`), the club the first side or not, the sides' goals and goals by
+    /// player record (`_team1GoalCounterByPlayer`, `_team2GoalCounterByPlayer`), a training
+    /// game or not.
+    pub fn career_form_after_match(
+        &mut self,
+        competition: (&[u8], bool),
+        club_first: bool,
+        score: ([u16; 2], [[u8; 32]; 2]),
+        training: bool,
+    ) {
+        ffi::career::form_after_match(competition, club_first, score, training);
+    }
+
+    /// Upstream's career's statistics after a match (`Career_UpdateStatsAfterMatch`) on the
+    /// career's globals: the working competition (its 2640 bytes; its name a tour's or none),
+    /// the sides, the competition's type, the packed score, aggregate, shoot-out and flags, a
+    /// season's game or a career's.
+    pub fn career_stats_after_match(
+        &mut self,
+        working: (&[u8], bool),
+        sides: StatsSides,
+        played: (u16, [u16; 4]),
+        season: bool,
+    ) {
+        ffi::career::stats_after_match(working, sides, played, season);
     }
 
     /// Upstream's career params loaded from a world's file `text` over its compiled defaults

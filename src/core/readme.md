@@ -197,8 +197,8 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   (`update_wage`: a trialist's and a reserve's share, the scale, the params' percent; a world's
   facts of him, `WageFacts`), the club's total by its line-up (`total_wages`), a wage removed
   (`remove_wage`). `career::tables` holds upstream's value indices, value bases and form
-  divisors, the trialists' skill tables, a new trialist's positions and a leaving player's
-  replacements' orders.
+  divisors, the trialists' skill tables, a new trialist's positions, a leaving player's
+  replacements' orders and a starter's form's changes after a match.
 - `career::market`: the markets' lists (M7 #6b): the transfer pool's and the offers' swap slots
   left, the offers removed and pruned, the career contest's and the foreign market's players
   found, added and removed (`List`).
@@ -214,6 +214,11 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   (`pick_contest_player`).
 - `career::after_match`: the career after a match (M7 #5b, `after_match`): the balance and the
   overdraft, the chairman's warnings, the contest's picks, the players leaving and coming.
+- `career::match_form`: the club's players' form after a match by its score (M7 #5c,
+  `form_after_match`: by each player's place, his goals, the change's draw's bounds).
+- `career::match_stats`: the career's statistics after a match (M7 #5c, `stats_after_match`:
+  the club's games, goals, results and the board's modifiers; the match into the calendar's key
+  cache).
 - `career::trialist`: the club's trialists (M7 #6d): a team drawn of the club's country
   (`pick_team`), a trialist's origin (`origin`: one player's first name and another's last word,
   his nationality and face), the club's player made a trialist (`generate_trialist`) or one of
