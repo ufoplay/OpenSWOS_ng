@@ -122,6 +122,25 @@ pub enum RosterCall {
     PickContestPlayer,
 }
 
+/// A unit of upstream's filling or updating the career's markets (src/transfer_market.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FillCall {
+    /// `FillCareerTeamPlayers`.
+    FillHome,
+    /// `UpdateHomeMarketPlayers`.
+    UpdateHome,
+    /// `LoadPoolplyrDat` (the pool loaded: its foreign players copied in).
+    LoadPool,
+    /// `FindPoolplyrDatPlayer` of this team and player.
+    FindPool(u16, u8),
+    /// `AddRandomForeignMarketPlayer`.
+    AddForeign,
+    /// `FillForeignMarketPlayers`.
+    FillForeign,
+    /// `UpdateForeignMarketPlayers`.
+    UpdateForeign,
+}
+
 /// What a [`RosterCall`] did besides the career: the chairman's messages shown (each's code,
 /// `_currentMessage`, and the name it shows, `_plNameForMessage`'s to its 0, at most 23 bytes),
 /// the records the world was told left (`SquadExtras_OwnLeaving`, the oracle's stub).
@@ -615,6 +634,20 @@ impl Oracle {
         squad_numbers: bool,
     ) -> Result<RosterOutcome, u16> {
         ffi::career::roster(call, squad_numbers)
+    }
+
+    /// Upstream's `call` filling or updating the career's markets on the career's globals, a
+    /// season's game or a career's: the pool's record found (`FindPool`), else none.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_market_fill(
+        &mut self,
+        call: FillCall,
+        season: bool,
+    ) -> Result<Option<usize>, u16> {
+        ffi::career::market_fill(call, season)
     }
 
     /// Upstream's career after a match (`UpdateCareerAfterMatch`) on the career's globals, the

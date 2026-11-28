@@ -7,6 +7,9 @@
 //! `RemovePlayerFromCareerContest`, `FindForeignMarketPlayer`, `AddForeignMarketPlayer`,
 //! `RemoveForeignMarketPlayer`, `FindPlayerInCareerOrForeignMarket`).
 
+pub mod fill;
+pub mod foreign;
+
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;

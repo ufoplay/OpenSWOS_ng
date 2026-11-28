@@ -13,8 +13,8 @@ use super::bindings::swos_amiga_data_imports_c as imports;
 use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::teams_c as teams;
 use crate::career::{
-    BoardFn, CLUB_RECORD, CareerFn, MarketFn, RosterCall, RosterOutcome, ScalarField, ScalarKind,
-    ScalarValue, SeasonTotals, SquadFn, StatsSides,
+    BoardFn, CLUB_RECORD, CareerFn, FillCall, MarketFn, RosterCall, RosterOutcome, ScalarField,
+    ScalarKind, ScalarValue, SeasonTotals, SquadFn, StatsSides,
 };
 
 unsafe extern "C" {
@@ -1134,6 +1134,25 @@ pub(crate) extern "C-unwind" fn SquadExtras_Player(_team: u16, _index: u16) -> *
     std::ptr::null_mut()
 }
 
+/// A file loaded (src/file.c `LoadFileEx`): never reached here, the tests' transfer pool set
+/// loaded.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn LoadFileEx(_name: *mut u8, _dest: *mut u8, _size: *mut u32) -> i16 {
+    unreachable!("the transfer pool's file: the tests set the pool loaded")
+}
+
+/// Whether a data file exists (src/data_path.c `swos_data_exists`): never reached here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn swos_data_exists(_rel: *const std::ffi::c_char) -> i32 {
+    unreachable!("a world's transfer pool's file: the tests set the pool loaded")
+}
+
+/// The current world's tag (src/world.c `World_Tag`): never reached here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_Tag() -> *const std::ffi::c_char {
+    unreachable!("a world's transfer pool's file: the tests set the pool loaded")
+}
+
 /// The records told left since the call began (`SquadExtras_OwnLeaving`).
 static LEAVING: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
 
@@ -1366,7 +1385,15 @@ pub(crate) type MarketRecords = (
     [[u8; OFFER_LEN]; OFFERS],
     Vec<[u8; JOB_LEN]>,
     Vec<[u8; JOB_LEN]>,
+    Vec<[u8; POOL_LEN]>,
 );
+
+/// A transfer pool's record's bytes (`sizeof(PoolPlayer)`), the pool's records
+/// (`POOLPLAYER_COUNT`).
+pub(crate) const POOL_LEN: usize = 58;
+
+/// See [`POOL_LEN`].
+pub(crate) const POOL_RECORDS: usize = 900;
 
 /// A foreign market player's record's bytes.
 pub(crate) const MARKET_LEN: usize = 42;
@@ -1394,7 +1421,8 @@ static MARKET_LENGTHS: std::sync::Mutex<(usize, usize, usize)> = std::sync::Mute
 pub(crate) fn set_markets(markets: &MarketRecords) {
     use super::bindings::career_foreign_market_c as foreign;
     use super::bindings::career_transfer_market_c as market;
-    let (pool, offers, new_jobs, jobs) = markets;
+    let (pool, offers, new_jobs, jobs, transfer_pool) = markets;
+    set_transfer_pool(transfer_pool);
     assert!(pool.len() <= POOL_CAPACITY, "the pool's records");
     // SAFETY: plain writes of globals the lock's holder owns, each within its array (checked).
     unsafe {
@@ -1431,6 +1459,79 @@ pub(crate) fn set_markets(markets: &MarketRecords) {
     *MARKET_LENGTHS.lock().expect("the lengths") = (pool.len(), new_jobs.len(), jobs.len());
 }
 
+/// The transfer pool set: none, not loaded (`_poolplyrLoaded` 0, its buffer the sound's left);
+/// else its 900 records into its buffer (`_poolplyrDatBuffer`, `_sfxInsBankBacking`), loaded.
+fn set_transfer_pool(records: &[[u8; POOL_LEN]]) {
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    use super::bindings::swos_globals_c as globals;
+    assert!(
+        records.is_empty() || records.len() == POOL_RECORDS,
+        "the transfer pool's records"
+    );
+    // SAFETY: plain writes of globals the lock's holder owns, the records within the buffer.
+    unsafe {
+        typed::_poolplyrLoaded = u16::from(!records.is_empty());
+        let buffer = (&raw mut globals::_sfxInsBankBacking).cast::<u8>();
+        for (at, record) in records.iter().enumerate() {
+            buffer
+                .add(at * POOL_LEN)
+                .copy_from_nonoverlapping(record.as_ptr(), POOL_LEN);
+        }
+    }
+}
+
+/// Upstream's `call` filling or updating the career's markets, a season's game or a career's:
+/// the pool's record found (`FindPool`, by its address), else none; or its halt.
+pub(crate) fn market_fill(call: FillCall, season: bool) -> Result<Option<usize>, u16> {
+    use super::bindings::swos_globals_c as globals;
+    use super::bindings::transfer_market_c as market;
+    /// The games: a season's, a career's (`GAME_TYPE_SEASON`, `GAME_TYPE_CAREER`).
+    const GAMES: (u16, u16) = (3, 4);
+    let (season_game, career_game) = GAMES;
+    // SAFETY: the lock's holder's globals set, then upstream's function on them; the pool's
+    // record's address read against its buffer's.
+    unsafe {
+        let game = super::stubs::_gameType;
+        super::stubs::_gameType = if season { season_game } else { career_game };
+        let mut found = None;
+        let halt = super::halting(|| match call {
+            FillCall::FillHome => market::FillCareerTeamPlayers(),
+            FillCall::UpdateHome => market::UpdateHomeMarketPlayers(),
+            FillCall::LoadPool => market::LoadPoolplyrDat(),
+            FillCall::FindPool(team, player) => {
+                let record = market::FindPoolplyrDatPlayer(team, u16::from(player));
+                let buffer = (&raw const globals::_sfxInsBankBacking).addr();
+                found = (!record.is_null()).then(|| (record.addr() - buffer) / POOL_LEN);
+            }
+            FillCall::AddForeign => market::AddRandomForeignMarketPlayer(),
+            FillCall::FillForeign => market::FillForeignMarketPlayers(),
+            FillCall::UpdateForeign => market::UpdateForeignMarketPlayers(),
+        });
+        super::stubs::_gameType = game;
+        halt.map(|()| found)
+    }
+}
+
+/// The transfer pool as upstream holds it: its 900 records when loaded, else none.
+fn transfer_pool() -> Vec<[u8; POOL_LEN]> {
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    use super::bindings::swos_globals_c as globals;
+    // SAFETY: plain reads of globals the lock's holder owns, within the buffer.
+    unsafe {
+        if typed::_poolplyrLoaded == 0 {
+            return Vec::new();
+        }
+        let buffer = (&raw const globals::_sfxInsBankBacking).cast::<u8>();
+        (0..POOL_RECORDS)
+            .map(|at| {
+                std::slice::from_raw_parts(buffer.add(at * POOL_LEN), POOL_LEN)
+                    .try_into()
+                    .expect("a record")
+            })
+            .collect()
+    }
+}
+
 /// The career's markets as upstream has them, as many records as the last set.
 pub(crate) fn markets() -> MarketRecords {
     use super::bindings::career_foreign_market_c as foreign;
@@ -1463,7 +1564,7 @@ pub(crate) fn markets() -> MarketRecords {
         let jobs = (0..jobs_len)
             .map(|at| record(jobs_at, at, JOB_LEN).try_into().expect("a record"))
             .collect();
-        (pool, offers, new_jobs, jobs)
+        (pool, offers, new_jobs, jobs, transfer_pool())
     }
 }
 

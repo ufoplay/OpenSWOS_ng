@@ -396,6 +396,14 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   `RemoveWage`), the career after alike. The oracle's `GetPlayer` gives, as upstream's, the
   menus' current team's records for `_currentTeamNumber`, the career club's for
   `_selTeamNumber`.
+- `tests/career_market_fill.rs`, the markets' fills and updates: a random career (its selected
+  teams, its lists of their players and the pool's, the backlogs, the foreign pool some of the
+  transfer pool's, the pool loaded: `_poolplyrLoaded`, its buffer `_sfxInsBankBacking`), random
+  params, a career's game or a season's: `FillCareerTeamPlayers`, `UpdateHomeMarketPlayers`,
+  `LoadPoolplyrDat`, `FindPoolplyrDatPlayer`, `AddRandomForeignMarketPlayer`,
+  `FillForeignMarketPlayers`, `UpdateForeignMarketPlayers` (`Oracle::career_market_fill`; the
+  pool's file never read: `LoadFileEx`, `swos_data_exists`, `World_Tag` the oracle's stubs,
+  unreached) alike, what each finds, the career and the generator after.
 - `tests/career_match_stats.rs`, the career after a match's form and statistics: the form
   deltas' table as upstream's; random clubs, competitions (the working one or another), scores
   and generators: `UpdateCareerPlayersFormAfterMatch` (`Oracle::career_form_after_match`, the

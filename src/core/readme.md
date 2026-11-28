@@ -148,7 +148,8 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
 - `career::state`: the career's state (M7 #1), as the save's schema types it: the save's scalars
   (`career_save::CareerScalars`) and the career club's record, fielding the scalars' line-up as
   a `sim::MatchTeam`; the season's totals the save leaves (`SeasonTotals`); the markets and
-  offers, upstream's records (`Markets`, M7 #6a); the other teams, the selected, the transfer
+  offers, upstream's records, and the world's transfer pool as the career holds it (`Markets`,
+  M7 #6a, #6e); the other teams, the selected, the transfer
   market's and the current team (`Teams`, M7 #6c), looked up by their numbers
   (`CareerState::cached_team`, `held_team`, `cached_prices`); the club's players where
   upstream's `GetPlayer` reaches them (`club_players`: the current team's buffer when it is the
@@ -201,7 +202,9 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   replacements' orders and a starter's form's changes after a match.
 - `career::market`: the markets' lists (M7 #6b): the transfer pool's and the offers' swap slots
   left, the offers removed and pruned, the career contest's and the foreign market's players
-  found, added and removed (`List`).
+  found, added and removed (`List`). `market::fill`: the career contest's fill and updates;
+  `market::foreign`: the transfer pool loaded and its players into the foreign market, its fill
+  and updates (M7 #6e).
 - `career::roster`: the club's players leaving and coming after a match (M7 #5a):
   `leaving_coming` (a trialist joining by the first generator, or a trialist or a reserve
   leaving), `add_trial_player`, `add_trial_player_at` (his free record, squad number, place and

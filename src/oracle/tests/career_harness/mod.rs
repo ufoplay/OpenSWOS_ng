@@ -258,6 +258,7 @@ pub fn load(
     });
     let Markets {
         foreign_pool,
+        transfer_pool,
         transfer_offers,
         new_job_offers,
         job_offers,
@@ -267,6 +268,7 @@ pub fn load(
         *transfer_offers,
         new_job_offers.clone(),
         job_offers.clone(),
+        transfer_pool.clone(),
     ));
     let Teams {
         selected,
@@ -303,9 +305,11 @@ pub fn read(oracle: &mut Oracle, fields: &[ScalarField]) -> Result<CareerState, 
         gate_receipts_again,
         match_receipts,
     };
-    let (foreign_pool, transfer_offers, new_job_offers, job_offers) = oracle.career_markets();
+    let (foreign_pool, transfer_offers, new_job_offers, job_offers, transfer_pool) =
+        oracle.career_markets();
     let markets = Markets {
         foreign_pool,
+        transfer_pool,
         transfer_offers,
         new_job_offers,
         job_offers,

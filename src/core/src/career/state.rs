@@ -74,6 +74,13 @@ pub const MARKET_PLAYER_LEN: usize = 42;
 /// The foreign market's records in the original game (`CAREER_ORIG_FOREIGN_POOL`).
 pub const ORIGINAL_FOREIGN_POOL: usize = 432;
 
+/// The bytes of a transfer pool's record (`sizeof(PoolPlayer)`: his team's number, his place in
+/// it, his team's name, his player record), the records of its file (`POOLPLAYER_COUNT`).
+pub const POOL_RECORD_LEN: usize = 58;
+
+/// See [`POOL_RECORD_LEN`].
+pub const POOL_RECORDS: usize = 900;
+
 /// The bytes of a transfer offer's record (`TransferOfferEntry`).
 pub const TRANSFER_OFFER_LEN: usize = 14;
 
@@ -90,11 +97,15 @@ pub const ORIGINAL_JOB_OFFERS: usize = 5;
 /// market's pool (`_careerForeignMarketPlayers`, as many records as the save's, the original's
 /// 432 at least), the clubs' offers for the club's players (`_transferOfferTable`), the job
 /// offers not yet shown and those shown (`_newJobOffers`, `_jobOffers`, the original's 5 at
-/// least).
+/// least); the world's transfer pool as the career holds it (`_poolplyrDatBuffer`: its file's
+/// records, none until loaded, `_poolplyrLoaded`; not saved).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Markets {
     /// The foreign market's pool.
     pub foreign_pool: Vec<[u8; MARKET_PLAYER_LEN]>,
+    /// The transfer pool: none until loaded, then its file's records, the foreign market's
+    /// players' records copied in.
+    pub transfer_pool: Vec<[u8; POOL_RECORD_LEN]>,
     /// The transfer offers.
     pub transfer_offers: [[u8; TRANSFER_OFFER_LEN]; TRANSFER_OFFERS],
     /// The job offers not yet shown.
@@ -104,10 +115,11 @@ pub struct Markets {
 }
 
 impl Default for Markets {
-    /// The original's sizes, every record cleared.
+    /// The original's sizes, every record cleared; the transfer pool not loaded.
     fn default() -> Self {
         Self {
             foreign_pool: vec![[0; MARKET_PLAYER_LEN]; ORIGINAL_FOREIGN_POOL],
+            transfer_pool: Vec::new(),
             transfer_offers: [[0; TRANSFER_OFFER_LEN]; TRANSFER_OFFERS],
             new_job_offers: vec![[0; JOB_OFFER_LEN]; ORIGINAL_JOB_OFFERS],
             job_offers: vec![[0; JOB_OFFER_LEN]; ORIGINAL_JOB_OFFERS],

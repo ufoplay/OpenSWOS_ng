@@ -859,7 +859,8 @@ variables = [
 [[data]]
 path = "src/swos_data_typed_stubs.c"
 # What the match's money writes and nothing reads: a league's receipts' index, the gate's factor;
-# the career's competitions in play besides its league (the season's money counts their slots).
+# the career's competitions in play besides its league (the season's money counts their slots);
+# whether the transfer pool is loaded (M7 #6e).
 variables = [
     "_ballSpeed",
     "_gateReceiptsFactor",
@@ -867,12 +868,15 @@ variables = [
     "_secondaryCompetitionPtr",
     "_tertiaryCompetitionPtr",
     "_quaternaryCompetitionPtr",
+    "_poolplyrLoaded",
 ]
 
 [[data]]
 path = "src/swos_globals.c"
-# The career's European candidates' grids (a title play-off's champion put first, M5 #9b5c).
-variables = ["_primaryQualifiedTeamGrids", "_screen_width", "_screen_height"]
+# The career's European candidates' grids (a title play-off's champion put first, M5 #9b5c); the
+# sound's bank's buffer, which the transfer pool's file loads into (`_poolplyrDatBuffer` its alias,
+# M7 #6e).
+variables = ["_primaryQualifiedTeamGrids", "_screen_width", "_screen_height", "_sfxInsBankBacking"]
 
 [[data]]
 path = "src/strings_data.c"
@@ -1450,7 +1454,8 @@ path = "src/career_setup.c"
 # offers removed and pruned, the career contest's and the foreign market's players; the club's
 # trialists (#6d; a mod's new player, `ModHooks_PlayerCreated`, the oracle's stub: no mod); the
 # career contest's pick (M7 #5b: a world's own players' pick and records, `SquadExtras_MarketPick`,
-# `SquadExtras_Player`, the oracle's stubs: none).
+# `SquadExtras_Player`, the oracle's stubs: none); the markets' fills and updates (#6e: the pool
+# set loaded by the tests, its file never read).
 [[unit]]
 path = "src/transfer_market.c"
 functions = [
@@ -1469,5 +1474,12 @@ functions = [
     "Career_GenerateTrialistForTeamPlayer",
     "Career_ConvertPlayerToTrialistFromName",
     "AddCareerTeamPlayer",
+    "FillCareerTeamPlayers",
+    "UpdateHomeMarketPlayers",
+    "LoadPoolplyrDat",
+    "FindPoolplyrDatPlayer",
+    "AddRandomForeignMarketPlayer",
+    "FillForeignMarketPlayers",
+    "UpdateForeignMarketPlayers",
 ]
 variables = []

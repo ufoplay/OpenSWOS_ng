@@ -12,7 +12,8 @@ use career_harness::{fields, load, normalized, random_values, read, scalars_of, 
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::state::{
     CareerState, JOB_OFFER_LEN, MARKET_PLAYER_LEN, Markets, ORIGINAL_FOREIGN_POOL,
-    ORIGINAL_JOB_OFFERS, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams,
+    ORIGINAL_JOB_OFFERS, POOL_RECORD_LEN, POOL_RECORDS, SeasonTotals, TRANSFER_OFFER_LEN,
+    TRANSFER_OFFERS, Teams,
 };
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
@@ -72,12 +73,14 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(32))]
 
     /// The markets' records (a pool of the original's 432 or more, five offers, queues of 5 to
-    /// 20) set in upstream's globals and read back as themselves.
+    /// 20, the transfer pool not loaded or its 900 records) set in upstream's globals and read
+    /// back as themselves.
     #[test]
     fn the_markets_are_upstream_s_records(
         pool in prop::collection::vec(prop::array::uniform::<_, MARKET_PLAYER_LEN>(any::<u8>()), ORIGINAL_FOREIGN_POOL..ORIGINAL_FOREIGN_POOL + 200),
         offers in prop::collection::vec(prop::collection::vec(any::<u8>(), TRANSFER_OFFER_LEN), TRANSFER_OFFERS),
         (new_jobs, jobs) in (prop::collection::vec(prop::collection::vec(any::<u8>(), JOB_OFFER_LEN), ORIGINAL_JOB_OFFERS..=20), prop::collection::vec(prop::collection::vec(any::<u8>(), JOB_OFFER_LEN), ORIGINAL_JOB_OFFERS..=20)),
+        transfer_pool in prop_oneof![Just(Vec::new()), prop::collection::vec(any::<u8>(), POOL_RECORDS * POOL_RECORD_LEN)],
     ) {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
@@ -85,6 +88,7 @@ proptest! {
         let offers: Vec<[u8; TRANSFER_OFFER_LEN]> = offers.iter().map(|bytes| bytes.as_slice().try_into().expect("a record")).collect();
         let markets = Markets {
             foreign_pool: pool,
+            transfer_pool: transfer_pool.chunks(POOL_RECORD_LEN).map(|bytes| bytes.try_into().expect("a record")).collect(),
             transfer_offers: offers.try_into().expect("five offers"),
             new_job_offers: new_jobs.iter().map(record).collect(),
             job_offers: jobs.iter().map(record).collect(),
