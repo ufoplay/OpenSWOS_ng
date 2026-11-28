@@ -71,6 +71,27 @@ pub struct CupMatchSetup {
 }
 
 impl Oracle {
+    /// Upstream's auto-advance of `setup`'s cup (`Career_AutoAdvanceCupMatches`), its matches
+    /// simulated by upstream's simulation (as [`Oracle::set_simulation`] sets it), the career a
+    /// loaded one, what `running` (an advance of the career, the season's update, an
+    /// international advance, a league team highlighted): the cup, the tournament's state and
+    /// the DIY menus shown (0 the league's, 1 the cup's, each its view-only argument).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    #[allow(
+        clippy::type_complexity,
+        reason = "the three results, as the C returns them"
+    )]
+    pub fn auto_advance_cup(
+        &mut self,
+        setup: &CupMatchSetup,
+        running: (bool, bool, bool, bool),
+    ) -> Result<crate::play::Advanced, u16> {
+        ffi::cup_play::auto_advance(setup, running)
+    }
+
     /// `ProcessDIYKnockoutMatchResultAndCareerUpdates` in `setup`'s competition, between the
     /// selected teams 0 and 1, their first leg's goals `first_leg`.
     #[must_use]

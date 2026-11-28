@@ -196,3 +196,64 @@ pub(crate) fn season_moves(image_before: &[u8; IMAGE_LEN], teams: &Teams) -> Mov
         }
     }
 }
+
+/// Upstream's auto-advance of `setup`'s competition (`Career_AutoAdvanceLeagueFixtures`,
+/// `Career_AutoAdvanceCupMatches`, `Career_AutoAdvanceCompetitionSlots`), its matches simulated
+/// by upstream's simulation (as armed), the career a loaded one: the competition, the
+/// tournament's state and the menus shown; or its halt.
+pub(crate) fn auto_advance(
+    setup: &crate::play::AdvanceSetup,
+) -> Result<crate::play::Advanced, u16> {
+    set_teams(&setup.teams);
+    write_competition(&setup.competition);
+    write(&setup.state);
+    super::sim_play::arm();
+    let menus = run_advance(setup.call, setup.running, setup.teams.selected.len())?;
+    Ok((image(), read(), menus))
+}
+
+/// Upstream's auto-advance `call` of the competition, the state and the teams set (`selected`
+/// of them), the simulation armed, what `running`: the menus shown; or its halt. The simulation
+/// is disarmed and the flags cleared after.
+pub(super) fn run_advance(
+    call: crate::play::AdvanceCall,
+    (career, season_update, international, highlighted): (bool, bool, bool, bool),
+    selected: usize,
+) -> Result<Vec<(u8, u16)>, u16> {
+    use super::bindings::career_status_c as status;
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    use crate::play::AdvanceCall;
+    /// None (`_highlightedLeagueTeamId`'s 0xFFFF).
+    const NONE: u16 = u16::MAX;
+    stubs::DIY_MENUS.lock().expect("the menus").clear();
+    // SAFETY: plain writes to globals the lock's holder owns.
+    unsafe {
+        data::_careerAutoAdvanceInProgress = [u16::from(career)];
+        typed::_seasonUpdateInProgress = u16::from(season_update);
+        typed::_internationalAutoAdvanceFlag = u16::from(international);
+        typed::_highlightedLeagueTeamId = if highlighted { 0 } else { NONE };
+        stubs::_careerLoadedFlag = 1;
+        // The selected teams the advance's bounds check its rows' teams against.
+        stubs::_numSelectedTeams = u16::try_from(selected).expect("160 teams");
+    }
+    // SAFETY: upstream's functions on the globals set; their externs the compiled data's and
+    // the stubs.
+    let advanced = super::halting(|| unsafe {
+        match call {
+            AdvanceCall::League => status::Career_AutoAdvanceLeagueFixtures(),
+            AdvanceCall::Cup => status::Career_AutoAdvanceCupMatches(),
+            AdvanceCall::Stages => status::Career_AutoAdvanceCompetitionSlots(),
+        }
+    });
+    super::sim_play::disarm();
+    // SAFETY: plain writes to globals the lock's holder owns.
+    unsafe {
+        data::_careerAutoAdvanceInProgress = [0];
+        typed::_seasonUpdateInProgress = 0;
+        typed::_internationalAutoAdvanceFlag = 0;
+    }
+    advanced?;
+    Ok(std::mem::take(
+        &mut *stubs::DIY_MENUS.lock().expect("the menus"),
+    ))
+}

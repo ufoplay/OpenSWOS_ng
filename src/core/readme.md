@@ -232,6 +232,13 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
 - `career::europe`: the European cups' qualification set up (M7 #8c, `prepare_qualification`:
   each cup's countries from the world's seed groups, `EuropeanSeeds`, the club's places;
   `Qualification`).
+- `career::auto_advance`: the career's competitions advanced (M7 #8f): a league
+  (`advance_league`), a cup (`advance_cup`) or a tournament's stages (`advance_stages`) played
+  match by match up to the calendar's phase (`phases`: the key cache's), or to its end while an
+  advance runs or the season is over (`Running`); the career pool's pending players put on the
+  selected teams as the fixtures move on (the results' squads theirs, `CareerSquads`); the menu
+  each ends on handed to the caller (`Shown`; the league's table sorted first, as its launcher
+  sorts it).
 - `career::european_entries`: the European cups' entrants at a season's end (M7 #8e): a
   European country's qualified clubs into the cups' lists and the transfer market's pool
   (`qualify_country`: its champion, its cup's finalist, its next places, a title holder

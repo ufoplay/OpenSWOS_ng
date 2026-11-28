@@ -338,6 +338,13 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   jobs accepted and national managers, the second generator: `Career_PrepareEuropeanCupQualificationState`
   (`Oracle::career_prepare_qualification`) alike: each cup's countries and qualified, the
   groups' orders and the generator after.
+- `tests/career_auto_advance.rs`, the career's competitions advanced: every division of World
+  1996-97's leagues started as upstream starts its compiled records, advanced twice on both sides
+  as a loaded career's (what runs and the calendar varied by division), its matches simulated:
+  `Career_AutoAdvanceLeagueFixtures` (`Oracle::auto_advance`; the DIY menus' launchers the
+  oracle's stubs, `ShowDiyLeaguesTournamentMenu` sorting the league's table as upstream's does,
+  both recording the menus shown) alike: the competition, the tournament's state, the menus, the
+  career's last matches and simulated flag, the squads and the generator.
 - `tests/career_european_entries.rs`, the European cups' entrants: a random qualification under
   way (`Oracle::set_european_qualification`: each cup's eligible countries, its entrants so far in
   its copy's list, the lists' pointers), random qualified teams' records, their numbers and the

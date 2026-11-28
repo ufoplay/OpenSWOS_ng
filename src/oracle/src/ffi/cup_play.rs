@@ -134,3 +134,17 @@ pub(crate) fn stage_name(
     // SAFETY: a pure function of its arguments.
     unsafe { diy::GetCupRoundStringIndex(stage, groups, stages, teams, third_place) }
 }
+
+/// Upstream's auto-advance of `setup`'s cup (`Career_AutoAdvanceCupMatches`), its matches
+/// simulated by upstream's simulation, the career a loaded one, what `running`: the cup, the
+/// tournament's state and the menus shown; or its halt.
+pub(crate) fn auto_advance(
+    setup: &CupMatchSetup,
+    running: (bool, bool, bool, bool),
+) -> Result<crate::play::Advanced, u16> {
+    set(setup);
+    cache(None);
+    let menus =
+        super::play::run_advance(crate::play::AdvanceCall::Cup, running, setup.teams.len())?;
+    Ok((image(), read(), menus))
+}

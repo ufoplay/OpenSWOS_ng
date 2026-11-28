@@ -44,6 +44,8 @@ include_dirs = ["src", "include"]
 replaced = [
     "VerifyTeamLoaded",
     "BeginContractNegotiationSequence",
+    "ShowDiyLeaguesTournamentMenu",
+    "ShowDIYCupMenuWithParams",
     "ShouldApplyRandomPlayerStatusAfterSim",
     "TacticsData_SelectRelease",
     "InitializeInGameTeamsAndStartGame",
@@ -733,6 +735,9 @@ functions = [
     "GetNumberOfAvailableSubstitutes",
     "InitInGameTeams_WithMatchParam",
     "InitInGameTeams_PlayerControlled",
+    "Career_AutoAdvanceLeagueFixtures",
+    "Career_AutoAdvanceCupMatches",
+    "Career_AutoAdvanceCompetitionSlots",
     "ClampNewBalanceAndUpdateClubStatus",
     "ClearOverdraftStateIfRecovered",
     "ApplyWeeklyFinancialDeductions",
@@ -943,6 +948,9 @@ variables = [
     "_teamsLoaded",
     "_careerCupPickList",
     "_currentCompetitionIndex",
+    "_internationalAutoAdvanceFlag",
+    "_seasonUpdateInProgress",
+    "_highlightedLeagueTeamId",
 ]
 
 [[data]]

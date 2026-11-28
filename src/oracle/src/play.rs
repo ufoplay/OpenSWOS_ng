@@ -59,6 +59,56 @@ pub struct MovesCounted {
     pub relegated: bool,
 }
 
+/// An auto-advance's outcome: the competition, the tournament's state, the DIY menus shown (0
+/// the league's, 1 the cup's, each its view-only argument).
+pub type Advanced = (Box<[u8; IMAGE_LEN]>, Box<[u8; STATE_LEN]>, Vec<(u8, u16)>);
+
+/// Which of upstream's auto-advances.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdvanceCall {
+    /// `Career_AutoAdvanceLeagueFixtures`.
+    League,
+    /// `Career_AutoAdvanceCupMatches`.
+    Cup,
+    /// `Career_AutoAdvanceCompetitionSlots`.
+    Stages,
+}
+
+/// An auto-advance's competition, its tournament's state, its teams, which advance and what
+/// runs (an advance of the career, the season's update, an international advance, a league team
+/// highlighted).
+#[derive(Debug, Clone)]
+pub struct AdvanceSetup {
+    /// The competition under way.
+    pub competition: Box<[u8; IMAGE_LEN]>,
+    /// The tournament's state.
+    pub state: Box<[u8; STATE_LEN]>,
+    /// The teams.
+    pub teams: Teams,
+    /// Which advance.
+    pub call: AdvanceCall,
+    /// What runs.
+    pub running: (bool, bool, bool, bool),
+}
+
+impl Oracle {
+    /// Upstream's auto-advance of `setup`, its matches simulated by upstream's simulation (as
+    /// [`Oracle::set_simulation`] sets it), the career a loaded one: the competition, the
+    /// tournament's state and the DIY menus shown (0 the league's, 1 the cup's, each its
+    /// view-only argument).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    #[allow(
+        clippy::type_complexity,
+        reason = "the three results, as the C returns them"
+    )]
+    pub fn auto_advance(&mut self, setup: &AdvanceSetup) -> Result<crate::play::Advanced, u16> {
+        ffi::play::auto_advance(setup)
+    }
+}
+
 impl Oracle {
     /// `DIY_GetCurrentFixtureTeamPtrs` of `image`, the teams `teams`: the image after (a
     /// split's stage frozen, its table sorted by the teams' names), and each side's standings

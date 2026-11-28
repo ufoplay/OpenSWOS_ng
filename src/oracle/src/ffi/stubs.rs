@@ -1081,6 +1081,43 @@ pub(crate) static mut _gameLength: u16 = 0;
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn LoadPitchMap(_map: u16) {}
 
+/// The DIY competitions' menus shown (`ShowDiyLeaguesTournamentMenu`'s: 0, `ShowDIYCupMenuWithParams`'s:
+/// 1), each with its view-only argument, in order, until a test takes them.
+pub(crate) static DIY_MENUS: std::sync::Mutex<Vec<(u8, u16)>> = std::sync::Mutex::new(Vec::new());
+
+/// [`DIY_MENUS`]' league's menu, its cup's.
+pub(crate) const LEAGUE_MENU: u8 = 0;
+
+/// See [`LEAGUE_MENU`].
+pub(crate) const CUP_MENU: u8 = 1;
+
+/// The DIY league's menu shown (src/diy_competition.c `ShowDiyLeaguesTournamentMenu`): its table
+/// sorted, as upstream's sorts it before the menu, the menu recorded ([`DIY_MENUS`]); the menu
+/// itself the view's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ShowDiyLeaguesTournamentMenu(
+    _type: u16,
+    view_only: u16,
+    _focus: u16,
+) {
+    // SAFETY: upstream's sort on the lock's holder's competition.
+    unsafe { super::bindings::diy_competition_c::DIY_SortLeagueTableByStandings() };
+    DIY_MENUS
+        .lock()
+        .expect("the menus")
+        .push((LEAGUE_MENU, view_only));
+}
+
+/// The DIY cup's menu shown (src/diy_competition.c `ShowDIYCupMenuWithParams`): recorded
+/// ([`DIY_MENUS`]); the menu itself the view's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ShowDIYCupMenuWithParams(_type: u16, view_only: u16, _focus: u16) {
+    DIY_MENUS
+        .lock()
+        .expect("the menus")
+        .push((CUP_MENU, view_only));
+}
+
 /// A menu shown (src/menu_system.c `ShowMenu`: the stadium's before a match): the view's,
 /// nothing here.
 #[unsafe(no_mangle)]
