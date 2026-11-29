@@ -1166,6 +1166,16 @@ static SHOWN: std::sync::Mutex<Vec<(u16, Vec<u8>)>> = std::sync::Mutex::new(Vec:
 /// A player's name's bytes (`playerName[23]`).
 const NAME_LEN: usize = 23;
 
+/// The chairman's messages recorded cleared.
+pub(super) fn clear_shown() {
+    SHOWN.lock().expect("the messages").clear();
+}
+
+/// The chairman's messages recorded since they were cleared, taken.
+pub(super) fn take_shown() -> Vec<(u16, Vec<u8>)> {
+    std::mem::take(&mut *SHOWN.lock().expect("the messages"))
+}
+
 /// The chairman's message shown (src/menus.c `ShowChairmanMessage`, the view's): recorded, with
 /// the name the message shows (to its 0, at most a player's name's bytes; none without one).
 #[unsafe(no_mangle)]

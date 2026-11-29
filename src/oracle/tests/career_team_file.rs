@@ -192,7 +192,7 @@ fn legitimate(error: TeamFileError) -> bool {
         TeamFileError::Place(place) => usize::from(place) >= CAREER_LINE_UP,
         TeamFileError::Record(record, _) => record >= PLAYERS,
         TeamFileError::Pool(PoolError::Ordinal(ordinal)) => usize::from(ordinal) >= PLAYERS,
-        TeamFileError::Halt(_) | TeamFileError::Pool(_) => false,
+        TeamFileError::Halt(_) | TeamFileError::Pool(_) | TeamFileError::Global(_) => false,
     }
 }
 

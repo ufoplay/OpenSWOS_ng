@@ -63,6 +63,9 @@ pub struct MovesCounted {
 /// the league's, 1 the cup's, each its view-only argument).
 pub type Advanced = (Box<[u8; IMAGE_LEN]>, Box<[u8; STATE_LEN]>, Vec<(u8, u16)>);
 
+/// The chairman's messages shown: each its code and the name it shows.
+pub type Messages = Vec<(u16, Vec<u8>)>;
+
 /// A competition's finish upstream tells the career's mods (`ModHooks_CompetitionFinished`):
 /// the season, its id, its kind (`MODCOMP_*`), its division, its winner.
 pub type FinishedCall = (u16, u8, u8, u8, u16);
@@ -436,6 +439,17 @@ impl Oracle {
         (slot, division, selected): (u16, u16, bool),
     ) -> Result<Advanced, u16> {
         ffi::match_day::set_slot(record, (slot, division, selected))
+    }
+
+    /// Upstream's new season (`InitializeNewSeason`) on the career's globals, the divisions'
+    /// scratch `scratch` (the season update's): the competition, the tournament's state and no
+    /// menus after, the chairman's messages shown (each its code and name).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_new_season(&mut self, scratch: &[u8]) -> Result<(Advanced, Messages), u16> {
+        ffi::match_day::new_season(scratch)
     }
 
     /// Upstream's play-offs' caches rebuilt at the league's end of England's division

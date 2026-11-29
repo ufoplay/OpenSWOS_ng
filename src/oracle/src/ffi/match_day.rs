@@ -250,3 +250,32 @@ pub(crate) fn set_slot(
     tear_down();
     outcome.map(|()| (image(), read(), Vec::new()))
 }
+
+/// Upstream's new season (`InitializeNewSeason`) on the career's globals, the divisions'
+/// scratch `scratch` (`_diyLeagueScratchBuffer`, the season update's): the competition, the
+/// tournament's state and no menus after, the chairman's messages shown; or its halt.
+pub(crate) fn new_season(scratch: &[u8]) -> Result<(Advanced, crate::play::Messages), u16> {
+    use super::bindings::swos_data_bulk_imports_c as bulk;
+    set_up();
+    super::career::clear_shown();
+    // SAFETY: a plain write of a global the lock's holder owns, within its array.
+    unsafe {
+        let buffer = (&raw mut bulk::_diyLeagueScratchBuffer).cast::<u8>();
+        let len = super::play::len_of(&raw const bulk::_diyLeagueScratchBuffer);
+        buffer.copy_from_nonoverlapping(scratch.as_ptr(), scratch.len().min(len));
+    }
+    // SAFETY: upstream's function on the globals set.
+    let outcome =
+        super::halting(|| unsafe { super::bindings::career_init_c::InitializeNewSeason() });
+    // SAFETY: plain writes of globals the lock's holder owns.
+    unsafe {
+        typed::_currentCompetitionPtr = std::ptr::null_mut();
+        typed::_secondaryCompetitionPtr = std::ptr::null_mut();
+        typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
+        typed::_quaternaryCompetitionPtr = std::ptr::null_mut();
+        typed::_diyCompetitionPtr = std::ptr::null_mut();
+    }
+    tear_down();
+    let shown = super::career::take_shown();
+    outcome.map(|()| ((image(), read(), Vec::new()), shown))
+}

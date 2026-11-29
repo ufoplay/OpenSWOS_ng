@@ -12,6 +12,7 @@ use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 
 use super::match_stats::Game;
 use super::pool::{PoolError, patch_team};
+use super::season_scratch::GLOBAL_TEAM_NUMBERS;
 use super::state::{CareerState, HeldTeam, TeamFile};
 use crate::sim::{CAREER_LINE_UP, MatchTeam, PLAYER_LEN, PLAYERS, RECORD_LEN};
 use crate::world::TeamNumbering;
@@ -73,11 +74,16 @@ pub enum TeamFileError {
     /// The career pool.
     #[error(transparent)]
     Pool(#[from] PoolError),
+    /// A loaded club's global number past the season's divisions' table (upstream reads past
+    /// it).
+    #[error("global number {0} past the season's table")]
+    Global(u16),
 }
 
 /// Team file `number` loaded (`LoadTeamFile`), none if it is already: the world's records, each's
 /// global number its file's base and its ordinal (`SetTeamGlobalNumbers`, by its country byte), as
-/// the world amends them.
+/// the world amends them; in a career's game, each club on its division this season
+/// ([`league_numbers`]).
 ///
 /// # Errors
 ///
@@ -109,7 +115,36 @@ pub fn load_team_file<F: TeamFiles>(
         *record = team.image().try_into().expect("a record");
     }
     reader.files.amend(number, &mut records, reader.game);
+    if reader.game == Game::Career {
+        league_numbers(state, &mut records)?;
+    }
     state.teams.file = Some(TeamFile { number, records });
+    Ok(())
+}
+
+/// A career's file's clubs on their divisions this season (`setLeagueNumbers`): each's division
+/// moved by the season's table's move of its global number (wrapping as a byte; none past a
+/// shorter table, within upstream's).
+///
+/// # Errors
+///
+/// [`TeamFileError::Global`] for a global number past upstream's table.
+fn league_numbers(
+    state: &CareerState,
+    records: &mut [[u8; RECORD_LEN]],
+) -> Result<(), TeamFileError> {
+    let table = &state.scalars.diy_league_season_state_table;
+    for record in records {
+        let mut team = MatchTeam::selected(record);
+        let global = team.global_number().cast_unsigned();
+        let at = usize::from(global);
+        if at >= GLOBAL_TEAM_NUMBERS {
+            return Err(TeamFileError::Global(global));
+        }
+        let moved = table.get(at).copied().unwrap_or(0);
+        team.set_league(team.league().wrapping_add(moved));
+        *record = team.image().try_into().expect("a record");
+    }
     Ok(())
 }
 

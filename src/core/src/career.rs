@@ -22,6 +22,7 @@ pub mod match_stats;
 pub mod national;
 pub mod national_season;
 pub mod national_squad;
+pub mod new_season;
 pub mod offers;
 pub mod params;
 pub mod play_offs;

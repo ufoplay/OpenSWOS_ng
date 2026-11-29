@@ -66,6 +66,9 @@ const LEGS: usize = 8;
 /// See [`COMP_SLOT`].
 const ROUND_NAME: usize = 9;
 
+/// The most entries a walk counted in a signed word walks (`count - 1` from `0x7FFF` down).
+const SIGNED_WALK: u16 = 0x8000;
+
 /// An entry's header's bytes, before its matches (`KEYCACHE_STRIDE_MIN`).
 const HEADER: u16 = 10;
 
@@ -162,6 +165,30 @@ impl CalendarComponents for NoCalendarComponents {
     fn computer_day(&mut self, _: &mut CareerState) {}
 
     fn day_played(&mut self, _: &mut CareerState, _: u8) {}
+}
+
+/// The season's first and last keys (`InitializeNewSeason`'s walk): the first entry's key; the
+/// key of the last of the entries counted, each reached by the one before's stride as it is
+/// (none counted: 0).
+///
+/// Faithful to the original: the entries are counted down in a signed word, so a count past
+/// [`SIGNED_WALK`] walks none.
+///
+/// # Errors
+///
+/// [`CalendarError::Past`] for a walk past the cache's bytes.
+pub fn season_keys(state: &CareerState) -> Result<(u8, u8), CalendarError> {
+    let cache = &state.scalars.team_selection_key_cache;
+    let first = byte(cache, SORT_KEY)?;
+    let mut last = 0;
+    let mut at = 0;
+    let count = state.scalars.team_selection_key_cache_count;
+    let walked = if count <= SIGNED_WALK { count } else { 0 };
+    for _ in 0..walked {
+        last = byte(cache, at + SORT_KEY)?;
+        at += usize::from(stride(cache, at)?);
+    }
+    Ok((first, last))
 }
 
 /// The byte at `at` of the cache.

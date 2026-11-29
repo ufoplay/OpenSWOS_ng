@@ -66,7 +66,40 @@ pub enum ChairmanMessage {
     VeryDisappointingSeason,
     /// The contract not renewed (38).
     ContractNotRenewed,
+    /// Leaving the club for another (18; a national team's 32: `ShowLeavingMessage`).
+    Leaving {
+        /// To a national team's manager.
+        national: bool,
+    },
+    /// A new club's welcome (19; 33: `ShowGreetingMessage`).
+    Greeting {
+        /// To a national team's manager.
+        national: bool,
+    },
+    /// A new club's welcome in the career's last season (20; 34: `ShowLastSeasonMessage`).
+    LastSeason {
+        /// To a national team's manager.
+        national: bool,
+    },
+    /// Another season at the club (21; 35: `ShowWishYouSuccessMessage`).
+    WishYouSuccess {
+        /// To a national team's manager.
+        national: bool,
+    },
+    /// The career's last season at the club (22; 36: `ShowEnjoyLastSeasonMessage`).
+    EnjoyLastSeason {
+        /// To a national team's manager.
+        national: bool,
+    },
+    /// The manager retired (23; 37: `ShowRetirementMessage`).
+    Retirement {
+        /// To a national team's manager.
+        national: bool,
+    },
 }
+
+/// What a season's message's code is past its club's for a national team's manager.
+const NATIONAL_MESSAGES: u16 = 14;
 
 impl ChairmanMessage {
     /// Its code (`CHAIRMAN_*`).
@@ -96,7 +129,22 @@ impl ChairmanMessage {
             Self::NotAVeryGoodSeason => 30,
             Self::VeryDisappointingSeason => 31,
             Self::ContractNotRenewed => 38,
+            Self::Leaving { national } => season_code(18, national),
+            Self::Greeting { national } => season_code(19, national),
+            Self::LastSeason { national } => season_code(20, national),
+            Self::WishYouSuccess { national } => season_code(21, national),
+            Self::EnjoyLastSeason { national } => season_code(22, national),
+            Self::Retirement { national } => season_code(23, national),
         }
+    }
+}
+
+/// A season's message's code: its club's `club`, a national team manager's past it.
+fn season_code(club: u16, national: bool) -> u16 {
+    if national {
+        club + NATIONAL_MESSAGES
+    } else {
+        club
     }
 }
 

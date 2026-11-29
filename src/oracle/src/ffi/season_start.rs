@@ -87,3 +87,47 @@ pub(crate) fn nationality_and_file(team: u16) -> Result<(u8, u8), u16> {
     let [file, _, nationality, _] = packed.to_le_bytes();
     Ok((nationality, file))
 }
+
+/// The career club's tie in another confederation's cup this season (src/conti_season.c
+/// `Conti_SeasonTie`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Conti_SeasonTie(_index: *mut u16) -> *mut u8 {
+    std::ptr::null_mut()
+}
+
+/// The career club's state's championship for the league cup's slot (src/states.c
+/// `States_SlotContest`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn States_SlotContest() -> *mut u8 {
+    std::ptr::null_mut()
+}
+
+/// Last season's play-off gone (src/world_playoff.c `WorldPlayoff_Reset`): none in the
+/// oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_Reset() {}
+
+/// The Serie D cup's rounds before the first match (src/world_cupd.c `CupD_SeasonStart`): none
+/// in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CupD_SeasonStart() {}
+
+/// A world's Super Cup's tie built early (src/world_supercup.c `SuperCup_SeasonStart`): none in
+/// the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SuperCup_SeasonStart() {}
+
+/// A world's cups' summary begun again (src/cup_record.c `CupRecord_SeasonStart`): none in the
+/// oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CupRecord_SeasonStart() {}
+
+/// A world's financial fair play before the season's money (src/world_finance.c
+/// `Ffp_SeasonStartBefore`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Ffp_SeasonStartBefore() {}
+
+/// A world's financial fair play after the season's money (`Ffp_SeasonStartAfter`): none in the
+/// oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Ffp_SeasonStartAfter() {}
