@@ -302,6 +302,14 @@ pub enum RosterCall {
     },
     /// `Career_NewPlayerSquadPos`.
     NewPlayerPlace,
+    /// `TrainingMatch_TryAddTrialPlayerAtPosition` of this position.
+    TryAddTrialPlayerAt(u16),
+    /// `TrainingMatch_ApplyUseMatchTeamAndSwapSubs`.
+    UseMatchTeam,
+    /// `TrainingMatch_AddTrialPlayersForNewSeason`.
+    SeasonTrialists,
+    /// `Career_InitInternationalSquadAndLookupTablesForNewSeason`.
+    EmptyNationalSquad,
 }
 
 /// A unit of upstream's moving the clubs' offers for the career club's players and its transfer
@@ -692,6 +700,43 @@ impl Oracle {
         teams: &[([u8; 2], [u8; 684])],
     ) -> Result<(), u16> {
         ffi::career::season_finances(in_play, teams)
+    }
+
+    /// Upstream's markets at a career's start (`Career_InitTransferMarketState`) or, with
+    /// `season`, at a season's (`Career_InitSeasonTransferMarketState`) on the career's globals.
+    pub fn career_start_markets(&mut self, season: bool) {
+        ffi::season_start::markets(season);
+    }
+
+    /// Upstream's season's money at its start (`Career_InitializeNewSeasonFinances`) on the
+    /// career's globals: the club playing a continental cup or not (its pointer), the world's
+    /// UEFA prizes paying its term or not, another confederation's tie's trophy tier (-1 none).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_new_season_finances(&mut self, european: (bool, bool, i32)) -> Result<(), u16> {
+        ffi::season_start::new_season_finances(european)
+    }
+
+    /// Upstream's teams' budget ranks (`InitializeNewSeason_BuildTeamBudgetRankTable`) on the
+    /// career's globals, the selected teams `teams` the stubbed loader gives.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_budget_ranks(&mut self, teams: &[([u8; 2], [u8; 684])]) -> Result<(), u16> {
+        ffi::season_start::budget_ranks(teams)
+    }
+
+    /// Upstream's nationality and clubs' team file of the national team of number `team`
+    /// (`GetNationalityAndTeamFile`).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason (a team it holds not).
+    pub fn national_team_nationality(&mut self, team: u16) -> Result<(u8, u8), u16> {
+        ffi::season_start::nationality_and_file(team)
     }
 
     /// Upstream's starting balance (`InitializeStartingBalanceForNewSeason`) on the career's

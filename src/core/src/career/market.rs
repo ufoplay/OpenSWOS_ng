@@ -9,6 +9,7 @@
 
 pub mod fill;
 pub mod foreign;
+pub mod season;
 pub mod transfer_list;
 
 use thiserror::Error;
@@ -62,6 +63,9 @@ pub enum MarketError {
     /// A list's players counted past its bytes (upstream reads or writes past them).
     #[error("a list's {0} players past its bytes")]
     List(u16),
+    /// The season's quota spread over no season left (upstream divides by zero).
+    #[error("no season left to spread the transfer quota over")]
+    NoSeasonLeft,
 }
 
 /// An offer's record.

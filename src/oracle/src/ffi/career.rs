@@ -802,7 +802,7 @@ pub(crate) extern "C-unwind" fn Ffp_Gate(credited: i32) {
 const COMPETITION_LEN: usize = 2640;
 
 /// The bytes of a selected team's record (`sizeof(TeamFileEx)`).
-const TEAM_LEN: usize = 684;
+pub(super) const TEAM_LEN: usize = 684;
 
 /// The competition the match's money reads (`diyCompetitionStart`), as words for its alignment.
 static mut COMPETITION: [u16; COMPETITION_LEN / 2] = [0; COMPETITION_LEN / 2];
@@ -1297,6 +1297,22 @@ pub(crate) fn roster(call: RosterCall, squad_numbers: bool) -> Result<RosterOutc
             }
             RosterCall::NewPlayerPlace => {
                 answer = Some(super::bindings::transfer_market_c::Career_NewPlayerSquadPos());
+            }
+            RosterCall::TryAddTrialPlayerAt(position) => {
+                super::bindings::training_match_c::TrainingMatch_TryAddTrialPlayerAtPosition(
+                    position,
+                );
+            }
+            RosterCall::UseMatchTeam => {
+                super::bindings::training_match_c::TrainingMatch_ApplyUseMatchTeamAndSwapSubs();
+            }
+            RosterCall::SeasonTrialists => {
+                super::bindings::training_match_c::TrainingMatch_AddTrialPlayersForNewSeason();
+            }
+            RosterCall::EmptyNationalSquad => {
+                super::bindings::career_teams_c::Career_InitInternationalSquadAndLookupTablesForNewSeason(
+                    std::ptr::null_mut(),
+                );
             }
         }
     });

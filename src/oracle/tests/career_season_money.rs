@@ -186,6 +186,8 @@ fn legitimate(
         SeasonMoneyError::Halt(_)
         | SeasonMoneyError::Slot(_)
         | SeasonMoneyError::State(_)
+        | SeasonMoneyError::Wage(_)
+        | SeasonMoneyError::Ranks(_)
         | SeasonMoneyError::Place(
             PlaceError::Halt(_)
             | PlaceError::NotLoaded(_)

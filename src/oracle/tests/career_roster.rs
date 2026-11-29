@@ -36,10 +36,12 @@ use openswos_career_save_resource::CareerScalars;
 use openswos_common::Importer;
 use openswos_core::career::contest::{PickError, pick_contest_player};
 use openswos_core::career::market::MarketError;
+use openswos_core::career::national_squad::{NationalSquadError, empty_squad};
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::roster::{
-    ExtraPlayer, Roster, RosterError, WorldSquad, add_match_trialist, add_trial_player,
-    add_trial_player_at, adjust_for_trialists, leaving_coming, new_player_place, remove_player,
+    ExtraPlayer, Roster, RosterError, WorldSquad, add_match_trialist, add_season_trialists,
+    add_trial_player, add_trial_player_at, adjust_for_trialists, leaving_coming, new_player_place,
+    remove_player, try_add_trial_player_at, use_match_team,
 };
 use openswos_core::career::state::{
     CareerState, Contests, HeldTeam, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS,
@@ -94,6 +96,15 @@ const RECORDS: u8 = 32;
 /// The career contest's entries' bytes.
 const CONTEST_ENTRY_LEN: usize = 4;
 
+/// The training match's saved tactics' bytes; the unavailable players' lookup's.
+const SAVED_TACTICS: usize = 2;
+
+/// See [`SAVED_TACTICS`].
+const LOOKUP: usize = 80;
+
+/// The starters.
+const STARTERS: usize = 11;
+
 /// The world told of the records leaving; each record's B team's call-up's kind (0 none).
 #[derive(Debug, Default)]
 struct Told(Vec<u16>, Vec<u8>);
@@ -125,6 +136,10 @@ impl WorldSquad for Told {
     fn extra_left(&mut self, _: u16, _: u16, _: &[u8]) {}
 
     fn after_sale(&mut self, _: &mut CareerState, _: u16, _: u16) {}
+
+    fn take_added(&mut self, _: &mut CareerState) -> bool {
+        false
+    }
 }
 
 /// A B team's call-up's kind for a match (`BTeam_CalledKind` 1), the kinds at most.
@@ -149,6 +164,8 @@ enum Refusal {
     Roster(RosterError),
     /// The contest's pick.
     Pick(PickError),
+    /// A national coach's squad emptied.
+    Squad(NationalSquadError),
 }
 
 /// The club's record (its number now and then not the career's): each player's position, face
@@ -270,6 +287,10 @@ fn scalars() -> impl Strategy<Value = CareerScalars> {
             prop_oneof![10 => Just(0u16), 1 => Just(1)],
             (0..=2u16, 0..4u16, 2..8u16, 0..8u16, 0..8u16),
         ),
+        (
+            prop::collection::vec(any::<u8>(), SAVED_TACTICS),
+            prop::collection::vec(any::<u8>(), LOOKUP),
+        ),
     )
         .prop_map(
             |(
@@ -277,6 +298,7 @@ fn scalars() -> impl Strategy<Value = CareerScalars> {
                 (shirts, modifiers, wages, divisor),
                 (listed, count, selected, kept, accum),
                 (national, sacked, (offers, swaps, swap_limit, pool, pool_limit)),
+                (tactics, lookup),
             )| {
                 let saved = saved.unwrap_or_else(|| {
                     let fielded = usize::from(players).min(CAREER_LINE_UP);
@@ -306,6 +328,8 @@ fn scalars() -> impl Strategy<Value = CareerScalars> {
                     offer_swap_slot_limit: swap_limit,
                     transfer_pool_slots_used: pool,
                     transfer_pool_slot_limit: pool_limit,
+                    training_match_saved_tactics: tactics,
+                    career_unavailable_player_lookup_table: lookup,
                     ..CareerScalars::default()
                 }
             },
@@ -324,7 +348,8 @@ fn call() -> impl Strategy<Value = DrawnCall> {
         (
             prop_oneof![
                 1 => Just(0u8), 1 => Just(1), 3 => Just(2), 2 => Just(3), 3 => Just(4),
-                1 => Just(5), 4 => Just(6), 1 => Just(7),
+                1 => Just(5), 4 => Just(6), 1 => Just(7), 2 => Just(8), 2 => Just(9),
+                3 => Just(10), 1 => Just(11),
             ],
             0..8u16,
             prop_oneof![4 => 0..CAREER_LINE_UP, 1 => 32..64usize],
@@ -365,6 +390,10 @@ fn roster_call(
             }
         }
         7 => RosterCall::NewPlayerPlace,
+        8 => RosterCall::TryAddTrialPlayerAt(position),
+        9 => RosterCall::UseMatchTeam,
+        10 => RosterCall::SeasonTrialists,
+        11 => RosterCall::EmptyNationalSquad,
         _ => RosterCall::LeavingComing,
     }
 }
@@ -379,6 +408,7 @@ fn legitimate(error: RosterError, state: &CareerState) -> bool {
             record >= CAREER_LINE_UP
         }
         RosterError::Insert { place, players } => place > players,
+        RosterError::Starters(players) => usize::from(players) < STARTERS,
         RosterError::Wage(WageError::ShownModifier(_)) => state.club_players_in_current(),
         RosterError::Wage(WageError::Price { price, .. }) => price >= STEPS,
         RosterError::Wage(WageError::Divisor) => scalars.wage_scaling_divisor == 0,
@@ -590,6 +620,21 @@ proptest! {
                     Vec::new()
                 })
                 .map_err(Refusal::Roster),
+            RosterCall::TryAddTrialPlayerAt(position) => {
+                let position = u8::try_from(position).expect("a position");
+                try_add_trial_player_at(&mut ours, &mut roster, position, &mut rng)
+                    .map(|_| Vec::new())
+                    .map_err(Refusal::Roster)
+            }
+            RosterCall::UseMatchTeam => use_match_team(&mut ours)
+                .map(|()| Vec::new())
+                .map_err(Refusal::Roster),
+            RosterCall::SeasonTrialists => add_season_trialists(&mut ours, &mut roster, &mut rng)
+                .map(|()| Vec::new())
+                .map_err(Refusal::Roster),
+            RosterCall::EmptyNationalSquad => empty_squad(&mut ours)
+                .map(|()| Vec::new())
+                .map_err(Refusal::Squad),
         };
         let shown = match outcome {
             Ok(shown) => shown,
@@ -605,6 +650,10 @@ proptest! {
             Err(Refusal::Pick(error)) => {
                 prop_assert!(legitimate_pick(error, &state), "refused: {}", error);
                 prop_assert_eq!(&ours, &state, "left");
+                return Ok(());
+            }
+            Err(Refusal::Squad(error)) => {
+                prop_assert!(false, "refused: {}", error);
                 return Ok(());
             }
         };

@@ -1,0 +1,89 @@
+//! Upstream's helpers of a season's start (M7 #9b1) on the career's globals: the markets' state
+//! (src/career_init.c), the season's money (src/career_status.c), the teams' budget ranks
+//! (src/diy_competition.c), a national team's nationality and file (src/teams.c).
+
+use super::bindings::career_init_c as init;
+use super::bindings::career_status_c as status;
+use super::bindings::diy_competition_c as diy;
+use super::bindings::swos_data_typed_stubs_c as typed;
+use super::bindings::teams_c as teams;
+use super::career::{CONTI_TIER, TEAM_LEN, set_selected};
+
+/// Whether a world's UEFA prizes pay the season's European term (`UefaPrize_SkipSeasonStartTerm`):
+/// the test's.
+static mut PRIZES_PAY: bool = false;
+
+/// The record the European slot's pointer points at when the club plays a continental cup (its
+/// bytes are not read).
+static mut EUROPEAN: [u8; 2] = [0; 2];
+
+/// Whether a world's UEFA prizes pay the season's European term of the cup of index `index`
+/// (src/world_finance.c `UefaPrize_SkipSeasonStartTerm`): the test's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn UefaPrize_SkipSeasonStartTerm(_index: u16) -> i32 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    i32::from(unsafe { PRIZES_PAY })
+}
+
+/// A world club's own players past its 16 taken into the squad at a season's start
+/// (src/squad_extras.c `SquadExtras_TakeAdded`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SquadExtras_TakeAdded() -> i32 {
+    0
+}
+
+/// Upstream's markets at a career's start (`Career_InitTransferMarketState`) or a season's
+/// (`Career_InitSeasonTransferMarketState`).
+pub(crate) fn markets(season: bool) {
+    // SAFETY: upstream's functions on the career's globals the lock's holder owns.
+    unsafe {
+        if season {
+            init::Career_InitSeasonTransferMarketState();
+        } else {
+            init::Career_InitTransferMarketState();
+        }
+    }
+}
+
+/// Upstream's season's money at its start (`Career_InitializeNewSeasonFinances`): the club
+/// playing a continental cup or not (its pointer), the world's UEFA prizes paying its term or
+/// not, another confederation's tie's trophy tier (-1 none): its halt, if any.
+pub(crate) fn new_season_finances(
+    (european, prizes_pay, conti_tier): (bool, bool, i32),
+) -> Result<(), u16> {
+    // SAFETY: the lock's holder's globals set, then upstream's function, the globals cleared.
+    unsafe {
+        PRIZES_PAY = prizes_pay;
+        CONTI_TIER = conti_tier;
+        typed::_quaternaryCompetitionPtr = if european {
+            (&raw mut EUROPEAN).cast::<u8>()
+        } else {
+            std::ptr::null_mut()
+        };
+        let halt = super::halting(|| status::Career_InitializeNewSeasonFinances());
+        typed::_quaternaryCompetitionPtr = std::ptr::null_mut();
+        PRIZES_PAY = false;
+        CONTI_TIER = -1;
+        halt
+    }
+}
+
+/// Upstream's teams' budget ranks (`InitializeNewSeason_BuildTeamBudgetRankTable`), the selected
+/// teams `teams` the stubbed loader gives: its halt, if any.
+pub(crate) fn budget_ranks(teams: &[([u8; 2], [u8; TEAM_LEN])]) -> Result<(), u16> {
+    // SAFETY: the lock's holder's globals set, then upstream's function.
+    unsafe {
+        set_selected(teams);
+        super::halting(|| diy::InitializeNewSeason_BuildTeamBudgetRankTable())
+    }
+}
+
+/// Upstream's nationality and clubs' team file of the national team of number `team`
+/// (`GetNationalityAndTeamFile`), or its halt.
+pub(crate) fn nationality_and_file(team: u16) -> Result<(u8, u8), u16> {
+    let mut packed = 0;
+    // SAFETY: upstream's function on the tables the lock's holder owns.
+    super::halting(|| unsafe { packed = teams::GetNationalityAndTeamFile(team) })?;
+    let [file, _, nationality, _] = packed.to_le_bytes();
+    Ok((nationality, file))
+}

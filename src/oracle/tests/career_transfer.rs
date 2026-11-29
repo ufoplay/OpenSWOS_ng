@@ -139,6 +139,10 @@ impl WorldSquad for Told {
     fn after_sale(&mut self, _: &mut CareerState, team: u16, slot: u16) {
         self.sales.push((team, slot));
     }
+
+    fn take_added(&mut self, _: &mut CareerState) -> bool {
+        false
+    }
 }
 
 /// A world's period start crediting a fixed amount (wrapping); no weekly income, gate or fair
@@ -421,6 +425,7 @@ fn legitimate(error: TransferError, state: &CareerState) -> bool {
         RosterError::TransferList(_) => true,
         RosterError::Halt(_)
         | RosterError::Entries(_)
+        | RosterError::Starters(_)
         | RosterError::Market(_)
         | RosterError::State(_)
         | RosterError::Count(_) => false,

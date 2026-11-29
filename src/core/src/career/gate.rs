@@ -468,7 +468,7 @@ fn club_prices(state: &CareerState) -> Result<Prices, GateError> {
 }
 
 /// `a` plus `b`, saturated to a 32-bit word (`careerSaturatingAdd`).
-fn saturating_add(a: i32, b: i64) -> i32 {
+pub(crate) fn saturating_add(a: i32, b: i64) -> i32 {
     let sum = (i64::from(a) + b).clamp(i64::from(i32::MIN), i64::from(i32::MAX));
     i32::try_from(sum).expect("clamped to a word")
 }

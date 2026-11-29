@@ -553,6 +553,10 @@ mod tests {
         fn after_sale(&mut self, _: &mut CareerState, team: u16, slot: u16) {
             self.0.push((team, slot));
         }
+
+        fn take_added(&mut self, _: &mut CareerState) -> bool {
+            false
+        }
     }
 
     /// `f` with a market of the default params, no second files, no files, `world`.

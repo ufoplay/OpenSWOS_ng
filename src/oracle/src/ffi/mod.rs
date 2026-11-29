@@ -24,6 +24,7 @@ pub(crate) mod rng;
 pub(crate) mod rules_library;
 pub(crate) mod running;
 pub(crate) mod season_record;
+pub(crate) mod season_start;
 pub(crate) mod sim;
 pub(crate) mod sim_play;
 pub(crate) mod sim_result;
@@ -484,6 +485,11 @@ mod bindings {
     /// src/teams.c.
     pub(crate) mod teams_c {
         include!(concat!(env!("OUT_DIR"), "/teams_c.rs"));
+    }
+
+    /// src/training_match.c: the club's trialists at a season's start.
+    pub(crate) mod training_match_c {
+        include!(concat!(env!("OUT_DIR"), "/training_match_c.rs"));
     }
 
     /// src/highlight.c.

@@ -284,6 +284,7 @@ functions = [
     "GetCupRoundStringIndex",
     "GetNextCupRoundStringIndex",
     "CountNearnessFactor",
+    "InitializeNewSeason_BuildTeamBudgetRankTable",
 ]
 variables = [
     "_diyCompetitionStart",
@@ -393,7 +394,7 @@ variables = []
 # A national coach's season's invitation tournament, now and then a tour (M7 #8d).
 [[unit]]
 path = "src/career_init.c"
-functions = ["Career_RandomizeInvitationTournamentCup"]
+functions = ["Career_RandomizeInvitationTournamentCup", "Career_InitTransferMarketState", "Career_InitSeasonTransferMarketState"]
 variables = []
 
 # The European cups' entrants at a season's end (M7 #8e): a country's qualified clubs, the title
@@ -764,6 +765,7 @@ functions = [
     "Career_PlayMatchMenuLoop",
     "Career_NextMatch",
     "CareerPlayMatch",
+    "Career_InitInternationalSquadAndLookupTablesForNewSeason",
 ]
 # The career's calendar (M7 #8j): the key cache built, walked and advanced. The match day on
 # the calendar's current slot (M7 #8k).
@@ -831,6 +833,7 @@ functions = [
     "Team_IsOutsideLeague",
     "LoadTeamFile",
     "GetPlayerAtIndex",
+    "GetNationalityAndTeamFile",
 ]
 variables = ["_currentTeamNumber", "_playerPositions"]
 
@@ -896,6 +899,7 @@ functions = [
     "UpdateCareerAfterMatch",
     "UpdateCareerPlayersFormAfterMatch",
     "Career_UpdateStatsAfterMatch",
+    "Career_InitializeNewSeasonFinances",
 ]
 statics = ["kPlayerAgeToFormDivisorTable"]
 renamed = [
@@ -1640,8 +1644,15 @@ variables = ["_teamTacticsTable"]
 [[data]]
 path = "src/tactics_expert.c"
 
-[[data]]
+# The club's trialists at a season's start and the training match's line-up (M7 #9b1).
+[[unit]]
 path = "src/training_match.c"
+functions = [
+    "TrainingMatch_TryAddTrialPlayerAtPosition",
+    "TrainingMatch_ApplyUseMatchTeamAndSwapSubs",
+    "TrainingMatch_AddTrialPlayersForNewSeason",
+]
+variables = []
 
 # The HUD sprites the match decides (M6 #3k): run on a loaded match state.
 [[unit]]

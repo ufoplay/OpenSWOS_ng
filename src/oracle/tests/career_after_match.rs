@@ -90,6 +90,10 @@ impl WorldSquad for Told {
     fn extra_left(&mut self, _: u16, _: u16, _: &[u8]) {}
 
     fn after_sale(&mut self, _: &mut CareerState, _: u16, _: u16) {}
+
+    fn take_added(&mut self, _: &mut CareerState) -> bool {
+        false
+    }
 }
 
 /// The club's record of number `number`: each player's position, form (half a trialist's or a
@@ -234,6 +238,7 @@ fn legitimate(error: AfterMatchError, state: &CareerState, wild: bool) -> bool {
         | AfterMatchError::Roster(
             RosterError::Halt(_)
             | RosterError::Entries(_)
+            | RosterError::Starters(_)
             | RosterError::TransferList(_)
             | RosterError::Wage(_)
             | RosterError::Trialist(_)

@@ -6,6 +6,9 @@
 //! club's value base by its rank against the expected, a random part, its trophies' and its
 //! promotion's bonuses).
 
+pub mod budget;
+pub mod new_season;
+
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
@@ -15,6 +18,7 @@ use super::gate::{GateError, gate_base};
 use super::params::CareerParams;
 use super::state::{CareerState, CareerStateError, SeasonTotals};
 use super::tables::{VALUE_BASES, VALUE_INDICES};
+use super::wages::WageError;
 use crate::competition::league::split::Split;
 use crate::competition::place::{PlaceError, Searched, Zones, dearer_teams, find_team};
 use crate::competition::running::RunningCompetition;
@@ -115,6 +119,13 @@ pub enum SeasonMoneyError {
     /// The club's state does not give its team.
     #[error(transparent)]
     State(#[from] CareerStateError),
+    /// A player's wage reckoned again.
+    #[error(transparent)]
+    Wage(#[from] WageError),
+    /// A competition's teams past its index table, or a team's index below zero or past the
+    /// budget ranks' table (upstream reads or writes past them).
+    #[error("a budget rank's teams or index {0} past its table")]
+    Ranks(u16),
 }
 
 /// A slot of the state's.

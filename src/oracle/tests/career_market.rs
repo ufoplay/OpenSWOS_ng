@@ -235,6 +235,7 @@ fn legitimate(error: MarketError, state: &CareerState) -> bool {
                 .min(scalars.foreign_market_players.len());
             usize::from(count) * ENTRY_LEN + ENTRY_LEN > shortest
         }
+        MarketError::NoSeasonLeft => false,
     }
 }
 

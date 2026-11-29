@@ -14,6 +14,7 @@
 
 pub mod match_trialists;
 pub mod removal;
+pub mod season_trialists;
 
 use thiserror::Error;
 
@@ -32,6 +33,7 @@ use crate::world::TeamNumbering;
 
 pub use match_trialists::{add_match_trialist, adjust_for_trialists, new_player_place};
 pub use removal::remove_player;
+pub use season_trialists::{add_season_trialists, try_add_trial_player_at, use_match_team};
 
 /// The club's players below which a trialist may join (`< 30`).
 const TRIAL_ROOM: u16 = 30;
@@ -114,6 +116,10 @@ pub trait WorldSquad {
     /// (`CpuRepl_AfterSale`: a world's option of one of the team's own players past its 16
     /// instead).
     fn after_sale(&mut self, state: &mut CareerState, team: u16, slot: u16);
+
+    /// A world club's own players past its 16 taken into the club's squad at a season's start
+    /// instead of ten trialists (`SquadExtras_TakeAdded`): whether any were.
+    fn take_added(&mut self, state: &mut CareerState) -> bool;
 }
 
 /// What the career contest's pick reads of a world club's own player past its 16.
@@ -151,6 +157,10 @@ impl WorldSquad for NoWorldSquad {
     fn extra_left(&mut self, _: u16, _: u16, _: &[u8]) {}
 
     fn after_sale(&mut self, _: &mut CareerState, _: u16, _: u16) {}
+
+    fn take_added(&mut self, _: &mut CareerState) -> bool {
+        false
+    }
 }
 
 /// What the roster's units take: the career's params (the wages, the offers' limits), the
@@ -196,6 +206,10 @@ pub enum RosterError {
     /// The transfer list's players past its entries (`_numPlayersOnTransferMarket`).
     #[error("{0} players on the transfer list past its entries")]
     TransferList(u16),
+    /// Fewer players than the starters (upstream's walk past the starters wraps past the
+    /// line-up).
+    #[error("the club's {0} players fewer than the starters")]
+    Starters(u16),
     /// A new trialist's place past the club's players (upstream's count wraps, and it writes
     /// on).
     #[error("place {place} past the club's {players} players")]
