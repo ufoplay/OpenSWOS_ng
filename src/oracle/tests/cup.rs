@@ -51,8 +51,13 @@ use simulated::{
     CAREER_PLACE, CAREER_TEAM, Recorded, Sim, england, generators_alike, squads_alike, variant,
 };
 
-/// The name pointer's bytes in the image (an address: the C's own, not compared).
+/// The name pointer's bytes in the image (an address: the C's own; ours a mark, set alike).
 const NAME_POINTER: std::ops::Range<usize> = 40..48;
+
+/// Whether upstream's image `image` names its competition (its name pointer set).
+fn named(image: &[u8]) -> bool {
+    image[NAME_POINTER].iter().any(|&byte| byte != 0)
+}
 
 /// The name upstream's cup reset writes (src/swos_amiga_strings.c `_aDiyCup`).
 const DIY_CUP: &[u8] = b"DIY CUP";
@@ -301,7 +306,8 @@ proptest! {
             Ok(after) => {
                 prop_assert!(started.is_ok(), "{:?}", started);
                 let mut theirs = *after;
-                theirs[NAME_POINTER].copy_from_slice(&before[NAME_POINTER]);
+                prop_assert_eq!(named(&theirs), ours.named(), "named alike");
+                theirs[NAME_POINTER].copy_from_slice(&ours.image()[NAME_POINTER]);
                 for (offset, (&mine, &upstream)) in ours.image().iter().zip(theirs.iter()).enumerate() {
                     prop_assert_eq!(mine, upstream, "byte {}", offset);
                 }
@@ -457,7 +463,8 @@ fn world_1996_97s_knockouts_start_as_upstreams_compiled_records() {
             Ok(after) => {
                 assert!(started.is_ok(), "{id}: {started:?}");
                 let mut theirs = *after;
-                theirs[NAME_POINTER].copy_from_slice(&before[NAME_POINTER]);
+                assert_eq!(named(&theirs), ours.named(), "{id}: named alike");
+                theirs[NAME_POINTER].copy_from_slice(&ours.image()[NAME_POINTER]);
                 for (offset, (&mine, &upstream)) in
                     ours.image().iter().zip(theirs.iter()).enumerate()
                 {

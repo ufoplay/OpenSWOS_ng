@@ -648,7 +648,7 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
                 playing,
                 rng,
             )?;
-            start_of.name.to_vec()
+            start_of.name.unwrap_or_default().to_vec()
         }
     };
     if placed.keep {

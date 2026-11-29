@@ -301,6 +301,7 @@ pub fn start_cup(
     competition.set_end_month(record.end_month);
     set_pitch(competition, start.pitch);
     competition.set_num_teams(i16::from(record.teams));
+    competition.set_named(true);
     write_name(competition, start.prefix, start.name);
     competition.set_play_each_team(i16::from(record.away_goals_mode));
     competition.set_min_substitutes(u16::from(record.substitutes >> NIBBLE_SHIFT));

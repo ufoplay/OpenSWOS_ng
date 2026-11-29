@@ -59,7 +59,6 @@ zero_states!(
     g_uefaPrize,
     g_stateSeasons,
     g_stateRank0,
-    g_stateCup,
     g_stateChampions,
     g_sqx,
     g_gkInjurySeed,
@@ -72,6 +71,14 @@ zero_states!(
     CT_ST,
     CT_ED,
 );
+
+/// No state the career club plays (src/states.c's reset value).
+const NO_STATE: u8 = 0xFF;
+
+/// The state the career club plays (src/states.c `g_stateCup`): none, as a 96/97 career's
+/// (the writer saves the state pools once it is one).
+#[unsafe(no_mangle)]
+pub(crate) static mut g_stateCup: u8 = NO_STATE;
 
 /// A world's Super Cups (src/world_baked.c `World_SuperCups`): none.
 #[unsafe(no_mangle)]

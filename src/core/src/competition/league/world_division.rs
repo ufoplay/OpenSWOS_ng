@@ -22,8 +22,8 @@ pub struct WorldDivision {
     record: LeagueRecord,
     /// The division's index.
     division: usize,
-    /// Its name.
-    name: Vec<u8>,
+    /// Its name: none when the record's names hold none for it.
+    name: Option<Vec<u8>>,
     /// The country's adjective before it.
     prefix: Option<Vec<u8>>,
     /// The name the reset writes first.
@@ -87,11 +87,13 @@ impl WorldDivision {
         }
         let name = match names.first() {
             Some(Some(_)) => own_name(names, division),
-            Some(None) | None => world
-                .texts()
-                .division_name(division)
-                .ok_or(ResolveError::NoDefaultName(division))?
-                .to_vec(),
+            Some(None) | None => Some(
+                world
+                    .texts()
+                    .division_name(division)
+                    .ok_or(ResolveError::NoDefaultName(division))?
+                    .to_vec(),
+            ),
         };
         Ok(Self {
             record,
@@ -118,7 +120,7 @@ impl WorldDivision {
         DivisionStart {
             record: &self.record,
             division: self.division,
-            name: &self.name,
+            name: self.name.as_deref(),
             prefix: self.prefix.as_deref(),
             default_name: &self.default_name,
             continental: self.continental,
@@ -127,14 +129,10 @@ impl WorldDivision {
     }
 }
 
-/// The record's own name for `division`, two names a division: the empty name for a null one
-/// or one past the table (upstream's table is zero-filled past the record's names).
-fn own_name(names: &[NameBytes], division: usize) -> Vec<u8> {
-    names
-        .get(NAMES_A_DIVISION * division)
-        .cloned()
-        .flatten()
-        .unwrap_or_default()
+/// The record's own name for `division`, two names a division: none for a null one or one past
+/// the table (upstream's table is zero-filled past the record's names: a null pointer).
+fn own_name(names: &[NameBytes], division: usize) -> Option<Vec<u8>> {
+    names.get(NAMES_A_DIVISION * division).cloned().flatten()
 }
 
 #[cfg(test)]
@@ -175,7 +173,7 @@ mod tests {
         let world = World::from_package(&package()).expect("a valid world");
         let division = resolved(&world, "_albanianLeague", Source::Record, 0).expect("resolved");
         let start = division.start(Pitch::Seasonal);
-        assert_eq!(start.name, b"PREMIER DIVISION");
+        assert_eq!(start.name, Some(&b"PREMIER DIVISION"[..]));
         assert_eq!(start.prefix, Some(&b"ALBANIAN"[..]));
         assert_eq!(start.default_name, b"DIY LEAGUE");
         assert!(!start.continental);
@@ -203,9 +201,13 @@ mod tests {
                 .expect("resolved")
                 .name
         };
-        assert_eq!(name(0), b"DIVISION 1", "a symbol's text");
-        assert_eq!(name(1), b"", "a null name");
-        assert_eq!(name(2), b"", "past the table");
+        assert_eq!(
+            name(0).as_deref(),
+            Some(&b"DIVISION 1"[..]),
+            "a symbol's text"
+        );
+        assert_eq!(name(1), None, "a null name");
+        assert_eq!(name(2), None, "past the table");
     }
 
     #[test]

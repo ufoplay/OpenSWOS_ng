@@ -306,7 +306,7 @@ fn started(case: &Case, splits: &[Split]) -> Result<RunningCompetition, String> 
     let start = DivisionStart {
         record: &record,
         division: usize::from(case.division),
-        name: b"SPLIT",
+        name: Some(b"SPLIT"),
         prefix: None,
         default_name: b"DIY LEAGUE",
         continental: false,

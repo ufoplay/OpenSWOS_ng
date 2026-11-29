@@ -7,7 +7,7 @@
 //! oracle checks every offset against the C).
 
 use crate::competition::running::{
-    Field, NAME, NAME_LEN, TeamBytes, arrays, fields, header_fields,
+    Field, NAME, NAME_LEN, NAME_POINTER, NAMED, TeamBytes, arrays, fields, header_fields,
 };
 
 /// The bytes of a tournament's state in upstream's 64-bit build (`sizeof(DIYTournamentState)`:

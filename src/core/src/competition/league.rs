@@ -171,8 +171,10 @@ pub struct DivisionStart<'a> {
     pub record: &'a LeagueRecord,
     /// The division's index.
     pub division: usize,
-    /// The division's name (the record's for it, else the default division name).
-    pub name: &'a [u8],
+    /// The division's name (the record's for it, else the default division name): none when the
+    /// record's names hold none for it (upstream's null source, the competition left unnamed and
+    /// its name empty).
+    pub name: Option<&'a [u8]>,
     /// The country's adjective before the name: none for a national teams' competition or a
     /// record of no country.
     pub prefix: Option<&'a [u8]>,
@@ -268,7 +270,8 @@ pub fn start_division(
     competition.set_num_rounds(play_off_places(relegated_po));
     competition.set_num_teams(i16::from(clubs));
     competition.set_match_pairs_per_round(1);
-    write_name(competition, start.prefix, start.name);
+    competition.set_named(start.name.is_some());
+    write_name(competition, start.prefix, start.name.unwrap_or_default());
     competition.set_points_for_win(i16::from(record.points_for_win).cast_unsigned());
     // Faithful to the original: rounds below 0 play once, 0 plays none.
     let rounds = if record.rounds < 0 { 1 } else { record.rounds };
@@ -497,7 +500,7 @@ mod tests {
         DivisionStart {
             record,
             division: 0,
-            name: b"PREMIER",
+            name: Some(b"PREMIER"),
             prefix: Some(b"ENGLISH"),
             default_name: b"DIY LEAGUE",
             continental: false,
@@ -724,7 +727,7 @@ mod tests {
         let record = record(2);
         let mut start = start(&record);
         start.prefix = None;
-        start.name = b"PREM";
+        start.name = Some(b"PREM");
         let mut competition = competition();
         start_division(
             &mut competition,
@@ -741,7 +744,7 @@ mod tests {
             "DIY LEAGUE's tail"
         );
         let long = [b'A'; 40];
-        start.name = &long;
+        start.name = Some(&long);
         start_division(
             &mut competition,
             &start,

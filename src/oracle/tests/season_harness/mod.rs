@@ -8,6 +8,8 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+mod saved;
+
 use crate::career_harness::{load, read};
 use crate::phase_host::Quiet;
 use crate::sim_setup::core_tactics;
@@ -684,4 +686,5 @@ pub fn compare(oracle: &mut Oracle, id: &str, played: Played, advanced: Advanced
     state.scalars.rand_xor_index_2 = xor_index;
     state.scalars.rand_xor_key_2 = xor_key;
     assert_eq!(theirs_career, state, "{id}: the career after");
+    saved::assert_saved(oracle, id, &state);
 }

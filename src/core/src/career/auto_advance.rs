@@ -823,7 +823,7 @@ pub(crate) mod tests {
         let start = DivisionStart {
             record: &record,
             division: 0,
-            name: b"PREMIER",
+            name: Some(b"PREMIER"),
             prefix: None,
             default_name: b"DIY LEAGUE",
             continental: false,

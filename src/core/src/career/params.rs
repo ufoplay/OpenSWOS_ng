@@ -13,17 +13,17 @@ use openswos_career_params_json_resource::{
 pub const DIVISIONS: usize = 4;
 
 /// The fewest and the most seasons a career plays (`CAREER_MAX_SEASONS`).
-const SEASONS: (u16, u16) = (1, 40);
+pub const SEASONS: (u16, u16) = (1, 40);
 
 /// The foreign market's pool: the original's players, the most (`CAREER_ORIG_FOREIGN_POOL`,
 /// `CAREER_MAX_FOREIGN_POOL`).
 const FOREIGN_POOL: (u16, u16) = (432, 50_000);
 
 /// The foreign players listed at once: the original's, the most.
-const FOREIGN_LISTING: (u16, u16) = (15, 45);
+pub const FOREIGN_LISTING: (u16, u16) = (15, 45);
 
 /// The club's players on the transfer list: the original's, the most.
-const TRANSFER_LIST: (u16, u16) = (5, 10);
+pub const TRANSFER_LIST: (u16, u16) = (5, 10);
 
 /// The job offers queued, new and old: the original's, the most.
 const JOB_OFFERS: (u16, u16) = (5, 20);

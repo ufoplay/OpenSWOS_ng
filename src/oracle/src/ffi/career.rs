@@ -115,6 +115,7 @@ pub(crate) fn set(values: &[(String, ScalarValue)]) -> Result<(), String> {
         unsafe { write(entry.addr, (kind, size), value) }
             .map_err(|error| format!("{field}: {error}"))?;
     }
+    super::match_day::repoint_slot_names();
     Ok(())
 }
 

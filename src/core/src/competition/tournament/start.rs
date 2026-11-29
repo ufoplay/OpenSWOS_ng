@@ -170,6 +170,7 @@ pub fn start_tournament(
         }
     }
     state.set_num_teams(i16::from(first_teams));
+    state.set_named(true);
     state.set_name(named(state.name(), start.prefix, start.name));
     state.set_menu_state(i16::from(record.menu_state));
     state.set_round_iterator(i16::from(record.substitutes >> NIBBLE_SHIFT));

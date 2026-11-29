@@ -104,6 +104,13 @@ pub(super) const NAME: usize = 4;
 /// The bytes of the name buffer.
 pub const NAME_LEN: usize = 36;
 
+/// The name's pointer's bytes (`namePtr`, a 64-bit build's address at 40): upstream's address of
+/// the competition's name; ours a mark, as a save writes it (1 once a start names it, 0 before).
+pub const NAME_POINTER: std::ops::Range<usize> = 40..48;
+
+/// The name's pointer's mark of a named competition (the save's 1).
+pub(crate) const NAMED: u64 = 1;
+
 /// The offset of a cup's penalties, round by round (cup view `roundPenalties[6]`): the last of
 /// its rounds' rules.
 pub const CUP_ROUND_PENALTIES: usize = 134;
@@ -222,6 +229,20 @@ macro_rules! header_fields {
         /// Sets the name buffer.
         pub fn set_name(&mut self, name: [u8; NAME_LEN]) {
             self.image[NAME..NAME + NAME_LEN].copy_from_slice(&name);
+        }
+
+        /// Whether a start named the competition (`namePtr` set: upstream's address, ours its
+        /// mark).
+        #[must_use]
+        pub fn named(&self) -> bool {
+            self.image[NAME_POINTER].iter().any(|&byte| byte != 0)
+        }
+
+        /// The competition named or not, as a start names it (`namePtr` set, ours its mark; or
+        /// none, a start of no name's source).
+        pub fn set_named(&mut self, named: bool) {
+            let mark = if named { NAMED } else { 0 };
+            self.image[NAME_POINTER].copy_from_slice(&mark.to_le_bytes());
         }
 
         fields! {

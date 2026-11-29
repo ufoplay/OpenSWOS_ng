@@ -42,6 +42,11 @@ use splits::split;
 /// The name pointer's bytes in the image (an address: the C's own, not compared).
 const NAME_POINTER: std::ops::Range<usize> = 40..48;
 
+/// Whether upstream's image `image` names its competition (its name pointer set).
+fn named(image: &[u8]) -> bool {
+    image[NAME_POINTER].iter().any(|&byte| byte != 0)
+}
+
 /// The name upstream's reset writes (src/swos_amiga_strings.c `_aDiyLeague`).
 const DIY_LEAGUE: &[u8] = b"DIY LEAGUE";
 
@@ -280,19 +285,16 @@ fn core_record(bytes: &RecordBytes) -> LeagueRecord {
 }
 
 /// The division's name as upstream picks it (`comp_name_table`): none when the record's
-/// table has no first name, then the default; the division's own, two a division.
-fn division_name(bytes: &RecordBytes, division: u16, defaults: &[Vec<u8>; 4]) -> Vec<u8> {
+/// table has no first name, then the default; the division's own, two a division (none: a null
+/// one).
+fn division_name(bytes: &RecordBytes, division: u16, defaults: &[Vec<u8>; 4]) -> Option<Vec<u8>> {
     let table: Vec<Option<Vec<u8>>> = match bytes {
         RecordBytes::League { names, .. } => names.clone(),
         RecordBytes::Cup { names, .. } => names.to_vec(),
     };
     match table.first() {
-        Some(Some(_)) => table
-            .get(2 * usize::from(division))
-            .cloned()
-            .flatten()
-            .unwrap_or_default(),
-        Some(None) | None => defaults[usize::from(division)].clone(),
+        Some(Some(_)) => table.get(2 * usize::from(division)).cloned().flatten(),
+        Some(None) | None => Some(defaults[usize::from(division)].clone()),
     }
 }
 
@@ -346,7 +348,7 @@ proptest! {
         let start = DivisionStart {
             record: &core_record,
             division: usize::from(division),
-            name: &name,
+            name: name.as_deref(),
             prefix: prefix.as_deref(),
             default_name: DIY_LEAGUE,
             continental,
@@ -379,7 +381,8 @@ proptest! {
             Ok(after) => {
                 prop_assert!(started.is_ok(), "{:?}", started);
                 let mut theirs = *after;
-                theirs[NAME_POINTER].copy_from_slice(&before[NAME_POINTER]);
+                prop_assert_eq!(named(&theirs), ours.named(), "named alike");
+                theirs[NAME_POINTER].copy_from_slice(&ours.image()[NAME_POINTER]);
                 let ours = ours.image();
                 for (offset, (&mine, &upstream)) in ours.iter().zip(theirs.iter()).enumerate() {
                     prop_assert_eq!(mine, upstream, "byte {}", offset);
@@ -536,7 +539,8 @@ fn world_1996_97s_leagues_start_as_upstreams_compiled_records() {
                 Ok(after) => {
                     assert!(started.is_ok(), "{id} {division}: {started:?}");
                     let mut theirs = *after;
-                    theirs[NAME_POINTER].copy_from_slice(&before[NAME_POINTER]);
+                    assert_eq!(named(&theirs), ours.named(), "{id} {division}: named alike");
+                    theirs[NAME_POINTER].copy_from_slice(&ours.image()[NAME_POINTER]);
                     for (offset, (&mine, &upstream)) in
                         ours.image().iter().zip(theirs.iter()).enumerate()
                     {

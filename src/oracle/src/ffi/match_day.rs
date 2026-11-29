@@ -32,6 +32,27 @@ pub(super) fn slot_buffers() -> [*mut u8; 5] {
     ]
 }
 
+/// A competition's name's offset in its image (`competitionName`).
+const NAME_AT: usize = 4;
+
+/// Each slot's name pointers, its header's and its stage snapshot's, re-pointed at the slot's
+/// name when set (src/career_init.c `RebuildPointersAfterLoad`'s, as after a save's load): a
+/// career of ours marks a named competition's pointer (1), which is no address of upstream's.
+pub(super) fn repoint_slot_names() {
+    for buffer in slot_buffers() {
+        for at in [NAME_POINTER.start, STATE_LEN + NAME_POINTER.start] {
+            // SAFETY: within the slot's buffer (its header's and its snapshot's pointer, a
+            // pointer's width each); the lock's holder owns it.
+            unsafe {
+                let pointer = buffer.add(at).cast::<usize>();
+                if pointer.read_unaligned() != 0 {
+                    pointer.write_unaligned(buffer.add(NAME_AT).addr());
+                }
+            }
+        }
+    }
+}
+
 /// The career's game set up for upstream's calls: the career's teams, its matches' records,
 /// the slots' table, no play-offs' competition, the competition under way and the tournament's
 /// state cleared.
