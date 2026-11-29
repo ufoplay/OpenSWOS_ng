@@ -87,6 +87,10 @@ pub fn world_1996_97(checkout: &Path) -> Result<WorldPackage, ExtractError> {
     }
     let mut package = opened.package;
     package.rules = rules(&package, bases)?;
+    let (seasons, national_teams) =
+        crate::national::national(&package.competitions, &tables::national()?)?;
+    package.rules.national_seasons = Some(seasons);
+    package.national_teams = Some(national_teams);
     Ok(package)
 }
 
@@ -155,6 +159,8 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
         league_phases: None,
         national_cups: None,
         uefa_seeds: None,
+        // A national coach's seasons: with the national teams, after the rules.
+        national_seasons: None,
     })
 }
 
@@ -277,7 +283,10 @@ mod tests {
         assert!(files.get(WORLD_INI).is_none());
         assert!(files.get("rules/career_params.json").is_some());
         assert!(files.get("rules/season.json").is_some());
-        assert_eq!(files.in_folder(COMPETITIONS_FOLDER).count(), 10);
+        assert!(files.get("rules/national_seasons.json").is_some());
+        assert!(files.get("competitions/national_teams.json").is_some());
+        // Upstream's ten, and the national teams it compiles.
+        assert_eq!(files.in_folder(COMPETITIONS_FOLDER).count(), 11);
     }
 
     #[test]

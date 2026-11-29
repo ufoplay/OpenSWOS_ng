@@ -19,6 +19,7 @@ use openswos_career_save_resource::CareerScalars;
 use openswos_common::TeamFileNumber;
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::national::NationalTeam;
+use openswos_core::career::national_data::NationalData;
 use openswos_core::career::national_season::{
     ContinentalPicks, DrawnContest, Friendlies, GROUPS, GroupedPicks, Groups, NationalSeasonError,
     NationalWorld, Picks, QualifyingTeams, Region, RegionPicks, RegionQualifying,
@@ -350,6 +351,50 @@ fn legitimate(error: NationalSeasonError) -> bool {
     }
 }
 
+#[test]
+fn the_world_s_national_seasons_are_upstream_s() {
+    let mut oracle = Oracle::lock();
+    let tables = oracle.national_season_tables();
+    let templates = oracle.career_contest_templates();
+    let world = world_of(&tables, &templates);
+    let (national, (picks, counted), hiring) = oracle.national_jobs();
+    let national: Vec<NationalTeam> = national
+        .into_iter()
+        .map(|(team, nationality, club_file, skill)| NationalTeam {
+            team,
+            nationality,
+            club_file,
+            skill,
+        })
+        .collect();
+    let drawn = &national[..usize::from(tables.drawn)];
+    let [friendly, invitation, tour] = world.friendlies;
+    let expected = NationalWorld {
+        national: drawn,
+        regions: &world.regions,
+        world_cup: WorldCupQualifying {
+            file: EUROPE,
+            groups: world.groups,
+            regions: &world.qualifications,
+        },
+        friendlies: Friendlies {
+            friendly,
+            invitation,
+            tour,
+            tours: &REGIONS,
+        },
+    };
+    let data = NationalData::of_world(&squad_names::WORLD).expect("its national seasons");
+    assert_eq!(data.world(), expected, "the national season's world");
+    assert_eq!(
+        data.teams(),
+        &national[..usize::from(counted)],
+        "the national teams counted"
+    );
+    assert_eq!(data.job_offer_pick(), picks, "the job offers' pick");
+    assert_eq!(data.hiring(), hiring, "the seasons they hire in");
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(1024))]
 
@@ -362,16 +407,8 @@ proptest! {
     ) {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
-        let tables = oracle.national_season_tables();
-        let templates = oracle.career_contest_templates();
-        let world = world_of(&tables, &templates);
-        let (national, _, _) = oracle.national_jobs();
-        let national: Vec<NationalTeam> = national
-            .into_iter()
-            .take(usize::from(tables.drawn))
-            .map(|(team, nationality, club_file, skill)| NationalTeam { team, nationality, club_file, skill })
-            .collect();
-        prop_assert_eq!(national.len(), usize::from(tables.drawn), "the national teams drawn among");
+        // World 1996-97's data (upstream's tables: `the_world_s_national_seasons_are_upstream_s`).
+        let data = NationalData::of_world(&squad_names::WORLD).expect("its national seasons");
         let (europe, africa, south, north, asia, oceania) = files;
         let filed: Vec<(u8, Vec<[u8; RECORD_LEN]>)> = REGIONS.into_iter().zip([europe, africa, south, north, asia, oceania]).collect();
         let numbering = squad_names::WORLD.team_numbering().clone();
@@ -403,13 +440,7 @@ proptest! {
         oracle.set_rand_state(RandState { seed, xor_index, xor_key });
         oracle.set_rand2_state(RandState { seed: seed2, xor_index: xor_index2, xor_key: xor_key2 });
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
-        let [friendly, invitation, tour] = world.friendlies;
-        let national_world = NationalWorld {
-            national: &national,
-            regions: &world.regions,
-            world_cup: WorldCupQualifying { file: EUROPE, groups: world.groups, regions: &world.qualifications },
-            friendlies: Friendlies { friendly, invitation, tour, tours: &REGIONS },
-        };
+        let national_world = data.world();
         let files = Files(filed);
         let reader = TeamReader { files: &files, numbering: &numbering, game: Game::Career, auto_advance: false };
         let mut rng = Rng::default();

@@ -13,6 +13,7 @@ pub mod league_phases;
 pub mod league_playoffs;
 pub mod league_splits;
 pub mod national_cups;
+pub mod national_seasons;
 pub mod rules;
 pub mod season;
 pub mod strings;
@@ -33,6 +34,11 @@ pub use league_playoffs::{
 };
 pub use league_splits::{LeagueSplit, LeagueSplits, PointsRule, SplitGroup, SplitPair, SplitStage};
 pub use national_cups::{NationalCup, NationalCups};
+pub use national_seasons::{
+    ContinentalCompetitions, GroupedCompetitions, NationalCycle, NationalFriendlies,
+    NationalRegion, NationalSeasons, PICKS, Pick, PickList, PickMark, QualifyingCount,
+    RegionCompetitions, RegionQualifying, WorldCupQualifying,
+};
 pub use rules::{Rules, RulesError, RulesFileKind};
 pub use season::{
     CopaQualifying, EuropeanEnd, FinalsQualifier, FinalsQualifying, Season, SeasonEnd, SeedGroup,

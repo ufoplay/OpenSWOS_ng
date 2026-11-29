@@ -31,8 +31,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::{CompetitionHeader, Continent, SymbolId};
+use openswos_national_teams_json_resource::NationalTeams;
 use openswos_world_package_resource::{WorldPackage, WorldTag};
-use openswos_world_rules_resource::{CopaQualifying, SeasonEnd};
+use openswos_world_rules_resource::{CopaQualifying, NationalSeasons, SeasonEnd};
 
 pub use classes::Source;
 pub use competitions::{
@@ -126,6 +127,10 @@ pub struct World {
     national_cups: Vec<NationalCup>,
     /// Its UEFA coefficients' seeds, none for none.
     uefa_seeds: Option<UefaSeeds>,
+    /// A national coach's seasons (`rules/national_seasons.json`), none for none.
+    national_seasons: Option<NationalSeasons>,
+    /// Its national teams (`competitions/national_teams.json`), none for none.
+    national_teams: Option<NationalTeams>,
     /// The competitions it plays: those its career index, its country tables or its
     /// qualifying groups name, and the play-offs and blocks their leagues lead to.
     played: BTreeSet<CompetitionRef>,
@@ -408,6 +413,20 @@ impl World {
         self.uefa_seeds.as_ref()
     }
 
+    /// A national coach's seasons (`rules/national_seasons.json`), none for a world without
+    /// them (`career::national_data` reads them).
+    #[must_use]
+    pub fn national_seasons(&self) -> Option<&NationalSeasons> {
+        self.national_seasons.as_ref()
+    }
+
+    /// Its national teams (`competitions/national_teams.json`), none for a world without its
+    /// own.
+    #[must_use]
+    pub fn national_teams(&self) -> Option<&NationalTeams> {
+        self.national_teams.as_ref()
+    }
+
     /// The off-file pool serving `country`'s team file, none for none (`rules/team_pools.json`;
     /// upstream `pool_for`: the first of the country's).
     #[must_use]
@@ -683,6 +702,11 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         league_phases: league_phases?,
         national_cups: national_cups??,
         uefa_seeds: uefa_seeds?,
+        national_seasons: package.rules.national_seasons.clone(),
+        national_teams: package
+            .national_teams
+            .as_ref()
+            .map(|document| document.teams.clone()),
         played,
         countries,
         ids,

@@ -17,6 +17,7 @@ openswos_common = { workspace = true }
 openswos_core = { workspace = true }
 openswos_competitions_json_resource = { workspace = true }
 openswos_oracle = { workspace = true }
+openswos_national_teams_json_resource = { workspace = true }
 openswos_poolplyr_resource = { workspace = true }
 openswos_tac_resource = { workspace = true }
 openswos_tactics_json_resource = { workspace = true }

@@ -24,6 +24,7 @@ pub mod error;
 pub mod extract;
 pub mod fetch;
 pub mod game;
+pub(crate) mod national;
 pub mod output;
 pub(crate) mod schedules;
 pub(crate) mod season;

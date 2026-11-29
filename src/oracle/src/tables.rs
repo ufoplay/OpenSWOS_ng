@@ -358,6 +358,60 @@ pub struct CompetitionLists {
     pub continental: Vec<ListedRecord>,
 }
 
+/// A national team's record as upstream compiles it (`_nationalTeams`' six bytes): its team
+/// number, its nationality, its clubs' team file, its skill.
+pub type CompiledNationalTeam = (u16, u8, u8, u16);
+
+/// A national coach's seasons as upstream compiles them (src/swos_data_bulk_imports.c,
+/// src/swos_amiga_data_imports.c, src/competition_data.c, src/swos_amiga_ptr_imports.c).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompiledNational {
+    /// The national teams' records (`_nationalTeams`: the original's 144).
+    pub records: Vec<CompiledNationalTeam>,
+    /// Those the job offers count (`_numNationalTeams`).
+    pub counted: u16,
+    /// Those a national job is drawn among (`_nat_teams_rand_limit1`).
+    pub job_offer_pick: u16,
+    /// Those the friendlies' teams are drawn among (`_natTeamsRandLimit2`).
+    pub drawn: u16,
+    /// The career manager's nationalities (`_nationalityOrdinalsArray`, up to its OTHER, 255).
+    pub nationalities: Vec<u8>,
+    /// The seasons national teams hire in: file 0x50's, the others'
+    /// (`_nationalSelectorSeasonMaskA`, `…B`).
+    pub hiring: (u32, u32),
+    /// The regions' competitions' lists, as the save's ids of the career contests (Europe's
+    /// eight in `setCupPickList_Europe`'s order, then South America's, Africa's, Asia's, North
+    /// America's and Oceania's six each in `setCupPickListCommon`'s).
+    pub picks: Vec<[i32; 5]>,
+    /// The World Cup's qualifying groups, as the save's ids.
+    pub world_groups: [i32; 8],
+    /// The European Championship's qualifying groups, as the save's ids.
+    pub championship_groups: [i32; 8],
+    /// Each region's season kinds by the season, by the regions' files from 0x50
+    /// (`_careerTeamFlagsByRegionTable`).
+    pub kinds: Vec<Vec<u8>>,
+    /// Each cycle's World Cup's qualifying team and championship's
+    /// (`_seasonCycleNationalFlagsA`, `…B`).
+    pub cycles: Vec<(i16, u16)>,
+}
+
+/// A national coach's seasons as upstream compiles them.
+///
+/// # Errors
+///
+/// [`Unavailable`] without the checkout.
+pub fn national() -> Result<CompiledNational, Unavailable> {
+    #[cfg(not(oracle_unavailable))]
+    {
+        let _held = crate::Oracle::lock();
+        Ok(crate::ffi::tables::national())
+    }
+    #[cfg(oracle_unavailable)]
+    {
+        Err(Unavailable)
+    }
+}
+
 /// The entry of country `number` in `_countriesTable`, if it has one.
 ///
 /// # Errors

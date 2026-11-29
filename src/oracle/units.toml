@@ -1013,6 +1013,7 @@ variables = [
     "_playerFormDeltaRandomTable",
     "_keyBuffer",
     "_nationalTeams",
+    "_nationalityOrdinalsArray",
     "_teamSortBuffer",
     "_euroCupEligibleCompetitionIds",
     "_cupWinnersCupEligibleCompetitionIds",
@@ -1219,6 +1220,8 @@ variables = [
     "_careerCompetitionIdRemapTable",
     "_nationalSelectorSeasonMaskA",
     "_nationalSelectorSeasonMaskB",
+    "_seasonCycleNationalFlagsA",
+    "_seasonCycleNationalFlagsB",
     "_careerContests",
     "_competitionsTable",
     "_div1Playoffs",
@@ -1320,6 +1323,7 @@ path = "src/swos_amiga_ptr_imports.c"
 # tournament's state a career's match's money reads its stages from; the European cups'
 # qualification's seed groups (M7 #8c).
 variables = [
+    "_careerTeamFlagsByRegionTable",
     "_euroCupQualGroupSeedLists_4_6_11",
     "_euroCupQualGroupSeedListsReduced_4_6_11",
     "_euroCupQualGroupSeedBuckets_15_18_22",

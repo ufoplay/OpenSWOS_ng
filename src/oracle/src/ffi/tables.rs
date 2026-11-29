@@ -13,8 +13,8 @@ use super::bindings::{
 use super::stubs::{self, LIST_END};
 use crate::tables::{
     BakedGroups, BakedPlayoffs, BakedPool, BakedPromedio, BakedSplit, BakedUefaSeeds, BakedWorld,
-    CompetitionBase, CompetitionLists, CompiledString, CountryEntry, CupRecord, DefaultNames,
-    FixtureSchedule, ListedRecord, OwnDrawTables, TournamentRecord, WorldCupEntry,
+    CompetitionBase, CompetitionLists, CompiledNational, CompiledString, CountryEntry, CupRecord,
+    DefaultNames, FixtureSchedule, ListedRecord, OwnDrawTables, TournamentRecord, WorldCupEntry,
 };
 
 /// The entries of `_countriesTable` (src/strings_data.c).
@@ -801,5 +801,51 @@ fn league_phase_cups() -> Vec<TournamentRecord> {
                 }
             })
             .collect()
+    }
+}
+
+/// The national regions' season kinds' bytes (`_careerTeamFlagsBySeason0[20]`, `…1`).
+const KIND_SEASONS: usize = 20;
+
+/// The career manager's nationalities' end (OTHER).
+const OTHER_NATIONALITY: u8 = 0xFF;
+
+/// A national coach's seasons as upstream compiles them.
+pub(crate) fn national() -> CompiledNational {
+    let (records, (job_offer_pick, counted), hiring) = super::career::national_jobs();
+    let tables = super::career::national_tables();
+    // SAFETY: plain reads of the compiled tables the lock's holder owns; each region's kinds
+    // table is a `uint8_t[20]` (src/competition_data.c).
+    unsafe {
+        let regions = swos_amiga_ptr_imports_c::_careerTeamFlagsByRegionTable;
+        let kinds = regions
+            .iter()
+            .map(|&table| std::slice::from_raw_parts(table.cast::<u8>(), KIND_SEASONS).to_vec())
+            .collect();
+        let ordinals = swos_data_bulk_imports_c::_nationalityOrdinalsArray;
+        let nationalities = ordinals
+            .iter()
+            .copied()
+            .take_while(|&nationality| nationality != OTHER_NATIONALITY)
+            .collect();
+        let qualifying = competition_data_c::_seasonCycleNationalFlagsA;
+        let cycles = qualifying
+            .iter()
+            .zip(competition_data_c::_seasonCycleNationalFlagsB)
+            .map(|(&world_cup, championship)| (world_cup, championship))
+            .collect();
+        CompiledNational {
+            records,
+            counted,
+            job_offer_pick,
+            drawn: tables.drawn,
+            nationalities,
+            hiring,
+            picks: tables.picks,
+            world_groups: tables.world_groups,
+            championship_groups: tables.championship_groups,
+            kinds,
+            cycles,
+        }
     }
 }

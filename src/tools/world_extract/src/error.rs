@@ -122,6 +122,9 @@ pub enum ExtractError {
     /// Records of one competition id: an upstream list's record is not one of them.
     #[error("several records have the competition id {0}")]
     RepeatedCompId(u8),
+    /// Upstream's national coach's tables are not as its code reads them.
+    #[error("upstream's national tables: {0}")]
+    NationalTable(&'static str),
     /// An upstream list names the career's copy of a record the career index does not copy.
     #[error("the career index makes no copy of {0}")]
     NoCareerCopy(String),

@@ -11,6 +11,8 @@
 mod career_harness;
 #[path = "career_new_season/loaded.rs"]
 mod loaded;
+#[path = "career_new_season/national.rs"]
+mod national;
 mod phase_host;
 mod season_harness;
 mod sim_setup;

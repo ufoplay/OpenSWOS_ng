@@ -12,8 +12,8 @@ use openswos_oracle::tables::{
 use openswos_team_json_resource::TeamJsonDocument;
 use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{
-    Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeagueSplits, Rules, RulesFile,
-    Season, SeasonEnd, SecondFile, Strings, TeamFiles,
+    Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeagueSplits, NationalSeasons,
+    Rules, RulesFile, Season, SeasonEnd, SecondFile, Strings, TeamFiles,
 };
 use openswos_world_rules_resource::{
     FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePhases, LeaguePlayoffs,
@@ -143,6 +143,16 @@ pub(super) fn world_2627(
         league_phases: baked.league_phases.then(league_phases),
         national_cups: None,
         uefa_seeds: baked.uefa_seeds.as_ref().map(uefa_seeds),
+        // The base's national coach's seasons, its own national teams all counted and drawn
+        // among (upstream's loader: `_numNationalTeams` and `_natTeamsRandLimit2` its records').
+        national_seasons: base
+            .national_seasons
+            .clone()
+            .map(|seasons| NationalSeasons {
+                counted: None,
+                drawn: None,
+                ..seasons
+            }),
     })
 }
 
@@ -680,6 +690,7 @@ mod tests {
             league_phases: None,
             national_cups: None,
             uefa_seeds: None,
+            national_seasons: None,
         }
     }
 

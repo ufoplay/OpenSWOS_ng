@@ -23,6 +23,7 @@ pub mod match_day;
 pub mod match_form;
 pub mod match_stats;
 pub mod national;
+pub mod national_data;
 pub mod national_season;
 pub mod national_squad;
 pub mod new_season;
