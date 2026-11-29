@@ -399,6 +399,17 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   new one or a shown one) alike. The career's harness sets and reads the rows
   (`Oracle::set_season_records`, `season_records`: as many as the last set, the lines' names
   each a pointer at its own copy).
+- `tests/career_season_update.rs`, the season's update: World 1996-97's whole season update
+  on both sides (`Oracle::update_season`: `Career_AdvanceToNextSeason_UpdateCompetitions`),
+  every season country's synthetic team file (its league's divisions, as many clubs more as its
+  numbering's slots hold), the European cups' copies listing last season's clubs (each cup its
+  own), the Copa's its countries', the finals' qualifiers national teams, the season shown a
+  career's (its matches' day of it); a club coach of England (last season's animations due), of
+  Brazil (teams in the pool), of England its league its own, a national coach outside a finals'
+  season and in one, an African one in it: the last competition, the
+  tournament's state, the menus, the caches, the seed groups' orders, the scratch, the finishes
+  told, the career and the second generator alike. The season harness compares a career's
+  generator scalars as ours' generator (the save writes them from it).
 - `tests/career_season_scratch.rs`, the season end's divisions' scratch: a random competition
   under way (its league's table of the career's teams, its cup's grid, ties and teams), a random
   scratch around the loaded file's numbers, a file loaded or none, a country over two files now

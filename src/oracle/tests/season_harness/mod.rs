@@ -17,19 +17,24 @@ use openswos_career_save_resource::CareerScalars;
 use openswos_common::TeamFileNumber;
 use openswos_core::career::auto_advance::{Running, Shown};
 use openswos_core::career::european_entries::{Entrants, GRIDS};
-use openswos_core::career::from_record::{Loads, RecordPlay};
+use openswos_core::career::from_record::{
+    FromRecord, Loads, RecordPlay, RecordStart, advance_from_record,
+};
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::season_scratch::GLOBAL_TEAM_NUMBERS;
-use openswos_core::career::selection::{SELECTED_TEAMS, SelectionWorld};
+use openswos_core::career::selection::{SELECTED_TEAMS, SelectionWorld, Spec};
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, TeamFile, Teams};
 use openswos_core::career::team_file::{TeamFiles, TeamReader};
 use openswos_core::competition::cup::NoComponents;
+use openswos_core::competition::league::WorldDivision;
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
+use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
+use openswos_core::competition::start::Pitch;
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::sim::{RECORD_LEN, Simulation, Squads, formation_orders};
-use openswos_core::world::{TEAM_FILES, World};
+use openswos_core::world::{CompetitionRef, Source, TEAM_FILES, TableContent, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::play::Advanced;
 use openswos_oracle::rng::RandState;
@@ -121,6 +126,130 @@ pub fn add_listed(files: &mut BTreeMap<u8, FileClubs>, teams: &[u16]) {
             FileClubs::Divisions(_) => {}
         }
     }
+}
+
+/// Country `country`'s files: its league's, each division's clubs from [`ORDINAL_OFFSET`]
+/// on; each listed cup's teams' files.
+pub fn files_of(world: &World, country: TeamFileNumber) -> BTreeMap<u8, FileClubs> {
+    let mut files = BTreeMap::new();
+    let table = world
+        .country_tables()
+        .iter()
+        .find(|table| table.number == country)
+        .expect("the country's table");
+    let TableContent::Own { leagues, cups, .. } = &table.content else {
+        panic!("a country's table");
+    };
+    if let Some(&league) = leagues.first() {
+        let record = &world.league(league).record;
+        let counts = record
+            .divisions
+            .iter()
+            .map(|division| division.teams.byte())
+            .collect();
+        files.insert(record.comp.team_number.byte(), FileClubs::Divisions(counts));
+    }
+    for &cup in cups {
+        let cup = world.cup(world.advanced_from(cup));
+        if cup.record.comp.team_list_offset.byte() == 0 {
+            continue;
+        }
+        let teams: Vec<u16> = cup
+            .seeds
+            .iter()
+            .map(|seed| u16::from_be_bytes([seed.file.0, seed.ordinal.0]))
+            .collect();
+        add_listed(&mut files, &teams);
+    }
+    files
+}
+
+/// Country `country`'s league and cups.
+pub fn competitions(
+    world: &World,
+    country: TeamFileNumber,
+) -> (CompetitionRef, Vec<CompetitionRef>) {
+    let table = world
+        .country_tables()
+        .iter()
+        .find(|table| table.number == country)
+        .expect("the country's table");
+    let TableContent::Own { leagues, cups, .. } = &table.content else {
+        panic!("a country's table");
+    };
+    (
+        CompetitionRef::League(leagues[0]),
+        cups.iter()
+            .map(|&cup| CompetitionRef::Cup(world.advanced_from(cup)))
+            .collect(),
+    )
+}
+
+/// `competition`'s image in a slot (a fresh one's, its type the competition's).
+pub fn slot_of(competition: &RunningCompetition) -> Vec<u8> {
+    let mut slot = SlotBuffer::from_image(&[0; SLOT_LEN]);
+    slot.store(competition, &TournamentState::default());
+    slot.image().to_vec()
+}
+
+/// `record` advanced from its record on ours' preparation (its results apart): the
+/// competition after.
+pub fn advanced(ours: &mut Ours<'_, '_>, record: &FromRecord<'_>) -> RunningCompetition {
+    let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
+    let mut tournament = TournamentState::default();
+    let mut show = |_: &mut RunningCompetition, _: Shown| {};
+    advance_from_record(
+        &mut ours.state,
+        (&mut competition, &mut tournament),
+        (record, &mut *ours.play),
+        (&mut *ours.preparation, ours.running, Game::Career),
+        &mut show,
+        &mut ours.rng,
+    )
+    .expect("a competition of the season");
+    competition
+}
+
+/// The club's league's division `division` prepared on ours: advanced, its image in the primary
+/// slot, its selection parked.
+pub fn prepare_division(
+    ours: &mut Ours<'_, '_>,
+    (league, file, division): (CompetitionRef, u8, u8),
+) {
+    let world = &*WORLD;
+    let resolved = WorldDivision::resolve(world, league, Source::Record, usize::from(division))
+        .expect("a division");
+    let start = resolved.start(Pitch::Seasonal);
+    let CompetitionRef::League(record) = league else {
+        panic!("a league");
+    };
+    let teams = world.league(record).record.divisions[usize::from(division)]
+        .teams
+        .byte();
+    let header = world.header(league);
+    let competition = advanced(
+        ours,
+        &FromRecord {
+            start: RecordStart::Division(&start),
+            spec: Spec::Division {
+                file,
+                division,
+                teams: i16::from(teams.cast_signed()),
+            },
+            comp_id: header.comp_id.byte(),
+        },
+    );
+    // Its table as a season's last match may leave it: not sorted (the menu sorts it).
+    let mut competition = competition;
+    let places = usize::from(teams);
+    let order: Vec<u16> = (0..places)
+        .map(|place| competition.team_entry_offset(place))
+        .collect();
+    for (place, &entry) in order.iter().rev().enumerate() {
+        competition.set_team_entry_offset(place, entry);
+    }
+    ours.state.scalars.primary_competition_context = slot_of(&competition);
+    ours.state.park_selected();
 }
 
 /// A record of `file`'s `ordinal`: one of `templates` (England's real teams) renumbered, a
@@ -509,5 +638,10 @@ pub fn compare(oracle: &mut Oracle, id: &str, played: Played, advanced: Advanced
     );
     let fields = oracle.career_scalar_fields();
     let theirs_career = read(oracle, &fields).expect("the career read");
+    // The career's scalars of the second generator ours' (the save writes them from it).
+    let mut state = state;
+    state.scalars.seed_2 = seed;
+    state.scalars.rand_xor_index_2 = xor_index;
+    state.scalars.rand_xor_key_2 = xor_key;
     assert_eq!(theirs_career, state, "{id}: the career after");
 }

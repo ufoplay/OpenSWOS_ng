@@ -4,10 +4,10 @@
 //! `Career_CopaLibertadoresQualifiedTeamCount`, `Career_CopaLibertadoresExpectedTeamCount`,
 //! `Career_UpdateCopaLibertadoresCompetitionSlot`): each of the cup's countries, once, its
 //! league's champion and runner-up into the cup's career copy's list and the transfer market's
-//! pool; the copy advanced from its record at the season's end. A world plays it when it has its
-//! record, its season's countries hold its countries' first (upstream's Brazil), and its other
-//! confederations' cups take not its place (`Conti_ReplacesCopa`): the caller's
-//! [`CopaWorld`].
+//! pool; the copy advanced from its record at the season's end. A world plays it when its rules
+//! name it (`rules/season.json`'s `end.copa`: upstream's `copa_in_world`, the world's countries
+//! South America's, and `Conti_ReplacesCopa`, its other confederations' cups not in its place):
+//! the caller's [`CopaWorld`].
 
 use openswos_rng::Rng;
 

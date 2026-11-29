@@ -13,7 +13,7 @@ use openswos_common::TeamFileNumber;
 use openswos_rng::Rng;
 
 use super::state::CareerState;
-use crate::world::TeamNumbering;
+use crate::world::{TeamNumbering, World};
 
 /// No offer accepted (`_teamNoOfferAccepted`'s `0xFFFF`).
 const NONE: u16 = u16::MAX;
@@ -42,6 +42,29 @@ pub struct SeedGroup {
 pub struct EuropeanSeeds {
     /// Each cup's groups.
     pub cups: [Vec<SeedGroup>; CUPS],
+}
+
+impl EuropeanSeeds {
+    /// The world's seed groups (`rules/season.json`'s `end.european.seeds`), in their order;
+    /// none when the world names no three cups' groups.
+    #[must_use]
+    pub fn of_world(world: &World) -> Option<Self> {
+        let european = world.season_end().european.as_ref()?;
+        let groups = |cup: &[openswos_world_rules_resource::SeedGroup]| -> Vec<SeedGroup> {
+            cup.iter()
+                .map(|group| SeedGroup {
+                    countries: group.countries.iter().map(|country| country.0).collect(),
+                    take: group.take,
+                })
+                .collect()
+        };
+        let [champions, winners, uefa] = european.seeds.as_slice() else {
+            return None;
+        };
+        Some(Self {
+            cups: [groups(champions), groups(winners), groups(uefa)],
+        })
+    }
 }
 
 /// The qualification under way (upstream's `_euroCupEligibleCompetitionIds`… lists and

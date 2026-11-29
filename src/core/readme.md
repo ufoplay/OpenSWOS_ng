@@ -262,7 +262,9 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   finals' season each qualifier's copy advanced, its qualified teams into the finals' copy's
   list; the World Cup's host the primary slot's winner); the Copa Libertadores (#8i1,
   `CopaQualification`, `update_copa`: its countries' champions and runners-up into its copy's
-  list and the pool, its slot).
+  list and the pool, its slot); the season's update of them all (#8i3b, `update_season`:
+  `Career_AdvanceToNextSeason_UpdateCompetitions`, the world's `rules/season.json`, the
+  career's competitions in play `InPlay`, the scratch of the season's moves returned).
 - `career::season_scratch`: the season end's divisions' scratch (M7 #8h2a, `Scratch`): each
   team's move of division by its global number, loaded from the career's table and saved back;
   a league's promotions and relegations counted (`count_moves`), a play-off's weights applied

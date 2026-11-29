@@ -32,10 +32,9 @@ use openswos_core::competition::league::PlayError;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::start::Pitch;
 use openswos_core::competition::table::TableTeams;
-use openswos_core::world::{TableContent, World};
 use openswos_oracle::Oracle;
 use season_harness::{
-    CLUB, FileClubs, ORDINAL_OFFSET, SEASONAL, Setting, WORLD, add_listed, compare, no_adjust,
+    CLUB, FileClubs, ORDINAL_OFFSET, SEASONAL, Setting, WORLD, compare, files_of, no_adjust,
     play_case, session_flags,
 };
 
@@ -79,6 +78,12 @@ impl SeasonEndComponents for Recorded {
     fn cup_ended(&mut self, _: TeamFileNumber, _: u16, _: u16) {}
 
     fn decide(&mut self, _: TeamFileNumber, _: &[u8], _: &mut [u8]) {}
+
+    fn holders_ended(&mut self, _: [u16; 3]) {}
+
+    fn continental_season_end(&mut self) {}
+
+    fn cups_season_ended(&mut self) {}
 }
 
 /// A finish's kind as upstream tells it (`MODCOMP_*`).
@@ -87,6 +92,7 @@ fn kind_code(kind: FinishedKind) -> u8 {
         FinishedKind::League => 0,
         FinishedKind::SecondCup => 2,
         FinishedKind::ThirdCup => 3,
+        FinishedKind::Continental => 4,
     }
 }
 
@@ -96,42 +102,6 @@ fn legitimate(error: &SeasonEndError) -> bool {
         error,
         SeasonEndError::Advance(FromRecordError::Selection(SelectionError::NoTeams))
     )
-}
-
-/// Country `country`'s files: its league's, each division's clubs from [`ORDINAL_OFFSET`]
-/// on; each listed cup's teams' files.
-fn files_of(world: &World, country: TeamFileNumber) -> BTreeMap<u8, FileClubs> {
-    let mut files = BTreeMap::new();
-    let table = world
-        .country_tables()
-        .iter()
-        .find(|table| table.number == country)
-        .expect("the country's table");
-    let TableContent::Own { leagues, cups, .. } = &table.content else {
-        panic!("a country's table");
-    };
-    if let Some(&league) = leagues.first() {
-        let record = &world.league(league).record;
-        let counts = record
-            .divisions
-            .iter()
-            .map(|division| division.teams.byte())
-            .collect();
-        files.insert(record.comp.team_number.byte(), FileClubs::Divisions(counts));
-    }
-    for &cup in cups {
-        let cup = world.cup(world.advanced_from(cup));
-        if cup.record.comp.team_list_offset.byte() == 0 {
-            continue;
-        }
-        let teams: Vec<u16> = cup
-            .seeds
-            .iter()
-            .map(|seed| u16::from_be_bytes([seed.file.0, seed.ordinal.0]))
-            .collect();
-        add_listed(&mut files, &teams);
-    }
-    files
 }
 
 /// The career club of case `index`: of no file the competitions list; its league file's top

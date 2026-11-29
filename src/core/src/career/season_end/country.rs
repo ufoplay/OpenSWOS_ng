@@ -19,6 +19,7 @@ use crate::career::from_record::{
     CareerLoads, FromRecord, FromRecordError, Held, RecordPlay, RecordStart, advance_from_record,
 };
 use crate::career::match_stats::Game;
+use crate::career::season_record::SeasonRecordError;
 use crate::career::season_scratch::{Scratch, ScratchError, gather_qualified};
 use crate::career::selection::Spec;
 use crate::career::state::{CareerState, CareerStateError};
@@ -61,6 +62,8 @@ pub enum FinishedKind {
     SecondCup,
     /// The league cup.
     ThirdCup,
+    /// A European cup's holder.
+    Continental,
 }
 
 /// A competition finished: its id, its kind, its division, its winner's team word.
@@ -104,6 +107,14 @@ pub trait SeasonEndComponents {
     /// The country's moves decided (`LeaguePlayoffs_Decide` on the career's divisions' table
     /// and the scratch, `WorldWinners_SeasonDecided`, `States_SeasonEnd`).
     fn decide(&mut self, country: TeamFileNumber, table: &[u8], scratch: &mut [u8]);
+    /// The European cups' holders before their next draw (`SuperCup_HoldersEnded`: the
+    /// champions' cup's, the cup winners' cup's, the UEFA Cup's, none for none).
+    fn holders_ended(&mut self, holders: [u16; 3]);
+    /// The countries' seasons ended, the European cups not yet drawn (`Conti_SeasonEnd`: a
+    /// world's other confederations' cups' next editions).
+    fn continental_season_end(&mut self);
+    /// The season's update done (`WorldCups_SeasonEnded`: a world's cups' next draw).
+    fn cups_season_ended(&mut self);
 }
 
 /// What a country's season end reads: the world, the country, the pitch its competitions play
@@ -192,6 +203,9 @@ pub enum SeasonEndError {
     /// A knockout's next round.
     #[error(transparent)]
     Knockout(#[from] CupPlayError),
+    /// The manager's record of the season.
+    #[error(transparent)]
+    SeasonRecord(#[from] SeasonRecordError),
 }
 
 /// A country's competitions advanced from their records: the competition under way and the

@@ -316,6 +316,7 @@ functions = [
     "Career_PrepareEuropeanCupQualificationState",
     "Career_SetCupPickList_ForSelectedRegion",
     "Career_ProcessCompetitionForNextSeason",
+    "Career_AdvanceToNextSeason_UpdateCompetitions",
 ]
 variables = []
 

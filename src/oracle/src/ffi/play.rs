@@ -463,6 +463,101 @@ pub(crate) fn end_country(
     outcome.map(|menus| ((super::league::image(), read(), menus), after, finished))
 }
 
+/// Upstream's season's update (src/career_season.c
+/// `Career_AdvanceToNextSeason_UpdateCompetitions`) on the career set, the career's own
+/// competitions `own` in play (a club coach's country `country`'s records; a national coach's
+/// primary slot, the European cups' slot: career contests' copies), its matches simulated (as
+/// armed), the career's held teams its loads, the session's pitch type `pitch_type`, the scratch
+/// `scratch` (upstream loads its own from the career's table), the competition under way and the
+/// tournament's state cleared first: the last competition, the tournament's state, the menus
+/// shown, the scratch and the competitions' finishes told after; or its halt.
+pub(crate) fn update_season(
+    (running, pitch_type): ((bool, bool, bool, bool), u16),
+    (country, own): (u8, crate::play::SeasonOwn),
+    scratch: &[u8],
+) -> Result<crate::play::CountryEnded, u16> {
+    use super::bindings::career_season_c as season;
+    use super::bindings::competition_data_c as data;
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    let crate::play::SeasonOwn {
+        country: own_country,
+        primary,
+        quaternary,
+    } = own;
+    let crate::play::OwnRecords {
+        league,
+        cup,
+        league_cup,
+        playoff,
+    } = own_country;
+    let league = league
+        .then(|| {
+            super::league::with_compiled(
+                crate::league::CompiledRecord::CountryLeague(country),
+                |record| record,
+            )
+        })
+        .flatten();
+    let cup_of = |own: bool, slot| {
+        own.then(|| {
+            super::league::with_compiled(
+                crate::league::CompiledRecord::CountryCup { country, slot },
+                |record| record,
+            )
+        })
+        .flatten()
+    };
+    let (cup, league_cup) = (cup_of(cup, 0), cup_of(league_cup, 1));
+    let playoff = playoff.map(|division| match division {
+        1 => (&raw mut data::_div1Playoffs).cast::<u8>(),
+        2 => (&raw mut data::_div2Playoffs).cast::<u8>(),
+        _ => (&raw mut data::_div3Playoffs).cast::<u8>(),
+    });
+    let current = league.or_else(|| primary.map(contest_copy));
+    // SAFETY: plain writes of globals the lock's holder owns (the competition under way cleared
+    // within its size, the scratch within its), the career's competitions its own.
+    unsafe {
+        stubs::CAREER_TEAMS = true;
+        stubs::_pitchType = pitch_type;
+        (&raw mut diy::_diyCompetitionStart)
+            .cast::<u8>()
+            .write_bytes(0, IMAGE_LEN);
+        let buffer = (&raw mut bulk::_diyLeagueScratchBuffer).cast::<u8>();
+        let len = len_of(&raw const bulk::_diyLeagueScratchBuffer);
+        buffer.copy_from_nonoverlapping(scratch.as_ptr(), scratch.len().min(len));
+        typed::_currentCompetitionPtr = current.unwrap_or(std::ptr::null_mut());
+        typed::_secondaryCompetitionPtr = cup.unwrap_or(std::ptr::null_mut());
+        typed::_tertiaryCompetitionPtr = league_cup.unwrap_or(std::ptr::null_mut());
+        typed::_quaternaryCompetitionPtr = quaternary.map_or(std::ptr::null_mut(), contest_copy);
+        typed::_diyCompetitionPtr = playoff.unwrap_or(std::ptr::null_mut());
+    }
+    write(&[0; STATE_LEN]);
+    stubs::FINISHED.lock().expect("the finishes").clear();
+    super::sim_play::arm();
+    // The selection in play the career's (the update parks it).
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let selected = usize::from(unsafe { stubs::_numSelectedTeams });
+    let outcome = run_kept(running, selected, || {
+        // SAFETY: upstream's function on the globals set.
+        unsafe { season::Career_AdvanceToNextSeason_UpdateCompetitions() }
+    });
+    super::sim_play::disarm();
+    // SAFETY: plain reads and writes of globals the lock's holder owns, within their sizes.
+    let after = unsafe {
+        stubs::CAREER_TEAMS = false;
+        typed::_currentCompetitionPtr = std::ptr::null_mut();
+        typed::_secondaryCompetitionPtr = std::ptr::null_mut();
+        typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
+        typed::_quaternaryCompetitionPtr = std::ptr::null_mut();
+        typed::_diyCompetitionPtr = std::ptr::null_mut();
+        let buffer = (&raw const bulk::_diyLeagueScratchBuffer).cast::<u8>();
+        let len = len_of(&raw const bulk::_diyLeagueScratchBuffer);
+        std::slice::from_raw_parts(buffer, len).to_vec()
+    };
+    let finished = std::mem::take(&mut *stubs::FINISHED.lock().expect("the finishes"));
+    outcome.map(|menus| ((super::league::image(), read(), menus), after, finished))
+}
+
 /// Upstream's season-end update of European cup `cup`'s slot (src/career_eurocups.c: 0
 /// `Career_UpdateEuroCupCompetitionSlot`, 1 `…CupWinnersCup…`, 2 `…UefaCup…`), not the
 /// career's own (`_quaternaryCompetitionPtr` none), its matches simulated (as armed), the

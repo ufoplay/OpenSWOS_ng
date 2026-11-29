@@ -272,6 +272,23 @@ pub(crate) extern "C-unwind" fn WorldEurope_Active() -> i32 {
     0
 }
 
+/// A classic world's European knockouts (src/world_baked.c `World_EuropeKnockouts`): none in
+/// the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_EuropeKnockouts() -> *const std::ffi::c_void {
+    std::ptr::null()
+}
+
+/// A world's other confederations' cups' next editions at the season's update
+/// (src/conti_season.c `Conti_SeasonEnd`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Conti_SeasonEnd() {}
+
+/// The European cups' holders before their next draw (src/world_supercup.c
+/// `SuperCup_HoldersEnded`): none of the oracle's worlds' UEFA Super Cup.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SuperCup_HoldersEnded(_champions: u16, _winners: u16, _uefa: u16) {}
+
 /// A classic world's European places of a country (src/world_europe.c `WorldEurope_Places`):
 /// none.
 #[unsafe(no_mangle)]

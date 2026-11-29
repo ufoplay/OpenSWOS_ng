@@ -83,6 +83,19 @@ pub struct OwnRecords {
     pub playoff: Option<u8>,
 }
 
+/// The career's own competitions in play at the season's update: a club coach's country's
+/// records, the career contests whose copies a national coach's primary slot and the European
+/// cups' slot play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SeasonOwn {
+    /// A club coach's country's records.
+    pub country: OwnRecords,
+    /// The primary slot's career contest.
+    pub primary: Option<usize>,
+    /// The European cups' slot's career contest.
+    pub quaternary: Option<usize>,
+}
+
 /// A country's season end's outcome: the last competition advanced, the scratch after, the
 /// finishes told.
 pub type CountryEnded = (Advanced, Vec<u8>, Vec<FinishedCall>);
@@ -292,6 +305,24 @@ impl Oracle {
         (scratch, own): (&[u8], OwnRecords),
     ) -> Result<CountryEnded, u16> {
         ffi::play::end_country(country, session, (scratch, own))
+    }
+
+    /// Upstream's season's update (src/career_season.c
+    /// `Career_AdvanceToNextSeason_UpdateCompetitions`) on the career set: the career's own
+    /// competitions `own` in play (a club coach's of `country`), the session's flags and pitch
+    /// type, the scratch the career's table gives: the last competition advanced, the scratch
+    /// after, the finishes told.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn update_season(
+        &mut self,
+        session: ((bool, bool, bool, bool), u16),
+        (country, own): (u8, SeasonOwn),
+        scratch: &[u8],
+    ) -> Result<CountryEnded, u16> {
+        ffi::play::update_season(session, (country, own), scratch)
     }
 }
 

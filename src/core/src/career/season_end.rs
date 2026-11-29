@@ -4,13 +4,15 @@
 //! play-off and its link, the qualified teams' indices then the weights its places move them
 //! by); a country's competitions advanced ([`end_country`]); the European cups' slots
 //! ([`update_european_cup`]); a national coach's finals' qualifiers ([`update_championship`],
-//! [`update_world_cup`]).
+//! [`update_world_cup`]); the Copa Libertadores ([`update_copa`]); the season's update of them
+//! all ([`update_season`]).
 
 mod copa;
 mod country;
 mod europe;
 mod menus;
 mod national;
+mod update;
 
 use openswos_common::json::JsonByte;
 
@@ -21,6 +23,7 @@ pub use country::{
 };
 pub use europe::{EuropeanSlot, update_european_cup};
 pub use national::{Finals, NationalEnd, Qualifier, update_championship, update_world_cup};
+pub use update::{InPlay, SeasonUpdate, UpdateRecords, update_season};
 
 use crate::world::{LeagueBlock, LeagueLink, LeagueRef, PlayoffRef, World};
 
