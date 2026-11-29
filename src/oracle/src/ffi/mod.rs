@@ -16,6 +16,7 @@ pub(crate) mod league_phase;
 pub(crate) mod league_playoffs;
 pub(crate) mod league_split;
 pub(crate) mod match_call;
+pub(crate) mod match_day;
 pub(crate) mod math;
 pub(crate) mod national_cups;
 pub(crate) mod play;
@@ -579,9 +580,13 @@ pub(crate) fn reset() {
     black_box(stubs::WorldRules_CpuCountdown as extern "C-unwind" fn(_) -> _);
     black_box(stubs::SetupPlayers as extern "C-unwind" fn(_, _, _, _, _, _));
     black_box(stubs::CupRecord_Match as extern "C-unwind" fn(_, _, _, _, _, _, _, _));
-    black_box(stubs::UpdateCareerPlayersFormAfterMatch as extern "C-unwind" fn(_, _, _, _, _));
-    black_box(stubs::BeginContractNegotiationSequence as extern "C-unwind" fn(_, _, _));
-    black_box(stubs::Career_UpdateStatsAfterMatch as extern "C-unwind" fn(_, _, _, _, _, _, _));
+    black_box(
+        stubs::UpdateCareerPlayersFormAfterMatch as unsafe extern "C-unwind" fn(_, _, _, _, _),
+    );
+    black_box(stubs::BeginContractNegotiationSequence as unsafe extern "C-unwind" fn(_, _, _));
+    black_box(
+        stubs::Career_UpdateStatsAfterMatch as unsafe extern "C-unwind" fn(_, _, _, _, _, _, _),
+    );
     black_box(stubs::ModHooks_CareerEvent as extern "C-unwind" fn(_, _, _, _));
     black_box(stubs::LongBench_LeagueMatch as extern "C-unwind" fn(_));
     black_box(stubs::CalculateViewResult as unsafe extern "C-unwind" fn(_, _, _, _, _, _, _, _, _));
@@ -608,6 +613,9 @@ pub(crate) fn reset() {
     black_box(stubs::WorldPlayoff_RoundSize as extern "C-unwind" fn());
     black_box(stubs::WorldCups_RoundStringIndex as extern "C-unwind" fn(_, _, _) -> _);
     black_box(stubs::WorldPlayoff_RoundName as extern "C-unwind" fn(_, _) -> _);
+    black_box(stubs::WorldPlayoff_CareerLeagueEnded as extern "C-unwind" fn() -> _);
+    black_box(stubs::CupD_InSlot4 as extern "C-unwind" fn() -> _);
+    black_box(stubs::SuperCup_InSlot4 as extern "C-unwind" fn() -> _);
     black_box(stubs::StringCopy as unsafe extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::LeaguePhase_GroupsEnd as extern "C-unwind" fn(_, _));
     black_box(stubs::Conti_GroupsEnd as extern "C-unwind" fn(_, _));

@@ -225,6 +225,13 @@ fn active(contests: &PhaseContests, competition: &RunningCompetition) -> Option<
     .then_some(format)
 }
 
+/// Whether a league phase of `contests` is the competition under way (upstream
+/// `LeaguePhase_Showing`).
+#[must_use]
+pub fn showing(contests: &PhaseContests, competition: &RunningCompetition) -> bool {
+    active(contests, competition).is_some()
+}
+
 /// The team word of `identity` in `teams`.
 fn word(teams: &impl TableTeams, identity: i32) -> Result<u16, PhaseError> {
     teams
@@ -789,6 +796,19 @@ mod tests {
         fn knockout_drawn(&mut self, _competition: u8, stage: i16, teams: &[u16]) {
             self.drawn.push((stage, teams.to_vec()));
         }
+    }
+
+    #[test]
+    fn a_league_phase_shows_in_its_stage_of_two_groups_of_eighteen() {
+        let contests = contests();
+        assert!(showing(&contests, &phase(FOUR)));
+        let mut other = phase(FOUR);
+        other.set_total_matches_in_round(16);
+        assert!(!showing(&contests, &other), "another stage");
+        assert!(
+            !showing(&PhaseContests::none(), &phase(FOUR)),
+            "no league phase"
+        );
     }
 
     #[test]

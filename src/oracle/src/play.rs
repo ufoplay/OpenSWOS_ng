@@ -83,6 +83,23 @@ pub struct OwnRecords {
     pub playoff: Option<u8>,
 }
 
+/// A calendar record of a slot's competition (src/diy_competition.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalendarRecord {
+    /// A league's fixtures (`DIY_RecordLeagueFixtureResultAndAdvanceProgress`), the friendly's
+    /// name its own when it is; with `reset`, as a tournament's first stage of a league
+    /// (`DIY_PostLoadCompetitionDispatch`: its slot's format a league's, the fixtures recorded,
+    /// its progress reset after, `diy_ResetCompetitionStatsAndProgress`).
+    League {
+        /// Whether the competition is named the friendly.
+        friendly: bool,
+        /// Whether its progress is reset after.
+        reset: bool,
+    },
+    /// A cup's round (`DIY_RecordCupBracketProgress`).
+    Bracket,
+}
+
 /// A call of the career's calendar (src/career_teams.c's key cache).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarCall {
@@ -336,6 +353,34 @@ impl Oracle {
         (scratch, own): (&[u8], OwnRecords),
     ) -> Result<CountryEnded, u16> {
         ffi::play::end_country(country, session, (scratch, own))
+    }
+
+    /// Upstream's match day on the calendar's current slot, the slots' table the career's
+    /// buffers, the competition under way and the tournament's state cleared first: its matches
+    /// up to the club's (`Career_ProcessCurrentCompetitionSlotForMatch`), or with `after` on
+    /// after it (`Career_ProcessCurrentCompetitionSlotAfterMatch`): the competition, the
+    /// tournament's state and the menus after.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_match_day(
+        &mut self,
+        session: ((bool, bool, bool, bool), u16),
+        after: bool,
+    ) -> Result<Advanced, u16> {
+        ffi::match_day::match_day(session, after)
+    }
+
+    /// Upstream's calendar record `record` of the career's slot `slot` loaded (the competition
+    /// under way and the tournament's state cleared first): the competition and the tournament's
+    /// state after.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_record(&mut self, slot: usize, record: CalendarRecord) -> Result<Advanced, u16> {
+        ffi::match_day::record(slot, record)
     }
 
     /// The career's calendar's buffer set to `cache`, whole (the rest none).

@@ -13,7 +13,7 @@ use openswos_rng::Rng;
 
 use super::countdown::countdown;
 use super::result::{Session, Simulated, extra_time, penalties, simulate};
-use super::team::MatchTeam;
+use super::team::{CAREER_LINE_UP, MatchTeam};
 use super::value::SimError;
 use crate::competition::results::{MatchResults, MatchSetup, Sides};
 use crate::competition::running::{RunningCompetition, TeamBytes};
@@ -121,6 +121,15 @@ impl<'a, L: Fn(TeamBytes) -> Option<LoadedTeam>> Simulation<'a, L> {
     /// since).
     pub fn set_teams(&mut self, teams: L) {
         self.teams = teams;
+    }
+
+    /// The last match's goals by each side's player record (`_team1GoalCounterByPlayer`,
+    /// `_team2GoalCounterByPlayer`), none's before a match.
+    #[must_use]
+    pub fn last_scorers(&self) -> [[u8; CAREER_LINE_UP]; 2] {
+        self.last
+            .as_ref()
+            .map_or([[0; CAREER_LINE_UP]; 2], |last| last.scorers)
     }
 
     /// The squad of `identity` (-1 the career club).

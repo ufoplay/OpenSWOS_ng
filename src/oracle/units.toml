@@ -43,7 +43,6 @@ include_dirs = ["src", "include"]
 # (M7 #1).
 replaced = [
     "VerifyTeamLoaded",
-    "BeginContractNegotiationSequence",
     "ShowDiyLeaguesTournamentMenu",
     "ShowDIYCupMenuWithParams",
     "ShouldApplyRandomPlayerStatusAfterSim",
@@ -245,6 +244,9 @@ functions = [
     "ProcessDIYKnockoutMatchResultAndCareerUpdates",
     "DIY_PlayCupMatchAndAdvance",
     "DIY_UpdateCompetitionProgress",
+    "DIY_RecordLeagueFixtureResultAndAdvanceProgress",
+    "DIY_RecordCupBracketProgress",
+    "DIY_PostLoadCompetitionDispatch",
     "GetCupRoundStringIndex",
     "GetNextCupRoundStringIndex",
     "CountNearnessFactor",
@@ -317,7 +319,11 @@ functions = [
     "Career_SetCupPickList_ForSelectedRegion",
     "Career_ProcessCompetitionForNextSeason",
     "Career_AdvanceToNextSeason_UpdateCompetitions",
+    "BeginContractNegotiationSequence",
 ]
+# The contract negotiation's start after a match (M7 #8k1) renamed `upstream_*`: the oracle's
+# stub of its name runs it when a career's match test asks.
+renamed = ["BeginContractNegotiationSequence"]
 variables = []
 
 # The Copa Libertadores' entrants at a season's end and its slot (M7 #8i1): its qualification's
@@ -702,8 +708,11 @@ functions = [
     "Career_UpdateCareerFinishedFlag",
     "Career_AdvanceToNextTeamSelectionKeyCacheEntry",
     "Career_RetireSlotCalendarEntries",
+    "Career_ProcessCurrentCompetitionSlotForMatch",
+    "Career_ProcessCurrentCompetitionSlotAfterMatch",
 ]
-# The career's calendar (M7 #8j): the key cache built, walked and advanced.
+# The career's calendar (M7 #8j): the key cache built, walked and advanced. The match day on
+# the calendar's current slot (M7 #8k).
 # The transfer market's teams' lookup (M7 #6c), a static function. A team's record by its number
 # (`GetTeamPointer`) renamed `upstream_*`: the oracle's stub of its name gives the match's teams,
 # or upstream's (the career's held teams) when a career test asks (M7 #6f).
@@ -1011,6 +1020,7 @@ variables = [
     "_internationalAutoAdvanceFlag",
     "_seasonUpdateInProgress",
     "_highlightedLeagueTeamId",
+    "_careerCompetitionSlotPtrTable",
 ]
 
 [[data]]
@@ -1034,8 +1044,16 @@ variables = ["_countriesTable"]
 [[data]]
 path = "src/swos_amiga_strings.c"
 # The names a league's, a cup's and a tournament's resets write first; a cup's and a
-# tournament's when its record names none.
-variables = ["_aDiyLeague", "_aDiyCup", "_aDiyTournament", "_aCup_0", "_aLeague_1", "_aEuropeanTour"]
+# tournament's when its record names none; the friendly's, a league's calendar's (M7 #8k).
+variables = [
+    "_aDiyLeague",
+    "_aDiyCup",
+    "_aDiyTournament",
+    "_aCup_0",
+    "_aLeague_1",
+    "_aEuropeanTour",
+    "_aFriendly",
+]
 
 [[data]]
 path = "src/swos_amiga_data_imports.c"
@@ -1670,8 +1688,15 @@ path = "src/career_trophy_flags.c"
 
 [[data]]
 path = "src/swos_competition_slots.c"
-# The career's slots, whose addresses a major tournament's check gives (M7 #4a).
-variables = ["_primaryCompetitionBuf", "_competitionContextBuf"]
+# The career's slots, whose addresses a major tournament's check gives (M7 #4a), a career's
+# matches load (M7 #8k1).
+variables = [
+    "_primaryCompetitionBuf",
+    "_competitionContextBuf",
+    "_tertiaryCompetitionContextBuf",
+    "_euroCupsCompetitionContextBuf",
+    "_diyCompetitionContextBuf",
+]
 
 [[data]]
 path = "src/career_status_flags.c"

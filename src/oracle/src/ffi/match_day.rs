@@ -1,0 +1,131 @@
+//! The career's match day (src/career_teams.c `Career_ProcessCurrentCompetitionSlotForMatch`,
+//! `Career_ProcessCurrentCompetitionSlotAfterMatch`) on the career's slots, and the calendar's
+//! records of a slot's competition (src/diy_competition.c
+//! `DIY_RecordLeagueFixtureResultAndAdvanceProgress`, `DIY_PostLoadCompetitionDispatch`'s
+//! record and reset of a league stage, `DIY_RecordCupBracketProgress`), the career's held teams
+//! its loads.
+
+use super::bindings::career_teams_c as teams;
+use super::bindings::diy_competition_c as diy;
+use super::bindings::swos_amiga_strings_c as strings;
+use super::bindings::swos_competition_slots_c as slots;
+use super::bindings::swos_data_typed_stubs_c as typed;
+use super::league::image;
+use super::play::run_kept;
+use super::running::IMAGE_LEN;
+use super::stubs;
+use super::tournament::{STATE_LEN, read, write};
+use crate::play::{Advanced, CalendarRecord};
+
+/// The name pointer's bytes in the competition under way (an address: `namePtr`).
+const NAME_POINTER: std::ops::Range<usize> = 40..48;
+
+/// The career's five slots' buffers (`_careerCompetitionSlotPtrTable`'s, as src/career_init.c
+/// sets it).
+fn slot_buffers() -> [*mut u8; 5] {
+    [
+        (&raw mut slots::_primaryCompetitionBuf).cast::<u8>(),
+        (&raw mut slots::_competitionContextBuf).cast::<u8>(),
+        (&raw mut slots::_tertiaryCompetitionContextBuf).cast::<u8>(),
+        (&raw mut slots::_euroCupsCompetitionContextBuf).cast::<u8>(),
+        (&raw mut slots::_diyCompetitionContextBuf).cast::<u8>(),
+    ]
+}
+
+/// The career's game set up for upstream's calls: the career's teams, its matches' records,
+/// the slots' table, no play-offs' competition, the competition under way and the tournament's
+/// state cleared.
+fn set_up() {
+    // SAFETY: plain writes of globals the lock's holder owns, the competition under way cleared
+    // within its size.
+    unsafe {
+        stubs::CAREER_TEAMS = true;
+        stubs::CAREER_MATCH = true;
+        typed::_careerCompetitionSlotPtrTable = slot_buffers();
+        typed::_diyCompetitionPtr = std::ptr::null_mut();
+        (&raw mut diy::_diyCompetitionStart)
+            .cast::<u8>()
+            .write_bytes(0, IMAGE_LEN);
+    }
+    write(&[0; STATE_LEN]);
+}
+
+/// The career's game's set-up undone.
+fn tear_down() {
+    // SAFETY: plain writes of globals the lock's holder owns.
+    unsafe {
+        stubs::CAREER_TEAMS = false;
+        stubs::CAREER_MATCH = false;
+        typed::_careerCompetitionSlotPtrTable = [std::ptr::null_mut(); 5];
+    }
+}
+
+/// Upstream's match day on the calendar's current slot: its matches up to the club's
+/// (`Career_ProcessCurrentCompetitionSlotForMatch`), or with `after` on after it
+/// (`Career_ProcessCurrentCompetitionSlotAfterMatch`), its matches simulated: the competition,
+/// the tournament's state and the menus after; or its halt.
+pub(crate) fn match_day(
+    (running, pitch_type): ((bool, bool, bool, bool), u16),
+    after: bool,
+) -> Result<Advanced, u16> {
+    set_up();
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { stubs::_pitchType = pitch_type };
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let selected = usize::from(unsafe { stubs::_numSelectedTeams });
+    super::sim_play::arm();
+    let outcome = run_kept(running, selected, || {
+        // SAFETY: upstream's functions on the globals set.
+        unsafe {
+            if after {
+                teams::Career_ProcessCurrentCompetitionSlotAfterMatch();
+            } else {
+                teams::Career_ProcessCurrentCompetitionSlotForMatch();
+            }
+        }
+    });
+    super::sim_play::disarm();
+    tear_down();
+    outcome.map(|menus| (image(), read(), menus))
+}
+
+/// Upstream's calendar record `record` of slot `slot` loaded
+/// (`Career_LoadCompetitionSlotStateFromBuffer`; a friendly's league its name upstream's
+/// `_aFriendly`; a league reset after its walk the tournament's first stage a league's, its
+/// record and reset `DIY_PostLoadCompetitionDispatch`'s): the competition and the tournament's
+/// state after, no menus; or its halt.
+pub(crate) fn record(slot: usize, record: CalendarRecord) -> Result<Advanced, u16> {
+    set_up();
+    let buffer = slot_buffers()[slot];
+    // SAFETY: upstream's slot load on its own slot's buffer, then the name pointer written
+    // within the competition under way.
+    unsafe {
+        teams::Career_LoadCompetitionSlotStateFromBuffer(buffer);
+        if let CalendarRecord::League { friendly: true, .. } = record {
+            let name = (&raw mut strings::_aFriendly).cast::<u8>().addr();
+            (&raw mut diy::_diyCompetitionStart)
+                .cast::<u8>()
+                .add(NAME_POINTER.start)
+                .cast::<usize>()
+                .write_unaligned(name);
+        }
+    }
+    let halt = super::halting(|| {
+        // SAFETY: upstream's functions on the globals set, the tournament's first stage written
+        // within it.
+        unsafe {
+            match record {
+                CalendarRecord::League { reset: false, .. } => {
+                    diy::DIY_RecordLeagueFixtureResultAndAdvanceProgress();
+                }
+                CalendarRecord::League { reset: true, .. } => {
+                    (*(&raw mut diy::_diyFileBufferCopy)).slots[0].isLeagueFormat = 1;
+                    diy::DIY_PostLoadCompetitionDispatch();
+                }
+                CalendarRecord::Bracket => diy::DIY_RecordCupBracketProgress(),
+            }
+        }
+    });
+    tear_down();
+    halt.map(|()| (image(), read(), Vec::new()))
+}

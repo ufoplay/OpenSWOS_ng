@@ -312,6 +312,48 @@ fn stage_due(
     Ok(())
 }
 
+/// The rest of the split's day once the career club may play no more of it (upstream
+/// `LeagueSplit_RestOfDayWithoutCareerClub`'s test): none but a split of `splits` running and a
+/// day after it; its stage frozen when due, then the day's matches left (from its first once a
+/// day's matches are done, else from the group's counter), each its home row and away row. The
+/// caller plays the day's rest when no team a player controls is in them.
+///
+/// # Errors
+///
+/// [`PlayError`] when the stage cannot freeze, or a match is past the split's pairs or its row
+/// past the table.
+pub fn day_left(
+    competition: &mut RunningCompetition,
+    splits: &[Split],
+    state: &mut SplitState,
+    teams: &impl TableTeams,
+) -> Result<Option<Vec<(usize, usize)>>, PlayError> {
+    let Some(split) = active(competition, splits) else {
+        return Ok(None);
+    };
+    let Ok(day) = usize::try_from(day_of(competition, split)) else {
+        return Ok(None);
+    };
+    let Some(today) = split.days().get(day).map(Vec::len) else {
+        return Ok(None);
+    };
+    stage_due(competition, splits, split, day, state, teams)?;
+    let first = if competition.league_current_slot() != 0 {
+        0
+    } else {
+        usize::from(competition.half_groups_counter())
+    };
+    let mut left = Vec::new();
+    for number in first..today {
+        let (home, away) = rows(competition, split, day, number)?;
+        if let Some(row) = [home, away].into_iter().find(|&row| row >= STANDINGS_ROWS) {
+            return Err(PlayError::RowPastTable(row));
+        }
+        left.push((home, away));
+    }
+    Ok(Some(left))
+}
+
 /// The match's rows from the split on (upstream `LeagueSplit_Pair`), home first; none for the
 /// engine's pairing (no split of `splits` running, a day before the split, which marks a new
 /// season's table not frozen, or past its days). The day's stage frozen first when it is due.
@@ -1051,6 +1093,51 @@ mod tests {
         competition.set_split_place_row(2, 64);
         assert_eq!(
             pair(&mut competition, &splits, &mut state, &name),
+            Err(PlayError::RowPastTable(64))
+        );
+    }
+
+    #[test]
+    fn the_day_left_is_its_matches_from_the_group_s_counter_or_its_first() {
+        let splits = [checked(four())];
+        let mut state = SplitState::default();
+        let mut competition = league(&four());
+        competition.set_league_match_progress(1);
+        assert_eq!(
+            day_left(&mut competition, &splits, &mut state, &name),
+            Ok(None),
+            "before the split"
+        );
+        competition.set_league_match_progress(5);
+        assert_eq!(
+            day_left(&mut competition, &splits, &mut state, &name),
+            Ok(None),
+            "past its days"
+        );
+        // Its first day, one match of it done: the other; the stage frozen.
+        competition.set_league_match_progress(2);
+        competition.set_half_groups_counter(1);
+        assert_eq!(
+            day_left(&mut competition, &splits, &mut state, &name),
+            Ok(Some(vec![(2, 3)]))
+        );
+        assert_eq!(competition.split_frozen(), 1);
+        // A day's matches done: the day's from its first.
+        competition.set_league_current_slot(1);
+        assert_eq!(
+            day_left(&mut competition, &splits, &mut state, &name),
+            Ok(Some(vec![(0, 1), (2, 3)]))
+        );
+        let mut other = league(&four());
+        other.set_split_magic(0);
+        assert_eq!(
+            day_left(&mut other, &splits, &mut state, &name),
+            Ok(None),
+            "no split running"
+        );
+        competition.set_split_place_row(2, 64);
+        assert_eq!(
+            day_left(&mut competition, &splits, &mut state, &name),
             Err(PlayError::RowPastTable(64))
         );
     }

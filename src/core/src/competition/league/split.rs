@@ -13,7 +13,7 @@ use openswos_common::TeamFileNumber;
 use openswos_world_rules_resource::{LeagueSplit, PointsRule, SplitPair, SplitStage};
 use thiserror::Error;
 
-pub use self::play::{HEAD_TO_HEAD, SplitState};
+pub use self::play::{HEAD_TO_HEAD, SplitState, day_left};
 pub(super) use self::play::{after_result, count, pair, sort};
 
 use super::{StartError, season_months};

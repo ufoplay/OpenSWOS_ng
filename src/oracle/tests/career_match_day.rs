@@ -1,0 +1,477 @@
+//! `openswos_core::career::match_day`'s slot functions and the calendar's league record against
+//! upstream's src/career_teams.c `Career_ProcessCurrentCompetitionSlotForMatch`,
+//! `Career_ProcessCurrentCompetitionSlotAfterMatch` and src/diy_competition.c
+//! `DIY_RecordLeagueFixtureResultAndAdvanceProgress`, `diy_ResetCompetitionStatsAndProgress`:
+//! England's top division of a synthetic team file (its clubs England's real teams renumbered),
+//! its slot the career's league's, the club (a coach's, of no offer to come) one of its clubs by
+//! the case, its calendar built and its club's fixtures recorded in it; the season shown a
+//! career's, its matches simulated (upstream's loader the career's held teams). The league's
+//! record on its own, a friendly's now and then, its progress reset after now and then; a match
+//! day up to the club's match, on after it, or both, a day or more in turn (the calendar moved on
+//! between): the competition, the tournament's state, the menus, the career and both generators
+//! after alike.
+#![cfg(not(oracle_unavailable))]
+
+mod career_harness;
+mod phase_host;
+mod season_harness;
+mod sim_setup;
+mod simulated;
+mod squad_names;
+
+use openswos_career_save_resource::SeasonInformation;
+use openswos_common::TeamFileNumber;
+use openswos_core::career::auto_advance::Running;
+use openswos_core::career::calendar::{
+    CalendarError, NoCalendarComponents, advance, build, record_league, reset_progress,
+};
+use openswos_core::career::european_entries::TMD_POOL;
+use openswos_core::career::finances::NoWorldMoney;
+use openswos_core::career::gate::GateError;
+use openswos_core::career::job_offers::generate::JobWorld;
+use openswos_core::career::match_day::{
+    AfterMatch, DayFlags, DayPlay, MatchDayError, NoMatchDayComponents, ResultWorld,
+    play_after_match, simulate_until_club,
+};
+use openswos_core::career::match_stats::Game;
+use openswos_core::career::offers::OfferWorld;
+use openswos_core::career::params::CareerParams;
+use openswos_core::career::selection::SELECTED_TEAMS;
+use openswos_core::career::state::{CareerState, Contests};
+use openswos_core::competition::league::LeagueRules;
+use openswos_core::competition::league::split::SplitState;
+use openswos_core::competition::league_phase::PhaseContests;
+use openswos_core::competition::running::RunningCompetition;
+use openswos_core::competition::schedule::Schedule;
+use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
+use openswos_core::competition::table::{TableTeams, TeamNumbers};
+use openswos_core::competition::tournament::{ResetNames, StageRules, TournamentState};
+use openswos_core::competition::value::Prices;
+use openswos_core::sim::RECORD_LEN;
+use openswos_oracle::Oracle;
+use openswos_oracle::play::{Advanced, CalendarCall, CalendarRecord};
+use openswos_oracle::rng::RandState;
+use openswos_rng::Generator;
+use openswos_team_resource::TeamControls;
+use season_harness::{
+    ORDINAL_OFFSET, Ours, SEASONAL, Setting, WORLD, compare, competitions, files_of, no_adjust,
+    play_prepared, prepare_division,
+};
+
+/// The rows of the manager's record upstream holds (`CAREER_MAX_SEASONS`).
+const ROWS: usize = 40;
+
+/// England's team file.
+const ENGLAND: u8 = 8;
+
+/// No league phase.
+const NO_PHASES: &PhaseContests = &PhaseContests::none();
+
+/// The cases of each test.
+const CASES: usize = 12;
+
+/// The kinds of a match day's cases ([`DayKind`]).
+const KINDS: usize = 3;
+
+/// The clubs of the division the cases' clubs are among.
+const CLUBS: usize = 20;
+
+/// The match days a match day's case plays at most, in turn.
+const DAYS: usize = 4;
+
+/// A team record's controls' offset (`teamControls`).
+const CONTROLS_AT: usize = 4;
+
+/// The team value's divisor (the season's expected matches, the division's 38).
+const SEASON_MATCHES: u16 = 38;
+
+/// A calendar entry's key's offset (its day's month).
+const KEY_AT: usize = 1;
+
+/// An offer accepted (none to come: the job offers' parts stop at their gate).
+const ACCEPTED: u16 = 0;
+
+/// A league of no split nor league phase reads none of its teams' names, numbers or prices.
+struct NoTeams;
+
+impl TableTeams for NoTeams {
+    fn name(&self, _: i32) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn numbers(&self, _: i32) -> Option<TeamNumbers> {
+        None
+    }
+
+    fn prices(&self, _: i32) -> Option<Prices> {
+        None
+    }
+}
+
+/// The club of case `index`: one of the division's.
+fn club_of(index: usize) -> u16 {
+    let ordinal = u8::try_from(index * 7 % CLUBS).expect("a club") + ORDINAL_OFFSET;
+    u16::from_be_bytes([ENGLAND, ordinal])
+}
+
+/// Case `index`'s setting: England's files, its club.
+fn setting(index: usize) -> Setting {
+    Setting {
+        files: files_of(&WORLD, TeamFileNumber(ENGLAND)),
+        index,
+        club: club_of(index),
+        contests: Contests::default(),
+        adjust: no_adjust,
+    }
+}
+
+/// The league's slot of the state's.
+fn primary(state: &CareerState) -> SlotBuffer {
+    let image: &[u8; SLOT_LEN] = state
+        .scalars
+        .primary_competition_context
+        .as_slice()
+        .try_into()
+        .expect("a slot");
+    SlotBuffer::from_image(image)
+}
+
+/// The round robin of `competition`'s groups, the world's.
+fn schedule_of(competition: &RunningCompetition) -> Option<Schedule> {
+    let size = u8::try_from(competition.total_matches_in_round()).expect("a size");
+    WORLD.schedules().of_size(size).cloned()
+}
+
+/// The career of case `index` prepared on ours: the season shown, the records upstream holds,
+/// no offer to come, the team value's divisor the season's matches, the club the player's, its
+/// division at its
+/// start in the league's slot (its selection in
+/// play), its calendar built (the view's phase its first day's) and (with `recorded`) its
+/// club's fixtures recorded.
+fn prepare(ours: &mut Ours<'_, '_>, index: usize, recorded: bool) {
+    let showing = u16::try_from(index).expect("a season");
+    ours.simulation.session.day.season = showing;
+    ours.preparation.session.day.season = showing;
+    ours.state.seasons = vec![SeasonInformation::default(); ROWS];
+    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
+    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
+    let scalars = &mut ours.state.scalars;
+    scalars.current_season_showing = showing;
+    scalars.current_division_index = 0;
+    scalars.team_no_offer_accepted = ACCEPTED;
+    scalars.team_value_divisor = SEASON_MATCHES;
+    // The club the player's, as a career's is.
+    ours.state.club[CONTROLS_AT] = TeamControls::PlayerCoach as u8;
+    // Nothing running and no calendar yet: the division's advance stops at its start.
+    ours.running = Running::default();
+    let (league, _) = competitions(&WORLD, TeamFileNumber(ENGLAND));
+    prepare_division(ours, (league, ENGLAND, 0));
+    ours.state
+        .restore_selected()
+        .expect("the league's selection");
+    let slot = primary(&ours.state);
+    build(&mut ours.state, &slot, (Game::Career, &[])).expect("the calendar");
+    if recorded {
+        let mut competition = slot.competition();
+        let schedule = schedule_of(&competition);
+        let rules = LeagueRules {
+            schedule: schedule.as_ref(),
+            splits: WORLD.splits(),
+            phases: NO_PHASES,
+        };
+        record_league(
+            &mut ours.state,
+            (&mut competition, &TournamentState::default()),
+            (&rules, &mut SplitState::default(), &NoTeams),
+            false,
+        )
+        .expect("the league's fixtures recorded");
+    }
+    // The view's phase the current entry's (as the career's menus leave it: upstream's
+    // simulation reads its day off it).
+    let scalars = &mut ours.state.scalars;
+    let current = usize::from(scalars.team_selection_key_cache_offset);
+    scalars.view_random_phase = scalars.team_selection_key_cache[current + KEY_AT];
+}
+
+/// Upstream's first generator as ours starts (the harness sets the second).
+fn reset_primary(oracle: &mut Oracle) {
+    let Generator {
+        seed,
+        xor_index,
+        xor_key,
+    } = Generator::default();
+    oracle.set_rand_state(RandState {
+        seed,
+        xor_index,
+        xor_key,
+    });
+}
+
+/// The first generator of ours and upstream's alike.
+fn assert_primary_alike(oracle: &Oracle, id: &str, ours: Generator) {
+    assert_eq!(
+        oracle.rand_state(),
+        RandState {
+            seed: ours.seed,
+            xor_index: ours.xor_index,
+            xor_key: ours.xor_key,
+        },
+        "{id}: the first generator"
+    );
+}
+
+#[test]
+fn the_league_s_calendar_records_as_upstream_s() {
+    let mut oracle = Oracle::lock();
+    for index in 0..CASES {
+        let (friendly, reset) = (index % 3 == 1, index % 2 == 0);
+        reset_primary(&mut oracle);
+        let (outcome, played) = play_prepared(
+            &mut oracle,
+            &setting(index),
+            |ours| prepare(ours, index, false),
+            |ours| {
+                let slot = primary(&ours.state);
+                slot.load(&mut ours.competition, &mut ours.tournament);
+                if reset {
+                    // A tournament's first stage, a league's (upstream's record and reset of a
+                    // stage just loaded).
+                    ours.tournament.set_slot_is_league_format(0, 1);
+                }
+                let schedule = schedule_of(&ours.competition);
+                let rules = LeagueRules {
+                    schedule: schedule.as_ref(),
+                    splits: WORLD.splits(),
+                    phases: NO_PHASES,
+                };
+                let recorded = record_league(
+                    &mut ours.state,
+                    (&mut ours.competition, &ours.tournament),
+                    (&rules, &mut SplitState::default(), &NoTeams),
+                    friendly,
+                );
+                if reset && recorded.is_ok() {
+                    reset_progress(&mut ours.competition);
+                }
+                recorded
+            },
+        );
+        let id = format!("record {index}");
+        outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
+        let advanced = oracle
+            .career_record(0, CalendarRecord::League { friendly, reset })
+            .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
+        let primary_after = played.rng.primary;
+        compare(&mut oracle, &id, played, advanced);
+        assert_primary_alike(&oracle, &id, primary_after);
+    }
+}
+
+/// Ours' match day of `days` days, each played as `day_kind` says (the calendar moved on
+/// between days), on `ours`, with the world's 96/97 rules.
+fn day_on_ours(
+    ours: &mut Ours<'_, '_>,
+    days: usize,
+    day_kind: DayKind,
+) -> Result<(), MatchDayError> {
+    let params = CareerParams::of(None);
+    let rules = ours.simulation.session.rules.status;
+    let offers = OfferWorld {
+        params: &params,
+        outside_league: |_: u8, _: u8| false,
+        top_twelve: false,
+        rules,
+    };
+    let jobs = JobWorld {
+        national: &[],
+        picks: 0,
+        hiring: (0, 0),
+        outside_league: |_: u8, _: u8| false,
+        confidence: |_: &CareerState| Ok(0),
+        place: |_: &CareerState, _: u16| Ok(0),
+    };
+    let mut money = NoWorldMoney;
+    let reader = ours.play.reader;
+    let mut world = ResultWorld {
+        params: &params,
+        reader,
+        offers: &offers,
+        jobs: &jobs,
+        money: &mut money,
+        rules,
+    };
+    let schedule = |size: u8| WORLD.schedules().of_size(size).cloned();
+    let none = |_: &RunningCompetition| false;
+    let mut components = NoMatchDayComponents;
+    let mut play = DayPlay {
+        schedule: &schedule,
+        splits: WORLD.splits(),
+        phases: NO_PHASES,
+        split: &mut *ours.play.split,
+        host: &mut *ours.play.host,
+        hooks: &mut *ours.play.hooks,
+        stages: StageRules {
+            reset_names: ResetNames {
+                tournament: &[],
+                league: &[],
+                cup: &[],
+            },
+            own_draw: None,
+            splits: WORLD.splits(),
+            phases: NO_PHASES,
+        },
+        friendly: &none,
+        tour: &none,
+        components: &mut components,
+    };
+    let flags = DayFlags {
+        running: Running::default(),
+        game: Game::Career,
+    };
+    for day in 0..days {
+        if day > 0 {
+            advance(
+                &mut ours.state,
+                (Game::Career, &mut NoWorldMoney, &mut NoCalendarComponents),
+                &mut |_| Ok(()),
+            )?;
+        }
+        for &after in day_kind.calls() {
+            let playing = (&mut ours.competition, &mut ours.tournament);
+            if after {
+                let ended = play_after_match(
+                    &mut ours.state,
+                    playing,
+                    (&mut play, &mut world),
+                    (&mut *ours.simulation, flags),
+                    &mut ours.rng,
+                )?;
+                assert_eq!(ended, AfterMatch::Played, "a day of the season");
+            } else {
+                simulate_until_club(
+                    &mut ours.state,
+                    playing,
+                    (&mut play, &mut world),
+                    (&mut *ours.simulation, flags),
+                    &mut ours.rng,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What a case plays of each day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DayKind {
+    /// Its matches up to the club's.
+    UpToClub,
+    /// Its matches on after the club's.
+    AfterClub,
+    /// Both in turn: a whole day.
+    Whole,
+}
+
+impl DayKind {
+    /// The kind of case `index`.
+    fn of(index: usize) -> Self {
+        match index % KINDS {
+            0 => Self::UpToClub,
+            1 => Self::AfterClub,
+            _ => Self::Whole,
+        }
+    }
+
+    /// Its calls, each whether on after the club's match.
+    fn calls(self) -> &'static [bool] {
+        match self {
+            Self::UpToClub => &[false],
+            Self::AfterClub => &[true],
+            Self::Whole => &[false, true],
+        }
+    }
+}
+
+#[test]
+fn the_match_day_is_upstream_s() {
+    let mut oracle = Oracle::lock();
+    for index in 0..CASES {
+        let day_kind = DayKind::of(index);
+        let days = 1 + index % DAYS;
+        reset_primary(&mut oracle);
+        let (outcome, played) = play_prepared(
+            &mut oracle,
+            &setting(index),
+            |ours| prepare(ours, index, true),
+            |ours| day_on_ours(ours, days, day_kind),
+        );
+        let id = format!("match day {index}");
+        let session = ((false, false, false, false), SEASONAL);
+        let mut theirs = || -> Result<Advanced, u16> {
+            let mut advanced = None;
+            for day in 0..days {
+                if day > 0 {
+                    oracle.calendar_call(CalendarCall::Advance, true)?;
+                }
+                for &after in day_kind.calls() {
+                    advanced = Some(oracle.career_match_day(session, after)?);
+                }
+            }
+            Ok(advanced.expect("a day"))
+        };
+        match outcome {
+            Ok(()) => {
+                let advanced =
+                    theirs().unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
+                let primary_after = played.rng.primary;
+                compare(&mut oracle, &id, played, advanced);
+                assert_primary_alike(&oracle, &id, primary_after);
+            }
+            Err(error) => {
+                let code = halt_of(&error).unwrap_or_else(|| panic!("{id}: refused: {error}"));
+                assert_eq!(theirs().err(), Some(code), "{id}: upstream's halt");
+                panic!("{id}: a case's career halts with {code:#06x}");
+            }
+        }
+    }
+}
+
+/// The halt a refusal of ours is, if it is one.
+fn halt_of(error: &MatchDayError) -> Option<u16> {
+    match *error {
+        MatchDayError::Halt(code) => Some(code),
+        MatchDayError::Gate(gate) => match gate {
+            GateError::Halt(code) => Some(code),
+            GateError::ValueDivisor
+            | GateError::Price(_)
+            | GateError::Round(_)
+            | GateError::CupRound(_)
+            | GateError::Stage(_)
+            | GateError::Standing
+            | GateError::Teams(_)
+            | GateError::State(_) => None,
+        },
+        MatchDayError::Calendar(calendar) => match calendar {
+            CalendarError::Halt(code) => Some(code),
+            CalendarError::Past
+            | CalendarError::Finance(_)
+            | CalendarError::SeasonRecord(_)
+            | CalendarError::NoTeam(_)
+            | CalendarError::League(_)
+            | CalendarError::Endless => None,
+        },
+        MatchDayError::Form(_)
+        | MatchDayError::Offer(_)
+        | MatchDayError::JobOffer(_)
+        | MatchDayError::Stats(_)
+        | MatchDayError::Play(_)
+        | MatchDayError::Cup(_)
+        | MatchDayError::State(_)
+        | MatchDayError::Team(_)
+        | MatchDayError::Stage(_)
+        | MatchDayError::Slot(_)
+        | MatchDayError::NoStage(_)
+        | MatchDayError::Endless => None,
+    }
+}

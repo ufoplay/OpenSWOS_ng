@@ -30,6 +30,7 @@ use crate::competition::schedule::Schedule;
 use crate::competition::start::LoadedTeam;
 use crate::competition::table::TableTeams;
 use crate::competition::tournament::{NextStageError, StageRules, TournamentState, next_stage};
+use crate::sim::CAREER_LINE_UP;
 use crate::sim::{MatchTeam, Simulation, Squads};
 
 /// No phase (`0xFF`): an advance plays to the end.
@@ -128,11 +129,19 @@ pub enum AdvanceError {
 pub trait CareerSquads: MatchResults {
     /// The squads.
     fn squads_mut(&mut self) -> &mut Squads;
+
+    /// The last match's goals by each side's player record (`_team1GoalCounterByPlayer`,
+    /// `_team2GoalCounterByPlayer`): none's before a match.
+    fn scorers(&self) -> [[u8; CAREER_LINE_UP]; 2];
 }
 
 impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> CareerSquads for Simulation<'_, L> {
     fn squads_mut(&mut self) -> &mut Squads {
         &mut self.squads
+    }
+
+    fn scorers(&self) -> [[u8; CAREER_LINE_UP]; 2] {
+        self.last_scorers()
     }
 }
 
@@ -598,7 +607,7 @@ pub fn advance_stages<N: TableTeams, R: CareerSquads>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::BTreeMap;
 
     use openswos_team_resource::TeamControls;
@@ -616,10 +625,10 @@ mod tests {
     use crate::sim::SimError;
 
     /// The tests' league's id.
-    const COMP_ID: u8 = 40;
+    pub(crate) const COMP_ID: u8 = 40;
 
     /// The round robin of 4 clubs, in real rounds: three days of two pairs.
-    fn schedules() -> Schedules {
+    pub(crate) fn schedules() -> Schedules {
         let pair = |home, away| Pair { home, away };
         let pairs = vec![
             pair(0, 1),
@@ -657,7 +666,7 @@ mod tests {
     }
 
     /// A league of 4 started, twice round.
-    fn started() -> RunningCompetition {
+    pub(crate) fn started() -> RunningCompetition {
         let record = LeagueRecord {
             country: 0,
             comp_id: COMP_ID,
@@ -689,7 +698,7 @@ mod tests {
     }
 
     /// Results of one goal at home, the squads none.
-    struct HomeWins(Squads);
+    pub(crate) struct HomeWins(pub(crate) Squads);
 
     impl MatchResults for HomeWins {
         fn normal_time(
@@ -715,10 +724,14 @@ mod tests {
         fn squads_mut(&mut self) -> &mut Squads {
             &mut self.0
         }
+
+        fn scorers(&self) -> [[u8; CAREER_LINE_UP]; 2] {
+            [[0; CAREER_LINE_UP]; 2]
+        }
     }
 
     /// No league phase's world.
-    struct Quiet;
+    pub(crate) struct Quiet;
 
     impl PhaseHost for Quiet {
         fn file_country(&self, file: u8) -> u8 {
@@ -753,7 +766,7 @@ mod tests {
     }
 
     /// No league phase.
-    const NO_PHASES: &PhaseContests = &PhaseContests::none();
+    pub(crate) const NO_PHASES: &PhaseContests = &PhaseContests::none();
 
     /// The career, its last matches' indices past the tests' league's id.
     fn state() -> CareerState {

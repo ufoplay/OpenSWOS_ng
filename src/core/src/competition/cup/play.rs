@@ -503,6 +503,36 @@ pub fn play_cup_match(
     hooks: &mut dyn CupHooks,
     rng: &mut Rng,
 ) -> Result<CupFixture, CupPlayError> {
+    let played = decide_cup_match(competition, tournament, results, rng)?;
+    record_cup_match(competition, tournament, &played, hooks)?;
+    end_cup_round(competition, tournament, teams, rng)?;
+    Ok(played.fixture)
+}
+
+/// A cup's match played as far as its result: its fixture, its tie, its decision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CupResult {
+    /// The fixture.
+    pub fixture: CupFixture,
+    /// Its tie.
+    pub tie: usize,
+    /// Its decision.
+    pub decision: Decision,
+}
+
+/// The cup's next match's result ([`play_cup_match`]'s first part, upstream's up to
+/// `ProcessDIYKnockoutMatchResultAndCareerUpdates`'s result, which the career's records follow):
+/// the match begun and kept, its tie decided ([`decide`], from `results`).
+///
+/// # Errors
+///
+/// [`CupPlayError`] when the round has no tie, the match cannot be found or decided.
+pub fn decide_cup_match(
+    competition: &mut RunningCompetition,
+    tournament: &mut TournamentState,
+    results: &mut impl MatchResults,
+    rng: &mut Rng,
+) -> Result<CupResult, CupPlayError> {
     if competition.total_matches_in_round() <= 0 {
         return Err(CupPlayError::NoTies);
     }
@@ -518,6 +548,31 @@ pub fn play_cup_match(
         (u16::from(high), u16::from(low))
     };
     let decision = decide(competition, fixture, first_leg, results, rng)?;
+    Ok(CupResult {
+        fixture,
+        tie,
+        decision,
+    })
+}
+
+/// A decided match recorded ([`play_cup_match`]'s second part, which the career's statistics
+/// follow): its result kept in the bracket, a decided tie told to `hooks`, the match counted,
+/// the career club's part noted and kept, the next tie; at the round's end its next month.
+///
+/// # Errors
+///
+/// [`CupPlayError::MonthPastImage`] for a month past the competition.
+pub fn record_cup_match(
+    competition: &mut RunningCompetition,
+    tournament: &mut TournamentState,
+    played: &CupResult,
+    hooks: &mut dyn CupHooks,
+) -> Result<(), CupPlayError> {
+    let CupResult {
+        fixture,
+        tie,
+        decision,
+    } = *played;
     competition.set_cup_round_result(tie, decision.flags.0);
     competition.set_cup_round_score(tie, decision.goals);
     if competition.competition_format() == 0 {
@@ -557,11 +612,28 @@ pub fn play_cup_match(
             competition.set_view_random_phase(competition.prog_table(month));
         }
     }
+    Ok(())
+}
+
+/// A round's end after its last match ([`play_cup_match`]'s last part): the eliminated teams no
+/// computer controls counted off (by `teams`), the undecided ties counted, the next round's
+/// draw made by `rng`; at the cup's end (or a stage's, `tournament` telling) its winner; none
+/// while the round runs.
+///
+/// # Errors
+///
+/// [`CupPlayError`] when the bracket cannot be counted.
+pub fn end_cup_round(
+    competition: &mut RunningCompetition,
+    tournament: &mut TournamentState,
+    teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
+    rng: &mut Rng,
+) -> Result<(), CupPlayError> {
     if competition.round_complete() == 0 {
-        return Ok(fixture);
+        return Ok(());
     }
     if competition.round_format() == TWO_LEGS && competition.competition_format() != 1 {
-        return Ok(fixture);
+        return Ok(());
     }
     let last_round = u32::from(competition.current_round_index().cast_unsigned()) + 1
         == u32::from(competition.num_rounds().cast_unsigned());
@@ -574,17 +646,17 @@ pub fn play_cup_match(
                 competition.set_shuffle_order(place, index);
             }
         }
-        return Ok(fixture);
+        return Ok(());
     }
     recount(competition, tournament, &teams)?;
     if count_undecided(competition)? != 0 {
-        return Ok(fixture);
+        return Ok(());
     }
     competition.set_competition_finished(1);
     let last_stage = u32::from(tournament.round_complete().cast_unsigned()) + 1
         == u32::from(tournament.total_matches_in_round().cast_unsigned());
     if competition.has_groups() != 0 && !last_stage {
-        return Ok(fixture);
+        return Ok(());
     }
     let winner = if competition.cup_round_result(0) & ResultFlags::AWAY_WON != 0 {
         competition.grid_pairing(1)
@@ -593,7 +665,7 @@ pub fn play_cup_match(
     };
     let (slot, _) = bracket_team(competition, winner)?;
     competition.set_result_code(i16::from_be_bytes(competition.cup_team(slot)));
-    Ok(fixture)
+    Ok(())
 }
 
 /// The team word of the cup's team in bracket place `slot` (its `{country, ordinal}`).
@@ -887,19 +959,19 @@ fn advance_winners(competition: &mut RunningCompetition) -> Result<(), CupPlayEr
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::competition::cup::{CupRecord, CupStart, NoComponents, hooks, start_cup};
     use crate::competition::start::Pitch;
 
     /// Two legs, extra time and penalties.
-    const TWO_LEGGED: u8 = 0x94;
+    pub(crate) const TWO_LEGGED: u8 = 0x94;
 
     /// One leg, extra time and penalties.
-    const ONE_LEG: u8 = 0x54;
+    pub(crate) const ONE_LEG: u8 = 0x54;
 
     /// One leg, no extra time, no penalties: a replay.
-    const REPLAYED: u8 = 0x40;
+    pub(crate) const REPLAYED: u8 = 0x40;
 
     /// A match's normal time, extra time and penalties, each the home side's and the away
     /// side's.
@@ -974,7 +1046,7 @@ mod tests {
     }
 
     /// A cup of `teams` started, its draw kept in order, its rounds' rules `rules`.
-    fn started(count: i8, rules: [u8; 6]) -> RunningCompetition {
+    pub(crate) fn started(count: i8, rules: [u8; 6]) -> RunningCompetition {
         let record = CupRecord {
             comp_id: 109,
             begin_month: 0x40,

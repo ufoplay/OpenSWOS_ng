@@ -322,7 +322,54 @@ pub fn play_result(
     teams: &impl TableTeams,
     rng: &mut Rng,
 ) -> Result<Fixture, PlayError> {
-    let fixture = fixture(competition, rules, components.split, teams)?;
+    let played = begin_result(
+        competition,
+        tournament,
+        (rules, components.split),
+        results,
+        teams,
+        rng,
+    )?;
+    advance_result(competition, tournament, (rules, components.split), &played)?;
+    record_result(
+        competition,
+        tournament,
+        (rules, components),
+        &played,
+        teams,
+        rng,
+    )?;
+    Ok(played.fixture)
+}
+
+/// A league's fixture played as far as its result: its fixture, its sides and its normal time's
+/// score.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeagueResult {
+    /// The fixture.
+    pub fixture: Fixture,
+    /// Its sides.
+    pub sides: Sides,
+    /// Its score.
+    pub score: Score,
+}
+
+/// The league's next fixture's result ([`play_result`]'s first part, upstream's up to
+/// `ProcessDIYLeagueMatchResultAndCareerUpdates`'s result, which the career's records follow):
+/// the fixture found, the match begun and kept, its normal time asked of `results`.
+///
+/// # Errors
+///
+/// [`PlayError`] when the fixture cannot be found or the result cannot be given.
+pub fn begin_result(
+    competition: &mut RunningCompetition,
+    tournament: &mut TournamentState,
+    (rules, split): (&LeagueRules<'_>, &mut SplitState),
+    results: &mut impl MatchResults,
+    teams: &impl TableTeams,
+    rng: &mut Rng,
+) -> Result<LeagueResult, PlayError> {
+    let fixture = fixture(competition, rules, split, teams)?;
     competition.set_match_started(1);
     keep_progress(competition, tournament);
     let venue = if competition.play_each_team() == NEUTRAL_ROUNDS {
@@ -340,7 +387,28 @@ pub fn play_result(
         away: competition.row(fixture.away).team,
     };
     let score: Score = results.normal_time(competition, sides, &setup, rng)?;
-    advance(competition, fixture, rules.splits, components.split)?;
+    Ok(LeagueResult {
+        fixture,
+        sides,
+        score,
+    })
+}
+
+/// A played fixture's progress ([`play_result`]'s second part, upstream's
+/// `DIY_AdvanceLeagueProgressAfterMatch` and the sync after it, which the career's statistics
+/// follow): the progress advanced, the career club's part noted and kept.
+///
+/// # Errors
+///
+/// [`PlayError`] when the progress cannot advance.
+pub fn advance_result(
+    competition: &mut RunningCompetition,
+    tournament: &mut TournamentState,
+    (rules, split): (&LeagueRules<'_>, &mut SplitState),
+    played: &LeagueResult,
+) -> Result<(), PlayError> {
+    let fixture = played.fixture;
+    advance(competition, fixture, rules.splits, split)?;
     let career = [fixture.home, fixture.away]
         .into_iter()
         .any(|row| competition.row(row).team == CAREER_CLUB);
@@ -348,6 +416,25 @@ pub fn play_result(
         competition.set_career_team_involved(1);
     }
     keep_progress(competition, tournament);
+    Ok(())
+}
+
+/// A played fixture's result recorded ([`play_result`]'s last part): the match counted, the
+/// result in the table, a split's and a league phase's parts, the qualifiers once the season is
+/// played.
+///
+/// # Errors
+///
+/// [`PlayError`] when a split's stage cannot freeze, or the table cannot be sorted.
+pub fn record_result(
+    competition: &mut RunningCompetition,
+    tournament: &mut TournamentState,
+    (rules, components): (&LeagueRules<'_>, &mut Components<'_>),
+    played: &LeagueResult,
+    teams: &impl TableTeams,
+    rng: &mut Rng,
+) -> Result<(), PlayError> {
+    let LeagueResult { fixture, score, .. } = *played;
     competition.set_matches_played_count(competition.matches_played_count().wrapping_add(1));
     let points = competition.points_for_win();
     if fixture.home == fixture.away {
@@ -382,7 +469,7 @@ pub fn play_result(
     if competition.min_substitutes() == 0 {
         update_qualifiers(competition, tournament, rules, teams)?;
     }
-    Ok(fixture)
+    Ok(())
 }
 
 /// A line that was `before` with both sides' counts of a match: `home`'s and `away`'s, each

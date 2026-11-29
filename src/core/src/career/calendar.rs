@@ -17,11 +17,16 @@
 
 use thiserror::Error;
 
+mod progress;
+
+pub use progress::{record_bracket, record_league, reset_progress};
+
 use super::finances::{FinanceError, WorldMoney, deduct_weeks};
 use super::match_stats::Game;
 use super::season_record::SeasonRecordError;
 use super::state::CareerState;
 use crate::competition::cup::{round_name, stage_name};
+use crate::competition::league::PlayError;
 use crate::competition::national_cups::{NationalCup, round_name_index};
 use crate::competition::running::{
     CUP_ROUND_LEGS, CUP_ROUND_PENALTIES, PHASE_START_MONTHS, PROG_TABLE,
@@ -123,6 +128,15 @@ pub enum CalendarError {
     /// The season's record at its end.
     #[error(transparent)]
     SeasonRecord(#[from] SeasonRecordError),
+    /// A team of no record (upstream reads past the selection).
+    #[error("no team of identity {0}")]
+    NoTeam(i32),
+    /// A league's fixture not walked.
+    #[error(transparent)]
+    League(#[from] PlayError),
+    /// A league's walk that does not end (upstream walks on forever).
+    #[error("a league's walk that does not end")]
+    Endless,
 }
 
 /// What a world's own components do as a day of the calendar passes (upstream World 2026-27's;

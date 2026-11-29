@@ -1005,37 +1005,77 @@ pub(crate) extern "C-unwind" fn CupRecord_Match(
 ) {
 }
 
-/// See [`InitInGameTeams_WithMatchParam`].
+/// Whether a career's match test asks for the career's records of a match: upstream's form after
+/// it, its contract negotiation's start and its statistics run (M7 #8k1).
+pub(crate) static mut CAREER_MATCH: bool = false;
+
+/// See [`InitInGameTeams_WithMatchParam`]; upstream's when [`CAREER_MATCH`] says so.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn UpdateCareerPlayersFormAfterMatch(
-    _competition: *mut u8,
-    _team1: *mut u8,
-    _team2: *mut u8,
-    _goals1: u16,
-    _goals2: u16,
+pub(crate) unsafe extern "C-unwind" fn UpdateCareerPlayersFormAfterMatch(
+    competition: *mut u8,
+    team1: *mut u8,
+    team2: *mut u8,
+    goals1: u16,
+    goals2: u16,
 ) {
+    // SAFETY: the caller's; a plain read of a global the lock's holder owns.
+    unsafe {
+        if CAREER_MATCH {
+            super::bindings::career_status_c::upstream_UpdateCareerPlayersFormAfterMatch(
+                competition.cast(),
+                team1.cast(),
+                team2.cast(),
+                goals1,
+                goals2,
+            );
+        }
+    }
 }
 
-/// See [`InitInGameTeams_WithMatchParam`].
+/// See [`InitInGameTeams_WithMatchParam`]; upstream's when [`CAREER_MATCH`] says so.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn BeginContractNegotiationSequence(
-    _competition: *mut u8,
-    _team: *mut u8,
-    _opponent: *mut u8,
+pub(crate) unsafe extern "C-unwind" fn BeginContractNegotiationSequence(
+    competition: *mut u8,
+    team: *mut u8,
+    opponent: *mut u8,
 ) {
+    // SAFETY: the caller's; a plain read of a global the lock's holder owns.
+    unsafe {
+        if CAREER_MATCH {
+            super::bindings::career_season_c::upstream_BeginContractNegotiationSequence(
+                competition.cast(),
+                team.cast(),
+                opponent.cast(),
+            );
+        }
+    }
 }
 
-/// See [`InitInGameTeams_WithMatchParam`].
+/// See [`InitInGameTeams_WithMatchParam`]; upstream's when [`CAREER_MATCH`] says so.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn Career_UpdateStatsAfterMatch(
-    _team1: *mut u8,
-    _team2: *mut u8,
-    _kind: u16,
-    _goals: u16,
-    _aggregate: u16,
-    _penalty: u16,
-    _flags: u16,
+pub(crate) unsafe extern "C-unwind" fn Career_UpdateStatsAfterMatch(
+    team1: *mut u8,
+    team2: *mut u8,
+    kind: u16,
+    goals: u16,
+    aggregate: u16,
+    penalty: u16,
+    flags: u16,
 ) {
+    // SAFETY: the caller's; a plain read of a global the lock's holder owns.
+    unsafe {
+        if CAREER_MATCH {
+            super::bindings::career_status_c::upstream_Career_UpdateStatsAfterMatch(
+                team1.cast(),
+                team2.cast(),
+                kind,
+                goals,
+                aggregate,
+                penalty,
+                flags,
+            );
+        }
+    }
 }
 
 /// See [`InitInGameTeams_WithMatchParam`].
@@ -1691,6 +1731,27 @@ pub(crate) extern "C-unwind" fn WorldCups_RoundStringIndex(
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldPlayoff_RoundName(_round: u16, _rounds: u16) -> *const u8 {
     std::ptr::null()
+}
+
+/// Whether a world's play-off the career club plays holds the play-offs' slot as the career's
+/// league ends (src/world_playoff.c `WorldPlayoff_CareerLeagueEnded`): no world here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_CareerLeagueEnded() -> i32 {
+    0
+}
+
+/// Whether a world's Serie D cup's tie holds the play-offs' slot (src/world_cupd.c
+/// `CupD_InSlot4`): no world here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CupD_InSlot4() -> i32 {
+    0
+}
+
+/// Whether a world's Super Cup's tie holds the play-offs' slot (src/world_supercup.c
+/// `SuperCup_InSlot4`): no world here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SuperCup_InSlot4() -> i32 {
+    0
 }
 
 /// The career calendar's cache's bytes (src/career_key_cache.c `KEY_CACHE_BUF_SIZE`).

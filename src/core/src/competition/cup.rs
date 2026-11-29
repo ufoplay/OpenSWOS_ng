@@ -15,10 +15,12 @@ mod rounds;
 mod world_knockout;
 
 pub use hooks::{CupHooks, DecidedTie, NoComponents};
+#[cfg(test)]
+pub(crate) use play::tests as play_tests;
 pub(crate) use play::winners_first;
 pub use play::{
-    CupFixture, CupPlayError, Decision, ResultFlags, cup_fixture, decide, next_round,
-    play_cup_match,
+    CupFixture, CupPlayError, CupResult, Decision, ResultFlags, cup_fixture, decide,
+    decide_cup_match, end_cup_round, next_round, play_cup_match, record_cup_match,
 };
 pub use rounds::{round_name, stage_name};
 pub use world_knockout::WorldKnockout;

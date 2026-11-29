@@ -230,7 +230,7 @@ impl Held {
 
     /// The team of number `bytes` as a competition loads it: its identity, its controls, its
     /// prices; none the cache holds not (the menus' current team among them).
-    fn loaded(&self, bytes: TeamBytes) -> Option<LoadedTeam> {
+    pub(crate) fn loaded(&self, bytes: TeamBytes) -> Option<LoadedTeam> {
         let identity = match self
             .state
             .cached_team(u16::from_be_bytes(bytes), self.auto_advance)?
