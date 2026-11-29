@@ -29,11 +29,13 @@ mod uefa_seeds;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use openswos_common::Exporter;
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::{CompetitionHeader, Continent, SymbolId};
 use openswos_national_teams_json_resource::NationalTeams;
+use openswos_tmd_resource::TmdFileFormat;
 use openswos_world_package_resource::{WorldPackage, WorldTag};
-use openswos_world_rules_resource::{CopaQualifying, NationalSeasons, SeasonEnd};
+use openswos_world_rules_resource::{CopaQualifying, FirstSeasonFile, NationalSeasons, SeasonEnd};
 
 pub use classes::Source;
 pub use competitions::{
@@ -131,6 +133,10 @@ pub struct World {
     national_seasons: Option<NationalSeasons>,
     /// Its national teams (`competitions/national_teams.json`), none for none.
     national_teams: Option<NationalTeams>,
+    /// Its European cups' first season's clubs' files (`rules/europe.json`), none for none.
+    first_season_files: Option<Vec<FirstSeasonFile>>,
+    /// The first season's clubs' records of each file the package holds (`teams/*.TMD`).
+    first_season_clubs: BTreeMap<String, Vec<[u8; crate::sim::RECORD_LEN]>>,
     /// The competitions it plays: those its career index, its country tables or its
     /// qualifying groups name, and the play-offs and blocks their leagues lead to.
     played: BTreeSet<CompetitionRef>,
@@ -427,6 +433,21 @@ impl World {
         self.national_teams.as_ref()
     }
 
+    /// Its European cups' first season's clubs' files (`rules/europe.json`), in their loading
+    /// order; none for a world without them (`career::opening` reads them).
+    #[must_use]
+    pub fn first_season_files(&self) -> Option<&[FirstSeasonFile]> {
+        self.first_season_files.as_deref()
+    }
+
+    /// The records of the first season's clubs' file `file` (`teams/<file>`, its records as
+    /// they are), none when the package does not hold it (the committed one: your copy of the
+    /// game's, which the assembled one holds).
+    #[must_use]
+    pub fn first_season_clubs(&self, file: &str) -> Option<&[[u8; crate::sim::RECORD_LEN]]> {
+        self.first_season_clubs.get(file).map(Vec::as_slice)
+    }
+
     /// The off-file pool serving `country`'s team file, none for none (`rules/team_pools.json`;
     /// upstream `pool_for`: the first of the country's).
     #[must_use]
@@ -707,6 +728,20 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
             .national_teams
             .as_ref()
             .map(|document| document.teams.clone()),
+        first_season_files: package
+            .rules
+            .europe
+            .as_ref()
+            .map(|europe| europe.first_season.clone()),
+        first_season_clubs: package
+            .first_season
+            .iter()
+            .filter_map(|(file, clubs)| {
+                let bytes = TmdFileFormat::export(clubs).ok()?;
+                let (records, _) = bytes.as_chunks::<{ crate::sim::RECORD_LEN }>();
+                Some((file.clone(), records.to_vec()))
+            })
+            .collect(),
         played,
         countries,
         ids,

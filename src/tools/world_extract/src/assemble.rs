@@ -53,7 +53,8 @@ pub fn identity() -> WorldIdentity {
 }
 
 /// World 1996-97 assembled: the committed package in `committed_dir`, the rosters of its
-/// countries from `game`'s team files, and `game`'s pool.
+/// countries from `game`'s team files, `game`'s pool and the European cups' first season's
+/// clubs' files its `rules/europe.json` names.
 ///
 /// # Errors
 ///
@@ -64,6 +65,18 @@ pub fn world_1996_97(committed_dir: &Path, game: &GameCopy) -> Result<WorldPacka
     let world = World::from_package(&package)?;
     package.teams = rosters(&roster_sources(&world), game)?;
     package.pool = Some(game.pool()?);
+    // The European cups' first season's clubs, as the game's files hold them (`.TMD`).
+    let files = package
+        .rules
+        .europe
+        .iter()
+        .flat_map(|europe| &europe.first_season)
+        .map(|first| first.file.clone())
+        .collect::<Vec<_>>();
+    for file in files {
+        let clubs = game.first_season(&file)?;
+        package.first_season.insert(file, clubs);
+    }
     Ok(package)
 }
 
@@ -222,8 +235,8 @@ mod tests {
     fn a_stray_committed_file_is_refused() {
         let dir = tempfile::tempdir().expect("a temp dir");
         std::fs::create_dir(dir.path().join("rules")).expect("rules/");
-        std::fs::write(dir.path().join("rules/europe.json"), "{}").expect("a stray file");
+        std::fs::write(dir.path().join("rules/limits.json"), "{}").expect("a stray file");
         let error = committed(dir.path()).expect_err("an unknown file");
-        assert!(error.to_string().contains("rules/europe.json"), "{error}");
+        assert!(error.to_string().contains("rules/limits.json"), "{error}");
     }
 }

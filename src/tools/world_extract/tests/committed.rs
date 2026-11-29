@@ -13,8 +13,8 @@ use openswos_world_extract::extract::{committed_files, world_1996_97};
 use openswos_world_package_resource::PackageFiles;
 
 /// The committed package's files: eleven competition files (upstream's ten, the national
-/// teams), the career params, nine rules.
-const COMMITTED_FILES: usize = 21;
+/// teams), the career params, ten rules.
+const COMMITTED_FILES: usize = 22;
 
 #[test]
 fn the_committed_package_is_the_extraction() {

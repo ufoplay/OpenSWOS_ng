@@ -2,11 +2,18 @@
 //! from it is a valid package, written as stated, every team its derived ids and checksum.
 //! Skipped without `OPENSWOS_GAME_DIR`.
 
-use openswos_test_utils::data::game_dir;
+use openswos_core::career::opening::OpeningData;
+use openswos_core::sim::RECORD_LEN;
+use openswos_core::world::World;
+use openswos_test_utils::data::{find_ignoring_case, game_dir};
 use openswos_test_utils::{require, tactics_path};
 use openswos_world_extract::check::{builtin_tactics, game_data};
 use openswos_world_extract::commands::assemble_9697;
 use openswos_world_package_resource::WorldPackage;
+
+/// The European cups' first season's clubs: the champions' cup's 16, the cup winners' 32, the
+/// UEFA Cup's 32.
+const FIRST_SEASON_CLUBS: usize = 80;
 
 #[test]
 fn world_1996_97_assembles_from_the_pc_game() {
@@ -32,6 +39,25 @@ fn world_1996_97_assembles_from_the_pc_game() {
             .all(|team| team.canonical),
         "derived checksums are the teams'"
     );
+    // The career's first season's clubs: the game's `.TMD`s' records as they are, in the
+    // world's files' order.
+    let world = World::from_package(&opened.package).expect("a valid world");
+    let opening = OpeningData::of_world(&world).expect("the career's opening");
+    let mut expected = Vec::new();
+    for file in world
+        .first_season_files()
+        .expect("its first season's files")
+    {
+        let path = find_ignoring_case(
+            &find_ignoring_case(&game, "DATA").expect("DATA"),
+            &file.file,
+        )
+        .expect("the game's file");
+        expected.extend(std::fs::read(path).expect("the game's file"));
+    }
+    let first_season = opening.opening(0, 0).first_season.concat();
+    assert_eq!(first_season.len(), FIRST_SEASON_CLUBS * RECORD_LEN);
+    assert_eq!(first_season, expected, "the game's records");
 }
 
 #[test]

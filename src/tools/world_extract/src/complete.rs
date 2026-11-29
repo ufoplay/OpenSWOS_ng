@@ -120,5 +120,8 @@ pub fn world_2627(
         career_params: base.career_params.clone(),
         rules,
         pool,
+        // Its first season's foreign clubs its league phases' (`Career_LoadWorldEuropeTmd`, a
+        // component's), not 96/97's files.
+        first_season: std::collections::BTreeMap::new(),
     })
 }

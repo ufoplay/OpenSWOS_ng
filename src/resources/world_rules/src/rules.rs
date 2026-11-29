@@ -6,6 +6,7 @@ use crate::calendar::Calendar;
 use crate::competition_classes::CompetitionClasses;
 use crate::country_details::CountryDetails;
 use crate::draws::Draws;
+use crate::europe::Europe;
 use crate::file::{RulesFile, read, write};
 use crate::fixtures::Fixtures;
 use crate::league_groups::LeagueGroups;
@@ -55,11 +56,13 @@ pub enum RulesFileKind {
     UefaSeeds,
     /// `national_seasons.json`.
     NationalSeasons,
+    /// `europe.json`.
+    Europe,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -76,6 +79,7 @@ impl RulesFileKind {
         Self::NationalCups,
         Self::UefaSeeds,
         Self::NationalSeasons,
+        Self::Europe,
     ];
 
     /// Its file name in `rules/`.
@@ -98,6 +102,7 @@ impl RulesFileKind {
             Self::NationalCups => NationalCups::FILE_NAME,
             Self::UefaSeeds => UefaSeeds::FILE_NAME,
             Self::NationalSeasons => NationalSeasons::FILE_NAME,
+            Self::Europe => Europe::FILE_NAME,
         }
     }
 
@@ -153,6 +158,8 @@ pub struct Rules {
     pub uefa_seeds: Option<UefaSeeds>,
     /// `national_seasons.json` (optional: none, no national coach's seasons).
     pub national_seasons: Option<NationalSeasons>,
+    /// `europe.json` (optional: none, no first season's files).
+    pub europe: Option<Europe>,
 }
 
 impl Rules {
@@ -199,6 +206,7 @@ impl Rules {
             RulesFileKind::NationalSeasons => {
                 self.national_seasons = Some(read(bytes).map_err(error)?);
             }
+            RulesFileKind::Europe => self.europe = Some(read(bytes).map_err(error)?),
         }
         Ok(())
     }
@@ -231,6 +239,7 @@ impl Rules {
             RulesFileKind::NationalCups => self.national_cups.as_ref().map(write),
             RulesFileKind::UefaSeeds => self.uefa_seeds.as_ref().map(write),
             RulesFileKind::NationalSeasons => self.national_seasons.as_ref().map(write),
+            RulesFileKind::Europe => self.europe.as_ref().map(write),
         }
     }
 }
@@ -245,7 +254,7 @@ mod tests {
             assert_eq!(RulesFileKind::of(kind.file_name()), Some(kind));
         }
         assert_eq!(RulesFileKind::of("career_params.json"), None);
-        assert_eq!(RulesFileKind::of("europe.json"), None);
+        assert_eq!(RulesFileKind::of("limits.json"), None);
     }
 
     #[test]

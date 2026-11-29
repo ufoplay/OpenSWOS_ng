@@ -153,6 +153,8 @@ pub(super) fn world_2627(
                 drawn: None,
                 ..seasons
             }),
+        // Its first season's foreign clubs its league phases' (a component's): no files.
+        europe: None,
     })
 }
 
@@ -691,6 +693,7 @@ mod tests {
             national_cups: None,
             uefa_seeds: None,
             national_seasons: None,
+            europe: None,
         }
     }
 

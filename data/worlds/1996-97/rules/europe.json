@@ -1,0 +1,16 @@
+{
+  "first_season": [
+    {
+      "cup": "_euroCup",
+      "file": "EUROCUP.TMD"
+    },
+    {
+      "cup": "_cupWinnersCup",
+      "file": "EUROCWC.TMD"
+    },
+    {
+      "cup": "_uefaCup",
+      "file": "UEFACUP.TMD"
+    }
+  ]
+}

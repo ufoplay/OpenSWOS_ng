@@ -6,6 +6,7 @@ use openswos_common::{Importer, TeamFileNumber};
 use openswos_poolplyr_resource::{PoolFile, PoolFileFormat};
 use openswos_team_resource::{TeamFile, TeamFileFormat};
 use openswos_test_utils::data::find_ignoring_case;
+use openswos_tmd_resource::{TmdFile, TmdFileFormat};
 use openswos_world_package_resource::POOL_FILE;
 
 use crate::error::ExtractError;
@@ -62,6 +63,16 @@ impl GameCopy {
     pub fn pool(&self) -> Result<PoolFile, ExtractError> {
         let (path, bytes) = self.read(POOL_FILE)?;
         PoolFileFormat::import(&bytes).map_err(|source| ExtractError::Pool { path, source })
+    }
+
+    /// A European cup's first season's clubs, the file `name` of `DATA/` (`EUROCUP.TMD`).
+    ///
+    /// # Errors
+    ///
+    /// When the game lacks it or it does not decode.
+    pub fn first_season(&self, name: &str) -> Result<TmdFile, ExtractError> {
+        let (path, bytes) = self.read(name)?;
+        TmdFileFormat::import(&bytes).map_err(|source| ExtractError::FirstSeason { path, source })
     }
 
     /// The file `name` of `DATA/`, and where it is.

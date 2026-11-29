@@ -20,9 +20,10 @@ use openswos_career_save_resource::SeasonInformation;
 use openswos_common::TeamFileNumber;
 use openswos_core::career::european_entries::TMD_POOL;
 use openswos_core::career::finances::NoWorldMoney;
-use openswos_core::career::init_career::{CareerOpening, NoCareerComponents, init_career};
+use openswos_core::career::init_career::{NoCareerComponents, init_career};
 use openswos_core::career::national::NationalTeam;
 use openswos_core::career::new_season::{NewSeasonWorld, NoNewSeasonComponents};
+use openswos_core::career::opening::{OpeningData, template_contests};
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::roster::NoWorldSquad;
 use openswos_core::career::season_start::StartPlay;
@@ -35,10 +36,13 @@ use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_core::competition::start::Pitch;
 use openswos_core::sim::RECORD_LEN;
+use openswos_core::world::World;
 use openswos_oracle::Oracle;
 use openswos_oracle::rng::RandState;
 use openswos_rng::Generator;
 use openswos_save_json_resource::SaveString;
+use openswos_test_utils::{assets_path, world_1996_97_path};
+use openswos_world_package_resource::{PackageFiles, WorldPackage};
 use season_harness::{
     ORDINAL_OFFSET, Ours, Setting, WORLD, compare, files_of, no_adjust, play_prepared,
 };
@@ -84,13 +88,12 @@ const STEPS: u8 = 50;
 /// See [`POOL_PRICE_AT`].
 const ABROAD: u8 = 9;
 
-/// The European cups' templates' files upstream loads their first season's clubs from
-/// (`LoadSomeEuroCup`), each its cup's contest.
-const FIRST_SEASON_FILES: [(&str, usize); 3] = [
-    ("data/eurocup.tmd", 0),
-    ("data/eurocwc.tmd", 1),
-    ("data/uefacup.tmd", 2),
-];
+/// The files upstream loads the first season's clubs from (`LoadSomeEuroCup`), in the world's
+/// files' order (`rules/europe.json`).
+const FIRST_SEASON_FILES: [&str; 3] = ["data/eurocup.tmd", "data/eurocwc.tmd", "data/uefacup.tmd"];
+
+/// A `WORLD.ini` for the committed package (its fingerprint not read here).
+const WORLD_INI: &str = "tag = 9697\nname = World 1996-97\nfingerprint = 0000000000000000\n";
 
 /// The session's built-in tactics (before the user slots).
 const BUILT_IN: usize = 12;
@@ -135,6 +138,38 @@ fn first_season_of(list: &[u8], club: &[u8; RECORD_LEN]) -> Vec<[u8; RECORD_LEN]
             record
         })
         .collect()
+}
+
+/// The first season's files of the career's opening (each European cup's template list's
+/// clubs, the committed `.TMD`'s first club renumbered, in the world's files' order) and the
+/// world of the committed package with them (`teams/*.TMD`, as the assembled one holds them).
+fn first_season_world() -> (Vec<Vec<[u8; RECORD_LEN]>>, World) {
+    let templates = template_contests(&WORLD).expect("the templates");
+    let bytes =
+        std::fs::read(assets_path().join("TMD").join("EUROCUP.TMD")).expect("the committed TMD");
+    let (records, _) = bytes.as_chunks::<RECORD_LEN>();
+    let [club, ..] = records else {
+        panic!("a club");
+    };
+    let mut files = PackageFiles::read_dir(&world_1996_97_path()).expect("the committed package");
+    files
+        .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
+        .expect("a safe path");
+    let mut first_season = Vec::new();
+    for file in WORLD
+        .first_season_files()
+        .expect("its first season's files")
+    {
+        let contest = WORLD.career_contest(&file.cup).expect("a cup's contest");
+        let clubs = first_season_of(&templates.team_lists[contest], club);
+        files
+            .insert(&format!("teams/{}", file.file), clubs.concat())
+            .expect("a safe path");
+        first_season.push(clubs);
+    }
+    let opened = WorldPackage::from_files(&files).expect("the package opens");
+    let world = World::from_package(&opened.package).expect("a valid world");
+    (first_season, world)
 }
 
 /// The career of case `index` prepared on ours for its start.
@@ -187,6 +222,30 @@ fn reset_primary(oracle: &mut Oracle) {
 }
 
 #[test]
+fn a_career_s_contests_begin_as_upstream_s_templates() {
+    let mut oracle = Oracle::lock();
+    let lengths = oracle.career_contest_list_lengths();
+    let empty: Vec<Vec<u8>> = lengths
+        .iter()
+        .map(|len| vec![0; len.unwrap_or_default()])
+        .collect();
+    oracle.set_career_contests(&(empty, [0; 2], [CupPick::Empty.id(); 5]));
+    let _ = oracle.career_contest_list_lengths();
+    let (lists, dynamic, picks) = oracle.career_contests();
+    let ours = template_contests(&WORLD).expect("the templates");
+    for (contest, (theirs, our)) in lists.iter().zip(&ours.team_lists).enumerate() {
+        assert_eq!(our, theirs, "contest {contest}'s list");
+    }
+    assert_eq!(ours.team_lists.len(), lists.len(), "the contests");
+    assert_eq!(ours.dynamic, dynamic, "the counts the career keeps");
+    assert_eq!(
+        ours.pick_list.map(CupPick::id),
+        picks,
+        "no season's competitions"
+    );
+}
+
+#[test]
 fn a_new_career_begins_as_upstream_s() {
     let mut oracle = Oracle::lock();
     let (records, (_, counted), _) = oracle.national_jobs();
@@ -200,12 +259,16 @@ fn a_new_career_begins_as_upstream_s() {
             skill,
         })
         .collect();
-    // The contests' copies their templates (as upstream makes them).
+    // The career's opening the world's data: its contests their records', its first season's
+    // files synthetic (the committed `.TMD`'s first club renumbered as each cup's template
+    // lists), the world of the committed package with them.
     let lengths = oracle.career_contest_list_lengths();
     let empty: Vec<Vec<u8>> = lengths
         .iter()
         .map(|len| vec![0; len.unwrap_or_default()])
         .collect();
+    let (first_season, tmd_world) = first_season_world();
+    let data = OpeningData::of_world(&tmd_world).expect("the career's opening");
     for index in 0..CASES {
         let club = club_of(index);
         let setting = Setting {
@@ -219,18 +282,10 @@ fn a_new_career_begins_as_upstream_s() {
             adjust: no_adjust,
         };
         oracle.set_career_contests(&(empty.clone(), [0; 2], [CupPick::Empty.id(); 5]));
-        let _ = oracle.career_contest_list_lengths();
-        let (lists, dynamic, picks) = oracle.career_contests();
-        let fresh = Contests {
-            team_lists: lists.clone(),
-            dynamic,
-            pick_list: picks.map(|id| CupPick::of_id(id).expect("a pick")),
-        };
         let pool = pool_of(index);
         let tick = u16::try_from(index * 4097).expect("a tick");
         let mut tactics = core_tactics(&oracle.compiled_tactics());
         reset_primary(&mut oracle);
-        let mut first_season = Vec::new();
         let (outcome, played) = play_prepared(
             &mut oracle,
             &setting,
@@ -242,11 +297,6 @@ fn a_new_career_begins_as_upstream_s() {
                 table.fill(EARLIER_DIY_STATE);
             },
             |ours| {
-                let template = ours.state.club[..RECORD_LEN].try_into().expect("a record");
-                for (_, contest) in FIRST_SEASON_FILES {
-                    first_season.push(first_season_of(&lists[contest], &template));
-                }
-                let all: Vec<[u8; RECORD_LEN]> = first_season.iter().flatten().copied().collect();
                 let params = CareerParams::default();
                 let world = NewSeasonWorld {
                     world: &WORLD,
@@ -264,12 +314,7 @@ fn a_new_career_begins_as_upstream_s() {
                     cups: &[],
                     friendly: &none,
                 };
-                let opening = CareerOpening {
-                    team: club,
-                    tick,
-                    first_season: &all,
-                    contests: &fresh,
-                };
+                let opening = data.opening(club, tick);
                 init_career(
                     &mut ours.state,
                     (&mut ours.competition, &mut ours.tournament),
@@ -285,7 +330,7 @@ fn a_new_career_begins_as_upstream_s() {
         let mut files: Vec<(String, Vec<u8>)> = FIRST_SEASON_FILES
             .iter()
             .zip(&first_season)
-            .map(|(&(name, _), records)| (name.to_owned(), records.concat()))
+            .map(|(&name, records)| (name.to_owned(), records.concat()))
             .collect();
         files.push((POOL_FILE.to_owned(), pool.concat()));
         oracle.set_loaded_files(files);

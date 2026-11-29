@@ -42,6 +42,14 @@ pub enum ExtractError {
         /// Why.
         source: TeamFileError,
     },
+    /// A first season's clubs' file of the game's does not decode.
+    #[error("{path}: {source}")]
+    FirstSeason {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        source: openswos_tmd_resource::TmdFileError,
+    },
     /// The game's pool does not decode.
     #[error("{path}: {source}")]
     Pool {

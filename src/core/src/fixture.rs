@@ -157,6 +157,7 @@ pub(crate) fn package_with(changes: &[(&str, &str, &str)]) -> WorldPackage {
         career_params: None,
         rules: rules(),
         pool: None,
+        first_season: BTreeMap::new(),
     }
 }
 
@@ -296,6 +297,7 @@ pub(crate) fn rules() -> Rules {
         national_cups: None,
         uefa_seeds: None,
         national_seasons: None,
+        europe: None,
     }
 }
 

@@ -13,6 +13,7 @@ use openswos_competitions_json_resource::{
 use openswos_national_teams_json_resource::{NationalTeamsDocument, NationalTeamsJsonFormat};
 use openswos_poolplyr_resource::{PoolFile, PoolFileError, PoolFileFormat};
 use openswos_team_json_resource::{TeamJsonDocument, TeamJsonError, TeamJsonFormat};
+use openswos_tmd_resource::{TmdFile, TmdFileError, TmdFileFormat};
 use openswos_world_rules_resource::{Rules, RulesError, RulesFileKind};
 use thiserror::Error;
 
@@ -56,6 +57,11 @@ pub const CAREER_PARAMS_JSON: &str = "career_params.json";
 /// `LoadPoolplyrDat`, scripts/world_import.py `write_pool`).
 pub const POOL_FILE: &str = "POOLPLYR.DAT";
 
+/// The extension of a European cup's first season's clubs' file, in `teams/` (upstream
+/// src/career_teams.c `LoadSomeEuroCup`: `data/eurocup.tmd` and the others, your copy of the
+/// game's).
+const TMD_EXTENSION: &str = ".TMD";
+
 /// What an RNC-packed file starts with (upstream tools/swosdata/lib/rnc_archive.c; src/rnc.c
 /// `RNC_SIG_V1` adds the method byte). World 2026-27's pool is packed, and is not read (D9). An
 /// unpacked pool cannot start so: its third byte is a player's place in his squad, under 16.
@@ -87,6 +93,8 @@ pub struct WorldPackage {
     pub rules: Rules,
     /// Its foreign players' pool (`teams/POOLPLYR.DAT`), if it has one unpacked.
     pub pool: Option<PoolFile>,
+    /// Its European cups' first season's clubs (`teams/*.TMD`), by file name.
+    pub first_season: BTreeMap<String, TmdFile>,
 }
 
 /// A package as opened: the package, its fingerprint check, and what was not read.
@@ -151,6 +159,14 @@ pub enum WorldPackageError {
     /// The foreign players' pool does not read or write.
     #[error("{TEAMS_FOLDER}/{POOL_FILE}: {0}")]
     Pool(PoolFileError),
+    /// A first season's clubs' file does not read or write.
+    #[error("{TEAMS_FOLDER}/{file}: {source}")]
+    FirstSeason {
+        /// The file.
+        file: String,
+        /// Why.
+        source: TmdFileError,
+    },
 }
 
 /// A `competitions/` file of its own format's error.
@@ -178,6 +194,7 @@ impl WorldPackage {
             career_params: None,
             rules: Rules::default(),
             pool: None,
+            first_season: BTreeMap::new(),
         };
         let mut ignored = Vec::new();
         for (path, bytes) in files.iter() {
@@ -234,6 +251,15 @@ impl WorldPackage {
                 Entry::Pool => {
                     package.pool =
                         Some(PoolFileFormat::import(bytes).map_err(WorldPackageError::Pool)?);
+                }
+                Entry::FirstSeason(file) => {
+                    let clubs = TmdFileFormat::import(bytes).map_err(|source| {
+                        WorldPackageError::FirstSeason {
+                            file: file.to_owned(),
+                            source,
+                        }
+                    })?;
+                    package.first_season.insert(file.to_owned(), clubs);
                 }
                 Entry::Ignored => ignored.push(path.to_owned()),
             }
@@ -299,6 +325,14 @@ impl WorldPackage {
         if let Some(pool) = &self.pool {
             let bytes = PoolFileFormat::export(pool).map_err(WorldPackageError::Pool)?;
             files.insert(&format!("{TEAMS_FOLDER}/{POOL_FILE}"), bytes)?;
+        }
+        for (file, clubs) in &self.first_season {
+            let bytes =
+                TmdFileFormat::export(clubs).map_err(|source| WorldPackageError::FirstSeason {
+                    file: file.clone(),
+                    source,
+                })?;
+            files.insert(&format!("{TEAMS_FOLDER}/{file}"), bytes)?;
         }
         if let Some(manifest) = &self.manifest {
             let bytes = ModManifestFormat::export(manifest).map_err(WorldPackageError::Manifest)?;
@@ -367,6 +401,8 @@ enum Entry<'a> {
     Rules(RulesFileKind),
     /// The world's foreign players' pool.
     Pool,
+    /// A European cup's first season's clubs.
+    FirstSeason(&'a str),
     /// Something this port does not read.
     Ignored,
 }
@@ -388,6 +424,12 @@ fn classify(path: &str) -> Entry<'_> {
         Entry::Manifest
     } else if in_folder(TEAMS_FOLDER, POOL_FILE) {
         Entry::Pool
+    } else if let Some(file) = path
+        .strip_prefix(TEAMS_FOLDER)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .filter(|name| !name.contains('/') && name.ends_with(TMD_EXTENSION))
+    {
+        Entry::FirstSeason(file)
     } else if in_folder(RULES_FOLDER, CAREER_PARAMS_JSON) {
         Entry::CareerParams
     } else if let Some(kind) = path
@@ -596,14 +638,14 @@ mod tests {
     fn only_the_known_rules_are_read() {
         let mut files = files();
         files
-            .insert("rules/europe.json", b"{}".to_vec())
+            .insert("rules/limits.json", b"{}".to_vec())
             .expect("a safe path");
         files
             .insert("rules/sub/career_params.json", b"{}".to_vec())
             .expect("a safe path");
         let opened = WorldPackage::from_files(&files).expect("a package");
         assert_eq!(opened.package.career_params, None);
-        assert!(opened.ignored.contains(&"rules/europe.json".to_owned()));
+        assert!(opened.ignored.contains(&"rules/limits.json".to_owned()));
         assert!(
             opened
                 .ignored

@@ -8,14 +8,15 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use openswos_common::{Exporter, TeamFileNumber};
-use openswos_competitions_json_resource::{CompetitionsFile, Continent};
+use openswos_competitions_json_resource::{CompetitionsFile, Continent, SymbolId};
 use openswos_oracle::tables::{self, CountryEntry};
 use openswos_world_package_resource::{
     CAREER_PARAMS_JSON, COMPETITIONS_FOLDER, Fingerprint, PackageFiles, RULES_FOLDER, WORLD_INI,
     WorldIni, WorldIniFormat, WorldPackage,
 };
 use openswos_world_rules_resource::{
-    Calendar, CountryDetail, CountryDetails, Fixtures, Rules, Season, SeasonEnd, TeamFiles,
+    Calendar, CountryDetail, CountryDetails, Europe, FirstSeasonFile, Fixtures, Rules, Season,
+    SeasonEnd, TeamFiles,
 };
 
 use crate::assemble::identity;
@@ -38,6 +39,16 @@ pub(crate) const OWN_COUNTRY_FIRST: bool = true;
 /// Whether careers keep the players' own squad numbers: not in 96/97 (upstream
 /// src/world_baked.c, `World_SquadNumbers` answers 0 outside a world).
 const SQUAD_NUMBERS: bool = false;
+
+/// The European cups' first season's clubs' files, in the order a new career loads them
+/// (src/career_init.c `InitCareer`'s `LoadSomeEuroCup` calls; src/career_teams.c's names,
+/// `_aDataEurocupTmd`, `_aDataEurocwcTmd`, `_aDataUefacupTmd`): each cup by its record's id,
+/// its file as your copy of the game names it.
+const FIRST_SEASON: [(&str, &str); 3] = [
+    ("_euroCup", "EUROCUP.TMD"),
+    ("_cupWinnersCup", "EUROCWC.TMD"),
+    ("_uefaCup", "UEFACUP.TMD"),
+];
 
 /// Whether a tournament's groups may be odd-sized in 96/97: no (upstream diy_competition.c
 /// `InitDIYLeagueFromRecord` panics 0x1313 in 96/97 only).
@@ -161,6 +172,15 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
         uefa_seeds: None,
         // A national coach's seasons: with the national teams, after the rules.
         national_seasons: None,
+        europe: Some(Europe {
+            first_season: FIRST_SEASON
+                .iter()
+                .map(|&(cup, file)| FirstSeasonFile {
+                    cup: SymbolId(cup.to_owned()),
+                    file: file.to_owned(),
+                })
+                .collect(),
+        }),
     })
 }
 
