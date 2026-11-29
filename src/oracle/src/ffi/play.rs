@@ -699,7 +699,7 @@ pub(crate) fn slot_call(
 
 /// The copy career contest `contest` is played in (`_careerContests[contest].competitionCopy`),
 /// none for a contest past the index.
-fn contest_copy(contest: usize) -> *mut u8 {
+pub(super) fn contest_copy(contest: usize) -> *mut u8 {
     use super::bindings::competition_data_c as data;
     // SAFETY: a plain read of a global the lock's holder owns.
     unsafe { data::_careerContests }

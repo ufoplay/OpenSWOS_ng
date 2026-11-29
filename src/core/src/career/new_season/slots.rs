@@ -340,7 +340,7 @@ pub(super) fn primary(world: &crate::world::World, entries: &[Entry]) -> Option<
 
 /// The competition of a table's entry and its career contest: a record's, a contest copy's;
 /// none for a mark, the end or none (upstream reads a competition there).
-fn placed_of(
+pub(super) fn placed_of(
     world: &crate::world::World,
     entry: Entry,
 ) -> Result<(CompetitionRef, Option<usize>), NewSeasonError> {

@@ -9,6 +9,8 @@
 #![cfg(not(oracle_unavailable))]
 
 mod career_harness;
+#[path = "career_new_season/loaded.rs"]
+mod loaded;
 mod phase_host;
 mod season_harness;
 mod sim_setup;

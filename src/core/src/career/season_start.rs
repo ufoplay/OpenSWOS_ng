@@ -244,7 +244,7 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use openswos_competitions_json_resource::SymbolId;
     use openswos_team_resource::TeamControls;
 
@@ -273,7 +273,7 @@ mod tests {
     const CUPS: u8 = 1;
 
     /// A world of no team file.
-    struct NoFiles;
+    pub(crate) struct NoFiles;
 
     impl TeamFiles for NoFiles {
         fn records(&self, _: u8) -> Option<Vec<[u8; RECORD_LEN]>> {
@@ -289,7 +289,7 @@ mod tests {
     }
 
     /// `f` on the start's play of no team file, no schedule, no split, no component.
-    fn with_play<T>(
+    pub(crate) fn with_play<T>(
         f: impl FnOnce(&mut StartPlay<'_, '_, NoFiles, fn(u8) -> Option<u8>>) -> T,
     ) -> T {
         let numbering = numbering(false);

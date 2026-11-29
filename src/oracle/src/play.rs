@@ -477,6 +477,29 @@ impl Oracle {
         ffi::match_day::season_game(record, division)
     }
 
+    /// Upstream's loaded career's rebuild (`RebuildPointersAfterLoad`) on the career's
+    /// globals, the competitions' pointers none first, a club's career: the competition, the
+    /// tournament's state and no menus after, and the current, secondary, tertiary, quaternary
+    /// and play-offs' competitions' addresses after.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn rebuild_after_load(&mut self) -> Result<(Advanced, [usize; 5]), u16> {
+        ffi::match_day::rebuild_after_load()
+    }
+
+    /// The address of compiled record `record` (none of no such record) and of career contest
+    /// `contest`'s copy (0 past the contests), as [`Oracle::rebuild_after_load`] reads them.
+    #[must_use]
+    pub fn competition_addresses(
+        &mut self,
+        record: Option<crate::league::CompiledRecord>,
+        contest: usize,
+    ) -> (Option<usize>, usize) {
+        ffi::match_day::addresses(record, contest)
+    }
+
     /// The files upstream's loads are given (`LoadFileEx`: each its name and bytes; none, every
     /// load unreachable).
     pub fn set_loaded_files(&mut self, files: Vec<(String, Vec<u8>)>) {

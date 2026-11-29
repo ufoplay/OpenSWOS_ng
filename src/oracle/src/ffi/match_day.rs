@@ -280,6 +280,44 @@ pub(crate) fn new_season(scratch: &[u8]) -> Result<(Advanced, crate::play::Messa
     outcome.map(|()| ((image(), read(), Vec::new()), shown))
 }
 
+/// Upstream's loaded career's rebuild (`RebuildPointersAfterLoad`) on the career's globals, the
+/// competitions' pointers none first (as a fresh load finds them), a club's career (the save's
+/// country and pick list upstream's loader's, unread): the competition, the tournament's state
+/// and no menus after, and the competitions' pointers after (`_currentCompetitionPtr`, `_secondaryCompetitionPtr`,
+/// `_tertiaryCompetitionPtr`, `_quaternaryCompetitionPtr`, `_diyCompetitionPtr`: addresses);
+/// or its halt.
+pub(crate) fn rebuild_after_load() -> Result<(Advanced, [usize; 5]), u16> {
+    set_up();
+    clear_pointers();
+    // SAFETY: upstream's function on the globals set.
+    let outcome = super::halting(|| unsafe {
+        super::bindings::career_init_c::RebuildPointersAfterLoad();
+    });
+    // SAFETY: plain reads of globals the lock's holder owns.
+    let pointers = unsafe {
+        [
+            typed::_currentCompetitionPtr.addr(),
+            typed::_secondaryCompetitionPtr.addr(),
+            typed::_tertiaryCompetitionPtr.addr(),
+            typed::_quaternaryCompetitionPtr.addr(),
+            typed::_diyCompetitionPtr.addr(),
+        ]
+    };
+    clear_pointers();
+    tear_down();
+    outcome.map(|()| ((image(), read(), Vec::new()), pointers))
+}
+
+/// The address of compiled record `record` (none of no such record), of career contest
+/// `contest`'s copy (null past the contests).
+pub(crate) fn addresses(
+    record: Option<crate::league::CompiledRecord>,
+    contest: usize,
+) -> (Option<usize>, usize) {
+    let record = record.and_then(|record| super::league::with_compiled(record, <*mut u8>::addr));
+    (record, super::play::contest_copy(contest).addr())
+}
+
 /// Upstream's new career of club `team` at tick `tick` (`InitCareer`) on the career's globals:
 /// the competition, the tournament's state and no menus after, the chairman's messages shown;
 /// or its halt.

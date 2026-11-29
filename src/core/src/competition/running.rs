@@ -413,6 +413,15 @@ impl RunningCompetition {
         QUALIFIED_BY_DIVISION + (index + 1) * <u16 as Field>::LEN <= IMAGE_LEN
     }
 
+    /// The games played of the standings row at `offset` bytes past the standings' start
+    /// (`DIYTeamStats.gamesPlayed` of a `teamEntryOffsets` entry's row, as upstream reads it,
+    /// whatever the offset): none past the image.
+    #[must_use]
+    pub fn played_at(&self, offset: usize) -> Option<u16> {
+        let at = Self::line_word(0, 0) + offset;
+        (at + <u16 as Field>::LEN <= IMAGE_LEN).then(|| self.get::<u16>(at))
+    }
+
     /// Standings row `index`.
     ///
     /// # Panics

@@ -6,6 +6,7 @@
 //! weeks, the competitions' teams readied, the coach's name on the club, the markets filled, the
 //! season's money; the chairman's message; a new club's trialists or a national coach's squad.
 
+pub mod loaded;
 mod slots;
 
 use thiserror::Error;

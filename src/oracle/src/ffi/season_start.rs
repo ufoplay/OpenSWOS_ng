@@ -180,6 +180,42 @@ pub(crate) fn club_call(call: crate::career::ClubCall) -> Result<Option<i16>, u1
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn BTeam_Reset() {}
 
+/// A loaded career's world's play-off groups' record (src/world_playoff.c
+/// `WorldPlayoff_GroupsRecord`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_GroupsRecord() -> *mut u8 {
+    std::ptr::null_mut()
+}
+
+/// A loaded career's state championship (src/states.c `States_RestoreContest`): none in the
+/// oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn States_RestoreContest() -> *mut u8 {
+    std::ptr::null_mut()
+}
+
+/// A loaded career's other confederation's tie (src/conti_season.c `Conti_RestoreTie`): none
+/// in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Conti_RestoreTie(_index: u16) -> *mut u8 {
+    std::ptr::null_mut()
+}
+
+/// A loaded career's world's play-off slot restored (src/world_playoff.c
+/// `WorldPlayoff_RestoreSlot`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_RestoreSlot() {}
+
+/// A loaded career's Super Cup slot restored (src/world_supercup.c `SuperCup_RestoreSlot`):
+/// none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SuperCup_RestoreSlot() {}
+
+/// A loaded career's Coppa Italia Serie D slot restored (src/world_cupd.c `CupD_RestoreSlot`):
+/// none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CupD_RestoreSlot() {}
+
 /// A season's end (src/bteam.c `BTeam_ReturnAll`: a world's B teams' call-ups back): none in
 /// the oracle's worlds.
 #[unsafe(no_mangle)]
