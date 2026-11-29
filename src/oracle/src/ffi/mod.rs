@@ -23,6 +23,7 @@ pub(crate) mod play;
 pub(crate) mod rng;
 pub(crate) mod rules_library;
 pub(crate) mod running;
+pub(crate) mod save;
 pub(crate) mod season_record;
 pub(crate) mod season_start;
 pub(crate) mod sim;

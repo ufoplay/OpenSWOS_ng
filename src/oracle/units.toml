@@ -1709,7 +1709,7 @@ variables = []
 path = "src/save_format_json.c"
 # The career params' load; a tournament's record loaded as the game's loader appends the Copa
 # (`DataJson_InstallCompetitionGraph`'s dynamic tournaments, at the oracle's first lock).
-functions = ["DataJson_LoadCareerParams", "DataJson_LoadCompetitionTournament"]
+functions = ["DataJson_LoadCareerParams", "DataJson_LoadCompetitionTournament", "SaveJson_WriteCareer"]
 variables = []
 constants = ["FLD_.*"]
 types = ["FieldDesc", "CompetitionTournament"]
@@ -1847,4 +1847,12 @@ functions = [
     "Career_AcceptOffer_BuyPlayer",
     "Career_BuildForeignMarketPoolFromSelectedTeam",
 ]
+variables = []
+
+# The save writer's I/O helpers (M7 #10a): its printf and its buffer's allocation; the
+# oracle's own allocator and data path stand in for the rest (renamed `upstream_*`).
+[[unit]]
+path = "src/swos_io.c"
+functions = ["swos_io_snprintf", "swos_io_realloc", "swos_io_free"]
+renamed = ["swos_io_alloc", "swos_data_path", "swos_data_exists"]
 variables = []

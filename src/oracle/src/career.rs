@@ -1199,6 +1199,16 @@ impl Oracle {
         ffi::career::job_offer(teams, season)
     }
 
+    /// Upstream's career save of the career's globals (src/save_format_json.c
+    /// `SaveJson_WriteCareer`): the save's bytes, as the writer writes its file.
+    ///
+    /// # Errors
+    ///
+    /// The writer's failure.
+    pub fn write_career_save(&mut self) -> Result<Vec<u8>, i16> {
+        ffi::save::write_career()
+    }
+
     /// The national teams upstream holds (`_nationalTeams`: each's number, nationality, clubs' team
     /// file and skill; the first `_nat_teams_rand_limit1` drawn for jobs), the seasons they hire in
     /// (`_nationalSelectorSeasonMaskA`, `…MaskB`).

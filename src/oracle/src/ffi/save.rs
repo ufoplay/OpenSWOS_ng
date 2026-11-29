@@ -1,0 +1,166 @@
+//! Upstream's career save writer (src/save_format_json.c `SaveJson_WriteCareer`, M7 #10a): the
+//! file it writes kept (`WriteFile`), and the world components it reads (src/world_*.c,
+//! src/states.c, src/bteam.c and the rest) none, as World 1996-97 has none: their states zero,
+//! their tables none, their hooks quiet.
+
+use std::ffi::{c_char, c_void};
+use std::sync::Mutex;
+
+/// The bytes upstream's last `WriteFile` wrote (the save the writer made).
+static WRITTEN: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+/// A world component's state's bytes: past any of upstream's structs (zero: the component off).
+const STATE_BYTES: usize = 1 << 20;
+
+/// Upstream's file write (src/file_io.c `WriteFile`): its bytes kept, none written.
+///
+/// # Safety
+///
+/// `src` of `size` bytes.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn WriteFile(_name: *mut u8, src: *mut u8, size: u32) -> i16 {
+    // SAFETY: the caller's buffer of `size` bytes.
+    let bytes = unsafe { std::slice::from_raw_parts(src, usize::try_from(size).unwrap_or(0)) };
+    *WRITTEN.lock().expect("the written file") = bytes.to_vec();
+    0
+}
+
+/// Upstream's career save of the career's globals (`SaveJson_WriteCareer`): its bytes, or the
+/// writer's failure.
+pub(crate) fn write_career() -> Result<Vec<u8>, i16> {
+    let name = c"SAVE.CAR";
+    // SAFETY: upstream's writer on the globals; its name a C string.
+    let result = unsafe {
+        super::bindings::save_format_json_c::SaveJson_WriteCareer(name.as_ptr().cast_mut().cast())
+    };
+    if result != 0 {
+        return Err(result);
+    }
+    Ok(std::mem::take(
+        &mut *WRITTEN.lock().expect("the written file"),
+    ))
+}
+
+/// Declares world components' states as zero bytes ([`STATE_BYTES`] each).
+macro_rules! zero_states {
+    ($($name:ident),+ $(,)?) => {
+        $(
+            /// A world component's state (none in the oracle's worlds): zero.
+            #[unsafe(no_mangle)]
+            pub(crate) static mut $name: [u8; STATE_BYTES] = [0; STATE_BYTES];
+        )+
+    };
+}
+
+zero_states!(
+    g_worldSuperCup,
+    g_worldStageTitle,
+    g_worldCupD,
+    g_uefaPrize,
+    g_stateSeasons,
+    g_stateRank0,
+    g_stateCup,
+    g_stateChampions,
+    g_sqx,
+    g_gkInjurySeed,
+    g_ffp,
+    g_cupRecord,
+    g_cpuRepl,
+    g_contiMainCup,
+    g_bteam,
+    RI_STATE,
+    CT_ST,
+    CT_ED,
+);
+
+/// A world's Super Cups (src/world_baked.c `World_SuperCups`): none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_SuperCups(count: *mut i32) -> *const c_void {
+    if !count.is_null() {
+        // SAFETY: the caller's count.
+        unsafe { count.write(0) };
+    }
+    std::ptr::null()
+}
+
+/// A world's Coppa Italia Serie D (src/world_baked.c `World_CupD`): none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_CupD() -> *const c_void {
+    std::ptr::null()
+}
+
+/// A world's id by its tag (src/world.c `World_FromTag`): World 1996-97's (0) for its tag,
+/// none (-1) for another.
+///
+/// # Safety
+///
+/// `tag` a C string, or null.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn World_FromTag(tag: *const c_char) -> i32 {
+    if tag.is_null() {
+        return -1;
+    }
+    // SAFETY: the caller's C string.
+    let tag = unsafe { std::ffi::CStr::from_ptr(tag) };
+    if tag.to_bytes() == b"9697" { 0 } else { -1 }
+}
+
+/// A world's match rules' bits a career keeps (src/world_rules.c `WorldRules_CareerBits`):
+/// none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldRules_CareerBits() -> u32 {
+    0
+}
+
+/// A loaded career's match rules (src/world_rules.c `WorldRules_CareerLoaded`): none kept.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldRules_CareerLoaded(_have: i32, _bits: u32) {}
+
+/// A loaded career's finances (src/world_finance.c `WorldFinance_Loaded`): none kept.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldFinance_Loaded() {}
+
+/// A save without UEFA prizes (src/world_finance.c `UefaPrize_LoadedWithout`): none kept.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn UefaPrize_LoadedWithout() {}
+
+/// A save without financial fair play (src/world_finance.c `Ffp_LoadedWithout`): none kept.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Ffp_LoadedWithout() {}
+
+/// A save without CPU replacements (src/cpu_repl.c `CpuRepl_LoadedWithout`): none kept.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CpuRepl_LoadedWithout() {}
+
+/// A loaded squads of 30's list (src/squad_extras.c `SquadExtras_Changed`): none kept.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SquadExtras_Changed() {}
+
+/// The mods' section of a career save (src/mod_hooks.c `ModHooks_CareerSaveSection`): none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_CareerSaveSection() -> *mut c_char {
+    std::ptr::null_mut()
+}
+
+/// A loaded career's mods' section (src/mod_hooks.c `ModHooks_CareerLoadSection`): no mod.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_CareerLoadSection(_json: *const c_char, _len: i32) {}
+
+/// SDL's preferences path (`SDL_GetPrefPath`, which src/swos_io.c asks without a HOME): none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SDL_GetPrefPath(
+    _org: *const c_char,
+    _app: *const c_char,
+) -> *mut c_char {
+    std::ptr::null_mut()
+}
+
+/// SDL's last error (`SDL_GetError`): none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SDL_GetError() -> *const c_char {
+    c"".as_ptr()
+}
+
+/// SDL's free (`SDL_free`): nothing of SDL's to free (its preferences path none).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SDL_free(_memory: *mut c_void) {}

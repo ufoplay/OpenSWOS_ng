@@ -1266,10 +1266,11 @@ pub(crate) extern "C-unwind" fn swos_data_exists(_rel: *const std::ffi::c_char) 
     unreachable!("a world's transfer pool's file: the tests set the pool loaded")
 }
 
-/// The current world's tag (src/world.c `World_Tag`): never reached here.
+/// The current world's tag (src/world.c `World_Tag`): World 1996-97's, the oracle's career's
+/// (its save writes it; a world's transfer pool's file the tests set loaded asks it never).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn World_Tag() -> *const std::ffi::c_char {
-    unreachable!("a world's transfer pool's file: the tests set the pool loaded")
+    c"9697".as_ptr()
 }
 
 /// The records told left since the call began (`SquadExtras_OwnLeaving`).
