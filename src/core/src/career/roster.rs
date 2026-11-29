@@ -120,6 +120,14 @@ pub trait WorldSquad {
     /// A world club's own players past its 16 taken into the club's squad at a season's start
     /// instead of ten trialists (`SquadExtras_TakeAdded`): whether any were.
     fn take_added(&mut self, state: &mut CareerState) -> bool;
+
+    /// A club taken on (`SquadExtras_ClubLoaded`): a world club's players past its 16 join its
+    /// squad.
+    fn club_loaded(&mut self, state: &mut CareerState);
+
+    /// The manager leaving his club (`SquadExtras_JobChange`): a world club's players past its
+    /// 16 never back as such.
+    fn job_change(&mut self, state: &mut CareerState);
 }
 
 /// What the career contest's pick reads of a world club's own player past its 16.
@@ -161,6 +169,10 @@ impl WorldSquad for NoWorldSquad {
     fn take_added(&mut self, _: &mut CareerState) -> bool {
         false
     }
+
+    fn club_loaded(&mut self, _: &mut CareerState) {}
+
+    fn job_change(&mut self, _: &mut CareerState) {}
 }
 
 /// What the roster's units take: the career's params (the wages, the offers' limits), the

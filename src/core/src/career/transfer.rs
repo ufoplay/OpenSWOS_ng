@@ -557,6 +557,10 @@ mod tests {
         fn take_added(&mut self, _: &mut CareerState) -> bool {
             false
         }
+
+        fn club_loaded(&mut self, _: &mut CareerState) {}
+
+        fn job_change(&mut self, _: &mut CareerState) {}
     }
 
     /// `f` with a market of the default params, no second files, no files, `world`.

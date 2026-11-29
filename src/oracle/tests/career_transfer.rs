@@ -143,6 +143,10 @@ impl WorldSquad for Told {
     fn take_added(&mut self, _: &mut CareerState) -> bool {
         false
     }
+
+    fn club_loaded(&mut self, _: &mut CareerState) {}
+
+    fn job_change(&mut self, _: &mut CareerState) {}
 }
 
 /// A world's period start crediting a fixed amount (wrapping); no weekly income, gate or fair

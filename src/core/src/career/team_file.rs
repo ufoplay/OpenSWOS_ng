@@ -93,6 +93,30 @@ pub fn load_team_file<F: TeamFiles>(
     reader: &TeamReader<'_, F>,
     number: u8,
 ) -> Result<(), TeamFileError> {
+    load(state, reader, number, reader.game == Game::Career)
+}
+
+/// Team file `number` loaded as [`load_team_file`] but its clubs on the divisions it holds
+/// (`LoadTeamFile` under `_skipLeagueNumbers`).
+///
+/// # Errors
+///
+/// As [`load_team_file`]'s.
+pub fn load_team_file_as_is<F: TeamFiles>(
+    state: &mut CareerState,
+    reader: &TeamReader<'_, F>,
+    number: u8,
+) -> Result<(), TeamFileError> {
+    load(state, reader, number, false)
+}
+
+/// See [`load_team_file`]: the season's moves applied with `moved`.
+fn load<F: TeamFiles>(
+    state: &mut CareerState,
+    reader: &TeamReader<'_, F>,
+    number: u8,
+    moved: bool,
+) -> Result<(), TeamFileError> {
     if state
         .teams
         .file
@@ -115,7 +139,7 @@ pub fn load_team_file<F: TeamFiles>(
         *record = team.image().try_into().expect("a record");
     }
     reader.files.amend(number, &mut records, reader.game);
-    if reader.game == Game::Career {
+    if moved {
         league_numbers(state, &mut records)?;
     }
     state.teams.file = Some(TeamFile { number, records });

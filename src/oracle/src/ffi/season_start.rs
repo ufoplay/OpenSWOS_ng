@@ -131,3 +131,47 @@ pub(crate) extern "C-unwind" fn Ffp_SeasonStartBefore() {}
 /// oracle's worlds.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Ffp_SeasonStartAfter() {}
+
+/// A club taken on (src/squad_extras.c `SquadExtras_ClubLoaded`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SquadExtras_ClubLoaded() {}
+
+/// The manager leaving his club (src/squad_extras.c `SquadExtras_JobChange`): none in the
+/// oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SquadExtras_JobChange() {}
+
+/// Upstream's `call` on the career's globals, upstream's own loader of the career's held teams:
+/// what it returns (a division), or its halt.
+pub(crate) fn club_call(call: crate::career::ClubCall) -> Result<Option<i16>, u16> {
+    use super::bindings::career_teams_c as career_teams;
+    use super::bindings::menus_c as menus;
+    use super::bindings::transfer_market_c as market;
+    let mut answer = None;
+    // SAFETY: plain writes of globals the lock's holder owns; upstream's functions on them.
+    let halt = super::halting(|| unsafe {
+        super::stubs::CAREER_TEAMS = true;
+        match call {
+            crate::career::ClubCall::UserTactics => menus::InitUserTactics(),
+            crate::career::ClubCall::Variables(game, tick) => {
+                super::bindings::swos_amiga_data_imports_c::_currentTick = [tick];
+                menus::InitCareerVariables(game);
+            }
+            crate::career::ClubCall::League(team) => {
+                answer = Some(career_teams::GetTeamLeague(team))
+            }
+            crate::career::ClubCall::Take(team, balance) => {
+                init::Career_InitializeSelectedTeamAndStartingBalance(team, balance);
+            }
+            crate::career::ClubCall::Next(team, funds) => {
+                init::Career_ContinueToNextSeasonInitTeamAndFunds(team, funds);
+            }
+            crate::career::ClubCall::Pool => {
+                market::Career_BuildForeignMarketPoolFromSelectedTeam()
+            }
+        }
+    });
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { super::stubs::CAREER_TEAMS = false };
+    halt.map(|()| answer)
+}

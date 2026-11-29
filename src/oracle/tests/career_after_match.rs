@@ -94,6 +94,10 @@ impl WorldSquad for Told {
     fn take_added(&mut self, _: &mut CareerState) -> bool {
         false
     }
+
+    fn club_loaded(&mut self, _: &mut CareerState) {}
+
+    fn job_change(&mut self, _: &mut CareerState) {}
 }
 
 /// The club's record of number `number`: each player's position, form (half a trialist's or a

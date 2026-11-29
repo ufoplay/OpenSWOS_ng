@@ -394,7 +394,7 @@ variables = []
 # A national coach's season's invitation tournament, now and then a tour (M7 #8d).
 [[unit]]
 path = "src/career_init.c"
-functions = ["Career_RandomizeInvitationTournamentCup", "Career_InitTransferMarketState", "Career_InitSeasonTransferMarketState", "InitializeNewSeason"]
+functions = ["Career_RandomizeInvitationTournamentCup", "Career_InitTransferMarketState", "Career_InitSeasonTransferMarketState", "InitializeNewSeason", "Career_InitializeSelectedTeamAndStartingBalance", "Career_ContinueToNextSeasonInitTeamAndFunds"]
 variables = []
 
 # The European cups' entrants at a season's end (M7 #8e): a country's qualified clubs, the title
@@ -766,6 +766,7 @@ functions = [
     "Career_NextMatch",
     "CareerPlayMatch",
     "Career_InitInternationalSquadAndLookupTablesForNewSeason",
+    "GetTeamLeague",
 ]
 # The career's calendar (M7 #8j): the key cache built, walked and advanced. The match day on
 # the calendar's current slot (M7 #8k).
@@ -921,7 +922,7 @@ variables = []
 # (`InitializeTacticsPositions`), which a simulated result's stand-ins take their places by.
 [[unit]]
 path = "src/menus.c"
-functions = ["InitializeTacticsPositions"]
+functions = ["InitializeTacticsPositions", "InitUserTactics", "InitCareerVariables"]
 variables = ["_playersPositionsByTactics"]
 
 # The rules library (src/rules/, MIT: Davide Lorigliola's, src/rules/LICENSE-MIT), built as
@@ -1127,6 +1128,7 @@ path = "src/swos_amiga_data_imports.c"
 # (`InitGameRestoreTeams` latches them by it); the game's first team's name's width (the result
 # panel's, `ShowResult`); the season's totals the save leaves (M7 #2).
 variables = [
+    "_currentTick",
     "_keyCount",
     "_seasonWeeksDeducted",
     "_seasonRunningCostsAccum",
@@ -1838,5 +1840,6 @@ functions = [
     "Career_TransferPlayerAndAddReplacedToMarketPool",
     "Career_AcceptOffer_SellPlayer",
     "Career_AcceptOffer_BuyPlayer",
+    "Career_BuildForeignMarketPoolFromSelectedTeam",
 ]
 variables = []

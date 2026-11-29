@@ -137,7 +137,7 @@ fn number_of(record: &[u8; RECORD_LEN]) -> u16 {
 }
 
 /// Team `team`'s place in the transfer market's pool (`SearchTeamInTmdFile`), none.
-fn in_pool(state: &CareerState, team: u16) -> Option<usize> {
+pub(crate) fn in_pool(state: &CareerState, team: u16) -> Option<usize> {
     let count = usize::from(state.scalars.tmd_team_count);
     state
         .teams

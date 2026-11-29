@@ -312,6 +312,23 @@ pub enum RosterCall {
     EmptyNationalSquad,
 }
 
+/// Upstream's unit of a club taken on (M7 #9c1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClubCall {
+    /// `InitUserTactics`.
+    UserTactics,
+    /// `InitCareerVariables` of this game, at this tick.
+    Variables(u16, u16),
+    /// `GetTeamLeague` of this team.
+    League(u16),
+    /// `Career_InitializeSelectedTeamAndStartingBalance` of this team and balance.
+    Take(u16, i32),
+    /// `Career_ContinueToNextSeasonInitTeamAndFunds` of this team and funds.
+    Next(u16, u32),
+    /// `Career_BuildForeignMarketPoolFromSelectedTeam`.
+    Pool,
+}
+
 /// A unit of upstream's moving the clubs' offers for the career club's players and its transfer
 /// list (src/transfer_market.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1087,6 +1104,16 @@ impl Oracle {
     /// Upstream's halt's reason.
     pub fn career_trialist(&mut self, slot: u16, convert: bool) -> Result<(), u16> {
         ffi::career::trialist(slot, convert)
+    }
+
+    /// Upstream's `call` of a club taken on on the career's globals (its teams upstream's own
+    /// loader's): a club's division (`GetTeamLeague`), none for the rest.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_club_call(&mut self, call: ClubCall) -> Result<Option<i16>, u16> {
+        ffi::season_start::club_call(call)
     }
 
     /// Upstream's `call` moving the club's players on the career's globals, the world's own

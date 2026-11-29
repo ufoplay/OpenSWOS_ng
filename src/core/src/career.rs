@@ -6,6 +6,7 @@ pub mod auto_advance;
 pub mod bid;
 pub mod board;
 pub mod calendar;
+pub mod career_start;
 pub mod chairman;
 pub mod contest;
 pub mod europe;
