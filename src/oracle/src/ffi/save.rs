@@ -164,3 +164,17 @@ pub(crate) extern "C-unwind" fn SDL_GetError() -> *const c_char {
 /// SDL's free (`SDL_free`): nothing of SDL's to free (its preferences path none).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SDL_free(_memory: *mut c_void) {}
+
+/// A menu activated (src/menu_system.c `ActivateMenu`: the contest menu after the season's
+/// end): the view's, nothing here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ActivateMenu(_menu: *mut u8) {}
+
+/// The contest menu (src/menus.c `_contestMenu`, the view's): its address alone taken.
+#[unsafe(no_mangle)]
+pub(crate) static mut _contestMenu: [u8; 1] = [0];
+
+/// A world's play-off titles into the season's record (src/world_playoff.c
+/// `WorldPlayoff_RecordLines`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_RecordLines() {}

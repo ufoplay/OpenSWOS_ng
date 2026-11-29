@@ -89,6 +89,40 @@ pub(crate) fn match_day(
     outcome.map(|menus| (image(), read(), menus))
 }
 
+/// Upstream's season's flow (src/career_status.c `Career_HandleRetirement`,
+/// `Career_PostMatchUpdate`; src/menus.c `SeasonFinished`) on the career's globals, the slots'
+/// table the career's buffers, the competitions' pointers none (the league's slot the one played
+/// on), its matches simulated: the competition, the tournament's state and the menus after; or
+/// its halt.
+pub(crate) fn season_flow(
+    (running, pitch_type): ((bool, bool, bool, bool), u16),
+    call: crate::play::SeasonFlowCall,
+) -> Result<Advanced, u16> {
+    use super::bindings::career_status_c as status;
+    use super::bindings::menus_c as menus;
+    set_up();
+    clear_pointers();
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { stubs::_pitchType = pitch_type };
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let selected = usize::from(unsafe { stubs::_numSelectedTeams });
+    super::sim_play::arm();
+    let outcome = run_kept(running, selected, || {
+        // SAFETY: upstream's functions on the globals set.
+        unsafe {
+            match call {
+                crate::play::SeasonFlowCall::Retirement => status::Career_HandleRetirement(),
+                crate::play::SeasonFlowCall::PostMatch => status::Career_PostMatchUpdate(),
+                crate::play::SeasonFlowCall::Finished => menus::SeasonFinished(),
+            }
+        }
+    });
+    super::sim_play::disarm();
+    clear_pointers();
+    tear_down();
+    outcome.map(|menus| (image(), read(), menus))
+}
+
 /// Upstream's calendar record `record` of slot `slot` loaded
 /// (`Career_LoadCompetitionSlotStateFromBuffer`; a friendly's league its name upstream's
 /// `_aFriendly`; a league reset after its walk the tournament's first stage a league's, its

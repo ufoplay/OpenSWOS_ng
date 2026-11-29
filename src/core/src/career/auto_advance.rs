@@ -17,12 +17,17 @@ use thiserror::Error;
 
 use openswos_rng::Rng;
 
-use super::match_stats::Game;
+use super::match_form::ClubSide;
+use super::match_stats::{Game, Played, Side, Sides as StatSides, StatsError, stats_after_match};
 use super::pool::{self, PoolError};
 use super::state::CareerState;
-use crate::competition::cup::{CupHooks, CupPlayError, next_round, play_cup_match};
+use crate::competition::cup::{
+    CupHooks, CupPlayError, decide_cup_match, end_cup_round, next_round, record_cup_match,
+};
 use crate::competition::league::split::{Split, SplitState};
-use crate::competition::league::{Components, LeagueRules, PlayError, play_result, sort_table};
+use crate::competition::league::{
+    Components, LeagueRules, PlayError, advance_result, begin_result, record_result, sort_table,
+};
 use crate::competition::league_phase::{PhaseContests, PhaseHost};
 use crate::competition::results::MatchResults;
 use crate::competition::running::{RunningCompetition, TeamBytes};
@@ -122,6 +127,12 @@ pub enum AdvanceError {
     /// More matches than an advance plays (upstream plays on forever).
     #[error("an advance that does not end")]
     Endless,
+    /// The career's statistics of a match.
+    #[error(transparent)]
+    Stats(#[from] StatsError),
+    /// A match's side of no selected team's (upstream reads past the selection).
+    #[error("a side {0} of no selected team")]
+    Team(i32),
 }
 
 /// A results' source whose squads are the career's selected teams: the pool's pending players
@@ -250,59 +261,166 @@ fn counted(matches: &mut usize) -> Result<(), AdvanceError> {
     Ok(())
 }
 
-/// The league's next fixture played ([`play_result`], its groups' round robin `play`'s), the
-/// club's match noted (`_careerMatchSimulatedFlag`).
+/// The league's next fixture played (upstream `DIY_PlayOrSimulateLeagueFixture`'s parts: its
+/// result [`begin_result`], its groups' round robin `play`'s; its progress [`advance_result`],
+/// the view's phase the competition's as a phase ends; the club's match noted
+/// (`_careerMatchSimulatedFlag`); the career's statistics of it ([`career_stats`]); its record in
+/// the table [`record_result`]). The career's records of a match (`updateCareerAfterResult`)
+/// upstream skips while an advance of the career runs: none of these competitions is the club's
+/// otherwise.
 fn play_league<N: TableTeams, R: CareerSquads>(
     state: &mut CareerState,
     (competition, tournament): Playing<'_>,
     (play, results): (&mut Play<'_, N>, &mut R),
+    game: Game,
     rng: &mut Rng,
 ) -> Result<(), AdvanceError> {
     let schedule = schedule_of(competition, play);
     let rules = league_rules(&schedule, (play.splits, play.phases));
-    let mut components = Components {
-        split: &mut *play.split,
-        phase: &mut *play.host,
-    };
-    let fixture = play_result(
+    let played = begin_result(
         competition,
         tournament,
-        &rules,
-        &mut components,
+        (&rules, &mut *play.split),
         results,
         play.names,
         rng,
     )?;
-    if [fixture.home(), fixture.away()]
-        .into_iter()
-        .any(|row| competition.row(row).team == CAREER_CLUB)
-    {
+    let progress = competition.league_match_progress();
+    advance_result(competition, tournament, (&rules, &mut *play.split), &played)?;
+    // Upstream mirrors the competition's month into the view's (`_viewRandomPhase`) as a
+    // phase ends.
+    if competition.league_match_progress() != progress {
+        state.scalars.view_random_phase = competition.view_random_phase();
+    }
+    let sides = [played.sides.home, played.sides.away];
+    if sides.contains(&CAREER_CLUB) {
         state.scalars.career_match_simulated_flag = 1;
     }
+    let [home, away] = [played.score.home, played.score.away].map(|goals| goals.to_le_bytes()[0]);
+    let flags = if home == away {
+        PLAYED
+    } else {
+        PLAYED | DECIDED | if away > home { SECOND_WON } else { 0 }
+    };
+    let stats = Played {
+        goals: [home, away],
+        penalties: [0, 0],
+        aggregate: 0,
+        flags: u16::from(flags),
+    };
+    career_stats(
+        state,
+        (competition, results.squads_mut()),
+        (sides, LEAGUE_MATCH, &stats),
+        game,
+    )?;
+    let mut components = Components {
+        split: &mut *play.split,
+        phase: &mut *play.host,
+    };
+    record_result(
+        competition,
+        tournament,
+        (&rules, &mut components),
+        &played,
+        play.names,
+        rng,
+    )?;
     Ok(())
 }
 
-/// The cup's next match played ([`play_cup_match`]), the club's match noted.
+/// The cup's next match played (upstream `DIY_PlayCupMatchAndAdvance`'s parts: its tie decided
+/// [`decide_cup_match`], its result kept [`record_cup_match`], the view's phase the
+/// competition's as a round ends short of the cup's last month; the club's match noted; the
+/// career's statistics of it ([`career_stats`]); the round's end [`end_cup_round`]).
 fn play_cup<N, R: CareerSquads>(
     state: &mut CareerState,
     (competition, tournament): Playing<'_>,
     (play, results): (&mut Play<'_, N>, &mut R),
+    game: Game,
     rng: &mut Rng,
 ) -> Result<(), AdvanceError> {
-    let teams = play.teams;
-    let fixture = play_cup_match(
-        competition,
-        tournament,
-        results,
-        teams,
-        &mut *play.hooks,
-        rng,
-    )?;
-    if fixture.home == CAREER_CLUB || fixture.away == CAREER_CLUB {
+    let played = decide_cup_match(competition, tournament, results, rng)?;
+    let sides = [played.fixture.home, played.fixture.away];
+    let decision = played.decision;
+    record_cup_match(competition, tournament, &played, &mut *play.hooks)?;
+    // Upstream mirrors the competition's month into the view's (`_viewRandomPhase`) as a
+    // round ends short of the cup's last month.
+    if competition.round_complete() != 0
+        && u32::from(competition.cur_month_idx()) + 1 != u32::from(competition.total_matches())
+    {
+        state.scalars.view_random_phase = competition.view_random_phase();
+    }
+    if sides.contains(&CAREER_CLUB) {
         state.scalars.career_match_simulated_flag = 1;
     }
+    let stats = Played {
+        goals: decision.goals.to_be_bytes(),
+        penalties: decision.penalties.to_be_bytes(),
+        aggregate: decision.aggregate,
+        flags: u16::from(decision.flags.0),
+    };
+    career_stats(
+        state,
+        (competition, results.squads_mut()),
+        (sides, CUP_MATCH, &stats),
+        game,
+    )?;
+    end_cup_round(competition, tournament, play.teams, rng)?;
     Ok(())
 }
+
+/// The career's statistics of a match (`Career_UpdateStatsAfterMatch`, which upstream's league
+/// and cup plays call while the career is not loaded, in a career's game or a season's): its
+/// sides by their identities (the club's, a selected team's of the squads it was played with). Faithful to the original: a tour's
+/// wins count apart, but an advance plays no tour (a national coach's competitions are not
+/// advanced so).
+fn career_stats(
+    state: &mut CareerState,
+    (competition, squads): (&RunningCompetition, &Squads),
+    (sides, kind, played): ([i32; 2], u16, &Played),
+    game: Game,
+) -> Result<(), AdvanceError> {
+    if state.scalars.career_loaded_flag != 0 {
+        return Ok(());
+    }
+    let side = |identity: i32| -> Result<Side, AdvanceError> {
+        let team = usize::try_from(identity)
+            .ok()
+            .and_then(|index| squads.selected.get(index))
+            .ok_or(AdvanceError::Team(identity))?;
+        let record = team.image();
+        Ok(Side {
+            number: u16::from_be_bytes([record[0], record[1]]),
+            controls: record[CONTROLS_AT],
+        })
+    };
+    let sides = match sides {
+        [CAREER_CLUB, other] => StatSides::Club(ClubSide::First, side(other)?),
+        [other, CAREER_CLUB] => StatSides::Club(ClubSide::Second, side(other)?),
+        [first, second] => StatSides::Neither([side(first)?, side(second)?]),
+    };
+    stats_after_match(state, sides, (kind, played), (competition, false), game)?;
+    Ok(())
+}
+
+/// A match's flags (`flags`): played, decided, the second side won.
+const PLAYED: u8 = 0x80;
+
+/// See [`PLAYED`].
+const DECIDED: u8 = 0x02;
+
+/// See [`PLAYED`].
+const SECOND_WON: u8 = 0x01;
+
+/// A match's kind for the career's statistics: a league's, a cup's.
+const LEAGUE_MATCH: u16 = 0;
+
+/// See [`LEAGUE_MATCH`].
+const CUP_MATCH: u16 = 1;
+
+/// A team record's controls' offset (`teamControls`).
+const CONTROLS_AT: usize = 4;
 
 /// Where an advance's play stopped.
 enum Stop {
@@ -405,7 +523,7 @@ pub fn advance_league<N: TableTeams, R: CareerSquads>(
             break Stop::Phase;
         }
         counted(&mut matches)?;
-        play_league(state, (competition, tournament), (play, results), rng)?;
+        play_league(state, (competition, tournament), (play, results), game, rng)?;
         if competition.league_current_slot() == 0 {
             continue;
         }
@@ -433,7 +551,7 @@ pub fn advance_league<N: TableTeams, R: CareerSquads>(
         Stop::Phase if last_match == competition.view_random_phase() => {
             loop {
                 counted(&mut matches)?;
-                play_league(state, (competition, tournament), (play, results), rng)?;
+                play_league(state, (competition, tournament), (play, results), game, rng)?;
                 if competition.league_current_slot() != 0 {
                     break;
                 }
@@ -482,7 +600,7 @@ pub fn advance_cup<N, R: CareerSquads>(
     } else {
         loop {
             counted(&mut matches)?;
-            play_cup(state, (competition, tournament), (play, results), rng)?;
+            play_cup(state, (competition, tournament), (play, results), game, rng)?;
             if competition.round_complete() == 0 {
                 continue;
             }
@@ -515,7 +633,7 @@ pub fn advance_cup<N, R: CareerSquads>(
             if last_match == competition.view_random_phase() {
                 loop {
                     counted(&mut matches)?;
-                    play_cup(state, (competition, tournament), (play, results), rng)?;
+                    play_cup(state, (competition, tournament), (play, results), game, rng)?;
                     if competition.round_complete() != 0 {
                         break;
                     }
@@ -622,7 +740,7 @@ pub(crate) mod tests {
     use crate::competition::start::Pitch;
     use crate::competition::table::Score;
     use crate::competition::tournament::ResetNames;
-    use crate::sim::SimError;
+    use crate::sim::{RECORD_LEN, SimError};
 
     /// The tests' league's id.
     pub(crate) const COMP_ID: u8 = 40;
@@ -656,6 +774,27 @@ pub(crate) mod tests {
             controls: TeamControls::Computer,
             prices: [ordinal; 16],
         })
+    }
+
+    /// The selected teams 0 to 2 of [`teams`], each its number `[0, n]`, the computer's but
+    /// team `player` the player's.
+    pub(crate) fn squads(player: Option<u8>) -> Squads {
+        let selected = (0..3)
+            .map(|ordinal| {
+                let mut record = [0; RECORD_LEN];
+                record[1] = ordinal;
+                record[CONTROLS_AT] = if player == Some(ordinal) {
+                    TeamControls::PlayerCoach
+                } else {
+                    TeamControls::Computer
+                } as u8;
+                MatchTeam::selected(&record)
+            })
+            .collect();
+        Squads {
+            selected,
+            career: None,
+        }
     }
 
     /// Each team's name, one letter.
@@ -730,6 +869,39 @@ pub(crate) mod tests {
         }
     }
 
+    /// Results of one goal away.
+    struct AwayWins(Squads);
+
+    impl MatchResults for AwayWins {
+        fn normal_time(
+            &mut self,
+            _: &RunningCompetition,
+            _: Sides,
+            _: &MatchSetup,
+            _: &mut Rng,
+        ) -> Result<Score, SimError> {
+            Ok(Score { home: 0, away: 1 })
+        }
+
+        fn extra_time(&mut self, _: Sides, _: &mut Rng) -> Result<Score, SimError> {
+            Ok(Score { home: 0, away: 0 })
+        }
+
+        fn penalties(&mut self, _: Sides, _: &mut Rng) -> Result<Score, SimError> {
+            Ok(Score { home: 0, away: 1 })
+        }
+    }
+
+    impl CareerSquads for AwayWins {
+        fn squads_mut(&mut self) -> &mut Squads {
+            &mut self.0
+        }
+
+        fn scorers(&self) -> [[u8; CAREER_LINE_UP]; 2] {
+            [[0; CAREER_LINE_UP]; 2]
+        }
+    }
+
     /// No league phase's world.
     pub(crate) struct Quiet;
 
@@ -768,19 +940,32 @@ pub(crate) mod tests {
     /// No league phase.
     pub(crate) const NO_PHASES: &PhaseContests = &PhaseContests::none();
 
-    /// The career, its last matches' indices past the tests' league's id.
+    /// The career, its last matches' indices past the tests' league's id, its club the
+    /// computer's (its matches none of the key cache's).
     fn state() -> CareerState {
         let mut state = career();
         state.scalars.career_last_match_index_by_competition_slot =
             vec![0; usize::from(COMP_ID) + 1];
+        state.club[CONTROLS_AT] = TeamControls::Computer as u8;
         state
     }
 
-    /// `competition` advanced as a league in `state`, `running`: the menus shown.
+    /// `competition` advanced as a league in `state`, `running`, every home side winning: the
+    /// menus shown.
     fn advanced(
         state: &mut CareerState,
         competition: &mut RunningCompetition,
         running: Running,
+    ) -> Result<Vec<Shown>, AdvanceError> {
+        let mut results = HomeWins(squads(None));
+        advanced_with(state, (competition, running), &mut results)
+    }
+
+    /// `competition` advanced as a league in `state`, `running`, of `results`: the menus shown.
+    fn advanced_with<R: CareerSquads>(
+        state: &mut CareerState,
+        (competition, running): (&mut RunningCompetition, Running),
+        results: &mut R,
     ) -> Result<Vec<Shown>, AdvanceError> {
         let schedules = schedules();
         let schedule = |size: u8| schedules.of_size(size).cloned();
@@ -807,17 +992,13 @@ pub(crate) mod tests {
                 phases: NO_PHASES,
             },
         };
-        let mut results = HomeWins(Squads {
-            selected: Vec::new(),
-            career: None,
-        });
         let mut tournament = TournamentState::default();
         let mut shown = Vec::new();
         let mut show = |_: &mut RunningCompetition, menu: Shown| shown.push(menu);
         advance_league(
             state,
             (competition, &mut tournament),
-            (&mut play, &mut results),
+            (&mut play, results),
             (running, Game::Season, &mut show),
             &mut Rng::default(),
         )?;
@@ -956,5 +1137,49 @@ pub(crate) mod tests {
         };
         let refused = advanced(&mut state, &mut competition, update);
         assert_eq!(refused, Err(AdvanceError::LastMatch(usize::from(COMP_ID))));
+    }
+
+    #[test]
+    fn the_player_s_matches_go_into_the_key_cache_away_wins_flagged() {
+        /// The key cache's entry's header's bytes, its slots past it.
+        const HEADER: usize = 10;
+        /// The header's slots' total's offset.
+        const TOTAL_AT: usize = 5;
+        /// The header's slots left's offset.
+        const LEFT_AT: usize = 6;
+        /// A slot's bytes.
+        const SLOT: usize = 12;
+        /// A slot's flags' offset.
+        const FLAGS_AT: usize = 1;
+        /// Team 1's matches, twice round a league of 4.
+        const MATCHES: usize = 6;
+        /// A match played, decided, the second side its winner.
+        const AWAY_WON: u8 = 0x83;
+        let mut state = state();
+        // Team 1 the player's.
+        state.scalars.sel_team_number = 1;
+        let mut cache = vec![0; HEADER + MATCHES * SLOT];
+        let matches = u8::try_from(MATCHES).expect("few");
+        cache[TOTAL_AT] = matches;
+        cache[LEFT_AT] = matches;
+        state.scalars.team_selection_key_cache = cache;
+        let mut competition = started();
+        let quiet = Running {
+            career: true,
+            ..Running::default()
+        };
+        let mut results = AwayWins(squads(Some(1)));
+        advanced_with(&mut state, (&mut competition, quiet), &mut results).expect("advanced");
+        let cache = &state.scalars.team_selection_key_cache;
+        assert_eq!(cache[LEFT_AT], 0, "every slot filled");
+        let flags: Vec<u8> = cache[HEADER..]
+            .chunks(SLOT)
+            .map(|slot| slot[FLAGS_AT])
+            .collect();
+        assert_eq!(
+            flags,
+            vec![AWAY_WON; MATCHES],
+            "played, decided, the second won"
+        );
     }
 }

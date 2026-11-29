@@ -12,7 +12,9 @@
 use openswos_rng::Rng;
 
 use super::{CONTROLS_AT, ClubRecords, Day, MatchDayError};
-use crate::career::auto_advance::Running;
+use crate::career::auto_advance::{
+    Play, Running, Show, advance_cup, advance_league, advance_stages,
+};
 use crate::career::calendar::{CalendarError, record_bracket, record_league, reset_progress};
 use crate::career::from_record::{CareerLoads, Held};
 use crate::career::match_stats::Game;
@@ -21,8 +23,9 @@ use crate::career::state::CareerState;
 use crate::competition::cup::{CupHooks, cup_fixture, next_round};
 use crate::competition::league::split::{Split, SplitState, day_left};
 use crate::competition::league::{LeagueRules, fixture};
+use crate::competition::league_phase::CLUBS as PHASE_CLUBS;
 use crate::competition::league_phase::{PhaseContests, PhaseHost};
-use crate::competition::running::RunningCompetition;
+use crate::competition::running::{RunningCompetition, STANDINGS_ROWS, TeamBytes};
 use crate::competition::schedule::Schedule;
 use crate::competition::slot::SlotBuffer;
 use crate::competition::tournament::{Advance, StageRules, TournamentState, next_stage};
@@ -494,6 +497,94 @@ pub fn simulate_until_club<R: CareerLoads>(
     store(state, (slot, buffer), (competition, tournament));
     Ok(())
 }
+
+/// A sacked manager's slot played to its end (`Career_AutoAdvanceCompetitionAndPersistSlotState`):
+/// slot `slot` loaded, the career's teams the results' (an advance of the career running: the
+/// held teams the advance's); a competition of no sane state (its teams none or past a league
+/// phase's 36, its round's matches none or past 32, a league's row's team past the selection's
+/// records or a megabyte before them, as upstream's guard reads them) left as it is; else a
+/// cup's matches advanced ([`advance_cup`]), a tournament's stages ([`advance_stages`]), a
+/// league's fixtures ([`advance_league`]); the squads back into the career, the slot stored.
+///
+/// # Errors
+///
+/// [`MatchDayError`]'s; the state is left part changed, as upstream's halts leave it.
+pub fn advance_slot<R: CareerLoads>(
+    state: &mut CareerState,
+    (competition, tournament): Playing<'_>,
+    (slot, play): (CareerSlot, &mut DayPlay<'_>),
+    (results, game, show): (&mut R, Game, Show<'_>),
+    rng: &mut Rng,
+) -> Result<(), MatchDayError> {
+    let buffer = slot.buffer(state)?;
+    buffer.load(competition, tournament);
+    let kind = kind(&buffer);
+    if !sane(competition, kind) {
+        store(state, (slot, buffer), (competition, tournament));
+        return Ok(());
+    }
+    let running = Running {
+        career: true,
+        ..Running::default()
+    };
+    let held = ready(state, results, running)?;
+    let advanced = {
+        let loader = |bytes: TeamBytes| held.loaded(bytes);
+        let mut advance = Play {
+            schedule: play.schedule,
+            splits: play.splits,
+            phases: play.phases,
+            split: &mut *play.split,
+            host: &mut *play.host,
+            names: &held,
+            teams: &loader,
+            hooks: &mut *play.hooks,
+            stages: play.stages,
+        };
+        let playing = (&mut *competition, &mut *tournament);
+        let flags = (running, game, show);
+        match kind {
+            Kind::Cup => advance_cup(state, playing, (&mut advance, results), flags, rng),
+            Kind::Tournament => advance_stages(state, playing, (&mut advance, results), flags, rng),
+            Kind::League => advance_league(state, playing, (&mut advance, results), flags, rng),
+        }
+    };
+    put_back(state, results)?;
+    advanced?;
+    store(state, (slot, buffer), (competition, tournament));
+    Ok(())
+}
+
+/// Whether the competition under way is of a state upstream's guard advances
+/// (`Career_AutoAdvanceCompetitionAndPersistSlotState`'s): its teams 1 to a league phase's, its
+/// round's matches 1 to 32; a league's rows' teams within the guard's offsets.
+fn sane(competition: &RunningCompetition, kind: Kind) -> bool {
+    let teams = competition.num_teams();
+    let round = competition.total_matches_in_round();
+    if teams <= 0 || usize::from(teams.cast_unsigned()) > PHASE_CLUBS {
+        return false;
+    }
+    if round <= 0 || round > MOST_ROUND_MATCHES {
+        return false;
+    }
+    match kind {
+        Kind::League => (0..usize::from(teams.cast_unsigned()))
+            .take(STANDINGS_ROWS)
+            .all(|row| (LEAST_TEAM_OFFSET..=MOST_TEAM_OFFSET).contains(&competition.row(row).team)),
+        Kind::Cup | Kind::Tournament => true,
+    }
+}
+
+/// A league's round's matches upstream's guard advances at most.
+const MOST_ROUND_MATCHES: i16 = 32;
+
+/// A league row's team offset upstream's guard takes at most: 64 records of 684 bytes past the
+/// selection (`64 * 684`; the row's word is an offset there).
+const MOST_TEAM_OFFSET: i32 = 43_776;
+
+/// A league row's team offset upstream's guard takes at least: a megabyte before the selection
+/// (`-1 * 1024 * 1024`).
+const LEAST_TEAM_OFFSET: i32 = -1_048_576;
 
 /// The calendar's current slot's matches after the club's
 /// (`Career_ProcessCurrentCompetitionSlotAfterMatch`): refused while a slot's processing runs

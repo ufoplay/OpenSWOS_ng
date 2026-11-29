@@ -855,6 +855,9 @@ variables = ["_currentTeamNumber", "_playerPositions"]
 path = "src/career_status.c"
 functions = [
     "Career_SetCurrentCompetitionSlot",
+    "Career_HandleRetirement",
+    "Career_PostMatchUpdate",
+    "Career_AutoAdvanceCompetitionAndPersistSlotState",
     "IsPlayerInjured",
     "GetNumberOfAvailablePlayers",
     "GetNumberOfAvailableSubstitutes",
@@ -923,7 +926,7 @@ variables = []
 # (`InitializeTacticsPositions`), which a simulated result's stand-ins take their places by.
 [[unit]]
 path = "src/menus.c"
-functions = ["InitializeTacticsPositions", "InitUserTactics", "InitCareerVariables"]
+functions = ["InitializeTacticsPositions", "InitUserTactics", "InitCareerVariables", "SeasonFinished"]
 variables = ["_playersPositionsByTactics"]
 
 # The rules library (src/rules/, MIT: Davide Lorigliola's, src/rules/LICENSE-MIT), built as
@@ -1474,10 +1477,13 @@ path = "src/game_loop.c"
 functions = ["MainKeysCheck", "GameLoop_Frame", "GameLoop"]
 variables = ["_gFrameStepInput", "_paused", "_playGame"]
 
-# A frame's key read from the keyboard's queue (M6 #10h).
+# A frame's key read from the keyboard's queue (M6 #10h). A menu activated (`ActivateMenu`,
+# the season's end's contest menu: M7 #10b) renamed `upstream_*`: the oracle's stub answers
+# (the view's).
 [[unit]]
 path = "src/menu_system.c"
 functions = ["GetKey"]
+renamed = ["ActivateMenu"]
 variables = []
 
 # The ball out of play (M6 #3s): run on a loaded match state.

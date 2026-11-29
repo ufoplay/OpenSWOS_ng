@@ -14,6 +14,8 @@
 
 mod career_harness;
 mod phase_host;
+#[path = "career_match_day/season_flow.rs"]
+mod season_flow;
 mod season_harness;
 mod sim_setup;
 mod simulated;
@@ -474,6 +476,7 @@ fn halt_of(error: &MatchDayError) -> Option<u16> {
         | MatchDayError::State(_)
         | MatchDayError::Team(_)
         | MatchDayError::Stage(_)
+        | MatchDayError::Advance(_)
         | MatchDayError::Slot(_)
         | MatchDayError::NoStage(_)
         | MatchDayError::Endless

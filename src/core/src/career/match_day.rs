@@ -24,11 +24,11 @@ pub use sequence::{
     play_career_match, play_match_menu_loop,
 };
 pub use slot::{
-    AfterMatch, DayFlags, DayPlay, MatchDayComponents, NoMatchDayComponents, current_slot,
-    play_after_match, simulate_until_club,
+    AfterMatch, DayFlags, DayPlay, MatchDayComponents, NoMatchDayComponents, advance_slot,
+    current_slot, play_after_match, simulate_until_club,
 };
 
-use super::auto_advance::{CareerSquads, Running};
+use super::auto_advance::{AdvanceError, CareerSquads, Running};
 use super::board::BoardError;
 use super::calendar::CalendarError;
 use super::finances::{WorldMoney, commit_balance};
@@ -137,6 +137,9 @@ pub enum MatchDayError {
     /// A tournament's next stage.
     #[error(transparent)]
     Stage(#[from] NextStageError),
+    /// A competition's advance.
+    #[error(transparent)]
+    Advance(#[from] AdvanceError),
     /// A slot of the career's.
     #[error(transparent)]
     Slot(#[from] SlotError),

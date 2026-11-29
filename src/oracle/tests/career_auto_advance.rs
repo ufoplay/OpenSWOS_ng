@@ -188,6 +188,9 @@ fn calendar(index: usize, phase: u8) -> CareerScalars {
         team_selection_key_cache_count: if last { 1 } else { 2 },
         season_finished: u16::from(index % 7 == 6),
         current_match_players: (0..32).collect(),
+        // The career loaded: no career's statistics of the matches (upstream's the oracle
+        // skips here; the match day's tests and the season's flow's check them).
+        career_loaded_flag: 1,
         ..CareerScalars::default()
     }
 }

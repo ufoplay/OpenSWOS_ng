@@ -66,6 +66,17 @@ pub type Advanced = (Box<[u8; IMAGE_LEN]>, Box<[u8; STATE_LEN]>, Vec<(u8, u16)>)
 /// The chairman's messages shown: each its code and the name it shows.
 pub type Messages = Vec<(u16, Vec<u8>)>;
 
+/// A unit of upstream's season's flow (src/career_status.c, src/menus.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeasonFlowCall {
+    /// `Career_HandleRetirement`.
+    Retirement,
+    /// `Career_PostMatchUpdate`.
+    PostMatch,
+    /// `SeasonFinished`.
+    Finished,
+}
+
 /// A competition's finish upstream tells the career's mods (`ModHooks_CompetitionFinished`):
 /// the season, its id, its kind (`MODCOMP_*`), its division, its winner.
 pub type FinishedCall = (u16, u8, u8, u8, u16);
@@ -407,6 +418,22 @@ impl Oracle {
         after: bool,
     ) -> Result<Advanced, u16> {
         ffi::match_day::match_day(session, after)
+    }
+
+    /// Upstream's season's flow `call` on the career's globals, the slots' table the career's
+    /// buffers, the competitions' pointers none (the league's slot the one played on), the
+    /// competition under way and the tournament's state cleared first: the competition, the
+    /// tournament's state and the menus after.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_season_flow(
+        &mut self,
+        session: ((bool, bool, bool, bool), u16),
+        call: SeasonFlowCall,
+    ) -> Result<Advanced, u16> {
+        ffi::match_day::season_flow(session, call)
     }
 
     /// Upstream's match day's sequence `sequence`, its menus' entries chosen by `script` in
