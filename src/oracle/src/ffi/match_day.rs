@@ -22,7 +22,7 @@ const NAME_POINTER: std::ops::Range<usize> = 40..48;
 
 /// The career's five slots' buffers (`_careerCompetitionSlotPtrTable`'s, as src/career_init.c
 /// sets it).
-fn slot_buffers() -> [*mut u8; 5] {
+pub(super) fn slot_buffers() -> [*mut u8; 5] {
     [
         (&raw mut slots::_primaryCompetitionBuf).cast::<u8>(),
         (&raw mut slots::_competitionContextBuf).cast::<u8>(),

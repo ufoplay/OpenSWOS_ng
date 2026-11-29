@@ -472,11 +472,47 @@ pub(crate) fn end_country(
 /// tournament's state cleared first: the last competition, the tournament's state, the menus
 /// shown, the scratch and the competitions' finishes told after; or its halt.
 pub(crate) fn update_season(
-    (running, pitch_type): ((bool, bool, bool, bool), u16),
-    (country, own): (u8, crate::play::SeasonOwn),
+    session: ((bool, bool, bool, bool), u16),
+    own: (u8, crate::play::SeasonOwn),
     scratch: &[u8],
 ) -> Result<crate::play::CountryEnded, u16> {
     use super::bindings::career_season_c as season;
+    season_end_run(session, own, scratch, || {
+        // SAFETY: upstream's function on the globals set.
+        unsafe { season::Career_AdvanceToNextSeason_UpdateCompetitions() }
+    })
+}
+
+/// Upstream's career's next season (src/career_init.c `ContinueCareerNextSeason`) as
+/// [`update_season`] runs the update, the career's slots' buffers upstream's: the last
+/// competition, the tournament's state, the menus shown, the scratch and the competitions'
+/// finishes told after, the chairman's messages shown; or its halt.
+pub(crate) fn continue_next_season(
+    session: ((bool, bool, bool, bool), u16),
+    own: (u8, crate::play::SeasonOwn),
+    scratch: &[u8],
+) -> Result<(crate::play::CountryEnded, crate::play::Messages), u16> {
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    super::career::clear_shown();
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { typed::_careerCompetitionSlotPtrTable = super::match_day::slot_buffers() };
+    let outcome = season_end_run(session, own, scratch, || {
+        // SAFETY: upstream's function on the globals set.
+        unsafe { super::bindings::career_init_c::ContinueCareerNextSeason() }
+    });
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { typed::_careerCompetitionSlotPtrTable = [std::ptr::null_mut(); 5] };
+    let shown = super::career::take_shown();
+    outcome.map(|ended| (ended, shown))
+}
+
+/// Upstream's `call` of the season's end on the career set (see [`update_season`]).
+fn season_end_run(
+    (running, pitch_type): ((bool, bool, bool, bool), u16),
+    (country, own): (u8, crate::play::SeasonOwn),
+    scratch: &[u8],
+    call: impl FnOnce(),
+) -> Result<crate::play::CountryEnded, u16> {
     use super::bindings::competition_data_c as data;
     use super::bindings::swos_data_typed_stubs_c as typed;
     let crate::play::SeasonOwn {
@@ -537,10 +573,7 @@ pub(crate) fn update_season(
     // The selection in play the career's (the update parks it).
     // SAFETY: a plain read of a global the lock's holder owns.
     let selected = usize::from(unsafe { stubs::_numSelectedTeams });
-    let outcome = run_kept(running, selected, || {
-        // SAFETY: upstream's function on the globals set.
-        unsafe { season::Career_AdvanceToNextSeason_UpdateCompetitions() }
-    });
+    let outcome = run_kept(running, selected, call);
     super::sim_play::disarm();
     // SAFETY: plain reads and writes of globals the lock's holder owns, within their sizes.
     let after = unsafe {

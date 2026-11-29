@@ -394,7 +394,7 @@ variables = []
 # A national coach's season's invitation tournament, now and then a tour (M7 #8d).
 [[unit]]
 path = "src/career_init.c"
-functions = ["Career_RandomizeInvitationTournamentCup", "Career_InitTransferMarketState", "Career_InitSeasonTransferMarketState", "InitializeNewSeason", "Career_InitializeSelectedTeamAndStartingBalance", "Career_ContinueToNextSeasonInitTeamAndFunds", "InitCareer", "InitNewSeason"]
+functions = ["Career_RandomizeInvitationTournamentCup", "Career_InitTransferMarketState", "Career_InitSeasonTransferMarketState", "InitializeNewSeason", "Career_InitializeSelectedTeamAndStartingBalance", "Career_ContinueToNextSeasonInitTeamAndFunds", "InitCareer", "InitNewSeason", "ContinueCareerNextSeason", "ContinueCareer"]
 variables = []
 
 # The European cups' entrants at a season's end (M7 #8e): a country's qualified clubs, the title

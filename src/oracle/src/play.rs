@@ -552,6 +552,22 @@ impl Oracle {
     ) -> Result<CountryEnded, u16> {
         ffi::play::update_season(session, (country, own), scratch)
     }
+
+    /// Upstream's career's next season (`ContinueCareerNextSeason`) as
+    /// [`Oracle::update_season`] runs the update, the career's slots' buffers upstream's: as
+    /// it, and the chairman's messages shown.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn continue_next_season(
+        &mut self,
+        session: ((bool, bool, bool, bool), u16),
+        (country, own): (u8, SeasonOwn),
+        scratch: &[u8],
+    ) -> Result<(CountryEnded, Messages), u16> {
+        ffi::play::continue_next_season(session, (country, own), scratch)
+    }
 }
 
 impl Oracle {

@@ -180,6 +180,16 @@ pub(crate) fn club_call(call: crate::career::ClubCall) -> Result<Option<i16>, u1
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn BTeam_Reset() {}
 
+/// A season's end (src/bteam.c `BTeam_ReturnAll`: a world's B teams' call-ups back): none in
+/// the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn BTeam_ReturnAll() {}
+
+/// A mod's hook of the season set up (src/mod_hooks.c `ModHooks_CareerSeasonEnd`): the front
+/// end's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_CareerSeasonEnd(_season: u16) {}
+
 /// A new career's reset (src/conti_season.c `Conti_Reset`: another confederation's cups begun again): none in the oracle's worlds.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Conti_Reset() {}

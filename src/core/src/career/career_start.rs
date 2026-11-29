@@ -373,7 +373,7 @@ fn player_bytes(team: &MatchTeam, record: usize) -> Result<[u8; PLAYER_LEN], Car
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::career::match_stats::Game;
     use crate::career::roster::NoWorldSquad;
@@ -391,7 +391,7 @@ mod tests {
     const SESSION_TACTICS: u8 = 18;
 
     /// The session's table: each tactic's spots its own index, named by it.
-    fn table() -> Vec<TeamTactics> {
+    pub(crate) fn table() -> Vec<TeamTactics> {
         (0..SESSION_TACTICS)
             .map(|index| {
                 let mut bytes = [0; TACTICS_LEN];

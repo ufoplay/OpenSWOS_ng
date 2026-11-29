@@ -14,6 +14,8 @@
 #![cfg(not(oracle_unavailable))]
 
 mod career_harness;
+#[path = "career_season_update/next_season.rs"]
+mod next_season;
 mod phase_host;
 mod season_harness;
 mod sim_setup;
@@ -303,6 +305,54 @@ enum Ended {
     Halted(u16),
 }
 
+/// The career of case `index` prepared on ours for the season's update: the season shown, the
+/// record's rows, the pool's and the parked selection's records, a national coach's flag and
+/// finals' season, now and then last season's animations due or teams in the pool; the club's
+/// league its own (`own_league`), its top division under way.
+fn prepare_update(ours: &mut Ours<'_, '_>, index: usize, own_league: bool) {
+    let world = &*WORLD;
+    // The season shown a career's (a match session's is its year), its matches' day of it
+    // as upstream's reads it; its record's rows upstream's.
+    let showing = u16::try_from(index).expect("a season");
+    ours.simulation.session.day.season = showing;
+    ours.preparation.session.day.season = showing;
+    ours.state.seasons = vec![SeasonInformation::default(); ROWS];
+    // The whole pool's and parked selection's records, as a career holds them.
+    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
+    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
+    let scalars = &mut ours.state.scalars;
+    scalars.current_season_showing = showing;
+    // A national team's coach (the session's flag a club's), his finals' season.
+    scalars.is_national_selector =
+        u16::from(NATIONAL.contains(&scalars.sel_team_number.to_be_bytes()[0]));
+    match index {
+        // Last season's animations due: the update clears them.
+        0 => {
+            scalars.play_promoted_animation = 1;
+            scalars.play_relegated_animation = 1;
+        }
+        // Teams in the pool: the update empties it.
+        1 => scalars.tmd_team_count = POOLED,
+        _ => {}
+    }
+    if FINALS_CASES.contains(&index) {
+        scalars.some_team_flags = FINALS_SEASON;
+        [
+            scalars.euro_championship_qual_team,
+            scalars.world_cup_host_team,
+        ] = QUALIFIED;
+    }
+    if own_league {
+        scalars.current_division_index = 0;
+        let (league, _) = competitions(world, TeamFileNumber(ENGLAND));
+        prepare_division(ours, (league, ENGLAND, 0));
+        // Its selection in play, as its last match leaves it (the update parks it).
+        ours.state
+            .restore_selected()
+            .expect("the league's selection");
+    }
+}
+
 /// Case `index` on both sides, each side alike after.
 fn check(oracle: &mut Oracle, index: usize) -> Ended {
     let world = &*WORLD;
@@ -337,48 +387,7 @@ fn check(oracle: &mut Oracle, index: usize) -> Ended {
             ..InPlay::default()
         },
     };
-    let prepare = |ours: &mut Ours<'_, '_>| {
-        // The season shown a career's (a match session's is its year), its matches' day of it
-        // as upstream's reads it; its record's rows upstream's.
-        let showing = u16::try_from(index).expect("a season");
-        ours.simulation.session.day.season = showing;
-        ours.preparation.session.day.season = showing;
-        ours.state.seasons = vec![SeasonInformation::default(); ROWS];
-        // The whole pool's and parked selection's records, as a career holds them.
-        ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
-        ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
-        let scalars = &mut ours.state.scalars;
-        scalars.current_season_showing = showing;
-        // A national team's coach (the session's flag a club's), his finals' season.
-        scalars.is_national_selector =
-            u16::from(NATIONAL.contains(&scalars.sel_team_number.to_be_bytes()[0]));
-        match index {
-            // Last season's animations due: the update clears them.
-            0 => {
-                scalars.play_promoted_animation = 1;
-                scalars.play_relegated_animation = 1;
-            }
-            // Teams in the pool: the update empties it.
-            1 => scalars.tmd_team_count = POOLED,
-            _ => {}
-        }
-        if FINALS_CASES.contains(&index) {
-            scalars.some_team_flags = FINALS_SEASON;
-            [
-                scalars.euro_championship_qual_team,
-                scalars.world_cup_host_team,
-            ] = QUALIFIED;
-        }
-        if own_league {
-            scalars.current_division_index = 0;
-            let (league, _) = competitions(world, TeamFileNumber(ENGLAND));
-            prepare_division(ours, (league, ENGLAND, 0));
-            // Its selection in play, as its last match leaves it (the update parks it).
-            ours.state
-                .restore_selected()
-                .expect("the league's selection");
-        }
-    };
+    let prepare = |ours: &mut Ours<'_, '_>| prepare_update(ours, index, own_league);
     let (outcome, played) = play_prepared(oracle, &setting, prepare, |ours| {
         let shown = &mut ours.shown;
         let mut show = |_: &mut RunningCompetition, menu| shown.push(menu);

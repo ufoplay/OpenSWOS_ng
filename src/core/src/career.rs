@@ -9,6 +9,7 @@ pub mod calendar;
 pub mod career_start;
 pub mod chairman;
 pub mod contest;
+pub mod continue_career;
 pub mod europe;
 pub mod european_entries;
 pub mod finances;

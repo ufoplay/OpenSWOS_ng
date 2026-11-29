@@ -56,9 +56,9 @@ const STARTED_SLOTS: [CareerSlot; 4] = [
 /// 0).
 const BEFORE_FIRST: u16 = u16::MAX;
 
-/// A world's components of a career's start (src/world_nationals.c, src/team_pool.c,
-/// src/world_cups.c and the rest `InitCareer` resets): none in a world without them
-/// ([`NoCareerComponents`]).
+/// A world's components of a career's start and seasons (src/world_nationals.c,
+/// src/team_pool.c, src/world_cups.c and the rest `InitCareer` resets; src/world_playoff.c's
+/// stage titles, src/bteam.c's call-ups): none in a world without them ([`NoCareerComponents`]).
 pub trait CareerComponents {
     /// The world's career begun (`WorldNationals_CareerStart`, `TeamPool_Reset`,
     /// `WorldCups_Reset`, `CupD_Reset`, `SuperCup_Reset`, `CupRecord_Reset`, `UefaCoef_Reset`,
@@ -70,9 +70,15 @@ pub trait CareerComponents {
     /// (`Career_LoadWorldEuropeTmd`): whether it holds any (then the European cups' are not
     /// loaded).
     fn own_first_season(&mut self, state: &mut CareerState) -> bool;
+    /// The stage titles the career's club won this season in a league in zones
+    /// (`WorldPlayoff_StageWins`: the Apertura's, the Clausura's), the chairman's opinion's.
+    fn stage_titles(&self, state: &CareerState) -> i16;
+    /// The world's season ended before its update (`BTeam_ReturnAll`: a world's B team's
+    /// call-ups back).
+    fn season_ended(&mut self, state: &mut CareerState);
 }
 
-/// A world without components of a career's start (World 1996-97).
+/// A world without components of a career's start and seasons (World 1996-97).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct NoCareerComponents;
 
@@ -82,6 +88,12 @@ impl CareerComponents for NoCareerComponents {
     fn own_first_season(&mut self, _: &mut CareerState) -> bool {
         false
     }
+
+    fn stage_titles(&self, _: &CareerState) -> i16 {
+        0
+    }
+
+    fn season_ended(&mut self, _: &mut CareerState) {}
 }
 
 /// A career's opening: the club, the game's tick, the first season's transfer market's pool
