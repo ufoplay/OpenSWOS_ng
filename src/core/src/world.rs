@@ -422,12 +422,17 @@ impl World {
     #[must_use]
     pub fn copa(&self) -> Option<(usize, &CopaQualifying)> {
         let copa = self.season_end.copa.as_ref()?;
-        let competition = self.competition(&copa.competition)?;
-        let contest = self
-            .career
+        Some((self.career_contest(&copa.competition)?, copa))
+    }
+
+    /// The career contest of the competition of id `id` (its copy the career plays), none when
+    /// it is no career contest's.
+    #[must_use]
+    pub fn career_contest(&self, id: &SymbolId) -> Option<usize> {
+        let competition = self.competition(id)?;
+        self.career
             .iter()
-            .position(|contest| contest.competition == Some(competition))?;
-        Some((contest, copa))
+            .position(|contest| contest.competition == Some(competition))
     }
 
     /// Whether league `league`'s divisions play their promotion play-offs at the season's end
@@ -602,6 +607,9 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let (career, country_tables, qualifying_groups) =
         (career?, country_tables?, qualifying_groups?);
     let classes = classes::classes(rules.competition_classes, &ids, &career, problems);
+    if let Some(end) = &season_end {
+        rules::season_contests(end, (&ids, &career, &countries), problems);
+    }
     let season_classes = classes::season_classes(
         rules.competition_classes,
         &mut Resolver {
@@ -958,6 +966,44 @@ mod tests {
                  league, not a cup",
             ]
         );
+    }
+
+    #[test]
+    fn the_season_s_update_names_career_contests_and_the_world_s_countries() {
+        let mut package = package();
+        let season = package.rules.season.as_mut().expect("the season");
+        season.end.european = Some(rules_file::EuropeanEnd {
+            cups: vec![id("_euroCup"), id("_albanianCup")],
+            seeds: vec![vec![rules_file::SeedGroup {
+                countries: vec![ENGLAND, TeamFileNumber(99)],
+                take: 1,
+            }]],
+        });
+        season.end.world_cup = Some(rules_file::FinalsQualifying {
+            file: None,
+            finals: id("_friendly"),
+            qualifiers: vec![rules_file::FinalsQualifier {
+                competition: id("_nowhere"),
+                places: 2,
+                counted: Some(2),
+            }],
+        });
+        assert_eq!(
+            problems(&package),
+            [
+                "rules/season.json: end.european.cups[1]: _albanianCup is no career contest's \
+                 competition",
+                "rules/season.json: end.european.seeds[0][0].countries[1]: country 99 is not a \
+                 country of the world",
+                "rules/season.json: end.world_cup.qualifiers[0].competition: _nowhere is no \
+                 career contest's competition",
+                "rules/season.json: end.world_cup.qualifiers[0].counted: count 2 is none of the \
+                 career's two",
+            ]
+        );
+        let world = World::from_package(&self::package()).expect("a valid world");
+        assert_eq!(world.career_contest(&id("_friendly")), Some(1));
+        assert_eq!(world.career_contest(&id("_albanianCup")), None);
     }
 
     /// An own draw of `stages`, ranked by group, for `competitions`.

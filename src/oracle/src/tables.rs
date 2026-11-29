@@ -412,6 +412,29 @@ pub fn season_countries() -> Result<Vec<u8>, Unavailable> {
     }
 }
 
+/// A cup's seed groups: each group's countries in their order, how many are taken.
+pub type SeedGroups = Vec<(Vec<u8>, u16)>;
+
+/// The European cups' seed groups as upstream compiles them (src/swos_amiga_ptr_imports.c
+/// `_euroCupQualGroupSeedLists_4_6_11`, `_euroCupQualGroupSeedListsReduced_4_6_11`,
+/// `_euroCupQualGroupSeedBuckets_15_18_22`): each cup's groups, each its countries in their
+/// order and how many are taken.
+///
+/// # Errors
+///
+/// [`Unavailable`] without the checkout.
+pub fn european_seeds() -> Result<[SeedGroups; 3], Unavailable> {
+    #[cfg(not(oracle_unavailable))]
+    {
+        let _held = crate::Oracle::lock();
+        Ok(crate::ffi::career::european_seeds())
+    }
+    #[cfg(oracle_unavailable)]
+    {
+        Err(Unavailable)
+    }
+}
+
 /// The original's round robins of 2 to 24 clubs (src/fixture_data.c, through
 /// `_fixtureSchedulePtrTable`), each with whether it plays real rounds.
 ///

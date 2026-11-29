@@ -200,6 +200,12 @@ pub enum Problem {
     /// A country number the world does not have.
     #[error("country {} is not a country of the world", .0.0)]
     UnknownCountry(TeamFileNumber),
+    /// A competition the career plays that no career contest is of.
+    #[error("{} is no career contest's competition", .0.as_str())]
+    NotCareerContest(SymbolId),
+    /// A count of a copy's teams none of the career's (the save's `comp_copy_dynamic`, 2).
+    #[error("count {0} is none of the career's two")]
+    CareerCount(u8),
     /// A country's `CN_*` name the world does not have.
     #[error("{0} is not a country of the world")]
     UnknownCountryDefine(String),

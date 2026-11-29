@@ -93,6 +93,8 @@ pub fn world_1996_97(checkout: &Path) -> Result<WorldPackage, ExtractError> {
 /// World 1996-97's rules: the tables read through the oracle, the facts stated here.
 fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError> {
     let countries = country_details(&country_numbers(package)?)?;
+    let (european, championship, world_cup) =
+        crate::season::season_update(&package.competitions, &tables::european_seeds()?)?;
     let season_countries = tables::season_countries()?
         .into_iter()
         .map(TeamFileNumber)
@@ -120,6 +122,9 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
                 countries: season_countries,
                 own_country_first: OWN_COUNTRY_FIRST,
                 copa: texts::copa(&package.competitions),
+                european: Some(european),
+                championship: Some(championship),
+                world_cup: Some(world_cup),
             },
         }),
         fixtures: Some(Fixtures {

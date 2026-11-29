@@ -26,4 +26,5 @@ pub mod fetch;
 pub mod game;
 pub mod output;
 pub(crate) mod schedules;
+pub(crate) mod season;
 pub(crate) mod texts;

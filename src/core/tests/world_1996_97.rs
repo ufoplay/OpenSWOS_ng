@@ -63,6 +63,62 @@ fn upstreams_files_are_a_valid_world() {
 }
 
 #[test]
+fn the_season_s_update_names_its_cups_and_finals_career_contests() {
+    let world = world();
+    let end = world.season_end();
+    let european = end.european.as_ref().expect("the European cups");
+    let contests: Vec<Option<usize>> = european
+        .cups
+        .iter()
+        .map(|cup| world.career_contest(cup))
+        .collect();
+    assert_eq!(contests, [Some(0), Some(1), Some(2)]);
+    // Each cup's seed groups: the champions' cup's four, the cup winners' cup's four, the UEFA
+    // Cup's four, as upstream compiles them.
+    let groups: Vec<usize> = european.seeds.iter().map(Vec::len).collect();
+    assert_eq!(groups, [4, 4, 4]);
+    // The UEFA Cup's groups are the seed buckets' berths, each country once a berth (as the
+    // game's loader expands `seed_buckets.json`).
+    let [.., uefa] = european.seeds.as_slice() else {
+        panic!("three cups");
+    };
+    for (bucket, group) in world.seed_buckets().iter().zip(uefa) {
+        let expanded: Vec<TeamFileNumber> = bucket
+            .allocation
+            .iter()
+            .flat_map(|berths| std::iter::repeat_n(berths.country, usize::from(berths.berths)))
+            .collect();
+        assert_eq!(expanded, group.countries, "{}", bucket.tier);
+    }
+    let championship = end.championship.as_ref().expect("the championship");
+    assert_eq!(championship.file, Some(TeamFileNumber(0x50)));
+    assert_eq!(world.career_contest(&championship.finals), Some(6));
+    let qualifiers: Vec<Option<usize>> = championship
+        .qualifiers
+        .iter()
+        .map(|qualifier| world.career_contest(&qualifier.competition))
+        .collect();
+    assert_eq!(qualifiers, (7..=14).map(Some).collect::<Vec<_>>());
+    let world_cup = end.world_cup.as_ref().expect("the World Cup");
+    assert_eq!(world_cup.file, None);
+    assert_eq!(world.career_contest(&world_cup.finals), Some(20));
+    let qualifiers: Vec<(Option<usize>, u16, Option<u8>)> = world_cup
+        .qualifiers
+        .iter()
+        .map(|qualifier| {
+            (
+                world.career_contest(&qualifier.competition),
+                qualifier.places,
+                qualifier.counted,
+            )
+        })
+        .collect();
+    assert_eq!(qualifiers.len(), 13);
+    assert_eq!(qualifiers[7], (Some(28), 2, Some(0)));
+    assert_eq!(qualifiers[12], (Some(33), 1, Some(1)));
+}
+
+#[test]
 fn brazil_is_listed_twice() {
     let world = world();
     let countries = world.countries();

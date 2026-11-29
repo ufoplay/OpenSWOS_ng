@@ -43,7 +43,8 @@ const NATIONAL_FILES: std::ops::RangeInclusive<u8> = 80..=85;
 /// (`teams`); its season end's countries; its round robins as the install leaves them, and the
 /// competitions that play their own, as in `base` (upstream picks them by competition id in
 /// every world); its texts and its classes as `base`'s (upstream's compiled strings and lists,
-/// which name 96/97's records and copies: the world keeps them), `continental_record`'s ids
+/// which name 96/97's records and copies: the world keeps them), its finals' qualifiers as
+/// `base`'s, `continental_record`'s ids
 /// among its records (`continental`) joining the continental class; its own draws as upstream
 /// picks them by id among its records (`draws`).
 pub(super) fn world_2627(
@@ -72,6 +73,11 @@ pub(super) fn world_2627(
             classes.continental.push(id);
         }
     }
+    let base_end = &base
+        .season
+        .as_ref()
+        .ok_or(ExtractError::NoBaseRules(Season::FILE_NAME))?
+        .end;
     let mut bases = baked.bases.clone();
     fit_national_files(&mut bases, |file| national_count(teams, file))?;
     Ok(Rules {
@@ -103,6 +109,12 @@ pub(super) fn world_2627(
                 // Its other confederations' cups take the Copa's place (conti_season.c
                 // `Conti_ReplacesCopa`).
                 copa: None,
+                // Its European cups play league phases, its components' (league_phase.c).
+                european: None,
+                // Its finals' qualifiers as `base`'s (upstream's compiled lists, which name 96/97's
+                // copies: the world keeps them).
+                championship: base_end.championship.clone(),
+                world_cup: base_end.world_cup.clone(),
             },
         }),
         fixtures: Some(Fixtures {
@@ -436,7 +448,8 @@ mod tests {
         BakedPlayoffs, BakedPool, BakedPromedio, CountryEntry, FixtureSchedule,
     };
     use openswos_world_rules_resource::{
-        CompetitionSchedule, LeagueSplit, OwnDraw, Ranking, Schedule, StageDraw,
+        CompetitionSchedule, EuropeanEnd, FinalsQualifier, FinalsQualifying, LeagueSplit, OwnDraw,
+        Ranking, Schedule, StageDraw,
     };
 
     use super::*;
@@ -599,12 +612,37 @@ mod tests {
     }
 
     /// The base's rules: a competition's own round robin, a string, a class each.
+    /// The base's finals: one of one qualifier.
+    fn base_finals() -> FinalsQualifying {
+        FinalsQualifying {
+            file: None,
+            finals: id("_worldCup2"),
+            qualifiers: vec![FinalsQualifier {
+                competition: id("_worldCupQualifyingGroup1"),
+                places: 2,
+                counted: None,
+            }],
+        }
+    }
+
     fn base() -> Rules {
         Rules {
             calendar: None,
             country_details: None,
             team_files: None,
-            season: None,
+            season: Some(Season {
+                end: SeasonEnd {
+                    countries: vec![TeamFileNumber(8)],
+                    own_country_first: true,
+                    copa: None,
+                    european: Some(EuropeanEnd {
+                        cups: vec![id("_euroCup")],
+                        seeds: Vec::new(),
+                    }),
+                    championship: None,
+                    world_cup: Some(base_finals()),
+                },
+            }),
             fixtures: Some(Fixtures {
                 odd_tournament_groups: false,
                 schedules: Vec::new(),
@@ -676,8 +714,14 @@ mod tests {
             Some(2)
         );
         assert_eq!(
-            rules.season.map(|season| season.end.countries),
-            Some(vec![TeamFileNumber(8), TeamFileNumber(47)])
+            rules.season.as_ref().map(|season| &season.end.countries),
+            Some(&vec![TeamFileNumber(8), TeamFileNumber(47)])
+        );
+        let end = &rules.season.as_ref().expect("its season").end;
+        assert_eq!(
+            (&end.european, &end.championship, &end.world_cup),
+            (&None, &None, &Some(base_finals())),
+            "its own European cups, the base's finals"
         );
         let fixtures = rules.fixtures.expect("fixtures");
         assert!(fixtures.odd_tournament_groups);

@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use openswos_common::{TeamFileNumber, TeamId};
-use openswos_competitions_json_resource::Continent;
+use openswos_competitions_json_resource::{Continent, SymbolId};
 use openswos_world_package_resource::RULES_FOLDER;
 use openswos_world_rules_resource::{
     Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeagueGroups, LeaguePhases,
@@ -14,7 +14,10 @@ use openswos_world_rules_resource::{
     Strings, TeamFiles, TeamPools, UefaSeeds,
 };
 
+use super::competitions::competition_ref;
 use super::countries::Countries;
+use super::ids::Ids;
+use super::tables::CareerContest;
 use super::texts::bytes;
 use crate::validation::{Field, Location, Problem, Problems};
 
@@ -338,6 +341,92 @@ pub(crate) fn season_end(
     valid.then(|| season.end.clone())
 }
 
+/// The career's counts of copies' teams (the save's `comp_copy_dynamic`).
+const CAREER_COUNTS: u8 = 2;
+
+/// Competition `id` checked a career contest's of `career`, at `field`.
+fn career_contest(
+    id: &SymbolId,
+    (ids, career): (&Ids, &[CareerContest]),
+    field: &Field,
+    problems: &mut Problems,
+) {
+    let played = competition_ref(ids, id).is_some_and(|competition| {
+        career
+            .iter()
+            .any(|contest| contest.competition == Some(competition))
+    });
+    if !played {
+        problems.push(at::<Season>(field), Problem::NotCareerContest(id.clone()));
+    }
+}
+
+/// The season end's competitions checked against the career index `career` (each the Copa's,
+/// a European cup's, a finals' and their qualifiers' a career contest's competition), its seed
+/// groups' countries against `countries`, a qualifier's count against the career's.
+pub(crate) fn season_contests(
+    end: &SeasonEnd,
+    (ids, career, countries): (&Ids, &[CareerContest], &Countries),
+    problems: &mut Problems,
+) {
+    let end_field = Field::key("end");
+    let index = (ids, career);
+    if let Some(copa) = &end.copa {
+        let field = end_field.then("copa").then("competition");
+        career_contest(&copa.competition, index, &field, problems);
+    }
+    if let Some(european) = &end.european {
+        let field = end_field.then("european");
+        for (place, cup) in european.cups.iter().enumerate() {
+            career_contest(cup, index, &field.then("cups").index(place), problems);
+        }
+        for (cup, groups) in european.seeds.iter().enumerate() {
+            for (group, seeds) in groups.iter().enumerate() {
+                let field = field
+                    .then("seeds")
+                    .index(cup)
+                    .index(group)
+                    .then("countries");
+                for (place, &country) in seeds.countries.iter().enumerate() {
+                    if countries.get(country).is_none() {
+                        problems.push(
+                            at::<Season>(&field.index(place)),
+                            Problem::UnknownCountry(country),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    for (key, finals) in [
+        ("championship", &end.championship),
+        ("world_cup", &end.world_cup),
+    ] {
+        let Some(finals) = finals else {
+            continue;
+        };
+        let field = end_field.then(key);
+        career_contest(&finals.finals, index, &field.then("finals"), problems);
+        for (place, qualifier) in finals.qualifiers.iter().enumerate() {
+            let field = field.then("qualifiers").index(place);
+            career_contest(
+                &qualifier.competition,
+                index,
+                &field.then("competition"),
+                problems,
+            );
+            if let Some(counted) = qualifier.counted
+                && counted >= CAREER_COUNTS
+            {
+                problems.push(
+                    at::<Season>(&field.then("counted")),
+                    Problem::CareerCount(counted),
+                );
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use openswos_common::{Importer, TeamOrdinal};
@@ -529,6 +618,9 @@ mod tests {
                 countries: numbers.iter().copied().map(TeamFileNumber).collect(),
                 own_country_first: true,
                 copa: None,
+                european: None,
+                championship: None,
+                world_cup: None,
             },
         };
         let end = checked(|problems| season_end(&season(&[8, 0]), &countries(), problems))
@@ -570,6 +662,9 @@ mod tests {
                     countries: Vec::new(),
                     own_country_first: true,
                     copa: None,
+                    european: None,
+                    championship: None,
+                    world_cup: None,
                 },
             }),
             fixtures: Some(Fixtures {
