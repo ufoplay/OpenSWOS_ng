@@ -1280,31 +1280,174 @@ pub(crate) const LEAGUE_MENU: u8 = 0;
 pub(crate) const CUP_MENU: u8 = 1;
 
 /// The DIY league's menu shown (src/diy_competition.c `ShowDiyLeaguesTournamentMenu`): its table
-/// sorted, as upstream's sorts it before the menu, the menu recorded ([`DIY_MENUS`]); the menu
+/// sorted, as upstream's sorts it before the menu, the menu recorded ([`DIY_MENUS`]); with a
+/// script armed ([`MENU_SCRIPT`]), its globals set, upstream's `DIYLeagueTournamentInit` run and
+/// each scripted entry chosen through upstream's handler up to the menu's exit; else the menu
 /// itself the view's.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ShowDiyLeaguesTournamentMenu(
-    _type: u16,
+    kind: u16,
     view_only: u16,
-    _focus: u16,
+    focus: u16,
 ) {
+    use super::bindings::diy_competition_c as diy;
     // SAFETY: upstream's sort on the lock's holder's competition.
-    unsafe { super::bindings::diy_competition_c::DIY_SortLeagueTableByStandings() };
+    unsafe { diy::DIY_SortLeagueTableByStandings() };
     DIY_MENUS
         .lock()
         .expect("the menus")
         .push((LEAGUE_MENU, view_only));
+    if MENU_SCRIPT.lock().expect("the script").is_none() {
+        return;
+    }
+    // SAFETY: plain writes of globals the lock's holder owns, then upstream's menu's init.
+    unsafe {
+        diy::_diyTournamentType = kind;
+        diy::_diyFixtureViewMode = kind;
+        diy::_diyTournamentViewOnly = view_only;
+        diy::_diyInitFocusOverride = focus;
+        diy::DIYLeagueTournamentInit();
+    }
+    run_script(LEAGUE_MENU);
 }
 
 /// The DIY cup's menu shown (src/diy_competition.c `ShowDIYCupMenuWithParams`): recorded
-/// ([`DIY_MENUS`]); the menu itself the view's.
+/// ([`DIY_MENUS`]); with a script armed ([`MENU_SCRIPT`]), its globals set, upstream's
+/// `DIYCupInit` run and each scripted entry chosen through upstream's handler up to the menu's
+/// exit; else the menu itself the view's.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn ShowDIYCupMenuWithParams(_type: u16, view_only: u16, _focus: u16) {
+pub(crate) extern "C-unwind" fn ShowDIYCupMenuWithParams(kind: u16, view_only: u16, focus: u16) {
+    use super::bindings::diy_competition_c as diy;
     DIY_MENUS
         .lock()
         .expect("the menus")
         .push((CUP_MENU, view_only));
+    if MENU_SCRIPT.lock().expect("the script").is_none() {
+        return;
+    }
+    // SAFETY: plain writes of globals the lock's holder owns, then upstream's menu's init.
+    unsafe {
+        diy::_diyCupMenuArg0 = kind;
+        diy::_diyCupMenuArg0Copy = kind;
+        diy::_diyCupMenuArg1 = view_only;
+        diy::_diyCupMenuArg2 = focus;
+        diy::DIYCupInit();
+    }
+    run_script(CUP_MENU);
 }
+
+/// The entries a scripted run chooses in its menus, in turn (none armed: the menus the view's).
+pub(crate) static MENU_SCRIPT: std::sync::Mutex<
+    Option<std::collections::VecDeque<crate::play::MenuCommand>>,
+> = std::sync::Mutex::new(None);
+
+/// The scripted entries of menu `menu` (a [`LEAGUE_MENU`] or a [`CUP_MENU`]) chosen through
+/// upstream's handlers, up to the menu's exit (`_exitMenu`).
+fn run_script(menu: u8) {
+    use super::bindings::diy_competition_c as diy;
+    use super::bindings::swos_data_typed_stubs_c as typed;
+    use crate::play::MenuCommand;
+    loop {
+        let command = MENU_SCRIPT
+            .lock()
+            .expect("the script")
+            .as_mut()
+            .and_then(std::collections::VecDeque::pop_front)
+            .unwrap_or_else(|| panic!("the script ended in menu {menu}"));
+        // SAFETY: a zeroed entry upstream's handlers read the ordinal of, the handlers on the
+        // lock's holder's globals.
+        unsafe {
+            typed::_exitMenu = 0;
+            let entry = |ordinal: u16| {
+                let mut entry: diy::MenuEntry = std::mem::zeroed();
+                entry.ordinal = ordinal;
+                entry
+            };
+            match (menu, command) {
+                (LEAGUE_MENU, MenuCommand::LeagueNext) => diy::DIYLeagueTournamentNextMatch(),
+                (LEAGUE_MENU, MenuCommand::LeagueResult(ordinal)) => {
+                    diy::DIYLeagueTournamentResult(&mut entry(ordinal));
+                }
+                (LEAGUE_MENU, MenuCommand::LeagueViewResult(ordinal)) => {
+                    diy::DIYLeagueTournamentViewResult(&mut entry(ordinal));
+                }
+                (LEAGUE_MENU, MenuCommand::LeagueExit) => diy::DIYLeagueTournamentExit(),
+                (CUP_MENU, MenuCommand::CupNext) => diy::DIYCupOnSelect1(),
+                (CUP_MENU, MenuCommand::CupResult(ordinal)) => {
+                    diy::DIYCupOnSelect5(&mut entry(ordinal));
+                }
+                (CUP_MENU, MenuCommand::CupViewResult(ordinal)) => {
+                    diy::DIYCupOnSelect8(&mut entry(ordinal));
+                }
+                (CUP_MENU, MenuCommand::CupExit) => diy::DIYCupOnSelect10(),
+                (menu, command) => panic!("{command:?} in menu {menu}"),
+            }
+            if typed::_exitMenu != 0 {
+                return;
+            }
+        }
+    }
+}
+
+/// The menu drawn (src/menu_system.c `DrawMenu`): the view's, nothing here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn DrawMenu() {}
+
+/// A menu's entry drawn (src/menu_system.c `DrawMenuItem`): the view's, nothing here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn DrawMenuItem(_entry: *mut u8) {}
+
+/// A DIY league's or cup's menu's strings, entries' places and focus drawn
+/// (src/diy_competition.c `DIYLeagueTournamentOnRestore`, `DIYSetTeamNamesAndResults`, the
+/// `DIYLeagueTournament_*` and `DesignDIYCup_*` drawing): the view's, nothing here.
+macro_rules! view_only {
+    ($($name:ident),* $(,)?) => {
+        $(
+            /// See the macro's.
+            #[unsafe(no_mangle)]
+            pub(crate) extern "C-unwind" fn $name() {}
+        )*
+        /// The drawing's stubs kept linked.
+        pub(crate) fn keep_menus_drawing() {
+            $(std::hint::black_box($name as extern "C-unwind" fn());)*
+        }
+    };
+}
+
+view_only!(
+    DIYLeagueTournamentOnRestore,
+    DIYSetTeamNamesAndResults,
+    DIYLeagueTournament_UpdateMenuEntryVisibilityAndFocus,
+    DIYLeagueTournament_ScrollFixtureListToCurrentFixture,
+    DIYLeagueTournament_DrawPlayMatchAndFixtureHeader,
+    DIYLeagueTournament_SetupCurrentFixtureTeamNames,
+    DesignDIYCup_BuildMatchListEntryStrings,
+    DesignDIYCup_UpdateRoundOptionsVisibility,
+    DesignDIYCup_BuildMenuTitleString,
+    DesignDIYCup_UpdateCurrentMatchTeamEntryStrings,
+    DesignDIYCup_DrawCurrentMatchTeamEntries,
+    DesignDIYCup_HideCurrentMatchTeamEntries,
+    DesignDIYCup_UpdateMatchListAndRedrawIfNeeded,
+    DesignDIYCup_UpdateCurrentMatchResultHeaderEntries,
+    DesignDIYCup_UpdateMenuEntriesVisibilityAndSelection,
+);
+
+/// A DIY league's menu's current fixture scrolled into view
+/// (src/diy_competition.c `DIYLeagueTournament_EnsureCurrentFixtureVisible`): the view's, none
+/// here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn DIYLeagueTournament_EnsureCurrentFixtureVisible() -> u16 {
+    0
+}
+
+/// A menu's entry drawn by its own function (src/menu_system.c `CallDrawMenuItem`): the
+/// view's, nothing here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CallDrawMenuItem(_entry: *mut u8) {}
+
+/// A menu's entries drawn (src/menu_system.c `CallDrawMultipleItems`): the view's, nothing here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CallDrawMultipleItems(_count: u16, _first: *mut u8) {}
 
 /// A menu shown (src/menu_system.c `ShowMenu`: the stadium's before a match): the view's,
 /// nothing here.

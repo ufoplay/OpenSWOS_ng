@@ -83,6 +83,40 @@ pub struct OwnRecords {
     pub playoff: Option<u8>,
 }
 
+/// An entry chosen in a scripted menu (src/diy_competition.c's handlers): a league's (its
+/// next match, a result, a computer's fixture's result, its exit) or a cup's (its state's
+/// entry, a result, a computer's tie's result, its exit), the entries' ordinals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuCommand {
+    /// `DIYLeagueTournamentNextMatch`.
+    LeagueNext,
+    /// `DIYLeagueTournamentResult`.
+    LeagueResult(u16),
+    /// `DIYLeagueTournamentViewResult`.
+    LeagueViewResult(u16),
+    /// `DIYLeagueTournamentExit`.
+    LeagueExit,
+    /// `DIYCupOnSelect1`.
+    CupNext,
+    /// `DIYCupOnSelect5`.
+    CupResult(u16),
+    /// `DIYCupOnSelect8`.
+    CupViewResult(u16),
+    /// `DIYCupOnSelect10`.
+    CupExit,
+}
+
+/// A match day's sequence of src/career_teams.c.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DaySequence {
+    /// `Career_PlayMatchMenuLoop`.
+    PlayMatchMenuLoop,
+    /// `Career_NextMatch`.
+    NextMatch,
+    /// `CareerPlayMatch`.
+    CareerPlayMatch,
+}
+
 /// A calendar record of a slot's competition (src/diy_competition.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalendarRecord {
@@ -370,6 +404,23 @@ impl Oracle {
         after: bool,
     ) -> Result<Advanced, u16> {
         ffi::match_day::match_day(session, after)
+    }
+
+    /// Upstream's match day's sequence `sequence`, its menus' entries chosen by `script` in
+    /// turn through upstream's handlers (the competition under way and the tournament's state
+    /// cleared first): the competition, the tournament's state and the menus after, the
+    /// entries the script had left.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_day_sequence(
+        &mut self,
+        session: ((bool, bool, bool, bool), u16),
+        sequence: DaySequence,
+        script: Vec<MenuCommand>,
+    ) -> Result<(Advanced, Vec<MenuCommand>), u16> {
+        ffi::match_day::sequence(session, sequence, script)
     }
 
     /// Upstream's play-offs' caches rebuilt at the league's end of England's division

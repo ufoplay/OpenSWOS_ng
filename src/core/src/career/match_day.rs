@@ -14,8 +14,15 @@
 use openswos_rng::Rng;
 use thiserror::Error;
 
+mod menus;
+mod sequence;
 mod slot;
 
+pub use menus::{CupCommand, CupMenu, LeagueCommand, LeagueMenu, MenuFlow};
+pub use sequence::{
+    Calendar, CalendarWorld, DayCalls, MenuDriver, PlayOffs, next_match, open_slot_menu,
+    play_career_match, play_match_menu_loop,
+};
 pub use slot::{
     AfterMatch, DayFlags, DayPlay, MatchDayComponents, NoMatchDayComponents, current_slot,
     play_after_match, simulate_until_club,
@@ -33,9 +40,12 @@ use super::match_form::{ClubSide, MatchFormError, Score as FormScore, form_after
 use super::match_stats::{Played, Side, Sides as StatSides, StatsError, stats_after_match};
 use super::offers::{OfferError, OfferWorld, count_down};
 use super::params::CareerParams;
+use super::play_offs::PlayOffsError;
 use super::slots::SlotError;
+use super::squad::SquadError;
 use super::state::{CareerState, CareerStateError};
 use super::team_file::{TeamFiles, TeamReader};
+use crate::competition::cup::StartError;
 use crate::competition::cup::{CupPlayError, decide_cup_match, end_cup_round, record_cup_match};
 use crate::competition::league::{
     Components, LeagueRules, PlayError, advance_result, begin_result, record_result,
@@ -139,6 +149,15 @@ pub enum MatchDayError {
     /// More matches than a match day plays (upstream plays on forever).
     #[error("a match day that does not end")]
     Endless,
+    /// The play-offs' rebuild.
+    #[error(transparent)]
+    PlayOffs(#[from] PlayOffsError),
+    /// The club's squad after its match.
+    #[error(transparent)]
+    Squad(#[from] SquadError),
+    /// A cup's teams' identities.
+    #[error(transparent)]
+    Identities(#[from] StartError),
 }
 
 /// The record of the selected team of `identity`.

@@ -15,7 +15,7 @@ use super::play::run_kept;
 use super::running::IMAGE_LEN;
 use super::stubs;
 use super::tournament::{STATE_LEN, read, write};
-use crate::play::{Advanced, CalendarRecord};
+use crate::play::{Advanced, CalendarRecord, DaySequence, MenuCommand};
 
 /// The name pointer's bytes in the competition under way (an address: `namePtr`).
 const NAME_POINTER: std::ops::Range<usize> = 40..48;
@@ -185,4 +185,39 @@ pub(crate) fn play_offs(
     }
     tear_down();
     outcome.map(|menus| (image(), read(), menus))
+}
+
+/// Upstream's match day's sequence `sequence` (src/career_teams.c), its menus' entries chosen by
+/// `script` in turn (the oracle's menus' stubs: upstream's handlers), its matches simulated:
+/// the competition, the tournament's state and the menus after, the entries left; or its halt.
+pub(crate) fn sequence(
+    (running, pitch_type): ((bool, bool, bool, bool), u16),
+    sequence: DaySequence,
+    script: Vec<MenuCommand>,
+) -> Result<(Advanced, Vec<MenuCommand>), u16> {
+    set_up();
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { stubs::_pitchType = pitch_type };
+    *stubs::MENU_SCRIPT.lock().expect("the script") = Some(script.into());
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let selected = usize::from(unsafe { stubs::_numSelectedTeams });
+    super::sim_play::arm();
+    let outcome = run_kept(running, selected, || {
+        // SAFETY: upstream's functions on the globals set.
+        unsafe {
+            match sequence {
+                DaySequence::PlayMatchMenuLoop => teams::Career_PlayMatchMenuLoop(),
+                DaySequence::NextMatch => teams::Career_NextMatch(),
+                DaySequence::CareerPlayMatch => teams::CareerPlayMatch(),
+            }
+        }
+    });
+    super::sim_play::disarm();
+    let left: Vec<MenuCommand> = stubs::MENU_SCRIPT
+        .lock()
+        .expect("the script")
+        .take()
+        .map_or_else(Vec::new, Vec::from);
+    tear_down();
+    outcome.map(|menus| ((image(), read(), menus), left))
 }

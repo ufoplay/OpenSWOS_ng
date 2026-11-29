@@ -40,9 +40,32 @@ include_dirs = ["src", "include"]
 # fade's palettes (`ApplyFadeStep`, src/fade.c), and the highlights' playback a frame leaves for
 # (`PlayHighlightsLoop`: src/game_loop.c). The career's globals the stubs hold (`_gameType`,
 # `_selTeamNumber`, the user's tactics…) are made weak as well, in the career's storage files
-# (M7 #1).
+# (M7 #1). The menus' drawing (`DrawMenu`, `DrawMenuItem`, `CallDrawMultipleItems`,
+# `CallDrawMenuItem`: src/menu_system.c; the DIY league's and cup's menus' strings, entries'
+# places and focus: src/diy_competition.c) does nothing, a match day's menus' handlers run
+# (M7 #8l2).
 replaced = [
     "VerifyTeamLoaded",
+    "DrawMenu",
+    "DrawMenuItem",
+    "CallDrawMultipleItems",
+    "CallDrawMenuItem",
+    "DIYLeagueTournamentOnRestore",
+    "DIYSetTeamNamesAndResults",
+    "DIYLeagueTournament_UpdateMenuEntryVisibilityAndFocus",
+    "DIYLeagueTournament_ScrollFixtureListToCurrentFixture",
+    "DIYLeagueTournament_DrawPlayMatchAndFixtureHeader",
+    "DIYLeagueTournament_SetupCurrentFixtureTeamNames",
+    "DesignDIYCup_BuildMatchListEntryStrings",
+    "DesignDIYCup_UpdateRoundOptionsVisibility",
+    "DesignDIYCup_BuildMenuTitleString",
+    "DesignDIYCup_UpdateCurrentMatchTeamEntryStrings",
+    "DesignDIYCup_DrawCurrentMatchTeamEntries",
+    "DesignDIYCup_HideCurrentMatchTeamEntries",
+    "DesignDIYCup_UpdateMatchListAndRedrawIfNeeded",
+    "DesignDIYCup_UpdateCurrentMatchResultHeaderEntries",
+    "DesignDIYCup_UpdateMenuEntriesVisibilityAndSelection",
+    "DIYLeagueTournament_EnsureCurrentFixtureVisible",
     "ShowDiyLeaguesTournamentMenu",
     "ShowDIYCupMenuWithParams",
     "ShouldApplyRandomPlayerStatusAfterSim",
@@ -248,6 +271,16 @@ functions = [
     "DIY_RecordCupBracketProgress",
     "DIY_PostLoadCompetitionDispatch",
     "DIY_RebuildCompetitionAndTeamSelectionCaches",
+    "DIYLeagueTournamentInit",
+    "DIYLeagueTournamentNextMatch",
+    "DIYLeagueTournamentResult",
+    "DIYLeagueTournamentViewResult",
+    "DIYLeagueTournamentExit",
+    "DIYCupInit",
+    "DIYCupOnSelect1",
+    "DIYCupOnSelect5",
+    "DIYCupOnSelect8",
+    "DIYCupOnSelect10",
     "GetCupRoundStringIndex",
     "GetNextCupRoundStringIndex",
     "CountNearnessFactor",
@@ -259,10 +292,26 @@ variables = [
     "_careerTeam",
     "_fixtureTeam1CompPtr",
     "_fixtureTeam2CompPtr",
+    "_diyTournamentType",
+    "_diyFixtureViewMode",
+    "_diyTournamentViewOnly",
+    "_diyInitFocusOverride",
+    "_diyCupMenuArg0",
+    "_diyCupMenuArg0Copy",
+    "_diyCupMenuArg1",
+    "_diyCupMenuArg2",
 ]
+# The match day's menus' globals (M7 #8l2), their entries chosen through upstream's handlers.
 # The tournament's state the shuffles take behind a byte pointer; the league and cup records a
 # league is started from; the play-off records a cup is started from; the tournament records.
-types = ["DIYTournamentState", "CompetitionLeague", "CompetitionCup", "Playoffs", "CompetitionTournament"]
+types = [
+    "DIYTournamentState",
+    "CompetitionLeague",
+    "CompetitionCup",
+    "Playoffs",
+    "CompetitionTournament",
+    "MenuEntry",
+]
 
 # A world league division's mid-season split (M5 #9b2): its start, its days, its freeze, its
 # order, called by `diy_competition.c`'s league; the world's tables are the ones a test sets
@@ -711,6 +760,10 @@ functions = [
     "Career_RetireSlotCalendarEntries",
     "Career_ProcessCurrentCompetitionSlotForMatch",
     "Career_ProcessCurrentCompetitionSlotAfterMatch",
+    "Career_OpenCompetitionSlotMenuAndApplyChanges",
+    "Career_PlayMatchMenuLoop",
+    "Career_NextMatch",
+    "CareerPlayMatch",
 ]
 # The career's calendar (M7 #8j): the key cache built, walked and advanced. The match day on
 # the calendar's current slot (M7 #8k).
@@ -1023,6 +1076,7 @@ variables = [
     "_highlightedLeagueTeamId",
     "_careerCompetitionSlotPtrTable",
     "_diyCompetitionTablePtr",
+    "_exitMenu",
 ]
 
 [[data]]

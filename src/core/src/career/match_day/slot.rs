@@ -128,7 +128,7 @@ pub enum AfterMatch {
 
 /// The kind of a slot, by its type word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     /// A league's.
     League,
     /// A cup's.
@@ -138,7 +138,7 @@ enum Kind {
 }
 
 /// The kind of `buffer`'s slot.
-fn kind(buffer: &SlotBuffer) -> Kind {
+pub(super) fn kind(buffer: &SlotBuffer) -> Kind {
     let [low, high, ..] = *buffer.image();
     match u16::from_le_bytes([low, high]) {
         CUP_SLOT => Kind::Cup,
@@ -148,7 +148,7 @@ fn kind(buffer: &SlotBuffer) -> Kind {
 }
 
 /// The slot `buffer` stored back into slot `slot` (the save's fields over it refreshed).
-fn store(
+pub(super) fn store(
     state: &mut CareerState,
     (slot, mut buffer): (CareerSlot, SlotBuffer),
     (competition, tournament): (&RunningCompetition, &TournamentState),
@@ -158,7 +158,7 @@ fn store(
 }
 
 /// The teams the career holds for a match day, the results' squads and loads the career's.
-fn ready<R: CareerLoads>(
+pub(super) fn ready<R: CareerLoads>(
     state: &CareerState,
     results: &mut R,
     running: Running,
@@ -181,7 +181,10 @@ fn ready<R: CareerLoads>(
 }
 
 /// The results' squads back into the career.
-fn put_back<R: CareerLoads>(state: &mut CareerState, results: &mut R) -> Result<(), MatchDayError> {
+pub(super) fn put_back<R: CareerLoads>(
+    state: &mut CareerState,
+    results: &mut R,
+) -> Result<(), MatchDayError> {
     let squads = results.squads_mut();
     for (record, team) in state.teams.selected.iter_mut().zip(&squads.selected) {
         record.copy_from_slice(team.image());
@@ -226,7 +229,7 @@ fn counted(matches: &mut usize) -> Result<(), MatchDayError> {
 }
 
 /// Whether the tournament's current stage is a league's (its slot's format).
-fn league_stage(tournament: &TournamentState) -> Result<bool, MatchDayError> {
+pub(super) fn league_stage(tournament: &TournamentState) -> Result<bool, MatchDayError> {
     let current = tournament.round_complete();
     let stage = usize::try_from(current)
         .ok()
@@ -241,7 +244,7 @@ fn row_sides(competition: &RunningCompetition, (home, away): (usize, usize)) -> 
 }
 
 /// A match day's playing: the competition under way, its tournament's state.
-type Playing<'p> = (&'p mut RunningCompetition, &'p mut TournamentState);
+pub(super) type Playing<'p> = (&'p mut RunningCompetition, &'p mut TournamentState);
 
 impl<R: CareerLoads> Day<'_, '_, R> {
     /// A league's fixtures of the computer's teams simulated (`Career_AutoSimulateLeagueFixturesUntilHumanTeam`):
@@ -296,7 +299,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
     /// A cup's matches of the computer's teams simulated (`Career_AutoSimulateCupMatchesUntilHumanTeam`):
     /// each next match ([`cup_fixture`]) of two computer's teams, up to one of a team the player
     /// controls or the round's end.
-    fn cup_until_club(
+    pub(super) fn cup_until_club(
         &mut self,
         state: &mut CareerState,
         (competition, tournament): Playing<'_>,
@@ -317,7 +320,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
 
     /// A league's fixtures simulated after the club's match (`Career_AutoPlayOrSimulateLeagueFixtureLoop`):
     /// up to a day's end once the club's match is processed.
-    fn league_on(
+    pub(super) fn league_on(
         &mut self,
         state: &mut CareerState,
         (competition, tournament): Playing<'_>,
@@ -335,7 +338,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
     /// A cup's matches simulated after the club's match (`Career_AutoPlayCupMatchAndAdvanceLoop`):
     /// up to the round's end once the club's match is processed, its next round then arranged
     /// ([`Day::next_round`]).
-    fn cup_on(
+    pub(super) fn cup_on(
         &mut self,
         state: &mut CareerState,
         (competition, tournament): Playing<'_>,
@@ -353,7 +356,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
     /// The cup's next round arranged in a career (`DIY_UpdateCompetitionProgress`): nothing once
     /// it is finished; [`next_round`], then, the career not loaded, its round to come in the
     /// calendar ([`record_bracket`]).
-    fn next_round(
+    pub(super) fn next_round(
         &mut self,
         state: &mut CareerState,
         (competition, tournament): (&mut RunningCompetition, &TournamentState),
@@ -373,7 +376,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
     /// fixtures ([`Day::league_on`]), its match's state the tournament's, its next stage once
     /// its cycles are done; a knockout stage's matches ([`Day::cup_on`]), its match's state and
     /// iterator the tournament's, its next stage once it is finished ([`Day::next_stage`]).
-    fn stage_on(
+    pub(super) fn stage_on(
         &mut self,
         state: &mut CareerState,
         (competition, tournament): Playing<'_>,
@@ -403,7 +406,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
     /// a stage loaded and the career not loaded, its matches to come in the calendar
     /// (`DIY_PostLoadCompetitionDispatch`: a knockout's round, [`record_bracket`]; a league's
     /// fixtures, [`record_league`], its progress reset after, [`reset_progress`]).
-    fn next_stage(
+    pub(super) fn next_stage(
         &mut self,
         state: &mut CareerState,
         (competition, tournament): Playing<'_>,
@@ -551,7 +554,7 @@ pub fn play_after_match<R: CareerLoads>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use openswos_team_resource::TeamControls;
 
     use super::super::{DECIDED, PLAYED};
@@ -570,16 +573,16 @@ mod tests {
     use crate::sim::{RECORD_LEN, Squads};
 
     /// The league of four's selected teams (its fourth the club), its days.
-    const LEAGUE_SELECTED: u8 = 3;
+    pub(in crate::career::match_day) const LEAGUE_SELECTED: u8 = 3;
 
     /// See [`LEAGUE_SELECTED`].
-    const LEAGUE_DAYS: usize = 6;
+    pub(in crate::career::match_day) const LEAGUE_DAYS: usize = 6;
 
     /// The tests' cup's teams, its player's.
-    const CUP_TEAMS: u8 = 8;
+    pub(in crate::career::match_day) const CUP_TEAMS: u8 = 8;
 
     /// See [`CUP_TEAMS`].
-    const PLAYER: i32 = 1;
+    pub(in crate::career::match_day) const PLAYER: i32 = 1;
 
     /// The career club's identity.
     const CLUB: i32 = -1;
@@ -595,7 +598,7 @@ mod tests {
     }
 
     /// The club's records counted, none kept.
-    struct Counted(usize);
+    pub(in crate::career::match_day) struct Counted(pub(in crate::career::match_day) usize);
 
     impl ClubRecords for Counted {
         fn after_result(
@@ -612,7 +615,7 @@ mod tests {
     }
 
     /// A world whose own competition holds the play-offs' slot, or none.
-    struct Holds(bool);
+    pub(in crate::career::match_day) struct Holds(bool);
 
     impl MatchDayComponents for Holds {
         fn league_ended(&mut self) -> bool {
@@ -621,7 +624,10 @@ mod tests {
     }
 
     /// Selected team `[0, ordinal]` of `controls`.
-    fn record(ordinal: u8, controls: TeamControls) -> [u8; RECORD_LEN] {
+    pub(in crate::career::match_day) fn record(
+        ordinal: u8,
+        controls: TeamControls,
+    ) -> [u8; RECORD_LEN] {
         let mut record = [0; RECORD_LEN];
         record[1] = ordinal;
         record[CONTROLS_AT] = controls as u8;
@@ -631,7 +637,7 @@ mod tests {
     /// The career of `count` selected teams `[0, n]`, the computer's but `player`, the club's
     /// controls `club`; `competition` in slot `slot` (its slot byte the slot's), its calendar
     /// built, a career's.
-    fn career_of(
+    pub(in crate::career::match_day) fn career_of(
         (competition, tournament): (&mut RunningCompetition, Option<&TournamentState>),
         slot: CareerSlot,
         (count, player, club): (u8, Option<i32>, TeamControls),
@@ -648,6 +654,8 @@ mod tests {
             })
             .collect();
         state.scalars.num_selected_teams_inner = u16::from(count);
+        // No menus' current team.
+        state.scalars.current_team_number = u16::MAX;
         state.club[CONTROLS_AT] = club as u8;
         state.scalars.team_selection_key_cache = vec![0; KEY_CACHE_LEN];
         let byte = match slot {
@@ -676,7 +684,7 @@ mod tests {
     }
 
     /// What runs on a match day: nothing, a career's game.
-    fn flags() -> DayFlags {
+    pub(in crate::career::match_day) fn flags() -> DayFlags {
         DayFlags {
             running: Running::default(),
             game: Game::Career,
@@ -685,9 +693,22 @@ mod tests {
 
     /// `call` on a day's play of the league of four's round robin (a world's components
     /// holding the play-offs' slot when `holds`), the club's records counted.
-    fn on_day<T>(
+    pub(in crate::career::match_day) fn on_day<T>(
         holds: bool,
         call: impl FnOnce(&mut DayPlay<'_>, &mut Counted, &mut HomeWins) -> T,
+    ) -> (T, usize) {
+        let mut results = HomeWins(Squads {
+            selected: Vec::new(),
+            career: None,
+        });
+        on_day_with(holds, &mut results, call)
+    }
+
+    /// [`on_day`] of results `results`.
+    pub(in crate::career::match_day) fn on_day_with<R, T>(
+        holds: bool,
+        results: &mut R,
+        call: impl FnOnce(&mut DayPlay<'_>, &mut Counted, &mut R) -> T,
     ) -> (T, usize) {
         let schedules: Schedules = schedules();
         let schedule = |size: u8| schedules.of_size(size).cloned();
@@ -718,21 +739,20 @@ mod tests {
             components: &mut components,
         };
         let mut counted = Counted(0);
-        let mut results = HomeWins(Squads {
-            selected: Vec::new(),
-            career: None,
-        });
-        let outcome = call(&mut play, &mut counted, &mut results);
+        let outcome = call(&mut play, &mut counted, results);
         (outcome, counted.0)
     }
 
     /// The games the league's rows played.
-    fn games(competition: &RunningCompetition) -> Vec<u16> {
+    pub(in crate::career::match_day) fn games(competition: &RunningCompetition) -> Vec<u16> {
         (0..4).map(|row| competition.row(row).line.played).collect()
     }
 
     /// The row of `identity`.
-    fn row_of(competition: &RunningCompetition, identity: i32) -> usize {
+    pub(in crate::career::match_day) fn row_of(
+        competition: &RunningCompetition,
+        identity: i32,
+    ) -> usize {
         (0..4)
             .find(|&row| competition.row(row).team == identity)
             .expect("its row")
@@ -908,7 +928,7 @@ mod tests {
     }
 
     /// The cup of eight in the career's cup's slot, its player team 1.
-    fn cup_career() -> CareerState {
+    pub(in crate::career::match_day) fn cup_career() -> CareerState {
         let mut competition = cup_of(8, [ONE_LEG; 6]);
         career_of(
             (&mut competition, None),

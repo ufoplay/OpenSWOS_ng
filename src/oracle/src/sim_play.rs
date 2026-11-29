@@ -44,6 +44,12 @@ impl Oracle {
         ffi::sim_play::set(session);
     }
 
+    /// Whether a simulated match's random statuses apply (`ShouldApplyRandomPlayerStatusAfterSim`,
+    /// the oracle's stub) from now on, as a career's answer is.
+    pub fn set_statuses_apply(&mut self, statuses: bool) {
+        ffi::sim_play::set_statuses_apply(statuses);
+    }
+
     /// `teams` assigned to the selected teams in turn, so the stubbed loader gives a team of
     /// such a number that selected team (and the others by their numbers' ordinals) until the
     /// next lock.

@@ -98,6 +98,12 @@ pub(crate) fn set(session: &SimSession) {
     }
 }
 
+/// Whether a simulated match's random statuses apply, the stub's answer from now on.
+pub(crate) fn set_statuses_apply(statuses: bool) {
+    // SAFETY: a plain write to a global the lock's holder owns.
+    unsafe { stubs::STATUSES_APPLY = statuses };
+}
+
 /// Upstream's simulation armed for a call: no result cached, the stubs handing over, the
 /// session's game type.
 pub(super) fn arm() {

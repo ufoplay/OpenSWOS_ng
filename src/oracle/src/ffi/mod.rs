@@ -616,6 +616,14 @@ pub(crate) fn reset() {
     black_box(stubs::WorldPlayoff_CareerLeagueEnded as extern "C-unwind" fn() -> _);
     black_box(stubs::CupD_InSlot4 as extern "C-unwind" fn() -> _);
     black_box(stubs::SuperCup_InSlot4 as extern "C-unwind" fn() -> _);
+    black_box(stubs::DrawMenu as extern "C-unwind" fn());
+    black_box(stubs::DrawMenuItem as extern "C-unwind" fn(_));
+    black_box(stubs::CallDrawMultipleItems as extern "C-unwind" fn(_, _));
+    black_box(stubs::CallDrawMenuItem as extern "C-unwind" fn(_));
+    black_box(
+        stubs::DIYLeagueTournament_EnsureCurrentFixtureVisible as extern "C-unwind" fn() -> _,
+    );
+    stubs::keep_menus_drawing();
     black_box(stubs::StringCopy as unsafe extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::LeaguePhase_GroupsEnd as extern "C-unwind" fn(_, _));
     black_box(stubs::Conti_GroupsEnd as extern "C-unwind" fn(_, _));

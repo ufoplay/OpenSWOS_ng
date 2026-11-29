@@ -1,0 +1,993 @@
+//! The match day's menus' logic (docs/PLAN.md M7 #8l2; upstream src/diy_competition.c): a
+//! league's menu (`ShowDiyLeaguesTournamentMenu`, `DIYLeagueTournamentInit`,
+//! `DIYLeagueTournamentNextMatch`, `…Result`, `…ViewResult`, `…MatchCommon`, `…Exit`) and a
+//! cup's (`ShowDIYCupMenuWithParams`, `DIYCupInit`, `DIYCupFinish`, `DIYCupOnSelect1`, `…5`,
+//! `…8`, `DIYCupOnSelectCommon`, `DIYCupOnSelect10`): what an entry chosen does to the career
+//! and its competition, its state the menu keeps (upstream's globals); the menus' drawing, their
+//! entries' places and focus the view's. A match the engine plays (an entry's MATCH, VIEW MATCH,
+//! highlights) is M8's: refused here.
+
+use super::{Day, MatchDayError};
+use crate::career::from_record::CareerLoads;
+use crate::career::state::CareerState;
+use crate::competition::cup::identities;
+use crate::competition::league::{LeagueRules, sort_table};
+use crate::competition::running::RunningCompetition;
+use crate::competition::tournament::TournamentState;
+
+/// A menu's `hasGroups` once its stage is not to advance (`0xFFFF`).
+const NOT_ADVANCING: i16 = -1;
+
+/// A competition's in-use flag (`isActive`): in play, over.
+const IN_PLAY: u16 = 1;
+
+/// See [`IN_PLAY`].
+const OVER: u16 = 2;
+
+/// A league's view of its fixtures (`_diyFixtureViewMode`): the table, the next fixture, the
+/// results.
+const TABLE: i16 = 0;
+
+/// See [`TABLE`].
+const FIXTURE: i16 = 1;
+
+/// See [`TABLE`].
+const RESULTS: i16 = -1;
+
+/// A tournament's last stage's groups (`hasGroups` 2), a stage's (1).
+const LAST_STAGE: i16 = 2;
+
+/// See [`LAST_STAGE`].
+const STAGE: i16 = 1;
+
+/// A cup's menu's states (`menuState`): its matches, its second legs to arrange, the next
+/// round's draw, its replays, the next round, a stage's end, the cup's end.
+const MATCHES: i16 = 0;
+
+/// See [`MATCHES`].
+const SECOND_LEGS: i16 = 1;
+
+/// See [`MATCHES`].
+const DRAW: i16 = 2;
+
+/// See [`MATCHES`].
+const REPLAYS: i16 = 3;
+
+/// See [`MATCHES`].
+const NEXT_ROUND: i16 = 4;
+
+/// See [`MATCHES`].
+const STAGE_END: i16 = 5;
+
+/// See [`MATCHES`].
+const CUP_END: i16 = 6;
+
+/// A round of two legs (`roundFormat` 2).
+const TWO_LEGS: u16 = 2;
+
+/// A cup's menu's match's arguments' copy (`_diyCupMenuArg0Copy`): its matches' view, its
+/// current match's, its last result's (`0xFFFF`).
+const NO_MATCH: u16 = 0;
+
+/// See [`NO_MATCH`].
+const MATCH_VIEW: u16 = 1;
+
+/// See [`NO_MATCH`].
+const LAST_RESULT: u16 = u16::MAX;
+
+/// What a menu's entry chosen leaves: the menu on, or left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuFlow {
+    /// The menu on.
+    Stay,
+    /// The menu left.
+    Exit,
+}
+
+/// A league's menu's entry chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeagueCommand {
+    /// NEXT MATCH (`DIYLeagueTournamentNextMatch`): a league done its competition over, the
+    /// menu left; else its next fixture viewed.
+    NextMatch,
+    /// RESULT of a fixture a player's team plays (`DIYLeagueTournamentResult`): the entry's
+    /// ordinal the slot's state A, the fixture simulated.
+    Result {
+        /// The entry's ordinal.
+        entry: u16,
+    },
+    /// VIEW RESULT of a fixture of computer's teams (`DIYLeagueTournamentViewResult`): the
+    /// entry's ordinal the slot's state C, the fixture simulated.
+    ViewResult {
+        /// The entry's ordinal.
+        entry: u16,
+    },
+    /// EXIT (`DIYLeagueTournamentExit`).
+    Exit,
+}
+
+/// A league's menu (`ShowDiyLeaguesTournamentMenu`): its kind (a career's 1), whether only to
+/// view it, its fixtures' view, whether all its matches are played.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeagueMenu {
+    /// `_diyTournamentType`.
+    kind: u16,
+    /// `_diyTournamentViewOnly`.
+    view_only: bool,
+    /// `_diyFixtureViewMode`.
+    view_mode: i16,
+    /// `_diyAllMatchesPlayed`.
+    all_played: bool,
+}
+
+impl LeagueMenu {
+    /// Its fixtures' view.
+    #[must_use]
+    pub fn view_mode(&self) -> i16 {
+        self.view_mode
+    }
+
+    /// Whether all its matches are played.
+    #[must_use]
+    pub fn all_played(&self) -> bool {
+        self.all_played
+    }
+}
+
+/// A cup's menu's entry chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CupCommand {
+    /// The state's entry (`DIYCupOnSelect1`: NEXT MATCH, 2ND LEG ROUND, NEXT ROUND DRAW, PLAY
+    /// REPLAYS, NEXT ROUND).
+    Next,
+    /// RESULT of a tie a player's team plays (`DIYCupOnSelect5`): the entry's ordinal the slot's
+    /// state A, the tie simulated.
+    Result {
+        /// The entry's ordinal.
+        entry: u16,
+    },
+    /// VIEW RESULT of a tie of computer's teams (`DIYCupOnSelect8`): the entry's ordinal the
+    /// slot's state C, the tie simulated.
+    ViewResult {
+        /// The entry's ordinal.
+        entry: u16,
+    },
+    /// EXIT (`DIYCupOnSelect10`).
+    Exit,
+}
+
+/// A cup's menu (`ShowDIYCupMenuWithParams`): its arguments (a career's 1, view only, the
+/// focus's), its match's arguments' copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CupMenu {
+    /// `_diyCupMenuArg0`.
+    kind: u16,
+    /// `_diyCupMenuArg1`.
+    view_only: u16,
+    /// `_diyCupMenuArg0Copy`.
+    copy: u16,
+}
+
+impl CupMenu {
+    /// Its match's arguments' copy (`_diyCupMenuArg0Copy`).
+    #[must_use]
+    pub fn copy(&self) -> u16 {
+        self.copy
+    }
+}
+
+impl<R: CareerLoads> Day<'_, '_, R> {
+    /// The league's table sorted (`DIY_SortLeagueTableByStandings`).
+    fn sort(&self, competition: &mut RunningCompetition) -> Result<(), MatchDayError> {
+        let schedule = self.schedule(competition);
+        let rules = LeagueRules {
+            schedule: schedule.as_ref(),
+            splits: self.play.splits,
+            phases: self.play.phases,
+        };
+        sort_table(competition, &rules, self.held)?;
+        Ok(())
+    }
+
+    /// A league's menu opened (`ShowDiyLeaguesTournamentMenu(kind, view_only, _)`,
+    /// `DIYLeagueTournamentInit`): its table sorted; its fixtures' view the kind's; a league of
+    /// no cycle left and no groups all played (its table viewed); only to view it, its table;
+    /// the competition in play; in the season's update, its table.
+    pub(super) fn open_league(
+        &self,
+        competition: &mut RunningCompetition,
+        (kind, view_only): (u16, bool),
+    ) -> Result<LeagueMenu, MatchDayError> {
+        self.sort(competition)?;
+        let mut menu = LeagueMenu {
+            kind,
+            view_only,
+            view_mode: i16::try_from(kind).unwrap_or(FIXTURE),
+            all_played: false,
+        };
+        if competition.min_substitutes() == 0 && competition.has_groups() == 0 {
+            menu.all_played = true;
+            menu.view_mode = TABLE;
+        }
+        if view_only {
+            menu.view_mode = TABLE;
+        }
+        competition.set_is_active(IN_PLAY);
+        if self.flags.running.season_update {
+            menu.view_mode = TABLE;
+        }
+        Ok(menu)
+    }
+
+    /// A league's menu's entry chosen.
+    ///
+    /// # Errors
+    ///
+    /// [`MatchDayError`]'s of the fixture's play or the table's sort.
+    pub(super) fn league_command(
+        &mut self,
+        state: &mut CareerState,
+        (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
+        menu: &mut LeagueMenu,
+        command: LeagueCommand,
+    ) -> Result<MenuFlow, MatchDayError> {
+        match command {
+            LeagueCommand::NextMatch => {
+                if competition.min_substitutes() == 0 {
+                    competition.set_is_active(OVER);
+                    return Ok(MenuFlow::Exit);
+                }
+                if menu.view_mode != FIXTURE {
+                    menu.view_mode = FIXTURE;
+                }
+                Ok(MenuFlow::Stay)
+            }
+            LeagueCommand::Result { entry } => {
+                competition.set_slot_state_a(entry.cast_signed());
+                self.league_result(state, (competition, tournament), menu)
+            }
+            LeagueCommand::ViewResult { entry } => {
+                competition.set_slot_state_c(entry.cast_signed());
+                self.league_result(state, (competition, tournament), menu)
+            }
+            LeagueCommand::Exit => {
+                let groups = competition.has_groups();
+                let cycles = competition.min_substitutes();
+                if groups == 0 {
+                    if cycles != 0 {
+                        return Ok(MenuFlow::Exit);
+                    }
+                    competition.set_is_active(OVER);
+                    return Ok(MenuFlow::Exit);
+                }
+                if groups == LAST_STAGE && cycles == 0 {
+                    return Ok(MenuFlow::Exit);
+                }
+                competition.set_has_groups(NOT_ADVANCING);
+                Ok(MenuFlow::Exit)
+            }
+        }
+    }
+
+    /// A fixture's result (`DIYLeagueTournamentMatchCommon(0)`): the fixture simulated
+    /// (`DIY_PlayOrSimulateLeagueFixture` of selector 0), the results viewed, all played once a
+    /// league of groups, a career's day's end, or a league of no cycle left (but a stage's) is;
+    /// the table sorted.
+    fn league_result(
+        &mut self,
+        state: &mut CareerState,
+        (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
+        menu: &mut LeagueMenu,
+    ) -> Result<MenuFlow, MatchDayError> {
+        self.play_fixture(state, (&mut *competition, &mut *tournament))?;
+        menu.view_mode = RESULTS;
+        let all_played = competition.has_groups_diy() != 0
+            || (menu.kind != 0 && competition.league_current_slot() != 0)
+            || (competition.min_substitutes() == 0 && competition.has_groups() != STAGE);
+        if all_played {
+            menu.all_played = true;
+        }
+        self.sort(competition)?;
+        Ok(MenuFlow::Stay)
+    }
+
+    /// A cup's menu opened (`ShowDIYCupMenuWithParams(kind, view_only, _)`, `DIYCupInit`,
+    /// `DIYCupFinish`): its state its matches' (a round complete, its end's: no match), a
+    /// finished cup of no groups its end's (no match), only to view it no match; the
+    /// competition in play (in the season's update, no match); its teams' identities again (`DIY_BuildTeamSelectionPointerCache`),
+    /// its round iterator kept.
+    pub(super) fn open_cup(
+        &self,
+        competition: &mut RunningCompetition,
+        (kind, view_only): (u16, u16),
+    ) -> Result<CupMenu, MatchDayError> {
+        let mut menu = CupMenu {
+            kind,
+            view_only,
+            copy: kind,
+        };
+        if kind != 0 {
+            competition.set_menu_state(MATCHES);
+            if competition.round_complete() != 0 {
+                competition.set_menu_state(CUP_END);
+                menu.copy = NO_MATCH;
+            }
+        }
+        if competition.competition_finished() != 0 && competition.has_groups() == 0 {
+            menu.copy = NO_MATCH;
+            competition.set_menu_state(CUP_END);
+        }
+        if view_only != 0 {
+            menu.copy = NO_MATCH;
+        }
+        competition.set_is_active(IN_PLAY);
+        if self.flags.running.season_update {
+            menu.copy = NO_MATCH;
+        }
+        let iterator = competition.round_iterator();
+        let held = self.held;
+        identities(competition, &|bytes| held.loaded(bytes))?;
+        competition.set_round_iterator(iterator);
+        Ok(menu)
+    }
+
+    /// A cup's menu's entry chosen.
+    ///
+    /// # Errors
+    ///
+    /// [`MatchDayError`]'s of the tie's play or the next round's arrangement.
+    pub(super) fn cup_command(
+        &mut self,
+        state: &mut CareerState,
+        (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
+        menu: &mut CupMenu,
+        command: CupCommand,
+    ) -> Result<MenuFlow, MatchDayError> {
+        match command {
+            CupCommand::Next => self.cup_next(state, (competition, tournament), menu),
+            CupCommand::Result { entry } => {
+                competition.set_slot_state_a(entry.cast_signed());
+                self.cup_result(state, (competition, tournament), menu)
+            }
+            CupCommand::ViewResult { entry } => {
+                competition.set_slot_state_c(entry.cast_signed());
+                self.cup_result(state, (competition, tournament), menu)
+            }
+            CupCommand::Exit => {
+                let groups = competition.has_groups();
+                let finished = competition.competition_finished();
+                if groups != 0 {
+                    if !(groups == LAST_STAGE && finished != 0) {
+                        competition.set_has_groups(NOT_ADVANCING);
+                    }
+                } else if finished != 0 {
+                    competition.set_is_active(OVER);
+                }
+                Ok(MenuFlow::Exit)
+            }
+        }
+    }
+
+    /// The state's entry (`DIYCupOnSelect1`): second legs to arrange, replays or the next
+    /// round, the next round arranged ([`Day::next_round`]), its matches again; the next
+    /// round's draw, a career's cup's end, else its replays or its next round; a stage's end,
+    /// the competition over and the menu left; its matches, a match viewed.
+    fn cup_next(
+        &mut self,
+        state: &mut CareerState,
+        (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
+        menu: &mut CupMenu,
+    ) -> Result<MenuFlow, MatchDayError> {
+        match competition.menu_state() {
+            SECOND_LEGS | REPLAYS | NEXT_ROUND => {
+                competition.set_menu_state(MATCHES);
+                self.next_round(state, (competition, tournament))?;
+            }
+            DRAW => {
+                let next = if menu.kind != 0 {
+                    CUP_END
+                } else if competition.second_leg_counter() != 0 {
+                    REPLAYS
+                } else {
+                    NEXT_ROUND
+                };
+                competition.set_menu_state(next);
+            }
+            STAGE_END => {
+                competition.set_is_active(OVER);
+                return Ok(MenuFlow::Exit);
+            }
+            _ => menu.copy = MATCH_VIEW,
+        }
+        Ok(MenuFlow::Stay)
+    }
+
+    /// A tie's result (`DIYCupOnSelectCommon(0)`): the tie simulated
+    /// (`DIY_PlayCupMatchAndAdvance` of mode 0), the last result viewed; at the round's end its
+    /// state next (a career's stage of groups, its cup's end): after first legs, the second
+    /// legs' (a career's, its cup's end); undecided ties, replays (but a cup's earlier round's,
+    /// the next round's draw; a career's last round's, its cup's end); a stage of groups', its
+    /// end (the last stage's checked on); a round of replays' or the cup's last, the next
+    /// round (a career's, its cup's end); else the next round's draw. Checked, a finished cup's
+    /// state its end's.
+    fn cup_result(
+        &mut self,
+        state: &mut CareerState,
+        (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
+        menu: &mut CupMenu,
+    ) -> Result<MenuFlow, MatchDayError> {
+        self.play_cup_fixture(state, (&mut *competition, &mut *tournament))?;
+        menu.copy = LAST_RESULT;
+        let career = menu.kind != 0;
+        let last_round = u32::from(competition.current_round_index().cast_unsigned()) + 1
+            == u32::from(competition.num_rounds().cast_unsigned());
+        let ended = if career { CUP_END } else { NEXT_ROUND };
+        let (next, checked) = if competition.round_complete() == 0 {
+            (None, true)
+        } else if competition.has_groups() != 0 && career {
+            (Some(CUP_END), true)
+        } else if competition.competition_format() == 0 && competition.round_format() == TWO_LEGS {
+            (Some(if career { CUP_END } else { SECOND_LEGS }), true)
+        } else if competition.second_leg_counter() != 0 {
+            let next = if competition.group_section_flag() != 0 || competition.has_groups() != 0 {
+                REPLAYS
+            } else if !last_round {
+                DRAW
+            } else if career {
+                CUP_END
+            } else {
+                REPLAYS
+            };
+            (Some(next), true)
+        } else if competition.has_groups() != 0 {
+            (Some(STAGE_END), competition.has_groups() == LAST_STAGE)
+        } else if competition.group_section_flag() != 0 || last_round {
+            (Some(ended), true)
+        } else {
+            (Some(DRAW), true)
+        };
+        if let Some(next) = next {
+            competition.set_menu_state(next);
+        }
+        if checked && competition.competition_finished() != 0 {
+            competition.set_menu_state(CUP_END);
+        }
+        Ok(MenuFlow::Stay)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use openswos_rng::Rng;
+    use openswos_team_resource::TeamControls;
+
+    use super::*;
+    use crate::career::auto_advance::tests::HomeWins;
+    use crate::career::auto_advance::tests::started;
+    use crate::career::from_record::Held;
+    use crate::career::from_record::Loads;
+    use crate::career::match_day::slot::tests::{
+        CUP_TEAMS, LEAGUE_SELECTED, career_of, cup_career, flags, games, on_day_with,
+    };
+    use crate::career::slots::CareerSlot;
+    use crate::competition::cup::play_tests::{REPLAYED, started as cup_of};
+    use crate::competition::results::{MatchResults, MatchSetup, Sides};
+    use crate::competition::table::Score;
+    use crate::sim::{CAREER_LINE_UP, SimError, Squads};
+
+    /// A league's menu's RESULT's ordinal, VIEW RESULT's.
+    const RESULT: u16 = 5;
+
+    /// See [`RESULT`].
+    const VIEW_RESULT: u16 = 8;
+
+    /// `call` on a match day's day of `state`, its competition loaded from slot `slot`.
+    fn with_day<T>(
+        state: &mut CareerState,
+        slot: CareerSlot,
+        call: impl FnOnce(&mut Day<'_, '_, HomeWins>, &mut CareerState, Playing<'_>) -> T,
+    ) -> T {
+        let mut results = HomeWins(Squads {
+            selected: Vec::new(),
+            career: None,
+        });
+        with_results(state, slot, &mut results, call)
+    }
+
+    /// [`with_day`] of results `results`.
+    fn with_results<R: CareerLoads, T>(
+        state: &mut CareerState,
+        slot: CareerSlot,
+        results: &mut R,
+        call: impl FnOnce(&mut Day<'_, '_, R>, &mut CareerState, Playing<'_>) -> T,
+    ) -> T {
+        let buffer = slot.buffer(state).expect("the slot");
+        let (mut competition, mut tournament) =
+            (RunningCompetition::default(), TournamentState::default());
+        buffer.load(&mut competition, &mut tournament);
+        let held = Held::new(state, false);
+        let mut rng = Rng::default();
+        let (outcome, _) = on_day_with(false, results, |play, counted, results| {
+            let mut day = Day {
+                play,
+                records: counted,
+                results,
+                flags: flags(),
+                held: &held,
+                rng: &mut rng,
+            };
+            call(&mut day, state, (&mut competition, &mut tournament))
+        });
+        outcome
+    }
+
+    /// A match day's playing.
+    type Playing<'p> = (&'p mut RunningCompetition, &'p mut TournamentState);
+
+    /// The league of four in the league's slot, the club the player's.
+    fn league_career() -> CareerState {
+        let mut competition = started();
+        career_of(
+            (&mut competition, None),
+            CareerSlot::Primary,
+            (LEAGUE_SELECTED, None, TeamControls::PlayerCoach),
+        )
+    }
+
+    #[test]
+    fn a_league_s_menu_opens_in_play_on_its_fixtures_and_plays_its_results() {
+        let mut state = league_career();
+        with_day(
+            &mut state,
+            CareerSlot::Primary,
+            |day, state, (competition, tournament)| {
+                let mut menu = day.open_league(competition, (1, false)).expect("opened");
+                assert_eq!(competition.is_active(), IN_PLAY);
+                assert_eq!((menu.view_mode(), menu.all_played()), (FIXTURE, false));
+                assert_eq!(
+                    day.league_command(
+                        state,
+                        (competition, tournament),
+                        &mut menu,
+                        LeagueCommand::NextMatch
+                    ),
+                    Ok(MenuFlow::Stay)
+                );
+                let flow = day.league_command(
+                    state,
+                    (competition, tournament),
+                    &mut menu,
+                    LeagueCommand::Result { entry: RESULT },
+                );
+                assert_eq!(flow, Ok(MenuFlow::Stay));
+                assert_eq!(competition.slot_state_a(), RESULT.cast_signed());
+                assert_eq!(menu.view_mode(), RESULTS);
+                assert!(!menu.all_played(), "the day's other fixture left");
+                let flow = day.league_command(
+                    state,
+                    (competition, tournament),
+                    &mut menu,
+                    LeagueCommand::ViewResult { entry: VIEW_RESULT },
+                );
+                assert_eq!(flow, Ok(MenuFlow::Stay));
+                assert_eq!(competition.slot_state_c(), VIEW_RESULT.cast_signed());
+                assert!(menu.all_played(), "a career's day's end");
+                assert_eq!(
+                    games(competition).iter().sum::<u16>(),
+                    4,
+                    "the day's two fixtures"
+                );
+                assert_eq!(
+                    day.league_command(
+                        state,
+                        (competition, tournament),
+                        &mut menu,
+                        LeagueCommand::Exit
+                    ),
+                    Ok(MenuFlow::Exit)
+                );
+                assert_eq!(competition.is_active(), IN_PLAY, "its cycles left");
+            },
+        );
+    }
+
+    #[test]
+    fn a_league_done_is_all_played_its_next_match_and_exit_end_it() {
+        let mut state = league_career();
+        with_day(
+            &mut state,
+            CareerSlot::Primary,
+            |day, state, (competition, tournament)| {
+                competition.set_min_substitutes(0);
+                let mut menu = day.open_league(competition, (1, false)).expect("opened");
+                assert_eq!((menu.view_mode(), menu.all_played()), (TABLE, true));
+                assert_eq!(
+                    day.league_command(
+                        state,
+                        (competition, tournament),
+                        &mut menu,
+                        LeagueCommand::NextMatch
+                    ),
+                    Ok(MenuFlow::Exit)
+                );
+                assert_eq!(competition.is_active(), OVER);
+                competition.set_is_active(IN_PLAY);
+                assert_eq!(
+                    day.league_command(
+                        state,
+                        (competition, tournament),
+                        &mut menu,
+                        LeagueCommand::Exit
+                    ),
+                    Ok(MenuFlow::Exit)
+                );
+                assert_eq!(competition.is_active(), OVER);
+                let menu = day.open_league(competition, (1, true)).expect("opened");
+                assert_eq!(menu.view_mode(), TABLE, "only to view it");
+            },
+        );
+    }
+
+    #[test]
+    fn a_done_league_of_groups_is_not_all_played_its_last_stage_left_early_holds() {
+        let mut state = league_career();
+        with_day(
+            &mut state,
+            CareerSlot::Primary,
+            |day, state, (competition, tournament)| {
+                competition.set_min_substitutes(0);
+                competition.set_has_groups(STAGE);
+                let mut menu = day.open_league(competition, (1, false)).expect("opened");
+                assert!(!menu.all_played(), "a stage of groups");
+                competition.set_has_groups(LAST_STAGE);
+                competition.set_min_substitutes(1);
+                day.league_command(
+                    state,
+                    (competition, tournament),
+                    &mut menu,
+                    LeagueCommand::Exit,
+                )
+                .expect("left");
+                assert_eq!(competition.has_groups(), NOT_ADVANCING, "its cycles left");
+            },
+        );
+    }
+
+    #[test]
+    fn a_stage_s_league_left_does_not_advance_but_its_last_done() {
+        let mut state = league_career();
+        with_day(
+            &mut state,
+            CareerSlot::Primary,
+            |day, state, (competition, tournament)| {
+                let mut menu = day.open_league(competition, (1, false)).expect("opened");
+                competition.set_has_groups(STAGE);
+                day.league_command(
+                    state,
+                    (competition, tournament),
+                    &mut menu,
+                    LeagueCommand::Exit,
+                )
+                .expect("left");
+                assert_eq!(competition.has_groups(), NOT_ADVANCING);
+                competition.set_has_groups(LAST_STAGE);
+                competition.set_min_substitutes(0);
+                day.league_command(
+                    state,
+                    (competition, tournament),
+                    &mut menu,
+                    LeagueCommand::Exit,
+                )
+                .expect("left");
+                assert_eq!(competition.has_groups(), LAST_STAGE);
+            },
+        );
+    }
+
+    #[test]
+    fn a_cup_s_menu_opens_on_its_matches_or_its_end() {
+        let mut state = cup_career();
+        with_day(
+            &mut state,
+            CareerSlot::Secondary,
+            |day, _, (competition, _)| {
+                competition.set_round_iterator(STALE);
+                let menu = day.open_cup(competition, (1, 0)).expect("opened");
+                assert_eq!((competition.menu_state(), menu.copy()), (MATCHES, 1));
+                assert_eq!(competition.is_active(), IN_PLAY);
+                assert_eq!(competition.round_iterator(), STALE, "its iterator kept");
+                competition.set_round_complete(1);
+                let menu = day.open_cup(competition, (1, 0)).expect("opened");
+                assert_eq!((competition.menu_state(), menu.copy()), (CUP_END, NO_MATCH));
+                competition.set_round_complete(0);
+                competition.set_competition_finished(1);
+                let menu = day.open_cup(competition, (1, 0)).expect("opened");
+                assert_eq!((competition.menu_state(), menu.copy()), (CUP_END, NO_MATCH));
+                competition.set_competition_finished(0);
+                let menu = day.open_cup(competition, (1, 1)).expect("opened");
+                assert_eq!(menu.copy(), NO_MATCH, "only to view it");
+            },
+        );
+    }
+
+    /// Results all draws: no extra time's or shoot-out's goal.
+    struct Draws(Squads);
+
+    impl MatchResults for Draws {
+        fn normal_time(
+            &mut self,
+            _: &RunningCompetition,
+            _: Sides,
+            _: &MatchSetup,
+            _: &mut Rng,
+        ) -> Result<Score, SimError> {
+            Ok(Score { home: 0, away: 0 })
+        }
+
+        fn extra_time(&mut self, _: Sides, _: &mut Rng) -> Result<Score, SimError> {
+            Ok(Score { home: 0, away: 0 })
+        }
+
+        fn penalties(&mut self, _: Sides, _: &mut Rng) -> Result<Score, SimError> {
+            Ok(Score { home: 0, away: 0 })
+        }
+    }
+
+    impl crate::career::auto_advance::CareerSquads for Draws {
+        fn squads_mut(&mut self) -> &mut Squads {
+            &mut self.0
+        }
+
+        fn scorers(&self) -> [[u8; CAREER_LINE_UP]; 2] {
+            [[0; CAREER_LINE_UP]; 2]
+        }
+    }
+
+    impl CareerLoads for Draws {
+        fn set_loads(&mut self, _: Loads) {}
+    }
+
+    /// A cup of eight replaying its drawn ties in the career's cup's slot, the player team 1.
+    fn replays_career() -> CareerState {
+        let mut competition = cup_of(8, [REPLAYED; 6]);
+        career_of(
+            (&mut competition, None),
+            CareerSlot::Secondary,
+            (CUP_TEAMS, Some(1), TeamControls::PlayerCoach),
+        )
+    }
+
+    /// The ties of a cup's round all played through its menu (`kind` its menu's), each its
+    /// RESULT.
+    fn round_played<R: CareerLoads>(
+        day: &mut Day<'_, '_, R>,
+        state: &mut CareerState,
+        (competition, tournament): Playing<'_>,
+        menu: &mut CupMenu,
+    ) {
+        while competition.round_complete() == 0 {
+            day.cup_command(
+                state,
+                (competition, tournament),
+                menu,
+                CupCommand::Result { entry: RESULT },
+            )
+            .expect("played");
+        }
+    }
+
+    #[test]
+    fn a_round_of_drawn_ties_leads_to_the_draw_or_a_career_s_cup_end() {
+        let mut state = replays_career();
+        let mut draws = Draws(Squads {
+            selected: Vec::new(),
+            career: None,
+        });
+        with_results(
+            &mut state,
+            CareerSlot::Secondary,
+            &mut draws,
+            |day, state, (competition, tournament)| {
+                let mut menu = day.open_cup(competition, (1, 0)).expect("opened");
+                round_played(day, state, (competition, tournament), &mut menu);
+                assert_ne!(competition.second_leg_counter(), 0, "its ties to replay");
+                assert_eq!(
+                    competition.menu_state(),
+                    DRAW,
+                    "an earlier round's: the draw"
+                );
+            },
+        );
+        // A career's stage's round of drawn ties: its cup's end, the stage not finished.
+        let mut state = replays_career();
+        let mut draws = Draws(Squads {
+            selected: Vec::new(),
+            career: None,
+        });
+        with_results(
+            &mut state,
+            CareerSlot::Secondary,
+            &mut draws,
+            |day, state, (competition, tournament)| {
+                competition.set_has_groups(STAGE);
+                let mut menu = day.open_cup(competition, (1, 0)).expect("opened");
+                round_played(day, state, (competition, tournament), &mut menu);
+                assert_eq!(competition.competition_finished(), 0);
+                assert_eq!(competition.menu_state(), CUP_END);
+            },
+        );
+    }
+
+    #[test]
+    fn a_career_s_stage_round_ends_its_cup_another_s_stage_keeps_its_end() {
+        let mut state = cup_career();
+        with_day(
+            &mut state,
+            CareerSlot::Secondary,
+            |day, state, (competition, tournament)| {
+                competition.set_has_groups(STAGE);
+                let mut menu = day.open_cup(competition, (1, 0)).expect("opened");
+                round_played(day, state, (competition, tournament), &mut menu);
+                assert_eq!(competition.menu_state(), CUP_END, "a career's");
+            },
+        );
+        let mut final_only = cup_of(2, [REPLAYED; 6]);
+        let mut state = career_of(
+            (&mut final_only, None),
+            CareerSlot::Secondary,
+            (2, Some(1), TeamControls::PlayerCoach),
+        );
+        with_day(
+            &mut state,
+            CareerSlot::Secondary,
+            |day, state, (competition, tournament)| {
+                competition.set_has_groups(STAGE);
+                let mut menu = day.open_cup(competition, (0, 0)).expect("opened");
+                round_played(day, state, (competition, tournament), &mut menu);
+                assert_ne!(competition.competition_finished(), 0);
+                assert_eq!(
+                    competition.menu_state(),
+                    STAGE_END,
+                    "a stage's, not checked on"
+                );
+            },
+        );
+    }
+
+    /// A cup's round iterator the menu's identities leave.
+    const STALE: i16 = 9;
+
+    #[test]
+    fn a_cup_s_round_played_through_its_menu_leads_to_its_next_round() {
+        let mut state = cup_career();
+        with_day(
+            &mut state,
+            CareerSlot::Secondary,
+            |day, state, (competition, tournament)| {
+                let mut menu = day.open_cup(competition, (1, 0)).expect("opened");
+                assert_eq!(
+                    day.cup_command(
+                        state,
+                        (competition, tournament),
+                        &mut menu,
+                        CupCommand::Next
+                    ),
+                    Ok(MenuFlow::Stay)
+                );
+                assert_eq!(menu.copy(), MATCH_VIEW);
+                for tie in 0..usize::from(CUP_TEAMS / 2) {
+                    let command = if tie == 0 {
+                        CupCommand::Result { entry: RESULT }
+                    } else {
+                        CupCommand::ViewResult { entry: VIEW_RESULT }
+                    };
+                    day.cup_command(state, (competition, tournament), &mut menu, command)
+                        .expect("played");
+                }
+                assert_eq!(menu.copy(), LAST_RESULT);
+                assert_eq!(competition.slot_state_a(), RESULT.cast_signed());
+                assert_eq!(competition.slot_state_c(), VIEW_RESULT.cast_signed());
+                assert_eq!(competition.menu_state(), DRAW, "the next round's draw");
+                day.cup_command(
+                    state,
+                    (competition, tournament),
+                    &mut menu,
+                    CupCommand::Next,
+                )
+                .expect("the draw");
+                assert_eq!(competition.menu_state(), CUP_END, "a career's");
+            },
+        );
+    }
+
+    #[test]
+    fn a_cup_s_states_entry_arranges_its_next_round_or_ends_its_stage() {
+        let mut state = cup_career();
+        with_day(
+            &mut state,
+            CareerSlot::Secondary,
+            |day, state, (competition, tournament)| {
+                let mut menu = day.open_cup(competition, (0, 0)).expect("opened");
+                for (before, after) in [(DRAW, REPLAYS), (DRAW, NEXT_ROUND)] {
+                    competition.set_menu_state(before);
+                    competition.set_second_leg_counter(u16::from(after == REPLAYS));
+                    day.cup_command(
+                        state,
+                        (competition, tournament),
+                        &mut menu,
+                        CupCommand::Next,
+                    )
+                    .expect("chosen");
+                    assert_eq!(competition.menu_state(), after);
+                }
+                competition.set_menu_state(STAGE_END);
+                assert_eq!(
+                    day.cup_command(
+                        state,
+                        (competition, tournament),
+                        &mut menu,
+                        CupCommand::Next
+                    ),
+                    Ok(MenuFlow::Exit)
+                );
+                assert_eq!(competition.is_active(), OVER);
+                competition.set_menu_state(NEXT_ROUND);
+                competition.set_round_complete(1);
+                competition.set_second_leg_counter(0);
+                day.cup_command(
+                    state,
+                    (competition, tournament),
+                    &mut menu,
+                    CupCommand::Next,
+                )
+                .expect("the next round");
+                assert_eq!(competition.menu_state(), MATCHES);
+            },
+        );
+    }
+
+    #[test]
+    fn a_cup_left_ends_or_holds_its_stage() {
+        let mut state = cup_career();
+        with_day(
+            &mut state,
+            CareerSlot::Secondary,
+            |day, state, (competition, tournament)| {
+                let mut menu = day.open_cup(competition, (1, 0)).expect("opened");
+                competition.set_competition_finished(1);
+                assert_eq!(
+                    day.cup_command(
+                        state,
+                        (competition, tournament),
+                        &mut menu,
+                        CupCommand::Exit
+                    ),
+                    Ok(MenuFlow::Exit)
+                );
+                assert_eq!(competition.is_active(), OVER);
+                competition.set_has_groups(STAGE);
+                day.cup_command(
+                    state,
+                    (competition, tournament),
+                    &mut menu,
+                    CupCommand::Exit,
+                )
+                .expect("left");
+                assert_eq!(competition.has_groups(), NOT_ADVANCING);
+                competition.set_has_groups(LAST_STAGE);
+                day.cup_command(
+                    state,
+                    (competition, tournament),
+                    &mut menu,
+                    CupCommand::Exit,
+                )
+                .expect("left");
+                assert_eq!(
+                    competition.has_groups(),
+                    LAST_STAGE,
+                    "the last stage finished"
+                );
+            },
+        );
+    }
+}

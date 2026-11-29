@@ -21,7 +21,7 @@ mod squad_names;
 
 use openswos_career_save_resource::SeasonInformation;
 use openswos_common::TeamFileNumber;
-use openswos_core::career::auto_advance::Running;
+use openswos_core::career::auto_advance::{Running, Shown};
 use openswos_core::career::calendar::{
     CalendarError, NoCalendarComponents, advance, build, record_league, reset_progress,
 };
@@ -30,14 +30,17 @@ use openswos_core::career::finances::NoWorldMoney;
 use openswos_core::career::gate::GateError;
 use openswos_core::career::job_offers::generate::JobWorld;
 use openswos_core::career::match_day::{
-    AfterMatch, DayFlags, DayPlay, MatchDayError, NoMatchDayComponents, ResultWorld,
-    play_after_match, simulate_until_club,
+    AfterMatch, Calendar, CupCommand, CupMenu, DayCalls, DayFlags, DayPlay, LeagueCommand,
+    LeagueMenu, MatchDayError, MenuDriver, NoMatchDayComponents, PlayOffs, ResultWorld, next_match,
+    play_after_match, play_match_menu_loop, simulate_until_club,
 };
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::offers::OfferWorld;
 use openswos_core::career::params::CareerParams;
+use openswos_core::career::play_offs::PlayOffsError;
 use openswos_core::career::selection::SELECTED_TEAMS;
 use openswos_core::career::state::{CareerState, Contests};
+use openswos_core::career::trophies::{Class, Played};
 use openswos_core::competition::league::LeagueRules;
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::league_phase::PhaseContests;
@@ -45,11 +48,12 @@ use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::schedule::Schedule;
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_core::competition::table::{TableTeams, TeamNumbers};
+use openswos_core::competition::tournament::TournamentState as Stage;
 use openswos_core::competition::tournament::{ResetNames, StageRules, TournamentState};
 use openswos_core::competition::value::Prices;
 use openswos_core::sim::RECORD_LEN;
 use openswos_oracle::Oracle;
-use openswos_oracle::play::{Advanced, CalendarCall, CalendarRecord};
+use openswos_oracle::play::{Advanced, CalendarCall, CalendarRecord, DaySequence, MenuCommand};
 use openswos_oracle::rng::RandState;
 use openswos_rng::Generator;
 use openswos_team_resource::TeamControls;
@@ -472,6 +476,235 @@ fn halt_of(error: &MatchDayError) -> Option<u16> {
         | MatchDayError::Stage(_)
         | MatchDayError::Slot(_)
         | MatchDayError::NoStage(_)
-        | MatchDayError::Endless => None,
+        | MatchDayError::Endless
+        | MatchDayError::PlayOffs(_)
+        | MatchDayError::Squad(_)
+        | MatchDayError::Identities(_) => None,
+    }
+}
+
+/// A league's fixtures' view of the next fixture (`_diyFixtureViewMode` 1).
+const FIXTURE_VIEW: i16 = 1;
+
+/// A league's menu's entries: RESULT (a player's fixture), VIEW RESULT (a computer's).
+const RESULT_ENTRY: u16 = 5;
+
+/// See [`RESULT_ENTRY`].
+const VIEW_RESULT_ENTRY: u16 = 8;
+
+/// The autopilot's choices in a league's menu (src/career_autopilot.c: NEXT MATCH, VIEW
+/// RESULT, RESULT, the first shown): its next fixture viewed, the club's fixture's result (the
+/// menu opens on it), a computer's after it; its exit once all are played. Each recorded, as
+/// upstream's script.
+#[derive(Default)]
+struct Autopilot {
+    /// The choices made.
+    recorded: Vec<MenuCommand>,
+    /// Whether the club's fixture is played in the menu open.
+    club_played: bool,
+}
+
+impl MenuDriver for Autopilot {
+    fn league(&mut self, menu: &LeagueMenu, _: &RunningCompetition) -> LeagueCommand {
+        let (command, recorded) = if menu.all_played() {
+            self.club_played = false;
+            (LeagueCommand::Exit, MenuCommand::LeagueExit)
+        } else if menu.view_mode() != FIXTURE_VIEW {
+            (LeagueCommand::NextMatch, MenuCommand::LeagueNext)
+        } else if self.club_played {
+            (
+                LeagueCommand::ViewResult {
+                    entry: VIEW_RESULT_ENTRY,
+                },
+                MenuCommand::LeagueViewResult(VIEW_RESULT_ENTRY),
+            )
+        } else {
+            self.club_played = true;
+            (
+                LeagueCommand::Result {
+                    entry: RESULT_ENTRY,
+                },
+                MenuCommand::LeagueResult(RESULT_ENTRY),
+            )
+        };
+        self.recorded.push(recorded);
+        command
+    }
+
+    fn cup(&mut self, _: &CupMenu, _: &RunningCompetition) -> CupCommand {
+        panic!("a league's career's cup");
+    }
+}
+
+/// England's top division: no play-off.
+struct NoPlayOffs;
+
+impl<R> PlayOffs<R> for NoPlayOffs {
+    fn rebuild(
+        &mut self,
+        _: &mut CareerState,
+        _: (&mut RunningCompetition, &mut Stage),
+        _: (&mut R, DayFlags),
+        _: &mut openswos_rng::Rng,
+    ) -> Result<(), PlayOffsError> {
+        Ok(())
+    }
+}
+
+/// Ours' PLAY MATCH (or with `next` NEXT MATCH) on `days` days in turn on `ours` (the world's
+/// 96/97 rules): the menus' choices made.
+fn play_match_on_ours(
+    ours: &mut Ours<'_, '_>,
+    days: usize,
+    next: bool,
+) -> Result<Vec<MenuCommand>, MatchDayError> {
+    let params = CareerParams::of(None);
+    let rules = ours.simulation.session.rules.status;
+    let offers = OfferWorld {
+        params: &params,
+        outside_league: |_: u8, _: u8| false,
+        top_twelve: false,
+        rules,
+    };
+    let jobs = JobWorld {
+        national: &[],
+        picks: 0,
+        hiring: (0, 0),
+        outside_league: |_: u8, _: u8| false,
+        confidence: |_: &CareerState| Ok(0),
+        place: |_: &CareerState, _: u16| Ok(0),
+    };
+    let mut money = NoWorldMoney;
+    let reader = ours.play.reader;
+    let mut world = ResultWorld {
+        params: &params,
+        reader,
+        offers: &offers,
+        jobs: &jobs,
+        money: &mut money,
+        rules,
+    };
+    let schedule = |size: u8| WORLD.schedules().of_size(size).cloned();
+    let none = |_: &RunningCompetition| false;
+    let mut components = NoMatchDayComponents;
+    let mut play = DayPlay {
+        schedule: &schedule,
+        splits: WORLD.splits(),
+        phases: NO_PHASES,
+        split: &mut *ours.play.split,
+        host: &mut *ours.play.host,
+        hooks: &mut *ours.play.hooks,
+        stages: StageRules {
+            reset_names: ResetNames {
+                tournament: &[],
+                league: &[],
+                cup: &[],
+            },
+            own_draw: None,
+            splits: WORLD.splits(),
+            phases: NO_PHASES,
+        },
+        friendly: &none,
+        tour: &none,
+        components: &mut components,
+    };
+    let flags = DayFlags {
+        running: Running::default(),
+        game: Game::Career,
+    };
+    let mut autopilot = Autopilot::default();
+    let played = Played {
+        current: Class::Other,
+        secondary: None,
+        tertiary: None,
+        european: None,
+        conti_tier: None,
+    };
+    let mut calendar_money = NoWorldMoney;
+    let mut calendar_components = NoCalendarComponents;
+    let mut fill = |_: &mut CareerState| Ok(());
+    let mut calendar = Calendar {
+        money: &mut calendar_money,
+        components: &mut calendar_components,
+        fill: &mut fill,
+    };
+    let mut calls = DayCalls {
+        play: &mut play,
+        records: &mut world,
+        play_offs: &mut NoPlayOffs,
+        driver: &mut autopilot,
+        played: &played,
+        calendar: &mut calendar,
+    };
+    for _ in 0..days {
+        let day = if next {
+            next_match
+        } else {
+            play_match_menu_loop
+        };
+        day(
+            &mut ours.state,
+            (&mut ours.competition, &mut ours.tournament),
+            &mut calls,
+            (&mut *ours.simulation, flags),
+            &mut ours.rng,
+        )?;
+    }
+    // Each league's menu shown once, left by its exit (as the harness logs upstream's).
+    let menus = autopilot
+        .recorded
+        .iter()
+        .filter(|&&command| command == MenuCommand::LeagueExit)
+        .count();
+    ours.shown.extend(std::iter::repeat_n(
+        Shown::League { view_only: false },
+        menus,
+    ));
+    Ok(autopilot.recorded)
+}
+
+#[test]
+fn play_match_s_and_next_match_s_days_are_upstream_s() {
+    let mut oracle = Oracle::lock();
+    for index in 0..CASES {
+        let days = 1 + index % DAYS;
+        let next = index % 2 == 1;
+        let sequence = if next {
+            DaySequence::NextMatch
+        } else {
+            DaySequence::PlayMatchMenuLoop
+        };
+        reset_primary(&mut oracle);
+        let (outcome, played) = play_prepared(
+            &mut oracle,
+            &setting(index),
+            |ours| {
+                prepare(ours, index, true);
+                // A club's career's simulated matches' statuses apply
+                // (`ShouldApplyRandomPlayerStatusAfterSim`), whatever the session's case.
+                ours.simulation.session.statuses_apply = true;
+            },
+            |ours| play_match_on_ours(ours, days, next),
+        );
+        oracle.set_statuses_apply(true);
+        let id = format!("play match {index}");
+        let script = outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
+        let session = ((false, false, false, false), SEASONAL);
+        let mut script = script;
+        let mut advanced = None;
+        let mut menus = Vec::new();
+        for _ in 0..days {
+            let (after, left) = oracle
+                .career_day_sequence(session, sequence, script)
+                .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
+            // The script's entries left for the next day's; each day's menus logged.
+            script = left;
+            menus.extend(after.2.iter().copied());
+            advanced = Some((after.0, after.1, menus.clone()));
+        }
+        assert_eq!(script, [], "{id}: upstream chose every entry ours did");
+        let primary_after = played.rng.primary;
+        compare(&mut oracle, &id, played, advanced.expect("a day"));
+        assert_primary_alike(&oracle, &id, primary_after);
     }
 }
