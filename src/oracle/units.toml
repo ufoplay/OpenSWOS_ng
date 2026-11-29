@@ -694,7 +694,16 @@ functions = [
     "Career_ParkedTeams",
     "Career_LoadCompetitionSlotStateFromBuffer",
     "Career_StoreCompetitionSlotStateToBuffer",
+    "TeamSelectionKeyCache_InsertSpaceSorted",
+    "TeamSelectionKeyCache_BuildFromCompetitionBlock",
+    "TeamSelectionKeyCache_GetListPtr",
+    "TeamSelectionKeyCache_GetListElementPtr",
+    "TeamSelectionKeyCache_GetCurrentSelectedElementPtr",
+    "Career_UpdateCareerFinishedFlag",
+    "Career_AdvanceToNextTeamSelectionKeyCacheEntry",
+    "Career_RetireSlotCalendarEntries",
 ]
+# The career's calendar (M7 #8j): the key cache built, walked and advanced.
 # The transfer market's teams' lookup (M7 #6c), a static function. A team's record by its number
 # (`GetTeamPointer`) renamed `upstream_*`: the oracle's stub of its name gives the match's teams,
 # or upstream's (the career's held teams) when a career test asks (M7 #6f).
@@ -1637,8 +1646,10 @@ variables = ["_newBalance"]
 [[data]]
 path = "src/career_index_tables.c"
 
+# The career's calendar's buffer, whole (M7 #8j: the save keeps its first 1870 bytes).
 [[data]]
 path = "src/career_key_cache.c"
+variables = ["_teamSelectionKeyCache"]
 
 [[data]]
 path = "src/career_match_state.c"

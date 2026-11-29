@@ -220,6 +220,11 @@ The generic engine of docs/PLAN.md M5, unit by unit. Today:
   (`adjust_for_trialists`: a goalkeeper or an outfield player on loan dropped past the fit a
   match wants, trialists added until it has them; `add_match_trialist`), a new player's place
   (`new_player_place`).
+- `career::calendar`: the career's calendar (M7 #8j, the key cache): its entries sorted in
+  (`insert_sorted`), a competition slot's built (`build`: a league's match days, a cup's rounds,
+  a tournament's stages), an entry's and the current element's offsets, the finished flag, the
+  next day (`advance`: a world's components' day, the week's deductions, the season's end and
+  record), a slot's entries retired.
 - `career::bid`: the club's bids for another club's players (M7 #6g, `evaluate_bid`): the asking
   price, the bid accepted, countered or refused (`Verdict`).
 - `career::team_file`: the world's team files as the career reads them (M7 #6c2): a team not

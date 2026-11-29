@@ -201,8 +201,10 @@ impl TournamentState {
         TEAM_ORDER + place < STATE_LEN
     }
 
-    /// The offset of `stage`'s month `index`.
-    fn month_offset(stage: usize, index: usize) -> usize {
+    /// The offset of `stage`'s month `index` in a tournament's state (past it, the bytes after:
+    /// a slot's stage snapshot's).
+    #[must_use]
+    pub fn month_offset(stage: usize, index: usize) -> usize {
         SLOTS + stage * SLOT_LEN + SLOT_MONTHS + index
     }
 

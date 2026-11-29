@@ -327,6 +327,13 @@ The FFI module has one module a unit (`ffi::rng`, `ffi::math`, `ffi::style`) ove
   `career_contests`: the copies made from their templates, as a career's start does). The
   career's storage files are data units; the globals the oracle's stubs
   already hold are `replaced` (weak).
+- `tests/career_calendar.rs`, the career's calendar: a random calendar (entries of a few matches,
+  keys mostly in order, flags and counts random, the current one any), one call on both sides:
+  room for an entry, a random league's, cup's or tournament's entries (a career's game or a
+  season's), an entry's and an element's offsets, the finished flag, the next day (its season's
+  end and record now and then), a slot's entries retired (`Oracle::calendar_call`, the buffer
+  whole: `set_calendar`, `calendar`): the offset, the buffer and the career after alike, each
+  halt alike.
 - `tests/career_bid.rs`, the club's bids: a random career (its markets holding some of the selling
   club's players, its tries, the month and the seeds), random bids (one or two wanted, none to two
   offered, the cash about the values): `EvaluateTransferOfferNegotiation` (`Oracle::career_bid`:

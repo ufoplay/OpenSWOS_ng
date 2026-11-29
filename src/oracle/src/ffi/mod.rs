@@ -5,6 +5,7 @@
 #![allow(unsafe_code)]
 
 mod appended;
+pub(crate) mod calendar;
 pub(crate) mod career;
 pub(crate) mod cup;
 pub(crate) mod cup_play;
@@ -216,6 +217,11 @@ mod bindings {
     /// src/career_foreign_market.c (data): the foreign market's pool.
     pub(crate) mod career_foreign_market_c {
         include!(concat!(env!("OUT_DIR"), "/career_foreign_market_c.rs"));
+    }
+
+    /// src/career_key_cache.c (data): the career's calendar's buffer.
+    pub(crate) mod career_key_cache_c {
+        include!(concat!(env!("OUT_DIR"), "/career_key_cache_c.rs"));
     }
 
     /// src/career_season_info.c (data): the manager's record of each season.

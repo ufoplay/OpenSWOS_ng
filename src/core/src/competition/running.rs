@@ -33,7 +33,13 @@ const CUP_TEAMS: usize = 598;
 const GRID_PAIRINGS: usize = 726;
 
 /// The offset of a cup's rounds' legs (`roundLegs`).
-const CUP_ROUND_LEGS: usize = 110;
+pub const CUP_ROUND_LEGS: usize = 110;
+
+/// The offset of a league's phases' first months (section `phaseStartMonths[128]`).
+pub const PHASE_START_MONTHS: usize = 470;
+
+/// The offset of a cup bracket's month progression (bracket scratch `progTable[12]`).
+pub const PROG_TABLE: usize = 832;
 
 /// The offset of a tournament's stages' slots (`DIYTournamentSlot`s), which a career's match
 /// money reads through a competition's image (upstream `(uint8_t *)comp + stage * 0x76 +
@@ -548,7 +554,7 @@ impl RunningCompetition {
         qualified_team_by_division, set_qualified_team_by_division: u16 = QUALIFIED_BY_DIVISION;
         /// Each phase's first month (section `phaseStartMonths[128]`; a split league's days'
         /// weeks, `splitWeeks[48]`, the same bytes).
-        phase_start_month, set_phase_start_month: u8 = 470;
+        phase_start_month, set_phase_start_month: u8 = PHASE_START_MONTHS;
         /// A cup's shoot-outs, by match: the home side's penalties in the high byte (the
         /// season's months, as words).
         cup_penalty_score, set_cup_penalty_score: u16 = 470;
@@ -560,7 +566,7 @@ impl RunningCompetition {
         /// bracket uses as its scratch).
         shuffle_order, set_shuffle_order: u8 = 790;
         /// A cup bracket's month progression (bracket scratch `progTable[12]`).
-        prog_table, set_prog_table: u8 = 832;
+        prog_table, set_prog_table: u8 = PROG_TABLE;
         /// Each cup team's identity (`teamOffsetTable[64]`): -1 the career club, otherwise its
         /// index among the selected teams.
         team_offset, set_team_offset: i32 = 844;

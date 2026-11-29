@@ -279,6 +279,36 @@ pub(crate) extern "C-unwind" fn World_EuropeKnockouts() -> *const std::ffi::c_vo
     std::ptr::null()
 }
 
+/// A world's B teams' call-ups for one match back (src/bteam.c `BTeam_ReturnMatch`): none in
+/// the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn BTeam_ReturnMatch() {}
+
+/// A world's computer clubs' injuries and suspensions counted down a day (src/world_rules.c
+/// `WorldRules_CpuDay`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldRules_CpuDay() {}
+
+/// A world's Serie D cup's rounds come by the calendar's key (src/world_cupd.c `CupD_Step`):
+/// none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CupD_Step(_key: u8) {}
+
+/// A world's Super Cups by the calendar's key (src/world_supercup.c `SuperCup_Step`): none in
+/// the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SuperCup_Step(_key: u8) {}
+
+/// A world's other confederations' ties' day (src/conti_season.c `Conti_Daily`): none in the
+/// oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Conti_Daily() {}
+
+/// A world's play-offs by the calendar's key (src/world_playoff.c `WorldPlayoff_Advance`): none
+/// in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_Advance(_key: u8) {}
+
 /// A world's other confederations' cups' next editions at the season's update
 /// (src/conti_season.c `Conti_SeasonEnd`): none in the oracle's worlds.
 #[unsafe(no_mangle)]

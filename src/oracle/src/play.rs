@@ -83,6 +83,37 @@ pub struct OwnRecords {
     pub playoff: Option<u8>,
 }
 
+/// A call of the career's calendar (src/career_teams.c's key cache).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CalendarCall {
+    /// Room for an entry of `bytes` sorted by `key` (`TeamSelectionKeyCache_InsertSpaceSorted`).
+    Insert {
+        /// The key.
+        key: u16,
+        /// The room's bytes.
+        bytes: u16,
+    },
+    /// The entries of a competition slot's bytes (`TeamSelectionKeyCache_BuildFromCompetitionBlock`).
+    Build(Vec<u8>),
+    /// Entry `index`'s offset (`TeamSelectionKeyCache_GetListPtr`).
+    List(u16),
+    /// An entry's element's offset (`TeamSelectionKeyCache_GetListElementPtr`).
+    Element {
+        /// The entry.
+        index: u16,
+        /// The element.
+        element: u16,
+    },
+    /// The current entry's element's offset (`TeamSelectionKeyCache_GetCurrentSelectedElementPtr`).
+    CurrentElement,
+    /// The career's finished flag (`Career_UpdateCareerFinishedFlag`).
+    Finished,
+    /// The next day (`Career_AdvanceToNextTeamSelectionKeyCacheEntry`).
+    Advance,
+    /// A slot's entries retired (`Career_RetireSlotCalendarEntries`).
+    Retire(u8),
+}
+
 /// The career's own competitions in play at the season's update: a club coach's country's
 /// records, the career contests whose copies a national coach's primary slot and the European
 /// cups' slot play.
@@ -305,6 +336,31 @@ impl Oracle {
         (scratch, own): (&[u8], OwnRecords),
     ) -> Result<CountryEnded, u16> {
         ffi::play::end_country(country, session, (scratch, own))
+    }
+
+    /// The career's calendar's buffer set to `cache`, whole (the rest none).
+    ///
+    /// # Panics
+    ///
+    /// Past upstream's buffer.
+    pub fn set_calendar(&mut self, cache: &[u8]) {
+        ffi::calendar::set_cache(cache);
+    }
+
+    /// The career's calendar's buffer as upstream holds it, whole.
+    #[must_use]
+    pub fn calendar(&mut self) -> Vec<u8> {
+        ffi::calendar::cache()
+    }
+
+    /// Upstream's calendar `call` on the career's globals, a career's game (`career`) or a
+    /// season's: the offset it gives (an insert's, an entry's; none of the others).
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn calendar_call(&mut self, call: CalendarCall, career: bool) -> Result<usize, u16> {
+        ffi::calendar::calendar(call, career)
     }
 
     /// Upstream's season's update (src/career_season.c

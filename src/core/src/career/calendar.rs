@@ -1,0 +1,823 @@
+//! The career's calendar (docs/PLAN.md M7 #8j; upstream src/career_teams.c's team selection key
+//! cache: `TeamSelectionKeyCache_InsertSpaceSorted`, `TeamSelectionKeyCache_BuildFromCompetitionBlock`
+//! and its entries' builders, `TeamSelectionKeyCache_GetListPtr`, `…GetListElementPtr`,
+//! `…GetCurrentListPtr`, `…GetCurrentSelectedElementPtr`, `Career_UpdateCareerFinishedFlag`,
+//! `Career_AdvanceToNextTeamSelectionKeyCacheEntry`, `Career_RetireSlotCalendarEntries`): the
+//! season's days, each an entry of its competition slot's matches sorted by its day's key (its
+//! month), built from each slot's competition; the entries in turn, the season's end after the
+//! last.
+//!
+//! The cache is the scalars' `team_selection_key_cache` (the save's 1870 bytes), grown to
+//! upstream's buffer ([`KEY_CACHE_LEN`]) when an entry needs the room; its entries' count, the
+//! current one's place and offset the scalars'.
+//!
+//! An entry: its slot, its key, its stride (a word), its phase's flag (0 not yet played), its
+//! matches and those left (a signed byte), its round, its legs (0 one, 1 and 2 a tie's, 3 a
+//! replay), its round's name; then its matches, 12 bytes each.
+
+use thiserror::Error;
+
+use super::finances::{FinanceError, WorldMoney, deduct_weeks};
+use super::match_stats::Game;
+use super::season_record::SeasonRecordError;
+use super::state::CareerState;
+use crate::competition::cup::{round_name, stage_name};
+use crate::competition::national_cups::{NationalCup, round_name_index};
+use crate::competition::running::{
+    CUP_ROUND_LEGS, CUP_ROUND_PENALTIES, PHASE_START_MONTHS, PROG_TABLE,
+};
+use crate::competition::slot::{SLOT_LEN, SlotBuffer};
+use crate::competition::tournament::TournamentState;
+
+/// Upstream's key cache's bytes (src/career_key_cache.c `KEY_CACHE_BUF_SIZE`): no entry past
+/// them.
+pub const KEY_CACHE_LEN: usize = 8192;
+
+/// An entry's fields' offsets: its slot, its key, its stride (a word), its phase's flag, its
+/// matches, those left, its round, its legs, its round's name.
+const COMP_SLOT: usize = 0;
+
+/// See [`COMP_SLOT`].
+const SORT_KEY: usize = 1;
+
+/// See [`COMP_SLOT`].
+const STRIDE: usize = 2;
+
+/// See [`COMP_SLOT`].
+const PHASE: usize = 4;
+
+/// See [`COMP_SLOT`].
+const TOTAL: usize = 5;
+
+/// See [`COMP_SLOT`].
+const REMAINING: usize = 6;
+
+/// See [`COMP_SLOT`].
+const ROUND: usize = 7;
+
+/// See [`COMP_SLOT`].
+const LEGS: usize = 8;
+
+/// See [`COMP_SLOT`].
+const ROUND_NAME: usize = 9;
+
+/// An entry's header's bytes, before its matches (`KEYCACHE_STRIDE_MIN`).
+const HEADER: u16 = 10;
+
+/// A match's bytes in an entry (`TeamSelectionKeyCacheMatchSlot`).
+const MATCH_LEN: u16 = 12;
+
+/// The most matches an entry holds (a round's 24); a stride past them, or below the header,
+/// is no entry's (`KEYCACHE_STRIDE_MAX`): the walkers stop there.
+const MOST_MATCHES: u16 = 24;
+
+/// The stride a walker trusts at most (`KEYCACHE_STRIDE_MAX`).
+const STRIDE_MAX: u16 = HEADER + MOST_MATCHES * MATCH_LEN;
+
+/// A career's entry's stride: one match, the club's (`0x16`).
+const CAREER_STRIDE: u16 = HEADER + MATCH_LEN;
+
+/// An entry's legs: a single match, a tie's first and second, a replay.
+const SINGLE_MATCH: u8 = 0;
+
+/// See [`SINGLE_MATCH`].
+const FIRST_LEG: u8 = 1;
+
+/// See [`SINGLE_MATCH`].
+const SECOND_LEG: u8 = 2;
+
+/// See [`SINGLE_MATCH`].
+const REPLAY: u8 = 3;
+
+/// A round's legs when a tie (`roundLegs` 2); its penalties when no replay follows a draw
+/// (`roundPenalties` 1).
+const TIE_LEGS: u16 = 2;
+
+/// See [`TIE_LEGS`].
+const NO_REPLAY: u16 = 1;
+
+/// A competition slot's type word: a league's, a cup's (any other a tournament's).
+const LEAGUE: u16 = 0;
+
+/// See [`LEAGUE`].
+const CUP: u16 = 1;
+
+/// The round a retired entry takes (its slot's next contest's not its).
+const RETIRED: u8 = 0xFF;
+
+/// Upstream's halt for an entry past the cache (`0x8889`).
+const OVERFLOW: u16 = 0x8889;
+
+/// Why the calendar cannot move on as upstream's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum CalendarError {
+    /// Upstream halts (`PanicHaltLoop`) with this reason.
+    #[error("upstream halts with {0:#06x}")]
+    Halt(u16),
+    /// A read past the cache's or the slot's bytes (upstream reads the memory past them).
+    #[error("past the calendar's bytes")]
+    Past,
+    /// The week's deductions.
+    #[error(transparent)]
+    Finance(#[from] FinanceError),
+    /// The season's record at its end.
+    #[error(transparent)]
+    SeasonRecord(#[from] SeasonRecordError),
+}
+
+/// What a world's own components do as a day of the calendar passes (upstream World 2026-27's;
+/// World 1996-97's none).
+pub trait CalendarComponents {
+    /// A world's B teams' call-ups for one match back (`BTeam_ReturnMatch`).
+    fn match_returned(&mut self, state: &mut CareerState);
+    /// A world's computer clubs' injuries and suspensions counted down (`WorldRules_CpuDay`).
+    fn computer_day(&mut self, state: &mut CareerState);
+    /// The day of key `key` played: a world's Serie D cup's rounds, Super Cups, qualifying and
+    /// other confederations' ties, play-offs (`CupD_Step`, `SuperCup_Step`, `UefaQual_Daily`,
+    /// `Conti_Daily`, `WorldPlayoff_Advance`).
+    fn day_played(&mut self, state: &mut CareerState, key: u8);
+}
+
+/// World 1996-97's calendar: none of a world's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct NoCalendarComponents;
+
+impl CalendarComponents for NoCalendarComponents {
+    fn match_returned(&mut self, _: &mut CareerState) {}
+
+    fn computer_day(&mut self, _: &mut CareerState) {}
+
+    fn day_played(&mut self, _: &mut CareerState, _: u8) {}
+}
+
+/// The byte at `at` of the cache.
+fn byte(cache: &[u8], at: usize) -> Result<u8, CalendarError> {
+    cache.get(at).copied().ok_or(CalendarError::Past)
+}
+
+/// The stride of the entry at `at`.
+fn stride(cache: &[u8], at: usize) -> Result<u16, CalendarError> {
+    let bytes = cache
+        .get(at + STRIDE..at + STRIDE + 2)
+        .ok_or(CalendarError::Past)?;
+    Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
+}
+
+/// The room for an entry of `bytes` before the first entry whose key is past `key`
+/// (`TeamSelectionKeyCache_InsertSpaceSorted`): the entries from there moved on by `bytes`, its
+/// offset; after the last entry, its end; the first byte of none. The cache grows to upstream's
+/// buffer for the room.
+///
+/// # Errors
+///
+/// [`CalendarError::Halt`] past upstream's buffer, [`CalendarError::Past`] for a walk past the
+/// cache's bytes.
+pub fn insert_sorted(state: &mut CareerState, key: u8, bytes: u16) -> Result<usize, CalendarError> {
+    let count = state.scalars.team_selection_key_cache_count.cast_signed();
+    let cache = &mut state.scalars.team_selection_key_cache;
+    if count == 0 {
+        return Ok(0);
+    }
+    let mut left = count.wrapping_sub(1);
+    let mut at = 0;
+    while left >= 0 {
+        if key < byte(cache, at + SORT_KEY)? {
+            break;
+        }
+        at += usize::from(stride(cache, at)?);
+        left -= 1;
+    }
+    if left < 0 {
+        return if at > KEY_CACHE_LEN {
+            Err(CalendarError::Halt(OVERFLOW))
+        } else {
+            Ok(at)
+        };
+    }
+    let mut end = at;
+    while left >= 0 {
+        end += usize::from(stride(cache, end)?);
+        left -= 1;
+    }
+    let new_end = end + usize::from(bytes);
+    if new_end > KEY_CACHE_LEN {
+        return Err(CalendarError::Halt(OVERFLOW));
+    }
+    if cache.len() < new_end {
+        cache.resize(KEY_CACHE_LEN, 0);
+    }
+    // Faithful to the original: words moved from the end down, the room keeping the bytes it
+    // held.
+    let moved = end - at;
+    let words = usize::from(u16::try_from(moved >> 1).unwrap_or(u16::MAX));
+    let start = end.checked_sub(2 * words).ok_or(CalendarError::Past)?;
+    cache.copy_within(start..end, new_end - 2 * words);
+    Ok(at)
+}
+
+/// An entry of `bytes` added for key `key` of slot `slot` (its header but its round, legs and
+/// round's name: none played, no matches), one more counted: its offset.
+fn add_entry(
+    state: &mut CareerState,
+    (key, slot): (u8, u8),
+    bytes: u16,
+) -> Result<usize, CalendarError> {
+    let at = insert_sorted(state, key, bytes)?;
+    let scalars = &mut state.scalars;
+    scalars.team_selection_key_cache_count = scalars.team_selection_key_cache_count.wrapping_add(1);
+    let cache = &mut scalars.team_selection_key_cache;
+    if at + usize::from(HEADER) > KEY_CACHE_LEN {
+        return Err(CalendarError::Past);
+    }
+    if cache.len() < at + usize::from(HEADER) {
+        cache.resize(KEY_CACHE_LEN, 0);
+    }
+    cache[at + SORT_KEY] = key;
+    cache[at + COMP_SLOT] = slot;
+    cache[at + STRIDE..at + STRIDE + 2].copy_from_slice(&bytes.to_le_bytes());
+    cache[at + PHASE] = 0;
+    cache[at + TOTAL] = 0;
+    cache[at + REMAINING] = 0;
+    Ok(at)
+}
+
+/// The stride of an entry of a round of `teams` (a career's one match's; else its matches', at
+/// most 24).
+fn entry_bytes(game: Game, teams: u16) -> u16 {
+    match game {
+        Game::Career => CAREER_STRIDE,
+        Game::Season => HEADER + (teams >> 1).min(MOST_MATCHES) * MATCH_LEN,
+    }
+}
+
+/// The byte at `at` of the slot.
+fn slot_byte(image: &[u8; SLOT_LEN], at: usize) -> Result<u8, CalendarError> {
+    image.get(at).copied().ok_or(CalendarError::Past)
+}
+
+/// The word at `at` of the slot.
+fn slot_word(image: &[u8; SLOT_LEN], at: usize) -> Result<u16, CalendarError> {
+    let bytes = image.get(at..at + 2).ok_or(CalendarError::Past)?;
+    Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
+}
+
+/// The calendar's entries of the competition in `slot`
+/// (`TeamSelectionKeyCache_BuildFromCompetitionBlock`), each sorted in by its day's key: a
+/// league's, one a match day (its phases' months); a cup's, one a round (its progression's
+/// months), its round's name the world's national cup's or the round's (`cups`), a tie its
+/// second leg's, a round of replays its replay's (a replay its phase's flag set); a
+/// tournament's, one a knockout stage's round as a cup's (its round's name the stage's), one a
+/// league stage's match day. A career's entries hold one match.
+///
+/// # Errors
+///
+/// [`CalendarError`]'s: the cache is left part changed, as upstream's halts leave it.
+pub fn build(
+    state: &mut CareerState,
+    slot: &SlotBuffer,
+    (game, cups): (Game, &[NationalCup]),
+) -> Result<(), CalendarError> {
+    let image = slot.image();
+    let competition = slot.competition();
+    let kind = competition.competition_type().cast_unsigned();
+    let comp_slot = competition.comp_slot();
+    if kind == LEAGUE {
+        let bytes = entry_bytes(game, competition.num_teams().cast_unsigned());
+        for day in 0..usize::from(competition.league_total_matches()) {
+            let key = slot_byte(image, PHASE_START_MONTHS + day)?;
+            add_entry(state, (key, comp_slot), bytes)?;
+        }
+        return Ok(());
+    }
+    if kind == CUP {
+        let rounds = competition.num_rounds().cast_unsigned();
+        let mut teams = competition.num_teams().cast_unsigned();
+        let mut month = PROG_TABLE;
+        let mut next = |state: &mut CareerState, round: u16, bytes: u16| {
+            let key = slot_byte(image, month)?;
+            month += 1;
+            let at = add_entry(state, (key, comp_slot), bytes)?;
+            let name = round_name_index(cups, competition.comp_id(), round, rounds)
+                .and_then(|name| u16::try_from(name).ok())
+                .unwrap_or_else(|| {
+                    round_name(
+                        round,
+                        rounds,
+                        competition.sub_round_counter().cast_unsigned(),
+                    )
+                });
+            let cache = &mut state.scalars.team_selection_key_cache;
+            let [name, _] = name.to_le_bytes();
+            let [round, _] = round.to_le_bytes();
+            cache[at + ROUND_NAME] = name;
+            cache[at + ROUND] = round;
+            Ok::<usize, CalendarError>(at)
+        };
+        let mut round: u16 = 0;
+        while round != rounds {
+            let half = teams >> 1;
+            let bytes = entry_bytes(game, teams);
+            let at = next(state, round, bytes)?;
+            let legs = slot_word(image, CUP_ROUND_LEGS + 2 * usize::from(round))?;
+            let penalties = slot_word(image, CUP_ROUND_PENALTIES + 2 * usize::from(round))?;
+            if legs == TIE_LEGS {
+                state.scalars.team_selection_key_cache[at + LEGS] = FIRST_LEG;
+                let second = next(state, round, bytes)?;
+                state.scalars.team_selection_key_cache[second + LEGS] = SECOND_LEG;
+            } else {
+                state.scalars.team_selection_key_cache[at + LEGS] = SINGLE_MATCH;
+                if penalties != NO_REPLAY {
+                    let replay = next(state, round, bytes)?;
+                    let cache = &mut state.scalars.team_selection_key_cache;
+                    cache[replay + LEGS] = REPLAY;
+                    cache[replay + PHASE] = 1;
+                }
+            }
+            round = round.wrapping_add(1);
+            teams = half;
+        }
+        return Ok(());
+    }
+    tournament_entries(state, (image, &slot.tournament()), game)
+}
+
+/// A tournament's entries (see [`build`]).
+fn tournament_entries(
+    state: &mut CareerState,
+    (image, tournament): (&[u8; SLOT_LEN], &TournamentState),
+    game: Game,
+) -> Result<(), CalendarError> {
+    let third_place = tournament.slot_pad(0) != 0;
+    let comp_slot = tournament.comp_slot();
+    let stages = tournament.total_matches_in_round().cast_unsigned();
+    let mut stage: u16 = 0;
+    while stage != stages {
+        let at = usize::from(stage);
+        if !TournamentState::has_slot(at) {
+            return Err(CalendarError::Past);
+        }
+        let teams = tournament.slot_num_teams(at);
+        let bytes = entry_bytes(game, teams);
+        let format = tournament.slot_is_league_format(at);
+        let mut month = 0;
+        let mut next = |state: &mut CareerState| {
+            let key = slot_byte(image, TournamentState::month_offset(at, month))?;
+            month += 1;
+            let entry = add_entry(state, (key, comp_slot), bytes)?;
+            let name = stage_name(stage, format, stages, teams, third_place);
+            let cache = &mut state.scalars.team_selection_key_cache;
+            let [name, _] = name.to_le_bytes();
+            let [round, _] = stage.to_le_bytes();
+            cache[entry + ROUND_NAME] = name;
+            cache[entry + ROUND] = round;
+            Ok::<usize, CalendarError>(entry)
+        };
+        if format == 0 {
+            let first = next(state)?;
+            if tournament.slot_legs(at) == TIE_LEGS {
+                state.scalars.team_selection_key_cache[first + LEGS] = FIRST_LEG;
+                let second = next(state)?;
+                state.scalars.team_selection_key_cache[second + LEGS] = SECOND_LEG;
+            } else {
+                state.scalars.team_selection_key_cache[first + LEGS] = SINGLE_MATCH;
+                if tournament.slot_penalties(at) != NO_REPLAY {
+                    let replay = next(state)?;
+                    let cache = &mut state.scalars.team_selection_key_cache;
+                    cache[replay + LEGS] = REPLAY;
+                    cache[replay + PHASE] = 1;
+                }
+            }
+        } else {
+            // Faithful to the original: its match days a signed word's count.
+            let days = tournament.slot_matches(at).cast_signed().max(0);
+            for _ in 0..days {
+                let day = next(state)?;
+                state.scalars.team_selection_key_cache[day + LEGS] = SINGLE_MATCH;
+            }
+        }
+        stage = stage.wrapping_add(1);
+    }
+    Ok(())
+}
+
+/// The offset of entry `index` (`TeamSelectionKeyCache_GetListPtr`: its index a byte): walked
+/// from the first, a stride no entry's stopping the walk there.
+///
+/// # Errors
+///
+/// [`CalendarError::Past`] for a walk past the cache's bytes.
+pub fn list(state: &CareerState, index: u16) -> Result<usize, CalendarError> {
+    let cache = &state.scalars.team_selection_key_cache;
+    let [index, _] = index.to_le_bytes();
+    let mut at = 0;
+    for _ in 0..index {
+        let stride = stride(cache, at)?;
+        if !(HEADER..=STRIDE_MAX).contains(&stride) {
+            return Ok(at);
+        }
+        at += usize::from(stride);
+    }
+    Ok(at)
+}
+
+/// The offset of entry `index`'s element `element` (`TeamSelectionKeyCache_GetListElementPtr`:
+/// 12 bytes each from the entry's start, its index a byte).
+///
+/// # Errors
+///
+/// As [`list`]'s.
+pub fn list_element(state: &CareerState, index: u16, element: u16) -> Result<usize, CalendarError> {
+    let [element, _] = element.to_le_bytes();
+    Ok(list(state, index)? + usize::from(element) * usize::from(MATCH_LEN))
+}
+
+/// The offset of the current entry's element of the match to play
+/// (`TeamSelectionKeyCache_GetCurrentSelectedElementPtr`: its matches less those left, 12 bytes
+/// each from the entry's start; the entry's own of none left below zero).
+///
+/// # Errors
+///
+/// [`CalendarError::Past`] past the cache's bytes.
+pub fn current_element(state: &CareerState) -> Result<usize, CalendarError> {
+    let cache = &state.scalars.team_selection_key_cache;
+    let at = usize::from(state.scalars.team_selection_key_cache_offset);
+    let remaining = byte(cache, at + REMAINING)?;
+    if remaining.cast_signed() < 0 {
+        return Ok(at);
+    }
+    let played = byte(cache, at + TOTAL)?.wrapping_sub(remaining);
+    Ok(at + usize::from(played) * usize::from(MATCH_LEN))
+}
+
+/// The career's finished flag (`Career_UpdateCareerFinishedFlag`): finished once the season is;
+/// not while the current entry has matches left; else whether no entry from it on, not yet
+/// played, has matches left.
+///
+/// # Errors
+///
+/// [`CalendarError::Past`] for a walk past the cache's bytes.
+pub fn update_finished(state: &mut CareerState) -> Result<(), CalendarError> {
+    let scalars = &state.scalars;
+    if scalars.season_finished != 0 {
+        state.scalars.career_finished = 1;
+        return Ok(());
+    }
+    let cache = &scalars.team_selection_key_cache;
+    let mut at = usize::from(scalars.team_selection_key_cache_offset);
+    if byte(cache, at + REMAINING)? != 0 {
+        state.scalars.career_finished = 0;
+        return Ok(());
+    }
+    let mut index = scalars.team_selection_key_cache_index;
+    let count = scalars.team_selection_key_cache_count;
+    loop {
+        if byte(cache, at + PHASE)? == 0 && byte(cache, at + REMAINING)? != 0 {
+            state.scalars.career_finished = 0;
+            return Ok(());
+        }
+        at += usize::from(stride(cache, at)?);
+        index = index.wrapping_add(1);
+        if index == count {
+            break;
+        }
+    }
+    state.scalars.career_finished = 1;
+    Ok(())
+}
+
+/// The calendar's next day (`Career_AdvanceToNextTeamSelectionKeyCacheEntry`): the day just
+/// played told to the world's components; in a career, the markets' backlogs and the offers'
+/// countdown one more and the week's deductions ([`deduct_weeks`]); the slot's processing and
+/// the season's flag none; then the next entry not yet played the current one, else (past the
+/// last, or a stride no entry's) the season and the career finished, the season's record filled
+/// (`fill`: `Career_FillCurrentSeasonInfo`).
+///
+/// # Errors
+///
+/// [`CalendarError`]'s: the state is left part changed, as upstream's halts leave it.
+pub fn advance<M: WorldMoney>(
+    state: &mut CareerState,
+    (game, money, components): (Game, &mut M, &mut dyn CalendarComponents),
+    fill: &mut dyn FnMut(&mut CareerState) -> Result<(), SeasonRecordError>,
+) -> Result<(), CalendarError> {
+    components.match_returned(state);
+    components.computer_day(state);
+    if state.scalars.team_selection_key_cache_count != 0 {
+        let at = usize::from(state.scalars.team_selection_key_cache_offset);
+        let key = byte(&state.scalars.team_selection_key_cache, at + SORT_KEY)?;
+        components.day_played(state, key);
+    }
+    match game {
+        Game::Career => {
+            let scalars = &mut state.scalars;
+            scalars.home_market_update_backlog = scalars.home_market_update_backlog.wrapping_add(1);
+            scalars.foreign_market_update_backlog =
+                scalars.foreign_market_update_backlog.wrapping_add(1);
+            scalars.offer_expiry_iterations_remaining =
+                scalars.offer_expiry_iterations_remaining.wrapping_add(1);
+            deduct_weeks(state, money)?;
+        }
+        Game::Season => {}
+    }
+    let scalars = &mut state.scalars;
+    scalars.career_slot_processing_in_progress = 0;
+    scalars.team_selection_key_cache_end = 0;
+    let mut at = usize::from(scalars.team_selection_key_cache_offset);
+    let mut index = scalars.team_selection_key_cache_index;
+    loop {
+        index = index.wrapping_add(1);
+        let scalars = &state.scalars;
+        let stride = if index == scalars.team_selection_key_cache_count {
+            None
+        } else {
+            Some(stride(&scalars.team_selection_key_cache, at)?)
+                .filter(|stride| (HEADER..=STRIDE_MAX).contains(stride))
+        };
+        let Some(stride) = stride else {
+            state.scalars.season_finished = 1;
+            state.scalars.career_finished = 1;
+            fill(state)?;
+            return Ok(());
+        };
+        at += usize::from(stride);
+        if byte(&state.scalars.team_selection_key_cache, at + PHASE)? == 0 {
+            let scalars = &mut state.scalars;
+            scalars.team_selection_key_cache_index = index;
+            scalars.team_selection_key_cache_offset =
+                u16::try_from(at).map_err(|_| CalendarError::Past)?;
+            return Ok(());
+        }
+    }
+}
+
+/// Slot `slot`'s entries up to the current one retired (`Career_RetireSlotCalendarEntries`):
+/// their round none of its next contest's.
+///
+/// # Errors
+///
+/// [`CalendarError::Past`] for a walk past the cache's bytes.
+pub fn retire(state: &mut CareerState, slot: u8) -> Result<(), CalendarError> {
+    let scalars = &mut state.scalars;
+    let count = scalars.team_selection_key_cache_count;
+    let current = scalars.team_selection_key_cache_index;
+    let cache = &mut scalars.team_selection_key_cache;
+    let mut at = 0;
+    let mut index: u16 = 0;
+    while index < count && index <= current {
+        if byte(cache, at + COMP_SLOT)? == slot {
+            *cache.get_mut(at + ROUND).ok_or(CalendarError::Past)? = RETIRED;
+        }
+        at += usize::from(stride(cache, at)?);
+        index += 1;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::career::finances::NoWorldMoney;
+    use crate::career::roster::tests::career;
+    use crate::competition::running::{IMAGE_LEN, RunningCompetition};
+    use crate::competition::tournament::STATE_LEN;
+
+    /// An entry's stride of one match, the tests' (a career's).
+    const ONE: u16 = CAREER_STRIDE;
+
+    /// A career of an empty calendar.
+    fn state() -> CareerState {
+        let mut state = career();
+        state.scalars.team_selection_key_cache = vec![0; KEY_CACHE_LEN];
+        state.scalars.team_selection_key_cache_count = 0;
+        state.scalars.team_selection_key_cache_index = 0;
+        state.scalars.team_selection_key_cache_offset = 0;
+        state
+    }
+
+    /// The keys of `state`'s entries, in order.
+    fn keys(state: &CareerState) -> Vec<u8> {
+        let cache = &state.scalars.team_selection_key_cache;
+        let mut at = 0;
+        (0..state.scalars.team_selection_key_cache_count)
+            .map(|_| {
+                let key = cache[at + SORT_KEY];
+                at += usize::from(stride(cache, at).expect("a stride"));
+                key
+            })
+            .collect()
+    }
+
+    /// The slot of `competition`.
+    fn slot_of(competition: &RunningCompetition) -> SlotBuffer {
+        let mut image = [0; SLOT_LEN];
+        image[..IMAGE_LEN].copy_from_slice(competition.image());
+        SlotBuffer::from_image(&image)
+    }
+
+    #[test]
+    fn an_entry_goes_after_the_keys_up_to_its_own() {
+        let mut state = state();
+        for key in [5, 3, 9, 3] {
+            add_entry(&mut state, (key, 0), ONE).expect("added");
+        }
+        assert_eq!(keys(&state), [3, 3, 5, 9]);
+        state.scalars.team_selection_key_cache_count = 1;
+        let full = u16::try_from(KEY_CACHE_LEN).expect("a word");
+        assert_eq!(
+            insert_sorted(&mut state, 0, full),
+            Err(CalendarError::Halt(OVERFLOW))
+        );
+    }
+
+    #[test]
+    fn an_entry_may_go_at_the_buffer_s_very_end() {
+        let mut state = state();
+        // Entries filling the buffer whole: 8192 bytes of 32 strides of 256.
+        let stride: u16 = 256;
+        let entries = KEY_CACHE_LEN / usize::from(stride);
+        for entry in 0..entries {
+            let at = entry * usize::from(stride);
+            let cache = &mut state.scalars.team_selection_key_cache;
+            cache[at + STRIDE..at + STRIDE + 2].copy_from_slice(&stride.to_le_bytes());
+        }
+        state.scalars.team_selection_key_cache_count = u16::try_from(entries).expect("few");
+        assert_eq!(insert_sorted(&mut state, 1, ONE), Ok(KEY_CACHE_LEN));
+    }
+
+    #[test]
+    fn a_league_s_days_are_its_phases_months() {
+        let mut state = state();
+        let mut league = RunningCompetition::default();
+        league.set_num_teams(4);
+        league.set_comp_slot(2);
+        league.set_league_total_matches(3);
+        for (day, month) in [7, 1, 4].into_iter().enumerate() {
+            league.set_phase_start_month(day, month);
+        }
+        build(&mut state, &slot_of(&league), (Game::Career, &[])).expect("built");
+        assert_eq!(keys(&state), [1, 4, 7]);
+        assert_eq!(state.scalars.team_selection_key_cache[COMP_SLOT], 2);
+        // A season's game: an entry of each match of the round (two of four teams).
+        let mut season = self::state();
+        build(&mut season, &slot_of(&league), (Game::Season, &[])).expect("built");
+        assert_eq!(
+            stride(&season.scalars.team_selection_key_cache, 0),
+            Ok(HEADER + 2 * MATCH_LEN)
+        );
+    }
+
+    #[test]
+    fn a_cup_s_rounds_are_its_months_ties_and_replays() {
+        let mut state = state();
+        let mut cup = RunningCompetition::default();
+        cup.set_competition_type(1);
+        cup.set_num_teams(4);
+        cup.set_num_rounds(2);
+        cup.set_sub_round_counter(1);
+        for (at, month) in [2, 3, 6].into_iter().enumerate() {
+            cup.set_prog_table(at, month);
+        }
+        // The first round a tie, the final a single match of no replay.
+        cup.set_cup_round_legs(0, TIE_LEGS);
+        cup.set_cup_round_penalties(1, NO_REPLAY);
+        build(&mut state, &slot_of(&cup), (Game::Career, &[])).expect("built");
+        assert_eq!(keys(&state), [2, 3, 6]);
+        let cache = &state.scalars.team_selection_key_cache;
+        let one = usize::from(ONE);
+        assert_eq!(
+            [cache[LEGS], cache[one + LEGS], cache[2 * one + LEGS]],
+            [FIRST_LEG, SECOND_LEG, SINGLE_MATCH]
+        );
+        // The final has no replay (penalties none): its round's name the final's.
+        assert_eq!(cache[2 * one + ROUND], 1);
+        assert_eq!(cache[2 * one + ROUND_NAME], 8);
+        assert_eq!(state.scalars.team_selection_key_cache_count, 3);
+    }
+
+    #[test]
+    fn a_tournament_s_stages_are_rounds_and_match_days() {
+        let mut state = state();
+        let mut tournament = TournamentState::default();
+        tournament.set_competition_type(2);
+        tournament.set_total_matches_in_round(2);
+        tournament.set_slot_is_league_format(0, 1);
+        tournament.set_slot_matches(0, 2);
+        tournament.set_slot_num_teams(0, 8);
+        tournament.set_slot_month(0, 0, 4);
+        tournament.set_slot_month(0, 1, 5);
+        tournament.set_slot_num_teams(1, 2);
+        tournament.set_slot_penalties(1, 0);
+        tournament.set_slot_month(1, 0, 9);
+        tournament.set_slot_month(1, 1, 10);
+        let mut image = [0; SLOT_LEN];
+        image[..STATE_LEN].copy_from_slice(tournament.image());
+        build(
+            &mut state,
+            &SlotBuffer::from_image(&image),
+            (Game::Career, &[]),
+        )
+        .expect("built");
+        assert_eq!(keys(&state), [4, 5, 9, 10]);
+        let cache = &state.scalars.team_selection_key_cache;
+        let one = usize::from(ONE);
+        // The final and its replay.
+        assert_eq!([cache[2 * one + LEGS], cache[3 * one + LEGS]], [0, REPLAY]);
+        assert_eq!(cache[3 * one + PHASE], 1);
+        assert_eq!(cache[3 * one + ROUND_NAME], 8);
+    }
+
+    /// A career of three entries of one match each, the second's phase played.
+    fn three() -> CareerState {
+        let mut state = state();
+        for key in [1, 2, 3] {
+            add_entry(&mut state, (key, 4), ONE).expect("added");
+        }
+        state.scalars.team_selection_key_cache[usize::from(ONE) + PHASE] = 1;
+        state
+    }
+
+    #[test]
+    fn an_entry_and_its_elements_are_found() {
+        let mut state = three();
+        let one = usize::from(ONE);
+        assert_eq!(list(&state, 2), Ok(2 * one));
+        assert_eq!(list(&state, 0x102), Ok(2 * one));
+        assert_eq!(list_element(&state, 1, 1), Ok(one + usize::from(MATCH_LEN)));
+        // A stride no entry's stops the walk: none, past the most an entry holds.
+        state.scalars.team_selection_key_cache[STRIDE] = 0;
+        assert_eq!(list(&state, 2), Ok(0));
+        let past = (STRIDE_MAX + 2).to_le_bytes();
+        state.scalars.team_selection_key_cache[STRIDE..STRIDE + 2].copy_from_slice(&past);
+        assert_eq!(list(&state, 2), Ok(0));
+        let mut state = three();
+        state.scalars.team_selection_key_cache[TOTAL] = 3;
+        state.scalars.team_selection_key_cache[REMAINING] = 1;
+        assert_eq!(current_element(&state), Ok(2 * usize::from(MATCH_LEN)));
+        state.scalars.team_selection_key_cache[REMAINING] = 0xFF;
+        assert_eq!(current_element(&state), Ok(0));
+    }
+
+    #[test]
+    fn the_career_finishes_with_no_matches_left() {
+        let mut state = three();
+        update_finished(&mut state).expect("checked");
+        assert_eq!(state.scalars.career_finished, 1);
+        // The third's match left, not yet played.
+        state.scalars.team_selection_key_cache[2 * usize::from(ONE) + REMAINING] = 1;
+        update_finished(&mut state).expect("checked");
+        assert_eq!(state.scalars.career_finished, 0);
+        state.scalars.season_finished = 1;
+        update_finished(&mut state).expect("checked");
+        assert_eq!(state.scalars.career_finished, 1);
+        // An entry played (its phase's flag set) whose matches are left counts none.
+        let mut state = three();
+        state.scalars.team_selection_key_cache[usize::from(ONE) + REMAINING] = 1;
+        update_finished(&mut state).expect("checked");
+        assert_eq!(state.scalars.career_finished, 1);
+    }
+
+    #[test]
+    fn the_next_day_skips_those_played_and_ends_the_season() {
+        let mut state = three();
+        let mut filled = 0;
+        let mut fill = |_: &mut CareerState| {
+            filled += 1;
+            Ok(())
+        };
+        advance(
+            &mut state,
+            (Game::Season, &mut NoWorldMoney, &mut NoCalendarComponents),
+            &mut fill,
+        )
+        .expect("advanced");
+        assert_eq!(state.scalars.team_selection_key_cache_index, 2);
+        assert_eq!(
+            usize::from(state.scalars.team_selection_key_cache_offset),
+            2 * usize::from(ONE)
+        );
+        advance(
+            &mut state,
+            (Game::Season, &mut NoWorldMoney, &mut NoCalendarComponents),
+            &mut fill,
+        )
+        .expect("advanced");
+        assert_eq!(
+            (state.scalars.season_finished, state.scalars.career_finished),
+            (1, 1)
+        );
+        assert_eq!(filled, 1);
+    }
+
+    #[test]
+    fn a_slot_s_entries_up_to_the_current_one_retire() {
+        let mut state = three();
+        state.scalars.team_selection_key_cache_index = 1;
+        retire(&mut state, 4).expect("retired");
+        let cache = &state.scalars.team_selection_key_cache;
+        let one = usize::from(ONE);
+        assert_eq!(
+            [cache[ROUND], cache[one + ROUND], cache[2 * one + ROUND]],
+            [RETIRED, RETIRED, 0]
+        );
+    }
+}

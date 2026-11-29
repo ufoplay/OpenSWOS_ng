@@ -24,7 +24,7 @@ const ROW_BYTES: usize = 18;
 const NAME_BYTES: usize = 17;
 
 /// The elements of the array `_array` points at.
-fn len_of<T, const N: usize>(_array: *const [T; N]) -> usize {
+pub(super) fn len_of<T, const N: usize>(_array: *const [T; N]) -> usize {
     N
 }
 
