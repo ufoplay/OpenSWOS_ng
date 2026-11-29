@@ -372,6 +372,22 @@ impl Oracle {
         ffi::match_day::match_day(session, after)
     }
 
+    /// Upstream's play-offs' caches rebuilt at the league's end of England's division
+    /// `division` (`DIY_RebuildCompetitionAndTeamSelectionCaches`), the competition under way
+    /// and the tournament's state cleared first: the competition, the tournament's state and
+    /// the menus after.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_play_offs(
+        &mut self,
+        session: ((bool, bool, bool, bool), u16),
+        division: u16,
+    ) -> Result<Advanced, u16> {
+        ffi::match_day::play_offs(session, division)
+    }
+
     /// Upstream's calendar record `record` of the career's slot `slot` loaded (the competition
     /// under way and the tournament's state cleared first): the competition and the tournament's
     /// state after.

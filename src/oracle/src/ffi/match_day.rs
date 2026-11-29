@@ -119,7 +119,7 @@ pub(crate) fn record(slot: usize, record: CalendarRecord) -> Result<Advanced, u1
                     diy::DIY_RecordLeagueFixtureResultAndAdvanceProgress();
                 }
                 CalendarRecord::League { reset: true, .. } => {
-                    (*(&raw mut diy::_diyFileBufferCopy)).slots[0].isLeagueFormat = 1;
+                    diy::_diyFileBufferCopy.slots[0].isLeagueFormat = 1;
                     diy::DIY_PostLoadCompetitionDispatch();
                 }
                 CalendarRecord::Bracket => diy::DIY_RecordCupBracketProgress(),
@@ -128,4 +128,61 @@ pub(crate) fn record(slot: usize, record: CalendarRecord) -> Result<Advanced, u1
     });
     tear_down();
     halt.map(|()| (image(), read(), Vec::new()))
+}
+
+/// Upstream's play-offs' caches rebuilt at the league's end
+/// (`DIY_RebuildCompetitionAndTeamSelectionCaches`) of England's division `division` (its
+/// play-off and its block the slot 4 link's, as src/career_init.c's `slot4_link` gives them; the
+/// current competition England's league), the career's slots, its matches simulated: the
+/// competition, the tournament's state and the menus after; or its halt.
+pub(crate) fn play_offs(
+    (running, pitch_type): ((bool, bool, bool, bool), u16),
+    division: u16,
+) -> Result<Advanced, u16> {
+    use super::bindings::competition_data_c as data;
+    /// England's team file.
+    const ENGLAND: u8 = 8;
+    let (playoff, block) = match division {
+        1 => (
+            (&raw mut data::_div1Playoffs).cast::<u8>(),
+            (&raw mut data::_englishLeagues1).cast::<u32>(),
+        ),
+        2 => (
+            (&raw mut data::_div2Playoffs).cast::<u8>(),
+            (&raw mut data::_englishLeagues2).cast::<u32>(),
+        ),
+        _ => (
+            (&raw mut data::_div3Playoffs).cast::<u8>(),
+            (&raw mut data::_englishLeagues3).cast::<u32>(),
+        ),
+    };
+    let league = super::league::with_compiled(
+        crate::league::CompiledRecord::CountryLeague(ENGLAND),
+        |record| record,
+    )
+    .expect("England's league");
+    set_up();
+    // SAFETY: plain writes of globals the lock's holder owns, the pointers upstream's own data.
+    unsafe {
+        stubs::_pitchType = pitch_type;
+        typed::_diyCompetitionPtr = playoff;
+        typed::_diyCompetitionTablePtr = block;
+        typed::_currentCompetitionPtr = league;
+    }
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let selected = usize::from(unsafe { stubs::_numSelectedTeams });
+    super::sim_play::arm();
+    let outcome = run_kept(running, selected, || {
+        // SAFETY: upstream's function on the globals set.
+        unsafe { diy::DIY_RebuildCompetitionAndTeamSelectionCaches() }
+    });
+    super::sim_play::disarm();
+    // SAFETY: plain writes of globals the lock's holder owns.
+    unsafe {
+        typed::_diyCompetitionPtr = std::ptr::null_mut();
+        typed::_diyCompetitionTablePtr = std::ptr::null_mut();
+        typed::_currentCompetitionPtr = std::ptr::null_mut();
+    }
+    tear_down();
+    outcome.map(|menus| (image(), read(), menus))
 }

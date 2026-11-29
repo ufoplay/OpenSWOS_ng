@@ -4,7 +4,7 @@
 //! league's or a cup's slot is read as a competition under way over the same bytes, as
 //! upstream's code casts it (`(DIYCompetitionEx *)&_primaryCompetitionBuf`).
 
-use super::running::{IMAGE_LEN, RunningCompetition};
+use super::running::{IMAGE_LEN, RunningCompetition, TeamBytes};
 use super::tournament::{STATE_LEN, TournamentState};
 
 /// The bytes of a slot (`sizeof(CompetitionSlotBuffer)`).
@@ -101,6 +101,23 @@ impl SlotBuffer {
         let (_, bytes) = self.image.split_last_chunk::<IMAGE_LEN>().expect("a slot");
         RunningCompetition::from_image(bytes)
     }
+
+    /// Its cup team `place`'s number set (`((DIYCompetitionEx *)slot)->cupTeamIds`: over its
+    /// first bytes, whatever its type).
+    pub fn set_cup_team(&mut self, place: usize, team: TeamBytes) {
+        let mut view = self.competition();
+        view.set_cup_team(place, team);
+        self.image[..IMAGE_LEN].copy_from_slice(view.image());
+    }
+
+    /// Its header's three states set (`tourn.header.slotStateA`, `…B`, `…C`).
+    pub fn set_slot_states(&mut self, [a, b, c]: [i16; 3]) {
+        let mut header = self.tournament();
+        header.set_slot_state_a(a);
+        header.set_slot_state_b(b);
+        header.set_slot_state_c(c);
+        self.image[..STATE_LEN].copy_from_slice(header.image());
+    }
 }
 
 #[cfg(test)]
@@ -124,6 +141,28 @@ mod tests {
         let mut image: [u8; SLOT_LEN] = std::array::from_fn(|at| at.to_le_bytes()[0]);
         image[..2].copy_from_slice(&[kind, 0]);
         SlotBuffer::from_image(&image)
+    }
+
+    #[test]
+    fn a_slot_s_cup_team_and_states_are_set_over_its_bytes() {
+        let mut buffer = slot(2);
+        let before = buffer.clone();
+        buffer.set_cup_team(3, [8, 9]);
+        assert_eq!(buffer.competition().cup_team(3), [8, 9]);
+        buffer.set_slot_states([-1, 2, 3]);
+        let header = buffer.tournament();
+        assert_eq!(
+            [
+                header.slot_state_a(),
+                header.slot_state_b(),
+                header.slot_state_c()
+            ],
+            [-1, 2, 3]
+        );
+        let changed: Vec<usize> = (0..SLOT_LEN)
+            .filter(|&at| buffer.image()[at] != before.image()[at])
+            .collect();
+        assert!(changed.len() <= 8, "only those bytes: {changed:?}");
     }
 
     #[test]

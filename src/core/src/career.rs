@@ -23,6 +23,7 @@ pub mod national;
 pub mod national_season;
 pub mod offers;
 pub mod params;
+pub mod play_offs;
 pub mod pool;
 pub mod roster;
 pub mod season_end;

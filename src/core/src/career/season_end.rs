@@ -117,7 +117,7 @@ pub fn division_playoff(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use openswos_common::json::JsonByte;
     use openswos_competitions_json_resource::{CompetitionsFile, SymbolId};
 
@@ -138,7 +138,7 @@ mod tests {
     /// The small world's English league of four divisions, their links' offsets `links`, its
     /// promotion links' bytes 0 1 2 3; its first block's play-off and pairs 9 8, its second's
     /// none; its divisions' play-offs played when `played`.
-    fn world(links: [i16; 4], played: bool) -> World {
+    pub(crate) fn world(links: [i16; 4], played: bool) -> World {
         let mut package = package();
         let byte = |byte: i16| JsonByte::try_from(byte).expect("a byte");
         let bytes = |bytes: &[i16]| bytes.iter().map(|&value| byte(value)).collect();
@@ -179,7 +179,7 @@ mod tests {
     }
 
     /// The small world's English league.
-    fn england(world: &World) -> LeagueRef {
+    pub(crate) fn england(world: &World) -> LeagueRef {
         let Some(CompetitionRef::League(league)) =
             world.competition(&SymbolId("_englishLeague".to_owned()))
         else {
@@ -189,7 +189,7 @@ mod tests {
     }
 
     /// The small world's play-off.
-    fn playoff(world: &World) -> PlayoffRef {
+    pub(crate) fn playoff(world: &World) -> PlayoffRef {
         let Some(CompetitionRef::Playoff(playoff)) =
             world.competition(&SymbolId("_div1Playoffs".to_owned()))
         else {

@@ -434,7 +434,7 @@ pub(super) fn bracket(
 /// Each team's identity, by its place (upstream `DIY_BuildTeamSelectionPointerCache`), and
 /// the teams the computer does not control, counted in the round iterator. The pairings are
 /// the reset's places in order, so each place's team is the cup's team of its index.
-fn identities(
+pub(crate) fn identities(
     competition: &mut RunningCompetition,
     teams: &impl Fn(TeamBytes) -> Option<LoadedTeam>,
 ) -> Result<(), StartError> {
