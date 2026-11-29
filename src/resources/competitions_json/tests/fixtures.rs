@@ -1,6 +1,7 @@
 //! World 1996-97's competitions (`data/worlds/1996-97/competitions/`): upstream's ten
-//! competition files (`bin/data_json/competitions/`). Each one round-trips byte for byte,
-//! is the file its name says, and names only competitions the files define.
+//! competition files (`bin/data_json/competitions/`; beside them the national teams',
+//! `openswos_national_teams_json_resource`'s). Each one round-trips byte for byte, is the file
+//! its name says, and names only competitions the files define.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -15,6 +16,9 @@ use openswos_test_utils::world_1996_97_path;
 
 /// The competition files' folder in a world package.
 const COMPETITIONS_DIR: &str = "competitions";
+
+/// The national teams' file beside them (another crate's).
+const NATIONAL_TEAMS: &str = "national_teams.json";
 
 /// The ten files and the `type` each one has.
 const FILES: [(&str, &str); 10] = [
@@ -58,7 +62,9 @@ fn kind(file: &CompetitionsFile) -> String {
 
 #[test]
 fn every_file_round_trips_and_is_what_its_name_says() {
-    let found = list_fixtures(&dir(), |name| name.ends_with(".json"));
+    let found = list_fixtures(&dir(), |name| {
+        name.ends_with(".json") && name != NATIONAL_TEAMS
+    });
     assert_eq!(found.len(), FILES.len(), "{found:?}");
     for (name, expected) in FILES {
         assert_eq!(kind(&read(name)), expected, "{name}");
