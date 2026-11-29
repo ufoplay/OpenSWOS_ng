@@ -99,6 +99,15 @@ const SEPARATOR: u8 = b' ';
 /// (`GetNationalityAndTeamFile`).
 const NO_NATIONAL_TEAM: u16 = 0x4543;
 
+/// A team record's controls' offset, the computer's controls (`teamControls` 1).
+const CONTROLS_AT: usize = 4;
+
+/// See [`CONTROLS_AT`].
+const COMPUTER: u8 = 1;
+
+/// The most a count walked down in a signed word walks.
+const SIGNED_COUNT: u16 = 0x8000;
+
 /// The first round's number of a primary not a league (`_leagueFirstRoundNumber` 1).
 const FIRST_ROUND: u16 = 1;
 
@@ -397,6 +406,76 @@ where
         message,
         national,
     })
+}
+
+/// A season game's start (`InitNewSeason`): not retired; the division `division`; last
+/// season's play-off gone; the calendar's walk at its start, no slot processed; country
+/// `country`'s table's competitions into the slots, the league's of the selection's teams
+/// ([`slots::set_season_slots`]); the season and the game not finished; the selected teams of a
+/// player's (not the computer's) counted, their numbers kept, the game finished with none; the
+/// view's phase the job offers' first week; the teams readied. Whether the cups' and the league
+/// cup's slots are in play.
+///
+/// # Errors
+///
+/// [`NewSeasonError`]'s: the state is left part changed, as upstream's halts leave it.
+pub fn season_game<F, S, N>(
+    state: &mut CareerState,
+    playing: (&mut RunningCompetition, &mut TournamentState),
+    world: &NewSeasonWorld<'_, N>,
+    (play, components): (&mut StartPlay<'_, '_, F, S>, &mut dyn NewSeasonComponents),
+    (country, division): (u8, u16),
+    rng: &mut Rng,
+) -> Result<[bool; 2], NewSeasonError>
+where
+    F: TeamFiles,
+    S: Fn(u8) -> Option<u8>,
+    N: Fn(u8) -> bool,
+{
+    let scalars = &mut state.scalars;
+    scalars.retired = 0;
+    scalars.current_division_index = division;
+    components.reset_playoff();
+    let scalars = &mut state.scalars;
+    scalars.team_selection_key_cache_count = 0;
+    scalars.team_selection_key_cache_index = 0;
+    scalars.team_selection_key_cache_offset = 0;
+    scalars.career_slot_processing_in_progress = 0;
+    let entries = slots::country_table(world.world, country);
+    let mut slotting = Slotting {
+        world,
+        play,
+        components,
+        game: Game::Season,
+    };
+    let cups = slots::set_season_slots(state, playing, &mut slotting, (&entries, division), rng)?;
+    let scalars = &mut state.scalars;
+    scalars.season_finished = 0;
+    scalars.career_finished = 0;
+    let counted = scalars.num_selected_teams_inner;
+    let walked = if counted <= SIGNED_COUNT { counted } else { 0 };
+    let squads: Vec<u16> = state
+        .teams
+        .selected
+        .iter()
+        .take(usize::from(walked))
+        .filter(|record| record[CONTROLS_AT] != COMPUTER)
+        .map(|record| u16::from_be_bytes([record[0], record[1]]))
+        .collect();
+    let scalars = &mut state.scalars;
+    let kept = scalars.season_squad_team_numbers.len();
+    scalars
+        .season_squad_team_numbers
+        .get_mut(..squads.len())
+        .ok_or(NewSeasonError::Entries(kept))?
+        .copy_from_slice(&squads);
+    scalars.season_number_of_squads = u16::try_from(squads.len()).expect("few squads");
+    if squads.is_empty() {
+        scalars.career_finished = 1;
+    }
+    scalars.view_random_phase = scalars.career_job_offer_phase_bias;
+    init_teams(state, state.scalars.career_loaded_flag != 0)?;
+    Ok(cups)
 }
 
 /// The season's table of competitions (a club coach's country's, a national coach's pick

@@ -452,6 +452,37 @@ impl Oracle {
         ffi::match_day::new_season(scratch)
     }
 
+    /// Upstream's new career of club `team` at tick `tick` (`InitCareer`) on the career's
+    /// globals: the competition, the tournament's state and no menus after, the chairman's
+    /// messages shown.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_init(&mut self, team: u16, tick: u16) -> Result<(Advanced, Messages), u16> {
+        ffi::match_day::init_career(team, tick)
+    }
+
+    /// Upstream's season game's start of compiled record `record`'s country, of division
+    /// `division` (`InitNewSeason`): the competition, the tournament's state and no menus after.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn season_game(
+        &mut self,
+        record: crate::league::CompiledRecord,
+        division: u16,
+    ) -> Result<Advanced, u16> {
+        ffi::match_day::season_game(record, division)
+    }
+
+    /// The files upstream's loads are given (`LoadFileEx`: each its name and bytes; none, every
+    /// load unreachable).
+    pub fn set_loaded_files(&mut self, files: Vec<(String, Vec<u8>)>) {
+        ffi::career::set_files(files);
+    }
+
     /// Upstream's play-offs' caches rebuilt at the league's end of England's division
     /// `division` (`DIY_RebuildCompetitionAndTeamSelectionCaches`), the competition under way
     /// and the tournament's state cleared first: the competition, the tournament's state and

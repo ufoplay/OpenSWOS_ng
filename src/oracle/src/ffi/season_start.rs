@@ -175,3 +175,59 @@ pub(crate) fn club_call(call: crate::career::ClubCall) -> Result<Option<i16>, u1
     unsafe { super::stubs::CAREER_TEAMS = false };
     halt.map(|()| answer)
 }
+
+/// A new career's reset (src/bteam.c `BTeam_Reset`: a world's B teams' call-ups none): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn BTeam_Reset() {}
+
+/// A new career's reset (src/conti_season.c `Conti_Reset`: another confederation's cups begun again): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Conti_Reset() {}
+
+/// A new career's reset (src/cpu_replace.c `CpuRepl_NewCareer`: a world's computer replacements begun again): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CpuRepl_NewCareer() {}
+
+/// A new career's reset (src/world_cupd.c `CupD_Reset`: the Serie D cup begun again): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CupD_Reset() {}
+
+/// A new career's reset (src/cup_record.c `CupRecord_Reset`: a world's cups' summary begun again): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CupRecord_Reset() {}
+
+/// A new career's reset (src/world_finance.c `Ffp_NewCareer`: a world's financial fair play begun again): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Ffp_NewCareer() {}
+
+/// A new career's reset (src/mod_hooks.c `ModHooks_CareerNew`: a career mod's new career (mods are out of scope)): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_CareerNew() {}
+
+/// A new career's reset (src/squad_extras.c `SquadExtras_Reset`: a world club's players past its 16 none gone): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SquadExtras_Reset() {}
+
+/// A new career's reset (src/states.c `States_Reset`: a world's state championships begun again): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn States_Reset() {}
+
+/// A new career's reset (src/world_supercup.c `SuperCup_Reset`: a world's Super Cups begun again): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SuperCup_Reset() {}
+
+/// A new career's reset (src/world_finance.c `UefaPrize_NewCareer`: a world's UEFA prizes none reached): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn UefaPrize_NewCareer() {}
+
+/// A new career's reset (src/world_playoff.c `WorldPlayoff_ResetStageTitles`: a world's play-offs' stage titles none): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPlayoff_ResetStageTitles() {}
+
+/// A new career's reset (src/world_rules.c `WorldRules_NewCareer`: a world's rules' generator anew): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldRules_NewCareer() {}
+
+/// A new career's reset (src/world_winners.c `WorldWinners_Reset`: a world's winners none): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldWinners_Reset() {}

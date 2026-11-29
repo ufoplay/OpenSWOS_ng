@@ -279,3 +279,49 @@ pub(crate) fn new_season(scratch: &[u8]) -> Result<(Advanced, crate::play::Messa
     let shown = super::career::take_shown();
     outcome.map(|()| ((image(), read(), Vec::new()), shown))
 }
+
+/// Upstream's new career of club `team` at tick `tick` (`InitCareer`) on the career's globals:
+/// the competition, the tournament's state and no menus after, the chairman's messages shown;
+/// or its halt.
+pub(crate) fn init_career(team: u16, tick: u16) -> Result<(Advanced, crate::play::Messages), u16> {
+    set_up();
+    super::career::clear_shown();
+    // SAFETY: a plain write of a global the lock's holder owns, then upstream's function.
+    let outcome = super::halting(|| unsafe {
+        super::bindings::swos_amiga_data_imports_c::_currentTick = [tick];
+        super::bindings::career_init_c::InitCareer(team);
+    });
+    clear_pointers();
+    tear_down();
+    let shown = super::career::take_shown();
+    outcome.map(|()| ((image(), read(), Vec::new()), shown))
+}
+
+/// Upstream's season game's start of compiled record `record`'s country, of division
+/// `division` (`InitNewSeason`): the competition, the tournament's state and no menus after;
+/// or its halt.
+pub(crate) fn season_game(
+    record: crate::league::CompiledRecord,
+    division: u16,
+) -> Result<Advanced, u16> {
+    let comp = super::league::with_compiled(record, |record| record).expect("the record");
+    set_up();
+    // SAFETY: upstream's function on the globals set, the record upstream's own.
+    let outcome =
+        super::halting(|| unsafe { super::bindings::career_init_c::InitNewSeason(comp, division) });
+    clear_pointers();
+    tear_down();
+    outcome.map(|()| (image(), read(), Vec::new()))
+}
+
+/// The career's competitions' pointers cleared.
+fn clear_pointers() {
+    // SAFETY: plain writes of globals the lock's holder owns.
+    unsafe {
+        typed::_currentCompetitionPtr = std::ptr::null_mut();
+        typed::_secondaryCompetitionPtr = std::ptr::null_mut();
+        typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
+        typed::_quaternaryCompetitionPtr = std::ptr::null_mut();
+        typed::_diyCompetitionPtr = std::ptr::null_mut();
+    }
+}

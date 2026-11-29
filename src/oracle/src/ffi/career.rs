@@ -1223,11 +1223,41 @@ pub(crate) extern "C-unwind" fn SquadExtras_Player(_team: u16, _index: u16) -> *
     std::ptr::null_mut()
 }
 
-/// A file loaded (src/file.c `LoadFileEx`): never reached here, the tests' transfer pool set
-/// loaded.
+/// The files a test gives upstream's loads (`LoadFileEx`): each its name and its bytes.
+static FILES: std::sync::Mutex<Vec<(String, Vec<u8>)>> = std::sync::Mutex::new(Vec::new());
+
+/// The files a test gives upstream's loads set (none: every load unreachable).
+pub(crate) fn set_files(files: Vec<(String, Vec<u8>)>) {
+    *FILES.lock().expect("the files") = files;
+}
+
+/// A file loaded (src/file.c `LoadFileEx`): one the test gives, its bytes into `dest`, its size
+/// into `size`; no other is reached here (the tests' transfer pool set loaded).
+///
+/// # Safety
+///
+/// `name` a C string, `dest` room for the file's bytes, `size` a word: upstream's.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn LoadFileEx(_name: *mut u8, _dest: *mut u8, _size: *mut u32) -> i16 {
-    unreachable!("the transfer pool's file: the tests set the pool loaded")
+pub(crate) unsafe extern "C-unwind" fn LoadFileEx(
+    name: *mut u8,
+    dest: *mut u8,
+    size: *mut u32,
+) -> i16 {
+    // SAFETY: the caller's.
+    let name = unsafe { CStr::from_ptr(name.cast()) }
+        .to_string_lossy()
+        .into_owned();
+    let files = FILES.lock().expect("the files");
+    let (_, bytes) = files
+        .iter()
+        .find(|(file, _)| *file == name)
+        .unwrap_or_else(|| unreachable!("a file {name} no test gives"));
+    // SAFETY: the caller's room and word.
+    unsafe {
+        dest.copy_from_nonoverlapping(bytes.as_ptr(), bytes.len());
+        size.write(u32::try_from(bytes.len()).expect("a file's size"));
+    }
+    0
 }
 
 /// Whether a data file exists (src/data_path.c `swos_data_exists`): never reached here.

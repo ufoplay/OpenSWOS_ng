@@ -64,6 +64,8 @@ struct Placed {
     state_contest: bool,
     /// Whether the slot's header states are kept about its set-up (but the play-offs').
     keep: bool,
+    /// Whether its teams are the selection's (a season game's league).
+    selected: bool,
 }
 
 /// What the slots' set-up plays with: the world, the records' play, the components, the game.
@@ -94,6 +96,12 @@ pub(super) fn table(state: &CareerState, world: &crate::world::World, country: u
             })
             .collect();
     }
+    country_table(world, country)
+}
+
+/// Country `country`'s table: its league, the division's mark, its cups, the end; none for no
+/// table of its own (upstream reads a competition there).
+pub(super) fn country_table(world: &crate::world::World, country: u8) -> Vec<Entry> {
     let own = world
         .country_tables()
         .iter()
@@ -152,6 +160,7 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
                 division,
                 state_contest: false,
                 keep: true,
+                selected: false,
             },
         ),
         rng,
@@ -186,6 +195,7 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
                     division: 0,
                     state_contest: false,
                     keep: true,
+                    selected: false,
                 },
             ),
             rng,
@@ -215,6 +225,7 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
                     division: 0,
                     state_contest: true,
                     keep: true,
+                    selected: false,
                 },
             ),
             rng,
@@ -238,6 +249,7 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
                     division: 0,
                     state_contest: false,
                     keep: false,
+                    selected: false,
                 },
             ),
             rng,
@@ -245,6 +257,77 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
         in_play.country.playoff = Some(link.playoff);
     }
     Ok((in_play, others))
+}
+
+/// A season game's competitions into the slots (`InitNewSeason`'s): the table's first the
+/// league's slot's, of division `division`, its teams the selection's; past the division's mark
+/// the next two, when the world says the club plays them, the cups' and the league cup's. No
+/// slot's states kept. Whether the cups' and the league cup's slots are in play.
+///
+/// # Errors
+///
+/// [`NewSeasonError`]'s: the state is left part changed, as upstream's halts leave it.
+pub(super) fn set_season_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
+    state: &mut CareerState,
+    playing: (&mut RunningCompetition, &mut TournamentState),
+    slotting: &mut Slotting<'_, '_, '_, F, S, N>,
+    (entries, division): (&[Entry], u16),
+    rng: &mut Rng,
+) -> Result<[bool; 2], NewSeasonError> {
+    let (competition, tournament) = playing;
+    let world = slotting.world.world;
+    let entry = |at: usize| entries.get(at).copied().unwrap_or(Entry::Empty);
+    let (primary, contest) = placed_of(world, entry(0))?;
+    into_slot(
+        state,
+        (&mut *competition, &mut *tournament),
+        slotting,
+        (
+            CareerSlot::Primary,
+            Placed {
+                competition: primary,
+                contest,
+                division,
+                state_contest: false,
+                keep: false,
+                selected: true,
+            },
+        ),
+        rng,
+    )?;
+    let mut others = [false; 2];
+    for (rank, slot) in [CareerSlot::Secondary, CareerSlot::Tertiary]
+        .into_iter()
+        .enumerate()
+    {
+        let at = FIRST_CUP + rank;
+        if entry(at) == Entry::End {
+            break;
+        }
+        let (other, contest) = placed_of(world, entry(at))?;
+        if !slotting.components.plays(state, other) {
+            continue;
+        }
+        into_slot(
+            state,
+            (&mut *competition, &mut *tournament),
+            slotting,
+            (
+                slot,
+                Placed {
+                    competition: other,
+                    contest,
+                    division: 0,
+                    state_contest: false,
+                    keep: false,
+                    selected: false,
+                },
+            ),
+            rng,
+        )?;
+        others[rank] = true;
+    }
+    Ok(others)
 }
 
 /// The competition the table's first entry is (the league's slot's), none.
@@ -361,6 +444,7 @@ fn select_european<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
                 division: 0,
                 state_contest: false,
                 keep: true,
+                selected: false,
             },
         ),
         rng,
@@ -454,7 +538,7 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
                 slot,
                 record,
                 division: placed.division,
-                selected: false,
+                selected: placed.selected,
                 state_contest: placed.state_contest,
             },
             (&mut *slotting.play, slotting.game),
