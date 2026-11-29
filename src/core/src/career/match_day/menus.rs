@@ -457,7 +457,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use openswos_rng::Rng;
     use openswos_team_resource::TeamControls;
 
@@ -523,6 +523,51 @@ mod tests {
 
     /// A match day's playing.
     type Playing<'p> = (&'p mut RunningCompetition, &'p mut TournamentState);
+
+    /// The menu `open` opens on `state`'s slot `slot`'s competition, `before` and `after` it
+    /// opens: the menu and the competition after.
+    fn opened<M>(
+        state: &mut CareerState,
+        slot: CareerSlot,
+        (before, after): (
+            impl FnOnce(&mut RunningCompetition),
+            impl FnOnce(&mut RunningCompetition),
+        ),
+        open: impl FnOnce(&Day<'_, '_, HomeWins>, &mut RunningCompetition) -> M,
+    ) -> (M, RunningCompetition) {
+        with_day(state, slot, |day, _, (competition, _)| {
+            before(competition);
+            let menu = open(day, competition);
+            after(competition);
+            (menu, competition.clone())
+        })
+    }
+
+    /// The career's league's menu of `state`'s league's slot ([`opened`]).
+    pub(in crate::career) fn opened_league(
+        state: &mut CareerState,
+        adjust: (
+            impl FnOnce(&mut RunningCompetition),
+            impl FnOnce(&mut RunningCompetition),
+        ),
+    ) -> (LeagueMenu, RunningCompetition) {
+        opened(state, CareerSlot::Primary, adjust, |day, competition| {
+            day.open_league(competition, (1, false)).expect("opened")
+        })
+    }
+
+    /// The career's cup's menu of `state`'s cup's slot ([`opened`]).
+    pub(in crate::career) fn opened_cup(
+        state: &mut CareerState,
+        adjust: (
+            impl FnOnce(&mut RunningCompetition),
+            impl FnOnce(&mut RunningCompetition),
+        ),
+    ) -> (CupMenu, RunningCompetition) {
+        opened(state, CareerSlot::Secondary, adjust, |day, competition| {
+            day.open_cup(competition, (1, 0)).expect("opened")
+        })
+    }
 
     /// The league of four in the league's slot, the club the player's.
     fn league_career() -> CareerState {

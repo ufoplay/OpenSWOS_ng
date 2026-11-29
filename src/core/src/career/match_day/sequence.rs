@@ -571,7 +571,7 @@ pub fn play_career_match<R: CareerLoads>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use openswos_team_resource::TeamControls;
 
     use super::*;
@@ -679,7 +679,7 @@ mod tests {
     }
 
     /// [`with_calls`] of the menus' driver `driver`.
-    fn with_driver(
+    pub(in crate::career) fn with_driver(
         state: &mut CareerState,
         driver: &mut dyn MenuDriver,
         call: impl FnOnce(
@@ -712,7 +712,7 @@ mod tests {
     }
 
     /// The league of four in the league's slot and the calendar, the club the player's.
-    fn league_career() -> CareerState {
+    pub(in crate::career) fn league_career() -> CareerState {
         let mut competition = started();
         career_of(
             (&mut competition, None),

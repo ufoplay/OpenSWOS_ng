@@ -3,6 +3,7 @@
 
 pub mod after_match;
 pub mod auto_advance;
+pub mod autopilot;
 pub mod bid;
 pub mod board;
 pub mod calendar;

@@ -18,6 +18,14 @@ mod menus;
 mod sequence;
 mod slot;
 
+/// The match day's test fixtures, for the career's other modules' tests.
+#[cfg(test)]
+pub(in crate::career) mod fixtures {
+    pub(in crate::career) use super::menus::tests::{opened_cup, opened_league};
+    pub(in crate::career) use super::sequence::tests::{league_career, with_driver};
+    pub(in crate::career) use super::slot::tests::{cup_career, flags, games};
+}
+
 pub use menus::{CupCommand, CupMenu, LeagueCommand, LeagueMenu, MenuFlow};
 pub use sequence::{
     Calendar, CalendarWorld, DayCalls, MenuDriver, PlayOffs, next_match, open_slot_menu,

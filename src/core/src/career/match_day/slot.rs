@@ -775,7 +775,7 @@ pub(super) mod tests {
     }
 
     /// What runs on a match day: nothing, a career's game.
-    pub(in crate::career::match_day) fn flags() -> DayFlags {
+    pub(in crate::career) fn flags() -> DayFlags {
         DayFlags {
             running: Running::default(),
             game: Game::Career,
@@ -835,7 +835,7 @@ pub(super) mod tests {
     }
 
     /// The games the league's rows played.
-    pub(in crate::career::match_day) fn games(competition: &RunningCompetition) -> Vec<u16> {
+    pub(in crate::career) fn games(competition: &RunningCompetition) -> Vec<u16> {
         (0..4).map(|row| competition.row(row).line.played).collect()
     }
 
@@ -1019,7 +1019,7 @@ pub(super) mod tests {
     }
 
     /// The cup of eight in the career's cup's slot, its player team 1.
-    pub(in crate::career::match_day) fn cup_career() -> CareerState {
+    pub(in crate::career) fn cup_career() -> CareerState {
         let mut competition = cup_of(8, [ONE_LEG; 6]);
         career_of(
             (&mut competition, None),
