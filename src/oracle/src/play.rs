@@ -423,6 +423,21 @@ impl Oracle {
         ffi::match_day::sequence(session, sequence, script)
     }
 
+    /// Upstream's competition of record `record` set into the career's slot `slot`
+    /// (`Career_SetCurrentCompetitionSlot`, of division `division`, its teams the selection's
+    /// when `selected`): the competition, the tournament's state and no menus after.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_set_slot(
+        &mut self,
+        record: crate::league::CompiledRecord,
+        (slot, division, selected): (u16, u16, bool),
+    ) -> Result<Advanced, u16> {
+        ffi::match_day::set_slot(record, (slot, division, selected))
+    }
+
     /// Upstream's play-offs' caches rebuilt at the league's end of England's division
     /// `division` (`DIY_RebuildCompetitionAndTeamSelectionCaches`), the competition under way
     /// and the tournament's state cleared first: the competition, the tournament's state and

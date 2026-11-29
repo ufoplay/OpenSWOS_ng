@@ -110,6 +110,20 @@ impl SlotBuffer {
         self.image[..IMAGE_LEN].copy_from_slice(view.image());
     }
 
+    /// Its slot's word set (`compSlot`, `slotId`: the slot's index, its high byte the id's).
+    pub fn set_slot_word(&mut self, word: u16) {
+        let [low, high] = word.to_le_bytes();
+        let mut view = self.competition();
+        view.set_comp_slot(low);
+        view.set_slot_id(high);
+        self.image[..IMAGE_LEN].copy_from_slice(view.image());
+    }
+
+    /// Its type word set (its first: the competition's type it loads and stores as).
+    pub fn set_kind(&mut self, kind: i16) {
+        self.image[..2].copy_from_slice(&kind.to_le_bytes());
+    }
+
     /// Its header's three states set (`tourn.header.slotStateA`, `…B`, `…C`).
     pub fn set_slot_states(&mut self, [a, b, c]: [i16; 3]) {
         let mut header = self.tournament();

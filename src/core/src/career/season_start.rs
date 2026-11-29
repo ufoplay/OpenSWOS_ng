@@ -1,0 +1,556 @@
+//! The career's season's start (docs/PLAN.md M7 #9a; upstream src/career_status.c
+//! `Career_SetCurrentCompetitionSlot`): a competition set into one of the career's slots, its
+//! teams selected (or the selection's, or the club's in the play-offs' slot), started from its
+//! record, stored, its days in the calendar and its matches to come recorded there.
+
+use openswos_rng::Rng;
+use thiserror::Error;
+
+use super::calendar::{CalendarError, build};
+use super::from_record::{FromRecord, Held, RecordPlay, RecordStart};
+use super::match_stats::Game;
+use super::play_offs::progress;
+use super::pool::{self, PoolError};
+use super::selection::{Selecting, SelectionError, select_teams};
+use super::slots::{CareerSlot, SlotError};
+use super::state::{CareerState, CareerStateError};
+use super::team_file::TeamFiles;
+use crate::competition::cup::{StartError as CupStartError, start_cup};
+use crate::competition::league::{StartError as LeagueStartError, start_division};
+use crate::competition::national_cups::NationalCup;
+use crate::competition::running::RunningCompetition;
+use crate::competition::tournament::{
+    StartError as TournamentStartError, TournamentState, start_tournament,
+};
+
+/// A competition's record's type: a league's, a cup's, a tournament's.
+const LEAGUE: i16 = 0;
+
+/// See [`LEAGUE`].
+const CUP: i16 = 1;
+
+/// See [`LEAGUE`].
+const TOURNAMENT: i16 = 2;
+
+/// Upstream's halt of a record of a type its slot takes not (`'DY'`).
+const WRONG_SLOT: u16 = 0x4459;
+
+/// A competition set into a slot: the slot, its record (its start, its teams' spec, its id),
+/// its division, whether its teams are the selection's already, whether a world's state
+/// championship (`COMPID_stateContest`, a tournament the league cup's slot takes).
+#[derive(Debug, Clone, Copy)]
+pub struct SlotStart<'a> {
+    /// The slot.
+    pub slot: CareerSlot,
+    /// Its record.
+    pub record: &'a FromRecord<'a>,
+    /// Its division.
+    pub division: u16,
+    /// Whether its teams are the selection's (`hasSelectedTeams`).
+    pub selected: bool,
+    /// Whether a world's state championship.
+    pub state_contest: bool,
+}
+
+/// Why a competition cannot be set into a slot as upstream's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum SeasonStartError {
+    /// Upstream halts (`PanicHaltLoop`) with this reason.
+    #[error("upstream halts with {0:#06x}")]
+    Halt(u16),
+    /// A slot of the career's.
+    #[error(transparent)]
+    Slot(#[from] SlotError),
+    /// The competition's teams' selection.
+    #[error(transparent)]
+    Selection(#[from] SelectionError),
+    /// The career pool.
+    #[error(transparent)]
+    Pool(#[from] PoolError),
+    /// A cup's start.
+    #[error(transparent)]
+    CupStart(#[from] CupStartError),
+    /// A division's start.
+    #[error(transparent)]
+    DivisionStart(#[from] LeagueStartError),
+    /// A tournament's start.
+    #[error(transparent)]
+    TournamentStart(#[from] TournamentStartError),
+    /// The calendar.
+    #[error(transparent)]
+    Calendar(#[from] CalendarError),
+    /// The club's record.
+    #[error(transparent)]
+    State(#[from] CareerStateError),
+}
+
+/// What the records' starts play with: the records' play, the world's national cups (the
+/// calendar's rounds' names), whether a competition's name is the friendly's.
+pub struct StartPlay<'a, 'p, F, S> {
+    /// The records' play.
+    pub play: &'a mut RecordPlay<'p, F, S>,
+    /// The world's national cups.
+    pub cups: &'a [NationalCup],
+    /// Whether a competition's name is the friendly's.
+    pub friendly: &'a dyn Fn(&RunningCompetition) -> bool,
+}
+
+/// The type of `record`'s competition.
+fn kind_of(record: &FromRecord<'_>) -> i16 {
+    match record.start {
+        RecordStart::Division(_) => LEAGUE,
+        RecordStart::Cup(_) => CUP,
+        RecordStart::Tournament(_) => TOURNAMENT,
+    }
+}
+
+/// Whether slot `slot` takes a record of type `kind` (upstream's checks): the league's any but a
+/// cup; the play-offs' a cup; the European cups' any; the cups' a cup, a national coach's a
+/// league or a tournament too, the league cup's a world's state championship too.
+fn takes(slot: CareerSlot, kind: i16, (national, state_contest): (bool, bool)) -> bool {
+    match slot {
+        CareerSlot::Primary => kind != CUP,
+        CareerSlot::Diy => kind == CUP,
+        CareerSlot::EuroCups => true,
+        CareerSlot::Secondary | CareerSlot::Tertiary => {
+            (national && (kind == LEAGUE || kind == TOURNAMENT))
+                || (kind == TOURNAMENT && slot == CareerSlot::Tertiary && state_contest)
+                || kind == CUP
+        }
+    }
+}
+
+/// A competition set into a career's slot (`Career_SetCurrentCompetitionSlot`): the slot's word
+/// its index, the slot loaded; a record of a type the slot takes not halts (0x4459). The
+/// play-offs' slot's cup's teams the career club; else its teams the selection's (their
+/// numbers into its teams' list), or selected by its spec ([`select_teams`], appended to the
+/// selection) with the career pool's players on them ([`pool::apply_all`]). Started from its
+/// record; its slot's word the slot's in the competition and the tournament's state; the slot's
+/// type word the record's, the slot stored ([`CareerSlot::store`]), its days in the calendar
+/// ([`build`]); but the play-offs', its matches to come recorded ([`progress`]). The career's
+/// teams are held as outside an automatic advance (upstream's
+/// `_careerAutoAdvanceInProgress` clear at a season's start).
+///
+/// # Errors
+///
+/// [`SeasonStartError`]'s; the state is left part changed, as upstream's halts leave it.
+pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
+    state: &mut CareerState,
+    (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
+    start: &SlotStart<'_>,
+    (play, game): (&mut StartPlay<'_, '_, F, S>, Game),
+    rng: &mut Rng,
+) -> Result<(), SeasonStartError> {
+    let slot = start.slot;
+    let index = u16::from(slot.index());
+    let mut buffer = slot.buffer(state)?;
+    buffer.set_slot_word(index);
+    buffer.load(competition, tournament);
+    let kind = kind_of(start.record);
+    let national = state.scalars.is_national_selector != 0;
+    if !takes(slot, kind, (national, start.state_contest)) {
+        return Err(SeasonStartError::Halt(WRONG_SLOT));
+    }
+    if slot == CareerSlot::Diy {
+        let RecordStart::Cup(cup) = start.record.start else {
+            return Err(SeasonStartError::Halt(WRONG_SLOT));
+        };
+        let club = [state.club[0], state.club[1]];
+        let teams = usize::try_from(cup.record.teams).unwrap_or(0);
+        for place in 0..teams {
+            competition.set_cup_team(place, club);
+        }
+    } else if start.selected {
+        let counted = usize::from(state.scalars.num_selected_teams_inner);
+        for (place, record) in state.teams.selected.iter().take(counted).enumerate() {
+            let number = [record[0], record[1]];
+            match kind {
+                LEAGUE => competition.set_league_team(place, number),
+                CUP => competition.set_cup_team(place, number),
+                _ => tournament.set_team(place, number),
+            }
+        }
+    } else {
+        let selecting = Selecting {
+            game,
+            loaded: state.scalars.career_loaded_flag != 0,
+            auto_advance: false,
+        };
+        let numbers = select_teams(
+            state,
+            (play.play.reader, play.play.selection),
+            start.record.spec,
+            selecting,
+            rng,
+        )?;
+        for (place, &team) in numbers.iter().enumerate() {
+            let bytes = team.to_be_bytes();
+            match kind {
+                LEAGUE => competition.set_league_team(place, bytes),
+                CUP => competition.set_cup_team(place, bytes),
+                _ => tournament.set_team(place, bytes),
+            }
+        }
+        pool::apply_all(state, game)?;
+    }
+    let held = Held::new(state, false);
+    let loader = |bytes| held.loaded(bytes);
+    match start.record.start {
+        RecordStart::Cup(cup) => {
+            start_cup(competition, cup, loader, &mut *play.play.hooks, rng)?;
+        }
+        RecordStart::Tournament(record) => start_tournament(
+            tournament,
+            competition,
+            record,
+            (loader, &held),
+            &mut *play.play.host,
+            rng,
+        )?,
+        RecordStart::Division(division) => start_division(
+            competition,
+            division,
+            play.play.schedules,
+            play.play.splits,
+            loader,
+            rng,
+        )?,
+    }
+    // Upstream's starts set the global phase as the competition's (`_viewRandomPhase`,
+    // `DIY_ResetCompetitionProgressAndShuffle`, `DIY_InitCupBracketState`).
+    state.scalars.view_random_phase = competition.view_random_phase();
+    let [low, high] = index.to_le_bytes();
+    tournament.set_comp_slot(low);
+    tournament.set_slot_id(high);
+    competition.set_comp_slot(low);
+    competition.set_slot_id(high);
+    buffer.set_kind(kind);
+    buffer.store(competition, tournament);
+    slot.store(state, &buffer);
+    build(state, &buffer, (game, play.cups))?;
+    if slot == CareerSlot::Diy {
+        return Ok(());
+    }
+    // Upstream loads the slot again here; the competition and the tournament's state are the
+    // slot's already (the calendar reads the slot alone).
+    let held = Held::new(state, false);
+    progress(
+        state,
+        (competition, &*tournament),
+        kind,
+        (&mut *play.play, &held, play.friendly),
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use openswos_competitions_json_resource::SymbolId;
+    use openswos_team_resource::TeamControls;
+
+    use super::*;
+    use crate::career::auto_advance::tests::{NO_PHASES, Quiet};
+    use crate::career::calendar::KEY_CACHE_LEN;
+    use crate::career::roster::tests::{career, numbering};
+    use crate::career::selection::{SelectionWorld, Spec, WEIGHTS};
+    use crate::career::team_file::TeamReader;
+    use crate::competition::cup::{NoComponents, WorldKnockout};
+    use crate::competition::league::split::SplitState;
+    use crate::competition::schedule::Schedules;
+    use crate::competition::slot::{SLOT_LEN, SlotBuffer};
+    use crate::competition::start::Pitch;
+    use crate::fixture::package;
+    use crate::sim::RECORD_LEN;
+    use crate::world::{Source, World};
+
+    /// A team record's controls' offset.
+    const CONTROLS_AT: usize = 4;
+
+    /// The play-offs' slot's index.
+    const PLAY_OFFS: u8 = 4;
+
+    /// The cups' slot's index.
+    const CUPS: u8 = 1;
+
+    /// A world of no team file.
+    struct NoFiles;
+
+    impl TeamFiles for NoFiles {
+        fn records(&self, _: u8) -> Option<Vec<[u8; RECORD_LEN]>> {
+            None
+        }
+
+        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+    }
+
+    /// No country's second team file.
+    fn no_second(_: u8) -> Option<u8> {
+        None
+    }
+
+    /// `f` on the start's play of no team file, no schedule, no split, no component.
+    fn with_play<T>(
+        f: impl FnOnce(&mut StartPlay<'_, '_, NoFiles, fn(u8) -> Option<u8>>) -> T,
+    ) -> T {
+        let numbering = numbering(false);
+        let reader = TeamReader {
+            files: &NoFiles,
+            numbering: &numbering,
+            game: Game::Career,
+            auto_advance: false,
+        };
+        let weights = [0; WEIGHTS];
+        let selection = SelectionWorld {
+            cup_weights: &weights,
+            tournament_weights: &weights,
+            second_file: no_second as fn(u8) -> Option<u8>,
+        };
+        let schedules = Schedules::default();
+        let schedule = |_: u8| None;
+        let mut split = SplitState::default();
+        let mut host = Quiet;
+        let mut hooks = NoComponents;
+        let mut play = RecordPlay {
+            reader: &reader,
+            selection: &selection,
+            schedules: &schedules,
+            schedule: &schedule,
+            splits: &[],
+            phases: NO_PHASES,
+            split: &mut split,
+            host: &mut host,
+            hooks: &mut hooks,
+        };
+        let none = |_: &RunningCompetition| false;
+        let mut start = StartPlay {
+            play: &mut play,
+            cups: &[],
+            friendly: &none,
+        };
+        f(&mut start)
+    }
+
+    /// The fixture world's second division's play-off, resolved from its record.
+    fn play_off(world: &World) -> WorldKnockout {
+        let competition = world
+            .competition(&SymbolId("_div1Playoffs".to_owned()))
+            .expect("the play-off");
+        WorldKnockout::resolve(world, competition, Source::Record).expect("a knockout")
+    }
+
+    /// The career of empty slots and an empty calendar.
+    fn empty_slots() -> CareerState {
+        let mut state = career();
+        for slot in [
+            CareerSlot::Primary,
+            CareerSlot::Secondary,
+            CareerSlot::Tertiary,
+            CareerSlot::EuroCups,
+            CareerSlot::Diy,
+        ] {
+            slot.store(&mut state, &SlotBuffer::from_image(&[0; SLOT_LEN]));
+        }
+        state.scalars.team_selection_key_cache = vec![0; KEY_CACHE_LEN];
+        state
+    }
+
+    /// `record` set into `slot` of `state` (its teams the selection's: `selected`).
+    fn set(
+        state: &mut CareerState,
+        slot: CareerSlot,
+        record: &FromRecord<'_>,
+        selected: bool,
+    ) -> Result<RunningCompetition, SeasonStartError> {
+        let mut competition = RunningCompetition::default();
+        let mut tournament = TournamentState::default();
+        with_play(|play| {
+            set_slot(
+                state,
+                (&mut competition, &mut tournament),
+                &SlotStart {
+                    slot,
+                    record,
+                    division: 0,
+                    selected,
+                    state_contest: false,
+                },
+                (play, Game::Career),
+                &mut Rng::default(),
+            )
+        })?;
+        Ok(competition)
+    }
+
+    #[test]
+    fn each_slot_takes_its_records_types() {
+        let plain = (false, false);
+        let national = (true, false);
+        let state_contest = (false, true);
+        for kind in [LEAGUE, TOURNAMENT] {
+            assert!(takes(CareerSlot::Primary, kind, plain));
+            assert!(!takes(CareerSlot::Diy, kind, national));
+            assert!(!takes(CareerSlot::Secondary, kind, plain));
+            assert!(takes(CareerSlot::Secondary, kind, national));
+            assert!(takes(CareerSlot::Tertiary, kind, national));
+        }
+        assert!(!takes(CareerSlot::Primary, CUP, national));
+        assert!(takes(CareerSlot::Diy, CUP, plain));
+        for kind in [LEAGUE, CUP, TOURNAMENT] {
+            assert!(takes(CareerSlot::EuroCups, kind, plain));
+        }
+        assert!(takes(CareerSlot::Secondary, CUP, plain));
+        assert!(takes(CareerSlot::Tertiary, TOURNAMENT, state_contest));
+        assert!(
+            !takes(CareerSlot::Secondary, TOURNAMENT, state_contest),
+            "a state championship the league cup's slot's only"
+        );
+        assert!(!takes(CareerSlot::Tertiary, LEAGUE, state_contest));
+    }
+
+    #[test]
+    fn a_record_its_slot_takes_not_halts() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let resolved = play_off(&world);
+        let start = resolved.start(Pitch::Seasonal);
+        let record = FromRecord {
+            start: RecordStart::Cup(&start),
+            spec: Spec::Listed(&[]),
+            comp_id: start.record.comp_id,
+        };
+        let mut state = empty_slots();
+        let before = state.clone();
+        assert_eq!(
+            set(&mut state, CareerSlot::Primary, &record, false),
+            Err(SeasonStartError::Halt(WRONG_SLOT))
+        );
+        assert_eq!(state, before, "the career as it was");
+        let mut state = career();
+        assert_eq!(
+            set(&mut state, CareerSlot::Diy, &record, false),
+            Err(SeasonStartError::Slot(SlotError::Len(0))),
+            "a slot of no image"
+        );
+    }
+
+    #[test]
+    fn the_play_offs_slot_s_cup_is_the_club_s_and_stored() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let resolved = play_off(&world);
+        let start = resolved.start(Pitch::Seasonal);
+        let record = FromRecord {
+            start: RecordStart::Cup(&start),
+            spec: Spec::Listed(&[]),
+            comp_id: start.record.comp_id,
+        };
+        let mut state = empty_slots();
+        let competition =
+            set(&mut state, CareerSlot::Diy, &record, false).expect("the play-off set");
+        let stored = CareerSlot::Diy
+            .buffer(&state)
+            .expect("the slot")
+            .competition();
+        let teams = usize::try_from(start.record.teams).expect("teams");
+        assert!(teams > 0, "a play-off of teams");
+        let club = [state.club[0], state.club[1]];
+        assert!(
+            (0..teams).all(|place| stored.cup_team(place) == club),
+            "its teams the club"
+        );
+        assert_eq!(stored.competition_type(), CUP);
+        assert_eq!(stored.comp_slot(), PLAY_OFFS);
+        assert_eq!(stored.slot_id(), 0);
+        assert_eq!(
+            state.scalars.view_random_phase,
+            competition.view_random_phase(),
+            "the career's phase the started cup's"
+        );
+        assert_ne!(
+            state.scalars.team_selection_key_cache,
+            vec![0; KEY_CACHE_LEN],
+            "its days in the calendar"
+        );
+    }
+
+    #[test]
+    fn a_cup_of_the_selection_s_teams_takes_them_and_records_its_matches() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let resolved = play_off(&world);
+        let start = resolved.start(Pitch::Seasonal);
+        let record = FromRecord {
+            start: RecordStart::Cup(&start),
+            spec: Spec::Listed(&[]),
+            comp_id: start.record.comp_id,
+        };
+        let teams = u8::try_from(start.record.teams).expect("teams");
+        let mut state = empty_slots();
+        let country = state.club[0];
+        state.teams.selected = (0..teams)
+            .map(|ordinal| {
+                let mut team = [0; RECORD_LEN];
+                team[0] = country;
+                team[1] = ordinal + teams;
+                team[CONTROLS_AT] = TeamControls::Computer as u8;
+                team
+            })
+            .collect();
+        state.scalars.num_selected_teams_inner = u16::from(teams);
+        let mut earlier = SlotBuffer::from_image(&[0; SLOT_LEN]);
+        earlier.set_kind(TOURNAMENT);
+        CareerSlot::Secondary.store(&mut state, &earlier);
+        let unselected = state.clone();
+        let competition =
+            set(&mut state, CareerSlot::Secondary, &record, true).expect("the cup set");
+        let stored = CareerSlot::Secondary
+            .buffer(&state)
+            .expect("the slot")
+            .competition();
+        let mut numbers: Vec<_> = (0..usize::from(teams))
+            .map(|place| stored.cup_team(place))
+            .collect();
+        numbers.sort_unstable();
+        let selected: Vec<_> = state
+            .teams
+            .selected
+            .iter()
+            .map(|team| [team[0], team[1]])
+            .collect();
+        assert_eq!(numbers, selected, "its teams the selection's");
+        assert_eq!(stored.competition_type(), CUP, "the slot's type the cup's");
+        assert_eq!(
+            state.teams.selected, unselected.teams.selected,
+            "none selected"
+        );
+        assert_eq!(stored.comp_slot(), CUPS);
+        assert_eq!(competition.comp_slot(), CUPS, "loaded again");
+        assert_ne!(
+            state.scalars.team_selection_key_cache, unselected.scalars.team_selection_key_cache,
+            "its days in the calendar"
+        );
+    }
+
+    #[test]
+    fn teams_selected_by_the_spec_take_the_pool_s_players() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let resolved = play_off(&world);
+        let start = resolved.start(Pitch::Seasonal);
+        let record = FromRecord {
+            start: RecordStart::Cup(&start),
+            spec: Spec::Listed(&[]),
+            comp_id: start.record.comp_id,
+        };
+        let mut state = empty_slots();
+        // A pool counted past its records: upstream reads past them.
+        state.scalars.num_foreign_market_players_2 = u16::MAX;
+        assert!(matches!(
+            set(&mut state.clone(), CareerSlot::Secondary, &record, false),
+            Err(SeasonStartError::Pool(PoolError::Count(_)))
+        ));
+        assert!(
+            !matches!(
+                set(&mut state, CareerSlot::Secondary, &record, true),
+                Err(SeasonStartError::Pool(_))
+            ),
+            "the selection's teams take none"
+        );
+    }
+}

@@ -122,6 +122,18 @@ impl TryFrom<u8> for CareerSlot {
 }
 
 impl CareerSlot {
+    /// The slot's index (`_careerCompetitionSlotPtrTable`'s).
+    #[must_use]
+    pub fn index(self) -> u8 {
+        match self {
+            Self::Primary => 0,
+            Self::Secondary => 1,
+            Self::Tertiary => 2,
+            Self::EuroCups => 3,
+            Self::Diy => 4,
+        }
+    }
+
     /// The slot's bytes in the state.
     #[must_use]
     pub fn bytes(self, state: &CareerState) -> &[u8] {
@@ -256,6 +268,7 @@ mod tests {
         ];
         for (byte, slot) in (0..).zip(slots) {
             assert_eq!(CareerSlot::try_from(byte), Ok(slot));
+            assert_eq!(slot.index(), byte);
         }
         assert_eq!(CareerSlot::try_from(5), Err(SlotError::NoSlot(5)));
         assert_eq!(CareerSlot::try_from(0xFF), Err(SlotError::NoSlot(-1)));

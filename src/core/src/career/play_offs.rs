@@ -240,10 +240,12 @@ pub fn rebuild_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     buffer.load(competition, tournament);
     let held = Held::new(state, running.career);
     identities(competition, &|bytes| held.loaded(bytes))?;
+    let kind = competition.competition_type();
     progress(
         state,
         (&mut *competition, &*tournament),
-        (&mut *world, &held),
+        kind,
+        (&mut *world.play, &held, world.friendly),
     )?;
     buffer.store(competition, tournament);
     let league = CareerSlot::Primary.buffer(state)?.tournament();
@@ -308,32 +310,36 @@ fn advance_division<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     Ok(())
 }
 
-/// The competition's matches to come in the calendar (`DIY_UpdateCompetitionProgressOrAdvanceSlot`):
-/// a league's fixtures ([`record_league`]), a cup's round ([`record_bracket`]); a tournament's
-/// current stage at its first round's start: a knockout's round, a league's fixtures (its
-/// progress reset after, [`reset_progress`]).
+/// Whether a competition's name is the friendly's.
+pub(crate) type Friendly<'a> = &'a dyn Fn(&RunningCompetition) -> bool;
+
+/// The competition's matches to come in the calendar (`DIY_UpdateCompetitionProgressOrAdvanceSlot`),
+/// by its block's type word `kind`: a league's fixtures ([`record_league`]), a cup's round
+/// ([`record_bracket`]); a tournament's current stage at its first round's start: a knockout's
+/// round, a league's fixtures (its progress reset after, [`reset_progress`]).
 ///
 /// # Errors
 ///
-/// [`PlayOffsError::Calendar`] for a record of upstream's halts or past the calendar's bytes.
-fn progress<F, S>(
+/// [`CalendarError`]'s for a record of upstream's halts or past the calendar's bytes.
+pub(crate) fn progress<F, S>(
     state: &mut CareerState,
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
-    (world, held): (&mut PlayOffsWorld<'_, '_, F, S>, &Held),
-) -> Result<(), PlayOffsError> {
+    kind: i16,
+    (play, held, friendly): (&mut RecordPlay<'_, F, S>, &Held, Friendly<'_>),
+) -> Result<(), CalendarError> {
     let size = u8::try_from(competition.total_matches_in_round()).ok();
-    let schedule = size.and_then(|size| (world.play.schedule)(size));
+    let schedule = size.and_then(|size| (play.schedule)(size));
     let rules = LeagueRules {
         schedule: schedule.as_ref(),
-        splits: world.play.splits,
-        phases: world.play.phases,
+        splits: play.splits,
+        phases: play.phases,
     };
-    let friendly = (world.friendly)(competition);
-    match competition.competition_type() {
+    let friendly = friendly(competition);
+    match kind {
         LEAGUE => record_league(
             state,
             (competition, tournament),
-            (&rules, &mut *world.play.split, held),
+            (&rules, &mut *play.split, held),
             friendly,
         )?,
         CUP => record_bracket(state, competition, tournament)?,
@@ -351,7 +357,7 @@ fn progress<F, S>(
                 record_league(
                     state,
                     (competition, tournament),
-                    (&rules, &mut *world.play.split, held),
+                    (&rules, &mut *play.split, held),
                     friendly,
                 )?;
                 reset_progress(competition);
@@ -542,11 +548,18 @@ mod tests {
         stage.set_current_round_index(1);
         let mut later = state.clone();
         with_world(&world, |play_offs| {
-            progress(&mut state, (&mut cup.clone(), &stage), (play_offs, &held)).expect("recorded");
+            progress(
+                &mut state,
+                (&mut cup.clone(), &stage),
+                CUP,
+                (&mut *play_offs.play, &held, play_offs.friendly),
+            )
+            .expect("recorded");
             progress(
                 &mut later,
                 (&mut cup.clone(), &TournamentState::default()),
-                (play_offs, &held),
+                CUP,
+                (&mut *play_offs.play, &held, play_offs.friendly),
             )
             .expect("recorded");
         });

@@ -221,3 +221,32 @@ pub(crate) fn sequence(
     tear_down();
     outcome.map(|menus| ((image(), read(), menus), left))
 }
+
+/// Upstream's competition of record `record` set into the career's slot `slot`
+/// (src/career_status.c `Career_SetCurrentCompetitionSlot`, of division `division`, its teams the
+/// selection's when `selected`), the slots' table the career's buffers: the competition, the
+/// tournament's state and the menus after; or its halt.
+pub(crate) fn set_slot(
+    record: crate::league::CompiledRecord,
+    (slot, division, selected): (u16, u16, bool),
+) -> Result<Advanced, u16> {
+    use super::bindings::career_status_c as status;
+    let comp = super::league::with_compiled(record, |record| record).expect("the record");
+    set_up();
+    let outcome = super::halting(|| {
+        // SAFETY: upstream's function on the globals set, the record upstream's own.
+        unsafe {
+            status::Career_SetCurrentCompetitionSlot(comp, slot, division, u16::from(selected))
+        }
+    });
+    // SAFETY: plain writes of globals the lock's holder owns.
+    unsafe {
+        typed::_currentCompetitionPtr = std::ptr::null_mut();
+        typed::_secondaryCompetitionPtr = std::ptr::null_mut();
+        typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
+        typed::_quaternaryCompetitionPtr = std::ptr::null_mut();
+        typed::_diyCompetitionPtr = std::ptr::null_mut();
+    }
+    tear_down();
+    outcome.map(|()| (image(), read(), Vec::new()))
+}

@@ -579,6 +579,45 @@ pub fn session_flags(running: Running) -> (bool, bool, bool, bool) {
     )
 }
 
+/// A league's slot's type word, a cup's: any other a tournament's.
+const TOURNAMENT_SLOTS: u16 = 2;
+
+/// Upstream's slots' (`theirs`) name pointers ours' (`ours`): their bytes the C's addresses, its
+/// competition's (a league's, a cup's) or its tournament's state's and its stage's.
+fn mask_slot_pointers(theirs: &mut CareerScalars, ours: &CareerScalars) {
+    let pairs = [
+        (
+            &mut theirs.primary_competition_context,
+            &ours.primary_competition_context,
+        ),
+        (&mut theirs.competition_context, &ours.competition_context),
+        (
+            &mut theirs.tertiary_competition_context,
+            &ours.tertiary_competition_context,
+        ),
+        (
+            &mut theirs.euro_cups_competition_context,
+            &ours.euro_cups_competition_context,
+        ),
+        (
+            &mut theirs.diy_competition_context,
+            &ours.diy_competition_context,
+        ),
+    ];
+    for (their_slot, our_slot) in pairs {
+        if their_slot.len() != SLOT_LEN || our_slot.len() != SLOT_LEN {
+            continue;
+        }
+        let mut ranges = vec![NAME_POINTER];
+        if u16::from_le_bytes([their_slot[0], their_slot[1]]) >= TOURNAMENT_SLOTS {
+            ranges.push(STATE_LEN + NAME_POINTER.start..STATE_LEN + NAME_POINTER.end);
+        }
+        for range in ranges {
+            their_slot[range.clone()].copy_from_slice(&our_slot[range]);
+        }
+    }
+}
+
 /// Ours after case `id` (`played`) and upstream's (`advanced`, the oracle's globals) alike: the
 /// competition, the tournament's state, the menus, the qualified teams' caches, the second
 /// generator, the career.
@@ -637,9 +676,10 @@ pub fn compare(oracle: &mut Oracle, id: &str, played: Played, advanced: Advanced
         "{id}: the second generator"
     );
     let fields = oracle.career_scalar_fields();
-    let theirs_career = read(oracle, &fields).expect("the career read");
+    let mut theirs_career = read(oracle, &fields).expect("the career read");
     // The career's scalars of the second generator ours' (the save writes them from it).
     let mut state = state;
+    mask_slot_pointers(&mut theirs_career.scalars, &state.scalars);
     state.scalars.seed_2 = seed;
     state.scalars.rand_xor_index_2 = xor_index;
     state.scalars.rand_xor_key_2 = xor_key;

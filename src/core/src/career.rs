@@ -31,6 +31,7 @@ pub mod season_money;
 pub mod season_record;
 pub mod season_review;
 pub mod season_scratch;
+pub mod season_start;
 pub mod selection;
 pub mod slots;
 pub mod squad;
