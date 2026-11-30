@@ -612,7 +612,8 @@ impl Oracle {
 
     /// Upstream's career's next season (`ContinueCareerNextSeason`) as
     /// [`Oracle::update_season`] runs the update, the career's slots' buffers upstream's: as
-    /// it, and the chairman's messages shown.
+    /// it, and the chairman's messages shown. A career in lockstep
+    /// ([`Oracle::keep_competition_pointers`]) plays its own competitions, `own` unread.
     ///
     /// # Errors
     ///
@@ -624,6 +625,22 @@ impl Oracle {
         scratch: &[u8],
     ) -> Result<(CountryEnded, Messages), u16> {
         ffi::play::continue_next_season(session, (country, own), scratch)
+    }
+
+    /// Upstream's CONTINUE CAREER (`ContinueCareer`): after the career's last season the
+    /// manager retired (the chairman's message of retirement, the game's variables a game of
+    /// none's), else the next season as [`Oracle::continue_next_season`]'s; as it.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn continue_career(
+        &mut self,
+        session: ((bool, bool, bool, bool), u16),
+        (country, own): (u8, SeasonOwn),
+        scratch: &[u8],
+    ) -> Result<(CountryEnded, Messages), u16> {
+        ffi::play::continue_career(session, (country, own), scratch)
     }
 }
 

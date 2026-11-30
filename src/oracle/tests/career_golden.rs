@@ -7,7 +7,11 @@
 //! slots, its calendar, its markets and its save alike.
 #![cfg(not(oracle_unavailable))]
 
+#[path = "career_golden/career.rs"]
+mod career;
 mod career_harness;
+#[path = "career_golden/day.rs"]
+mod day;
 mod phase_host;
 mod season_harness;
 mod sim_setup;
@@ -17,6 +21,7 @@ mod squad_names;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use career::{Run, Went, golden_career};
 use career_harness::told::Told;
 use openswos_career_save_resource::SeasonInformation;
 use openswos_common::TeamFileNumber;
@@ -394,76 +399,18 @@ fn a_club_outside_its_country_s_league_is_upstream_s() {
     }
 }
 
+/// The golden careers whose first season is played as the career's last (Arsenal's, Wolves').
+const RETIRING: usize = 2;
+
+/// The seasons each golden career plays.
+const SEASONS: usize = 3;
+
 /// The match days a golden season plays at most (a season's calendar holds fewer).
 const MOST_DAYS: usize = 200;
 
 /// The match day a golden manager is sacked after, in the sacked season's test (every golden
 /// club's league's season longer).
 const SACKED_DAY: usize = 10;
-
-/// The text a tie of three or more scorers gives (upstream's `_aSeveral`).
-const SEVERAL: &[u8] = b"SEVERAL";
-
-/// World 1996-97's record of no trophies of a world's own.
-struct NoOwnTrophies;
-
-impl RecordComponents for NoOwnTrophies {
-    fn super_cup_won(&self, _: bool) -> bool {
-        false
-    }
-
-    fn title_won(&self) -> bool {
-        false
-    }
-
-    fn league_phases(&self) -> bool {
-        false
-    }
-
-    fn conti_trophy_bit(&self) -> Option<u8> {
-        None
-    }
-}
-
-/// The autopilot's menus' choices, as upstream's script, and the menus shown in turn (each at
-/// its exit).
-#[derive(Default)]
-struct Recorded {
-    /// The choices.
-    script: Vec<MenuCommand>,
-    /// The menus shown.
-    shown: Vec<Shown>,
-}
-
-impl MenuDriver for Recorded {
-    fn league(&mut self, menu: &LeagueMenu, competition: &RunningCompetition) -> LeagueCommand {
-        let command = Autopilot.league(menu, competition);
-        self.script.push(match command {
-            LeagueCommand::NextMatch => MenuCommand::LeagueNext,
-            LeagueCommand::Result { entry } => MenuCommand::LeagueResult(entry),
-            LeagueCommand::ViewResult { entry } => MenuCommand::LeagueViewResult(entry),
-            LeagueCommand::Exit => {
-                self.shown.push(Shown::League { view_only: false });
-                MenuCommand::LeagueExit
-            }
-        });
-        command
-    }
-
-    fn cup(&mut self, menu: &CupMenu, competition: &RunningCompetition) -> CupCommand {
-        let command = Autopilot.cup(menu, competition);
-        self.script.push(match command {
-            CupCommand::Next => MenuCommand::CupNext,
-            CupCommand::Result { entry } => MenuCommand::CupResult(entry),
-            CupCommand::ViewResult { entry } => MenuCommand::CupViewResult(entry),
-            CupCommand::Exit => {
-                self.shown.push(Shown::Cup { view_only: false });
-                MenuCommand::CupExit
-            }
-        });
-        command
-    }
-}
 
 /// What a golden career plays with: the game's team files, the world with its first season's
 /// files and those files as upstream loads them (and the pool's), the pool's records, the
@@ -633,255 +580,21 @@ fn classes_of(begun: &NewSeason) -> InPlay {
     }
 }
 
-/// Ours' NEXT MATCH day (`Career_NextMatch`) of the career, its world `golden`'s, its
-/// competitions' classes `classes`: the autopilot's choices recorded.
-fn day_on_ours(
-    ours: &mut Ours<'_, '_>,
-    (golden, classes): (&Golden, &InPlay),
-    recorded: &mut Recorded,
-) -> Result<(), MatchDayError> {
-    let world = &golden.world;
-    let params = CareerParams::default();
-    let rules = ours.simulation.session.rules.status;
-    let offers = OfferWorld {
-        params: &params,
-        outside_league: outside_of(world),
-        top_twelve: false,
-        rules,
-    };
-    let national = &golden.national;
-    let jobs = jobs_of(golden);
-    let mut money = NoWorldMoney;
-    let reader = ours.play.reader;
-    let selection = ours.play.selection;
-    let mut records = ResultWorld {
-        params: &params,
-        reader,
-        offers: &offers,
-        jobs: &jobs,
-        money: &mut money,
-        rules,
-    };
-    let schedule = |size: u8| world.schedules().of_size(size).cloned();
-    let friendly = |competition: &RunningCompetition| national.is_friendly(competition);
-    let league = league_of(world, ours.state.scalars.sel_team_number);
-    let mut split = SplitState::default();
-    let mut host = phase_host::Quiet;
-    let mut hooks = NoComponents;
-    let mut offs_play = RecordPlay {
-        reader,
-        selection,
-        schedules: world.schedules(),
-        schedule: &schedule,
-        splits: world.splits(),
-        phases: NO_PHASES,
-        split: &mut split,
-        host: &mut host,
-        hooks: &mut hooks,
-    };
-    let mut play_offs = PlayOffsWorld {
-        world,
-        league,
-        pitch: Pitch::Seasonal,
-        play: &mut offs_play,
-        friendly: &friendly,
-    };
-    let mut calendar_money = NoWorldMoney;
-    let mut calendar_components = NoCalendarComponents;
-    let mut fill = |state: &mut CareerState| {
-        let held = state.clone();
-        let mut split = SplitState::default();
-        let zones = Zones {
-            splits: world.splits(),
-            state: &mut split,
-        };
-        fill_current_season(
-            state,
-            (Game::Career, &params, classes),
-            (&NoOwnTrophies, SEVERAL),
-            zones,
-            &|number| held_prices(&held, number),
-        )
-    };
-    let mut calendar = Calendar {
-        money: &mut calendar_money,
-        components: &mut calendar_components,
-        fill: &mut fill,
-    };
-    let flags = DayFlags {
-        running: Running::default(),
-        game: Game::Career,
-    };
-    with_day_play(&mut *ours.play, golden, |play| {
-        let mut calls = DayCalls {
-            play,
-            records: &mut records,
-            play_offs: &mut play_offs,
-            driver: recorded,
-            played: classes,
-            calendar: &mut calendar,
-        };
-        next_match(
-            &mut ours.state,
-            (&mut ours.competition, &mut ours.tournament),
-            &mut calls,
-            (&mut *ours.simulation, flags),
-            &mut ours.rng,
-        )
-    })
-}
-
-/// Whether a club of a country and division of `world` plays outside its league.
-fn outside_of(world: &World) -> impl Fn(u8, u8) -> bool + Copy + '_ {
-    |country: u8, division: u8| world.outside_league(TeamFileNumber(country), division)
-}
-
-/// Whether a club of a country and division plays outside its league.
-type Outside<'a> = Box<dyn Fn(u8, u8) -> bool + 'a>;
-
-/// The board's confidence in a career.
-type Confidence<'a> = Box<dyn Fn(&CareerState) -> Result<i16, BoardError> + 'a>;
-
-/// A team's place in a career's club's league.
-type Place<'a> = Box<dyn Fn(&CareerState, u16) -> Result<u16, PlaceError> + 'a>;
-
-/// The job offers' world of the golden careers.
-type GoldenJobs<'a> = JobWorld<'a, Outside<'a>, Confidence<'a>, Place<'a>>;
-
-/// The job offers' world of the golden careers' world `golden`: its national teams, the
-/// board's confidence and a team's place in the club's league by the career's cache's prices.
-fn jobs_of(golden: &Golden) -> GoldenJobs<'_> {
-    let world = &golden.world;
-    let national = &golden.national;
-    JobWorld {
-        national: national.teams(),
-        picks: national.job_offer_pick(),
-        hiring: national.hiring(),
-        outside_league: Box::new(outside_of(world)),
-        confidence: Box::new(|state: &CareerState| {
-            let mut split = SplitState::default();
-            let zones = Zones {
-                splits: world.splits(),
-                state: &mut split,
-            };
-            confidence_score(state, zones, &|number| held_prices(state, number))
-        }),
-        place: Box::new(|state: &CareerState, team: u16| {
-            let mut split = SplitState::default();
-            let zones = Zones {
-                splits: world.splits(),
-                state: &mut split,
-            };
-            let primary = CareerSlot::Primary
-                .buffer(state)
-                .expect("the league's slot");
-            find_team(
-                Searched::Slot(&primary),
-                team,
-                (false, false),
-                Some(zones),
-                &|number| held_prices(state, number),
-            )
-            .map(|found| found.place)
-        }),
-    }
-}
-
-/// `run` with a day's play of the golden careers' world `golden` (its schedules, its texts' reset
-/// names, its friendly), on the harness's play `play` (its split's state, its host, its hooks).
-fn with_day_play<F, S, T>(
-    play: &mut RecordPlay<'_, F, S>,
-    golden: &Golden,
-    run: impl FnOnce(&mut DayPlay<'_>) -> T,
-) -> T {
-    let world = &golden.world;
-    let schedule = |size: u8| world.schedules().of_size(size).cloned();
-    let friendly = |competition: &RunningCompetition| golden.national.is_friendly(competition);
-    let none = |_: &RunningCompetition| false;
-    let mut components = NoMatchDayComponents;
-    let texts = world.texts();
-    let mut day = DayPlay {
-        schedule: &schedule,
-        splits: world.splits(),
-        phases: NO_PHASES,
-        split: &mut *play.split,
-        host: &mut *play.host,
-        hooks: &mut *play.hooks,
-        stages: StageRules {
-            reset_names: ResetNames {
-                tournament: texts.tournament_reset_name(),
-                league: texts.league_reset_name(),
-                cup: texts.cup_reset_name(),
-            },
-            own_draw: None,
-            splits: world.splits(),
-            phases: NO_PHASES,
-        },
-        friendly: &friendly,
-        tour: &none,
-        components: &mut components,
-    };
-    run(&mut day)
-}
-
-/// Ours' sacked manager's season played out after his match (`Career_PostMatchUpdate`), its
-/// world `golden`'s, its competitions' classes `classes`, its competitions in play `begun`'s.
-fn post_match_on_ours(
-    ours: &mut Ours<'_, '_>,
-    (golden, classes, begun): (&Golden, &InPlay, &NewSeason),
-) -> Result<(), FlowError> {
-    let params = CareerParams::default();
-    let jobs = jobs_of(golden);
-    let loaded = Loaded {
-        in_play: begun.in_play,
-        cups: begun.cups,
-    };
-    let world = FlowWorld {
-        params: &params,
-        reader: ours.play.reader,
-        jobs: &jobs,
-        played: classes,
-        loaded: &loaded,
-        records: &NoOwnTrophies,
-        several: SEVERAL,
-    };
-    let shown = &mut ours.shown;
-    let mut show = |_: &mut RunningCompetition, menu| shown.push(menu);
-    with_day_play(&mut *ours.play, golden, |play| {
-        post_match_update(
-            &mut ours.state,
-            (&mut ours.competition, &mut ours.tournament),
-            &world,
-            (play, &mut *ours.simulation),
-            (Game::Career, &mut show),
-            &mut ours.rng,
-        )
-    })
-}
-
-/// The league of club `club`'s country.
-fn league_of(world: &World, club: u16) -> LeagueRef {
-    let [country, _] = club.to_be_bytes();
-    world
-        .country_tables()
-        .iter()
-        .find(|table| table.number.0 == country)
-        .and_then(|table| match &table.content {
-            TableContent::Own { leagues, .. } => leagues.first().copied(),
-            TableContent::Region(_) => None,
-        })
-        .expect("the club's country's league")
-}
-
 #[test]
-fn a_golden_season_s_match_days_are_upstream_s() {
+fn a_golden_career_s_seasons_are_upstream_s() {
     let game = require!(game_dir());
     let golden = Golden::of(&game);
     let mut oracle = Oracle::lock();
     let mut oracle = Lockstep::of(&mut oracle);
     let empty = empty_lists(&mut oracle);
+    let run = Run {
+        sack: None,
+        seasons: SEASONS,
+        retiring: false,
+    };
     for (index, golden_club) in GOLDEN.into_iter().enumerate() {
-        golden_season(&mut oracle, &golden, (golden_club, index), (&empty, None));
+        let went = golden_career(&mut oracle, &golden, (golden_club, index), (&empty, &run));
+        assert_eq!(went.seasons, SEASONS, "{golden_club:?}: its seasons ended");
     }
 }
 
@@ -892,173 +605,40 @@ fn a_sacked_golden_manager_s_season_is_upstream_s() {
     let mut oracle = Oracle::lock();
     let mut oracle = Lockstep::of(&mut oracle);
     let empty = empty_lists(&mut oracle);
+    let run = Run {
+        sack: Some(SACKED_DAY),
+        seasons: 1,
+        retiring: false,
+    };
     for (index, golden_club) in GOLDEN.into_iter().enumerate() {
-        let sackings = golden_season(
-            &mut oracle,
-            &golden,
-            (golden_club, index),
-            (&empty, Some(SACKED_DAY)),
-        );
-        assert_eq!(sackings, 1, "{golden_club:?}: sacked on day {SACKED_DAY}");
-    }
-}
-
-/// Golden club `club`'s first season, case `index`: begun, then each NEXT MATCH day on both
-/// sides, compared, to the season's end; its manager sacked after the match of day `sack`, when
-/// given (as the chairman sacks him: `_youreSacked` set). The sackings played out.
-fn golden_season(
-    oracle: &mut Oracle,
-    golden: &Golden,
-    (club_label, index): ((&str, &[u8]), usize),
-    (empty, sack): (&[Vec<u8>], Option<usize>),
-) -> usize {
-    let params = CareerParams::default();
-    let session = ((false, false, false, false), season_harness::SEASONAL);
-    let club = club_of(&golden.files, club_label);
-    let setting = golden.setting(club, index, empty);
-    let name = format!("{} {}", club_label.0, String::from_utf8_lossy(club_label.1));
-    let (mut carried, begun) = begin(oracle, golden, (&setting, &name));
-    let classes = classes_of(&begun);
-    let mut sackings = 0;
-    for day in 0..MOST_DAYS {
-        match hub_action(&carried.state, &params) {
-            HubAction::NextMatch => {}
-            HubAction::FinishSeason | HubAction::ContinueCareer | HubAction::Over => {
-                return sackings;
-            }
-        }
-        let id = format!("{name}, day {day}");
-        let mut recorded = Recorded::default();
-        let (outcome, mut played) =
-            play_continued(oracle, &setting, &carried, autopiloted, |ours| {
-                day_on_ours(ours, (golden, &classes), &mut recorded)
-            });
-        outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
-        played.shown.extend(recorded.shown);
-        // A club's career: a simulated match's statuses apply (upstream's stub answers so).
-        oracle.set_statuses_apply(true);
-        let (advanced, left) = oracle
-            .career_day_sequence(session, DaySequence::NextMatch, recorded.script)
-            .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
-        assert!(
-            left.is_empty(),
-            "{id}: upstream's menus took every choice: {left:?} left"
-        );
-        compare(oracle, &id, played.clone(), advanced);
-        after_the_match(oracle, golden, (&begun, &id), &mut played);
-        if sack == Some(day) {
-            played.state.scalars.youre_sacked = 1;
-        }
-        carried = if played.state.scalars.youre_sacked == 0 {
-            played
-        } else {
-            sackings += 1;
-            sacked(
-                oracle,
-                (golden, &setting),
-                (&classes, &begun),
-                (&played, &id),
-            )
-        };
-    }
-    panic!("{name}: the season past {MOST_DAYS} days");
-}
-
-/// The career `ours` as upstream's autopilot plays it: the club's matches simulated, the
-/// session's day the career's (upstream's simulation reads its globals), a simulated match's
-/// statuses applying (a club's career's).
-fn autopiloted(ours: &mut Ours<'_, '_>) {
-    club_simulated(&mut ours.state);
-    let scalars = &ours.state.scalars;
-    let (season, seed) = (scalars.current_season_showing, scalars.new_random_seed_copy);
-    for session in [&mut ours.simulation.session, &mut ours.preparation.session] {
-        session.day.season = season;
-        session.day.seed = seed;
-        session.statuses_apply = true;
-    }
-}
-
-/// The sacked manager's season of case `id` (ours `played`, its setting `setting`) played out
-/// after his match (`Career_PostMatchUpdate`) on both sides, compared: ours after it.
-fn sacked(
-    oracle: &mut Oracle,
-    (golden, setting): (&Golden, &Setting),
-    (classes, begun): (&InPlay, &NewSeason),
-    (played, id): (&Played, &str),
-) -> Played {
-    let id = format!("{id}, sacked");
-    let (outcome, after) = play_continued(oracle, setting, played, autopiloted, |ours| {
-        post_match_on_ours(ours, (golden, classes, begun))
-    });
-    outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
-    oracle.set_statuses_apply(true);
-    let session = ((false, false, false, false), season_harness::SEASONAL);
-    let advanced = oracle
-        .career_season_flow(session, SeasonFlowCall::PostMatch)
-        .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
-    compare(oracle, &id, after.clone(), advanced);
-    after
-}
-
-/// The career after case `id`'s match day (`UpdateCareerAfterMatch`) on both sides (ours
-/// `played`), its competitions in play `begun`'s: the messages shown and the records told left
-/// alike, then the career.
-fn after_the_match(
-    oracle: &mut Oracle,
-    golden: &Golden,
-    (begun, id): (&NewSeason, &str),
-    played: &mut Played,
-) {
-    let params = CareerParams::default();
-    let mut told = Told::default();
-    let mut roster = Roster {
-        params: &params,
-        numbering: golden.world.team_numbering(),
-        world: &mut told,
-    };
-    let mut split = SplitState::default();
-    let zones = Zones {
-        splits: golden.world.splits(),
-        state: &mut split,
-    };
-    let held = played.state.clone();
-    let prices = |number: u16| held_prices(&held, number);
-    let [secondary, tertiary] = begun.cups;
-    let done = after_match(
-        &mut played.state,
-        &mut roster,
-        (
-            Others {
-                secondary,
-                tertiary,
+        let went = golden_career(&mut oracle, &golden, (golden_club, index), (&empty, &run));
+        assert_eq!(
+            went,
+            Went {
+                seasons: 1,
+                sackings: 1,
+                retired: false
             },
-            TICK,
-        ),
-        (zones, &prices),
-        &mut played.rng,
-    )
-    .unwrap_or_else(|error| panic!("{id}: after the match refused: {error}"));
-    let theirs = oracle
-        .career_after_match((begun.cups, TICK), &[], false)
-        .unwrap_or_else(|code| panic!("{id}: upstream halts after the match with {code:#06x}"));
-    let shown = done
-        .warning
-        .map(|message| (message.code(), Vec::new()))
-        .into_iter()
-        .chain(done.news.map(|news| (news.message.code(), news.name)))
-        .collect();
-    assert_eq!(
-        theirs,
-        RosterOutcome {
-            shown,
-            leaving: told.0,
-            answer: None
-        },
-        "{id}: after the match"
-    );
-    compare_career(
-        oracle,
-        &format!("{id}, after the match"),
-        (played.state.clone(), &played.rng, played.entrants.clone()),
-    );
+            "{golden_club:?}: sacked on day {SACKED_DAY}, the season ended"
+        );
+    }
+}
+
+#[test]
+fn a_golden_manager_retires_after_the_career_s_last_season_as_upstream_s() {
+    let game = require!(game_dir());
+    let golden = Golden::of(&game);
+    let mut oracle = Oracle::lock();
+    let mut oracle = Lockstep::of(&mut oracle);
+    let empty = empty_lists(&mut oracle);
+    let run = Run {
+        sack: None,
+        seasons: 1,
+        retiring: true,
+    };
+    // Two clubs: a league's and a league of play-offs'.
+    for (index, golden_club) in GOLDEN.into_iter().enumerate().take(RETIRING) {
+        let went = golden_career(&mut oracle, &golden, (golden_club, index), (&empty, &run));
+        assert!(went.retired, "{golden_club:?}: retired");
+    }
 }

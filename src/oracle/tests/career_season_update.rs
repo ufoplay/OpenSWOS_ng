@@ -31,19 +31,17 @@ use openswos_core::career::europe::EuropeanSeeds;
 use openswos_core::career::european_entries::{EntrantsError, TMD_POOL};
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::season_end::{
-    Finished, FinishedKind, InPlay, Own, SeasonEndComponents, SeasonEndError, SeasonUpdate,
-    UpdateRecords, update_season,
+    InPlay, Own, SeasonEndError, SeasonUpdate, UpdateRecords, update_season,
 };
 use openswos_core::career::season_scratch::ScratchError;
 use openswos_core::career::selection::SELECTED_TEAMS;
 use openswos_core::career::state::Contests;
-use openswos_core::competition::league::PlayError;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::start::Pitch;
-use openswos_core::competition::table::TableTeams;
 use openswos_core::sim::RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::play::{OwnRecords, SeasonOwn};
+use season_harness::finishes::{Recorded, assert_finishes, assert_seeds};
 use season_harness::{
     FileClubs, ORDINAL_OFFSET, Ours, SEASONAL, Setting, WORLD, add_listed, compare, competitions,
     files_of, no_adjust, play_prepared, prepare_division, session_flags,
@@ -104,54 +102,6 @@ const POOLED: u16 = 3;
 
 /// The case of England's club, its league its own.
 const OWN_LEAGUE_CASE: usize = 4;
-
-/// The components of World 1996-97: none, but the finishes told recorded.
-#[derive(Default)]
-struct Recorded {
-    /// The finishes told, in order.
-    finished: Vec<Finished>,
-}
-
-impl SeasonEndComponents for Recorded {
-    fn begin(&mut self) {}
-
-    fn keep_table(
-        &mut self,
-        _: &RunningCompetition,
-        _: &dyn TableTeams,
-        _: u16,
-    ) -> Result<(), PlayError> {
-        Ok(())
-    }
-
-    fn competition_finished(&mut self, finished: Finished) {
-        self.finished.push(finished);
-    }
-
-    fn restore_early_table(&mut self, _: &mut RunningCompetition, _: u16) {}
-
-    fn table_ended(&mut self, _: TeamFileNumber) {}
-
-    fn cup_ended(&mut self, _: TeamFileNumber, _: u16, _: u16) {}
-
-    fn decide(&mut self, _: TeamFileNumber, _: &[u8], _: &mut [u8]) {}
-
-    fn holders_ended(&mut self, _: [u16; 3]) {}
-
-    fn continental_season_end(&mut self) {}
-
-    fn cups_season_ended(&mut self) {}
-}
-
-/// A finish's kind as upstream tells it (`MODCOMP_*`).
-fn kind_code(kind: FinishedKind) -> u8 {
-    match kind {
-        FinishedKind::League => 0,
-        FinishedKind::SecondCup => 2,
-        FinishedKind::ThirdCup => 3,
-        FinishedKind::Continental => 4,
-    }
-}
 
 /// Every season country's files, a league's its clubs of no division past its divisions' (the
 /// cups draw on them, as on a real file's): as many as its numbering's slots hold more.
@@ -442,30 +392,8 @@ fn check(oracle: &mut Oracle, index: usize) -> Ended {
         .map(|(at, (&ours, &theirs))| (at, ours, theirs))
         .collect();
     assert_eq!(differing, [], "{id}: the scratch (place, ours, upstream's)");
-    let ours_finished: Vec<(u8, u8, u8, u16)> = components
-        .finished
-        .iter()
-        .map(|finished| {
-            (
-                finished.comp_id,
-                kind_code(finished.kind),
-                finished.division,
-                finished.winner,
-            )
-        })
-        .collect();
-    let their_finished: Vec<(u8, u8, u8, u16)> = finished
-        .iter()
-        .map(|&(_, comp_id, kind, division, winner)| (comp_id, kind, division, winner))
-        .collect();
-    assert_eq!(ours_finished, their_finished, "{id}: the finishes told");
-    let theirs_seeds: [Vec<Vec<u8>>; 3] = oracle
-        .european_seeds()
-        .map(|groups| groups.into_iter().map(|(countries, _)| countries).collect());
-    let ours_orders: [Vec<Vec<u8>>; 3] = ours_seeds
-        .cups
-        .map(|groups| groups.into_iter().map(|group| group.countries).collect());
-    assert_eq!(ours_orders, theirs_seeds, "{id}: the seed groups' orders");
+    assert_finishes(&id, &components, &finished);
+    assert_seeds(oracle, &id, &ours_seeds);
     compare(oracle, &id, played, advanced);
     Ended::Alike
 }

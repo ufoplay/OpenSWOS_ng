@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+pub mod finishes;
 mod saved;
 
 use crate::career_harness::{load, read};

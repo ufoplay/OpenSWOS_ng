@@ -323,30 +323,8 @@ fn check_next(oracle: &mut Oracle, index: usize, national: &[NationalTeam]) -> E
         .map(|message| (message.code(), Vec::new()))
         .collect();
     assert_eq!(said, shown, "{id}: the chairman's messages");
-    let ours_finished: Vec<(u8, u8, u8, u16)> = components
-        .finished
-        .iter()
-        .map(|finished| {
-            (
-                finished.comp_id,
-                kind_code(finished.kind),
-                finished.division,
-                finished.winner,
-            )
-        })
-        .collect();
-    let their_finished: Vec<(u8, u8, u8, u16)> = finished
-        .iter()
-        .map(|&(_, comp_id, kind, division, winner)| (comp_id, kind, division, winner))
-        .collect();
-    assert_eq!(ours_finished, their_finished, "{id}: the finishes told");
-    let theirs_seeds: [Vec<Vec<u8>>; 3] = oracle
-        .european_seeds()
-        .map(|groups| groups.into_iter().map(|(countries, _)| countries).collect());
-    let ours_orders: [Vec<Vec<u8>>; 3] = ours_seeds
-        .cups
-        .map(|groups| groups.into_iter().map(|group| group.countries).collect());
-    assert_eq!(ours_orders, theirs_seeds, "{id}: the seed groups' orders");
+    assert_finishes(&id, &components, &finished);
+    assert_seeds(oracle, &id, &ours_seeds);
     let primary = played.rng.primary;
     compare(oracle, &id, played, advanced);
     assert_eq!(

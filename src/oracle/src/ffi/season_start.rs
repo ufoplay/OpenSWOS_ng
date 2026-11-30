@@ -226,6 +226,11 @@ pub(crate) extern "C-unwind" fn BTeam_ReturnAll() {}
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ModHooks_CareerSeasonEnd(_season: u16) {}
 
+/// A mod's screen before the next season's menu (src/mod_hooks.c
+/// `ModHooks_CareerBeforeContinue`): the front end's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModHooks_CareerBeforeContinue() {}
+
 /// A new career's reset (src/conti_season.c `Conti_Reset`: another confederation's cups begun again): none in the oracle's worlds.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Conti_Reset() {}
