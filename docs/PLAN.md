@@ -953,6 +953,16 @@ offers, the slots), a unit at a time. The units, in dependency order:
   completed as World 2026-27 is (M4 #5b, #5d), its tables from `world_data_8485.c`; its golden
   careers pass.
 
+| # | Step | Content |
+|---|---|---|
+| 1 ✅ | The world's team files | `core::career::game_files::GameFiles` (src/save_format_json.c `DataJson_LoadTeamFileForCountry`, src/teams.c `LoadTeamFile`'s JSON path): a career's team files from its game data's rosters (`GameData`), each country's teams' records in its roster's order, as `career::team_file::TeamFiles` reads them. A world whose loads change its files (a pooled file's identities, `TeamPool_ApplyToFile`; today's names of the renamed national teams, a world from 2019 on) is refused until World 2026-27's components come. Checked: the small world's rosters; your copy of the game (`just test_real_assets`): every country's file the game's `TEAM.NNN` records, byte for byte. |
+| 2 | The golden careers | M7 #10c on World 1996-97's game data (step 1). |
+| 3 | Played matches | The match engine's matches feeding the competitions and the career (MATCH, VIEW MATCH, highlights), the match's set-up from the world's rules. |
+| 4 | Save and load | The competitions' saves (DIY, preset), a career's world's own parts, the loader's rebuilds. |
+| 5 | The CLI | `src/tools/cli`: a match, a season or a career on any world package. |
+| 6 | World 2026-27's components | Its rules as behaviour components (D6): the state championships, the confederations' cups, the Super Cups, the Coppa Italia Serie D, the season winners, the qualifying rounds, the world play-offs, the pooled files, the club money, the squads of 30, the B teams, the long benches; its golden careers. |
+| 7 | Europe 1984-85 | As in the list above. |
+
 Order rationale: competitions (mostly pure functions) mature the oracle tooling and the
 world model before the stateful match engine. The career needs both. Swapping M5 and M6
 also works.

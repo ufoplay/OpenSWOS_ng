@@ -16,6 +16,7 @@ pub mod european_entries;
 pub mod finances;
 pub mod form;
 pub mod from_record;
+pub mod game_files;
 pub mod gate;
 pub mod init_career;
 pub mod job_offers;
