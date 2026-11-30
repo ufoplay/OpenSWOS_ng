@@ -110,7 +110,7 @@ fn legitimate(error: &SeasonEndError) -> bool {
 fn club_of(files: &BTreeMap<u8, FileClubs>, index: usize) -> u16 {
     let league = files.iter().find_map(|(&file, clubs)| match clubs {
         FileClubs::Divisions(counts) => Some((file, counts)),
-        FileClubs::Listed(_) => None,
+        FileClubs::Listed(_) | FileClubs::Records(_) => None,
     });
     match (index % 3, league) {
         (1, Some((file, _))) => u16::from_be_bytes([file, ORDINAL_OFFSET]),

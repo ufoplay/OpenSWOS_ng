@@ -115,6 +115,8 @@ pub enum FileClubs {
     Divisions(Vec<u8>),
     /// A listed competition's teams' clubs.
     Listed(u8),
+    /// A real file's records, whole (a world's team file).
+    Records(Vec<[u8; RECORD_LEN]>),
 }
 
 /// The files of `teams`, each its clubs past the highest ordinal listed, into `files` (a
@@ -125,7 +127,7 @@ pub fn add_listed(files: &mut BTreeMap<u8, FileClubs>, teams: &[u16]) {
         let clubs = ordinal.saturating_add(SPARE);
         match files.entry(file).or_insert(FileClubs::Listed(clubs)) {
             FileClubs::Listed(most) => *most = (*most).max(clubs),
-            FileClubs::Divisions(_) => {}
+            FileClubs::Divisions(_) | FileClubs::Records(_) => {}
         }
     }
 }
@@ -290,6 +292,7 @@ fn records_of(
                     }
                     records
                 }
+                FileClubs::Records(records) => records.clone(),
             };
             (file, records)
         })

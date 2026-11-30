@@ -171,7 +171,7 @@ fn files() -> BTreeMap<u8, FileClubs> {
                     counts.push(spare);
                     FileClubs::Divisions(counts)
                 }
-                listed @ FileClubs::Listed(_) => listed,
+                listed @ (FileClubs::Listed(_) | FileClubs::Records(_)) => listed,
             };
             files.entry(file).or_insert(clubs);
         }
