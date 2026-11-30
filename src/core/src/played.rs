@@ -1,19 +1,25 @@
 //! A competition's fixture played by the match engine instead of simulated (docs/PLAN.md M8 #3a;
 //! upstream src/diy_competition.c `PlayDIYLeagueMatchAndCacheResult`,
 //! `PlayDIYCupFixtureAndCacheResult`): the game's set-up from the competition under way (its
-//! pitch, its benches, its players' goals' column, a cup's extra time, shoot-out and second leg).
-//! The line-ups' menu (`SetupPlayers`) and the game's name and round (`_gameName`, `_gameRound`)
-//! are the view's.
+//! pitch, its benches, its players' goals' column, a cup's extra time, shoot-out and second leg),
+//! the match played to its end, its result kept for the competition
+//! ([`crate::sim::Simulation::cache_played`]). The line-ups' menu (`SetupPlayers`) and the game's
+//! name and round (`_gameName`, `_gameRound`) are the view's.
 
 use thiserror::Error;
 
+use crate::competition::results::Played;
 use crate::competition::running::RunningCompetition;
-use crate::match_engine::rules::{PitchSurface, SecondLeg};
+use crate::competition::table::Score;
+use crate::match_engine::game_loop::{FrameError, FrameResult, Match};
+use crate::match_engine::input::PlayerInput;
+use crate::match_engine::rules::{MatchRules, PitchSurface, SecondLeg};
+use crate::match_engine::start::PitchChoice;
+use crate::match_engine::state::MatchState;
 
 /// A cup's tie of its second legs under way (`competitionFormat` 1), in the tests.
 #[cfg(test)]
 const SECOND_LEGS: u16 = 1;
-use crate::match_engine::start::PitchChoice;
 
 /// The view's phase a season's months start at again (upstream `computeGameSeason`: a phase of
 /// the year's second half, 0x60 on, its month counted from 0x60).
@@ -72,6 +78,99 @@ pub struct FixtureGame {
     pub penalties: bool,
     /// A two-legged tie's second leg (`_secondLeg`, its first leg's goals, `_playing2ndGame`).
     pub second_leg: Option<SecondLeg>,
+}
+
+impl FixtureGame {
+    /// The match's state and rules set up for this game before its start (the globals the
+    /// competition sets and `InitializeInGameTeamsAndStartGame`'s parameters): extra time's and
+    /// the shoot-out's states, the second leg, the substitutes a team may make and names, the
+    /// cards' track. The pitch and its picture are the start's ([`start_sequence`]'s), the
+    /// cards' track the teams' set-up's too ([`TeamSetUp`]), the goals' column the match's
+    /// end's ([`MatchEnd`]).
+    ///
+    /// [`start_sequence`]: crate::match_engine::start::start_sequence
+    /// [`TeamSetUp`]: crate::match_engine::team_set_up::TeamSetUp
+    /// [`MatchEnd`]: crate::match_engine::end::MatchEnd
+    pub fn set_up_match(&self, state: &mut MatchState, rules: &mut MatchRules) {
+        let Self {
+            random_picture: _,
+            pitch: _,
+            substitutes: (fewest, bench),
+            cards_track,
+            column: _,
+            extra_time,
+            penalties,
+            second_leg,
+        } = *self;
+        state.flow.extra_time_state = u16::from(extra_time);
+        state.flow.penalties_state = u16::from(penalties);
+        rules.second_leg = second_leg;
+        rules.max_subs = fewest;
+        rules.bench_size = bench;
+        rules.cards_track = cards_track.cast_unsigned();
+    }
+}
+
+/// The match played to its end (upstream `GameLoop`'s frames, to `GAME_FRAME_MATCH_OVER`): each
+/// frame by the players' inputs `inputs` gives for it (the computer's sides play themselves),
+/// its cues dropped (the audio's, the view's); an instant replay is played inside its frame,
+/// the highlights' playback is the view's. A pause lasts until the inputs' keys end it (upstream
+/// waits for them for ever). Answers the frames played.
+///
+/// # Errors
+///
+/// [`FrameError`] when a frame cannot be played.
+pub fn play_out(
+    game: &mut Match,
+    mut inputs: impl FnMut(&Match) -> [PlayerInput; 2],
+) -> Result<usize, FrameError> {
+    let mut frames = 0;
+    loop {
+        let frame = game.step(inputs(game))?;
+        frames += 1;
+        match frame.result {
+            FrameResult::MatchOver => return Ok(frames),
+            FrameResult::Done
+            | FrameResult::Held
+            | FrameResult::Paused
+            | FrameResult::Highlights
+            | FrameResult::InstantReplay => {}
+        }
+    }
+}
+
+/// The result a played match leaves its competition (upstream's caches after
+/// `InitializeInGameTeamsAndStartGame`), none when the game was canceled (`_gameCanceled`):
+/// normal time's goals (`_statsTeam1GoalsCopy`), extra time's own when it was played
+/// (`_extraTimeState` below 0: the goals past normal time's, wrapping as the C's), the
+/// shoot-out's when one was taken (`_penaltiesState` below 0: `_team1PenaltyGoals`).
+#[must_use]
+pub fn played_result(state: &MatchState) -> Option<Played> {
+    if state.replay.game_canceled != 0 {
+        return None;
+    }
+    let flow = &state.flow;
+    let normal_time = Score {
+        home: flow.stats_team1_goals_copy,
+        away: flow.stats_team2_goals_copy,
+    };
+    let extra_time = (flow.extra_time_state.cast_signed() < 0).then(|| Score {
+        home: flow
+            .stats_team1_goals
+            .wrapping_sub(flow.stats_team1_goals_copy),
+        away: flow
+            .stats_team2_goals
+            .wrapping_sub(flow.stats_team2_goals_copy),
+    });
+    let penalties = (flow.penalties_state.cast_signed() < 0).then_some(Score {
+        home: state.penalties.team1_penalty_goals,
+        away: state.penalties.team2_penalty_goals,
+    });
+    Some(Played {
+        normal_time,
+        extra_time,
+        penalties,
+    })
 }
 
 /// The pitch a game of `competition` is played on: a season's month's odds (the month of its
@@ -201,6 +300,12 @@ const AGGREGATES: usize = 48;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::match_engine::game_loop::tests::kicked_off;
+    use crate::match_engine::input::Controls;
+    use crate::match_engine::state::Shape;
+
+    /// A state's extra time or shoot-out played (`_extraTimeState`, `_penaltiesState` -1).
+    const PLAYED: u16 = u16::MAX;
 
     /// A league's fewest substitutes and bench, a cup's.
     const LEAGUE_BENCH: (u16, u16) = (2, 5);
@@ -359,5 +464,94 @@ mod tests {
         second.set_competition_format(SECOND_LEGS);
         second.set_cup_current_match_index(48);
         assert_eq!(cup_game(&second), Err(PlayedError::Tie(48)));
+    }
+
+    #[test]
+    fn a_fixture_s_game_sets_the_match_up() {
+        let game = FixtureGame {
+            random_picture: true,
+            pitch: PitchChoice::Drawn,
+            substitutes: CUP_BENCH,
+            cards_track: TRACK,
+            column: 0,
+            extra_time: true,
+            penalties: false,
+            second_leg: Some(SecondLeg {
+                playing_second_game: true,
+                first_leg_goals: (2, 1),
+            }),
+        };
+        let mut state = MatchState::at_start(Shape::default());
+        state.flow.penalties_state = PLAYED;
+        let mut rules = MatchRules::default();
+        game.set_up_match(&mut state, &mut rules);
+        assert_eq!(
+            (state.flow.extra_time_state, state.flow.penalties_state),
+            (1, 0)
+        );
+        assert_eq!(rules.second_leg, game.second_leg);
+        assert_eq!((rules.max_subs, rules.bench_size), CUP_BENCH);
+        assert_eq!(rules.cards_track, TRACK.cast_unsigned());
+    }
+
+    #[test]
+    fn a_match_is_played_to_its_end() {
+        let mut game = kicked_off(MatchRules::default());
+        game.state.clock.play_game = 0;
+        let mut asked = 0;
+        let idle = PlayerInput {
+            controls: Controls(0),
+            key: 0,
+        };
+        let frames = play_out(&mut game, |_| {
+            asked += 1;
+            [idle; 2]
+        });
+        assert_eq!(frames, Ok(1));
+        assert_eq!(asked, 1);
+    }
+
+    #[test]
+    fn a_played_match_leaves_its_goals_its_extra_time_s_and_shoot_out_s() {
+        let mut state = MatchState::at_start(Shape::default());
+        let flow = &mut state.flow;
+        (flow.stats_team1_goals_copy, flow.stats_team2_goals_copy) = (2, 2);
+        (flow.stats_team1_goals, flow.stats_team2_goals) = (3, 2);
+        (
+            state.penalties.team1_penalty_goals,
+            state.penalties.team2_penalty_goals,
+        ) = (4, 5);
+        let score = |home, away| Score { home, away };
+        assert_eq!(
+            played_result(&state),
+            Some(Played {
+                normal_time: score(2, 2),
+                extra_time: None,
+                penalties: None,
+            }),
+            "neither played"
+        );
+        // Asked for (1), not played: the game was decided in normal time.
+        state.flow.extra_time_state = 1;
+        state.flow.penalties_state = 1;
+        assert_eq!(
+            played_result(&state).map(|played| (played.extra_time, played.penalties)),
+            Some((None, None)),
+            "asked for, not played"
+        );
+        state.flow.extra_time_state = PLAYED;
+        state.flow.penalties_state = PLAYED;
+        // Normal time's copy above the goals: the C's subtraction wraps.
+        state.flow.stats_team2_goals_copy = 3;
+        assert_eq!(
+            played_result(&state),
+            Some(Played {
+                normal_time: score(2, 3),
+                extra_time: Some(score(1, u16::MAX)),
+                penalties: Some(score(4, 5)),
+            })
+        );
+        state.replay.game_canceled = 1;
+        assert_eq!(played_result(&state), None, "canceled");
     }
 }

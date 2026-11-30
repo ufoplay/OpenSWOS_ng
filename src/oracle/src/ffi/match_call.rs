@@ -50,7 +50,7 @@ use super::{engine, sim_state, stubs, style};
 use std::panic::panic_any;
 
 use crate::match_call::{
-    AfterMatch, BenchSetup, EndBuild, FILE_KITS, FacesSetup, FormSetup, GOALIE_FACES,
+    AfterMatch, BenchSetup, EndBuild, FILE_KITS, FacesSetup, FormSetup, FramesKept, GOALIE_FACES,
     HIL_SCENES_LEN, KeyQueueSetup, KickOffSetup, MatchExtra, MatchFn, MatchSetup, PICTURES,
     PLAYER_FILE, PictureGeometry, STEP_PAUSED, StartBuild, TACTICS_RECORD, TACTICS_SLOTS,
     TEAM_GAME, TEAM_RECORD, TeamBuild, started,
@@ -398,8 +398,15 @@ static mut WHOLE_MATCH: Option<(usize, bool)> = None;
 /// The inputs a whole match plays its frames by.
 static mut SCRIPT: Vec<[(u8, u8); 2]> = Vec::new();
 
-/// The frames a whole match played: each one's state after it.
+/// The frames a whole match played: each one's state after it (the last alone when
+/// [`KEPT`] says so).
 static mut PLAYED: Vec<(Vec<u8>, MatchExtra)> = Vec::new();
+
+/// Which frames' states the next whole match keeps.
+static mut KEPT: FramesKept = FramesKept::Every;
+
+/// The frames the whole match under way played.
+static mut FRAMES_PLAYED: usize = 0;
 
 /// Whether a whole match is under way.
 fn whole_match() -> bool {
@@ -425,6 +432,18 @@ pub(crate) fn set_match_script(script: &[[(u8, u8); 2]]) {
     unsafe { SCRIPT = script.to_vec() };
 }
 
+/// Which frames' states the next whole match keeps set to `kept`.
+pub(crate) fn set_frames_kept(kept: FramesKept) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { KEPT = kept };
+}
+
+/// The frames the last whole match played to its end, its halt or the script's end.
+pub(crate) fn frames_played() -> usize {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    unsafe { FRAMES_PLAYED }
+}
+
 /// The frames the last whole match played, taken.
 pub(crate) fn played_frames() -> Vec<(Vec<u8>, MatchExtra)> {
     // SAFETY: a plain read of a global the lock's holder owns.
@@ -441,7 +460,11 @@ unsafe fn keep_frame() {
     unsafe {
         if let Some((next, true)) = WHOLE_MATCH {
             WHOLE_MATCH = Some((next, false));
+            FRAMES_PLAYED += 1;
             if let Some((state, extra, _)) = answered(0) {
+                if KEPT == FramesKept::Last {
+                    played().clear();
+                }
                 played().push((state, extra));
             }
         }
@@ -1235,18 +1258,19 @@ pub(crate) fn call(
                 match_sim::_isGameFriendly = u16::from(build.friendly);
                 stubs::KITS_CHOSEN = build.kits_chosen;
                 played().clear();
+                FRAMES_PLAYED = 0;
                 WHOLE_MATCH = Some((0, false));
                 let code = super::halting(|| {
                     start_match(build, setup.cards_track);
                 });
                 WHOLE_MATCH = None;
+                KEPT = FramesKept::Every;
                 match code {
                     Err(SCRIPT_PLAYED | MATCH_OVER) => {}
-                    Err(code) => panic_any(stubs::UpstreamPanic(code)),
+                    Err(_) => return None,
                     Ok(()) => unreachable!("the match not played"),
                 }
-                let played = played().len();
-                return answered(i64::try_from(played).expect("frames"));
+                return answered(i64::try_from(FRAMES_PLAYED).expect("frames"));
             }
             MatchFn::StartMatch => {
                 let build = setup.start_build.as_ref().expect("a match to start");

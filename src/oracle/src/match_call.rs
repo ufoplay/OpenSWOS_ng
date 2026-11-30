@@ -4,6 +4,15 @@
 use crate::Oracle;
 use crate::ffi;
 
+/// Which frames' states a whole match keeps ([`Oracle::set_frames_kept`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FramesKept {
+    /// Every frame's.
+    Every,
+    /// The last frame's alone (a whole match's end, its frames many).
+    Last,
+}
+
 /// An engine function, its arguments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MatchFn {
@@ -267,7 +276,9 @@ pub enum MatchFn {
     /// the script's inputs as a recording's rig steps it (`MatchStep_ApplyInput`,
     /// `GameLoop_Frame`, `MatchStep_AdvanceClock`, `GameLoop_EndFrame`), until the script is
     /// played out or the match is over. The script is set with [`Oracle::set_match_script`], each
-    /// frame's state after it read with [`Oracle::played_frames`]; answers the frames played.
+    /// frame's state after it read with [`Oracle::played_frames`] (which ones kept,
+    /// [`Oracle::set_frames_kept`]); answers the frames played, none when upstream halts (the
+    /// frames before its halt counted by [`Oracle::frames_played`]).
     WholeMatch,
     /// `InitializeInGameTeamsAndStartGame` of the setup's [`StartBuild`] up to its match (the
     /// match's sequence the oracle's: `SetPitchTypeAndNumber`, the match on, `InitGameSaveTeams`,
@@ -810,8 +821,22 @@ impl Oracle {
         ffi::match_call::set_match_script(script);
     }
 
+    /// The frames the last [`MatchFn::WholeMatch`] played to its end, the script's end or
+    /// upstream's halt (the frame it halts in not counted).
+    #[must_use]
+    pub fn frames_played(&mut self) -> usize {
+        ffi::match_call::frames_played()
+    }
+
+    /// Which frames' states the next [`MatchFn::WholeMatch`] keeps (every frame's after it
+    /// otherwise).
+    pub fn set_frames_kept(&mut self, kept: FramesKept) {
+        ffi::match_call::set_frames_kept(kept);
+    }
+
     /// The frames the last [`MatchFn::WholeMatch`] played: each one's state after it (the
-    /// portable encoding) and the unregistered state, oldest first.
+    /// portable encoding) and the unregistered state, oldest first; its last alone when
+    /// [`FramesKept::Last`] was set.
     #[must_use]
     pub fn played_frames(&mut self) -> Vec<(Vec<u8>, MatchExtra)> {
         ffi::match_call::played_frames()

@@ -57,6 +57,21 @@ impl MatchSetup {
     }
 }
 
+/// A match the engine played, its result as its competition keeps it until asked (upstream
+/// `PlayDIYLeagueMatchAndCacheResult`, `PlayDIYCupFixtureAndCacheResult`: the caches
+/// `_cachedViewResultTeam1Goals`, `_cachedExtraTimeTeam1Goals`,
+/// `_cachedPenaltyShootoutTeam1Score` and their second teams'), the game's first team the home
+/// side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Played {
+    /// Normal time's goals.
+    pub normal_time: Score,
+    /// Extra time's own goals, when it was played.
+    pub extra_time: Option<Score>,
+    /// The shoot-out's penalties, when one was taken.
+    pub penalties: Option<Score>,
+}
+
 /// What a match's result is made of, each asked for only when the competition needs it, in
 /// upstream's order: normal time, then extra time, then penalties; each drawn by `rng` as a
 /// source draws.

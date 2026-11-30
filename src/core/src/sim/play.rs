@@ -15,7 +15,7 @@ use super::countdown::countdown;
 use super::result::{Session, Simulated, extra_time, penalties, simulate};
 use super::team::{CAREER_LINE_UP, MatchTeam};
 use super::value::SimError;
-use crate::competition::results::{MatchResults, MatchSetup, Sides};
+use crate::competition::results::{MatchResults, MatchSetup, Played, Sides};
 use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::start::LoadedTeam;
 use crate::competition::table::Score;
@@ -107,6 +107,20 @@ pub struct Simulation<'a, L> {
     /// The view's phase a career's match day simulates on (upstream `_viewRandomPhase`, the
     /// calendar's and its competitions' phase changes'): none, each competition's own.
     view_phase: Option<u8>,
+    /// A played match's result, each part taken once when the competition asks for it.
+    cached: Cached,
+}
+
+/// A played match's result kept until the competition asks for it (upstream's caches, each its
+/// first team's goals -1 when empty): its normal time, its extra time, its shoot-out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Cached {
+    /// Normal time's goals (`_cachedViewResultTeam1Goals`).
+    normal_time: Option<Score>,
+    /// Extra time's own goals (`_cachedExtraTimeTeam1Goals`).
+    extra_time: Option<Score>,
+    /// The shoot-out's penalties (`_cachedPenaltyShootoutTeam1Score`).
+    penalties: Option<Score>,
 }
 
 impl<'a, L: Fn(TeamBytes) -> Option<LoadedTeam>> Simulation<'a, L> {
@@ -120,7 +134,23 @@ impl<'a, L: Fn(TeamBytes) -> Option<LoadedTeam>> Simulation<'a, L> {
             teams,
             last: None,
             view_phase: None,
+            cached: Cached::default(),
         }
+    }
+
+    /// The result of a match the engine played kept for the competition's next asks: its normal
+    /// time always, its extra time and its shoot-out when played (upstream's caches, left as
+    /// they were otherwise).
+    pub fn cache_played(&mut self, played: Played) {
+        let Played {
+            normal_time,
+            extra_time,
+            penalties,
+        } = played;
+        let cached = &mut self.cached;
+        cached.normal_time = Some(normal_time);
+        cached.extra_time = extra_time.or(cached.extra_time);
+        cached.penalties = penalties.or(cached.penalties);
     }
 
     /// The view's phase a career's match day simulates on from now on: none, each
@@ -167,6 +197,12 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> MatchResults for Simulation<'_, L> 
         setup: &MatchSetup,
         rng: &mut Rng,
     ) -> Result<Score, SimError> {
+        if let Some(score) = self.cached.normal_time.take() {
+            for team in self.squads.pair(sides)? {
+                team.set_match_flags(team.match_flags() & !SIMULATED_FLAG);
+            }
+            return Ok(score);
+        }
         let mut session = self.session;
         session.rules.status.mode = competition.substitutes_count();
         session.day.phase = self
@@ -184,13 +220,20 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> MatchResults for Simulation<'_, L> 
     }
 
     fn extra_time(&mut self, sides: Sides, rng: &mut Rng) -> Result<Score, SimError> {
+        if let Some(score) = self.cached.extra_time.take() {
+            return Ok(score);
+        }
         let simulated = self.last.as_mut().ok_or(SimError::NoNormalTime)?;
         let [home, away] = self.squads.pair(sides)?;
         extra_time(simulated, [home, away], self.session.tactics, rng)
     }
 
     fn penalties(&mut self, _sides: Sides, rng: &mut Rng) -> Result<Score, SimError> {
-        Ok(penalties(rng))
+        Ok(self
+            .cached
+            .penalties
+            .take()
+            .unwrap_or_else(|| penalties(rng)))
     }
 }
 
@@ -410,6 +453,100 @@ mod tests {
         assert_eq!(
             simulation.squad(-1).map(|team| team.ordinal()),
             Err(SimError::NoSquad(-1))
+        );
+    }
+
+    #[test]
+    fn a_played_match_s_parts_are_taken_once_each_then_simulated() {
+        let tactics = [rows()];
+        let orders = formation_orders(&tactics);
+        let session = Session {
+            tactics: &tactics,
+            orders: &orders,
+            rules: SimRules {
+                status: StatusRules {
+                    mode: 0,
+                    training: false,
+                    no_injuries_cards: false,
+                },
+                game: GameType::Competition,
+                computer: ComputerStatuses {
+                    cards: false,
+                    injuries: false,
+                },
+            },
+            statuses_apply: true,
+            national_selector: false,
+            day: Day {
+                season: 0,
+                seed: 0,
+                phase: 0,
+            },
+        };
+        let squads = Squads {
+            selected: vec![squad(0), squad(1)],
+            career: None,
+        };
+        let mut simulation = Simulation::new(squads.clone(), session, no_teams);
+        let competition = RunningCompetition::default();
+        let sides = Sides { home: 1, away: 0 };
+        let score = |home, away| Score { home, away };
+        simulation.cache_played(Played {
+            normal_time: score(2, 2),
+            extra_time: Some(score(1, 0)),
+            penalties: Some(score(5, 4)),
+        });
+        simulation.cache_played(Played {
+            normal_time: score(3, 3),
+            extra_time: None,
+            penalties: None,
+        });
+        let mut rng = Rng::default();
+        assert_eq!(
+            simulation.normal_time(&competition, sides, &SETUP, &mut rng),
+            Ok(score(3, 3)),
+            "the last normal time"
+        );
+        assert_eq!(rng, Rng::default(), "nothing drawn");
+        let flags = |simulation: &Simulation<'_, _>| {
+            simulation
+                .squads
+                .selected
+                .iter()
+                .map(MatchTeam::match_flags)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(flags(&simulation), [0xFE, 0xFE], "the flags cleared");
+        assert_eq!(
+            simulation.squads.selected[0].cards_injuries(5),
+            squads.selected[0].cards_injuries(5),
+            "no countdown"
+        );
+        assert_eq!(
+            simulation.extra_time(sides, &mut rng),
+            Ok(score(1, 0)),
+            "an earlier extra time kept"
+        );
+        assert_eq!(
+            simulation.extra_time(sides, &mut rng),
+            Err(SimError::NoNormalTime),
+            "taken: none simulated before"
+        );
+        assert_eq!(
+            simulation.penalties(sides, &mut rng),
+            Ok(score(5, 4)),
+            "an earlier shoot-out kept"
+        );
+        assert_eq!(rng, Rng::default(), "nothing drawn");
+        // Taken: the next match simulated.
+        let simulated = simulation.normal_time(&competition, sides, &SETUP, &mut rng);
+        assert!(simulated.is_ok(), "{simulated:?}");
+        assert_ne!(rng, Rng::default(), "simulated");
+        let mut by_hand = rng.clone();
+        assert_eq!(
+            simulation.penalties(sides, &mut rng),
+            Ok(penalties(&mut by_hand)),
+            "the shoot-out drawn"
         );
     }
 }

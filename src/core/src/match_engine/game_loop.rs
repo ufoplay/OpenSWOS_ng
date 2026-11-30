@@ -306,7 +306,7 @@ impl Match {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::match_engine::fade::FADE_SENTINEL;
     use crate::match_engine::form::GameTeam;
@@ -329,7 +329,7 @@ mod tests {
 
     /// A match kicked off from blank records and formations, its teams' tables the game's, the
     /// game played.
-    fn kicked_off(rules: MatchRules) -> Match {
+    pub(crate) fn kicked_off(rules: MatchRules) -> Match {
         kicked_off_in(rules, 0)
     }
 
