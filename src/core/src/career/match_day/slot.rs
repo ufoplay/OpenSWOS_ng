@@ -13,7 +13,7 @@ use openswos_rng::Rng;
 
 use super::{CONTROLS_AT, ClubRecords, Day, MatchDayError};
 use crate::career::auto_advance::{
-    Play, Running, Show, advance_cup, advance_league, advance_stages,
+    Play, Running, Show, advance_cup, advance_league, advance_stages, follow_competition_phase,
 };
 use crate::career::calendar::{CalendarError, record_bracket, record_league, reset_progress};
 use crate::career::from_record::{CareerLoads, Held};
@@ -431,7 +431,8 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         )?;
         match advance {
             Advance::Over | Advance::Ended => return Ok(()),
-            Advance::Loaded => {}
+            // Upstream's stage load sets the view's phase the stage's.
+            Advance::Loaded => follow_competition_phase(state, competition, self.results),
         }
         if state.scalars.career_loaded_flag != 0 || tournament.current_round_index() != 0 {
             return Ok(());
@@ -655,7 +656,9 @@ pub(super) mod tests {
 
     use super::super::{DECIDED, PLAYED};
     use super::*;
-    use crate::career::auto_advance::tests::{HomeWins, NO_PHASES, Quiet, schedules, started};
+    use crate::career::auto_advance::tests::{
+        HomeWins, NO_PHASES, Quiet, TWO_KNOCKOUTS_TEAMS, schedules, started, two_knockouts,
+    };
     use crate::career::calendar::{KEY_CACHE_LEN, build};
     use crate::career::from_record::Loads;
     use crate::career::match_form::Score as FormScore;
@@ -1273,6 +1276,59 @@ pub(super) mod tests {
             "its result kept"
         );
         assert_eq!(stage.current_round_index(), 1, "the tournament ended");
+    }
+
+    #[test]
+    fn a_tournament_s_next_stage_after_the_club_s_match_sets_the_view_s_phase_its_own() {
+        /// The view's phase before.
+        const STALE_PHASE: u8 = 0xEE;
+        /// The first stage's last tie.
+        const LAST_TIE: u16 = 1;
+        /// A career's calendar entry's bytes (its header's 10, one match's 12), its stride's
+        /// offset, its round's.
+        const ENTRY_LEN: u16 = 22;
+        /// See [`ENTRY_LEN`].
+        const STRIDE_AT: usize = 2;
+        /// See [`ENTRY_LEN`].
+        const ROUND_AT: usize = 7;
+        /// The European cups' slot's byte.
+        const EUROPEAN_SLOT: u8 = 3;
+        /// The second stage's index.
+        const SECOND_STAGE: u8 = 1;
+        let (mut tournament, mut competition) = two_knockouts();
+        tournament.set_comp_slot(EUROPEAN_SLOT);
+        // The player's the last tie's home side (its match processed, the round complete).
+        competition.set_cup_current_match_index(LAST_TIE);
+        let player = cup_fixture(&competition).expect("the last tie").home;
+        competition.set_cup_current_match_index(0);
+        let mut state = career_of(
+            (&mut competition, Some(&tournament)),
+            CareerSlot::EuroCups,
+            (TWO_KNOCKOUTS_TEAMS, Some(player), TeamControls::PlayerCoach),
+        );
+        // The calendar: the first stage's day (its current entry), then the second stage's.
+        let cache = &mut state.scalars.team_selection_key_cache;
+        let second = usize::from(ENTRY_LEN);
+        cache[STRIDE_AT..STRIDE_AT + 2].copy_from_slice(&ENTRY_LEN.to_le_bytes());
+        cache[second] = EUROPEAN_SLOT;
+        cache[second + STRIDE_AT..second + STRIDE_AT + 2].copy_from_slice(&ENTRY_LEN.to_le_bytes());
+        cache[second + ROUND_AT] = SECOND_STAGE;
+        state.scalars.team_selection_key_cache_count = 2;
+        state.scalars.view_random_phase = STALE_PHASE;
+        let (mut playing, mut stage) = (RunningCompetition::default(), TournamentState::default());
+        let (outcome, _) = on_day(false, |play, counted, results| {
+            play_after_match(
+                &mut state,
+                (&mut playing, &mut stage),
+                (play, counted),
+                (results, flags()),
+                &mut Rng::default(),
+            )
+        });
+        assert_eq!(outcome, Ok(AfterMatch::Played));
+        assert_eq!(stage.round_complete(), 1, "the second stage loaded");
+        assert_eq!(state.scalars.view_random_phase, playing.view_random_phase());
+        assert_ne!(state.scalars.view_random_phase, STALE_PHASE);
     }
 
     #[test]

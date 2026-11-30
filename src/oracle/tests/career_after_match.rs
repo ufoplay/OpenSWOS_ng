@@ -16,6 +16,7 @@ mod career_harness;
 mod slot_harness;
 mod squad_names;
 
+use career_harness::told::Told;
 use career_harness::{load, read};
 use openswos_career_params_json_resource::CareerParamsJsonFormat;
 use openswos_career_save_resource::CareerScalars;
@@ -24,10 +25,10 @@ use openswos_core::career::after_match::{AfterMatchError, after_match};
 use openswos_core::career::chairman::{ChairmanError, Others};
 use openswos_core::career::contest::PickError;
 use openswos_core::career::params::CareerParams;
-use openswos_core::career::roster::{ExtraPlayer, Roster, RosterError, WorldSquad};
+use openswos_core::career::roster::{Roster, RosterError};
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::trialist::TrialistError;
-use openswos_core::career::wages::{WageError, WageFacts};
+use openswos_core::career::wages::WageError;
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::place::{PlaceError, Zones};
 use openswos_core::competition::value::Prices;
@@ -61,44 +62,6 @@ const RECORDS: u8 = 32;
 
 /// The career contest's bytes (the original's 25 entries of 4).
 const CONTEST_LEN: usize = 100;
-
-/// The world told of the records leaving, its wage facts none, its picks the 16's.
-#[derive(Debug, Default)]
-struct Told(Vec<u16>);
-
-impl WorldSquad for Told {
-    fn own_leaving(&mut self, _: &CareerState, slot: usize) {
-        self.0.push(u16::try_from(slot).expect("a record"));
-    }
-
-    fn wage_facts(&self, _: &CareerState, _: usize) -> WageFacts {
-        WageFacts::default()
-    }
-
-    fn market_pick(&mut self, _: u16, pick: u16, _: &mut Rng) -> u16 {
-        pick
-    }
-
-    fn extra_player(&self, _: u16, _: u16) -> Option<ExtraPlayer> {
-        None
-    }
-
-    fn called_up(&self, _: &CareerState, _: usize) -> bool {
-        false
-    }
-
-    fn extra_left(&mut self, _: u16, _: u16, _: &[u8]) {}
-
-    fn after_sale(&mut self, _: &mut CareerState, _: u16, _: u16) {}
-
-    fn take_added(&mut self, _: &mut CareerState) -> bool {
-        false
-    }
-
-    fn club_loaded(&mut self, _: &mut CareerState) {}
-
-    fn job_change(&mut self, _: &mut CareerState) {}
-}
 
 /// The club's record of number `number`: each player's position, form (half a trialist's or a
 /// reserve's), price (mostly within the steps) and name.

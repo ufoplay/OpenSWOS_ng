@@ -1167,9 +1167,12 @@ static SHOWN: std::sync::Mutex<Vec<(u16, Vec<u8>)>> = std::sync::Mutex::new(Vec:
 /// A player's name's bytes (`playerName[23]`).
 const NAME_LEN: usize = 23;
 
-/// The chairman's messages recorded cleared.
+/// The chairman's messages recorded cleared, no name for a message (`_plNameForMessage`: a
+/// former call's left none).
 pub(super) fn clear_shown() {
     SHOWN.lock().expect("the messages").clear();
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { imports::_plNameForMessage = [0] };
 }
 
 /// The chairman's messages recorded since they were cleared, taken.
@@ -1399,37 +1402,44 @@ pub(crate) fn chairman(
 }
 
 /// `run` (upstream's function) with the selected teams `teams` written (`set_selected`), the
-/// secondary and tertiary slots in play or not, the game's tick, no name for a message: the
-/// messages shown and the records told left, or its halt.
+/// secondary and tertiary slots in play or not (a career in lockstep: its own teams and
+/// pointers, `match_day::pointers_kept`), the game's tick, no name for a message: the messages
+/// shown and the records told left, or its halt.
 fn in_play(
     (others, tick): ([bool; 2], u16),
     teams: &[([u8; 2], [u8; TEAM_LEN])],
     run: impl FnOnce(),
 ) -> Result<RosterOutcome, u16> {
     use super::bindings::swos_data_typed_stubs_c as typed;
+    // A career in lockstep: its selected teams and competitions' pointers upstream's own.
+    let live = super::match_day::pointers_kept();
     // SAFETY: the lock's holder's globals set, then upstream's function, then the pointers
     // cleared.
     unsafe {
-        set_selected(teams);
-        let records = (&raw mut IN_PLAY_RECORDS).cast::<[u8; 2]>();
-        let [secondary, tertiary] = others;
-        typed::_secondaryCompetitionPtr = if secondary {
-            records.add(1).cast()
-        } else {
-            std::ptr::null_mut()
-        };
-        typed::_tertiaryCompetitionPtr = if tertiary {
-            records.add(2).cast()
-        } else {
-            std::ptr::null_mut()
-        };
+        if !live {
+            set_selected(teams);
+            let records = (&raw mut IN_PLAY_RECORDS).cast::<[u8; 2]>();
+            let [secondary, tertiary] = others;
+            typed::_secondaryCompetitionPtr = if secondary {
+                records.add(1).cast()
+            } else {
+                std::ptr::null_mut()
+            };
+            typed::_tertiaryCompetitionPtr = if tertiary {
+                records.add(2).cast()
+            } else {
+                std::ptr::null_mut()
+            };
+        }
         imports::_currentGameTick = [tick];
         imports::_plNameForMessage = [0];
         SHOWN.lock().expect("the messages").clear();
         LEAVING.lock().expect("the records").clear();
         let halt = super::halting(run);
-        typed::_secondaryCompetitionPtr = std::ptr::null_mut();
-        typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
+        if !live {
+            typed::_secondaryCompetitionPtr = std::ptr::null_mut();
+            typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
+        }
         halt.map(|()| RosterOutcome {
             shown: std::mem::take(&mut *SHOWN.lock().expect("the messages")),
             leaving: std::mem::take(&mut *LEAVING.lock().expect("the records")),

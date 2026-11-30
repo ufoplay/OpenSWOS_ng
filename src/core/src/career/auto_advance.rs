@@ -17,6 +17,7 @@ use thiserror::Error;
 
 use openswos_rng::Rng;
 
+use super::calendar::{CalendarError, record_bracket};
 use super::match_form::ClubSide;
 use super::match_stats::{Game, Played, Side, Sides as StatSides, StatsError, stats_after_match};
 use super::pool::{self, PoolError};
@@ -34,7 +35,9 @@ use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::schedule::Schedule;
 use crate::competition::start::LoadedTeam;
 use crate::competition::table::TableTeams;
-use crate::competition::tournament::{NextStageError, StageRules, TournamentState, next_stage};
+use crate::competition::tournament::{
+    Advance, NextStageError, StageRules, TournamentState, next_stage,
+};
 use crate::sim::CAREER_LINE_UP;
 use crate::sim::{MatchTeam, Simulation, Squads};
 
@@ -130,6 +133,9 @@ pub enum AdvanceError {
     /// The career's statistics of a match.
     #[error(transparent)]
     Stats(#[from] StatsError),
+    /// The calendar's.
+    #[error(transparent)]
+    Calendar(#[from] CalendarError),
     /// A match's side of no selected team's (upstream reads past the selection).
     #[error("a side {0} of no selected team")]
     Team(i32),
@@ -306,11 +312,9 @@ fn play_league<N: TableTeams, R: CareerSquads>(
     )?;
     let progress = competition.league_match_progress();
     advance_result(competition, tournament, (&rules, &mut *play.split), &played)?;
-    // Upstream mirrors the competition's month into the view's (`_viewRandomPhase`) as a
-    // phase ends.
+    // Upstream mirrors the competition's month into the view's as a phase ends.
     if competition.league_match_progress() != progress {
-        state.scalars.view_random_phase = competition.view_random_phase();
-        results.follow_view_phase(state.scalars.view_random_phase);
+        follow_competition_phase(state, competition, results);
     }
     let sides = [played.sides.home, played.sides.away];
     if sides.contains(&CAREER_CLUB) {
@@ -364,13 +368,12 @@ fn play_cup<N, R: CareerSquads>(
     let sides = [played.fixture.home, played.fixture.away];
     let decision = played.decision;
     record_cup_match(competition, tournament, &played, &mut *play.hooks)?;
-    // Upstream mirrors the competition's month into the view's (`_viewRandomPhase`) as a
-    // round ends short of the cup's last month.
+    // Upstream mirrors the competition's month into the view's as a round ends short of the
+    // cup's last month.
     if competition.round_complete() != 0
         && u32::from(competition.cur_month_idx()) + 1 != u32::from(competition.total_matches())
     {
-        state.scalars.view_random_phase = competition.view_random_phase();
-        results.follow_view_phase(state.scalars.view_random_phase);
+        follow_competition_phase(state, competition, results);
     }
     if sides.contains(&CAREER_CLUB) {
         state.scalars.career_match_simulated_flag = 1;
@@ -593,7 +596,7 @@ pub fn advance_league<N: TableTeams, R: CareerSquads>(
 /// A cup advanced (`Career_AutoAdvanceCupMatches`): the pool's pending players of the view's
 /// phases to its own put on the selected teams; while short of the current phase
 /// ([`phases`]), its matches played ([`play_cup`]) round by round, each round's end (short of
-/// its end) arranging the next ([`next_round`]) and putting the pool's players on, to its end
+/// its end) arranging the next ([`arranged`]) and putting the pool's players on, to its end
 /// (its menu, unless a stage of groups but the last's). Short of the next phase, its menu; else
 /// caught up: a round complete arranged on, the view's phase its last match's, its round's
 /// matches played (its menu); else the phase noted as its last match's, its menu (only to view
@@ -635,7 +638,7 @@ pub fn advance_cup<N, R: CareerSquads>(
             if phases.current <= competition.view_random_phase() {
                 break Stop::Phase;
             }
-            next_round(competition, &mut *play.hooks)?;
+            arranged(state, (competition, tournament), &mut *play.hooks)?;
             put_pending(state, results, game, (0, view(competition)))?;
         }
     };
@@ -648,7 +651,7 @@ pub fn advance_cup<N, R: CareerSquads>(
         }
         Stop::Phase => {
             if competition.round_complete() != 0 {
-                next_round(competition, &mut *play.hooks)?;
+                arranged(state, (competition, tournament), &mut *play.hooks)?;
                 put_pending(state, results, game, (0, view(competition)))?;
             }
             if last_match == competition.view_random_phase() {
@@ -671,6 +674,22 @@ pub fn advance_cup<N, R: CareerSquads>(
                 );
             }
         }
+    }
+    Ok(())
+}
+
+/// The cup's next round arranged in an advance (`DIY_UpdateCompetitionProgress`): [`next_round`],
+/// then, the career not loaded (a career's or a season's game), its round to come in the
+/// calendar ([`record_bracket`]: a sacked manager's club the computer's, its ties none recorded,
+/// none left).
+fn arranged(
+    state: &mut CareerState,
+    (competition, tournament): (&mut RunningCompetition, &TournamentState),
+    hooks: &mut dyn CupHooks,
+) -> Result<(), AdvanceError> {
+    next_round(competition, hooks)?;
+    if state.scalars.career_loaded_flag == 0 {
+        record_bracket(state, competition, tournament)?;
     }
     Ok(())
 }
@@ -730,7 +749,7 @@ pub fn advance_stages<N: TableTeams, R: CareerSquads>(
             )?;
         }
         let teams = play.teams;
-        next_stage(
+        let advance = next_stage(
             tournament,
             competition,
             &play.stages,
@@ -739,10 +758,29 @@ pub fn advance_stages<N: TableTeams, R: CareerSquads>(
             &mut *play.host,
             rng,
         )?;
+        match advance {
+            // Upstream's stage load sets the view's phase the stage's.
+            Advance::Loaded => follow_competition_phase(state, competition, results),
+            Advance::Over | Advance::Ended => {}
+        }
         if tournament.current_round_index() != 0 {
             return Ok(());
         }
     }
+}
+
+/// The view's phase (upstream `_viewRandomPhase`) the competition's, as upstream sets it as a
+/// league's phase ends (`DIY_AdvanceLeagueProgressAfterMatch`), as a cup's round ends short of
+/// its last month (`DIY_PlayCupMatchAndAdvance`) and as a tournament's stage is loaded
+/// (`DIY_InitCupBracketState`, `DIY_RecomputeCompetitionDerivedFields`): the career's, and a
+/// career's day's simulation's.
+pub(crate) fn follow_competition_phase<R: CareerSquads + ?Sized>(
+    state: &mut CareerState,
+    competition: &RunningCompetition,
+    results: &mut R,
+) {
+    state.scalars.view_random_phase = competition.view_random_phase();
+    results.follow_view_phase(state.scalars.view_random_phase);
 }
 
 #[cfg(test)]
@@ -752,7 +790,9 @@ pub(crate) mod tests {
     use openswos_team_resource::TeamControls;
 
     use super::*;
+    use crate::career::match_day::fixtures::cup_career;
     use crate::career::roster::tests::career;
+    use crate::career::slots::CareerSlot;
     use crate::competition::cup::NoComponents;
     use crate::competition::league::{DivisionStart, LeagueRecord, start_division};
     use crate::competition::league_phase::{CLUBS, Cards, CareerResult};
@@ -760,7 +800,9 @@ pub(crate) mod tests {
     use crate::competition::schedule::{Pair, Schedules};
     use crate::competition::start::Pitch;
     use crate::competition::table::Score;
-    use crate::competition::tournament::ResetNames;
+    use crate::competition::tournament::{
+        ResetNames, SEEDS, TournamentRecord, TournamentStart, start_tournament,
+    };
     use crate::sim::{RECORD_LEN, SimError};
 
     /// The tests' league's id.
@@ -800,7 +842,13 @@ pub(crate) mod tests {
     /// The selected teams 0 to 2 of [`teams`], each its number `[0, n]`, the computer's but
     /// team `player` the player's.
     pub(crate) fn squads(player: Option<u8>) -> Squads {
-        let selected = (0..3)
+        squads_of(3, player)
+    }
+
+    /// The selected teams 0 to `count` - 1, each its number `[0, n]`, the computer's but team
+    /// `player` the player's.
+    fn squads_of(count: u8, player: Option<u8>) -> Squads {
+        let selected = (0..count)
             .map(|ordinal| {
                 let mut record = [0; RECORD_LEN];
                 record[1] = ordinal;
@@ -1030,6 +1078,27 @@ pub(crate) mod tests {
         (competition, running): (&mut RunningCompetition, Running),
         results: &mut R,
     ) -> Result<Vec<Shown>, AdvanceError> {
+        let mut tournament = TournamentState::default();
+        let mut shown = Vec::new();
+        let mut show = |_: &mut RunningCompetition, menu: Shown| shown.push(menu);
+        with_play(|play| {
+            advance_league(
+                state,
+                (competition, &mut tournament),
+                (play, results),
+                (running, Game::Season, &mut show),
+                &mut Rng::default(),
+            )
+        })?;
+        Ok(shown)
+    }
+
+    /// The tests' teams' names.
+    type Names = fn(i32) -> Option<Vec<u8>>;
+
+    /// `run` with the tests' play: their schedules, no splits nor league phases, their teams'
+    /// names and loads, no cup's components, the reset names.
+    fn with_play<T>(run: impl FnOnce(&mut Play<'_, Names>) -> T) -> T {
         let schedules = schedules();
         let schedule = |size: u8| schedules.of_size(size).cloned();
         let mut split = SplitState::default();
@@ -1041,32 +1110,25 @@ pub(crate) mod tests {
             phases: NO_PHASES,
             split: &mut split,
             host: &mut host,
-            names: &name,
+            names: &(name as Names),
             teams: &teams,
             hooks: &mut hooks,
             stages: StageRules {
-                reset_names: ResetNames {
-                    tournament: b"DIY TOURNAMENT",
-                    league: b"DIY LEAGUE",
-                    cup: b"DIY CUP",
-                },
+                reset_names: RESET_NAMES,
                 own_draw: None,
                 splits: &[],
                 phases: NO_PHASES,
             },
         };
-        let mut tournament = TournamentState::default();
-        let mut shown = Vec::new();
-        let mut show = |_: &mut RunningCompetition, menu: Shown| shown.push(menu);
-        advance_league(
-            state,
-            (competition, &mut tournament),
-            (&mut play, results),
-            (running, Game::Season, &mut show),
-            &mut Rng::default(),
-        )?;
-        Ok(shown)
+        run(&mut play)
     }
+
+    /// The reset names of a tournament, a league and a cup.
+    const RESET_NAMES: ResetNames<'static> = ResetNames {
+        tournament: b"DIY TOURNAMENT",
+        league: b"DIY LEAGUE",
+        cup: b"DIY CUP",
+    };
 
     #[test]
     fn the_season_s_update_plays_a_league_to_its_end_its_menu_viewed() {
@@ -1265,5 +1327,180 @@ pub(crate) mod tests {
             vec![AWAY_WON; MATCHES],
             "played, decided, the second won"
         );
+    }
+
+    /// The teams of [`two_knockouts`].
+    pub(crate) const TWO_KNOCKOUTS_TEAMS: u8 = 4;
+
+    /// A tournament of 4 teams `[0, n]` started (each the selected team `n`, the computer's): a
+    /// knockout of 4, then one of 2, each of one round.
+    pub(crate) fn two_knockouts() -> (TournamentState, RunningCompetition) {
+        /// The stages: a knockout of 4 (its teams, no groups, its teams a group), one of 2, the
+        /// winner left.
+        const KNOCKOUTS: [u8; 7] = [4, 0, 4, 2, 0, 2, 1];
+        /// One leg settled on penalties.
+        const ONE_LEG: u8 = 0x54;
+        let record = TournamentRecord {
+            comp_id: COMP_ID,
+            begin_month: 0x40,
+            end_month: 0x60,
+            seed_reorder: 0,
+            seeding_type: 0,
+            menu_state: 1,
+            play_each_team: 1,
+            away_goals_mode: 3,
+            substitutes: 0x35,
+            stage_count: 2,
+            stages: std::array::from_fn(|at| KNOCKOUTS.get(at).copied().unwrap_or_default()),
+            round_rules: [ONE_LEG, ONE_LEG, 0, 0, 0, 0],
+            seeds: vec![[0; 2]; SEEDS],
+        };
+        let start = TournamentStart {
+            record: &record,
+            name: b"CUP OF CUPS",
+            prefix: None,
+            reset_names: RESET_NAMES,
+            continental: false,
+            own_draw: None,
+            odd_groups: false,
+            splits: &[],
+            phases: NO_PHASES,
+            pitch: Pitch::Seasonal,
+        };
+        let mut tournament = TournamentState::default();
+        for ordinal in 0..TWO_KNOCKOUTS_TEAMS {
+            tournament.set_team(usize::from(ordinal), [0, ordinal]);
+        }
+        let selected = |team: TeamBytes| {
+            let [_, ordinal] = team;
+            Some(LoadedTeam {
+                identity: i32::from(ordinal),
+                controls: TeamControls::Computer,
+                prices: [ordinal; 16],
+            })
+        };
+        let mut competition = RunningCompetition::default();
+        start_tournament(
+            &mut tournament,
+            &mut competition,
+            &start,
+            (selected, &name),
+            &mut Quiet,
+            &mut Rng::default(),
+        )
+        .expect("started");
+        (tournament, competition)
+    }
+
+    #[test]
+    fn a_tournament_s_next_stage_sets_the_view_s_phase_its_own() {
+        /// The view's phase before.
+        const STALE_PHASE: u8 = 0xEE;
+        let (mut tournament, mut competition) = two_knockouts();
+        let mut state = state();
+        state.scalars.view_random_phase = STALE_PHASE;
+        let mut results = Followed {
+            wins: HomeWins(squads_of(TWO_KNOCKOUTS_TEAMS, None)),
+            phases: Vec::new(),
+        };
+        let quiet = Running {
+            career: true,
+            ..Running::default()
+        };
+        with_play(|play| {
+            advance_stages(
+                &mut state,
+                (&mut competition, &mut tournament),
+                (play, &mut results),
+                (quiet, Game::Career, &mut |_, _| {}),
+                &mut Rng::default(),
+            )
+        })
+        .expect("advanced");
+        assert_eq!(tournament.current_round_index(), 1, "the tournament ended");
+        // Each stage one round, its last month's: the second stage's load the only phase set.
+        assert_eq!(results.phases, [state.scalars.view_random_phase]);
+        assert_ne!(state.scalars.view_random_phase, STALE_PHASE);
+    }
+
+    /// The key cache after the match day's fixture's cup (its teams all the player's, its first
+    /// round played when `played`) is advanced, `running`, every home side winning, in a career
+    /// loaded or not.
+    fn advanced_cup_cache(running: Running, played: bool, loaded: bool) -> Vec<u8> {
+        /// The fixture's cup's teams, its first round's ties.
+        const CUP_TEAMS: u8 = 8;
+        /// See [`CUP_TEAMS`].
+        const TIES: usize = 4;
+        let mut state = cup_career();
+        state.scalars.career_loaded_flag = u16::from(loaded);
+        for record in &mut state.teams.selected {
+            record[CONTROLS_AT] = TeamControls::PlayerCoach as u8;
+        }
+        let buffer = CareerSlot::Secondary.buffer(&state).expect("the slot");
+        let mut competition = buffer.competition();
+        state.scalars.career_last_match_index_by_competition_slot =
+            vec![0; usize::from(competition.comp_id()) + 1];
+        if played {
+            competition.set_round_complete(1);
+            for tie in 0..TIES {
+                competition.set_cup_round_result(tie, PLAYED | DECIDED);
+            }
+        }
+        let mut results = HomeWins(squads_of(CUP_TEAMS, None));
+        with_play(|play| {
+            advance_cup(
+                &mut state,
+                (&mut competition, &mut TournamentState::default()),
+                (play, &mut results),
+                (running, Game::Career, &mut |_, _| {}),
+                &mut Rng::default(),
+            )
+        })
+        .expect("advanced");
+        state.scalars.team_selection_key_cache
+    }
+
+    #[test]
+    fn an_advanced_cup_puts_its_rounds_to_come_in_the_calendar_of_a_career_not_loaded() {
+        let quiet = Running {
+            career: true,
+            ..Running::default()
+        };
+        // Played to its end round by round; caught up with the calendar's phase, its round
+        // played arranged on.
+        for (running, played) in [(quiet, false), (Running::default(), true)] {
+            assert_ne!(
+                advanced_cup_cache(running, played, false),
+                advanced_cup_cache(running, played, true),
+                "{running:?}: the rounds to come recorded"
+            );
+        }
+    }
+
+    #[test]
+    fn an_advanced_cup_s_next_round_is_in_the_calendar_of_a_career_not_loaded() {
+        /// The ties of the fixture's cup's first round.
+        const TIES: usize = 4;
+        for loaded in [false, true] {
+            let mut state = cup_career();
+            state.scalars.career_loaded_flag = u16::from(loaded);
+            let buffer = CareerSlot::Secondary.buffer(&state).expect("the slot");
+            let mut competition = buffer.competition();
+            // The round played: the player's tie won (its home side's).
+            competition.set_round_complete(1);
+            for tie in 0..TIES {
+                competition.set_cup_round_result(tie, PLAYED | DECIDED);
+            }
+            let before = state.scalars.team_selection_key_cache.clone();
+            arranged(
+                &mut state,
+                (&mut competition, &TournamentState::default()),
+                &mut NoComponents,
+            )
+            .expect("the next round");
+            assert_eq!(competition.current_round_index(), 1);
+            let recorded = state.scalars.team_selection_key_cache != before;
+            assert_eq!(recorded, !loaded, "loaded {loaded}");
+        }
     }
 }

@@ -3,6 +3,8 @@
 //! careers of the table's kinds.
 #![allow(dead_code)]
 
+pub mod told;
+
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::state::{
     CareerState, Contests, CupPick, Markets, PICK_LIST_LEN, Parked, SeasonTotals, TeamFile, Teams,

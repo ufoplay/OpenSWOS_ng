@@ -1,0 +1,54 @@
+//! A world of no squad components (`NoWorldSquad`'s answers) told of the club's records
+//! leaving, as upstream's stub of `SquadExtras_OwnLeaving` records them.
+
+use openswos_core::career::roster::{ExtraPlayer, NoWorldSquad, WorldSquad};
+use openswos_core::career::state::CareerState;
+use openswos_core::career::wages::WageFacts;
+use openswos_rng::Rng;
+
+/// The world told of the records leaving (each record's slot, in order), its other answers
+/// none's.
+#[derive(Debug, Default)]
+pub struct Told(pub Vec<u16>);
+
+impl WorldSquad for Told {
+    fn own_leaving(&mut self, _: &CareerState, slot: usize) {
+        self.0.push(u16::try_from(slot).expect("a record"));
+    }
+
+    fn wage_facts(&self, state: &CareerState, slot: usize) -> WageFacts {
+        NoWorldSquad.wage_facts(state, slot)
+    }
+
+    fn market_pick(&mut self, team: u16, pick: u16, rng: &mut Rng) -> u16 {
+        NoWorldSquad.market_pick(team, pick, rng)
+    }
+
+    fn extra_player(&self, team: u16, pick: u16) -> Option<ExtraPlayer> {
+        NoWorldSquad.extra_player(team, pick)
+    }
+
+    fn called_up(&self, state: &CareerState, slot: usize) -> bool {
+        NoWorldSquad.called_up(state, slot)
+    }
+
+    fn extra_left(&mut self, team: u16, index: u16, name: &[u8]) {
+        NoWorldSquad.extra_left(team, index, name);
+    }
+
+    fn after_sale(&mut self, state: &mut CareerState, team: u16, slot: u16) {
+        NoWorldSquad.after_sale(state, team, slot);
+    }
+
+    fn take_added(&mut self, state: &mut CareerState) -> bool {
+        NoWorldSquad.take_added(state)
+    }
+
+    fn club_loaded(&mut self, state: &mut CareerState) {
+        NoWorldSquad.club_loaded(state);
+    }
+
+    fn job_change(&mut self, state: &mut CareerState) {
+        NoWorldSquad.job_change(state);
+    }
+}

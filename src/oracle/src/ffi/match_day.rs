@@ -411,6 +411,11 @@ pub(crate) fn keep_pointers(keep: bool) {
     KEEP_POINTERS.store(keep, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// Whether the career's competitions' pointers are kept between the calls ([`KEEP_POINTERS`]).
+pub(crate) fn pointers_kept() -> bool {
+    KEEP_POINTERS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// The career's competitions' pointers cleared, unless they are kept ([`KEEP_POINTERS`]).
 fn clear_pointers() {
     if KEEP_POINTERS.load(std::sync::atomic::Ordering::SeqCst) {

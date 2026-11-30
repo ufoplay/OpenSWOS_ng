@@ -17,11 +17,15 @@ mod squad_names;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use career_harness::told::Told;
 use openswos_career_save_resource::SeasonInformation;
+use openswos_common::TeamFileNumber;
+use openswos_core::career::after_match::after_match;
 use openswos_core::career::auto_advance::{Running, Shown};
 use openswos_core::career::autopilot::{Autopilot, HubAction, club_simulated, hub_action};
-use openswos_core::career::board::confidence_score;
+use openswos_core::career::board::{BoardError, confidence_score};
 use openswos_core::career::calendar::NoCalendarComponents;
+use openswos_core::career::chairman::Others;
 use openswos_core::career::european_entries::TMD_POOL;
 use openswos_core::career::finances::NoWorldMoney;
 use openswos_core::career::from_record::RecordPlay;
@@ -34,13 +38,15 @@ use openswos_core::career::match_day::{
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::national::NationalTeam;
 use openswos_core::career::national_data::NationalData;
+use openswos_core::career::new_season::loaded::Loaded;
 use openswos_core::career::new_season::{NewSeason, held_prices};
 use openswos_core::career::new_season::{NewSeasonWorld, NoNewSeasonComponents};
 use openswos_core::career::offers::OfferWorld;
 use openswos_core::career::opening::OpeningData;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::play_offs::PlayOffsWorld;
-use openswos_core::career::roster::NoWorldSquad;
+use openswos_core::career::roster::{NoWorldSquad, Roster};
+use openswos_core::career::season_flow::{FlowError, FlowWorld, post_match_update};
 use openswos_core::career::season_record::{RecordComponents, fill_current_season};
 use openswos_core::career::season_start::StartPlay;
 use openswos_core::career::selection::SELECTED_TEAMS;
@@ -53,7 +59,7 @@ use openswos_core::career::trophies::{Class, Played as InPlay};
 use openswos_core::competition::cup::NoComponents;
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::league_phase::PhaseContests;
-use openswos_core::competition::place::{Searched, Zones, find_team};
+use openswos_core::competition::place::{PlaceError, Searched, Zones, find_team};
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_core::competition::start::Pitch;
@@ -62,7 +68,8 @@ use openswos_core::sim::RECORD_LEN;
 use openswos_core::world::LeagueRef;
 use openswos_core::world::{TableContent, World};
 use openswos_oracle::Oracle;
-use openswos_oracle::play::{DaySequence, MenuCommand};
+use openswos_oracle::career::RosterOutcome;
+use openswos_oracle::play::{DaySequence, MenuCommand, SeasonFlowCall};
 use openswos_oracle::rng::RandState;
 use openswos_rng::Generator;
 use openswos_save_json_resource::SaveString;
@@ -70,7 +77,8 @@ use openswos_test_utils::data::{find_ignoring_case, game_dir};
 use openswos_test_utils::{require, world_1996_97_path};
 use openswos_world_package_resource::{PackageFiles, WorldPackage};
 use season_harness::{
-    FileClubs, Ours, Setting, WORLD, compare, no_adjust, play_continued, play_prepared,
+    FileClubs, Ours, Played, Setting, WORLD, compare, compare_career, no_adjust, play_continued,
+    play_prepared,
 };
 use sim_setup::core_tactics;
 
@@ -363,7 +371,7 @@ fn a_club_outside_its_country_s_league_is_upstream_s() {
     let mut oracle = Oracle::lock();
     // The world's countries (upstream's table holds none past them) but a region's, whose
     // table upstream reads as no competition's (the national teams' files: no club's).
-    let regions: Vec<openswos_common::TeamFileNumber> = WORLD
+    let regions: Vec<TeamFileNumber> = WORLD
         .country_tables()
         .iter()
         .filter(|table| matches!(table.content, TableContent::Region(_)))
@@ -388,6 +396,10 @@ fn a_club_outside_its_country_s_league_is_upstream_s() {
 
 /// The match days a golden season plays at most (a season's calendar holds fewer).
 const MOST_DAYS: usize = 200;
+
+/// The match day a golden manager is sacked after, in the sacked season's test (every golden
+/// club's league's season longer).
+const SACKED_DAY: usize = 10;
 
 /// The text a tie of three or more scorers gives (upstream's `_aSeveral`).
 const SEVERAL: &[u8] = b"SEVERAL";
@@ -631,48 +643,14 @@ fn day_on_ours(
     let world = &golden.world;
     let params = CareerParams::default();
     let rules = ours.simulation.session.rules.status;
-    let outside = |country: u8, division: u8| {
-        world.outside_league(openswos_common::TeamFileNumber(country), division)
-    };
     let offers = OfferWorld {
         params: &params,
-        outside_league: outside,
+        outside_league: outside_of(world),
         top_twelve: false,
         rules,
     };
     let national = &golden.national;
-    let jobs = JobWorld {
-        national: national.teams(),
-        picks: national.job_offer_pick(),
-        hiring: national.hiring(),
-        outside_league: outside,
-        confidence: |state: &CareerState| {
-            let mut split = SplitState::default();
-            let zones = Zones {
-                splits: world.splits(),
-                state: &mut split,
-            };
-            confidence_score(state, zones, &|number| held_prices(state, number))
-        },
-        place: |state: &CareerState, team: u16| {
-            let mut split = SplitState::default();
-            let zones = Zones {
-                splits: world.splits(),
-                state: &mut split,
-            };
-            let primary = CareerSlot::Primary
-                .buffer(state)
-                .expect("the league's slot");
-            find_team(
-                Searched::Slot(&primary),
-                team,
-                (false, false),
-                Some(zones),
-                &|number| held_prices(state, number),
-            )
-            .map(|found| found.place)
-        },
-    };
+    let jobs = jobs_of(golden);
     let mut money = NoWorldMoney;
     let reader = ours.play.reader;
     let selection = ours.play.selection;
@@ -686,30 +664,6 @@ fn day_on_ours(
     };
     let schedule = |size: u8| world.schedules().of_size(size).cloned();
     let friendly = |competition: &RunningCompetition| national.is_friendly(competition);
-    let none = |_: &RunningCompetition| false;
-    let mut components = NoMatchDayComponents;
-    let texts = world.texts();
-    let mut play = DayPlay {
-        schedule: &schedule,
-        splits: world.splits(),
-        phases: NO_PHASES,
-        split: &mut *ours.play.split,
-        host: &mut *ours.play.host,
-        hooks: &mut *ours.play.hooks,
-        stages: StageRules {
-            reset_names: ResetNames {
-                tournament: texts.tournament_reset_name(),
-                league: texts.league_reset_name(),
-                cup: texts.cup_reset_name(),
-            },
-            own_draw: None,
-            splits: world.splits(),
-            phases: NO_PHASES,
-        },
-        friendly: &friendly,
-        tour: &none,
-        components: &mut components,
-    };
     let league = league_of(world, ours.state.scalars.sel_team_number);
     let mut split = SplitState::default();
     let mut host = phase_host::Quiet;
@@ -754,25 +708,155 @@ fn day_on_ours(
         components: &mut calendar_components,
         fill: &mut fill,
     };
-    let mut calls = DayCalls {
-        play: &mut play,
-        records: &mut records,
-        play_offs: &mut play_offs,
-        driver: recorded,
-        played: classes,
-        calendar: &mut calendar,
-    };
     let flags = DayFlags {
         running: Running::default(),
         game: Game::Career,
     };
-    next_match(
-        &mut ours.state,
-        (&mut ours.competition, &mut ours.tournament),
-        &mut calls,
-        (&mut *ours.simulation, flags),
-        &mut ours.rng,
-    )
+    with_day_play(&mut *ours.play, golden, |play| {
+        let mut calls = DayCalls {
+            play,
+            records: &mut records,
+            play_offs: &mut play_offs,
+            driver: recorded,
+            played: classes,
+            calendar: &mut calendar,
+        };
+        next_match(
+            &mut ours.state,
+            (&mut ours.competition, &mut ours.tournament),
+            &mut calls,
+            (&mut *ours.simulation, flags),
+            &mut ours.rng,
+        )
+    })
+}
+
+/// Whether a club of a country and division of `world` plays outside its league.
+fn outside_of(world: &World) -> impl Fn(u8, u8) -> bool + Copy + '_ {
+    |country: u8, division: u8| world.outside_league(TeamFileNumber(country), division)
+}
+
+/// Whether a club of a country and division plays outside its league.
+type Outside<'a> = Box<dyn Fn(u8, u8) -> bool + 'a>;
+
+/// The board's confidence in a career.
+type Confidence<'a> = Box<dyn Fn(&CareerState) -> Result<i16, BoardError> + 'a>;
+
+/// A team's place in a career's club's league.
+type Place<'a> = Box<dyn Fn(&CareerState, u16) -> Result<u16, PlaceError> + 'a>;
+
+/// The job offers' world of the golden careers.
+type GoldenJobs<'a> = JobWorld<'a, Outside<'a>, Confidence<'a>, Place<'a>>;
+
+/// The job offers' world of the golden careers' world `golden`: its national teams, the
+/// board's confidence and a team's place in the club's league by the career's cache's prices.
+fn jobs_of(golden: &Golden) -> GoldenJobs<'_> {
+    let world = &golden.world;
+    let national = &golden.national;
+    JobWorld {
+        national: national.teams(),
+        picks: national.job_offer_pick(),
+        hiring: national.hiring(),
+        outside_league: Box::new(outside_of(world)),
+        confidence: Box::new(|state: &CareerState| {
+            let mut split = SplitState::default();
+            let zones = Zones {
+                splits: world.splits(),
+                state: &mut split,
+            };
+            confidence_score(state, zones, &|number| held_prices(state, number))
+        }),
+        place: Box::new(|state: &CareerState, team: u16| {
+            let mut split = SplitState::default();
+            let zones = Zones {
+                splits: world.splits(),
+                state: &mut split,
+            };
+            let primary = CareerSlot::Primary
+                .buffer(state)
+                .expect("the league's slot");
+            find_team(
+                Searched::Slot(&primary),
+                team,
+                (false, false),
+                Some(zones),
+                &|number| held_prices(state, number),
+            )
+            .map(|found| found.place)
+        }),
+    }
+}
+
+/// `run` with a day's play of the golden careers' world `golden` (its schedules, its texts' reset
+/// names, its friendly), on the harness's play `play` (its split's state, its host, its hooks).
+fn with_day_play<F, S, T>(
+    play: &mut RecordPlay<'_, F, S>,
+    golden: &Golden,
+    run: impl FnOnce(&mut DayPlay<'_>) -> T,
+) -> T {
+    let world = &golden.world;
+    let schedule = |size: u8| world.schedules().of_size(size).cloned();
+    let friendly = |competition: &RunningCompetition| golden.national.is_friendly(competition);
+    let none = |_: &RunningCompetition| false;
+    let mut components = NoMatchDayComponents;
+    let texts = world.texts();
+    let mut day = DayPlay {
+        schedule: &schedule,
+        splits: world.splits(),
+        phases: NO_PHASES,
+        split: &mut *play.split,
+        host: &mut *play.host,
+        hooks: &mut *play.hooks,
+        stages: StageRules {
+            reset_names: ResetNames {
+                tournament: texts.tournament_reset_name(),
+                league: texts.league_reset_name(),
+                cup: texts.cup_reset_name(),
+            },
+            own_draw: None,
+            splits: world.splits(),
+            phases: NO_PHASES,
+        },
+        friendly: &friendly,
+        tour: &none,
+        components: &mut components,
+    };
+    run(&mut day)
+}
+
+/// Ours' sacked manager's season played out after his match (`Career_PostMatchUpdate`), its
+/// world `golden`'s, its competitions' classes `classes`, its competitions in play `begun`'s.
+fn post_match_on_ours(
+    ours: &mut Ours<'_, '_>,
+    (golden, classes, begun): (&Golden, &InPlay, &NewSeason),
+) -> Result<(), FlowError> {
+    let params = CareerParams::default();
+    let jobs = jobs_of(golden);
+    let loaded = Loaded {
+        in_play: begun.in_play,
+        cups: begun.cups,
+    };
+    let world = FlowWorld {
+        params: &params,
+        reader: ours.play.reader,
+        jobs: &jobs,
+        played: classes,
+        loaded: &loaded,
+        records: &NoOwnTrophies,
+        several: SEVERAL,
+    };
+    let shown = &mut ours.shown;
+    let mut show = |_: &mut RunningCompetition, menu| shown.push(menu);
+    with_day_play(&mut *ours.play, golden, |play| {
+        post_match_update(
+            &mut ours.state,
+            (&mut ours.competition, &mut ours.tournament),
+            &world,
+            (play, &mut *ours.simulation),
+            (Game::Career, &mut show),
+            &mut ours.rng,
+        )
+    })
 }
 
 /// The league of club `club`'s country.
@@ -797,18 +881,37 @@ fn a_golden_season_s_match_days_are_upstream_s() {
     let mut oracle = Lockstep::of(&mut oracle);
     let empty = empty_lists(&mut oracle);
     for (index, golden_club) in GOLDEN.into_iter().enumerate() {
-        golden_season(&mut oracle, &golden, (golden_club, index), &empty);
+        golden_season(&mut oracle, &golden, (golden_club, index), (&empty, None));
+    }
+}
+
+#[test]
+fn a_sacked_golden_manager_s_season_is_upstream_s() {
+    let game = require!(game_dir());
+    let golden = Golden::of(&game);
+    let mut oracle = Oracle::lock();
+    let mut oracle = Lockstep::of(&mut oracle);
+    let empty = empty_lists(&mut oracle);
+    for (index, golden_club) in GOLDEN.into_iter().enumerate() {
+        let sackings = golden_season(
+            &mut oracle,
+            &golden,
+            (golden_club, index),
+            (&empty, Some(SACKED_DAY)),
+        );
+        assert_eq!(sackings, 1, "{golden_club:?}: sacked on day {SACKED_DAY}");
     }
 }
 
 /// Golden club `club`'s first season, case `index`: begun, then each NEXT MATCH day on both
-/// sides, compared, to the season's end.
+/// sides, compared, to the season's end; its manager sacked after the match of day `sack`, when
+/// given (as the chairman sacks him: `_youreSacked` set). The sackings played out.
 fn golden_season(
     oracle: &mut Oracle,
     golden: &Golden,
     (club_label, index): ((&str, &[u8]), usize),
-    empty: &[Vec<u8>],
-) {
+    (empty, sack): (&[Vec<u8>], Option<usize>),
+) -> usize {
     let params = CareerParams::default();
     let session = ((false, false, false, false), season_harness::SEASONAL);
     let club = club_of(&golden.files, club_label);
@@ -816,31 +919,20 @@ fn golden_season(
     let name = format!("{} {}", club_label.0, String::from_utf8_lossy(club_label.1));
     let (mut carried, begun) = begin(oracle, golden, (&setting, &name));
     let classes = classes_of(&begun);
+    let mut sackings = 0;
     for day in 0..MOST_DAYS {
         match hub_action(&carried.state, &params) {
             HubAction::NextMatch => {}
-            HubAction::FinishSeason | HubAction::ContinueCareer | HubAction::Over => return,
+            HubAction::FinishSeason | HubAction::ContinueCareer | HubAction::Over => {
+                return sackings;
+            }
         }
         let id = format!("{name}, day {day}");
         let mut recorded = Recorded::default();
-        let (outcome, mut played) = play_continued(
-            oracle,
-            &setting,
-            &carried,
-            |ours| {
-                club_simulated(&mut ours.state);
-                // The session's day the career's (upstream's simulation reads its globals).
-                let scalars = &ours.state.scalars;
-                let (season, seed) = (scalars.current_season_showing, scalars.new_random_seed_copy);
-                for session in [&mut ours.simulation.session, &mut ours.preparation.session] {
-                    session.day.season = season;
-                    session.day.seed = seed;
-                    // A club's career: a simulated match's statuses apply.
-                    session.statuses_apply = true;
-                }
-            },
-            |ours| day_on_ours(ours, (golden, &classes), &mut recorded),
-        );
+        let (outcome, mut played) =
+            play_continued(oracle, &setting, &carried, autopiloted, |ours| {
+                day_on_ours(ours, (golden, &classes), &mut recorded)
+            });
         outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
         played.shown.extend(recorded.shown);
         // A club's career: a simulated match's statuses apply (upstream's stub answers so).
@@ -853,7 +945,120 @@ fn golden_season(
             "{id}: upstream's menus took every choice: {left:?} left"
         );
         compare(oracle, &id, played.clone(), advanced);
-        carried = played;
+        after_the_match(oracle, golden, (&begun, &id), &mut played);
+        if sack == Some(day) {
+            played.state.scalars.youre_sacked = 1;
+        }
+        carried = if played.state.scalars.youre_sacked == 0 {
+            played
+        } else {
+            sackings += 1;
+            sacked(
+                oracle,
+                (golden, &setting),
+                (&classes, &begun),
+                (&played, &id),
+            )
+        };
     }
     panic!("{name}: the season past {MOST_DAYS} days");
+}
+
+/// The career `ours` as upstream's autopilot plays it: the club's matches simulated, the
+/// session's day the career's (upstream's simulation reads its globals), a simulated match's
+/// statuses applying (a club's career's).
+fn autopiloted(ours: &mut Ours<'_, '_>) {
+    club_simulated(&mut ours.state);
+    let scalars = &ours.state.scalars;
+    let (season, seed) = (scalars.current_season_showing, scalars.new_random_seed_copy);
+    for session in [&mut ours.simulation.session, &mut ours.preparation.session] {
+        session.day.season = season;
+        session.day.seed = seed;
+        session.statuses_apply = true;
+    }
+}
+
+/// The sacked manager's season of case `id` (ours `played`, its setting `setting`) played out
+/// after his match (`Career_PostMatchUpdate`) on both sides, compared: ours after it.
+fn sacked(
+    oracle: &mut Oracle,
+    (golden, setting): (&Golden, &Setting),
+    (classes, begun): (&InPlay, &NewSeason),
+    (played, id): (&Played, &str),
+) -> Played {
+    let id = format!("{id}, sacked");
+    let (outcome, after) = play_continued(oracle, setting, played, autopiloted, |ours| {
+        post_match_on_ours(ours, (golden, classes, begun))
+    });
+    outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
+    oracle.set_statuses_apply(true);
+    let session = ((false, false, false, false), season_harness::SEASONAL);
+    let advanced = oracle
+        .career_season_flow(session, SeasonFlowCall::PostMatch)
+        .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
+    compare(oracle, &id, after.clone(), advanced);
+    after
+}
+
+/// The career after case `id`'s match day (`UpdateCareerAfterMatch`) on both sides (ours
+/// `played`), its competitions in play `begun`'s: the messages shown and the records told left
+/// alike, then the career.
+fn after_the_match(
+    oracle: &mut Oracle,
+    golden: &Golden,
+    (begun, id): (&NewSeason, &str),
+    played: &mut Played,
+) {
+    let params = CareerParams::default();
+    let mut told = Told::default();
+    let mut roster = Roster {
+        params: &params,
+        numbering: golden.world.team_numbering(),
+        world: &mut told,
+    };
+    let mut split = SplitState::default();
+    let zones = Zones {
+        splits: golden.world.splits(),
+        state: &mut split,
+    };
+    let held = played.state.clone();
+    let prices = |number: u16| held_prices(&held, number);
+    let [secondary, tertiary] = begun.cups;
+    let done = after_match(
+        &mut played.state,
+        &mut roster,
+        (
+            Others {
+                secondary,
+                tertiary,
+            },
+            TICK,
+        ),
+        (zones, &prices),
+        &mut played.rng,
+    )
+    .unwrap_or_else(|error| panic!("{id}: after the match refused: {error}"));
+    let theirs = oracle
+        .career_after_match((begun.cups, TICK), &[], false)
+        .unwrap_or_else(|code| panic!("{id}: upstream halts after the match with {code:#06x}"));
+    let shown = done
+        .warning
+        .map(|message| (message.code(), Vec::new()))
+        .into_iter()
+        .chain(done.news.map(|news| (news.message.code(), news.name)))
+        .collect();
+    assert_eq!(
+        theirs,
+        RosterOutcome {
+            shown,
+            leaving: told.0,
+            answer: None
+        },
+        "{id}: after the match"
+    );
+    compare_career(
+        oracle,
+        &format!("{id}, after the match"),
+        (played.state.clone(), &played.rng, played.entrants.clone()),
+    );
 }

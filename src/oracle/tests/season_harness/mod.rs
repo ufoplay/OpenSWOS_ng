@@ -718,6 +718,17 @@ pub fn compare(oracle: &mut Oracle, id: &str, played: Played, advanced: Advanced
         })
         .collect();
     assert_eq!(ours_shown, menus, "{id}: the menus");
+    compare_career(oracle, id, (state, &rng, entrants));
+}
+
+/// Ours' career after case `id` (`state`, the generators `rng`, the qualified teams' caches
+/// `entrants`) and upstream's alike: the caches, the generators, the career, its save (upstream's
+/// career left as it was).
+pub fn compare_career(
+    oracle: &mut Oracle,
+    id: &str,
+    (state, rng, entrants): (CareerState, &Rng, Entrants),
+) {
     let Entrants {
         records,
         primary,
@@ -729,6 +740,20 @@ pub fn compare(oracle: &mut Oracle, id: &str, played: Played, advanced: Advanced
         oracle.european_entrants(),
         (records, primary, secondary, tertiary, holders),
         "{id}: the qualified teams' caches"
+    );
+    let state_of = |Generator {
+                        seed,
+                        xor_index,
+                        xor_key,
+                    }| RandState {
+        seed,
+        xor_index,
+        xor_key,
+    };
+    assert_eq!(
+        oracle.rand_state(),
+        state_of(rng.primary),
+        "{id}: the first generator"
     );
     let Generator {
         seed,
@@ -754,4 +779,7 @@ pub fn compare(oracle: &mut Oracle, id: &str, played: Played, advanced: Advanced
     state.scalars.rand_xor_key_2 = xor_key;
     assert_eq!(theirs_career, state, "{id}: the career after");
     saved::assert_saved(oracle, id, &state);
+    // Upstream's writer clears its strings' tails in memory (as ours' `to_save` does): its
+    // career ours' again, as compared, for a case played on.
+    load(oracle, &fields, &state).expect("the career restored");
 }

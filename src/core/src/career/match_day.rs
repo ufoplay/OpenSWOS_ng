@@ -36,7 +36,7 @@ pub use slot::{
     current_slot, play_after_match, simulate_until_club,
 };
 
-use super::auto_advance::{AdvanceError, CareerSquads, Running};
+use super::auto_advance::{AdvanceError, CareerSquads, Running, follow_competition_phase};
 use super::board::BoardError;
 use super::calendar::CalendarError;
 use super::finances::{WorldMoney, commit_balance};
@@ -457,12 +457,9 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             (&rules, &mut *self.play.split),
             &played,
         )?;
-        // Upstream mirrors the competition's month into the view's (`_viewRandomPhase`) as a
-        // phase ends.
+        // Upstream mirrors the competition's month into the view's as a phase ends.
         if competition.league_match_progress() != progress {
-            state.scalars.view_random_phase = competition.view_random_phase();
-            self.results
-                .follow_view_phase(state.scalars.view_random_phase);
+            follow_competition_phase(state, competition, self.results);
         }
         if sides.contains(&CAREER_CLUB) {
             state.scalars.career_match_simulated_flag = 1;
@@ -509,14 +506,12 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             (sides, [u16::from(home), u16::from(away)], decision.flags.0),
         )?;
         record_cup_match(competition, tournament, &played, &mut *self.play.hooks)?;
-        // Upstream mirrors the competition's month into the view's (`_viewRandomPhase`) as a
-        // round ends short of the cup's last month.
+        // Upstream mirrors the competition's month into the view's as a round ends short of
+        // the cup's last month.
         if competition.round_complete() != 0
             && u32::from(competition.cur_month_idx()) + 1 != u32::from(competition.total_matches())
         {
-            state.scalars.view_random_phase = competition.view_random_phase();
-            self.results
-                .follow_view_phase(state.scalars.view_random_phase);
+            follow_competition_phase(state, competition, self.results);
         }
         if sides.contains(&CAREER_CLUB) {
             state.scalars.career_match_simulated_flag = 1;
