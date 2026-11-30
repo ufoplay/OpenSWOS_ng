@@ -97,12 +97,16 @@ fn with_career<'s>(
 pub struct Simulation<'a, L> {
     /// The squads, as the matches leave them.
     pub squads: Squads,
-    /// The session: its day's month replaced by the competition's at each match.
+    /// The session: its day's month replaced at each match by the career's view phase when one
+    /// is set, else by the competition's.
     pub session: Session<'a>,
     /// The loader of the competition's teams.
     teams: L,
     /// The last normal time's state.
     last: Option<Simulated>,
+    /// The view's phase a career's match day simulates on (upstream `_viewRandomPhase`, the
+    /// calendar's and its competitions' phase changes'): none, each competition's own.
+    view_phase: Option<u8>,
 }
 
 impl<'a, L: Fn(TeamBytes) -> Option<LoadedTeam>> Simulation<'a, L> {
@@ -115,7 +119,20 @@ impl<'a, L: Fn(TeamBytes) -> Option<LoadedTeam>> Simulation<'a, L> {
             session,
             teams,
             last: None,
+            view_phase: None,
         }
+    }
+
+    /// The view's phase a career's match day simulates on from now on: none, each
+    /// competition's own.
+    pub fn set_view_phase(&mut self, phase: Option<u8>) {
+        self.view_phase = phase;
+    }
+
+    /// The view's phase a career's match day simulates on, none outside one.
+    #[must_use]
+    pub fn view_phase(&self) -> Option<u8> {
+        self.view_phase
     }
     /// The competition's teams loaded by `teams` from now on (a competition the career started
     /// since).
@@ -152,7 +169,9 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> MatchResults for Simulation<'_, L> 
     ) -> Result<Score, SimError> {
         let mut session = self.session;
         session.rules.status.mode = competition.substitutes_count();
-        session.day.phase = competition.view_random_phase();
+        session.day.phase = self
+            .view_phase
+            .unwrap_or_else(|| competition.view_random_phase());
         let [home, away] = self.squads.pair(sides)?;
         countdown([&mut *home, &mut *away], &session.rules, rng)?;
         for team in [&mut *home, &mut *away] {
@@ -298,6 +317,47 @@ mod tests {
         assert_eq!(rng, by_hand);
         let extra = simulation.extra_time(sides, &mut rng);
         assert!(extra.is_ok(), "{extra:?}");
+        // A career's day: the view's phase set, the matches simulated on it, not the
+        // competition's (a phase whose result differs from the competition's).
+        let on_phase = |phase: u8| {
+            let (mut home, mut away) = (squads.selected[1].clone(), squads.selected[0].clone());
+            let mut by_hand = Rng::default();
+            countdown([&mut home, &mut away], &rules, &mut by_hand).expect("counted down");
+            home.set_match_flags(0xFE);
+            away.set_match_flags(0xFE);
+            let day = Session {
+                day: Day {
+                    phase,
+                    ..session.day
+                },
+                ..session
+            };
+            simulate(
+                &competition,
+                &SETUP,
+                [&mut home, &mut away],
+                no_teams,
+                &day,
+                &mut by_hand,
+            )
+            .expect("simulated")
+        };
+        let competition_phase = competition.view_random_phase();
+        let career_phase = (0..=u8::MAX)
+            .find(|&phase| on_phase(phase) != on_phase(competition_phase))
+            .expect("a phase of another result");
+        let mut career = Simulation::new(squads.clone(), session, no_teams);
+        career.set_view_phase(Some(career_phase));
+        assert_eq!(career.view_phase(), Some(career_phase));
+        let mut rng = Rng::default();
+        let score = career.normal_time(&competition, sides, &SETUP, &mut rng);
+        let (expected, simulated) = on_phase(career_phase);
+        assert_eq!(score, Ok(expected));
+        assert_eq!(
+            career.last,
+            Some(simulated),
+            "the forms of the career's phase"
+        );
         assert!(simulation.penalties(sides, &mut rng).is_ok());
     }
 

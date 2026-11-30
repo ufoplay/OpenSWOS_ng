@@ -54,8 +54,8 @@ pub(super) fn repoint_slot_names() {
 }
 
 /// The career's game set up for upstream's calls: the career's teams, its matches' records,
-/// the slots' table, no play-offs' competition, the competition under way and the tournament's
-/// state cleared.
+/// the slots' table, no play-offs' competition (unless the pointers are kept, [`KEEP_POINTERS`]),
+/// the competition under way and the tournament's state cleared.
 fn set_up() {
     // SAFETY: plain writes of globals the lock's holder owns, the competition under way cleared
     // within its size.
@@ -63,7 +63,9 @@ fn set_up() {
         stubs::CAREER_TEAMS = true;
         stubs::CAREER_MATCH = true;
         typed::_careerCompetitionSlotPtrTable = slot_buffers();
-        typed::_diyCompetitionPtr = std::ptr::null_mut();
+        if !KEEP_POINTERS.load(std::sync::atomic::Ordering::SeqCst) {
+            typed::_diyCompetitionPtr = std::ptr::null_mut();
+        }
         (&raw mut diy::_diyCompetitionStart)
             .cast::<u8>()
             .write_bytes(0, IMAGE_LEN);
@@ -322,14 +324,7 @@ pub(crate) fn new_season(scratch: &[u8]) -> Result<(Advanced, crate::play::Messa
     // SAFETY: upstream's function on the globals set.
     let outcome =
         super::halting(|| unsafe { super::bindings::career_init_c::InitializeNewSeason() });
-    // SAFETY: plain writes of globals the lock's holder owns.
-    unsafe {
-        typed::_currentCompetitionPtr = std::ptr::null_mut();
-        typed::_secondaryCompetitionPtr = std::ptr::null_mut();
-        typed::_tertiaryCompetitionPtr = std::ptr::null_mut();
-        typed::_quaternaryCompetitionPtr = std::ptr::null_mut();
-        typed::_diyCompetitionPtr = std::ptr::null_mut();
-    }
+    clear_pointers();
     tear_down();
     let shown = super::career::take_shown();
     outcome.map(|()| ((image(), read(), Vec::new()), shown))
@@ -407,8 +402,20 @@ pub(crate) fn season_game(
     outcome.map(|()| (image(), read(), Vec::new()))
 }
 
-/// The career's competitions' pointers cleared.
+/// Whether the career's competitions' pointers are kept between the calls (a career played in
+/// lockstep: upstream's as its own calls leave them), else cleared before and after each.
+static KEEP_POINTERS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The career's competitions' pointers kept between the calls, or cleared ([`KEEP_POINTERS`]).
+pub(crate) fn keep_pointers(keep: bool) {
+    KEEP_POINTERS.store(keep, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The career's competitions' pointers cleared, unless they are kept ([`KEEP_POINTERS`]).
 fn clear_pointers() {
+    if KEEP_POINTERS.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe {
         typed::_currentCompetitionPtr = std::ptr::null_mut();

@@ -63,6 +63,9 @@ use crate::competition::schedule::Schedules;
 use crate::competition::tournament::OwnDraw;
 use crate::competition::uefa_coef::UefaSeeds;
 use crate::validation::{Invalid, Problems};
+
+/// The division of a club of no league (`Team_IsOutsideLeague`'s 4, a country of no league's).
+const NO_LEAGUE_DIVISION: u8 = 4;
 use openswos_world_rules_resource::{GroupLeague, TeamPool};
 
 /// A world, valid.
@@ -282,6 +285,35 @@ impl World {
     #[must_use]
     pub fn country_tables(&self) -> &[CountryTable] {
         &self.country_tables
+    }
+
+    /// Whether a club of country `country`'s file in division `division` plays outside the
+    /// country's league (upstream src/teams.c `Team_IsOutsideLeague`): past the divisions of its
+    /// table's first competition when that is a league; else in the division of none (a country
+    /// of no league, or a region's table, which upstream reads as no competition's: the
+    /// national teams' files, of no club).
+    #[must_use]
+    pub fn outside_league(&self, country: TeamFileNumber, division: u8) -> bool {
+        let first = self
+            .country_tables
+            .iter()
+            .find(|table| table.number == country)
+            .and_then(|table| match &table.content {
+                TableContent::Own { leagues, cups, .. } => leagues
+                    .first()
+                    .map(|&league| CompetitionRef::League(league))
+                    .or_else(|| cups.first().map(|&cup| CompetitionRef::Cup(cup))),
+                TableContent::Region(_) => None,
+            });
+        match first {
+            Some(CompetitionRef::League(league)) => {
+                usize::from(division) >= self.league(league).record.divisions.len()
+            }
+            Some(
+                CompetitionRef::Cup(_) | CompetitionRef::Tournament(_) | CompetitionRef::Playoff(_),
+            )
+            | None => division == NO_LEAGUE_DIVISION,
+        }
     }
 
     /// Its UEFA Cup berths.
@@ -800,6 +832,30 @@ mod tests {
             (2, 3, 1, 1)
         );
         assert_eq!(world.seed_buckets().len(), 1);
+    }
+
+    #[test]
+    fn a_club_past_its_country_s_league_s_divisions_plays_outside_it() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let england = crate::fixture::ENGLAND;
+        let table = world
+            .country_tables()
+            .iter()
+            .find(|table| table.number == england)
+            .expect("England's table");
+        let TableContent::Own { leagues, .. } = &table.content else {
+            panic!("a country's table");
+        };
+        let divisions = world.league(leagues[0]).record.divisions.len();
+        let last = u8::try_from(divisions).expect("few") - 1;
+        assert!(!world.outside_league(england, last), "its last division");
+        assert!(world.outside_league(england, last + 1), "past it");
+        let none = TeamFileNumber(u8::MAX);
+        assert!(
+            world.outside_league(none, NO_LEAGUE_DIVISION),
+            "no table: division 4"
+        );
+        assert!(!world.outside_league(none, 0));
     }
 
     #[test]

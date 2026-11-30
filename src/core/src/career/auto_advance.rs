@@ -144,6 +144,15 @@ pub trait CareerSquads: MatchResults {
     /// The last match's goals by each side's player record (`_team1GoalCounterByPlayer`,
     /// `_team2GoalCounterByPlayer`): none's before a match.
     fn scorers(&self) -> [[u8; CAREER_LINE_UP]; 2];
+
+    /// The view's phase a career's match day simulates on (upstream `_viewRandomPhase`, which
+    /// the calendar sets): none, each competition's own (a game outside a career's day). None
+    /// kept by results that simulate none.
+    fn set_view_phase(&mut self, _phase: Option<u8>) {}
+
+    /// The view's phase moved on to `phase` (a competition's phase change mirrored), when a
+    /// career's day set one.
+    fn follow_view_phase(&mut self, _phase: u8) {}
 }
 
 impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> CareerSquads for Simulation<'_, L> {
@@ -153,6 +162,16 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> CareerSquads for Simulation<'_, L> 
 
     fn scorers(&self) -> [[u8; CAREER_LINE_UP]; 2] {
         self.last_scorers()
+    }
+
+    fn set_view_phase(&mut self, phase: Option<u8>) {
+        Simulation::set_view_phase(self, phase);
+    }
+
+    fn follow_view_phase(&mut self, phase: u8) {
+        if self.view_phase().is_some() {
+            Simulation::set_view_phase(self, Some(phase));
+        }
     }
 }
 
@@ -291,6 +310,7 @@ fn play_league<N: TableTeams, R: CareerSquads>(
     // phase ends.
     if competition.league_match_progress() != progress {
         state.scalars.view_random_phase = competition.view_random_phase();
+        results.follow_view_phase(state.scalars.view_random_phase);
     }
     let sides = [played.sides.home, played.sides.away];
     if sides.contains(&CAREER_CLUB) {
@@ -350,6 +370,7 @@ fn play_cup<N, R: CareerSquads>(
         && u32::from(competition.cur_month_idx()) + 1 != u32::from(competition.total_matches())
     {
         state.scalars.view_random_phase = competition.view_random_phase();
+        results.follow_view_phase(state.scalars.view_random_phase);
     }
     if sides.contains(&CAREER_CLUB) {
         state.scalars.career_match_simulated_flag = 1;
@@ -902,6 +923,48 @@ pub(crate) mod tests {
         }
     }
 
+    /// Results of one goal at home, the view's phases they follow recorded.
+    struct Followed {
+        /// The results.
+        wins: HomeWins,
+        /// The phases followed, in turn.
+        phases: Vec<u8>,
+    }
+
+    impl MatchResults for Followed {
+        fn normal_time(
+            &mut self,
+            competition: &RunningCompetition,
+            sides: Sides,
+            setup: &MatchSetup,
+            rng: &mut Rng,
+        ) -> Result<Score, SimError> {
+            self.wins.normal_time(competition, sides, setup, rng)
+        }
+
+        fn extra_time(&mut self, sides: Sides, rng: &mut Rng) -> Result<Score, SimError> {
+            self.wins.extra_time(sides, rng)
+        }
+
+        fn penalties(&mut self, sides: Sides, rng: &mut Rng) -> Result<Score, SimError> {
+            self.wins.penalties(sides, rng)
+        }
+    }
+
+    impl CareerSquads for Followed {
+        fn squads_mut(&mut self) -> &mut Squads {
+            self.wins.squads_mut()
+        }
+
+        fn scorers(&self) -> [[u8; CAREER_LINE_UP]; 2] {
+            self.wins.scorers()
+        }
+
+        fn follow_view_phase(&mut self, phase: u8) {
+            self.phases.push(phase);
+        }
+    }
+
     /// No league phase's world.
     pub(crate) struct Quiet;
 
@@ -1019,6 +1082,27 @@ pub(crate) mod tests {
         assert_eq!(shown, [Shown::League { view_only: true }]);
         // The career club (team 3) played.
         assert_eq!(state.scalars.career_match_simulated_flag, 1);
+    }
+
+    #[test]
+    fn the_simulation_follows_the_view_s_phase_as_a_league_s_phase_ends() {
+        let mut state = state();
+        let mut competition = started();
+        let update = Running {
+            season_update: true,
+            ..Running::default()
+        };
+        let mut results = Followed {
+            wins: HomeWins(squads(None)),
+            phases: Vec::new(),
+        };
+        advanced_with(&mut state, (&mut competition, update), &mut results).expect("advanced");
+        assert!(!results.phases.is_empty(), "a phase ended");
+        assert_eq!(
+            results.phases.last(),
+            Some(&state.scalars.view_random_phase),
+            "the view's phase the last mirrored"
+        );
     }
 
     #[test]

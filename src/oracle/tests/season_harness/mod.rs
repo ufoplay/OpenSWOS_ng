@@ -355,6 +355,7 @@ pub struct Ours<'s, 'p> {
 
 /// Ours after a case: the career, the competition, the tournament's state, the generators, the
 /// caches, the menus.
+#[derive(Clone)]
 pub struct Played {
     /// The career.
     pub state: CareerState,
@@ -392,6 +393,29 @@ pub fn play_case<T>(
 pub fn play_prepared<T>(
     oracle: &mut Oracle,
     setting: &Setting,
+    prepare: impl FnOnce(&mut Ours<'_, '_>),
+    ours: impl FnOnce(&mut Ours<'_, '_>) -> T,
+) -> (T, Played) {
+    play_with(oracle, setting, None, prepare, ours)
+}
+
+/// [`play_prepared`] of the career `carried` (a step of ours before, alike upstream's): its
+/// career, its generators and its qualified teams' caches on both sides, then `prepare`'s.
+pub fn play_continued<T>(
+    oracle: &mut Oracle,
+    setting: &Setting,
+    carried: &Played,
+    prepare: impl FnOnce(&mut Ours<'_, '_>),
+    ours: impl FnOnce(&mut Ours<'_, '_>) -> T,
+) -> (T, Played) {
+    play_with(oracle, setting, Some(carried), prepare, ours)
+}
+
+/// [`play_prepared`], of the career `carried` when given ([`play_continued`]).
+fn play_with<T>(
+    oracle: &mut Oracle,
+    setting: &Setting,
+    carried: Option<&Played>,
     prepare: impl FnOnce(&mut Ours<'_, '_>),
     ours: impl FnOnce(&mut Ours<'_, '_>) -> T,
 ) -> (T, Played) {
@@ -544,6 +568,46 @@ pub fn play_prepared<T>(
         },
         shown: Vec::new(),
     };
+    if let Some(carried) = carried {
+        side.state = carried.state.clone();
+        side.rng = carried.rng.clone();
+        // The career's scalars of the second generator its own (the career's load writes them
+        // into upstream's generator).
+        let Generator {
+            seed,
+            xor_index,
+            xor_key,
+        } = carried.rng.secondary;
+        let scalars = &mut side.state.scalars;
+        (
+            scalars.seed_2,
+            scalars.rand_xor_index_2,
+            scalars.rand_xor_key_2,
+        ) = (seed, xor_index, xor_key);
+        side.entrants = carried.entrants.clone();
+        let Entrants {
+            records,
+            primary,
+            secondary,
+            tertiary,
+            holders,
+        } = carried.entrants.clone();
+        oracle.set_european_entrants(&(records, primary, secondary, tertiary, holders));
+        let [primary, secondary] = [carried.rng.primary, carried.rng.secondary].map(|generator| {
+            let Generator {
+                seed,
+                xor_index,
+                xor_key,
+            } = generator;
+            RandState {
+                seed,
+                xor_index,
+                xor_key,
+            }
+        });
+        oracle.set_rand_state(primary);
+        oracle.set_rand2_state(secondary);
+    }
     let generators = side.rng.clone();
     prepare(&mut side);
     side.rng = generators;

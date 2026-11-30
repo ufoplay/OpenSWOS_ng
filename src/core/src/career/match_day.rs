@@ -461,6 +461,8 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         // phase ends.
         if competition.league_match_progress() != progress {
             state.scalars.view_random_phase = competition.view_random_phase();
+            self.results
+                .follow_view_phase(state.scalars.view_random_phase);
         }
         if sides.contains(&CAREER_CLUB) {
             state.scalars.career_match_simulated_flag = 1;
@@ -513,6 +515,8 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             && u32::from(competition.cur_month_idx()) + 1 != u32::from(competition.total_matches())
         {
             state.scalars.view_random_phase = competition.view_random_phase();
+            self.results
+                .follow_view_phase(state.scalars.view_random_phase);
         }
         if sides.contains(&CAREER_CLUB) {
             state.scalars.career_match_simulated_flag = 1;

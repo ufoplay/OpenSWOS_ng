@@ -160,7 +160,8 @@ pub(super) fn store(
     slot.store(state, &buffer);
 }
 
-/// The teams the career holds for a match day, the results' squads and loads the career's.
+/// The teams the career holds for a match day, the results' squads and loads the career's, their
+/// simulations on the view's phase the calendar set.
 pub(super) fn ready<R: CareerLoads>(
     state: &CareerState,
     results: &mut R,
@@ -180,10 +181,13 @@ pub(super) fn ready<R: CareerLoads>(
     };
     let owned = held.clone();
     results.set_loads(Box::new(move |bytes| owned.loaded(bytes)));
+    // Upstream's simulation reads the view's phase the calendar set (`_viewRandomPhase`).
+    results.set_view_phase(Some(state.scalars.view_random_phase));
     Ok(held)
 }
 
-/// The results' squads back into the career.
+/// The results' squads back into the career, their simulations on each competition's phase
+/// again.
 pub(super) fn put_back<R: CareerLoads>(
     state: &mut CareerState,
     results: &mut R,
@@ -195,6 +199,7 @@ pub(super) fn put_back<R: CareerLoads>(
     if let Some(club) = squads.career.clone() {
         state.set_club(&club)?;
     }
+    results.set_view_phase(None);
     Ok(())
 }
 
@@ -686,6 +691,78 @@ pub(super) mod tests {
 
     impl CareerLoads for HomeWins {
         fn set_loads(&mut self, _: Loads) {}
+    }
+
+    /// Results simulating none, the view's phases set on them recorded.
+    struct PhasesSet {
+        /// The squads.
+        squads: Squads,
+        /// The phases set, in turn.
+        set: Vec<Option<u8>>,
+    }
+
+    impl crate::competition::results::MatchResults for PhasesSet {
+        fn normal_time(
+            &mut self,
+            _: &RunningCompetition,
+            _: crate::competition::results::Sides,
+            _: &crate::competition::results::MatchSetup,
+            _: &mut Rng,
+        ) -> Result<crate::competition::table::Score, crate::sim::SimError> {
+            panic!("no match");
+        }
+
+        fn extra_time(
+            &mut self,
+            _: crate::competition::results::Sides,
+            _: &mut Rng,
+        ) -> Result<crate::competition::table::Score, crate::sim::SimError> {
+            panic!("no match");
+        }
+
+        fn penalties(
+            &mut self,
+            _: crate::competition::results::Sides,
+            _: &mut Rng,
+        ) -> Result<crate::competition::table::Score, crate::sim::SimError> {
+            panic!("no match");
+        }
+    }
+
+    impl crate::career::auto_advance::CareerSquads for PhasesSet {
+        fn squads_mut(&mut self) -> &mut Squads {
+            &mut self.squads
+        }
+
+        fn scorers(&self) -> [[u8; crate::sim::CAREER_LINE_UP]; 2] {
+            [[0; crate::sim::CAREER_LINE_UP]; 2]
+        }
+
+        fn set_view_phase(&mut self, phase: Option<u8>) {
+            self.set.push(phase);
+        }
+    }
+
+    impl CareerLoads for PhasesSet {
+        fn set_loads(&mut self, _: Loads) {}
+    }
+
+    #[test]
+    fn a_slot_s_day_simulates_on_the_calendar_s_phase_then_each_competition_s() {
+        /// The calendar's phase of the fixture's day.
+        const PHASE: u8 = 7;
+        let mut state = career();
+        state.scalars.view_random_phase = PHASE;
+        let mut results = PhasesSet {
+            squads: Squads {
+                selected: Vec::new(),
+                career: None,
+            },
+            set: Vec::new(),
+        };
+        ready(&state, &mut results, Running::default()).expect("ready");
+        put_back(&mut state, &mut results).expect("put back");
+        assert_eq!(results.set, [Some(PHASE), None]);
     }
 
     /// The club's records counted, none kept.

@@ -479,6 +479,13 @@ impl Oracle {
         ffi::match_day::new_season(scratch)
     }
 
+    /// The career's competitions' pointers kept between the calls (`keep`: a career played in
+    /// lockstep, upstream's as its own calls leave them), or cleared before and after each (the
+    /// default: each call's career its own).
+    pub fn keep_competition_pointers(&mut self, keep: bool) {
+        ffi::match_day::keep_pointers(keep);
+    }
+
     /// Upstream's new career of club `team` at tick `tick` (`InitCareer`) on the career's
     /// globals: the competition, the tournament's state and no menus after, the chairman's
     /// messages shown.
