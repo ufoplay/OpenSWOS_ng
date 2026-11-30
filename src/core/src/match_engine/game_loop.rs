@@ -311,9 +311,8 @@ mod tests {
     use crate::match_engine::fade::FADE_SENTINEL;
     use crate::match_engine::form::GameTeam;
     use crate::match_engine::input::Controls;
-    use crate::match_engine::portable::{Pointer, RingByte, SpritesTableSlot};
-    use crate::match_engine::sprites::TEAM_PLAYERS;
-    use crate::match_engine::state::{GOAL_RING_LEN, LB_EXTRA_LEN};
+    use crate::match_engine::portable::{Pointer, RingByte};
+    use crate::match_engine::state::{LB_EXTRA_LEN, Shape};
     use crate::sim::{Day, MatchTeam, RECORD_LEN};
     use openswos_common::ByteReader;
     use openswos_game_style::Amiga50Hz;
@@ -343,22 +342,8 @@ mod tests {
 
     /// As [`kicked_off`], the state first `prepared`.
     fn kicked_off_from(rules: MatchRules, prepared: impl FnOnce(&mut MatchState)) -> Match {
-        let mut state = MatchState::default();
+        let mut state = MatchState::at_start(Shape::default());
         prepared(&mut state);
-        state.teams.top_team_data.sprites_table = Pointer::To(SpritesTableSlot(0));
-        state.teams.bottom_team_data.sprites_table = Pointer::To(SpritesTableSlot(TEAM_PLAYERS));
-        for (first, number) in [(0, 1), (TEAM_PLAYERS, 2)] {
-            for (ordinal, player) in
-                (1..).zip(SpritesTableSlot(first).players().expect("11 sprites"))
-            {
-                state.sprites[player].team_number = number;
-                state.sprites[player].player_ordinal = ordinal;
-            }
-        }
-        state.highlights.goal_base_ptr = Pointer::To(RingByte(0));
-        state.highlights.next_goal_ptr = Pointer::To(RingByte(
-            u16::try_from(GOAL_RING_LEN).expect("a ring's byte"),
-        ));
         // The game played, as the menus set it before the set-up.
         state.clock.play_game = 1;
         let kick_off = KickOff {

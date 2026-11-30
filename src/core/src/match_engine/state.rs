@@ -16,16 +16,23 @@ use openswos_rng::Generator;
 
 use super::ids::{AnimTable, FrameArray};
 use super::portable::{
-    GOAL_RING_BYTES, GOALIE_SKILL_TABLES, PITCH_TILES, Pointer, PortableError, TACTICS, TeamSide,
+    GOAL_RING_BYTES, GOALIE_SKILL_TABLES, PITCH_TILES, Pointer, PortableError, RingByte,
+    SpritesTableSlot, TACTICS, TeamSide,
 };
 use super::records::Sprite;
 use super::sound::Cues;
-use super::sprites::{SPRITES, SpriteId, TEAM_SPRITE_SLOTS};
+use super::sprites::{SPRITES, SpriteId, TEAM_PLAYERS, TEAM_SPRITE_SLOTS};
 
 pub use regions::*;
 
 /// The highlight ring's bytes, as an array's length.
 pub const GOAL_RING_LEN: usize = GOAL_RING_BYTES as usize;
+
+/// The top team's players' sprites' team number (`teamNumber`), the bottom team's.
+const TOP_TEAM: i16 = 1;
+
+/// See [`TOP_TEAM`].
+const BOTTOM_TEAM: i16 = 2;
 
 /// A gameplay mod's match words (`MOD_MATCH_WORDS`).
 pub const MOD_MATCH_WORDS: usize = 32;
@@ -228,6 +235,41 @@ impl MatchState {
             mod_words: shape.mod_words.then_some([0; MOD_MATCH_WORDS]),
             ..Self::default()
         }
+    }
+
+    /// The state of `shape` as the game holds it before a match (upstream's static data and
+    /// `InitSkinAndDefaultPointers`): each team's sprites' table its own (the top team's the
+    /// table's first eleven slots, the bottom team's the next), each of its players' sprites
+    /// its team's number and his ordinal, the highlights' ring its whole buffer.
+    ///
+    /// # Panics
+    ///
+    /// Never: the sprites' table holds both teams' eleven, the ring's end is a ring's byte.
+    #[must_use]
+    pub fn at_start(shape: Shape) -> Self {
+        let mut state = Self::of_shape(shape);
+        for (side, (first, number)) in [(0, TOP_TEAM), (TEAM_PLAYERS, BOTTOM_TEAM)]
+            .into_iter()
+            .enumerate()
+        {
+            let table = Pointer::To(SpritesTableSlot(first));
+            let data = if side == 0 {
+                &mut state.teams.top_team_data
+            } else {
+                &mut state.teams.bottom_team_data
+            };
+            data.sprites_table = table;
+            let players = SpritesTableSlot(first).players().expect("eleven sprites");
+            for (ordinal, player) in (1..).zip(players) {
+                state.sprites[player].team_number = number;
+                state.sprites[player].player_ordinal = ordinal;
+            }
+        }
+        state.highlights.goal_base_ptr = Pointer::To(RingByte(0));
+        // The ring's end (`goalBase` + `GOAL_RING_BYTES`).
+        let end = u16::try_from(GOAL_RING_BYTES).expect("a ring's byte");
+        state.highlights.next_goal_ptr = Pointer::To(RingByte(end));
+        state
     }
 
     /// Its optional regions.
@@ -689,5 +731,40 @@ mod tests {
                 .any(|&(name, _, view)| name == "_goalBase" && view)
         );
         assert_eq!(HUD_SPRITES.len(), 41);
+    }
+
+    #[test]
+    fn a_match_s_start_numbers_each_team_s_sprites_its_ring_whole() {
+        let state = MatchState::at_start(Shape::default());
+        let tables = [
+            &state.teams.top_team_data.sprites_table,
+            &state.teams.bottom_team_data.sprites_table,
+        ];
+        for (table, (first, number)) in tables
+            .into_iter()
+            .zip([(0, TOP_TEAM), (TEAM_PLAYERS, BOTTOM_TEAM)])
+        {
+            assert_eq!(*table, Pointer::To(SpritesTableSlot(first)));
+            let players = SpritesTableSlot(first).players().expect("eleven sprites");
+            let numbered: Vec<(i16, i16)> = players
+                .iter()
+                .map(|&player| {
+                    (
+                        state.sprites[player].team_number,
+                        state.sprites[player].player_ordinal,
+                    )
+                })
+                .collect();
+            let expected: Vec<(i16, i16)> = (1..=11).map(|ordinal| (number, ordinal)).collect();
+            assert_eq!(numbered, expected);
+        }
+        assert_eq!(state.highlights.goal_base_ptr, Pointer::To(RingByte(0)));
+        assert_eq!(
+            state.highlights.next_goal_ptr,
+            Pointer::To(RingByte(
+                u16::try_from(GOAL_RING_BYTES).expect("a ring's byte")
+            ))
+        );
+        assert_eq!(state.shape(), Shape::default());
     }
 }
