@@ -21,6 +21,7 @@ pub(crate) mod match_day;
 pub(crate) mod math;
 pub(crate) mod national_cups;
 pub(crate) mod play;
+pub(crate) mod played;
 pub(crate) mod rng;
 pub(crate) mod rules_library;
 pub(crate) mod running;
@@ -604,7 +605,7 @@ pub(crate) fn reset() {
     black_box(stubs::LongBench_LeagueMatch as extern "C-unwind" fn(_));
     black_box(stubs::CalculateViewResult as unsafe extern "C-unwind" fn(_, _, _, _, _, _, _, _, _));
     black_box(
-        stubs::InitializeInGameTeamsAndStartGame as extern "C-unwind" fn(_, _, _, _, _, _, _),
+        played::InitializeInGameTeamsAndStartGame as extern "C-unwind" fn(_, _, _, _, _, _, _),
     );
     black_box(stubs::LeaguePhase_Pair as extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::States_Pair as extern "C-unwind" fn(_, _) -> _);

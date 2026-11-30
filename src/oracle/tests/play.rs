@@ -13,6 +13,7 @@ mod sim_setup;
 mod simulated;
 
 mod phase_host;
+mod stand_in;
 
 use openswos_core::competition::league::Components;
 use openswos_core::competition::league_phase::PhaseContests;
@@ -35,12 +36,15 @@ use openswos_core::competition::schedule::Schedule;
 use openswos_core::competition::start::{LoadedTeam, Pitch};
 use openswos_core::competition::table::Line;
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
+use openswos_core::played::PlayedError;
+use openswos_core::played::selector::{FixtureError, Outcome, play_league_fixture};
 use openswos_core::sim::{PLAYERS as PLAYERS_HELD, Simulation, formation_orders};
 use openswos_core::world::{CompetitionRef, Source, TableContent, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::draw::Prices;
 use openswos_oracle::league::{CompiledRecord, CompiledSetup};
 use openswos_oracle::play::{MovesCounted, ResultSetup, Teams};
+use openswos_oracle::played::StandIn;
 use openswos_oracle::rng::RandState;
 use openswos_rng::{Generator, Rng};
 use openswos_team_resource::TeamControls;
@@ -52,6 +56,7 @@ use sim_setup::core_tactics;
 use simulated::{
     CAREER_PLACE, CAREER_TEAM, Recorded, england, generators_alike, squads_alike, variant,
 };
+use stand_in::{as_play, game_of, played_selector, playing, stand_in};
 
 /// The selected teams the stubbed loader gives, by ordinal.
 const SELECTED_TEAMS: usize = 160;
@@ -280,6 +285,69 @@ proptest! {
             teams: teams.clone(),
             goals: Some(goals),
         });
+        for (offset, (&mine, &upstream)) in ours.image().iter().zip(theirs.iter()).enumerate() {
+            prop_assert_eq!(mine, upstream, "competition byte {}", offset);
+        }
+        for (offset, (&mine, &upstream)) in our_state.image().iter().zip(their_state.iter()).enumerate() {
+            prop_assert_eq!(mine, upstream, "state byte {}", offset);
+        }
+    }
+
+    #[test]
+    fn a_played_fixture_is_upstream_s(
+        (image, schedule) in league(),
+        state in vec(any::<u8>(), STATE_LEN),
+        teams in teams(),
+        ((code, selector), squad_changes) in (played_selector(), 0..=1i16),
+        stand_in in stand_in(),
+    ) {
+        let state: [u8; STATE_LEN] = state.try_into().expect("a state");
+        // No groups: upstream names the game's round by them (`GetCupRoundString`, the view's
+        // text ours leaves), reading past its tables from a random image's.
+        let mut ours = RunningCompetition::from_image(&image);
+        ours.set_has_groups(0);
+        let image = *ours.image();
+        let mut our_state = TournamentState::from_image(&state);
+        let mut seen = None;
+        let mut play = playing(&mut seen, stand_in);
+        let played = play_league_fixture(
+            (&mut ours, &mut our_state),
+            (
+                &LeagueRules { schedule: Some(&schedule), splits: &[], phases: NO_PHASES },
+                &mut Components { split: &mut SplitState::default(), phase: &mut Quiet },
+            ),
+            (&mut Given::goals((0, 0)), &name_of(&teams)),
+            (selector, as_play(&mut play)),
+            &mut Rng::default(),
+        );
+        drop(play);
+        let garbage = match &played {
+            Err(FixtureError::League(error)) => refused_as_garbage(error),
+            Err(FixtureError::Game(PlayedError::PitchType(_))) => true,
+            Err(FixtureError::Game(_) | FixtureError::Cup(_)) | Ok(_) => false,
+        };
+        prop_assume!(!garbage, "{:?}", played);
+        let played = played.map_err(|error| TestCaseError::fail(format!("{error:?}")))?;
+        let (theirs, their_state, call) = Oracle::lock().play_league_fixture(
+            &ResultSetup {
+                competition: Box::new(image),
+                state: Box::new(state),
+                teams: teams.clone(),
+                goals: None,
+            },
+            (squad_changes, code.cast_signed()),
+            stand_in,
+        );
+        prop_assert_eq!(
+            matches!(played, Outcome::Canceled),
+            stand_in == StandIn::Canceled,
+            "canceled"
+        );
+        let call = call.ok_or_else(|| TestCaseError::fail("upstream started no match"))?;
+        let (game, sides) = seen.ok_or_else(|| TestCaseError::fail("ours played no match"))?;
+        prop_assert_eq!(game, game_of(&call), "the game");
+        prop_assert_eq!(call.friendly, 0);
+        prop_assert_eq!(call.is_career != 0, sides.home < 0 || sides.away < 0, "the career's");
         for (offset, (&mine, &upstream)) in ours.image().iter().zip(theirs.iter()).enumerate() {
             prop_assert_eq!(mine, upstream, "competition byte {}", offset);
         }

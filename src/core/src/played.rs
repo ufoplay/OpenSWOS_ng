@@ -9,6 +9,7 @@
 use thiserror::Error;
 
 pub mod line_up;
+pub mod selector;
 
 use crate::competition::results::Played;
 use crate::competition::running::RunningCompetition;
@@ -291,6 +292,35 @@ pub fn cup_game(competition: &RunningCompetition) -> Result<FixtureGame, PlayedE
         });
     }
     Ok(game)
+}
+
+/// Whether a played cup match's extra time and shoot-out are kept for the competition's asks
+/// (upstream `PlayDIYCupFixtureAndCacheResult`'s second legs and single matches; a first leg
+/// keeps its normal time alone, as a league's match does).
+///
+/// # Errors
+///
+/// [`PlayedError::Round`] for a round past its rules.
+pub fn cup_keeps_extra_parts(competition: &RunningCompetition) -> Result<bool, PlayedError> {
+    let round = competition.current_round_index();
+    let legs = usize::try_from(round)
+        .ok()
+        .filter(|&index| index < ROUND_RULES)
+        .map(|index| competition.cup_round_legs(index).cast_signed())
+        .ok_or(PlayedError::Round(round))?;
+    let single = SINGLE.contains(&legs) || competition.group_section_flag() != 0;
+    Ok(single || competition.competition_format() != FIRST_LEGS)
+}
+
+/// A played match's normal time alone (a league's, a cup's first leg's: upstream caches no other
+/// part, the caches of extra time and the shoot-out left as they were).
+#[must_use]
+pub const fn normal_time_alone(played: Played) -> Played {
+    Played {
+        normal_time: played.normal_time,
+        extra_time: None,
+        penalties: None,
+    }
 }
 
 /// A cup's rounds' rules (`roundLegs[6]`, `roundExtraTime[6]`, `roundPenalties[6]`).

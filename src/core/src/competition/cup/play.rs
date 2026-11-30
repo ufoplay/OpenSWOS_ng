@@ -533,13 +533,7 @@ pub fn decide_cup_match(
     results: &mut impl MatchResults,
     rng: &mut Rng,
 ) -> Result<CupResult, CupPlayError> {
-    if competition.total_matches_in_round() <= 0 {
-        return Err(CupPlayError::NoTies);
-    }
-    let fixture = cup_fixture(competition)?;
-    round_index(competition)?;
-    competition.set_match_started(1);
-    keep_progress(competition, tournament);
+    let fixture = begin_cup_match(competition, tournament)?;
     let tie = usize::from(competition.cup_current_match_index());
     let first_leg = if competition.competition_format() == 0 {
         (0, 0)
@@ -553,6 +547,27 @@ pub fn decide_cup_match(
         tie,
         decision,
     })
+}
+
+/// The cup's next match begun (upstream `DIY_PlayCupMatchAndAdvance` before its match): the
+/// round's tie found ([`cup_fixture`]), the match begun and kept in the tournament's state for a
+/// stage. A match the engine plays comes next; one canceled leaves the cup begun.
+///
+/// # Errors
+///
+/// [`CupPlayError`] when the round has no tie, or the match cannot be found.
+pub fn begin_cup_match(
+    competition: &mut RunningCompetition,
+    tournament: &mut TournamentState,
+) -> Result<CupFixture, CupPlayError> {
+    if competition.total_matches_in_round() <= 0 {
+        return Err(CupPlayError::NoTies);
+    }
+    let fixture = cup_fixture(competition)?;
+    round_index(competition)?;
+    competition.set_match_started(1);
+    keep_progress(competition, tournament);
+    Ok(fixture)
 }
 
 /// A decided match recorded ([`play_cup_match`]'s second part, which the career's statistics

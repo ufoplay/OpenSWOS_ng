@@ -44,7 +44,7 @@ fn cache(results: Option<&CachedResults>) {
 }
 
 /// The parts of the results upstream asked the simulation's stubs.
-fn taken() -> Taken {
+pub(crate) fn taken() -> Taken {
     // SAFETY: a plain read of a global the lock's holder owns.
     let (normal, extra, penalties) = unsafe { stubs::ASKED };
     Taken {
@@ -81,6 +81,17 @@ pub(crate) fn decide(setup: &CupMatchSetup, first_leg: (u16, u16)) -> Decided {
         flags,
         taken: taken(),
     }
+}
+
+/// The session of `setup` set, its results given the simulation's stubs (the caches empty).
+pub(crate) fn set_up_play(setup: &CupMatchSetup) {
+    set(setup);
+    cache(Some(
+        setup
+            .results
+            .as_ref()
+            .expect("a played match's results given"),
+    ));
 }
 
 /// `DIY_PlayCupMatchAndAdvance` of `setup`, simulated (mode 0).

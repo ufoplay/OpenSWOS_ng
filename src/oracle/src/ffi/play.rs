@@ -134,14 +134,10 @@ pub(crate) fn advance(before: &[u8; IMAGE_LEN], home: usize, away: usize) -> Box
 /// `DIY_PlayOrSimulateLeagueFixture` of `setup`, simulated (selector 0): its result cached, or
 /// upstream's simulation armed.
 pub(crate) fn play_result(setup: &ResultSetup) -> (Box<[u8; IMAGE_LEN]>, Box<[u8; STATE_LEN]>) {
-    set_teams(&setup.teams);
-    write_competition(&setup.competition);
-    write(&setup.state);
-    // SAFETY: plain writes to globals the lock's holder owns: the career's flags the stubs
-    // own, the cached result the match takes (a signed word: 0 and up).
+    set_up_result(setup);
+    // SAFETY: plain writes to globals the lock's holder owns: the cached result the match takes
+    // (a signed word: 0 and up).
     unsafe {
-        stubs::_gameType = 0;
-        stubs::_careerLoadedFlag = 0;
         if let Some((home, away)) = setup.goals {
             data::_cachedViewResultTeam1Goals = [home];
             data::_cachedViewResultTeam2Goals = [away];
@@ -158,6 +154,18 @@ pub(crate) fn play_result(setup: &ResultSetup) -> (Box<[u8; IMAGE_LEN]>, Box<[u8
     super::sim_play::disarm();
     played.expect("a league match does not halt");
     (image(), read())
+}
+
+/// The session of `setup` set: its teams, competition and tournament's state, no career game.
+pub(crate) fn set_up_result(setup: &ResultSetup) {
+    set_teams(&setup.teams);
+    write_competition(&setup.competition);
+    write(&setup.state);
+    // SAFETY: plain writes to globals the stubs own.
+    unsafe {
+        stubs::_gameType = 0;
+        stubs::_careerLoadedFlag = 0;
+    }
 }
 
 /// `DIY_UpdateLeagueQualifiers` of `image`, the tournament's state `state`, the teams `teams`.

@@ -354,9 +354,21 @@ pub struct LeagueResult {
     pub score: Score,
 }
 
+/// A league's fixture begun: its fixture, its sides, its match's setup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Begun {
+    /// The fixture.
+    pub fixture: Fixture,
+    /// Its sides.
+    pub sides: Sides,
+    /// Its match's setup.
+    pub setup: MatchSetup,
+}
+
 /// The league's next fixture's result ([`play_result`]'s first part, upstream's up to
 /// `ProcessDIYLeagueMatchResultAndCareerUpdates`'s result, which the career's records follow):
-/// the fixture found, the match begun and kept, its normal time asked of `results`.
+/// the fixture begun ([`begin_fixture`]), its normal time asked of `results`
+/// ([`fixture_result`]).
 ///
 /// # Errors
 ///
@@ -369,6 +381,50 @@ pub fn begin_result(
     teams: &impl TableTeams,
     rng: &mut Rng,
 ) -> Result<LeagueResult, PlayError> {
+    let begun = begin_fixture(competition, tournament, (rules, split), teams)?;
+    fixture_result(competition, &begun, results, rng)
+}
+
+/// The normal time of the fixture `begun` asked of `results` (drawn by `rng`; a match the
+/// engine played its cached result, `ProcessDIYLeagueMatchResultAndCareerUpdates`').
+///
+/// # Errors
+///
+/// [`PlayError::Match`] when the result cannot be given.
+pub fn fixture_result(
+    competition: &RunningCompetition,
+    begun: &Begun,
+    results: &mut impl MatchResults,
+    rng: &mut Rng,
+) -> Result<LeagueResult, PlayError> {
+    let Begun {
+        fixture,
+        sides,
+        setup,
+    } = *begun;
+    let score: Score = results.normal_time(competition, sides, &setup, rng)?;
+    Ok(LeagueResult {
+        fixture,
+        sides,
+        score,
+    })
+}
+
+/// The league's next fixture begun (upstream `DIY_PlayOrSimulateLeagueFixture` before its
+/// match): its fixture found ([`fixture`]), the match begun and kept in the tournament's state
+/// when the league is its stage; its sides and its setup (on neutral ground in a league played
+/// once each way round, the benches the league's). A match the engine plays comes next; one
+/// canceled leaves the league begun.
+///
+/// # Errors
+///
+/// [`PlayError`] when the fixture cannot be found.
+pub fn begin_fixture(
+    competition: &mut RunningCompetition,
+    tournament: &mut TournamentState,
+    (rules, split): (&LeagueRules<'_>, &mut SplitState),
+    teams: &impl TableTeams,
+) -> Result<Begun, PlayError> {
     let fixture = fixture(competition, rules, split, teams)?;
     competition.set_match_started(1);
     keep_progress(competition, tournament);
@@ -386,11 +442,10 @@ pub fn begin_result(
         home: competition.row(fixture.home).team,
         away: competition.row(fixture.away).team,
     };
-    let score: Score = results.normal_time(competition, sides, &setup, rng)?;
-    Ok(LeagueResult {
+    Ok(Begun {
         fixture,
         sides,
-        score,
+        setup,
     })
 }
 

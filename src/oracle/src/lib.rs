@@ -29,6 +29,8 @@ pub mod national_cups;
 #[cfg(not(oracle_unavailable))]
 pub mod play;
 #[cfg(not(oracle_unavailable))]
+pub mod played;
+#[cfg(not(oracle_unavailable))]
 pub mod rng;
 #[cfg(not(oracle_unavailable))]
 pub mod rules_library;

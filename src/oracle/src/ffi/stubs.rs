@@ -1724,21 +1724,6 @@ pub(crate) unsafe extern "C-unwind" fn Career_ApplyPostMatchPlayerStatModsIfCare
     }
 }
 
-/// A played match (src/game_init.c `InitializeInGameTeamsAndStartGame`): never reached, the
-/// oracle's league matches simulated.
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn InitializeInGameTeamsAndStartGame(
-    _randomize_pitch: i16,
-    _min_subs: i16,
-    _max_subs: i16,
-    _d3: i16,
-    _d7: i16,
-    _team1: *mut u8,
-    _team2: *mut u8,
-) {
-    unreachable!("the oracle's league matches are simulated");
-}
-
 /// A world's league phase and state championships pair and record their own matches
 /// (src/league_phase.c, src/states.c): a league phase's upstream's in a league-phase world a
 /// test sets, else none.
@@ -1969,8 +1954,14 @@ pub(crate) unsafe extern "C-unwind" fn GetStringLength(text: *const u8) -> u16 {
 /// `src` is null or a string ended by a 0; `dst` has room for it.
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C-unwind" fn StringCopy(src: *const u8, dst: *mut u8) -> *mut u8 {
-    // SAFETY: the caller's.
+    // SAFETY: the caller's; plain reads of globals the lock's holder owns, their addresses only.
     unsafe {
+        let round = (&raw mut _gameRound).cast::<u8>();
+        let game_text =
+            dst == (&raw mut _gameName).cast::<u8>() || dst == round || dst == round.add(1);
+        if GAME_TEXT_LEFT && game_text {
+            return dst;
+        }
         if src.is_null() {
             dst.write(0);
             return dst;
@@ -1985,6 +1976,18 @@ pub(crate) unsafe extern "C-unwind" fn StringCopy(src: *const u8, dst: *mut u8) 
             at += 1;
         }
     }
+}
+
+/// Whether the game's name and round (`_gameName`, `_gameRound`: the view's text) are left
+/// unwritten by [`StringCopy`]: a played fixture's, whose round's name upstream may take from
+/// past its table.
+pub(crate) static mut GAME_TEXT_LEFT: bool = false;
+
+unsafe extern "C" {
+    /// `_gameName`'s first byte.
+    static mut _gameName: u8;
+    /// `_gameRound`'s first byte.
+    static mut _gameRound: u8;
 }
 
 /// Upstream copies a country's table entries to its second team file (src/world.c): no

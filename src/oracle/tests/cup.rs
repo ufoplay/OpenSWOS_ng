@@ -14,6 +14,7 @@
 mod given;
 mod sim_setup;
 mod simulated;
+mod stand_in;
 
 use openswos_core::competition::cup::NoComponents;
 use std::sync::LazyLock;
@@ -31,13 +32,15 @@ use openswos_core::competition::cup::{
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::start::{LoadedTeam, Pitch};
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
+use openswos_core::played::selector::{FixtureError, Outcome, Selector, play_cup_fixture};
 use openswos_core::sim::{Simulation, formation_orders};
 use openswos_core::world::{CompetitionRef, Source, TableContent, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::cup::{CompiledCupSetup, CupSetup, KnockoutBytes, Layout, SelectedTeam};
-use openswos_oracle::cup_play::{CachedResults, CupMatchSetup, Taken};
+use openswos_oracle::cup_play::{CachedResults, CupMatchSetup};
 use openswos_oracle::draw::Prices;
 use openswos_oracle::league::CompiledRecord;
+use openswos_oracle::played::StandIn;
 use openswos_oracle::rng::RandState;
 use openswos_oracle::tables::country;
 use openswos_rng::{Generator, Rng};
@@ -50,6 +53,7 @@ use sim_setup::core_tactics;
 use simulated::{
     CAREER_PLACE, CAREER_TEAM, Recorded, Sim, england, generators_alike, squads_alike, variant,
 };
+use stand_in::{as_play, game_of, played_selector, playing, stand_in};
 
 /// The name pointer's bytes in the image (an address: the C's own; ours a mark, set alike).
 const NAME_POINTER: std::ops::Range<usize> = 40..48;
@@ -648,6 +652,123 @@ fn play_through(
     Err(TestCaseError::fail("a cup that never ends"))
 }
 
+/// The goals the home side scores in a cycle of three: a few stand-ins' draws replayed for ever
+/// otherwise.
+const LEADS: usize = 3;
+
+/// `stand_in` of the `number`th match played, its home side's goals raised by its place in a
+/// cycle.
+fn varied(stand_in: StandIn, number: usize) -> StandIn {
+    let StandIn::Played {
+        mut normal,
+        mut total,
+        penalties,
+        states,
+    } = stand_in
+    else {
+        return stand_in;
+    };
+    let lead = u16::try_from(number % LEADS).expect("a lead");
+    normal[0] += lead;
+    total[0] += lead;
+    StandIn::Played {
+        normal,
+        total,
+        penalties,
+        states,
+    }
+}
+
+/// Plays the cup started in `ours` and `theirs` to its end as [`play_through`] does, each match
+/// played by the engine (`plays`' selectors and stand-ins in turn: a canceled match leaves the
+/// cup begun, played again next), the parts not cached `results_of(seed, n)`'s: the game
+/// started, each step and the parts asked alike on both sides.
+fn play_through_played(
+    oracle: &mut Oracle,
+    (mut ours, mut theirs): (RunningCompetition, Box<[u8; IMAGE_LEN]>),
+    (teams, career_team): (&[SelectedTeam], SelectedTeam),
+    plays: &[((u16, Selector), StandIn)],
+    (rng, seed): (&mut Rng, u64),
+) -> Result<Ended, TestCaseError> {
+    let mut our_state = TournamentState::default();
+    let mut their_state = Box::new([0; STATE_LEN]);
+    let mut played_count = 0;
+    for (number, &((code, selector), stand_in)) in (0..MAX_MATCHES).zip(plays.iter().cycle()) {
+        let stand_in = varied(stand_in, played_count);
+        if stand_in != StandIn::Canceled {
+            played_count += 1;
+        }
+        let results = results_of(seed, number);
+        let mut given = Given::new(results);
+        let mut seen = None;
+        let mut play = playing(&mut seen, stand_in);
+        let played = play_cup_fixture(
+            (&mut ours, &mut our_state),
+            (&mut given, loader(teams, &career_team), &mut NoComponents),
+            (selector, as_play(&mut play)),
+            rng,
+        );
+        drop(play);
+        if let Err(FixtureError::Cup(error)) = played
+            && past_bracket(error)
+        {
+            return Ok(Ended::Refused(error));
+        }
+        let played =
+            played.map_err(|error| TestCaseError::fail(format!("match {number}: {error:?}")))?;
+        let (after, state_after, their_taken, call) = oracle.play_cup_fixture(
+            &CupMatchSetup {
+                competition: theirs,
+                state: their_state,
+                teams: teams.to_vec(),
+                career_team,
+                results: Some(results),
+            },
+            (0, code.cast_signed()),
+            stand_in,
+        );
+        (theirs, their_state) = (after, state_after);
+        let call = call.ok_or_else(|| TestCaseError::fail("upstream started no match"))?;
+        let (game, _) = seen.ok_or_else(|| TestCaseError::fail("ours played no match"))?;
+        prop_assert_eq!(game, game_of(&call), "match {}: the game", number);
+        prop_assert_eq!(
+            given.taken,
+            their_taken,
+            "match {}: the parts taken",
+            number
+        );
+        assert_played_alike(
+            &ours,
+            &our_state,
+            &theirs,
+            &their_state,
+            &format!("match {number}"),
+        )?;
+        if matches!(played, Outcome::Canceled) || ours.round_complete() == 0 {
+            continue;
+        }
+        if ours.competition_finished() != 0 {
+            return Ok(Ended::Finished(number + 1));
+        }
+        let advanced = next_round(&mut ours, &mut NoComponents);
+        if let Err(error) = advanced
+            && past_bracket(error)
+        {
+            return Ok(Ended::Refused(error));
+        }
+        prop_assert!(advanced.is_ok(), "after match {}: {:?}", number, advanced);
+        theirs = oracle.next_round(&theirs, &their_state);
+        assert_played_alike(
+            &ours,
+            &our_state,
+            &theirs,
+            &their_state,
+            &format!("after match {number}"),
+        )?;
+    }
+    Err(TestCaseError::fail("a cup that never ends"))
+}
+
 /// A cup's state for a tie: any image, its round's rules and its tie's formats any of upstream's
 /// codes.
 fn tie_state() -> impl Strategy<Value = [u8; IMAGE_LEN]> {
@@ -704,7 +825,7 @@ proptest! {
     ) {
         let competition = RunningCompetition::from_image(&image);
         let fixture = CupFixture { home_slot: 0, away_slot: 1, home: 0, away: 1 };
-        let mut given = Given { results, taken: Taken::default() };
+        let mut given = Given::new(results);
         let ours = decide(&competition, fixture, first_leg, &mut given, &mut Rng::default()).expect("decided");
         let teams: Vec<SelectedTeam> = (0..2).map(|_| SelectedTeam { prices: [0; 16], controls: 1 }).collect();
         let theirs = Oracle::lock().decide_tie(
@@ -766,6 +887,54 @@ proptest! {
             })
             .expect("started");
         let ended = play_through(&mut oracle, ours, theirs, &teams, career_team, &mut rng, seed, None)?;
+        if let Ended::Refused(error) = ended {
+            prop_assert!(past_bracket(error), "{:?}", error);
+        }
+    }
+
+    #[test]
+    fn a_cup_s_played_matches_are_upstream_s(
+        before in vec(any::<u8>(), IMAGE_LEN),
+        mut record in record(),
+        teams in vec(team(), SELECTED_TEAMS),
+        career_team in team(),
+        rand in any::<(u8, u8, u8)>(),
+        seed in any::<u64>(),
+        plays in vec((played_selector(), stand_in()), 1..16),
+    ) {
+        // A match played now and then: canceled for ever, a cup never ends.
+        prop_assume!(plays.iter().any(|&(_, stand_in)| stand_in != StandIn::Canceled));
+        let before: Box<[u8; IMAGE_LEN]> = before.into_boxed_slice().try_into().expect("an image");
+        record.num_rounds_override = 0;
+        let core_record = core_record(&record);
+        let name = record.names[0].clone().unwrap_or_else(|| CUP.to_vec());
+        let start = CupStart {
+            record: &core_record,
+            name: &name,
+            prefix: None,
+            default_name: DIY_CUP,
+            continental: false,
+            pitch: Pitch::Seasonal,
+        };
+        let (seed2, xor_index, xor_key) = rand;
+        let mut rng = Rng::default();
+        rng.secondary = Generator { seed: seed2, xor_index, xor_key };
+        let mut ours = RunningCompetition::from_image(&before);
+        prop_assume!(start_cup(&mut ours, &start, loader(&teams, &career_team), &mut NoComponents, &mut rng).is_ok());
+        let mut oracle = Oracle::lock();
+        oracle.set_rand2_state(RandState { seed: seed2, xor_index, xor_key });
+        let theirs = oracle
+            .start_cup(&CupSetup {
+                before: before.clone(),
+                record: record.clone(),
+                national: true,
+                continental: false,
+                pitch_type: SEASONAL,
+                teams: teams.clone(),
+                career_team,
+            })
+            .expect("started");
+        let ended = play_through_played(&mut oracle, (ours, theirs), (&teams, career_team), &plays, (&mut rng, seed))?;
         if let Ended::Refused(error) = ended {
             prop_assert!(past_bracket(error), "{:?}", error);
         }
