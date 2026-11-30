@@ -8,6 +8,8 @@
 
 use thiserror::Error;
 
+pub mod line_up;
+
 use crate::competition::results::Played;
 use crate::competition::running::RunningCompetition;
 use crate::competition::table::Score;

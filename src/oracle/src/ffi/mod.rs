@@ -15,6 +15,7 @@ pub(crate) mod league;
 pub(crate) mod league_phase;
 pub(crate) mod league_playoffs;
 pub(crate) mod league_split;
+pub(crate) mod line_up;
 pub(crate) mod match_call;
 pub(crate) mod match_day;
 pub(crate) mod math;
