@@ -299,6 +299,11 @@ pub(crate) extern "C-unwind" fn CupD_Step(_key: u8) {}
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SuperCup_Step(_key: u8) {}
 
+/// The 2026 Intercontinental Cup by the calendar's key (src/ic2026.c `Ic2026_Step`): none in the
+/// oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Ic2026_Step(_week: u16) {}
+
 /// A world's other confederations' ties' day (src/conti_season.c `Conti_Daily`): none in the
 /// oracle's worlds.
 #[unsafe(no_mangle)]
@@ -462,6 +467,12 @@ pub(crate) extern "C-unwind" fn CupD_RoundStringIndex(_comp_id: u8, _round: u16)
 /// See [`WorldPlayoff_RoundStringIndex`].
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SuperCup_RoundStringIndex(_comp_id: u8) -> i32 {
+    -1
+}
+
+/// See [`WorldPlayoff_RoundStringIndex`].
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Ic2026_RoundStringIndex(_comp_id: u8) -> i32 {
     -1
 }
 
@@ -1894,6 +1905,13 @@ pub(crate) extern "C-unwind" fn CupD_InSlot4() -> i32 {
 /// `SuperCup_InSlot4`): no world here.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SuperCup_InSlot4() -> i32 {
+    0
+}
+
+/// Whether the 2026 Intercontinental Cup's tie holds the play-offs' slot (src/ic2026.c
+/// `Ic2026_InSlot4`): no world here.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Ic2026_InSlot4() -> i32 {
     0
 }
 

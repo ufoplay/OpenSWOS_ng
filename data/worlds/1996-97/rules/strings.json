@@ -73,6 +73,10 @@
     "_aFourthRound": "FOURTH ROUND",
     "_aFriendly": "FRIENDLY",
     "_aFriendly_0": "FRIENDLY",
+    "_aIcAapCup": "AFR.-ASIA-PAC. CUP",
+    "_aIcAapPlayoff": "AFR.-ASIA-PAC. PLAY-OFF",
+    "_aIcChallenger": "CHALLENGER CUP",
+    "_aIcDerby": "DERBY OF THE AMERICAS",
     "_aInvTournament": "INV TOURNAMENT",
     "_aInvitationTour": "INVITATION TOURNAMENT",
     "_aJLeague": "J. LEAGUE",
@@ -174,6 +178,10 @@
     "_aRoundOneGame3",
     "_aConfSemiFinals",
     "_aConfFinal",
-    "_aMlsCup"
+    "_aMlsCup",
+    "_aIcAapPlayoff",
+    "_aIcAapCup",
+    "_aIcDerby",
+    "_aIcChallenger"
   ]
 }

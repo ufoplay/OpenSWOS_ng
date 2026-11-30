@@ -10,6 +10,7 @@ pub mod offers;
 pub mod player;
 pub mod pools;
 pub mod record;
+pub mod rows;
 pub mod save;
 pub mod scalars;
 pub mod season;
@@ -30,6 +31,7 @@ pub use offers::{JOB_OFFER_TEAM_NAME_LEN, JobOffer, TransferOffer};
 pub use player::{MarketPlayer, SavePlayer};
 pub use pools::{StatePools, TeamPool};
 pub use record::RecordTextError;
+pub use rows::{Ic2026, RetiredRow, SeasonExtraLine};
 pub use save::{
     CUP_PICK_LIST_LEN, CareerKind, CareerSave, CareerSaveError, CareerSaveFormat, NATIONAL_FILES,
 };

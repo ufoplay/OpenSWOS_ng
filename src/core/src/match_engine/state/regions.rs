@@ -811,6 +811,86 @@ pub struct ResultPanel {
     pub overlay_flag_backup: u16,
     /// `_currentPlayerIndicatorPosition`.
     pub current_player_indicator_position: u16,
+    /// `g_modKeeperDive`.
+    pub mod_keeper_dive: KeeperDive,
+}
+
+/// The height a dive is high from, as the game starts (src/mod_match.c `KEEPER_HEIGHT_NORMAL`).
+const KEEPER_HEIGHT_NORMAL: i16 = 6;
+
+/// The sides the game's dives 2 and 6 go, as the game starts (`g_modKeeperDive`'s `dir2`,
+/// `dir6`).
+const DIVE_SIDES: (i16, i16) = (2, 6);
+
+/// No stick held (`g_modKeeperDive`'s `stick` -1).
+const NO_STICK: i16 = -1;
+
+/// The keeper's dive a player chose in an online shoot-out (src/mod_match.c `g_modKeeperDive`,
+/// include/mod_api.h `ModKeeperDive`, PRACTICE's rules); as the game starts offline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct KeeperDive {
+    /// The keeper's team (1, 2; 0 none).
+    pub team: i16,
+    /// Dived by hand.
+    pub manual: i16,
+    /// The dive.
+    pub dive: i16,
+    /// The height from which a dive is high.
+    pub height: i16,
+    /// The side the game's dive 2 goes.
+    pub dir2: i16,
+    /// The side the game's dive 6 goes.
+    pub dir6: i16,
+    /// The stick (-1 none).
+    pub stick: i16,
+}
+
+impl Default for KeeperDive {
+    fn default() -> Self {
+        Self::START
+    }
+}
+
+impl KeeperDive {
+    /// As the game starts (upstream's initializer).
+    pub const START: Self = Self {
+        team: 0,
+        manual: 0,
+        dive: 0,
+        height: KEEPER_HEIGHT_NORMAL,
+        dir2: DIVE_SIDES.0,
+        dir6: DIVE_SIDES.1,
+        stick: NO_STICK,
+    };
+
+    /// Its words in upstream's order.
+    #[must_use]
+    pub const fn words(self) -> [i16; 7] {
+        [
+            self.team,
+            self.manual,
+            self.dive,
+            self.height,
+            self.dir2,
+            self.dir6,
+            self.stick,
+        ]
+    }
+
+    /// The dive of `words` in upstream's order.
+    #[must_use]
+    pub const fn of_words(words: [i16; 7]) -> Self {
+        let [team, manual, dive, height, dir2, dir6, stick] = words;
+        Self {
+            team,
+            manual,
+            dive,
+            height,
+            dir2,
+            dir6,
+            stick,
+        }
+    }
 }
 
 /// A long bench's places past the game's 16 and their names (long_bench.c, `SIM_LONGBENCH`).

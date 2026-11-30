@@ -29,6 +29,7 @@ pub mod hud;
 pub mod ids;
 pub mod input;
 pub mod keys;
+pub mod kit_variants;
 pub mod kits;
 pub mod match_setup;
 pub mod match_step;

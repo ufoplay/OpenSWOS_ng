@@ -130,7 +130,48 @@ openswos_common::byte_enum!(
     [Plain, ColouredSleeves, VerticalStripes, HorizontalStripes]
 );
 
-/// A kit, as a team record stores it.
+/// A kit byte's low nibble: its base code (a pattern, a colour).
+const LOW_NIBBLE: u8 = 0x0F;
+
+/// A nibble's bits.
+const NIBBLE_BITS: u8 = 4;
+
+/// A kit's variants (upstream include/kit_variants.h, SWOS United's): each of its bytes' high
+/// nibble, none 0: its shirt's pattern's extension and each colour's variant of its base colour.
+/// The original's files have none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct KitVariants {
+    /// The shirt's pattern's extension (`KitPattern_Ext`).
+    pub shirt_pattern: u8,
+    /// The stripes' colour's variant (`KitColour_Var`).
+    pub stripes: u8,
+    /// The main colour's.
+    pub basic: u8,
+    /// The shorts'.
+    pub shorts: u8,
+    /// The socks'.
+    pub socks: u8,
+}
+
+impl KitVariants {
+    /// None.
+    pub const NONE: Self = Self {
+        shirt_pattern: 0,
+        stripes: 0,
+        basic: 0,
+        shorts: 0,
+        socks: 0,
+    };
+
+    /// Whether it has none.
+    #[must_use]
+    pub fn is_none(&self) -> bool {
+        *self == Self::NONE
+    }
+}
+
+/// A kit, as a team record stores it: each byte's base code (its low nibble) and variant (its
+/// high nibble, [`KitVariants`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Kit {
     /// The shirt's pattern.
@@ -143,17 +184,28 @@ pub struct Kit {
     pub shorts: KitColour,
     /// The socks' colour.
     pub socks: KitColour,
+    /// Its bytes' variants.
+    #[serde(default, skip_serializing_if = "KitVariants::is_none")]
+    pub variants: KitVariants,
 }
 
 impl Kit {
     fn read(reader: &mut ByteReader<'_>) -> Result<Self, RecordError> {
         let [shirt_type, stripes, basic, shorts, socks] = reader.read_array()?;
+        let colour = |byte: u8| KitColour::try_from(byte & LOW_NIBBLE);
         Ok(Self {
-            shirt_type: ShirtType::try_from(shirt_type)?,
-            stripes: KitColour::try_from(stripes)?,
-            basic: KitColour::try_from(basic)?,
-            shorts: KitColour::try_from(shorts)?,
-            socks: KitColour::try_from(socks)?,
+            shirt_type: ShirtType::try_from(shirt_type & LOW_NIBBLE)?,
+            stripes: colour(stripes)?,
+            basic: colour(basic)?,
+            shorts: colour(shorts)?,
+            socks: colour(socks)?,
+            variants: KitVariants {
+                shirt_pattern: shirt_type >> NIBBLE_BITS,
+                stripes: stripes >> NIBBLE_BITS,
+                basic: basic >> NIBBLE_BITS,
+                shorts: shorts >> NIBBLE_BITS,
+                socks: socks >> NIBBLE_BITS,
+            },
         })
     }
 
@@ -164,13 +216,15 @@ impl Kit {
             basic,
             shorts,
             socks,
+            variants,
         } = *self;
+        let byte = |code: u8, variant: u8| code | variant << NIBBLE_BITS;
         writer.write_bytes(&[
-            u8::from(shirt_type),
-            u8::from(stripes),
-            u8::from(basic),
-            u8::from(shorts),
-            u8::from(socks),
+            byte(u8::from(shirt_type), variants.shirt_pattern),
+            byte(u8::from(stripes), variants.stripes),
+            byte(u8::from(basic), variants.basic),
+            byte(u8::from(shorts), variants.shorts),
+            byte(u8::from(socks), variants.socks),
         ]);
     }
 }
@@ -315,6 +369,19 @@ pub struct Team {
 }
 
 impl Team {
+    /// Its kits made the ten bytes `kits` (both kits' shirt type and four colours, a team file's
+    /// kits' appendix's).
+    ///
+    /// # Errors
+    ///
+    /// When a byte is not a kit's code (its low nibble not a shirt type or a kit colour).
+    pub fn set_kits(&mut self, kits: &[u8; 10]) -> Result<(), RecordError> {
+        let mut reader = ByteReader::new(kits);
+        self.primary_kit = Kit::read(&mut reader)?;
+        self.secondary_kit = Kit::read(&mut reader)?;
+        Ok(())
+    }
+
     /// Reads a team record.
     ///
     /// # Errors
@@ -471,6 +538,7 @@ mod tests {
                 basic: KitColour::White,
                 shorts: KitColour::Black,
                 socks: KitColour::Yellow,
+                variants: KitVariants::NONE,
             }
         );
         assert_eq!(
@@ -481,6 +549,7 @@ mod tests {
                 basic: KitColour::Blue,
                 shorts: KitColour::Blue,
                 socks: KitColour::Blue,
+                variants: KitVariants::NONE,
             }
         );
         assert_eq!(team.coach.text(), "ROY AITKEN");
@@ -608,6 +677,7 @@ mod tests {
             basic: KitColour::White,
             shorts: KitColour::Black,
             socks: KitColour::Purple,
+            variants: KitVariants::NONE,
         };
         let json = serde_json::to_value(kit).expect("serializes");
         assert_eq!(json["stripes"], "light_blue");

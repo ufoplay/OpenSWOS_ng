@@ -45,18 +45,61 @@ struct HeaderText {
     tactics: u8,
     league: u8,
     primary_shirt_type: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    primary_shirt_pattern: Option<u8>,
     primary_stripes_color: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    primary_stripes_variant: Option<u8>,
     primary_basic_color: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    primary_basic_variant: Option<u8>,
     primary_shorts_color: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    primary_shorts_variant: Option<u8>,
     primary_socks_color: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    primary_socks_variant: Option<u8>,
     secondary_shirt_type: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    secondary_shirt_pattern: Option<u8>,
     secondary_stripes_color: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    secondary_stripes_variant: Option<u8>,
     secondary_basic_color: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    secondary_basic_variant: Option<u8>,
     secondary_shorts_color: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    secondary_shorts_variant: Option<u8>,
     secondary_socks_color: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    secondary_socks_variant: Option<u8>,
     coach_name: SaveString,
     player_values_dirty: u8,
     player_numbers: [u8; PLAYERS_PER_TEAM],
+}
+
+/// A kit byte's low nibble (its base code: a pattern, a colour).
+const LOW_NIBBLE: u8 = 0x0F;
+
+/// A nibble's bits.
+const NIBBLE_BITS: u8 = 4;
+
+/// A kit byte of a header's base code `base` and variant `variant` (include/kit_variants.h: the
+/// variant the byte's high nibble, none without it).
+fn join(base: u8, variant: Option<u8>) -> u8 {
+    base | variant.unwrap_or_default() << NIBBLE_BITS
+}
+
+/// A kit byte's base code as a header writes it: its low nibble.
+const fn base(byte: u8) -> u8 {
+    byte & LOW_NIBBLE
+}
+
+/// A kit byte's variant as a header writes it: its high nibble, none without one.
+fn variant(byte: u8) -> Option<u8> {
+    let variant = byte >> NIBBLE_BITS;
+    (variant != 0).then_some(variant)
 }
 
 impl TryFrom<TeamText> for SaveTeam {
@@ -75,15 +118,25 @@ impl TryFrom<TeamText> for SaveTeam {
             tactics,
             league,
             primary_shirt_type,
+            primary_shirt_pattern,
             primary_stripes_color,
+            primary_stripes_variant,
             primary_basic_color,
+            primary_basic_variant,
             primary_shorts_color,
+            primary_shorts_variant,
             primary_socks_color,
+            primary_socks_variant,
             secondary_shirt_type,
+            secondary_shirt_pattern,
             secondary_stripes_color,
+            secondary_stripes_variant,
             secondary_basic_color,
+            secondary_basic_variant,
             secondary_shorts_color,
+            secondary_shorts_variant,
             secondary_socks_color,
+            secondary_socks_variant,
             coach_name,
             player_values_dirty,
             player_numbers,
@@ -99,16 +152,16 @@ impl TryFrom<TeamText> for SaveTeam {
             and_with_0xfe,
             tactics,
             league,
-            primary_shirt_type,
-            primary_stripes_color,
-            primary_basic_color,
-            primary_shorts_color,
-            primary_socks_color,
-            secondary_shirt_type,
-            secondary_stripes_color,
-            secondary_basic_color,
-            secondary_shorts_color,
-            secondary_socks_color,
+            join(primary_shirt_type, primary_shirt_pattern),
+            join(primary_stripes_color, primary_stripes_variant),
+            join(primary_basic_color, primary_basic_variant),
+            join(primary_shorts_color, primary_shorts_variant),
+            join(primary_socks_color, primary_socks_variant),
+            join(secondary_shirt_type, secondary_shirt_pattern),
+            join(secondary_stripes_color, secondary_stripes_variant),
+            join(secondary_basic_color, secondary_basic_variant),
+            join(secondary_shorts_color, secondary_shorts_variant),
+            join(secondary_socks_color, secondary_socks_variant),
         ]);
         writer.write_bytes(&name_slot::<COACH_NAME_LEN>("coach_name", &coach_name)?);
         writer.write_u8(player_values_dirty);
@@ -166,16 +219,26 @@ impl From<SaveTeam> for TeamText {
                 and_with_0xfe,
                 tactics,
                 league,
-                primary_shirt_type,
-                primary_stripes_color,
-                primary_basic_color,
-                primary_shorts_color,
-                primary_socks_color,
-                secondary_shirt_type,
-                secondary_stripes_color,
-                secondary_basic_color,
-                secondary_shorts_color,
-                secondary_socks_color,
+                primary_shirt_type: base(primary_shirt_type),
+                primary_shirt_pattern: variant(primary_shirt_type),
+                primary_stripes_color: base(primary_stripes_color),
+                primary_stripes_variant: variant(primary_stripes_color),
+                primary_basic_color: base(primary_basic_color),
+                primary_basic_variant: variant(primary_basic_color),
+                primary_shorts_color: base(primary_shorts_color),
+                primary_shorts_variant: variant(primary_shorts_color),
+                primary_socks_color: base(primary_socks_color),
+                primary_socks_variant: variant(primary_socks_color),
+                secondary_shirt_type: base(secondary_shirt_type),
+                secondary_shirt_pattern: variant(secondary_shirt_type),
+                secondary_stripes_color: base(secondary_stripes_color),
+                secondary_stripes_variant: variant(secondary_stripes_color),
+                secondary_basic_color: base(secondary_basic_color),
+                secondary_basic_variant: variant(secondary_basic_color),
+                secondary_shorts_color: base(secondary_shorts_color),
+                secondary_shorts_variant: variant(secondary_shorts_color),
+                secondary_socks_color: base(secondary_socks_color),
+                secondary_socks_variant: variant(secondary_socks_color),
                 coach_name: slot_name(&coach_name),
                 player_values_dirty,
                 player_numbers,

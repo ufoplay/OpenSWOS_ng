@@ -5,13 +5,17 @@
 //! second, both second), else the second team in one colour of its own, else in the first of
 //! the tie-break colours unlike the first team's kit, else red against blue; a kit chosen
 //! before the match worn as chosen (`SetInGameTeamsFirstKits`). The colours turned into the
-//! match's (`ConvertTeamColor`). The purple kit's palette is the view's.
-
-use thiserror::Error;
+//! match's (`ConvertTeamColor`). A kit's variants (src/kit_variants.c) read as their originals,
+//! two colours judged alike by the match's rule ([`KitRule`]: the original's tables, or the
+//! extended likeness of every colour). The purple kit's palette is the view's.
 
 use openswos_hil_resource::DosKit;
 
+use super::kit_variants::{KitRule, legacy, pattern_base, similar};
 use crate::sim::RECORD_LEN;
+
+/// The original's colours (the base colours and the legacy purple): its tables' entries.
+const LEGACY_COLOURS: usize = 11;
 
 /// The shirts' patterns (`SHIRT_*`): plain, coloured sleeves, vertical and horizontal stripes.
 const SHIRT_ORDINARY: u8 = 0;
@@ -29,16 +33,16 @@ const SHIRT_HORIZONTAL_STRIPES: u8 = 3;
 const KITS_AT: [usize; 2] = [26, 31];
 
 /// The match's colour of each team colour (`_shirtColorTable`).
-const SHIRT_COLOURS: [u8; 11] = [1, 2, 3, 6, 10, 11, 12, 13, 14, 15, 12];
+const SHIRT_COLOURS: [u8; LEGACY_COLOURS] = [1, 2, 3, 6, 10, 11, 12, 13, 14, 15, 12];
 
 /// Each colour's basic colours it clashes with, a bit a colour
 /// (`_conflictingBasicTeamColorsTable`).
-const BASIC_CLASHES: [u16; 11] = [
+const BASIC_CLASHES: [u16; LEGACY_COLOURS] = [
     0x01A1, 0x0002, 0x0164, 0x0218, 0x0058, 0x00A5, 0x0454, 0x00A1, 0x0105, 0x0208, 0x0440,
 ];
 
 /// Each colour's shorts and stripes colours it clashes with (`_conflictingShortsTeamColorsTable`).
-const SHORTS_CLASHES: [u16; 11] = [
+const SHORTS_CLASHES: [u16; LEGACY_COLOURS] = [
     0x01A3, 0x0283, 0x0164, 0x0218, 0x0058, 0x00E5, 0x0474, 0x00A3, 0x0105, 0x020A, 0x0440,
 ];
 
@@ -109,9 +113,6 @@ const SHIRTS_ALIKE: u16 = 5;
 /// See [`PATTERNS_DIFFER`].
 const SHORTS_ALIKE: u16 = 2;
 
-/// The bits of a clash's mask a colour can index (`int`'s: past them the shift is undefined).
-const CLASH_BITS: u8 = 32;
-
 /// A team file's kit: its shirt's pattern, its colours (stripes, basic, shorts, socks).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FileKit {
@@ -163,44 +164,33 @@ pub struct GameKits {
     pub secondary: DosKit,
 }
 
-/// Why the kits cannot be set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum KitError {
-    /// A colour past the colours' tables (upstream reads past them).
-    #[error("colour {0} is past the kits' colours")]
-    PastColours(u8),
-}
-
 /// Both in-game teams' kits from their files' (upstream `InitializeInGameTeamsAndStartGame`'s:
 /// each team's second kit from its file's first, `SetTeamSecondaryColors`; then the kits worn,
-/// `SetInGameTeamsPrimaryColors`, or a kit chosen before the match, `SetInGameTeamsFirstKits`).
-///
-/// # Errors
-///
-/// [`KitError`] when a colour upstream reads is past the colours' tables.
+/// `SetInGameTeamsPrimaryColors`, or a kit chosen before the match, `SetInGameTeamsFirstKits`),
+/// colours judged alike by `rule`.
+#[must_use]
 pub fn in_game_kits(
     top: &FileKits,
     bottom: &FileKits,
-    chosen: bool,
-) -> Result<[GameKits; 2], KitError> {
-    let secondary = [game_kit(top.primary)?, game_kit(bottom.primary)?];
+    (chosen, rule): (bool, KitRule),
+) -> [GameKits; 2] {
+    let secondary = [game_kit(top.primary), game_kit(bottom.primary)];
     let worn = if chosen {
-        measure(top, bottom)?;
-        [game_kit(top.primary)?, game_kit(bottom.primary)?]
+        [game_kit(top.primary), game_kit(bottom.primary)]
     } else {
-        worn_kits(top, bottom)?
+        worn_kits(top, bottom, rule)
     };
-    Ok([0, 1].map(|at| GameKits {
+    [0, 1].map(|at| GameKits {
         primary: worn[at],
         secondary: secondary[at],
-    }))
+    })
 }
 
 /// The kits worn (upstream `SetInGameTeamsPrimaryColors`): the first pair not too alike, else the
 /// second team in one colour of its own (its first kit's stripes, basic, shorts, its second's),
 /// else the tie-break's.
-fn worn_kits(top: &FileKits, bottom: &FileKits) -> Result<[DosKit; 2], KitError> {
-    let alike = measure(top, bottom)?;
+fn worn_kits(top: &FileKits, bottom: &FileKits, rule: KitRule) -> [DosKit; 2] {
+    let alike = measure(top, bottom, rule);
     let pairs = [
         (top.primary, bottom.primary),
         (top.primary, bottom.secondary),
@@ -209,7 +199,7 @@ fn worn_kits(top: &FileKits, bottom: &FileKits) -> Result<[DosKit; 2], KitError>
     ];
     for (likeness, (first, second)) in alike.into_iter().zip(pairs) {
         if likeness < TOO_ALIKE {
-            return Ok([game_kit(first)?, game_kit(second)?]);
+            return [game_kit(first), game_kit(second)];
         }
     }
     let own = |kit: FileKit| {
@@ -221,15 +211,14 @@ fn worn_kits(top: &FileKits, bottom: &FileKits) -> Result<[DosKit; 2], KitError>
         colours.push(kit.shorts);
         colours
     };
-    for colour in own(bottom.primary).into_iter().chain(own(bottom.secondary)) {
-        if one_colour_likeness(colour, top.primary)? < TOO_ALIKE {
-            return Ok([game_kit(top.primary)?, game_kit(one_colour(colour))?]);
-        }
-    }
-    for colour in TIE_BREAK_COLOURS {
-        if one_colour_likeness(colour, top.primary)? < TOO_ALIKE {
-            return Ok([game_kit(top.primary)?, game_kit(one_colour(colour))?]);
-        }
+    let unlike = |colour: u8| likeness(one_colour(colour), top.primary, rule) < TOO_ALIKE;
+    if let Some(colour) = own(bottom.primary)
+        .into_iter()
+        .chain(own(bottom.secondary))
+        .chain(TIE_BREAK_COLOURS)
+        .find(|&colour| unlike(colour))
+    {
+        return [game_kit(top.primary), game_kit(one_colour(colour))];
     }
     let plain = |colour: u8| FileKit {
         shirt_type: SHIRT_ORDINARY,
@@ -238,10 +227,10 @@ fn worn_kits(top: &FileKits, bottom: &FileKits) -> Result<[DosKit; 2], KitError>
         shorts: WHITE,
         socks: colour,
     };
-    Ok([game_kit(plain(RED))?, game_kit(plain(BLUE))?])
+    [game_kit(plain(RED)), game_kit(plain(BLUE))]
 }
 
-/// A kit all in `colour` (plain, its socks too).
+/// A kit all in `colour` (plain, its socks too; upstream `isSingleColorKitSimilar`'s).
 const fn one_colour(colour: u8) -> FileKit {
     FileKit {
         shirt_type: SHIRT_ORDINARY,
@@ -252,29 +241,24 @@ const fn one_colour(colour: u8) -> FileKit {
     }
 }
 
-/// The likeness of a kit all in `colour` against `kit` (upstream `isSingleColorKitSimilar`).
-fn one_colour_likeness(colour: u8, kit: FileKit) -> Result<i16, KitError> {
-    likeness(one_colour(colour), kit)
-}
-
 /// The four pairs' likeness (upstream `MeasureTeamKitsSimilarity`, `_teamKitsSimilarity`): both
 /// first kits, the first's against the second's second, the first's second against the
 /// second's first, both seconds.
-fn measure(top: &FileKits, bottom: &FileKits) -> Result<[i16; 4], KitError> {
-    Ok([
-        likeness(top.primary, bottom.primary)?,
-        likeness(top.primary, bottom.secondary)?,
-        likeness(top.secondary, bottom.primary)?,
-        likeness(top.secondary, bottom.secondary)?,
-    ])
+fn measure(top: &FileKits, bottom: &FileKits, rule: KitRule) -> [i16; 4] {
+    [
+        likeness(top.primary, bottom.primary, rule),
+        likeness(top.primary, bottom.secondary, rule),
+        likeness(top.secondary, bottom.primary, rule),
+        likeness(top.secondary, bottom.secondary, rule),
+    ]
 }
 
 /// How alike two kits are (upstream `GetTeamKitsSimilarityFactor`), 0 up; a striped shirt whose
 /// colours look like a plain one measured again as it, until neither does.
-fn likeness(first: FileKit, second: FileKit) -> Result<i16, KitError> {
+fn likeness(first: FileKit, second: FileKit, rule: KitRule) -> i16 {
     let (mut first, mut second) = (first, second);
     loop {
-        let factor = raw_likeness(first, second)?;
+        let factor = raw_likeness(first, second, rule);
         if factor.cast_signed() < TOO_ALIKE {
             let (first_plain, second_plain) = (as_plain(first), as_plain(second));
             if first_plain.is_some() || second_plain.is_some() {
@@ -283,19 +267,22 @@ fn likeness(first: FileKit, second: FileKit) -> Result<i16, KitError> {
                 continue;
             }
         }
-        return Ok(factor.cast_signed().max(0));
+        return factor.cast_signed().max(0);
     }
 }
 
-/// A striped `kit`'s look-alike plain shirt, if its colours are a look-alike's.
+/// A striped `kit`'s look-alike plain shirt, if its colours (their original's) are a
+/// look-alike's.
 fn as_plain(kit: FileKit) -> Option<FileKit> {
-    if kit.shirt_type != SHIRT_VERTICAL_STRIPES && kit.shirt_type != SHIRT_HORIZONTAL_STRIPES {
+    let pattern = pattern_base(kit.shirt_type);
+    if pattern != SHIRT_VERTICAL_STRIPES && pattern != SHIRT_HORIZONTAL_STRIPES {
         return None;
     }
+    let (stripes, basic) = (legacy(kit.stripes), legacy(kit.basic));
     STRIPES_AS_PLAIN
         .iter()
         .find(|&&[one, two, _]| {
-            (kit.stripes == one && kit.basic == two) || (kit.stripes == two && kit.basic == one)
+            (stripes == one && basic == two) || (stripes == two && basic == one)
         })
         .map(|&[_, _, plain]| FileKit {
             shirt_type: SHIRT_ORDINARY,
@@ -305,9 +292,13 @@ fn as_plain(kit: FileKit) -> Option<FileKit> {
         })
 }
 
-/// The likeness before the look-alikes (`_similarityFactor`, a word that wraps).
-fn raw_likeness(first: FileKit, second: FileKit) -> Result<u16, KitError> {
-    let (st1, st2) = (first.shirt_type, second.shirt_type);
+/// The likeness before the look-alikes (`_similarityFactor`, a word that wraps), each pattern its
+/// original's.
+fn raw_likeness(first: FileKit, second: FileKit, rule: KitRule) -> u16 {
+    let (st1, st2) = (
+        pattern_base(first.shirt_type),
+        pattern_base(second.shirt_type),
+    );
     let (d1, d3) = (first.stripes, first.shorts);
     let d2 = if st1 == SHIRT_ORDINARY {
         d1
@@ -320,26 +311,26 @@ fn raw_likeness(first: FileKit, second: FileKit) -> Result<u16, KitError> {
     } else {
         second.basic
     };
-    let basic = |one: u8, two: u8| clash(&BASIC_CLASHES, one, two);
-    let shorts = |one: u8, two: u8| clash(&SHORTS_CLASHES, one, two);
-    if (basic(d1, d5)? && basic(d2, d6)?) || (basic(d1, d6)? && basic(d2, d5)?) {
-        return Ok(UNLIKE);
+    let basic = |one: u8, two: u8| clash(rule, &BASIC_CLASHES, one, two);
+    let shorts = |one: u8, two: u8| clash(rule, &SHORTS_CLASHES, one, two);
+    if (basic(d1, d5) && basic(d2, d6)) || (basic(d1, d6) && basic(d2, d5)) {
+        return UNLIKE;
     }
     let plain_against_sleeves = (st1 == SHIRT_COLORED_SLEEVES && st2 == SHIRT_ORDINARY)
         || (st1 == SHIRT_ORDINARY && st2 == SHIRT_COLORED_SLEEVES);
-    if plain_against_sleeves && shorts(d1, d7)? && shorts(d3, d5)? {
-        return Ok(SLEEVES_CROSSED);
+    if plain_against_sleeves && shorts(d1, d7) && shorts(d3, d5) {
+        return SLEEVES_CROSSED;
     }
     let striped = |st: u8| st == SHIRT_VERTICAL_STRIPES || st == SHIRT_HORIZONTAL_STRIPES;
     if striped(st1)
         && striped(st2)
-        && (basic(d3, d5)? || basic(d3, d6)?)
-        && (basic(d7, d1)? || basic(d7, d2)?)
+        && (basic(d3, d5) || basic(d3, d6))
+        && (basic(d7, d1) || basic(d7, d2))
     {
-        return Ok(STRIPES_CROSSED);
+        return STRIPES_CROSSED;
     }
-    if st1 == SHIRT_COLORED_SLEEVES && st2 == SHIRT_COLORED_SLEEVES && basic(d1, d5)? {
-        return Ok(SLEEVES_CLASH);
+    if st1 == SHIRT_COLORED_SLEEVES && st2 == SHIRT_COLORED_SLEEVES && basic(d1, d5) {
+        return SLEEVES_CLASH;
     }
     let mut factor: u16 = 0;
     if st1 != st2 {
@@ -367,51 +358,55 @@ fn raw_likeness(first: FileKit, second: FileKit) -> Result<u16, KitError> {
         (d3, d6, SHORTS_ALIKE),
         (d3, d7, SHIRTS_ALIKE),
     ] {
-        if basic(one, two)? {
+        if basic(one, two) {
             factor = factor.wrapping_add(weight);
         }
     }
-    Ok(factor)
+    factor
 }
 
-/// Whether colour `one` clashes with `two` by `table` (upstream `AreBasicColorsConflicting`,
-/// `AreShortsAndStripeColorsConflicting`).
-fn clash(table: &[u16; 11], one: u8, two: u8) -> Result<bool, KitError> {
-    let mask = *table
-        .get(usize::from(one))
-        .ok_or(KitError::PastColours(one))?;
-    if two >= CLASH_BITS {
-        return Err(KitError::PastColours(two));
+/// Whether colour `one` clashes with `two` (upstream `AreBasicColorsConflicting`,
+/// `AreShortsAndStripeColorsConflicting`): under the extended rule by their likeness (one rule
+/// for both tables), else by `table`, each colour its original's.
+fn clash(rule: KitRule, table: &[u16; LEGACY_COLOURS], one: u8, two: u8) -> bool {
+    match rule {
+        KitRule::Extended => similar(one, two),
+        KitRule::Original => {
+            let mask = table
+                .get(usize::from(legacy(one)))
+                .copied()
+                .expect("an original's colour");
+            (mask >> legacy(two)) & 1 != 0
+        }
     }
-    Ok((u32::from(mask) >> two) & 1 != 0)
 }
 
 /// A file's kit in the match's colours (upstream `ConvertTeamKitColors`,
-/// `SetTeamSecondaryColors`): the shirt the stripes' colour, its stripes the basic one but on a
-/// plain shirt.
-fn game_kit(kit: FileKit) -> Result<DosKit, KitError> {
-    let shirt_type = i16::from(kit.shirt_type.cast_signed());
-    let shirt_colour = colour(kit.stripes)?;
-    let stripes_colour = if shirt_type != i16::from(SHIRT_ORDINARY) {
-        colour(kit.basic)?
-    } else {
+/// `SetTeamSecondaryColors`): its pattern its original's, the shirt the stripes' colour, its
+/// stripes the basic one but on a plain shirt.
+fn game_kit(kit: FileKit) -> DosKit {
+    let pattern = pattern_base(kit.shirt_type);
+    let shirt_colour = colour(kit.stripes);
+    let stripes_colour = if pattern == SHIRT_ORDINARY {
         shirt_colour
+    } else {
+        colour(kit.basic)
     };
-    Ok(DosKit {
-        shirt_type,
+    DosKit {
+        shirt_type: i16::from(pattern),
         shirt_colour,
         stripes_colour,
-        shorts_colour: colour(kit.shorts)?,
-        socks_colour: colour(kit.socks)?,
-    })
+        shorts_colour: colour(kit.shorts),
+        socks_colour: colour(kit.socks),
+    }
 }
 
-/// A team colour as the match's (upstream `ConvertTeamColor`).
-fn colour(team: u8) -> Result<i16, KitError> {
+/// A team colour as the match's (upstream `ConvertTeamColor`): its original's.
+fn colour(team: u8) -> i16 {
     SHIRT_COLOURS
-        .get(usize::from(team))
+        .get(usize::from(legacy(team)))
         .map(|&colour| i16::from(colour))
-        .ok_or(KitError::PastColours(team))
+        .expect("an original's colour")
 }
 
 #[cfg(test)]
@@ -439,7 +434,7 @@ mod tests {
         // Red (4) against blue (5), white shorts each.
         let top = kits(kit(0, 4, 4, 1), kit(0, 1, 1, 1));
         let bottom = kits(kit(0, 5, 5, 1), kit(0, 0, 0, 0));
-        let [first, second] = in_game_kits(&top, &bottom, false).expect("kits");
+        let [first, second] = in_game_kits(&top, &bottom, (false, KitRule::Original));
         assert_eq!(first.primary.shirt_colour, 10, "red's match colour");
         assert_eq!(second.primary.shirt_colour, 11, "blue's");
         assert_eq!(
@@ -452,9 +447,9 @@ mod tests {
     fn a_clash_puts_on_the_second_team_s_second_kit() {
         let top = kits(kit(0, 4, 4, 1), kit(0, 4, 4, 1));
         let bottom = kits(kit(0, 4, 4, 1), kit(0, 5, 5, 0));
-        let [_, second] = in_game_kits(&top, &bottom, false).expect("kits");
+        let [_, second] = in_game_kits(&top, &bottom, (false, KitRule::Original));
         assert_eq!(second.primary.shirt_colour, 11, "its blue second kit");
-        let [_, chosen] = in_game_kits(&top, &bottom, true).expect("kits");
+        let [_, chosen] = in_game_kits(&top, &bottom, (true, KitRule::Original));
         assert_eq!(
             chosen.primary.shirt_colour, 10,
             "a chosen kit worn as chosen"
@@ -462,17 +457,46 @@ mod tests {
     }
 
     #[test]
-    fn colours_past_the_tables_are_refused() {
-        let top = kits(kit(0, 11, 4, 1), kit(0, 4, 4, 1));
+    fn a_variant_plays_as_its_original_colour_and_pattern() {
+        // Copper (orange's variant) a hooped pattern's variant: orange's match colour, hoops.
+        let top = kits(kit(0x13, 0x23, 0x21, 1), kit(0, 1, 1, 1));
+        let bottom = kits(kit(0, 5, 5, 1), kit(0, 0, 0, 0));
+        let [first, _] = in_game_kits(&top, &bottom, (false, KitRule::Original));
         assert_eq!(
-            in_game_kits(&top, &top, false),
-            Err(KitError::PastColours(11))
+            first.primary.shirt_type,
+            i16::from(SHIRT_HORIZONTAL_STRIPES)
         );
-        assert_eq!(clash(&BASIC_CLASHES, 0, 32), Err(KitError::PastColours(32)));
+        assert_eq!(first.primary.shirt_colour, colour(3), "orange's");
         assert_eq!(
-            clash(&BASIC_CLASHES, 0, 31),
-            Ok(false),
-            "a shift within the word"
+            colour(0x0C),
+            colour(0),
+            "a colour past the base colours: grey's"
+        );
+        assert_eq!(
+            colour(0x56),
+            colour(10),
+            "the purple variant: the legacy purple's"
+        );
+    }
+
+    #[test]
+    fn the_rules_judge_colours_alike_by_their_tables_or_their_likeness() {
+        // White against cream: alike to the extended rule; the original's sees white twice.
+        assert!(clash(KitRule::Extended, &BASIC_CLASHES, 1, 0x21));
+        assert!(clash(KitRule::Original, &BASIC_CLASHES, 1, 0x21));
+        // Light blue against sky blue (its variant): the extended's likeness, the original's
+        // light blue twice.
+        assert!(clash(KitRule::Original, &SHORTS_CLASHES, 7, 0x17));
+        // The extended rule reads one likeness for both tables.
+        for (one, two) in [(2, 1), (4, 6), (5, 0x15)] {
+            assert_eq!(
+                clash(KitRule::Extended, &BASIC_CLASHES, one, two),
+                clash(KitRule::Extended, &SHORTS_CLASHES, one, two)
+            );
+        }
+        assert_eq!(
+            clash(KitRule::Original, &BASIC_CLASHES, 4, 6),
+            BASIC_CLASHES[4] >> 6 & 1 != 0
         );
     }
 

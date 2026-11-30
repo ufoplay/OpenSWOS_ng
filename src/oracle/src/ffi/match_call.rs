@@ -21,6 +21,7 @@ use super::bindings::goalkeeper_c as keeper;
 use super::bindings::headers_c as headers;
 use super::bindings::highlight_c as highlight;
 use super::bindings::input_c as input;
+use super::bindings::kit_variants_c as kit_variants;
 use super::bindings::match_setup_c as setup;
 use super::bindings::match_sim_c as match_sim;
 use super::bindings::match_step_c as match_step;
@@ -592,7 +593,7 @@ unsafe extern "C" {
 unsafe fn set_bench(bench_setup: &BenchSetup, page: u16) {
     // SAFETY: the caller's.
     unsafe {
-        bench::_gBenchTapsOff = i32::from(bench_setup.taps_off);
+        bench::_gBenchTapsOff = bench_setup.taps_off.map(i32::from);
         bench::_maxSubsPerTeam = bench_setup.max_subs;
         bench::_gameMaxSubstitutes = bench_setup.bench_size;
         bench::_aiInjurySubsTeam1Allowed = u8::from(bench_setup.ai_injury_subs[0]);
@@ -812,6 +813,13 @@ pub(crate) fn call(
         control::_gOriginalFireHoldLockout = std::ffi::c_int::from(setup.fire_hold_lockout);
     }
     engine::set_online(setup.online);
+    let rule = if setup.extended_kits {
+        kit_variants::KIT_RULE_EXTENDED
+    } else {
+        kit_variants::KIT_RULE_ORIGINAL
+    };
+    // SAFETY: upstream's setter of a global the lock's holder owns.
+    unsafe { kit_variants::KitVariants_SetRule(rule.cast_signed()) };
     // SAFETY: a plain write of a global the lock's holder owns.
     unsafe { data::_fansSidesSwapped = [u16::from(setup.fans_sides_swapped)] };
     engine::audio_calls();

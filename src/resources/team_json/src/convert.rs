@@ -8,14 +8,17 @@
 
 use openswos_common::{FixedName, NameError, Nibble, TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_team_resource::{
-    Division, Form, GlobalTeamNumber, GoalCounts, Kit, LookBits, Nationality, PLAYERS_PER_TEAM,
-    Player, PlayerRuntime, PriceId, Skills, Team, TeamRuntime,
+    Division, Form, GlobalTeamNumber, GoalCounts, Kit, KitVariants, LookBits, Nationality,
+    PLAYERS_PER_TEAM, Player, PlayerRuntime, PriceId, Skills, Team, TeamRuntime,
 };
 use thiserror::Error;
 use uuid::Uuid;
 
 use crate::ids::{derived_player_uuid, derived_team_uuid, team_checksum};
-use crate::model::{BirthYear, PlayerEntry, PlayerKeyOrder, TeamChecksum, TeamEntry, TeamHeader};
+use crate::model::{
+    BirthYear, KitVariantKeys, PlayerEntry, PlayerKeyOrder, TeamChecksum, TeamEntry, TeamHeader,
+    VariantKey,
+};
 use openswos_common::json::{JsonByte, JsonWord};
 
 /// The JSON's `cards`: bits 0-1 of the cards-and-injuries byte.
@@ -190,7 +193,9 @@ impl TeamEntry {
             coach_name,
             player_values_dirty,
             player_numbers,
+            variants,
         } = &self.team;
+        let variant = |key: VariantKey| variants.get(key);
         let players: Vec<Player> = self.players.iter().map(player).collect::<Result<_, _>>()?;
         Ok(Team {
             id: TeamId {
@@ -207,6 +212,13 @@ impl TeamEntry {
                 basic: *primary_basic_color,
                 shorts: *primary_shorts_color,
                 socks: *primary_socks_color,
+                variants: KitVariants {
+                    shirt_pattern: variant(VariantKey::PrimaryShirtPattern),
+                    stripes: variant(VariantKey::PrimaryStripesVariant),
+                    basic: variant(VariantKey::PrimaryBasicVariant),
+                    shorts: variant(VariantKey::PrimaryShortsVariant),
+                    socks: variant(VariantKey::PrimarySocksVariant),
+                },
             },
             secondary_kit: Kit {
                 shirt_type: *secondary_shirt_type,
@@ -214,6 +226,13 @@ impl TeamEntry {
                 basic: *secondary_basic_color,
                 shorts: *secondary_shorts_color,
                 socks: *secondary_socks_color,
+                variants: KitVariants {
+                    shirt_pattern: variant(VariantKey::SecondaryShirtPattern),
+                    stripes: variant(VariantKey::SecondaryStripesVariant),
+                    basic: variant(VariantKey::SecondaryBasicVariant),
+                    shorts: variant(VariantKey::SecondaryShortsVariant),
+                    socks: variant(VariantKey::SecondarySocksVariant),
+                },
             },
             coach: name(coach_name, "coach_name")?,
             player_order: *player_numbers,
@@ -289,6 +308,7 @@ impl TeamEntry {
                 coach_name: coach.text(),
                 player_values_dirty: *player_values,
                 player_numbers: *player_order,
+                variants: variant_keys(primary_kit, secondary_kit),
             },
             players: entries
                 .try_into()
@@ -460,6 +480,54 @@ fn name<const N: usize>(text: &str, field: &'static str) -> Result<FixedName<N>,
 
 fn out_of_range(field: &'static str, value: u8) -> EntryError {
     EntryError::OutOfRange { field, value }
+}
+
+/// The kits' variants as an entry lists them (upstream's order: each kit's pattern, then its
+/// colours'), only those not none.
+fn variant_keys(primary: &Kit, secondary: &Kit) -> KitVariantKeys {
+    let keys = |kit: &Kit, [pattern, stripes, basic, shorts, socks]: [VariantKey; 5]| {
+        let KitVariants {
+            shirt_pattern,
+            stripes: stripes_variant,
+            basic: basic_variant,
+            shorts: shorts_variant,
+            socks: socks_variant,
+        } = kit.variants;
+        [
+            (pattern, shirt_pattern),
+            (stripes, stripes_variant),
+            (basic, basic_variant),
+            (shorts, shorts_variant),
+            (socks, socks_variant),
+        ]
+    };
+    let primary = keys(
+        primary,
+        [
+            VariantKey::PrimaryShirtPattern,
+            VariantKey::PrimaryStripesVariant,
+            VariantKey::PrimaryBasicVariant,
+            VariantKey::PrimaryShortsVariant,
+            VariantKey::PrimarySocksVariant,
+        ],
+    );
+    let secondary = keys(
+        secondary,
+        [
+            VariantKey::SecondaryShirtPattern,
+            VariantKey::SecondaryStripesVariant,
+            VariantKey::SecondaryBasicVariant,
+            VariantKey::SecondaryShortsVariant,
+            VariantKey::SecondarySocksVariant,
+        ],
+    );
+    KitVariantKeys(
+        primary
+            .into_iter()
+            .chain(secondary)
+            .filter(|&(_, variant)| variant != 0)
+            .collect(),
+    )
 }
 
 #[cfg(test)]

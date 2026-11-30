@@ -20,6 +20,7 @@ use crate::continuation::ExactContinuation;
 use crate::offers::{JobOffer, TransferOffer};
 use crate::player::{MarketPlayer, SavePlayer};
 use crate::pools::{StatePools, TeamPool};
+use crate::rows::{Ic2026, RetiredRow, SeasonExtraLine};
 use crate::scalars::CareerScalars;
 use crate::season::SeasonInformation;
 use crate::slots::{CompSlots, CompetitionSlot, StageRow, StageStandingsRow};
@@ -234,6 +235,15 @@ pub struct CareerSave {
     /// The season winners' page's last season: only once written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub season_winners: Option<SeasonWinners>,
+    /// World 2026-27's 2026 Intercontinental Cup: while it runs (its first season).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ic2026: Option<Ic2026>,
+    /// The calendar's retired rows' contest names: once a row was retired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retired_rows: Option<Vec<RetiredRow>>,
+    /// The seasons' competition rows past the record's four: once one was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season_extra_lines: Option<Vec<SeasonExtraLine>>,
     /// The UEFA coefficients: in a world that keeps them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uefa_coef: Option<UefaCoef>,
@@ -479,6 +489,9 @@ mod tests {
             stage_titles: None,
             euro_title_holders: None,
             season_winners: None,
+            ic2026: None,
+            retired_rows: None,
+            season_extra_lines: None,
             uefa_coef: None,
             uefa_prizes: None,
             ffp: None,

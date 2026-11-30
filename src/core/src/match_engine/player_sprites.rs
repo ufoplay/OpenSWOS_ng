@@ -73,10 +73,12 @@ pub struct GoalieFaces {
     pub faces: [u8; SETS],
 }
 
-/// `team`'s goalkeepers' faces (upstream `DetermineGoalieFaces`): from its players in order,
-/// those with a position, a face not yet the main set's (a goalkeeper's even the reserve's)
-/// recorded in the next set, the set moved on by the first player and each goalkeeper; two sets
-/// at most.
+/// `team`'s goalkeepers' faces (upstream `DetermineGoalieFaces`): a keeper substituted (the
+/// player off the pitch with the most goalkeeping, an outfield player's none) his face the main
+/// set's, as it was at the kick-off (a replay's or the highlights' team is the match's at its
+/// end); then from its players in order, those with a position, a face not yet the main set's (a
+/// goalkeeper's even the reserve's) recorded in the next set, the set moved on by the first
+/// player and each goalkeeper; two sets at most.
 ///
 /// # Errors
 ///
@@ -88,6 +90,21 @@ pub fn determine_goalie_faces(team: &TeamGame) -> Result<GoalieFaces, FacesError
         faces: [NO_FACE; SETS],
     };
     let mut set = 0;
+    // The first of the most goalkeeping (the reversed walk's last).
+    let substituted = team
+        .players
+        .iter()
+        .filter(|player| player.position < 0 && player.goalie_skill > 0)
+        .rev()
+        .max_by_key(|player| player.goalie_skill);
+    if let Some(off) = substituted
+        && let Ok(entry) = usize::try_from(off.face)
+        && entry < FACES
+    {
+        faces.face_to_position[entry] = 0;
+        faces.faces[0] = off.face.cast_unsigned();
+        set = 1;
+    }
     for (index, player) in team.players.iter().enumerate() {
         let position = player.position;
         if position < 0 {
@@ -232,6 +249,24 @@ mod tests {
             [NO_FACE; 2],
             "none with a position"
         );
+    }
+
+    #[test]
+    fn a_substituted_keeper_s_face_is_the_main_set_s() {
+        // Off the pitch: an outfield player (no goalkeeping), a keeper of 3, one of 5 (face 2).
+        let mut substituted = team(&[(0, 1), (3, 0), (-1, 0), (-1, 1), (-1, 2)]);
+        for (player, skill) in substituted.players[2..5].iter_mut().zip([0, 3, 5]) {
+            player.goalie_skill = skill;
+        }
+        let faces = determine_goalie_faces(&substituted).expect("faces");
+        // The keeper on (face 1) the second set; the outfield face 0 none (two sets).
+        assert_eq!(faces.faces, [2, 1]);
+        assert_eq!(faces.face_to_position, [0, 1, 0]);
+        // One past the faces is passed over: the keeper on the main set, the outfield face 0
+        // the next.
+        substituted.players[4].face = 3;
+        let faces = determine_goalie_faces(&substituted).expect("faces");
+        assert_eq!(faces.faces, [1, 0]);
     }
 
     #[test]

@@ -5,7 +5,7 @@
 use super::Layout;
 
 /// The registry's regions.
-pub(super) const REGIONS: usize = 362;
+pub(super) const REGIONS: usize = 363;
 
 /// Each region: its name, portable bytes, flags, layout.
 pub(super) const REGION_TABLE: [(&str, u32, u32, Layout); REGIONS] = [
@@ -370,5 +370,6 @@ pub(super) const REGION_TABLE: [(&str, u32, u32, Layout); REGIONS] = [
     ("_copyTimeSprite", 2, 0, Layout::Word16),
     ("_overlayFlagBackup", 2, 0, Layout::Word16),
     ("_currentPlayerIndicatorPosition", 2, 0, Layout::Word16),
+    ("g_modKeeperDive", 14, 0, Layout::Word16),
     ("g_modMatchWords", 128, 8, Layout::Word32),
 ];

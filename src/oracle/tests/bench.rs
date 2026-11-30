@@ -199,7 +199,7 @@ fn closed() -> impl Strategy<Value = Closed> {
 /// time's, the taps off, the opponent's squad, the computer's substitutions, a training game.
 type Rules = (
     (Option<u16>, u16, (u16, u16), u16, bool),
-    (bool, bool, [bool; 2], bool),
+    ([bool; 2], bool, [bool; 2], bool),
 );
 
 fn rules() -> impl Strategy<Value = Rules> {
@@ -212,7 +212,7 @@ fn rules() -> impl Strategy<Value = Rules> {
             any::<bool>(),
         ),
         (
-            prop::bool::weighted(0.1),
+            [prop::bool::weighted(0.1), prop::bool::weighted(0.1)],
             prop::bool::weighted(0.5),
             [prop::bool::weighted(0.3), prop::bool::weighted(0.3)],
             prop::bool::weighted(0.3),

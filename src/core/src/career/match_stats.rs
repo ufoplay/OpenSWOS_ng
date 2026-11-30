@@ -37,6 +37,15 @@ const SLOT_LEN: usize = 12;
 /// See [`SLOT_LEN`].
 const FLAGS_AT: usize = 1;
 
+/// A key cache slot's fixture's teams' numbers (`teamId1`, `teamId2`, big-endian).
+const FIXTURE_AT: [usize; 2] = [2, 4];
+
+/// A match's flags: decided (`flags & 2`), its second team the winner (`flags & 1`).
+const DECIDED: u16 = 2;
+
+/// See [`DECIDED`].
+const SECOND_WON: u16 = 1;
+
 /// See [`SLOT_LEN`].
 const GOALS_AT: usize = 6;
 
@@ -200,7 +209,7 @@ pub fn stats_after_match(
     if (first.controls != COMPUTER || second.controls != COMPUTER)
         && players_match(&next, [first.number, second.number], game)?
     {
-        record(&mut next, played)?;
+        record(&mut next, played, [first.number, second.number])?;
     }
     next.scalars.career_slot_processing_in_progress = if kind == LEAGUE {
         working.league_current_slot()
@@ -240,10 +249,12 @@ fn players_match(state: &CareerState, numbers: [u16; 2], game: Game) -> Result<b
     }
 }
 
-/// The result written into the key cache's current entry's current slot
-/// (`TeamSelectionKeyCache_GetCurrentMatchSlot`: its slots played, none when it has none left
-/// below zero), the entry's slots left one fewer.
-fn record(state: &mut CareerState, played: &Played) -> Result<(), StatsError> {
+/// The result of the match of teams `numbers` (as played) written into the key cache's current
+/// entry's current slot (`TeamSelectionKeyCache_GetCurrentMatchSlot`: its slots played, none when
+/// it has none left below zero) in the slot's fixture's order (a match played the other way
+/// round, a group's home and away swapped: its goals, aggregate and shoot-out turned round, a
+/// winner's flag too), the entry's slots left one fewer.
+fn record(state: &mut CareerState, played: &Played, numbers: [u16; 2]) -> Result<(), StatsError> {
     let scalars = &mut state.scalars;
     let entry = usize::from(scalars.team_selection_key_cache_offset);
     let cache = &mut scalars.team_selection_key_cache;
@@ -260,14 +271,22 @@ fn record(state: &mut CareerState, played: &Played) -> Result<(), StatsError> {
     let bytes = cache
         .get_mut(slot..slot + SLOT_LEN)
         .ok_or(StatsError::KeyCache(slot))?;
-    let [first, second] = played.goals;
-    let [first_penalties, second_penalties] = played.penalties;
-    bytes[FLAGS_AT] = played.flags.to_le_bytes()[0];
-    bytes[GOALS_AT..GOALS_AT + 2]
-        .copy_from_slice(&u16::from_be_bytes([first, second]).to_le_bytes());
-    bytes[AGGREGATE_AT..AGGREGATE_AT + 2].copy_from_slice(&played.aggregate.to_le_bytes());
-    bytes[PENALTIES_AT..PENALTIES_AT + 2]
-        .copy_from_slice(&u16::from_be_bytes([first_penalties, second_penalties]).to_le_bytes());
+    let fixture = FIXTURE_AT.map(|at| u16::from_be_bytes([bytes[at], bytes[at + 1]]));
+    let [first, second] = numbers;
+    let reversed = fixture == [second, first] && first != second;
+    let turned = |word: u16| if reversed { word.swap_bytes() } else { word };
+    let goals = turned(u16::from_be_bytes(played.goals));
+    let aggregate = turned(played.aggregate);
+    let penalties = turned(u16::from_be_bytes(played.penalties));
+    let flags = if reversed && played.flags & DECIDED != 0 {
+        played.flags ^ SECOND_WON
+    } else {
+        played.flags
+    };
+    bytes[FLAGS_AT] = flags.to_le_bytes()[0];
+    bytes[GOALS_AT..GOALS_AT + 2].copy_from_slice(&goals.to_le_bytes());
+    bytes[AGGREGATE_AT..AGGREGATE_AT + 2].copy_from_slice(&aggregate.to_le_bytes());
+    bytes[PENALTIES_AT..PENALTIES_AT + 2].copy_from_slice(&penalties.to_le_bytes());
     cache[entry + REMAINING_AT] = remaining.wrapping_sub(1).cast_unsigned();
     Ok(())
 }
@@ -461,6 +480,48 @@ mod tests {
             spent.scalars.team_selection_key_cache[REMAINING_AT],
             (-2i8).cast_unsigned()
         );
+    }
+
+    #[test]
+    fn a_match_played_the_other_way_round_is_written_in_its_fixture_s_order() {
+        let result = Played {
+            goals: [2, 1],
+            penalties: [5, 4],
+            aggregate: 0x0304,
+            flags: 0x1F7,
+        };
+        let written = |fixture: [u16; 2]| {
+            let mut state = with_cache(1, 1);
+            for (at, number) in FIXTURE_AT.into_iter().zip(fixture) {
+                state.scalars.team_selection_key_cache[SLOTS_AT + at..SLOTS_AT + at + 2]
+                    .copy_from_slice(&number.to_be_bytes());
+            }
+            after(
+                &mut state,
+                Sides::Club(ClubSide::First, OTHER),
+                (CUP, &result),
+                (false, false),
+            )
+            .expect("kept");
+            let slot = &state.scalars.team_selection_key_cache[SLOTS_AT..SLOTS_AT + SLOT_LEN];
+            let word = |at: usize| u16::from_le_bytes([slot[at], slot[at + 1]]);
+            (
+                slot[FLAGS_AT],
+                word(GOALS_AT),
+                word(AGGREGATE_AT),
+                word(PENALTIES_AT),
+            )
+        };
+        let club = club_side(&with_cache(1, 1)).expect("the club").number;
+        // The fixture the other way round: turned round, the winner's flag too.
+        assert_eq!(
+            written([OTHER.number, club]),
+            (0xF6, 0x0102, 0x0403, 0x0405)
+        );
+        // In its order, or of other teams: as played.
+        let as_played = (0xF7, 0x0201, 0x0304, 0x0504);
+        assert_eq!(written([club, OTHER.number]), as_played);
+        assert_eq!(written([0, 0]), as_played);
     }
 
     #[test]

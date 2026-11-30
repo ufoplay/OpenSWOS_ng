@@ -3,6 +3,8 @@
 //! a world's stoppage time, a training match, the view the match is simulated in, which teams
 //! the computer plays.
 
+use super::kit_variants::KitRule;
+
 /// The rules a match is played by.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct MatchRules {
@@ -101,9 +103,12 @@ pub struct MatchRules {
     pub bench_size: u16,
     /// A substitute more in extra time (long_bench.c `s_et`, the competition's).
     pub extra_time_sub: bool,
-    /// The bench called by the second fire button only: a stick's taps not counted
-    /// (`_gBenchTapsOff`, SWOS 2020's CALL BENCH: 2ND FIRE BUTTON ONLY).
-    pub bench_taps_off: bool,
+    /// The bench called by the second fire button only, each player's own (the first's, the
+    /// second's): his stick's taps not counted (`_gBenchTapsOff[2]`, CALL BENCH: BUTTON ONLY).
+    pub bench_taps_off: [bool; 2],
+    /// How two kits' colours are judged alike (`KitVariants_MatchRule`; the settings'
+    /// `kit_colours`, upstream's default the extended).
+    pub kit_rule: KitRule,
     /// The opponent's squad shown from the bench (`WorldRules_On(WRULE_OPPONENT_SQUAD)`; none
     /// online).
     pub opponent_squad: bool,

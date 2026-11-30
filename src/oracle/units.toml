@@ -1595,6 +1595,15 @@ functions = [
 ]
 variables = ["_audioDbgFlagA"]
 
+# The kit colours' variants (a colour byte's high nibble, a pattern's) and their clash rules, which
+# the teams' kits read: the EXTENDED rule's table (`KitVariants_Similar`) or the original's, set by
+# a test (`KitVariants_SetRule`); a team file's kit appendix read on its load.
+[[unit]]
+path = "src/kit_variants.c"
+functions = ["KitVariants_SetRule", "KitVariants_Rule", "KitVariants_MatchRule", "KitVariants_Similar", "KitVariants_ColourIndex", "KitColour_Legacy", "KitPattern_Base"]
+variables = []
+constants = ["KIT_RULE_.*"]
+
 # The teams' kits in the match (M6 #10o): two team files' kits into the in-game teams', run on a
 # loaded match state.
 [[unit]]

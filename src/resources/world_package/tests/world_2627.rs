@@ -17,7 +17,7 @@ const JSON_EXTENSION: &str = ".json";
 
 /// The fingerprint upstream's build is made with (`World_DataFingerprint`,
 /// src/world_data.c at the pinned commit).
-const UPSTREAM_FINGERPRINT: &str = "80e20cdd3e92ec9c";
+const UPSTREAM_FINGERPRINT: &str = "13a4fff6ab7898be";
 
 /// The rosters of the package: 101 countries' clubs, the six continents' national teams.
 const ROSTERS: usize = 107;
@@ -35,8 +35,9 @@ const NATIONAL_TEAMS: usize = 211;
 /// The clubs with a B team.
 const B_TEAMS: usize = 20;
 
-/// The Amiga's team files in `data/`, not read (D9).
-const AMIGA_FILES: usize = 102;
+/// The Amiga's team files in `data/`, not read (D9): the clubs' and, since the package of
+/// 2026-11-23, the six continents' national teams' (TEAM.080 to TEAM.085).
+const AMIGA_FILES: usize = 108;
 
 /// The world's foreign players' pool, RNC-packed: not read (D9).
 const POOL: &str = "teams/POOLPLYR.DAT";

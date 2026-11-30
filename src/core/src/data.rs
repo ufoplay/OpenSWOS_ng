@@ -379,22 +379,12 @@ mod tests {
         // Another roster holding Albania's first team again: the same identity.
         parts.teams.insert(
             "SECOND.json".to_owned(),
-            roster(
-                &TeamFile {
-                    teams: vec![first.clone()],
-                },
-                "SECOND",
-            ),
+            roster(&TeamFile::of_teams(vec![first.clone()]), "SECOND"),
         );
         // And one holding it under another identity, but with its id.
         let mut renumbered = first;
         renumbered.id = team(ALBANIA, 9);
-        let mut copy = roster(
-            &TeamFile {
-                teams: vec![renumbered],
-            },
-            "COPY",
-        );
+        let mut copy = roster(&TeamFile::of_teams(vec![renumbered]), "COPY");
         let albanian_uuid = parts.teams["ALBANIA.json"].file.teams[0].uuid;
         copy.file.teams[0].uuid = albanian_uuid;
         parts.teams.insert("COPY.json".to_owned(), copy);

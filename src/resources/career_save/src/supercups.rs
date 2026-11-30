@@ -62,6 +62,9 @@ pub struct WorldSuperCup {
     pub team_a: u16,
     /// Its away club.
     pub team_b: u16,
+    /// The tie last built (since 2026-11; none in an older save).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_built: Option<u8>,
 }
 
 /// The world's cups' summary (upstream `CupRecordState`): the career club's European cup
@@ -179,6 +182,11 @@ mod tests {
             r#"{"count":1,"table_seasons":[2],"table_counts":[1],"tables":[5123],"cup_seasons":[2],"cups":[5124,65535],"holders_season":2,"holders":[65535,1,2],"season":3,"entry":0,"round":1,"won":0,"other":0,"winner":0,"uefa_season":0,"uefa_state":3,"uefa_won":0,"uefa_winner":0,"built":1,"final":1,"week":5,"team_a":5123,"team_b":5124}"#,
         );
         assert_eq!(cups.is_final, 1);
+        assert_eq!(cups.last_built, None);
+        let newer: WorldSuperCup = round_trip(
+            r#"{"count":0,"table_seasons":[],"table_counts":[],"tables":[],"cup_seasons":[],"cups":[],"holders_season":0,"holders":[65535,65535,65535],"season":0,"entry":0,"round":0,"won":0,"other":0,"winner":0,"uefa_season":0,"uefa_state":0,"uefa_won":0,"uefa_winner":0,"built":0,"final":0,"week":0,"team_a":0,"team_b":0,"last_built":2}"#,
+        );
+        assert_eq!(newer.last_built, Some(2));
         assert_eq!(cups.holders, [0xFFFF, 1, 2]);
         assert!(rejects::<WorldSuperCup>(r#"{"count":1}"#));
     }

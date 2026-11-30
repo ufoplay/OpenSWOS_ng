@@ -1,15 +1,17 @@
-//! `openswos_core::match_engine::kits` against upstream's src/team_colors.c, run on a random
-//! match state on both sides: two team files' kits (every shirt pattern and now and then any
-//! byte, the colours mostly the eleven, now and then past them; look-alike stripes, one-colour
-//! kits, a kit the same as the other's), each in-game team's second kit its file's first, then the
-//! kits worn as upstream picks them or as chosen. The in-game teams' kits alike; cases ours
-//! refuses (upstream reads past the colours' tables) are left out.
+//! `openswos_core::match_engine::kits` against upstream's src/team_colors.c and
+//! src/kit_variants.c, run on a random match state on both sides: two team files' kits (every
+//! shirt pattern and now and then any byte, the colours mostly the eleven, often a variant, now
+//! and then any byte; look-alike stripes, one-colour kits, a kit the same as the other's), the
+//! original's rule or the extended, each in-game team's second kit its file's first, then the
+//! kits worn as upstream picks them or as chosen. The in-game teams' kits alike.
 #![cfg(not(oracle_unavailable))]
 
 mod match_harness;
 
 use match_harness::{Setting, alike_answer, random_state};
+use openswos_core::match_engine::kit_variants::KitRule;
 use openswos_core::match_engine::kits::{FileKit, FileKits, in_game_kits};
+use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::state::Shape;
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::{FILE_KITS, MatchFn};
@@ -21,11 +23,22 @@ const COLOURS: u8 = 11;
 /// The shirts' patterns.
 const PATTERNS: u8 = 4;
 
+/// The base colours; a variant's number's limit (a nibble); a nibble's bits.
+const BASE_COLOURS: u8 = 10;
+
+/// See [`BASE_COLOURS`].
+const VARIANT_LIMIT: u8 = 16;
+
+/// See [`BASE_COLOURS`].
+const NIBBLE: u8 = 4;
+
 /// A kit's bytes in a team file.
 const KIT: usize = 5;
 
 fn kit() -> impl Strategy<Value = FileKit> {
-    let colour = || prop_oneof![30 => 0..COLOURS, 1 => any::<u8>()];
+    let variant =
+        (0..BASE_COLOURS, 1..VARIANT_LIMIT).prop_map(|(base, variant)| base | variant << NIBBLE);
+    let colour = move || prop_oneof![30 => 0..COLOURS, 10 => variant.clone(), 1 => any::<u8>()];
     (
         prop_oneof![12 => 0..PATTERNS, 1 => any::<u8>()],
         (colour(), colour(), colour(), colour()),
@@ -80,15 +93,19 @@ proptest! {
     fn the_kits_are_upstream_s(
         seed in 1..u64::MAX,
         (top, bottom, same, chosen) in (kits(), kits(), prop::bool::weighted(0.1), prop::bool::weighted(0.2)),
+        extended in any::<bool>(),
     ) {
         let mut oracle = Oracle::lock();
         let state = random_state(&mut oracle, seed, Shape::default());
         let bottom = if same { top } else { bottom };
-        let Ok(ours) = in_game_kits(&top, &bottom, chosen) else {
-            return Ok(());
-        };
+        let kit_rule = if extended { KitRule::Extended } else { KitRule::Original };
+        let ours = in_game_kits(&top, &bottom, (chosen, kit_rule));
         let function = MatchFn::Kits(bytes(&top), bytes(&bottom), chosen);
-        alike_answer(&mut oracle, (&state, &Setting::default()), function, |state| {
+        let setting = Setting {
+            rules: MatchRules { kit_rule, ..MatchRules::default() },
+            ..Setting::default()
+        };
+        alike_answer(&mut oracle, (&state, &setting), function, |state| {
             let teams = &mut state.teams;
             for (team, kits) in [&mut teams.top_team_in_game, &mut teams.bottom_team_in_game].into_iter().zip(ours) {
                 team.primary_kit = kits.primary;

@@ -19,8 +19,8 @@ pub use ids::{
     team_checksum,
 };
 pub use model::{
-    BirthYear, FIRST_KNOWN_BIRTH_YEAR, FileKind, LAST_KNOWN_BIRTH_YEAR, PlayerEntry,
-    PlayerKeyOrder, TeamChecksum, TeamEntry, TeamHeader, TeamJsonFile,
+    BirthYear, FIRST_KNOWN_BIRTH_YEAR, FileKind, KitVariantKeys, LAST_KNOWN_BIRTH_YEAR,
+    PlayerEntry, PlayerKeyOrder, TeamChecksum, TeamEntry, TeamHeader, TeamJsonFile, VariantKey,
 };
 pub use openswos_common::json::{Indent, JsonByte, JsonWord, NonAscii, TrailingNewline};
 
@@ -81,7 +81,7 @@ impl TeamJsonFile {
                     .map_err(|source| TeamJsonError::Team { index, source })
             })
             .collect::<Result<_, _>>()?;
-        Ok(TeamFile { teams })
+        Ok(TeamFile::of_teams(teams))
     }
 
     /// `file` as JSON, as OpenSWOS Setup makes it from a binary team file: the country is

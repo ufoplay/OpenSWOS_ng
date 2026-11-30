@@ -267,6 +267,82 @@ pub(crate) extern "C-unwind" fn States_Reset() {}
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SuperCup_Reset() {}
 
+/// World 2026-27's 2026 Intercontinental Cup's state (include/ic2026.h `Ic2026State`, its
+/// layout): none running in the oracle's worlds (its season 0: the save writes none of it).
+#[repr(C)]
+pub(crate) struct Ic2026State {
+    /// The next round to decide.
+    stage: u8,
+    /// The career club's tie built in slot 4.
+    built: u8,
+    /// The career club's lines of the rounds before the season written.
+    lines_done: u8,
+    /// Running (World 2026-27's first season).
+    season: u8,
+    /// The built tie's first team, its second.
+    teams: [u16; 2],
+    /// Each round's winner.
+    winner: [u16; 3],
+    /// The built tie's week.
+    week: u8,
+}
+
+/// src/ic2026.c `g_ic2026`.
+#[unsafe(no_mangle)]
+pub(crate) static mut g_ic2026: Ic2026State = Ic2026State {
+    stage: 0,
+    built: 0,
+    lines_done: 0,
+    season: 0,
+    teams: [0; 2],
+    winner: [0; 3],
+    week: 0,
+};
+
+/// A new career's reset (src/ic2026.c `Ic2026_Reset`: the 2026 Intercontinental Cup begun
+/// again): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Ic2026_Reset() {}
+
+/// A loaded career's 2026 Intercontinental Cup tie back in slot 4 (src/ic2026.c
+/// `Ic2026_RestoreSlot`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Ic2026_RestoreSlot() {}
+
+/// A tie decided, told the 2026 Intercontinental Cup (src/ic2026.c `Ic2026_TieDecided`): none in
+/// the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn Ic2026_TieDecided(_first: u16, _second: u16, _second_won: i32) {}
+
+/// A new career's reset (src/season_extra.c `SeasonExtra_Reset`: a season's competition rows past
+/// the record's four none): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SeasonExtra_Reset() {}
+
+/// A season's extra row (src/season_extra.c `SeasonExtra_Get`): none in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SeasonExtra_Get(_season: i32, _row: i32) -> *const u8 {
+    std::ptr::null()
+}
+
+/// A season's extra row added (src/season_extra.c `SeasonExtra_Add`): no room in the oracle's
+/// worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SeasonExtra_Add(_season: i32, _name: *const u8, _code: i8) -> i32 {
+    0
+}
+
+/// A contest's line kept as a season's extra row (src/season_extra.c `SeasonExtra_Freeze`): no
+/// room in the oracle's worlds.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SeasonExtra_Freeze(
+    _season: i32,
+    _name: *const u8,
+    _code: i8,
+) -> i32 {
+    0
+}
+
 /// A new career's reset (src/world_finance.c `UefaPrize_NewCareer`: a world's UEFA prizes none reached): none in the oracle's worlds.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn UefaPrize_NewCareer() {}

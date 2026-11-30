@@ -129,8 +129,7 @@ proptest! {
                 let reason = match refused {
                     StartError::PastMonths(_) => month >= MONTHS,
                     StartError::FireHeld => held.iter().any(|&stick| stick & FIRE != 0),
-                    StartError::Kits(_)
-                    | StartError::Team(_)
+                    StartError::Team(_)
                     | StartError::Status(_)
                     | StartError::PastOdds
                     | StartError::Fade(_) => false,

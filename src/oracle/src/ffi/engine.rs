@@ -302,6 +302,20 @@ pub(crate) extern "C-unwind" fn NetplayMatch_Enabled() -> i32 {
     0
 }
 
+/// An online match's CALL BENCH of a player (src/netplay_setup.c `NetplaySetup_BenchTapsOff`):
+/// never asked in the oracle (no online match).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn NetplaySetup_BenchTapsOff(_player: i32) -> i32 {
+    0
+}
+
+/// An online match's kits' rule (src/netplay_setup.c `NetplaySetup_KitRule`): never asked in
+/// the oracle (no online match).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn NetplaySetup_KitRule() -> i32 {
+    0
+}
+
 /// The contest log's lines (src/contest_log.c `ContestLog_NoRoll`, `_Roll`, `_Turn`): never
 /// written, the log off.
 #[unsafe(no_mangle)]
@@ -369,6 +383,40 @@ pub(crate) extern "C-unwind" fn Platform_NowMs() -> u64 {
 pub(crate) extern "C-unwind" fn ReplayV2_Loaded() -> i32 {
     0
 }
+
+/// The minute a loaded `.SRP` replay's frame holds (src/replay_v2.c `ReplayV2_FrameMinute`):
+/// none (no replay loaded in the oracle).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayV2_FrameMinute() -> i32 {
+    -1
+}
+
+/// Two places of a team swapped, for the match's recording (src/replay_rec.c `ReplayRec_Swap`):
+/// nothing recorded in the oracle.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ReplayRec_Swap(_team: i32, _first: i32, _second: i32) {}
+
+/// The kit variants' palette entries for a pitch (src/kit_palette.c `KitPalette_PitchApplied`):
+/// the view's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn KitPalette_PitchApplied() {}
+
+/// The kit variants' palette entries for a new match (src/kit_palette.c `KitPalette_NewMatch`):
+/// the view's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn KitPalette_NewMatch() {}
+
+/// Whether the kit variants draw in palette entries of their own (src/kit_palette.c
+/// `KitPalette_Active`): never in the oracle (the view's).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn KitPalette_Active() -> i32 {
+    0
+}
+
+/// The keepers and the referee dressed for a match played again on a new pitch (src/clash_kits.c
+/// `ClashKits_Apply`): their sprites' pixels, the view's.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ClashKits_Apply(_top: *const u8, _bottom: *const u8) {}
 
 /// The audio's calls the match made since the last match call began.
 static AUDIO_CALLS: std::sync::Mutex<Vec<AudioCall>> = std::sync::Mutex::new(Vec::new());
@@ -565,24 +613,32 @@ pub(crate) static mut _quitToDos: u16 = 0;
 /// for the keyboard inside the frame.
 pub(crate) const PAUSE_HELD: u16 = 0x5041;
 
+/// Whether the next vertical blank is the pause's own wait (`pauseSpinWaitOneTick`'s, after
+/// `Platform_KeepFrameFresh`).
+static PAUSE_SPIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The vertical blanks waited for in the frame since [`reset_pause_passes`].
 static PAUSE_PASSES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// A frame's vertical blanks counted from none.
 pub(crate) fn reset_pause_passes() {
     PAUSE_PASSES.store(0, std::sync::atomic::Ordering::Relaxed);
+    PAUSE_SPIN.store(false, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The vertical blank the pause and the statistics wait on a pass at a time (src/platform_sdl.c
 /// `Platform_VBlank`, its `RunInt3HandlerThrottled`): its fade ticks and the audio's flag (no
-/// audio). A pass of the frame's pause after the first with no key queued unwinds the frame
+/// audio). A pass of the frame's pause after the first with no key queued (its own wait's, an
+/// instant replay under way or not; another's with no replay under way) unwinds the frame
 /// ([`PAUSE_HELD`]): input a frame at a time, the frame is held paused.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Platform_VBlank() -> i32 {
     // SAFETY: plain reads and writes of globals the lock's holder owns, upstream's ticks.
     unsafe {
         let passes = PAUSE_PASSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if passes > 0 && game_loop::_paused != 0 && data::_keyCount == [0] && replay_over() {
+        let spin = PAUSE_SPIN.swap(false, std::sync::atomic::Ordering::Relaxed);
+        let waiting = passes > 0 && data::_keyCount == [0] && (spin || replay_over());
+        if game_loop::_paused != 0 && waiting {
             std::panic::panic_any(super::stubs::UpstreamPanic(PAUSE_HELD));
         }
         fade::FadeOutTick();
@@ -695,9 +751,11 @@ pub(crate) extern "C-unwind" fn ReplayV2_DrawFrame() {}
 pub(crate) static mut _replayRecordingIsWide: i32 = 0;
 
 /// The paused frame kept on the screen (src/platform_sdl.c `Platform_KeepFrameFresh`): the
-/// view's, nothing in the oracle.
+/// view's; the next vertical blank marked the pause's own wait (`pauseSpinWaitOneTick`'s).
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn Platform_KeepFrameFresh() {}
+pub(crate) extern "C-unwind" fn Platform_KeepFrameFresh() {
+    PAUSE_SPIN.store(true, std::sync::atomic::Ordering::Relaxed);
+}
 
 /// A wait's yield (SDL's `SDL_Delay`, a fade's wait's): nothing, the oracle's vertical blank is
 /// run at once.

@@ -97,16 +97,50 @@ pub struct SeekTable {
     pub entries: Vec<SeekEntry>,
 }
 
-/// What a chapter marks.
+/// The kind of a swap of a team's places in the bench menu.
+const CHAPTER_SWAP: u8 = 3;
+
+/// The kinds of a match's event: its event's kind past this (upstream `CHAPTER_EVENT`).
+const CHAPTER_EVENT: u8 = 0x10;
+
+/// What a chapter marks (docs/REPLAY_FORMAT_V2.md upstream).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChapterKind {
     /// A goal.
     Goal,
     /// A half's start.
     Half,
+    /// Two of a team's places swapped in the bench menu (its value the places, `a << 8 | b`).
+    Swap,
+    /// A match's event (`ModMatch_Event`), its kind (`ModEventKind`); its value its player's
+    /// line-up place `<< 8 |` its argument.
+    Event(u8),
 }
 
-/// A chapter: a goal or a half's start, to jump to.
+impl ChapterKind {
+    /// The kind of code `code`, none for one not a kind.
+    const fn of(code: u8) -> Option<Self> {
+        match code {
+            CHAPTER_GOAL => Some(Self::Goal),
+            CHAPTER_HALF => Some(Self::Half),
+            CHAPTER_SWAP => Some(Self::Swap),
+            CHAPTER_EVENT.. => Some(Self::Event(code - CHAPTER_EVENT)),
+            _ => None,
+        }
+    }
+
+    /// Its code; an event's kind past the codes' none.
+    const fn code(self) -> Option<u8> {
+        match self {
+            Self::Goal => Some(CHAPTER_GOAL),
+            Self::Half => Some(CHAPTER_HALF),
+            Self::Swap => Some(CHAPTER_SWAP),
+            Self::Event(kind) => CHAPTER_EVENT.checked_add(kind),
+        }
+    }
+}
+
+/// A chapter: a goal, a half's start, a bench swap or a match's event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Chapter {
     /// The frame.
@@ -233,11 +267,8 @@ pub fn decode_chapters(data: &[u8]) -> Result<Vec<Chapter>, ChunkError> {
     let mut chapters = Vec::new();
     for _ in 0..count {
         let frame = reader.read_u32_be()?;
-        let kind = match reader.read_u8()? {
-            CHAPTER_GOAL => ChapterKind::Goal,
-            CHAPTER_HALF => ChapterKind::Half,
-            other => return Err(ChunkError::ChapterKind(other)),
-        };
+        let code = reader.read_u8()?;
+        let kind = ChapterKind::of(code).ok_or(ChunkError::ChapterKind(code))?;
         chapters.push(Chapter {
             frame,
             kind,
@@ -253,7 +284,7 @@ pub fn decode_chapters(data: &[u8]) -> Result<Vec<Chapter>, ChunkError> {
 ///
 /// # Errors
 ///
-/// When there are more chapters than a long word counts.
+/// When there are more chapters than a long word counts, or an event's kind is past the codes.
 pub fn encode_chapters(chapters: &[Chapter]) -> Result<Vec<u8>, ChunkError> {
     let mut writer = ByteWriter::new();
     writer.write_u32_be(u32::try_from(chapters.len()).map_err(|_| ChunkError::TooMany)?);
@@ -265,10 +296,7 @@ pub fn encode_chapters(chapters: &[Chapter]) -> Result<Vec<u8>, ChunkError> {
     } in chapters
     {
         writer.write_u32_be(*frame);
-        writer.write_u8(match kind {
-            ChapterKind::Goal => CHAPTER_GOAL,
-            ChapterKind::Half => CHAPTER_HALF,
-        });
+        writer.write_u8(kind.code().ok_or(ChunkError::EventKind(*kind))?);
         writer.write_u8(*team);
         writer.write_u16_be(*value);
     }
@@ -375,8 +403,32 @@ mod tests {
         assert!(decode_audio(&[0; 7]).is_err());
         assert!(decode_seek(&[0, 50, 0, 0, 0, 0, 0, 1]).is_err());
         assert!(matches!(
-            decode_chapters(&[0, 0, 0, 1, 0, 0, 0, 0, 3, 0, 0, 0]),
-            Err(ChunkError::ChapterKind(3))
+            decode_chapters(&[0, 0, 0, 1, 0, 0, 0, 0, 4, 0, 0, 0]),
+            Err(ChunkError::ChapterKind(4))
         ));
+        assert!(matches!(
+            encode_chapters(&[Chapter {
+                frame: 0,
+                kind: ChapterKind::Event(u8::MAX),
+                team: 0,
+                value: 0
+            }]),
+            Err(ChunkError::EventKind(ChapterKind::Event(u8::MAX)))
+        ));
+    }
+
+    #[test]
+    fn swaps_and_match_events_are_chapters() {
+        // A swap of team 1's places 2 and 5; team 2's penalty kick (event 19) by place 9.
+        let bytes = [
+            0, 0, 0, 2, 0, 0, 1, 0, 3, 1, 2, 5, 0, 0, 2, 0, 0x23, 2, 9, 0xFF,
+        ];
+        let chapters = decode_chapters(&bytes).expect("decodes");
+        let [swap, event] = chapters.as_slice() else {
+            panic!("two chapters");
+        };
+        assert_eq!(swap.kind, ChapterKind::Swap);
+        assert_eq!((event.kind, event.value), (ChapterKind::Event(19), 0x09FF));
+        assert_eq!(encode_chapters(&chapters).expect("encodes"), bytes);
     }
 }

@@ -99,6 +99,16 @@ unsafe extern "C" {
 #[unsafe(no_mangle)]
 pub(crate) static mut g_modMatchWords: [u32; MOD_MATCH_WORDS] = [0; MOD_MATCH_WORDS];
 
+/// `g_modKeeperDive`'s words as upstream's initializer sets them (src/mod_match.c): no team, not
+/// by hand, no dive, a dive high from height 6 (`KEEPER_HEIGHT_NORMAL`), the game's dives 2 and 6
+/// to sides 2 and 6, no stick (-1).
+const KEEPER_DIVE_START: [i16; 7] = [0, 0, 0, 6, 2, 6, -1];
+
+/// src/mod_match.c `g_modKeeperDive`: the keeper's dive a player chose in an online shoot-out (a
+/// region of the state, its seven words), as upstream's initializer sets it.
+#[unsafe(no_mangle)]
+pub(crate) static mut g_modKeeperDive: [i16; 7] = KEEPER_DIVE_START;
+
 /// Whether a gameplay mod keeps match words (its region in the state), as a test sets it.
 static mut MOD_WORDS: bool = false;
 

@@ -20,7 +20,7 @@ use super::camera::set_camera_coordinates;
 use super::fade::{FadeError, fade_in_tick, fade_out_to_black};
 use super::form::CELLS_BYTE;
 use super::input::{Controls, Player, player_status};
-use super::kits::{FileKits, KitError, in_game_kits};
+use super::kits::{FileKits, in_game_kits};
 use super::match_setup::KickOff;
 use super::portable::{Pointer, TacticsByte, TileSlot};
 use super::random::rand;
@@ -179,9 +179,6 @@ pub struct PitchFans {
 /// Why the match cannot be started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum StartError {
-    /// A team's kits cannot be worn.
-    #[error("the kits: {0}")]
-    Kits(KitError),
     /// A team's record cannot be built.
     #[error("a team's record: {0}")]
     Team(TeamSetUpError),
@@ -244,7 +241,7 @@ pub fn set_up_teams(
     let computer = |team: &StartTeam| team.file.controls() == u8::from(TeamControls::Computer);
     (rules.team1_computer, rules.team2_computer) = (computer(top), computer(bottom));
     let [top_kits, bottom_kits] =
-        in_game_kits(&top.kits, &bottom.kits, start.kits_chosen).map_err(StartError::Kits)?;
+        in_game_kits(&top.kits, &bottom.kits, (start.kits_chosen, rules.kit_rule));
     let teams = &mut state.teams;
     for (team, kits) in [&mut teams.top_team_in_game, &mut teams.bottom_team_in_game]
         .into_iter()

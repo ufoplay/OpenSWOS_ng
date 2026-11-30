@@ -18,7 +18,7 @@ pub use player::{
 pub use skill::{InvalidSkill, InvalidSkillLevel, Skill, SkillLevel, Skills};
 pub use team::{
     COACH_NAME_LEN, Division, GlobalTeamNumber, InvalidKitColour, InvalidPlayerValues,
-    InvalidShirtType, InvalidTeamControls, Kit, KitColour, MatchFlags, PLAYERS_PER_TEAM,
-    PlayerValues, RecordError, ShirtType, TEAM_HEADER_LEN, TEAM_NAME_LEN, TEAM_RECORD_LEN, Team,
-    TeamControls, TeamRuntime,
+    InvalidShirtType, InvalidTeamControls, Kit, KitColour, KitVariants, MatchFlags,
+    PLAYERS_PER_TEAM, PlayerValues, RecordError, ShirtType, TEAM_HEADER_LEN, TEAM_NAME_LEN,
+    TEAM_RECORD_LEN, Team, TeamControls, TeamRuntime,
 };

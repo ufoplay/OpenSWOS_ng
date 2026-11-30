@@ -7,7 +7,7 @@ use openswos_math::Fixed;
 use super::super::portable::{Pointer, Portable, PortableError, TileSlot};
 use super::super::records::ScorerInfo;
 use super::super::sprites::SpriteId;
-use super::{Encoding, GOAL_RING_LEN, MatchState, Tiers};
+use super::{Encoding, GOAL_RING_LEN, KeeperDive, MatchState, Tiers};
 
 impl MatchState {
     /// The regions of `tiers` in their portable encoding, as `encoding` writes them.
@@ -1595,6 +1595,12 @@ impl MatchState {
         if tiers.contains(Tiers::SIM) {
             out.write_u16_be(self.result.current_player_indicator_position);
         }
+        // g_modKeeperDive
+        if tiers.contains(Tiers::SIM) {
+            for word in self.result.mod_keeper_dive.words() {
+                out.write_i16_be(word);
+            }
+        }
         // g_modMatchWords
         if tiers.contains(Tiers::SIM)
             && let Some(words) = &self.mod_words
@@ -3115,6 +3121,14 @@ impl MatchState {
         // _currentPlayerIndicatorPosition
         if tiers.contains(Tiers::SIM) {
             state.result.current_player_indicator_position = input.read_u16_be()?;
+        }
+        // g_modKeeperDive
+        if tiers.contains(Tiers::SIM) {
+            let mut words = [0; 7];
+            for word in &mut words {
+                *word = input.read_i16_be()?;
+            }
+            state.result.mod_keeper_dive = KeeperDive::of_words(words);
         }
         // g_modMatchWords
         if tiers.contains(Tiers::SIM)

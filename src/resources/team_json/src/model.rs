@@ -138,9 +138,9 @@ impl From<TeamChecksum> for String {
     }
 }
 
-/// A team record's header, field for field.
+/// A team record's header, field for field; its kits' variants after (keys of [`VariantKey`]
+/// only: unknown keys are refused there).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 #[allow(missing_docs)] // the binary fields of `openswos_team_resource::Team`, under upstream's names
 pub struct TeamHeader {
     pub country_number: u8,
@@ -179,6 +179,95 @@ pub struct TeamHeader {
     #[serde(with = "code")]
     pub player_values_dirty: PlayerValues,
     pub player_numbers: [u8; PLAYERS_PER_TEAM],
+    #[serde(flatten)]
+    pub variants: KitVariantKeys,
+}
+
+/// A kit byte's variant's key (include/kit_variants.h, `save_format_json.c`'s team fields): its
+/// high nibble, its base the header's key of its kit and part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(missing_docs)] // upstream's keys
+pub enum VariantKey {
+    PrimaryShirtPattern,
+    PrimaryStripesVariant,
+    PrimaryBasicVariant,
+    PrimaryShortsVariant,
+    PrimarySocksVariant,
+    SecondaryShirtPattern,
+    SecondaryStripesVariant,
+    SecondaryBasicVariant,
+    SecondaryShortsVariant,
+    SecondarySocksVariant,
+}
+
+/// The kits' variants a header lists, only those not none, in its order (the package's scripts
+/// add them in any order, after the header's fields); alike when they hold the same variants.
+#[derive(Debug, Clone, Default, Eq)]
+pub struct KitVariantKeys(pub Vec<(VariantKey, u8)>);
+
+impl KitVariantKeys {
+    /// The variant of `key`, none when not listed.
+    #[must_use]
+    pub fn get(&self, key: VariantKey) -> u8 {
+        self.0
+            .iter()
+            .find(|&&(listed, _)| listed == key)
+            .map_or(0, |&(_, variant)| variant)
+    }
+}
+
+impl PartialEq for KitVariantKeys {
+    fn eq(&self, other: &Self) -> bool {
+        let sorted = |keys: &Self| {
+            let mut keys = keys.0.clone();
+            keys.sort_unstable();
+            keys
+        };
+        sorted(self) == sorted(other)
+    }
+}
+
+impl Serialize for KitVariantKeys {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        for (key, variant) in &self.0 {
+            map.serialize_entry(key, variant)?;
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for KitVariantKeys {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        /// The keys' visitor: each a variant key once.
+        struct Keys;
+
+        impl<'de> serde::de::Visitor<'de> for Keys {
+            type Value = KitVariantKeys;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a team header's kits' variants")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut keys: Vec<(VariantKey, u8)> = Vec::new();
+                while let Some((key, variant)) = map.next_entry::<VariantKey, u8>()? {
+                    if keys.iter().any(|&(listed, _)| listed == key) {
+                        return Err(serde::de::Error::custom(format!("duplicate key {key:?}")));
+                    }
+                    keys.push((key, variant));
+                }
+                Ok(KitVariantKeys(keys))
+            }
+        }
+
+        deserializer.deserialize_map(Keys)
+    }
 }
 
 /// Where a player's `face` (and `looks`) come among its keys: the text's, not the record's.

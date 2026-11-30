@@ -8,6 +8,7 @@ pub mod start;
 
 use openswos_common::ByteReader;
 use openswos_core::match_engine::ids::FrameArray;
+use openswos_core::match_engine::kit_variants::KitRule;
 use openswos_core::match_engine::player_positioning::TacticsTable;
 use openswos_core::match_engine::portable::{Pointer, RingByte, SpritesTableSlot, TeamSide};
 use openswos_core::match_engine::rules::{BenchPlaces, MatchRules};
@@ -559,6 +560,7 @@ pub fn match_setup(state: &MatchState, setting: &Setting) -> MatchSetup {
         highlights: (rules.auto_save_highlights, rules.auto_replays),
         online: rules.online,
         fire_hold_lockout: rules.fire_hold_lockout,
+        extended_kits: rules.kit_rule == KitRule::Extended,
         fans_sides_swapped: rules.fans_sides_swapped,
         form: setting.form,
         faces: setting.faces,

@@ -18,8 +18,11 @@ pub enum ChunkError {
         sprites: usize,
     },
     /// A chapter's kind is not one.
-    #[error("chapter kind {0}: 1 a goal, 2 a half")]
+    #[error("chapter kind {0}: 1 a goal, 2 a half, 3 a swap, 16 on an event")]
     ChapterKind(u8),
+    /// An event's kind past the chapters' codes.
+    #[error("{0:?} is past the chapters' codes")]
+    EventKind(crate::ChapterKind),
     /// More entries than the chunk's count holds, or a name longer than its length byte.
     #[error("more than the chunk can count")]
     TooMany,

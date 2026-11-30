@@ -4,7 +4,9 @@
 //! with extension 100) and `SAFE.EDT` (the PC game's spare copy).
 //!
 //! A big-endian `u16` count, then that many 684-byte team records ([`Team`]), and nothing
-//! after them. The PC game's files are not compressed (D9).
+//! after them but, in a file SWOS United writes (include/kit_variants.h), the kits' appendix:
+//! `KVAR`, the count again, each team's ten kit bytes with their variants (its records' kits
+//! their base bytes, which the original reads). The PC game's files are not compressed (D9).
 
 use openswos_common::{ByteReader, ByteWriter, Exporter, Importer, ReadError};
 use serde::{Deserialize, Serialize};
@@ -15,11 +17,54 @@ use crate::team::{RecordError, TEAM_RECORD_LEN, Team};
 /// Bytes of the team count at the start of the file.
 const TEAM_COUNT_LEN: usize = size_of::<u16>();
 
+/// The kits' appendix's tag (upstream `KitVariants_TeamFileWrite`'s `"KVAR"`).
+const KIT_APPENDIX_TAG: [u8; 4] = *b"KVAR";
+
+/// A team's kit bytes in the appendix: both kits' shirt type and four colours.
+pub const KIT_BYTES: usize = 10;
+
 /// A team database file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TeamFile {
-    /// The file's teams, in order.
+    /// The file's teams, in order, as their records hold them.
     pub teams: Vec<Team>,
+    /// The kits' appendix: each team's kit bytes with their variants, when the file has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kit_appendix: Option<Vec<[u8; KIT_BYTES]>>,
+}
+
+impl TeamFile {
+    /// A file of `teams`, no appendix.
+    #[must_use]
+    pub fn of_teams(teams: Vec<Team>) -> Self {
+        Self {
+            teams,
+            kit_appendix: None,
+        }
+    }
+
+    /// Its teams as the game loads them (upstream `KitVariants_TeamFileRead`): each one's kits
+    /// the appendix's, when the file has one.
+    ///
+    /// # Errors
+    ///
+    /// A [`TeamFileError::Team`] when an appendix's kit is not one.
+    pub fn teams_as_loaded(&self) -> Result<Vec<Team>, TeamFileError> {
+        let Some(appendix) = &self.kit_appendix else {
+            return Ok(self.teams.clone());
+        };
+        self.teams
+            .iter()
+            .zip(appendix)
+            .enumerate()
+            .map(|(index, (team, kits))| {
+                let mut team = team.clone();
+                team.set_kits(kits)
+                    .map_err(|source| TeamFileError::Team { index, source })?;
+                Ok(team)
+            })
+            .collect()
+    }
 }
 
 /// Why a team file does not decode or encode.
@@ -60,8 +105,16 @@ impl Importer for TeamFileFormat {
                 Team::read(&mut reader).map_err(|source| TeamFileError::Team { index, source })
             })
             .collect::<Result<_, _>>()?;
+        let kit_appendix = if reader.remaining() == 0 {
+            None
+        } else {
+            appendix(&mut reader, count)
+        };
         reader.finish()?;
-        Ok(TeamFile { teams })
+        Ok(TeamFile {
+            teams,
+            kit_appendix,
+        })
     }
 }
 
@@ -77,11 +130,33 @@ impl Exporter for TeamFileFormat {
         for team in &model.teams {
             team.write(&mut writer);
         }
+        if let Some(appendix) = &model.kit_appendix {
+            writer.write_bytes(&KIT_APPENDIX_TAG);
+            writer.write_u16_be(team_count(appendix.len())?);
+            for kits in appendix {
+                writer.write_bytes(kits);
+            }
+        }
         Ok(writer.into_bytes())
     }
 }
 
 /// The count field for `len` teams.
+/// The kits' appendix after `count` records, when the bytes left are one (its tag, the count
+/// again, a team's kit bytes each); none, the reader where it was, otherwise.
+fn appendix(reader: &mut ByteReader<'_>, count: u16) -> Option<Vec<[u8; KIT_BYTES]>> {
+    let mut ahead = reader.clone();
+    if ahead.read_array::<4>().ok()? != KIT_APPENDIX_TAG || ahead.read_u16_be().ok()? != count {
+        return None;
+    }
+    let kits = (0..count)
+        .map(|_| ahead.read_array::<KIT_BYTES>())
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    *reader = ahead;
+    Some(kits)
+}
+
 fn team_count(len: usize) -> Result<u16, TeamFileError> {
     u16::try_from(len).map_err(|_| TeamFileError::TooManyTeams { count: len })
 }
@@ -152,6 +227,30 @@ mod tests {
                 .starts_with("team 2: unexpected end of data"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn a_kits_appendix_is_kept_and_puts_the_variants_on() {
+        let mut bytes = file(1);
+        bytes.extend_from_slice(&KIT_APPENDIX_TAG);
+        bytes.extend_from_slice(&1u16.to_be_bytes());
+        // Copper (orange's second variant) stripes on a plain shirt, the second kit plain.
+        let kits = [0, 0x23, 0x23, 1, 1, 0, 2, 2, 2, 2];
+        bytes.extend_from_slice(&kits);
+        let decoded = TeamFileFormat::import(&bytes).expect("decodes");
+        assert_eq!(decoded.kit_appendix, Some(vec![kits]));
+        assert_eq!(TeamFileFormat::export(&decoded).expect("encodes"), bytes);
+        let loaded = decoded.teams_as_loaded().expect("loaded");
+        assert_eq!(loaded[0].primary_kit.variants.stripes, 2);
+        assert_eq!(
+            decoded.teams[0].primary_kit.variants.stripes, 0,
+            "the record's base bytes"
+        );
+        // Of another count, it is not an appendix.
+        let mut wrong = file(1);
+        wrong.extend_from_slice(&KIT_APPENDIX_TAG);
+        wrong.extend_from_slice(&2u16.to_be_bytes());
+        assert!(TeamFileFormat::import(&wrong).is_err());
     }
 
     #[test]

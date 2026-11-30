@@ -454,6 +454,9 @@ pub struct MatchSetup {
     pub online: bool,
     /// The original's fire hold lockout (`_gOriginalFireHoldLockout`).
     pub fire_hold_lockout: bool,
+    /// The kits' colours judged alike by the extended rule, else by the original's tables
+    /// (`KitVariants_SetRule`).
+    pub extended_kits: bool,
     /// The stands' fans swapped (`_fansSidesSwapped`).
     pub fans_sides_swapped: bool,
     /// What the players' form is rolled from, none to leave it as it was.
@@ -658,8 +661,8 @@ pub struct BenchSetup {
     pub bench_size: u16,
     /// One more in extra time.
     pub extra_time_sub: bool,
-    /// The taps not counted.
-    pub taps_off: bool,
+    /// The taps not counted, each player's (the first's, the second's).
+    pub taps_off: [bool; 2],
     /// The computer's injury substitutions allowed each team.
     pub ai_injury_subs: [bool; 2],
 }

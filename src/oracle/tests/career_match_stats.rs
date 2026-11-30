@@ -9,7 +9,8 @@
 //! match (`UpdateCareerPlayersFormAfterMatch`) alike. On random statistics (the board's
 //! modifiers, the games, goals and results; a sacked manager now and then; the key cache random,
 //! its current entry mostly within it; the season's squads), the club on either side or neither,
-//! a random match (its type a league's or another's, a shoot-out now and then) and working
+//! a random match (its type a league's or another's, a shoot-out now and then; the slot played
+//! next its fixture as played, the other way round, or left) and working
 //! competition (a tour or not, a groups' league or not), a career's game or a season's: the
 //! statistics after a match (`Career_UpdateStatsAfterMatch`) alike. Cases ours refuses (records
 //! or players past the club's, the key cache's slot past its bytes, the squads past their list:
@@ -80,6 +81,12 @@ const REMAINING_AT: usize = 6;
 
 /// See [`TOTAL_AT`].
 const SLOT_LEN: usize = 12;
+
+/// A key cache entry's first slot; a slot's fixture's teams' numbers (big-endian).
+const SLOTS_AT: usize = 10;
+
+/// See [`SLOTS_AT`].
+const FIXTURE_AT: [usize; 2] = [2, 4];
 
 /// The club's record: each player's match value, position and face, statuses (mostly none),
 /// price (mostly within the steps) and form (now and then a trialist's or a reserve's).
@@ -290,6 +297,7 @@ proptest! {
             any::<bool>(),
             prop::bool::weighted(0.25),
         ),
+        fixture in 0..3u8,
     ) {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
@@ -298,6 +306,27 @@ proptest! {
         if entry + REMAINING_AT < cache.len() {
             cache[entry + TOTAL_AT] = total;
             cache[entry + REMAINING_AT] = remaining.cast_unsigned();
+            // The slot played next its fixture's teams: as played, the other way round, or left.
+            let done = if remaining < 0 { 0 } else { total.wrapping_sub(remaining.cast_unsigned()) };
+            let at = entry + SLOTS_AT + usize::from(done) * SLOT_LEN;
+            let (which, one, two) = sides;
+            let numbers = match which {
+                0 => [CLUB, one.0],
+                1 => [one.0, CLUB],
+                _ => [one.0, two.0],
+            };
+            let teams = match fixture {
+                1 => Some(numbers),
+                2 => Some([numbers[1], numbers[0]]),
+                _ => None,
+            };
+            if let Some(teams) = teams
+                && at + FIXTURE_AT[1] + 2 <= cache.len()
+            {
+                for (offset, number) in FIXTURE_AT.into_iter().zip(teams) {
+                    cache[at + offset..at + offset + 2].copy_from_slice(&number.to_be_bytes());
+                }
+            }
         }
         let (numbers, count) = squads;
         let c = &counters;

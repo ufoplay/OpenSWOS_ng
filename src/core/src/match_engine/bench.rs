@@ -184,6 +184,23 @@ fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
     }
 }
 
+/// Whether the taps of the player behind team `info` call no bench (upstream `bench_taps_off`):
+/// his own setting of `settings` (the team's player's, else its player-coach's); a team of no
+/// player's, the computer's, counts them.
+fn taps_off(settings: &[bool; 2], info: &TeamInfo) -> bool {
+    let player = if info.player_number != 0 {
+        info.player_number
+    } else {
+        info.player_coach_number
+    };
+    player
+        .checked_sub(1)
+        .and_then(|at| usize::try_from(at).ok())
+        .and_then(|at| settings.get(at))
+        .copied()
+        .unwrap_or(false)
+}
+
 /// As [`info`].
 fn info_mut(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
     match team {
@@ -343,7 +360,7 @@ impl Bench<'_> {
     /// counters, the bottom's by the second's): the second tap of the same direction within the
     /// timeout calls the bench.
     fn double_tap(&mut self, team: TeamSide) -> Result<(), BenchError> {
-        if self.rules.bench_taps_off {
+        if taps_off(&self.rules.bench_taps_off, info(self.state, team)) {
             self.state.bench.subs_direction = NO_DIRECTION;
         }
         let bench = &self.state.bench;

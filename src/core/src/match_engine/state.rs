@@ -641,8 +641,9 @@ mod tests {
     /// The VIEW tier's bytes: the ring, its four pointers, its two words.
     const VIEW_BYTES: usize = GOAL_RING_LEN + 4 * 4 + 2 * 2;
 
-    /// The SIM tier's bytes without a long bench or a mod's words.
-    const SIM_BYTES: usize = 15_018;
+    /// The SIM tier's bytes without a long bench or a mod's words (upstream's regions at the pin;
+    /// the online shoot-out's keeper's dive, `g_modKeeperDive`, its 14 since 2026-11).
+    const SIM_BYTES: usize = 15_032;
 
     /// A long bench's bytes: 2 × 10 places of 61, their ordinals and names' lengths.
     const LONG_BENCH_BYTES: usize = 1220 + 20 + 20;
