@@ -224,6 +224,29 @@ const SPEED_BOUNCE: [u16; 7] = [24, 80, 80, 72, 64, 40, 32];
 /// (`_kBallBounceFactorTable`).
 const BOUNCE: [u16; 7] = [88, 112, 104, 104, 96, 88, 80];
 
+/// The surfaces, by their pitch type.
+const SURFACES: [PitchSurface; 7] = [
+    PitchSurface::Frozen,
+    PitchSurface::Muddy,
+    PitchSurface::Wet,
+    PitchSurface::Soft,
+    PitchSurface::Normal,
+    PitchSurface::Dry,
+    PitchSurface::Hard,
+];
+
+impl TryFrom<u8> for PitchSurface {
+    type Error = u8;
+
+    /// The surface of pitch type `pitch_type` (0 to 6); the type past them back.
+    fn try_from(pitch_type: u8) -> Result<Self, u8> {
+        SURFACES
+            .get(usize::from(pitch_type))
+            .copied()
+            .ok_or(pitch_type)
+    }
+}
+
 impl PitchSurface {
     /// Its index among the pitch types (the style's `pitch_friction`'s).
     #[must_use]
@@ -354,4 +377,19 @@ pub struct StoppageEra {
     pub base: u8,
     /// The dead-ball ticks a 10-second unit of events is worth, 0 none counted.
     pub dead_ball_ticks: u8,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pitch_type_is_its_surface_s_index() {
+        for (pitch_type, surface) in (0..).zip(SURFACES) {
+            assert_eq!(PitchSurface::try_from(pitch_type), Ok(surface));
+            assert_eq!(surface.index(), usize::from(pitch_type));
+        }
+        let past = u8::try_from(SURFACES.len()).expect("7 surfaces");
+        assert_eq!(PitchSurface::try_from(past), Err(past));
+    }
 }
