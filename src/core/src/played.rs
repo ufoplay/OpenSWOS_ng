@@ -183,16 +183,31 @@ pub fn played_result(state: &MatchState) -> Option<Played> {
 ///
 /// [`PlayedError::PitchType`] for a type past the surfaces.
 fn pitch_of(competition: &RunningCompetition) -> Result<PitchChoice, PlayedError> {
-    if competition.pitch_type_or_season() != 0 {
-        let phase = competition.view_random_phase();
-        let phase = if phase >= SECOND_HALF {
-            phase - SECOND_HALF
-        } else {
-            phase
-        };
-        return Ok(PitchChoice::Season(u16::from(phase / MONTH_PHASES)));
+    let phase = competition.view_random_phase();
+    let phase = if phase >= SECOND_HALF {
+        phase - SECOND_HALF
+    } else {
+        phase
+    };
+    pitch_choice((
+        competition.pitch_type_or_season().cast_unsigned(),
+        u16::from(phase / MONTH_PHASES),
+        competition.pitch_type(),
+    ))
+}
+
+/// The pitch of a game by season `by_season` (non-zero: the month `season`'s odds), else of
+/// type `pitch_type` (below 0 drawn by the standard odds, else its surface).
+///
+/// # Errors
+///
+/// [`PlayedError::PitchType`] for a type past the surfaces.
+fn pitch_choice(
+    (by_season, season, pitch_type): (u16, u16, i16),
+) -> Result<PitchChoice, PlayedError> {
+    if by_season != 0 {
+        return Ok(PitchChoice::Season(season));
     }
-    let pitch_type = competition.pitch_type();
     if pitch_type < 0 {
         return Ok(PitchChoice::Drawn);
     }
@@ -201,6 +216,52 @@ fn pitch_of(competition: &RunningCompetition) -> Result<PitchChoice, PlayedError
         .and_then(|index| PitchSurface::try_from(index).ok())
         .map(PitchChoice::Surface)
         .ok_or(PlayedError::PitchType(pitch_type))
+}
+
+/// A friendly's goals' column (`d7` -1): its players' goals kept nowhere (the match's end's
+/// none, [`MatchEnd`](crate::match_engine::end::MatchEnd)'s `goals_column`).
+pub const FRIENDLY_COLUMN: u16 = u16::MAX;
+
+/// A friendly's menu's excluded entries (`SetupPlayers`' `excludeFlags` 1).
+const FRIENDLY_EXCLUDE: i16 = 1;
+
+/// The game of a friendly (src/game_init.c `InitAndPlayGame`, `PlayFriendly`'s and a training
+/// game's): the session's pitch (`_pitchTypeOrSeason`, `_friendlySeason`, `_friendlyPitchType`),
+/// its picture drawn, the session's benches (`_minSubstitutes`, `_maxSubstitutes`), no cards'
+/// track, no goals' column ([`FRIENDLY_COLUMN`]), no extra time, shoot-out or second leg. The
+/// game is a friendly (`_isGameFriendly`: the start's `TeamsStart::friendly`); a mod's rules and
+/// an online match's tie rules are out of scope.
+///
+/// # Errors
+///
+/// [`PlayedError::PitchType`] for a pitch type past the surfaces.
+pub fn friendly_game(
+    pitch: (u16, u16, i16),
+    substitutes: (u16, u16),
+) -> Result<FixtureGame, PlayedError> {
+    Ok(FixtureGame {
+        random_picture: true,
+        pitch: pitch_choice(pitch)?,
+        substitutes,
+        cards_track: 0,
+        column: FRIENDLY_COLUMN,
+        extra_time: false,
+        penalties: false,
+        second_leg: None,
+    })
+}
+
+/// The line-up asked before a friendly (`InitAndPlayGame`'s `SetupPlayers`): the session's bench
+/// (`_maxSubstitutes`) shown, one entry excluded, the squad's changes allowed, the sides
+/// numbered.
+#[must_use]
+pub fn friendly_line_up(bench: u16) -> selector::LineUpAsked {
+    selector::LineUpAsked {
+        bench: bench.cast_signed(),
+        exclude: FRIENDLY_EXCLUDE,
+        squad_changes: true,
+        watched: false,
+    }
 }
 
 /// The players' goals' column of `competition` (the word of its `compSlot` and `slotId`).
@@ -585,5 +646,44 @@ mod tests {
         );
         state.replay.game_canceled = 1;
         assert_eq!(played_result(&state), None, "canceled");
+    }
+
+    #[test]
+    fn a_friendly_is_the_session_s_pitch_and_benches() {
+        let game = friendly_game((0, 3, -1), CUP_BENCH).expect("a game");
+        assert_eq!(
+            game,
+            FixtureGame {
+                random_picture: true,
+                pitch: PitchChoice::Drawn,
+                substitutes: CUP_BENCH,
+                cards_track: 0,
+                column: FRIENDLY_COLUMN,
+                extra_time: false,
+                penalties: false,
+                second_leg: None,
+            }
+        );
+        let by_season = friendly_game((1, 8, -1), CUP_BENCH).expect("a game");
+        assert_eq!(by_season.pitch, PitchChoice::Season(8));
+        let surface = friendly_game((0, 0, 2), CUP_BENCH).expect("a game");
+        assert_eq!(
+            surface.pitch,
+            PitchChoice::Surface(PitchSurface::try_from(2).expect("a surface"))
+        );
+        assert_eq!(
+            friendly_game((0, 0, 7), CUP_BENCH),
+            Err(PlayedError::PitchType(7))
+        );
+        let asked = friendly_line_up(5);
+        assert_eq!(
+            (
+                asked.bench,
+                asked.exclude,
+                asked.squad_changes,
+                asked.watched
+            ),
+            (5, 1, true, false)
+        );
     }
 }
