@@ -8,8 +8,10 @@
 use thiserror::Error;
 
 pub mod b_team;
+pub mod game;
 
 pub use b_team::{SIDE_NAME_LEN, SideNames, build_b_team};
+pub use game::{TrainingPlayer, play_training_game};
 
 use super::state::{CareerState, CareerStateError};
 use crate::sim::CAREER_LINE_UP;
@@ -38,6 +40,12 @@ pub enum TrainingError {
     /// The club's name of no end within a side's name (upstream writes past it).
     #[error("the club's name has no end within a side's name")]
     Name,
+    /// The club's trialists cannot be counted, or the training's line-up saved.
+    #[error(transparent)]
+    Roster(#[from] super::roster::RosterError),
+    /// The friendly's game cannot be set up.
+    #[error(transparent)]
+    Game(#[from] crate::played::PlayedError),
 }
 
 /// `entries` checked of the club's places.

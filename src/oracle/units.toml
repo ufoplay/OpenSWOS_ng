@@ -1464,8 +1464,9 @@ functions = [
     "AccumulateMatchGoalsIntoTeamFile",
     "ApplyPlayerStatusAfterSim",
     "SetupPlayers",
+    "InitAndPlayGame",
 ]
-renamed = ["InitializeInGameTeamsAndStartGame", "SetupPlayers"]
+renamed = ["InitializeInGameTeamsAndStartGame", "SetupPlayers", "InitAndPlayGame"]
 variables = [
     "_gNoLoadPause",
     "_currentTeam",
@@ -1687,6 +1688,7 @@ functions = [
     "TrainingMatch_RestoreSavedTeamSelectionState",
     "CheckIfTeamIsChanged",
     "TrainingMatch_BuildCurrentTeamFromCareerTeam",
+    "PlayTrainingGame",
 ]
 variables = []
 

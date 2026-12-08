@@ -321,6 +321,27 @@ pub enum RosterCall {
     /// `TrainingMatch_BuildCurrentTeamFromCareerTeam`, in a training game (`_trainingGame`) or
     /// not: the sides' names read with [`Oracle::training_names`].
     BuildTrainingTeam(bool),
+    /// `PlayTrainingGame`, its friendly the oracle's stand-in: what it was set up with read with
+    /// [`Oracle::training_friendly`].
+    PlayTraining,
+}
+
+/// What a training game's friendly was set up with (`InitAndPlayGame`'s sides and the globals
+/// it reads), as the oracle's stand-in recorded it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrainingFriendly {
+    /// Its first side the club (`_careerTeam`), its second the menus' current team.
+    pub sides: (bool, bool),
+    /// `_pitchTypeOrSeason`, `_friendlySeason`, `_friendlyPitchType`.
+    pub pitch: (u16, u16, u16),
+    /// `_minSubstitutes`, `_maxSubstitutes`.
+    pub substitutes: (u16, u16),
+    /// `_trainingGame`.
+    pub training: u16,
+    /// `_currentTeamNumber`.
+    pub current_team: u16,
+    /// The sides' names (`_teamAName`, `_teamBName`).
+    pub names: [[u8; 17]; 2],
 }
 
 /// Upstream's unit of a club taken on (M7 #9c1).
@@ -1145,6 +1166,12 @@ impl Oracle {
     #[must_use]
     pub fn training_names(&mut self) -> [[u8; 17]; 2] {
         ffi::career::training_names()
+    }
+
+    /// What the last training game's friendly was set up with, taken (none: none played).
+    #[must_use]
+    pub fn training_friendly(&mut self) -> Option<TrainingFriendly> {
+        ffi::career::training_friendly()
     }
 
     /// Upstream's `call` on the job offers' queues on the career's globals (its teams upstream's

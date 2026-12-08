@@ -1373,6 +1373,9 @@ pub(crate) fn roster(call: RosterCall, squad_numbers: bool) -> Result<RosterOutc
                 super::bindings::training_match_c::TrainingMatch_BuildCurrentTeamFromCareerTeam();
                 imports::_trainingGame = [0];
             }
+            RosterCall::PlayTraining => {
+                super::bindings::training_match_c::PlayTrainingGame();
+            }
             RosterCall::TeamChanged => {
                 answer =
                     Some(super::bindings::training_match_c::CheckIfTeamIsChanged().cast_unsigned());
@@ -3239,5 +3242,54 @@ pub(crate) fn training_names() -> [[u8; 17]; 2] {
                 .cast::<[u8; 17]>()
                 .read(),
         ]
+    }
+}
+
+unsafe extern "C" {
+    /// `_pitchTypeOrSeason`.
+    static mut _pitchTypeOrSeason: u16;
+    /// `_friendlySeason`.
+    static mut _friendlySeason: u16;
+    /// `_friendlyPitchType`.
+    static mut _friendlyPitchType: u16;
+    /// `_minSubstitutes`.
+    static mut _minSubstitutes: u16;
+    /// `_maxSubstitutes`.
+    static mut _maxSubstitutes: u16;
+}
+
+/// What the last training game's friendly was set up with.
+static mut TRAINING_FRIENDLY: Option<crate::career::TrainingFriendly> = None;
+
+/// A friendly (src/game_init.c `InitAndPlayGame`): the oracle's stand-in, what it was set up
+/// with recorded, its match none; the club's line-up changed as a player's menu would (its first
+/// two places swapped).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn InitAndPlayGame(team1: *const u8, team2: *const u8) {
+    // SAFETY: plain reads and writes of globals the lock's holder owns, upstream's call.
+    unsafe {
+        let [training] = imports::_trainingGame;
+        TRAINING_FRIENDLY = Some(crate::career::TrainingFriendly {
+            sides: (
+                team1 == (&raw const buffers::_careerTeam).cast::<u8>(),
+                team2 == (&raw const buffers::_currentTeam).cast::<u8>(),
+            ),
+            pitch: (_pitchTypeOrSeason, _friendlySeason, _friendlyPitchType),
+            substitutes: (_minSubstitutes, _maxSubstitutes),
+            training,
+            current_team: teams::_currentTeamNumber,
+            names: training_names(),
+        });
+        let line_up = &raw mut super::bindings::match_sim_c::_currentMatchPlayers;
+        (*line_up).swap(0, 1);
+    }
+}
+
+/// What the last training game's friendly was set up with, taken.
+pub(crate) fn training_friendly() -> Option<crate::career::TrainingFriendly> {
+    // SAFETY: a global the lock's holder owns, not borrowed elsewhere.
+    unsafe {
+        let recorded = &raw mut TRAINING_FRIENDLY;
+        (*recorded).take()
     }
 }
