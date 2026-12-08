@@ -46,6 +46,16 @@ pub(super) struct Recorded {
     pub(super) shown: Vec<Shown>,
 }
 
+impl openswos_core::played::selector::MatchPlayer for Recorded {
+    fn play(
+        &mut self,
+        _asked: &openswos_core::played::selector::MatchAsked,
+        _squads: &mut openswos_core::sim::Squads,
+    ) -> Option<openswos_core::competition::results::Played> {
+        panic!("the autopilot plays no match");
+    }
+}
+
 impl MenuDriver for Recorded {
     fn league(&mut self, menu: &LeagueMenu, competition: &RunningCompetition) -> LeagueCommand {
         let command = Autopilot.league(menu, competition);
@@ -53,6 +63,9 @@ impl MenuDriver for Recorded {
             LeagueCommand::NextMatch => MenuCommand::LeagueNext,
             LeagueCommand::Result { entry } => MenuCommand::LeagueResult(entry),
             LeagueCommand::ViewResult { entry } => MenuCommand::LeagueViewResult(entry),
+            LeagueCommand::Match { .. }
+            | LeagueCommand::Watch { .. }
+            | LeagueCommand::ViewMatch { .. } => unreachable!("the autopilot plays no match"),
             LeagueCommand::Exit => {
                 self.shown.push(Shown::League { view_only: false });
                 MenuCommand::LeagueExit
@@ -67,6 +80,10 @@ impl MenuDriver for Recorded {
             CupCommand::Next => MenuCommand::CupNext,
             CupCommand::Result { entry } => MenuCommand::CupResult(entry),
             CupCommand::ViewResult { entry } => MenuCommand::CupViewResult(entry),
+            CupCommand::Match { .. }
+            | CupCommand::Watch { .. }
+            | CupCommand::ViewMatch { .. }
+            | CupCommand::ViewWatch { .. } => unreachable!("the autopilot plays no match"),
             CupCommand::Exit => {
                 self.shown.push(Shown::Cup { view_only: false });
                 MenuCommand::CupExit

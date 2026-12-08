@@ -15,7 +15,10 @@ use openswos_career_params_json_resource::UnsignedKnob;
 
 use super::params::CareerParams;
 use super::state::CareerState;
+use crate::competition::results::Played;
 use crate::competition::running::RunningCompetition;
+use crate::played::selector::{MatchAsked, MatchPlayer};
+use crate::sim::Squads;
 
 /// A team record's controls' offset (`teamControls`), the computer's.
 const CONTROLS_AT: usize = 4;
@@ -95,6 +98,14 @@ pub fn club_simulated(state: &mut CareerState) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Autopilot;
 
+impl MatchPlayer for Autopilot {
+    /// The autopilot plays no match: it chooses the results (RESULT, VIEW RESULT), so none is
+    /// asked of it; one would be left.
+    fn play(&mut self, _asked: &MatchAsked, _squads: &mut Squads) -> Option<Played> {
+        None
+    }
+}
+
 impl MenuDriver for Autopilot {
     fn league(&mut self, menu: &LeagueMenu, competition: &RunningCompetition) -> LeagueCommand {
         if menu.all_played() {
@@ -149,6 +160,12 @@ mod tests {
     struct Recorded {
         league: Vec<LeagueCommand>,
         cup: Vec<CupCommand>,
+    }
+
+    impl MatchPlayer for Recorded {
+        fn play(&mut self, _asked: &MatchAsked, _squads: &mut Squads) -> Option<Played> {
+            panic!("no match asked");
+        }
     }
 
     impl MenuDriver for Recorded {

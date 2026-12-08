@@ -38,6 +38,7 @@ use crate::competition::table::TableTeams;
 use crate::competition::tournament::{
     Advance, NextStageError, StageRules, TournamentState, next_stage,
 };
+use crate::played::selector::CachePlayed;
 use crate::sim::CAREER_LINE_UP;
 use crate::sim::{MatchTeam, Simulation, Squads};
 
@@ -143,7 +144,7 @@ pub enum AdvanceError {
 
 /// A results' source whose squads are the career's selected teams: the pool's pending players
 /// put on them as the fixtures move on.
-pub trait CareerSquads: MatchResults {
+pub trait CareerSquads: MatchResults + CachePlayed {
     /// The squads.
     fn squads_mut(&mut self) -> &mut Squads;
 
@@ -928,6 +929,12 @@ pub(crate) mod tests {
         }
     }
 
+    impl CachePlayed for HomeWins {
+        fn cache_played(&mut self, _played: crate::competition::results::Played) {
+            panic!("no match played here");
+        }
+    }
+
     impl CareerSquads for HomeWins {
         fn squads_mut(&mut self) -> &mut Squads {
             &mut self.0
@@ -958,6 +965,12 @@ pub(crate) mod tests {
 
         fn penalties(&mut self, _: Sides, _: &mut Rng) -> Result<Score, SimError> {
             Ok(Score { home: 0, away: 1 })
+        }
+    }
+
+    impl CachePlayed for AwayWins {
+        fn cache_played(&mut self, _played: crate::competition::results::Played) {
+            panic!("no match played here");
         }
     }
 
@@ -996,6 +1009,12 @@ pub(crate) mod tests {
 
         fn penalties(&mut self, sides: Sides, rng: &mut Rng) -> Result<Score, SimError> {
             self.wins.penalties(sides, rng)
+        }
+    }
+
+    impl CachePlayed for Followed {
+        fn cache_played(&mut self, _played: crate::competition::results::Played) {
+            panic!("no match played here");
         }
     }
 

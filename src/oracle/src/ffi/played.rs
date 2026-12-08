@@ -43,6 +43,32 @@ static mut STAND_IN: Option<StandIn> = None;
 /// What the last match was started with.
 static mut GAME_CALL: Option<GameCall> = None;
 
+/// What a scripted run's played matches were started with, in turn.
+static mut SCRIPTED: Vec<GameCall> = Vec::new();
+
+/// The games a scripted run's played matches were started with, taken.
+pub(crate) fn take_scripted() -> Vec<GameCall> {
+    // SAFETY: a global the lock's holder owns, not borrowed elsewhere.
+    unsafe {
+        let scripted = &raw mut SCRIPTED;
+        std::mem::take(&mut *scripted)
+    }
+}
+
+/// A scripted menu's played entry: `handler` of upstream's run with the stand-in `stand_in`
+/// armed, the game it started kept ([`take_scripted`]).
+pub(crate) fn scripted(stand_in: StandIn, handler: impl FnOnce()) {
+    // SAFETY: plain reads and writes of globals the lock's holder owns.
+    unsafe {
+        arm(stand_in);
+        handler();
+        if let Some(call) = called() {
+            let scripted = &raw mut SCRIPTED;
+            (*scripted).push(call);
+        }
+    }
+}
+
 /// A played match (src/game_init.c `InitializeInGameTeamsAndStartGame`): in a played fixture,
 /// what the competition set recorded and the stand-in's result left; never otherwise, the
 /// oracle's other matches simulated.

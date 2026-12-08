@@ -20,6 +20,7 @@ mod season_harness;
 mod sim_setup;
 mod simulated;
 mod squad_names;
+mod stand_in;
 
 use openswos_career_save_resource::SeasonInformation;
 use openswos_common::TeamFileNumber;
@@ -53,9 +54,11 @@ use openswos_core::competition::table::{TableTeams, TeamNumbers};
 use openswos_core::competition::tournament::TournamentState as Stage;
 use openswos_core::competition::tournament::{ResetNames, StageRules, TournamentState};
 use openswos_core::competition::value::Prices;
+use openswos_core::played::FixtureGame;
 use openswos_core::sim::RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::play::{Advanced, CalendarCall, CalendarRecord, DaySequence, MenuCommand};
+use openswos_oracle::played::StandIn;
 use openswos_oracle::rng::RandState;
 use openswos_rng::Generator;
 use openswos_team_resource::TeamControls;
@@ -63,6 +66,7 @@ use season_harness::{
     ORDINAL_OFFSET, Ours, SEASONAL, Setting, WORLD, compare, competitions, files_of, no_adjust,
     play_prepared, prepare_division,
 };
+use stand_in::game_of;
 
 /// The rows of the manager's record upstream holds (`CAREER_MAX_SEASONS`).
 const ROWS: usize = 40;
@@ -84,6 +88,13 @@ const CLUBS: usize = 20;
 
 /// The match days a match day's case plays at most, in turn.
 const DAYS: usize = 4;
+
+/// The cases whose matches are played by the engine: one in [`PLAYED_EVERY`], at
+/// [`PLAYED_AT`] (both PLAY MATCH's and NEXT MATCH's days in turn).
+const PLAYED_EVERY: usize = 3;
+
+/// See [`PLAYED_EVERY`].
+const PLAYED_AT: usize = 1;
 
 /// A team record's controls' offset (`teamControls`).
 const CONTROLS_AT: usize = 4;
@@ -482,7 +493,8 @@ fn halt_of(error: &MatchDayError) -> Option<u16> {
         | MatchDayError::Endless
         | MatchDayError::PlayOffs(_)
         | MatchDayError::Squad(_)
-        | MatchDayError::Identities(_) => None,
+        | MatchDayError::Identities(_)
+        | MatchDayError::Game(_) => None,
     }
 }
 
@@ -499,12 +511,65 @@ const VIEW_RESULT_ENTRY: u16 = 8;
 /// RESULT, RESULT, the first shown): its next fixture viewed, the club's fixture's result (the
 /// menu opens on it), a computer's after it; its exit once all are played. Each recorded, as
 /// upstream's script.
+/// With `plays`, its fixtures' matches played by the engine instead (the club's MATCH or the
+/// match watched, a computer's VIEW MATCH), their results [`STAND_INS`]' in turn, each game
+/// asked kept.
 #[derive(Default)]
 struct Autopilot {
     /// The choices made.
     recorded: Vec<MenuCommand>,
     /// Whether the club's fixture is played in the menu open.
     club_played: bool,
+    /// Whether the fixtures' matches are played.
+    plays: bool,
+    /// The matches played so far.
+    played: usize,
+    /// The games asked of the matches played.
+    seen: Vec<FixtureGame>,
+}
+
+/// The played matches' results in turn: a home win, a draw, a game left, an away win.
+const STAND_INS: [StandIn; 4] = [
+    StandIn::Played {
+        normal: [2, 1],
+        total: [2, 1],
+        penalties: [0, 0],
+        states: [0, 0],
+    },
+    StandIn::Played {
+        normal: [0, 0],
+        total: [0, 0],
+        penalties: [0, 0],
+        states: [0, 0],
+    },
+    StandIn::Canceled,
+    StandIn::Played {
+        normal: [1, 3],
+        total: [1, 3],
+        penalties: [0, 0],
+        states: [0, 0],
+    },
+];
+
+impl Autopilot {
+    /// The next played match's result.
+    fn stand_in(&self) -> StandIn {
+        STAND_INS[self.played % STAND_INS.len()]
+    }
+}
+
+impl openswos_core::played::selector::MatchPlayer for Autopilot {
+    fn play(
+        &mut self,
+        asked: &openswos_core::played::selector::MatchAsked,
+        _squads: &mut openswos_core::sim::Squads,
+    ) -> Option<openswos_core::competition::results::Played> {
+        assert!(self.plays, "a match asked of an autopilot of results");
+        self.seen.push(asked.game);
+        let result = stand_in::played(self.stand_in());
+        self.played += 1;
+        result
+    }
 }
 
 impl MenuDriver for Autopilot {
@@ -515,20 +580,37 @@ impl MenuDriver for Autopilot {
         } else if menu.view_mode() != FIXTURE_VIEW {
             (LeagueCommand::NextMatch, MenuCommand::LeagueNext)
         } else if self.club_played {
-            (
-                LeagueCommand::ViewResult {
-                    entry: VIEW_RESULT_ENTRY,
-                },
-                MenuCommand::LeagueViewResult(VIEW_RESULT_ENTRY),
-            )
+            let entry = VIEW_RESULT_ENTRY;
+            if self.plays {
+                (
+                    LeagueCommand::ViewMatch { entry },
+                    MenuCommand::LeagueViewMatch(entry, self.stand_in()),
+                )
+            } else {
+                (
+                    LeagueCommand::ViewResult { entry },
+                    MenuCommand::LeagueViewResult(entry),
+                )
+            }
         } else {
             self.club_played = true;
-            (
-                LeagueCommand::Result {
-                    entry: RESULT_ENTRY,
-                },
-                MenuCommand::LeagueResult(RESULT_ENTRY),
-            )
+            let entry = RESULT_ENTRY;
+            if !self.plays {
+                (
+                    LeagueCommand::Result { entry },
+                    MenuCommand::LeagueResult(entry),
+                )
+            } else if self.played.is_multiple_of(2) {
+                (
+                    LeagueCommand::Match { entry },
+                    MenuCommand::LeagueMatch(entry, self.stand_in()),
+                )
+            } else {
+                (
+                    LeagueCommand::Watch { entry },
+                    MenuCommand::LeagueWatch(entry, self.stand_in()),
+                )
+            }
         };
         self.recorded.push(recorded);
         command
@@ -558,9 +640,8 @@ impl<R> PlayOffs<R> for NoPlayOffs {
 /// 96/97 rules): the menus' choices made.
 fn play_match_on_ours(
     ours: &mut Ours<'_, '_>,
-    days: usize,
-    next: bool,
-) -> Result<Vec<MenuCommand>, MatchDayError> {
+    (days, next, plays): (usize, bool, bool),
+) -> Result<(Vec<MenuCommand>, Vec<FixtureGame>), MatchDayError> {
     let params = CareerParams::of(None);
     let rules = ours.simulation.session.rules.status;
     let offers = OfferWorld {
@@ -615,7 +696,10 @@ fn play_match_on_ours(
         running: Running::default(),
         game: Game::Career,
     };
-    let mut autopilot = Autopilot::default();
+    let mut autopilot = Autopilot {
+        plays,
+        ..Autopilot::default()
+    };
     let played = Played {
         current: Class::Other,
         secondary: None,
@@ -663,7 +747,7 @@ fn play_match_on_ours(
         Shown::League { view_only: false },
         menus,
     ));
-    Ok(autopilot.recorded)
+    Ok((autopilot.recorded, autopilot.seen))
 }
 
 #[test]
@@ -672,6 +756,8 @@ fn play_match_s_and_next_match_s_days_are_upstream_s() {
     for index in 0..CASES {
         let days = 1 + index % DAYS;
         let next = index % 2 == 1;
+        // Some cases' matches played by the engine (the oracle's stand-in's results).
+        let plays = index % PLAYED_EVERY == PLAYED_AT;
         let sequence = if next {
             DaySequence::NextMatch
         } else {
@@ -687,11 +773,11 @@ fn play_match_s_and_next_match_s_days_are_upstream_s() {
                 // (`ShouldApplyRandomPlayerStatusAfterSim`), whatever the session's case.
                 ours.simulation.session.statuses_apply = true;
             },
-            |ours| play_match_on_ours(ours, days, next),
+            |ours| play_match_on_ours(ours, (days, next, plays)),
         );
         oracle.set_statuses_apply(true);
         let id = format!("play match {index}");
-        let script = outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
+        let (script, seen) = outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
         let session = ((false, false, false, false), SEASONAL);
         let mut script = script;
         let mut advanced = None;
@@ -706,6 +792,9 @@ fn play_match_s_and_next_match_s_days_are_upstream_s() {
             advanced = Some((after.0, after.1, menus.clone()));
         }
         assert_eq!(script, [], "{id}: upstream chose every entry ours did");
+        let started: Vec<FixtureGame> = oracle.scripted_games().iter().map(game_of).collect();
+        assert_eq!(seen, started, "{id}: the played matches' games");
+        assert_eq!(plays, !seen.is_empty(), "{id}: matches played");
         let primary_after = played.rng.primary;
         compare(&mut oracle, &id, played, advanced.expect("a day"));
         assert_primary_alike(&oracle, &id, primary_after);

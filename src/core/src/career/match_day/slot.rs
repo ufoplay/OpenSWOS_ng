@@ -25,10 +25,12 @@ use crate::competition::league::split::{Split, SplitState, day_left};
 use crate::competition::league::{LeagueRules, fixture};
 use crate::competition::league_phase::CLUBS as PHASE_CLUBS;
 use crate::competition::league_phase::{PhaseContests, PhaseHost};
+use crate::competition::results::Played;
 use crate::competition::running::{RunningCompetition, STANDINGS_ROWS, TeamBytes};
 use crate::competition::schedule::Schedule;
 use crate::competition::slot::SlotBuffer;
 use crate::competition::tournament::{Advance, StageRules, TournamentState, next_stage};
+use crate::played::selector::{MatchAsked, MatchPlayer, Selector};
 use crate::sim::{MatchTeam, Squads};
 
 /// A team's controls: a computer's (`teamControls` 1).
@@ -78,6 +80,16 @@ pub struct NoMatchDayComponents;
 impl MatchDayComponents for NoMatchDayComponents {
     fn league_ended(&mut self) -> bool {
         false
+    }
+}
+
+/// The day's other fixtures' player: they are simulated (RESULT), none asked to play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Simulated;
+
+impl MatchPlayer for Simulated {
+    fn play(&mut self, _asked: &MatchAsked, _squads: &mut Squads) -> Option<Played> {
+        None
     }
 }
 
@@ -282,7 +294,11 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                 if rest {
                     loop {
                         counted(&mut matches)?;
-                        self.play_fixture(state, (&mut *competition, &mut *tournament))?;
+                        self.play_fixture(
+                            state,
+                            (&mut *competition, &mut *tournament),
+                            (Selector::Result, false, &mut Simulated),
+                        )?;
                         if competition.league_current_slot() != 0 {
                             return Ok(());
                         }
@@ -300,7 +316,11 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                 return Ok(());
             }
             counted(&mut matches)?;
-            self.play_fixture(state, (&mut *competition, &mut *tournament))?;
+            self.play_fixture(
+                state,
+                (&mut *competition, &mut *tournament),
+                (Selector::Result, false, &mut Simulated),
+            )?;
         }
     }
 
@@ -319,7 +339,11 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                 return Ok(());
             }
             counted(&mut matches)?;
-            self.play_cup_fixture(state, (&mut *competition, &mut *tournament))?;
+            self.play_cup_fixture(
+                state,
+                (&mut *competition, &mut *tournament),
+                (Selector::Result, false, &mut Simulated),
+            )?;
             if competition.round_complete() != 0 {
                 return Ok(());
             }
@@ -338,7 +362,11 @@ impl<R: CareerLoads> Day<'_, '_, R> {
             || state.scalars.career_slot_processing_in_progress == 0
         {
             counted(&mut matches)?;
-            self.play_fixture(state, (&mut *competition, &mut *tournament))?;
+            self.play_fixture(
+                state,
+                (&mut *competition, &mut *tournament),
+                (Selector::Result, false, &mut Simulated),
+            )?;
         }
         Ok(())
     }
@@ -356,7 +384,11 @@ impl<R: CareerLoads> Day<'_, '_, R> {
             || state.scalars.career_slot_processing_in_progress == 0
         {
             counted(&mut matches)?;
-            self.play_cup_fixture(state, (&mut *competition, &mut *tournament))?;
+            self.play_cup_fixture(
+                state,
+                (&mut *competition, &mut *tournament),
+                (Selector::Result, false, &mut Simulated),
+            )?;
         }
         self.next_round(state, (competition, tournament))
     }
@@ -729,6 +761,12 @@ pub(super) mod tests {
             _: &mut Rng,
         ) -> Result<crate::competition::table::Score, crate::sim::SimError> {
             panic!("no match");
+        }
+    }
+
+    impl crate::played::selector::CachePlayed for PhasesSet {
+        fn cache_played(&mut self, _played: crate::competition::results::Played) {
+            panic!("no match played here");
         }
     }
 

@@ -24,7 +24,7 @@ use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::start::LoadedTeam;
 use crate::competition::table::TableTeams;
 use crate::competition::tournament::TournamentState;
-use crate::sim::Simulation;
+use crate::sim::{Simulation, Squads};
 
 /// A team file's controls: a human playing and coaching (`TEAM_PLAYER`).
 const HUMAN: u8 = 2;
@@ -126,6 +126,45 @@ impl Selector {
             Self::Watched => Some(asked(squad_changes, true)),
         }
     }
+}
+
+impl Selector {
+    /// The line-up asked before a played fixture of `competition` (a cup's when `cup`), its
+    /// squad's changes `squad_changes` (the competition's): none for RESULT, which the engine
+    /// does not play.
+    #[must_use]
+    pub fn played_line_up(
+        self,
+        competition: &RunningCompetition,
+        cup: bool,
+        squad_changes: bool,
+    ) -> Option<LineUpAsked> {
+        if self.played() {
+            self.line_up(competition, cup, (squad_changes, [0; 2], false))
+        } else {
+            None
+        }
+    }
+}
+
+/// A match the engine plays, as a competition's menu asks for it: its game, its sides, the
+/// line-up's call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MatchAsked {
+    /// The game.
+    pub game: FixtureGame,
+    /// The sides, the home side first.
+    pub sides: Sides,
+    /// The line-up's call.
+    pub line_up: LineUpAsked,
+}
+
+/// Who plays a match the engine plays (the line-up's menu, the match, its end kept in the
+/// squads): the view's player, or a driver's.
+pub trait MatchPlayer {
+    /// The match `asked` played by the sides' squads in `squads`: its result, none when the
+    /// game was left or canceled.
+    fn play(&mut self, asked: &MatchAsked, squads: &mut Squads) -> Option<Played>;
 }
 
 /// A competition's results that keep a played match's result for its asks (upstream's
@@ -299,5 +338,13 @@ mod tests {
         assert!(matched.squad_changes && !matched.watched);
         let watched = asked(Selector::Watched, false, (true, computer, false)).expect("asked");
         assert!(watched.squad_changes && watched.watched);
+        assert_eq!(
+            Selector::Result.played_line_up(&competition, false, true),
+            None
+        );
+        assert_eq!(
+            Selector::ViewMatch.played_line_up(&competition, true, true),
+            asked(Selector::ViewMatch, true, (true, computer, false))
+        );
     }
 }

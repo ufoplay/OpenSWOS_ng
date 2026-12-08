@@ -24,6 +24,7 @@ use crate::career::state::CareerState;
 use crate::career::team_file::TeamFiles;
 use crate::career::trophies::Played;
 use crate::competition::running::RunningCompetition;
+use crate::played::selector::MatchPlayer;
 
 /// A calendar entry's bytes: its key (the day's month), its matches left (a signed byte).
 const KEY_AT: usize = 1;
@@ -60,8 +61,9 @@ const FINISHED_CAREER: u16 = 0x8340;
 /// See [`NOT_FINISHED`].
 const SEASON_OVER: u16 = 0x8341;
 
-/// Who chooses a menu's entries: the player through the view, or the autopilot.
-pub trait MenuDriver {
+/// Who chooses a menu's entries (the player through the view, or the autopilot) and plays the
+/// matches the engine plays ([`MatchPlayer`]).
+pub trait MenuDriver: MatchPlayer {
     /// The league's menu's next entry.
     fn league(&mut self, menu: &LeagueMenu, competition: &RunningCompetition) -> LeagueCommand;
 
@@ -194,7 +196,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
             let flow = self.league_command(
                 state,
                 (&mut *competition, &mut *tournament),
-                &mut menu,
+                (&mut menu, &mut *driver),
                 command,
             )?;
             if flow == MenuFlow::Exit {
@@ -219,7 +221,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
             let flow = self.cup_command(
                 state,
                 (&mut *competition, &mut *tournament),
-                &mut menu,
+                (&mut menu, &mut *driver),
                 command,
             )?;
             if flow == MenuFlow::Exit {
@@ -588,6 +590,16 @@ pub(super) mod tests {
     /// No menu: none opened.
     struct NoMenus;
 
+    impl MatchPlayer for NoMenus {
+        fn play(
+            &mut self,
+            _asked: &crate::played::selector::MatchAsked,
+            _squads: &mut crate::sim::Squads,
+        ) -> Option<crate::competition::results::Played> {
+            panic!("no match asked");
+        }
+    }
+
     impl MenuDriver for NoMenus {
         fn league(&mut self, _: &LeagueMenu, _: &RunningCompetition) -> LeagueCommand {
             panic!("no menu");
@@ -601,6 +613,16 @@ pub(super) mod tests {
     /// The autopilot's league choices: its next fixture viewed, its result (RESULT, VIEW RESULT),
     /// its exit once all are played; none of a cup's.
     struct Autopilot;
+
+    impl MatchPlayer for Autopilot {
+        fn play(
+            &mut self,
+            _asked: &crate::played::selector::MatchAsked,
+            _squads: &mut crate::sim::Squads,
+        ) -> Option<crate::competition::results::Played> {
+            panic!("no match asked");
+        }
+    }
 
     impl MenuDriver for Autopilot {
         fn league(&mut self, menu: &LeagueMenu, _: &RunningCompetition) -> LeagueCommand {
@@ -620,6 +642,16 @@ pub(super) mod tests {
 
     /// A menu left at once.
     struct LeftAtOnce;
+
+    impl MatchPlayer for LeftAtOnce {
+        fn play(
+            &mut self,
+            _asked: &crate::played::selector::MatchAsked,
+            _squads: &mut crate::sim::Squads,
+        ) -> Option<crate::competition::results::Played> {
+            panic!("no match asked");
+        }
+    }
 
     impl MenuDriver for LeftAtOnce {
         fn league(&mut self, _: &LeagueMenu, _: &RunningCompetition) -> LeagueCommand {

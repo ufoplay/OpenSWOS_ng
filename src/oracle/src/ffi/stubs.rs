@@ -1391,6 +1391,35 @@ fn run_script(menu: u8) {
                     diy::DIYCupOnSelect8(&mut entry(ordinal));
                 }
                 (CUP_MENU, MenuCommand::CupExit) => diy::DIYCupOnSelect10(),
+                (LEAGUE_MENU, MenuCommand::LeagueMatch(ordinal, stand_in)) => {
+                    super::played::scripted(stand_in, || {
+                        diy::DIYLeagueTournamentMatch(&mut entry(ordinal));
+                    });
+                }
+                (LEAGUE_MENU, MenuCommand::LeagueWatch(ordinal, stand_in)) => {
+                    super::played::scripted(stand_in, || {
+                        diy::DIYLeagueTournamentOnSelect4(&mut entry(ordinal));
+                    });
+                }
+                (LEAGUE_MENU, MenuCommand::LeagueViewMatch(ordinal, stand_in)) => {
+                    super::played::scripted(stand_in, || {
+                        diy::DIYLeagueTournamentViewMatch(&mut entry(ordinal));
+                    });
+                }
+                (CUP_MENU, MenuCommand::CupMatch(ordinal, stand_in)) => {
+                    super::played::scripted(stand_in, || {
+                        diy::DIYCupOnSelect3(&mut entry(ordinal));
+                    });
+                }
+                (CUP_MENU, MenuCommand::CupWatch(ordinal, stand_in)) => {
+                    super::played::scripted(stand_in, || diy::DIYCupOnSelect4(&mut entry(ordinal)));
+                }
+                (CUP_MENU, MenuCommand::CupViewMatch(ordinal, stand_in)) => {
+                    super::played::scripted(stand_in, || diy::DIYCupOnSelect6(&mut entry(ordinal)));
+                }
+                (CUP_MENU, MenuCommand::CupViewWatch(ordinal, stand_in)) => {
+                    super::played::scripted(stand_in, || diy::DIYCupOnSelect7(&mut entry(ordinal)));
+                }
                 (menu, command) => panic!("{command:?} in menu {menu}"),
             }
             if typed::_exitMenu != 0 {

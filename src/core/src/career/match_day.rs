@@ -54,14 +54,20 @@ use super::squad::SquadError;
 use super::state::{CareerState, CareerStateError};
 use super::team_file::{TeamFiles, TeamReader};
 use crate::competition::cup::StartError;
-use crate::competition::cup::{CupPlayError, decide_cup_match, end_cup_round, record_cup_match};
+use crate::competition::cup::{
+    CupPlayError, begin_cup_match, decide_cup_match, end_cup_round, record_cup_match,
+};
 use crate::competition::league::{
-    Components, LeagueRules, PlayError, advance_result, begin_result, record_result,
+    Components, LeagueRules, PlayError, advance_result, begin_fixture, fixture_result,
+    record_result,
 };
 use crate::competition::place::PlaceError;
+use crate::competition::results::Sides;
 use crate::competition::running::RunningCompetition;
 use crate::competition::schedule::Schedule;
 use crate::competition::tournament::{NextStageError, TournamentState};
+use crate::played::selector::{MatchAsked, MatchPlayer, Selector};
+use crate::played::{PlayedError, cup_game, cup_keeps_extra_parts, league_game, normal_time_alone};
 use crate::sim::{MatchTeam, RECORD_LEN, StatusRules};
 
 /// The career club's identity in a match (`&_careerTeam`).
@@ -145,6 +151,9 @@ pub enum MatchDayError {
     /// A tournament's next stage.
     #[error(transparent)]
     Stage(#[from] NextStageError),
+    /// A played match's game cannot be set up.
+    #[error("a played match's game: {0}")]
+    Game(#[from] PlayedError),
     /// A competition's advance.
     #[error(transparent)]
     Advance(#[from] AdvanceError),
@@ -417,30 +426,44 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         Ok(())
     }
 
-    /// A league's next fixture simulated in a career (`DIY_PlayOrSimulateLeagueFixture` of
-    /// selector 0, its career's parts): its result ([`begin_result`]), the career's records of
-    /// it, its progress ([`advance_result`]; the view's phase the competition's as a phase
-    /// ends), the club's match noted, the career's statistics (a career not loaded), its record
-    /// in the table ([`record_result`]).
+    /// A league's next fixture simulated or played in a career (`DIY_PlayOrSimulateLeagueFixture`
+    /// of `selector`, its career's parts): begun ([`begin_fixture`]); when the engine plays it,
+    /// its game ([`league_game`]) played by `player` with the squad's changes `squad_changes`,
+    /// its normal time cached (a match left: none played, the league left begun); its result
+    /// ([`fixture_result`]), the career's records of it, its progress ([`advance_result`]; the
+    /// view's phase the competition's as a phase ends), the club's match noted, the career's
+    /// statistics (a career not loaded), its record in the table ([`record_result`]). Answers
+    /// whether it was played.
     fn play_fixture(
         &mut self,
         state: &mut CareerState,
         (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
-    ) -> Result<(), MatchDayError> {
+        (selector, squad_changes, player): (Selector, bool, &mut dyn MatchPlayer),
+    ) -> Result<bool, MatchDayError> {
         let schedule = self.schedule(competition);
         let rules = LeagueRules {
             schedule: schedule.as_ref(),
             splits: self.play.splits,
             phases: self.play.phases,
         };
-        let played = begin_result(
+        let begun = begin_fixture(
             competition,
             tournament,
             (&rules, &mut *self.play.split),
-            &mut *self.results,
             self.held,
-            self.rng,
         )?;
+        if let Some(line_up) = selector.played_line_up(competition, false, squad_changes) {
+            let asked = MatchAsked {
+                game: league_game(competition)?,
+                sides: begun.sides,
+                line_up,
+            };
+            let Some(played) = player.play(&asked, self.results.squads_mut()) else {
+                return Ok(false);
+            };
+            self.results.cache_played(normal_time_alone(played));
+        }
+        let played = fixture_result(competition, &begun, &mut *self.results, self.rng)?;
         let sides = [played.sides.home, played.sides.away];
         let goals = [played.score.home, played.score.away];
         let [home, away] = goals.map(|goals| goals.to_le_bytes()[0]);
@@ -483,19 +506,43 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             self.held,
             self.rng,
         )?;
-        Ok(())
+        Ok(true)
     }
 
-    /// A cup's next match simulated in a career (`DIY_PlayCupMatchAndAdvance` of a simulated
-    /// match, its career's parts): its tie decided ([`decide_cup_match`]), the career's records
-    /// of it, its result kept ([`record_cup_match`]; the view's phase the competition's as a
-    /// round ends short of the last month), the club's match noted, the career's statistics (a
-    /// career not loaded), the round's end ([`end_cup_round`]).
+    /// A cup's next match simulated or played in a career (`DIY_PlayCupMatchAndAdvance` of
+    /// `selector`, its career's parts): begun ([`begin_cup_match`]); when the engine plays it,
+    /// its game ([`cup_game`]) played by `player` with the squad's changes `squad_changes`, its
+    /// result cached (a first leg's normal time alone; a match left: none played, the cup left
+    /// begun); its tie decided ([`decide_cup_match`]), the career's records of it, its result
+    /// kept ([`record_cup_match`]; the view's phase the competition's as a round ends short of
+    /// the last month), the club's match noted, the career's statistics (a career not loaded),
+    /// the round's end ([`end_cup_round`]). Answers whether it was played.
     fn play_cup_fixture(
         &mut self,
         state: &mut CareerState,
         (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
-    ) -> Result<(), MatchDayError> {
+        (selector, squad_changes, player): (Selector, bool, &mut dyn MatchPlayer),
+    ) -> Result<bool, MatchDayError> {
+        let fixture = begin_cup_match(competition, tournament)?;
+        if let Some(line_up) = selector.played_line_up(competition, true, squad_changes) {
+            let asked = MatchAsked {
+                game: cup_game(competition)?,
+                sides: Sides {
+                    home: fixture.home,
+                    away: fixture.away,
+                },
+                line_up,
+            };
+            let whole = cup_keeps_extra_parts(competition)?;
+            let Some(played) = player.play(&asked, self.results.squads_mut()) else {
+                return Ok(false);
+            };
+            self.results.cache_played(if whole {
+                played
+            } else {
+                normal_time_alone(played)
+            });
+        }
         let played = decide_cup_match(competition, tournament, &mut *self.results, self.rng)?;
         let sides = [played.fixture.home, played.fixture.away];
         let decision = played.decision;
@@ -530,6 +577,6 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             |bytes| held.loaded(bytes),
             self.rng,
         )?;
-        Ok(())
+        Ok(true)
     }
 }

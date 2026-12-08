@@ -8,6 +8,7 @@
 
 use crate::Oracle;
 use crate::ffi;
+use crate::played::{GameCall, StandIn};
 use crate::running::IMAGE_LEN;
 use crate::tournament::STATE_LEN;
 
@@ -98,8 +99,9 @@ pub struct OwnRecords {
 }
 
 /// An entry chosen in a scripted menu (src/diy_competition.c's handlers): a league's (its
-/// next match, a result, a computer's fixture's result, its exit) or a cup's (its state's
-/// entry, a result, a computer's tie's result, its exit), the entries' ordinals.
+/// next match, a result, a computer's fixture's result, its exit, a match played) or a cup's
+/// (its state's entry, a result, a computer's tie's result, its exit, a match played), the
+/// entries' ordinals; a played match's the oracle's stand-in's ([`StandIn`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuCommand {
     /// `DIYLeagueTournamentNextMatch`.
@@ -118,6 +120,20 @@ pub enum MenuCommand {
     CupViewResult(u16),
     /// `DIYCupOnSelect10`.
     CupExit,
+    /// `DIYLeagueTournamentMatch`, its match the stand-in's.
+    LeagueMatch(u16, StandIn),
+    /// `DIYLeagueTournamentOnSelect4`, its match the stand-in's.
+    LeagueWatch(u16, StandIn),
+    /// `DIYLeagueTournamentViewMatch`, its match the stand-in's.
+    LeagueViewMatch(u16, StandIn),
+    /// `DIYCupOnSelect3`, its match the stand-in's.
+    CupMatch(u16, StandIn),
+    /// `DIYCupOnSelect4`, its match the stand-in's.
+    CupWatch(u16, StandIn),
+    /// `DIYCupOnSelect6`, its match the stand-in's.
+    CupViewMatch(u16, StandIn),
+    /// `DIYCupOnSelect7`, its match the stand-in's.
+    CupViewWatch(u16, StandIn),
 }
 
 /// A match day's sequence of src/career_teams.c.
@@ -246,6 +262,15 @@ pub struct AdvanceSetup {
     pub call: AdvanceCall,
     /// What runs.
     pub running: (bool, bool, bool, bool),
+}
+
+impl Oracle {
+    /// The games the played matches of the last scripted run's menus were started with, in
+    /// turn (taken).
+    #[must_use]
+    pub fn scripted_games(&mut self) -> Vec<GameCall> {
+        ffi::played::take_scripted()
+    }
 }
 
 impl Oracle {

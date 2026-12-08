@@ -140,7 +140,9 @@ impl<'a, L: Fn(TeamBytes) -> Option<LoadedTeam>> Simulation<'a, L> {
 
     /// The result of a match the engine played kept for the competition's next asks: its normal
     /// time always, its extra time and its shoot-out when played (upstream's caches, left as
-    /// they were otherwise).
+    /// they were otherwise). Faithful to the original: the last match's goals by player
+    /// ([`Simulation::last_scorers`]) stay the last simulated match's, as upstream's engine
+    /// writes none of `_team1GoalCounterByPlayer`: a played match's form reads them.
     pub fn cache_played(&mut self, played: Played) {
         let Played {
             normal_time,

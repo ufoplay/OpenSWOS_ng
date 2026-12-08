@@ -5,7 +5,8 @@
 //! `…8`, `DIYCupOnSelectCommon`, `DIYCupOnSelect10`): what an entry chosen does to the career
 //! and its competition, its state the menu keeps (upstream's globals); the menus' drawing, their
 //! entries' places and focus the view's. A match the engine plays (an entry's MATCH, VIEW MATCH,
-//! highlights) is M8's: refused here.
+//! the match watched) is the driver's player's ([`MatchPlayer`], docs/PLAN.md M8 #3c): a match
+//! left leaves the competition begun and the menu on.
 
 use super::{Day, MatchDayError};
 use crate::career::from_record::CareerLoads;
@@ -14,6 +15,7 @@ use crate::competition::cup::identities;
 use crate::competition::league::{LeagueRules, sort_table};
 use crate::competition::running::RunningCompetition;
 use crate::competition::tournament::TournamentState;
+use crate::played::selector::{MatchPlayer, Selector};
 
 /// A menu's `hasGroups` once its stage is not to advance (`0xFFFF`).
 const NOT_ADVANCING: i16 = -1;
@@ -102,6 +104,24 @@ pub enum LeagueCommand {
         /// The entry's ordinal.
         entry: u16,
     },
+    /// MATCH of a fixture a player's team plays (`DIYLeagueTournamentMatch`): the entry's
+    /// ordinal the slot's state A, the fixture played (selector 2, the squad's changes allowed).
+    Match {
+        /// The entry's ordinal.
+        entry: u16,
+    },
+    /// The match of a fixture a player's team plays, watched (`DIYLeagueTournamentOnSelect4`):
+    /// the entry's ordinal the slot's state A, the fixture played (selector 3).
+    Watch {
+        /// The entry's ordinal.
+        entry: u16,
+    },
+    /// VIEW MATCH of a fixture of computer's teams (`DIYLeagueTournamentViewMatch`): the entry's
+    /// ordinal the slot's state C, the fixture played (selector 1).
+    ViewMatch {
+        /// The entry's ordinal.
+        entry: u16,
+    },
     /// EXIT (`DIYLeagueTournamentExit`).
     Exit,
 }
@@ -149,6 +169,30 @@ pub enum CupCommand {
     /// VIEW RESULT of a tie of computer's teams (`DIYCupOnSelect8`): the entry's ordinal the
     /// slot's state C, the tie simulated.
     ViewResult {
+        /// The entry's ordinal.
+        entry: u16,
+    },
+    /// MATCH of a tie a player's team plays (`DIYCupOnSelect3`): the entry's ordinal the slot's
+    /// state A, the tie played (mode 2, the squad's changes allowed).
+    Match {
+        /// The entry's ordinal.
+        entry: u16,
+    },
+    /// The match of a tie a player's team plays, watched (`DIYCupOnSelect4`): the entry's
+    /// ordinal the slot's state A, the tie played (mode 3).
+    Watch {
+        /// The entry's ordinal.
+        entry: u16,
+    },
+    /// VIEW MATCH of a tie of computer's teams (`DIYCupOnSelect6`): the entry's ordinal the
+    /// slot's state C, the tie played (mode 1).
+    ViewMatch {
+        /// The entry's ordinal.
+        entry: u16,
+    },
+    /// The match of a tie of computer's teams, watched (`DIYCupOnSelect7`): the entry's ordinal
+    /// the slot's state C, the tie played (mode 3).
+    ViewWatch {
         /// The entry's ordinal.
         entry: u16,
     },
@@ -219,7 +263,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         Ok(menu)
     }
 
-    /// A league's menu's entry chosen.
+    /// A league's menu's entry chosen, a match the engine plays `player`'s.
     ///
     /// # Errors
     ///
@@ -228,7 +272,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         &mut self,
         state: &mut CareerState,
         (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
-        menu: &mut LeagueMenu,
+        (menu, player): (&mut LeagueMenu, &mut dyn MatchPlayer),
         command: LeagueCommand,
     ) -> Result<MenuFlow, MatchDayError> {
         match command {
@@ -242,13 +286,29 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                 }
                 Ok(MenuFlow::Stay)
             }
-            LeagueCommand::Result { entry } => {
+            LeagueCommand::Result { entry }
+            | LeagueCommand::Match { entry }
+            | LeagueCommand::Watch { entry } => {
                 competition.set_slot_state_a(entry.cast_signed());
-                self.league_result(state, (competition, tournament), menu)
+                let selector = match command {
+                    LeagueCommand::Match { .. } => Selector::Match,
+                    LeagueCommand::Watch { .. } => Selector::Watched,
+                    LeagueCommand::Result { .. }
+                    | LeagueCommand::NextMatch
+                    | LeagueCommand::ViewResult { .. }
+                    | LeagueCommand::ViewMatch { .. }
+                    | LeagueCommand::Exit => Selector::Result,
+                };
+                self.league_result(state, (competition, tournament), menu, (selector, player))
             }
-            LeagueCommand::ViewResult { entry } => {
+            LeagueCommand::ViewResult { entry } | LeagueCommand::ViewMatch { entry } => {
                 competition.set_slot_state_c(entry.cast_signed());
-                self.league_result(state, (competition, tournament), menu)
+                let selector = if matches!(command, LeagueCommand::ViewMatch { .. }) {
+                    Selector::ViewMatch
+                } else {
+                    Selector::Result
+                };
+                self.league_result(state, (competition, tournament), menu, (selector, player))
             }
             LeagueCommand::Exit => {
                 let groups = competition.has_groups();
@@ -269,17 +329,26 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         }
     }
 
-    /// A fixture's result (`DIYLeagueTournamentMatchCommon(0)`): the fixture simulated
-    /// (`DIY_PlayOrSimulateLeagueFixture` of selector 0), the results viewed, all played once a
-    /// league of groups, a career's day's end, or a league of no cycle left (but a stage's) is;
-    /// the table sorted.
+    /// A fixture's result (`DIYLeagueTournamentMatchCommon(selector)`): the fixture simulated
+    /// or played (`DIY_PlayOrSimulateLeagueFixture`, the squad's changes a career menu's; a
+    /// match left, the menu on as it was); the results viewed, all played once a league of
+    /// groups, a career's day's end, or a league of no cycle left (but a stage's) is; the table
+    /// sorted.
     fn league_result(
         &mut self,
         state: &mut CareerState,
         (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
         menu: &mut LeagueMenu,
+        (selector, player): (Selector, &mut dyn MatchPlayer),
     ) -> Result<MenuFlow, MatchDayError> {
-        self.play_fixture(state, (&mut *competition, &mut *tournament))?;
+        let played = self.play_fixture(
+            state,
+            (&mut *competition, &mut *tournament),
+            (selector, menu.kind != 0, player),
+        )?;
+        if !played {
+            return Ok(MenuFlow::Stay);
+        }
         menu.view_mode = RESULTS;
         let all_played = competition.has_groups_diy() != 0
             || (menu.kind != 0 && competition.league_current_slot() != 0)
@@ -340,18 +409,32 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         &mut self,
         state: &mut CareerState,
         (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
-        menu: &mut CupMenu,
+        (menu, player): (&mut CupMenu, &mut dyn MatchPlayer),
         command: CupCommand,
     ) -> Result<MenuFlow, MatchDayError> {
+        let (slot_a, selector) = match command {
+            CupCommand::Result { .. } => (true, Selector::Result),
+            CupCommand::Match { .. } => (true, Selector::Match),
+            CupCommand::Watch { .. } => (true, Selector::Watched),
+            CupCommand::ViewResult { .. } => (false, Selector::Result),
+            CupCommand::ViewMatch { .. } => (false, Selector::ViewMatch),
+            CupCommand::ViewWatch { .. } => (false, Selector::Watched),
+            CupCommand::Next | CupCommand::Exit => (false, Selector::Result),
+        };
         match command {
             CupCommand::Next => self.cup_next(state, (competition, tournament), menu),
-            CupCommand::Result { entry } => {
-                competition.set_slot_state_a(entry.cast_signed());
-                self.cup_result(state, (competition, tournament), menu)
-            }
-            CupCommand::ViewResult { entry } => {
-                competition.set_slot_state_c(entry.cast_signed());
-                self.cup_result(state, (competition, tournament), menu)
+            CupCommand::Result { entry }
+            | CupCommand::Match { entry }
+            | CupCommand::Watch { entry }
+            | CupCommand::ViewResult { entry }
+            | CupCommand::ViewMatch { entry }
+            | CupCommand::ViewWatch { entry } => {
+                if slot_a {
+                    competition.set_slot_state_a(entry.cast_signed());
+                } else {
+                    competition.set_slot_state_c(entry.cast_signed());
+                }
+                self.cup_result(state, (competition, tournament), menu, (selector, player))
             }
             CupCommand::Exit => {
                 let groups = competition.has_groups();
@@ -402,8 +485,9 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         Ok(MenuFlow::Stay)
     }
 
-    /// A tie's result (`DIYCupOnSelectCommon(0)`): the tie simulated
-    /// (`DIY_PlayCupMatchAndAdvance` of mode 0), the last result viewed; at the round's end its
+    /// A tie's result (`DIYCupOnSelectCommon(mode)`): the tie simulated or played
+    /// (`DIY_PlayCupMatchAndAdvance`, the squad's changes a career menu's; a match left, the menu
+    /// on as it was), the last result viewed; at the round's end its
     /// state next (a career's stage of groups, its cup's end): after first legs, the second
     /// legs' (a career's, its cup's end); undecided ties, replays (but a cup's earlier round's,
     /// the next round's draw; a career's last round's, its cup's end); a stage of groups', its
@@ -415,8 +499,16 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         state: &mut CareerState,
         (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
         menu: &mut CupMenu,
+        (selector, player): (Selector, &mut dyn MatchPlayer),
     ) -> Result<MenuFlow, MatchDayError> {
-        self.play_cup_fixture(state, (&mut *competition, &mut *tournament))?;
+        let played = self.play_cup_fixture(
+            state,
+            (&mut *competition, &mut *tournament),
+            (selector, menu.kind != 0, player),
+        )?;
+        if !played {
+            return Ok(MenuFlow::Stay);
+        }
         menu.copy = LAST_RESULT;
         let career = menu.kind != 0;
         let last_round = u32::from(competition.current_round_index().cast_unsigned()) + 1
@@ -458,6 +550,8 @@ impl<R: CareerLoads> Day<'_, '_, R> {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use crate::competition::results::Played;
+    use crate::played::selector::{CachePlayed, MatchAsked};
     use openswos_rng::Rng;
     use openswos_team_resource::TeamControls;
 
@@ -593,7 +687,7 @@ pub(super) mod tests {
                     day.league_command(
                         state,
                         (competition, tournament),
-                        &mut menu,
+                        (&mut menu, &mut NoMatches),
                         LeagueCommand::NextMatch
                     ),
                     Ok(MenuFlow::Stay)
@@ -601,7 +695,7 @@ pub(super) mod tests {
                 let flow = day.league_command(
                     state,
                     (competition, tournament),
-                    &mut menu,
+                    (&mut menu, &mut NoMatches),
                     LeagueCommand::Result { entry: RESULT },
                 );
                 assert_eq!(flow, Ok(MenuFlow::Stay));
@@ -611,7 +705,7 @@ pub(super) mod tests {
                 let flow = day.league_command(
                     state,
                     (competition, tournament),
-                    &mut menu,
+                    (&mut menu, &mut NoMatches),
                     LeagueCommand::ViewResult { entry: VIEW_RESULT },
                 );
                 assert_eq!(flow, Ok(MenuFlow::Stay));
@@ -626,7 +720,7 @@ pub(super) mod tests {
                     day.league_command(
                         state,
                         (competition, tournament),
-                        &mut menu,
+                        (&mut menu, &mut NoMatches),
                         LeagueCommand::Exit
                     ),
                     Ok(MenuFlow::Exit)
@@ -634,6 +728,159 @@ pub(super) mod tests {
                 assert_eq!(competition.is_active(), IN_PLAY, "its cycles left");
             },
         );
+    }
+
+    /// Results whose matches a player plays: a played match's normal time cached, a simulated
+    /// one the home side's by a goal.
+    struct Cached {
+        /// The squads.
+        squads: Squads,
+        /// The played match's normal time cached.
+        cached: Option<Score>,
+        /// The played results taken.
+        taken: u32,
+    }
+
+    impl MatchResults for Cached {
+        fn normal_time(
+            &mut self,
+            _: &RunningCompetition,
+            _: Sides,
+            _: &MatchSetup,
+            _: &mut Rng,
+        ) -> Result<Score, SimError> {
+            Ok(match self.cached.take() {
+                Some(score) => {
+                    self.taken += 1;
+                    score
+                }
+                None => Score { home: 1, away: 0 },
+            })
+        }
+
+        fn extra_time(&mut self, _: Sides, _: &mut Rng) -> Result<Score, SimError> {
+            Ok(Score { home: 0, away: 0 })
+        }
+
+        fn penalties(&mut self, _: Sides, _: &mut Rng) -> Result<Score, SimError> {
+            Ok(Score { home: 0, away: 0 })
+        }
+    }
+
+    impl CachePlayed for Cached {
+        fn cache_played(&mut self, played: Played) {
+            self.cached = Some(played.normal_time);
+        }
+    }
+
+    impl crate::career::auto_advance::CareerSquads for Cached {
+        fn squads_mut(&mut self) -> &mut Squads {
+            &mut self.squads
+        }
+
+        fn scorers(&self) -> [[u8; CAREER_LINE_UP]; 2] {
+            [[0; CAREER_LINE_UP]; 2]
+        }
+    }
+
+    impl CareerLoads for Cached {
+        fn set_loads(&mut self, _: Loads) {}
+    }
+
+    /// A player of the matches asked: each one asked kept, its result `result` (none: left).
+    struct Plays {
+        /// The matches asked.
+        asked: Vec<MatchAsked>,
+        /// The result.
+        result: Option<Played>,
+    }
+
+    impl MatchPlayer for Plays {
+        fn play(&mut self, asked: &MatchAsked, _squads: &mut Squads) -> Option<Played> {
+            self.asked.push(*asked);
+            self.result
+        }
+    }
+
+    /// The goals the league's rows scored.
+    fn goals(competition: &RunningCompetition) -> u16 {
+        (0..4).map(|row| competition.row(row).line.goals_for).sum()
+    }
+
+    #[test]
+    fn a_league_s_match_is_played_by_the_player_and_a_match_left_leaves_it_begun() {
+        let score = |home, away| Score { home, away };
+        let mut state = league_career();
+        let mut results = Cached {
+            squads: Squads {
+                selected: Vec::new(),
+                career: None,
+            },
+            cached: None,
+            taken: 0,
+        };
+        with_results(
+            &mut state,
+            CareerSlot::Primary,
+            &mut results,
+            |day, state, (competition, tournament)| {
+                let mut menu = day.open_league(competition, (1, false)).expect("opened");
+                let mut left = Plays {
+                    asked: Vec::new(),
+                    result: None,
+                };
+                let flow = day.league_command(
+                    state,
+                    (competition, tournament),
+                    (&mut menu, &mut left),
+                    LeagueCommand::Watch { entry: RESULT },
+                );
+                assert_eq!(flow, Ok(MenuFlow::Stay));
+                assert_eq!(left.asked.len(), 1);
+                let asked = left.asked[0];
+                assert!(asked.line_up.watched, "watched");
+                assert_eq!(competition.slot_state_a(), RESULT.cast_signed());
+                assert_eq!(competition.match_started(), 1, "begun");
+                assert_eq!(games(competition).iter().sum::<u16>(), 0, "none played");
+                assert_eq!(menu.view_mode(), FIXTURE, "the menu as it was");
+                let mut plays = Plays {
+                    asked: Vec::new(),
+                    result: Some(Played {
+                        normal_time: score(3, 2),
+                        extra_time: None,
+                        penalties: None,
+                    }),
+                };
+                let flow = day.league_command(
+                    state,
+                    (competition, tournament),
+                    (&mut menu, &mut plays),
+                    LeagueCommand::Match { entry: RESULT },
+                );
+                assert_eq!(flow, Ok(MenuFlow::Stay));
+                assert_eq!(plays.asked[0].sides, asked.sides, "the same fixture");
+                let matched = plays.asked[0].line_up;
+                assert!(matched.squad_changes && !matched.watched, "MATCH's");
+                assert_eq!(goals(competition), 5, "the played match's");
+                assert_eq!(menu.view_mode(), RESULTS);
+                let flow = day.league_command(
+                    state,
+                    (competition, tournament),
+                    (&mut menu, &mut plays),
+                    LeagueCommand::ViewMatch { entry: VIEW_RESULT },
+                );
+                assert_eq!(flow, Ok(MenuFlow::Stay));
+                assert_eq!(competition.slot_state_c(), VIEW_RESULT.cast_signed());
+                let viewed = plays.asked[1].line_up;
+                assert!(
+                    viewed.squad_changes && !viewed.watched,
+                    "a career's VIEW MATCH"
+                );
+                assert_eq!(goals(competition), 10, "both played");
+                assert!(menu.all_played());
+            },
+        );
+        assert_eq!(results.taken, 2, "both played results taken");
     }
 
     #[test]
@@ -650,7 +897,7 @@ pub(super) mod tests {
                     day.league_command(
                         state,
                         (competition, tournament),
-                        &mut menu,
+                        (&mut menu, &mut NoMatches),
                         LeagueCommand::NextMatch
                     ),
                     Ok(MenuFlow::Exit)
@@ -661,7 +908,7 @@ pub(super) mod tests {
                     day.league_command(
                         state,
                         (competition, tournament),
-                        &mut menu,
+                        (&mut menu, &mut NoMatches),
                         LeagueCommand::Exit
                     ),
                     Ok(MenuFlow::Exit)
@@ -689,7 +936,7 @@ pub(super) mod tests {
                 day.league_command(
                     state,
                     (competition, tournament),
-                    &mut menu,
+                    (&mut menu, &mut NoMatches),
                     LeagueCommand::Exit,
                 )
                 .expect("left");
@@ -710,7 +957,7 @@ pub(super) mod tests {
                 day.league_command(
                     state,
                     (competition, tournament),
-                    &mut menu,
+                    (&mut menu, &mut NoMatches),
                     LeagueCommand::Exit,
                 )
                 .expect("left");
@@ -720,7 +967,7 @@ pub(super) mod tests {
                 day.league_command(
                     state,
                     (competition, tournament),
-                    &mut menu,
+                    (&mut menu, &mut NoMatches),
                     LeagueCommand::Exit,
                 )
                 .expect("left");
@@ -755,6 +1002,15 @@ pub(super) mod tests {
         );
     }
 
+    /// The player of the tests' simulated entries: asked no match.
+    struct NoMatches;
+
+    impl MatchPlayer for NoMatches {
+        fn play(&mut self, _asked: &MatchAsked, _squads: &mut Squads) -> Option<Played> {
+            panic!("no match asked");
+        }
+    }
+
     /// Results all draws: no extra time's or shoot-out's goal.
     struct Draws(Squads);
 
@@ -778,6 +1034,12 @@ pub(super) mod tests {
         }
     }
 
+    impl CachePlayed for Draws {
+        fn cache_played(&mut self, _played: Played) {
+            panic!("no match played here");
+        }
+    }
+
     impl crate::career::auto_advance::CareerSquads for Draws {
         fn squads_mut(&mut self) -> &mut Squads {
             &mut self.0
@@ -790,6 +1052,74 @@ pub(super) mod tests {
 
     impl CareerLoads for Draws {
         fn set_loads(&mut self, _: Loads) {}
+    }
+
+    #[test]
+    fn a_cup_s_match_is_played_by_the_player_and_a_match_left_leaves_it_begun() {
+        let mut state = replays_career();
+        let mut results = Cached {
+            squads: Squads {
+                selected: Vec::new(),
+                career: None,
+            },
+            cached: None,
+            taken: 0,
+        };
+        with_results(
+            &mut state,
+            CareerSlot::Secondary,
+            &mut results,
+            |day, state, (competition, tournament)| {
+                let mut menu = day.open_cup(competition, (1, 0)).expect("opened");
+                let tie = competition.cup_current_match_index();
+                let mut left = Plays {
+                    asked: Vec::new(),
+                    result: None,
+                };
+                let flow = day.cup_command(
+                    state,
+                    (competition, tournament),
+                    (&mut menu, &mut left),
+                    CupCommand::Watch { entry: RESULT },
+                );
+                assert_eq!(flow, Ok(MenuFlow::Stay));
+                let asked = left.asked[0].line_up;
+                assert!(asked.squad_changes && asked.watched, "watched");
+                assert_eq!(competition.slot_state_a(), RESULT.cast_signed());
+                assert_eq!(competition.match_started(), 1, "begun");
+                assert_eq!(competition.cup_current_match_index(), tie, "the tie left");
+                competition.set_slot_state_c(0);
+                let flow = day.cup_command(
+                    state,
+                    (competition, tournament),
+                    (&mut menu, &mut left),
+                    CupCommand::ViewWatch { entry: VIEW_RESULT },
+                );
+                assert_eq!(flow, Ok(MenuFlow::Stay));
+                assert!(left.asked[1].line_up.watched, "watched");
+                assert_eq!(competition.slot_state_c(), VIEW_RESULT.cast_signed());
+                assert_eq!(competition.slot_state_a(), RESULT.cast_signed(), "A kept");
+                competition.set_slot_state_c(0);
+                let mut plays = Plays {
+                    asked: Vec::new(),
+                    result: Some(Played {
+                        normal_time: Score { home: 0, away: 2 },
+                        extra_time: None,
+                        penalties: None,
+                    }),
+                };
+                let flow = day.cup_command(
+                    state,
+                    (competition, tournament),
+                    (&mut menu, &mut plays),
+                    CupCommand::ViewMatch { entry: VIEW_RESULT },
+                );
+                assert_eq!(flow, Ok(MenuFlow::Stay));
+                assert_eq!(competition.slot_state_c(), VIEW_RESULT.cast_signed());
+                assert_ne!(competition.cup_current_match_index(), tie, "the tie played");
+            },
+        );
+        assert_eq!(results.taken, 1, "the played result taken");
     }
 
     /// A cup of eight replaying its drawn ties in the career's cup's slot, the player team 1.
@@ -814,7 +1144,7 @@ pub(super) mod tests {
             day.cup_command(
                 state,
                 (competition, tournament),
-                menu,
+                (menu, &mut NoMatches),
                 CupCommand::Result { entry: RESULT },
             )
             .expect("played");
@@ -914,7 +1244,7 @@ pub(super) mod tests {
                     day.cup_command(
                         state,
                         (competition, tournament),
-                        &mut menu,
+                        (&mut menu, &mut NoMatches),
                         CupCommand::Next
                     ),
                     Ok(MenuFlow::Stay)
@@ -926,8 +1256,13 @@ pub(super) mod tests {
                     } else {
                         CupCommand::ViewResult { entry: VIEW_RESULT }
                     };
-                    day.cup_command(state, (competition, tournament), &mut menu, command)
-                        .expect("played");
+                    day.cup_command(
+                        state,
+                        (competition, tournament),
+                        (&mut menu, &mut NoMatches),
+                        command,
+                    )
+                    .expect("played");
                 }
                 assert_eq!(menu.copy(), LAST_RESULT);
                 assert_eq!(competition.slot_state_a(), RESULT.cast_signed());
@@ -936,7 +1271,7 @@ pub(super) mod tests {
                 day.cup_command(
                     state,
                     (competition, tournament),
-                    &mut menu,
+                    (&mut menu, &mut NoMatches),
                     CupCommand::Next,
                 )
                 .expect("the draw");
@@ -959,7 +1294,7 @@ pub(super) mod tests {
                     day.cup_command(
                         state,
                         (competition, tournament),
-                        &mut menu,
+                        (&mut menu, &mut NoMatches),
                         CupCommand::Next,
                     )
                     .expect("chosen");
@@ -970,7 +1305,7 @@ pub(super) mod tests {
                     day.cup_command(
                         state,
                         (competition, tournament),
-                        &mut menu,
+                        (&mut menu, &mut NoMatches),
                         CupCommand::Next
                     ),
                     Ok(MenuFlow::Exit)
@@ -982,7 +1317,7 @@ pub(super) mod tests {
                 day.cup_command(
                     state,
                     (competition, tournament),
-                    &mut menu,
+                    (&mut menu, &mut NoMatches),
                     CupCommand::Next,
                 )
                 .expect("the next round");
@@ -1004,7 +1339,7 @@ pub(super) mod tests {
                     day.cup_command(
                         state,
                         (competition, tournament),
-                        &mut menu,
+                        (&mut menu, &mut NoMatches),
                         CupCommand::Exit
                     ),
                     Ok(MenuFlow::Exit)
@@ -1014,7 +1349,7 @@ pub(super) mod tests {
                 day.cup_command(
                     state,
                     (competition, tournament),
-                    &mut menu,
+                    (&mut menu, &mut NoMatches),
                     CupCommand::Exit,
                 )
                 .expect("left");
@@ -1023,7 +1358,7 @@ pub(super) mod tests {
                 day.cup_command(
                     state,
                     (competition, tournament),
-                    &mut menu,
+                    (&mut menu, &mut NoMatches),
                     CupCommand::Exit,
                 )
                 .expect("left");

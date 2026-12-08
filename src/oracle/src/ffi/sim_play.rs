@@ -6,6 +6,7 @@ use super::bindings::diy_competition_c as diy;
 use super::bindings::match_sim_c as sim;
 use super::bindings::menus_c as menus;
 use super::bindings::swos_amiga_data_imports_c as data;
+use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::tactics_data_c::{self as tactics, TeamTactics};
 use super::bindings::test_rules_c as rules;
 use super::draw::loaded;
@@ -26,6 +27,12 @@ static mut GAME_TYPE: u16 = 0;
 
 /// The compiled tactics table, kept while a session points it at its own records.
 static mut COMPILED: Option<[*mut TeamTactics; TACTICS_SLOTS]> = None;
+
+/// `_team1GoalCounterByPlayer`'s length.
+const TEAM1_COUNTERS: usize = 32;
+
+/// `_team2GoalCounterByPlayer`'s length.
+const TEAM2_COUNTERS: usize = 64;
 
 /// The compiled tactics table put back, when a session pointed it away.
 pub(super) fn reset() {
@@ -95,6 +102,10 @@ pub(crate) fn set(session: &SimSession) {
         stubs::_isNationalSelector = u16::from(session.national_selector);
         stubs::_currentSeasonShowing = session.season;
         stubs::_newRandomSeedCopy = session.seed;
+        // No match simulated yet in the session: its goals by player none (as ours' simulation
+        // begins; upstream's engine writes none, so a played match's form reads these).
+        bulk::_team1GoalCounterByPlayer = [0; TEAM1_COUNTERS];
+        bulk::_team2GoalCounterByPlayer = [0; TEAM2_COUNTERS];
     }
 }
 
