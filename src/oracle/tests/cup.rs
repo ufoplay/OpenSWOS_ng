@@ -53,7 +53,7 @@ use sim_setup::core_tactics;
 use simulated::{
     CAREER_PLACE, CAREER_TEAM, Recorded, Sim, england, generators_alike, squads_alike, variant,
 };
-use stand_in::{as_play, game_of, played_selector, playing, stand_in};
+use stand_in::{any_selector, as_play, game_of, playing, stand_in};
 
 /// The name pointer's bytes in the image (an address: the C's own; ours a mark, set alike).
 const NAME_POINTER: std::ops::Range<usize> = 40..48;
@@ -652,13 +652,13 @@ fn play_through(
     Err(TestCaseError::fail("a cup that never ends"))
 }
 
-/// The goals the home side scores in a cycle of three: a few stand-ins' draws replayed for ever
-/// otherwise.
-const LEADS: usize = 3;
+/// The level normal times played in a row before the next is the home side's by a goal: a
+/// cup's replays (no extra time, no shoot-out) would go on for ever after a script's draws.
+const MOST_DRAWS: u32 = 2;
 
-/// `stand_in` of the `number`th match played, its home side's goals raised by its place in a
-/// cycle.
-fn varied(stand_in: StandIn, number: usize) -> StandIn {
+/// `stand_in`, its normal time the home side's by a goal after [`MOST_DRAWS`] level ones in a
+/// row (`draws` counting them).
+fn decisive(stand_in: StandIn, draws: &mut u32) -> StandIn {
     let StandIn::Played {
         mut normal,
         mut total,
@@ -668,9 +668,17 @@ fn varied(stand_in: StandIn, number: usize) -> StandIn {
     else {
         return stand_in;
     };
-    let lead = u16::try_from(number % LEADS).expect("a lead");
-    normal[0] += lead;
-    total[0] += lead;
+    if normal[0] != normal[1] {
+        *draws = 0;
+        return stand_in;
+    }
+    *draws += 1;
+    if *draws <= MOST_DRAWS {
+        return stand_in;
+    }
+    *draws = 0;
+    normal[0] += 1;
+    total[0] += 1;
     StandIn::Played {
         normal,
         total,
@@ -692,13 +700,10 @@ fn play_through_played(
 ) -> Result<Ended, TestCaseError> {
     let mut our_state = TournamentState::default();
     let mut their_state = Box::new([0; STATE_LEN]);
-    let mut played_count = 0;
+    let mut draws = 0;
     for (number, &((code, selector), stand_in)) in (0..MAX_MATCHES).zip(plays.iter().cycle()) {
-        let stand_in = varied(stand_in, played_count);
-        if stand_in != StandIn::Canceled {
-            played_count += 1;
-        }
         let results = results_of(seed, number);
+        let stand_in = decisive(stand_in, &mut draws);
         let mut given = Given::new(results);
         let mut seen = None;
         let mut play = playing(&mut seen, stand_in);
@@ -728,9 +733,23 @@ fn play_through_played(
             stand_in,
         );
         (theirs, their_state) = (after, state_after);
-        let call = call.ok_or_else(|| TestCaseError::fail("upstream started no match"))?;
-        let (game, _) = seen.ok_or_else(|| TestCaseError::fail("ours played no match"))?;
-        prop_assert_eq!(game, game_of(&call), "match {}: the game", number);
+        prop_assert_eq!(
+            matches!(played, Outcome::Canceled),
+            selector.played() && stand_in == StandIn::Canceled,
+            "match {}: canceled",
+            number
+        );
+        match (call, seen) {
+            (Some(call), Some((game, _))) => {
+                prop_assert_eq!(game, game_of(&call), "match {}: the game", number);
+            }
+            (None, None) => prop_assert!(!selector.played(), "match {}: none played", number),
+            (call, seen) => {
+                return Err(TestCaseError::fail(format!(
+                    "match {number}: upstream's {call:?}, ours's {seen:?}"
+                )));
+            }
+        }
         prop_assert_eq!(
             given.taken,
             their_taken,
@@ -900,10 +919,12 @@ proptest! {
         career_team in team(),
         rand in any::<(u8, u8, u8)>(),
         seed in any::<u64>(),
-        plays in vec((played_selector(), stand_in()), 1..16),
+        plays in vec((any_selector(), stand_in()), 1..16),
     ) {
         // A match played now and then: canceled for ever, a cup never ends.
-        prop_assume!(plays.iter().any(|&(_, stand_in)| stand_in != StandIn::Canceled));
+        prop_assume!(plays.iter().any(|&((_, selector), stand_in)| {
+            !selector.played() || stand_in != StandIn::Canceled
+        }));
         let before: Box<[u8; IMAGE_LEN]> = before.into_boxed_slice().try_into().expect("an image");
         record.num_rounds_override = 0;
         let core_record = core_record(&record);

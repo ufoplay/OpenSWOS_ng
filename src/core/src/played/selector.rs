@@ -168,11 +168,12 @@ pub enum Outcome<F> {
 /// match, its end kept in the squads `results` holds): its result, none when canceled.
 pub type PlayMatch<'p, R> = &'p mut dyn FnMut(&FixtureGame, Sides, &mut R) -> Option<Played>;
 
-/// The league's next fixture played as `selector` says (upstream `DIY_PlayOrSimulateLeagueFixture`'s
-/// bookkeeping): begun ([`begin_fixture`]); when the engine plays it, its game set up
-/// ([`league_game`]) and played by `play`, its normal time cached in `results`
-/// ([`normal_time_alone`]; none: canceled, the league left begun); its result asked of `results` ([`fixture_result`]), its progress and
-/// its record as a simulated one's ([`advance_result`], [`record_result`]).
+/// The league's next fixture played as `selector` says (upstream
+/// `DIY_PlayOrSimulateLeagueFixture`'s bookkeeping): begun ([`begin_fixture`]); when the engine
+/// plays it, its game set up ([`league_game`]) and played by `play`, its normal time cached in
+/// `results` ([`normal_time_alone`]; none: canceled, the league left begun); its result asked of
+/// `results` ([`fixture_result`]), its progress and its record as a simulated one's
+/// ([`advance_result`], [`record_result`]).
 ///
 /// # Errors
 ///
@@ -208,8 +209,9 @@ pub fn play_league_fixture<R: MatchResults + CachePlayed>(
 /// The cup's next match played as `selector` says (upstream `DIY_PlayCupMatchAndAdvance`'s
 /// bookkeeping): begun ([`begin_cup_match`]); when the engine plays it, its game set up
 /// ([`cup_game`]) and played by `play`, its result cached in `results` (a first leg's normal
-/// time alone, [`cup_keeps_extra_parts`]; none: canceled, the cup left begun); its tie decided from `results` ([`decide_cup_match`]), recorded and the round
-/// ended as a simulated one's ([`record_cup_match`], [`end_cup_round`]).
+/// time alone, [`cup_keeps_extra_parts`]; none: canceled, the cup left begun); its tie decided
+/// from `results` ([`decide_cup_match`]), recorded and the round ended as a simulated one's
+/// ([`record_cup_match`], [`end_cup_round`]).
 ///
 /// # Errors
 ///

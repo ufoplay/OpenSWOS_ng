@@ -49,6 +49,11 @@ pub(crate) fn played_selector() -> impl Strategy<Value = (u16, Selector)> {
     (1..=3u16).prop_map(|code| (code, Selector::try_from(code).expect("a selector")))
 }
 
+/// Any selector: mostly one that plays, now and then RESULT (simulated).
+pub(crate) fn any_selector() -> impl Strategy<Value = (u16, Selector)> {
+    prop_oneof![3 => played_selector(), 1 => Just((0, Selector::Result))]
+}
+
 /// The result ours reads from a match that ended as `stand_in` (`played_result` of its state),
 /// none when canceled.
 pub(crate) fn played(stand_in: StandIn) -> Option<Played> {

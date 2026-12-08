@@ -28,20 +28,66 @@ struct Record([u8; RECORD_LEN]);
 /// The sides' records the calls simulate.
 static mut SIDES: [Record; 2] = [Record([0; RECORD_LEN]), Record([0; RECORD_LEN])];
 
-/// The tactics records a call points the table at.
+/// The tactics records a call points the table's built-in slots at.
 static mut TACTICS: [[u8; TACTICS_LEN]; TACTICS_SLOTS] = [[0; TACTICS_LEN]; TACTICS_SLOTS];
 
-/// The tactics table pointed at `records` (the compiled table kept and returned).
+/// The table's first user slot (`USER A`): the six from it upstream's own records.
+const FIRST_USER: usize = 12;
+
+unsafe extern "C" {
+    /// `_teamTacticsUSERA`: the user slots' records, which upstream's table points at and
+    /// `InitUserTactics` writes.
+    static mut _teamTacticsUSERA: TeamTactics;
+    /// `_teamTacticsUSERB`.
+    static mut _teamTacticsUSERB: TeamTactics;
+    /// `_teamTacticsUSERC`.
+    static mut _teamTacticsUSERC: TeamTactics;
+    /// `_teamTacticsUSERD`.
+    static mut _teamTacticsUSERD: TeamTactics;
+    /// `_teamTacticsUSERE`.
+    static mut _teamTacticsUSERE: TeamTactics;
+    /// `_teamTacticsUSERF`.
+    static mut _teamTacticsUSERF: TeamTactics;
+}
+
+/// Upstream's own record of user slot `slot`, none for a built-in slot.
+fn user_record(slot: usize) -> Option<*mut TeamTactics> {
+    let users = [
+        &raw mut _teamTacticsUSERA,
+        &raw mut _teamTacticsUSERB,
+        &raw mut _teamTacticsUSERC,
+        &raw mut _teamTacticsUSERD,
+        &raw mut _teamTacticsUSERE,
+        &raw mut _teamTacticsUSERF,
+    ];
+    slot.checked_sub(FIRST_USER)
+        .and_then(|user| users.get(user).copied())
+}
+
+/// The tactics table pointed at `records` (the compiled table kept and returned): the built-in
+/// slots at the oracle's own records, the user slots' records written into upstream's own (as
+/// its table points at them: `InitUserTactics` writes them there).
 pub(super) fn point_tactics(records: &[[u8; TACTICS_LEN]]) -> [*mut TeamTactics; TACTICS_SLOTS] {
     assert_eq!(records.len(), TACTICS_SLOTS, "a slot's tactics each");
-    // SAFETY: plain writes to globals the lock's holder owns; the slots point at the oracle's
-    // own records, which outlive the calls.
+    // SAFETY: plain writes to globals the lock's holder owns, each record within its slot's
+    // (upstream's user records are its table's records' size); the slots point at records that
+    // outlive the calls.
     unsafe {
         let compiled = tactics::_teamTacticsTable;
         let own = &raw mut TACTICS;
         for (slot, record) in records.iter().enumerate() {
-            (*own)[slot] = *record;
-            tactics::_teamTacticsTable[slot] = (&raw mut (*own)[slot]).cast::<TeamTactics>();
+            let pointed = match user_record(slot) {
+                Some(user) => {
+                    user.cast::<u8>()
+                        .copy_from_nonoverlapping(record.as_ptr(), TACTICS_LEN);
+                    user
+                }
+                None => {
+                    (*own)[slot] = *record;
+                    (&raw mut (*own)[slot]).cast::<TeamTactics>()
+                }
+            };
+            tactics::_teamTacticsTable[slot] = pointed;
         }
         compiled
     }
