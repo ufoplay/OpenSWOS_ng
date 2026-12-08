@@ -318,6 +318,9 @@ pub enum RosterCall {
     RestoreTeamSelection,
     /// `CheckIfTeamIsChanged`: answers 1 when changed.
     TeamChanged,
+    /// `TrainingMatch_BuildCurrentTeamFromCareerTeam`, in a training game (`_trainingGame`) or
+    /// not: the sides' names read with [`Oracle::training_names`].
+    BuildTrainingTeam(bool),
 }
 
 /// Upstream's unit of a club taken on (M7 #9c1).
@@ -1136,6 +1139,12 @@ impl Oracle {
         squad_numbers: bool,
     ) -> Result<RosterOutcome, u16> {
         ffi::career::roster(call, squad_numbers)
+    }
+
+    /// The training game's sides' names (`_teamAName`, `_teamBName`).
+    #[must_use]
+    pub fn training_names(&mut self) -> [[u8; 17]; 2] {
+        ffi::career::training_names()
     }
 
     /// Upstream's `call` on the job offers' queues on the career's globals (its teams upstream's

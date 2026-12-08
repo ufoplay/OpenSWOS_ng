@@ -7,6 +7,10 @@
 
 use thiserror::Error;
 
+pub mod b_team;
+
+pub use b_team::{SIDE_NAME_LEN, SideNames, build_b_team};
+
 use super::state::{CareerState, CareerStateError};
 use crate::sim::CAREER_LINE_UP;
 
@@ -22,6 +26,18 @@ pub enum TrainingError {
     /// A kept line-up's array not of the club's places (its length), or no saved tactics.
     #[error("a kept line-up of {0} entries")]
     Entries(usize),
+    /// Upstream halts (its reason): a B team's position order run out.
+    #[error("upstream halts with {0:#06x}")]
+    Halt(u16),
+    /// Tactics past the session's table, or a position map past the maps (the index).
+    #[error("tactics or a position map {0} past the tables")]
+    Tactics(usize),
+    /// A player past the team's records (the place).
+    #[error("player {0} past the records")]
+    Player(u8),
+    /// The club's name of no end within a side's name (upstream writes past it).
+    #[error("the club's name has no end within a side's name")]
+    Name,
 }
 
 /// `entries` checked of the club's places.

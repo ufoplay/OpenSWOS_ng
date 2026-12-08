@@ -33,9 +33,10 @@ mod squad_names;
 use career_harness::{load, read};
 use openswos_career_params_json_resource::CareerParamsJsonFormat;
 use openswos_career_save_resource::CareerScalars;
-use openswos_common::Importer;
+use openswos_common::{ByteReader, Importer};
 use openswos_core::career::contest::{PickError, pick_contest_player};
 use openswos_core::career::market::MarketError;
+use openswos_core::career::match_stats::Game;
 use openswos_core::career::national_squad::{NationalSquadError, empty_squad};
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::roster::{
@@ -47,18 +48,23 @@ use openswos_core::career::state::{
     CareerState, Contests, HeldTeam, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS,
     Teams,
 };
+use openswos_core::career::team_file::{TeamFiles, TeamReader};
 use openswos_core::career::training::{
-    TrainingError, restore_last_match, restore_team_selection, save_last_match, team_changed,
+    TrainingError, build_b_team, restore_last_match, restore_team_selection, save_last_match,
+    team_changed,
 };
 use openswos_core::career::trialist::TrialistError;
 use openswos_core::career::wages::{WageError, WageFacts};
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::SLOT_LEN;
-use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN, SimError, StatusRules};
+use openswos_core::sim::{
+    CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN, SimError, StatusRules,
+};
 use openswos_oracle::Oracle;
 use openswos_oracle::career::{RosterCall, RosterOutcome, WageFacts as OracleFacts};
 use openswos_oracle::rng::RandState;
 use openswos_rng::{Generator, Rng};
+use openswos_tac_resource::TeamTactics;
 use proptest::prelude::*;
 use squad_names::{COUNTRY, FIRST, NAME_AT, NAME_LEN, PRICE_AT, WORLD, country, name, team};
 use std::path::PathBuf;
@@ -359,7 +365,7 @@ fn call() -> impl Strategy<Value = DrawnCall> {
                 1 => Just(0u8), 1 => Just(1), 3 => Just(2), 2 => Just(3), 3 => Just(4),
                 1 => Just(5), 4 => Just(6), 1 => Just(7), 2 => Just(8), 2 => Just(9),
                 3 => Just(10), 1 => Just(11), 1 => Just(12), 1 => Just(13), 1 => Just(14),
-                2 => Just(15),
+                2 => Just(15), 3 => Just(16),
             ],
             0..8u16,
             prop_oneof![4 => 0..CAREER_LINE_UP, 1 => 32..64usize],
@@ -371,6 +377,29 @@ fn call() -> impl Strategy<Value = DrawnCall> {
             prop::bool::weighted(0.3),
         ),
     )
+}
+
+/// The B team's call's kind.
+const B_TEAM_CALL: u8 = 16;
+
+/// A B team's club's squads drawn: reserves enough for eleven places now and then (from 24).
+const B_TEAM_SQUADS: std::ops::RangeInclusive<u16> = 20..=32;
+
+/// A B team's club's name's longest drawn (16 letters, then its end).
+const B_TEAM_NAME: usize = 16;
+
+/// The club's record's name's byte.
+const CLUB_NAME_AT: usize = 5;
+
+/// No team files: a B team reads none (the club's and the menus' current team only).
+struct NoFiles;
+
+impl TeamFiles for NoFiles {
+    fn records(&self, _number: u8) -> Option<Vec<[u8; RECORD_LEN]>> {
+        None
+    }
+
+    fn amend(&self, _number: u8, _records: &mut [[u8; RECORD_LEN]], _game: Game) {}
 }
 
 /// A substitute's place in the line-up (the twelfth): a training game's change is not his.
@@ -411,6 +440,7 @@ fn roster_call(
         13 => RosterCall::RestoreLastMatch,
         14 => RosterCall::RestoreTeamSelection,
         15 => RosterCall::TeamChanged,
+        16 => RosterCall::BuildTrainingTeam(training),
         _ => RosterCall::LeavingComing,
     }
 }
@@ -528,10 +558,17 @@ proptest! {
             prop::option::weighted(0.3, 0..=32u16),
         ),
         (kept, coach) in (prop::option::of(0..4u8), any::<u16>()),
+        (squad, name_len) in (B_TEAM_SQUADS, 0..=B_TEAM_NAME),
     ) {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
         let mut scalars = scalars;
+        let mut club = club;
+        if call.0.0 == B_TEAM_CALL {
+            // A B team that can be built: a squad of reserves enough, the club's name ended.
+            scalars.career_num_players = squad;
+            club[CLUB_NAME_AT + name_len] = 0;
+        }
         scalars.primary_slot_type = kind;
         scalars.primary_competition_context = primary;
         scalars.num_selected_teams_inner = u16::try_from(selected.len()).expect("few");
@@ -606,6 +643,7 @@ proptest! {
         let mut numbering = WORLD.team_numbering().clone();
         numbering.squad_numbers = squad_numbers;
         let call = roster_call(call, &state);
+        let mut built = None;
         let mut rng = Rng::default();
         let (seed, xor_index, xor_key) = rand;
         rng.primary = Generator { seed, xor_index, xor_key };
@@ -677,6 +715,21 @@ proptest! {
             RosterCall::RestoreTeamSelection => restore_team_selection(&mut ours)
                 .map(|()| Vec::new())
                 .map_err(Refusal::Training),
+            RosterCall::BuildTrainingTeam(training) => {
+                let tactics: Vec<TeamTactics> = oracle
+                    .compiled_tactics()
+                    .iter()
+                    .map(|record| TeamTactics::read(&mut ByteReader::new(record)).expect("a tactics record"))
+                    .collect();
+                let reader = TeamReader { files: &NoFiles, numbering: &numbering, game: Game::Career, auto_advance: false };
+                let rules = StatusRules { mode: 0, training, no_injuries_cards: false };
+                build_b_team(&mut ours, (&reader, &tactics), &rules)
+                    .map(|names| {
+                        built = Some(names);
+                        Vec::new()
+                    })
+                    .map_err(Refusal::Training)
+            }
             RosterCall::TeamChanged => team_changed(&ours)
                 .map(|changed| {
                     answer = Some(u16::from(changed));
@@ -710,13 +763,34 @@ proptest! {
                 prop_assert!(false, "refused: {}", error);
                 return Ok(());
             }
-            Err(Refusal::Training(error)) => {
+            Err(Refusal::Training(TrainingError::Halt(code))) => {
+                prop_assert_eq!(oracle.career_roster(call, squad_numbers).map(|_| ()), Err(code), "the halt");
+                return Ok(());
+            }
+            Err(Refusal::Training(
+                error @ (TrainingError::Player(_) | TrainingError::Tactics(_) | TrainingError::Name),
+            )) => {
+                // Upstream reads or writes past its tables or a name's buffer.
+                prop_assert_eq!(&ours, &state, "left: {}", error);
+                return Ok(());
+            }
+            Err(Refusal::Training(error @ (TrainingError::State(_) | TrainingError::Entries(_)))) => {
                 prop_assert!(false, "refused: {}", error);
                 return Ok(());
             }
         };
         let theirs = oracle.career_roster(call, squad_numbers);
         prop_assert_eq!(theirs, Ok(RosterOutcome { shown, leaving: told.0, answer }));
+        if let Some(names) = built {
+            // Each name to its end (upstream's buffers keep earlier bytes past it).
+            let ended = |name: &[u8]| -> Vec<u8> {
+                name.iter().copied().take_while(|&byte| byte != 0).collect()
+            };
+            let theirs = oracle.training_names();
+            for (theirs, ours) in theirs.iter().zip(&names) {
+                prop_assert_eq!(ended(theirs), ended(ours), "a side's name");
+            }
+        }
 
         let Generator { seed, xor_index, xor_key } = rng.primary;
         prop_assert_eq!(oracle.rand_state(), RandState { seed, xor_index, xor_key }, "the first generator");

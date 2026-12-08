@@ -1686,6 +1686,7 @@ functions = [
     "TrainingMatch_RestoreLastMatchState",
     "TrainingMatch_RestoreSavedTeamSelectionState",
     "CheckIfTeamIsChanged",
+    "TrainingMatch_BuildCurrentTeamFromCareerTeam",
 ]
 variables = []
 

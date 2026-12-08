@@ -1368,6 +1368,11 @@ pub(crate) fn roster(call: RosterCall, squad_numbers: bool) -> Result<RosterOutc
             RosterCall::RestoreTeamSelection => {
                 super::bindings::training_match_c::TrainingMatch_RestoreSavedTeamSelectionState();
             }
+            RosterCall::BuildTrainingTeam(training) => {
+                imports::_trainingGame = [u16::from(training)];
+                super::bindings::training_match_c::TrainingMatch_BuildCurrentTeamFromCareerTeam();
+                imports::_trainingGame = [0];
+            }
             RosterCall::TeamChanged => {
                 answer =
                     Some(super::bindings::training_match_c::CheckIfTeamIsChanged().cast_unsigned());
@@ -3220,4 +3225,19 @@ pub(crate) fn park_selected(restore: bool) -> Result<(), u16> {
             }
         }
     })
+}
+
+/// The training game's sides' names (`_teamAName`, `_teamBName`).
+pub(crate) fn training_names() -> [[u8; 17]; 2] {
+    // SAFETY: plain reads of globals the lock's holder owns, each upstream's 17 bytes.
+    unsafe {
+        [
+            (&raw const super::bindings::game_init_c::_teamAName)
+                .cast::<[u8; 17]>()
+                .read(),
+            (&raw const super::bindings::game_init_c::_teamBName)
+                .cast::<[u8; 17]>()
+                .read(),
+        ]
+    }
 }
