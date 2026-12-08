@@ -310,6 +310,14 @@ pub enum RosterCall {
     SeasonTrialists,
     /// `Career_InitInternationalSquadAndLookupTablesForNewSeason`.
     EmptyNationalSquad,
+    /// `TrainingMatch_SaveLastMatchState`.
+    SaveLastMatch,
+    /// `TrainingMatch_RestoreLastMatchState`.
+    RestoreLastMatch,
+    /// `TrainingMatch_RestoreSavedTeamSelectionState`.
+    RestoreTeamSelection,
+    /// `CheckIfTeamIsChanged`: answers 1 when changed.
+    TeamChanged,
 }
 
 /// Upstream's unit of a club taken on (M7 #9c1).

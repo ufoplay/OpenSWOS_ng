@@ -1359,6 +1359,19 @@ pub(crate) fn roster(call: RosterCall, squad_numbers: bool) -> Result<RosterOutc
                     std::ptr::null_mut(),
                 );
             }
+            RosterCall::SaveLastMatch => {
+                super::bindings::training_match_c::TrainingMatch_SaveLastMatchState();
+            }
+            RosterCall::RestoreLastMatch => {
+                super::bindings::training_match_c::TrainingMatch_RestoreLastMatchState();
+            }
+            RosterCall::RestoreTeamSelection => {
+                super::bindings::training_match_c::TrainingMatch_RestoreSavedTeamSelectionState();
+            }
+            RosterCall::TeamChanged => {
+                answer =
+                    Some(super::bindings::training_match_c::CheckIfTeamIsChanged().cast_unsigned());
+            }
         }
     });
     // SAFETY: as above.

@@ -1674,13 +1674,18 @@ variables = ["_teamTacticsTable"]
 [[data]]
 path = "src/tactics_expert.c"
 
-# The club's trialists at a season's start and the training match's line-up (M7 #9b1).
+# The club's trialists at a season's start and the training match's line-up (M7 #9b1); the
+# last match's line-up kept around a training game (M8 #3d2).
 [[unit]]
 path = "src/training_match.c"
 functions = [
     "TrainingMatch_TryAddTrialPlayerAtPosition",
     "TrainingMatch_ApplyUseMatchTeamAndSwapSubs",
     "TrainingMatch_AddTrialPlayersForNewSeason",
+    "TrainingMatch_SaveLastMatchState",
+    "TrainingMatch_RestoreLastMatchState",
+    "TrainingMatch_RestoreSavedTeamSelectionState",
+    "CheckIfTeamIsChanged",
 ]
 variables = []
 

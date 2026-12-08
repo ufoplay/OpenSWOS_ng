@@ -47,6 +47,9 @@ use openswos_core::career::state::{
     CareerState, Contests, HeldTeam, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS,
     Teams,
 };
+use openswos_core::career::training::{
+    TrainingError, restore_last_match, restore_team_selection, save_last_match, team_changed,
+};
 use openswos_core::career::trialist::TrialistError;
 use openswos_core::career::wages::{WageError, WageFacts};
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
@@ -170,6 +173,8 @@ enum Refusal {
     Pick(PickError),
     /// A national coach's squad emptied.
     Squad(NationalSquadError),
+    /// A training game's line-ups.
+    Training(TrainingError),
 }
 
 /// The club's record (its number now and then not the career's): each player's position, face
@@ -353,7 +358,8 @@ fn call() -> impl Strategy<Value = DrawnCall> {
             prop_oneof![
                 1 => Just(0u8), 1 => Just(1), 3 => Just(2), 2 => Just(3), 3 => Just(4),
                 1 => Just(5), 4 => Just(6), 1 => Just(7), 2 => Just(8), 2 => Just(9),
-                3 => Just(10), 1 => Just(11),
+                3 => Just(10), 1 => Just(11), 1 => Just(12), 1 => Just(13), 1 => Just(14),
+                2 => Just(15),
             ],
             0..8u16,
             prop_oneof![4 => 0..CAREER_LINE_UP, 1 => 32..64usize],
@@ -366,6 +372,9 @@ fn call() -> impl Strategy<Value = DrawnCall> {
         ),
     )
 }
+
+/// A substitute's place in the line-up (the twelfth): a training game's change is not his.
+const SUBSTITUTE: usize = 11;
 
 /// The call of `kind` on `state`'s line-up.
 fn roster_call(
@@ -398,6 +407,10 @@ fn roster_call(
         9 => RosterCall::UseMatchTeam,
         10 => RosterCall::SeasonTrialists,
         11 => RosterCall::EmptyNationalSquad,
+        12 => RosterCall::SaveLastMatch,
+        13 => RosterCall::RestoreLastMatch,
+        14 => RosterCall::RestoreTeamSelection,
+        15 => RosterCall::TeamChanged,
         _ => RosterCall::LeavingComing,
     }
 }
@@ -514,6 +527,7 @@ proptest! {
             any::<(u8, u8, u8)>(),
             prop::option::weighted(0.3, 0..=32u16),
         ),
+        (kept, coach) in (prop::option::of(0..4u8), any::<u16>()),
     ) {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
@@ -558,6 +572,27 @@ proptest! {
             teams: Teams { selected, tmd, current, file: None, ..Teams::default() },
             contests: Contests::default(), seasons: Vec::new(),
         };
+        let mut drawn = drawn;
+        drawn.scalars.coach_or_player = coach;
+        if let Some(changed) = kept {
+            // The last match's line-up the club's now (a line-up unchanged comes), but its tactics
+            // (1), its selected player's place (2) or a substitute's place (3, no change).
+            let club = drawn.club_team().map_err(|error| TestCaseError::fail(error.to_string()))?;
+            let scalars = &mut drawn.scalars;
+            scalars.last_match_players.clone_from(&scalars.current_match_players);
+            scalars.current_tactics = club.tactics();
+            scalars.last_match_saved_player_pos = scalars.sel_team_selected_player_position;
+            match changed {
+                1 => scalars.current_tactics = scalars.current_tactics.wrapping_add(1),
+                2 => {
+                    scalars.last_match_saved_player_pos =
+                        scalars.last_match_saved_player_pos.wrapping_add(1);
+                }
+                3 => scalars.last_match_players[SUBSTITUTE] =
+                    scalars.last_match_players[SUBSTITUTE].wrapping_add(1),
+                _ => {}
+            }
+        }
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand;
         oracle.set_rand_state(RandState { seed, xor_index, xor_key });
@@ -633,6 +668,21 @@ proptest! {
             RosterCall::UseMatchTeam => use_match_team(&mut ours)
                 .map(|()| Vec::new())
                 .map_err(Refusal::Roster),
+            RosterCall::SaveLastMatch => save_last_match(&mut ours)
+                .map(|()| Vec::new())
+                .map_err(Refusal::Training),
+            RosterCall::RestoreLastMatch => restore_last_match(&mut ours)
+                .map(|()| Vec::new())
+                .map_err(Refusal::Training),
+            RosterCall::RestoreTeamSelection => restore_team_selection(&mut ours)
+                .map(|()| Vec::new())
+                .map_err(Refusal::Training),
+            RosterCall::TeamChanged => team_changed(&ours)
+                .map(|changed| {
+                    answer = Some(u16::from(changed));
+                    Vec::new()
+                })
+                .map_err(Refusal::Training),
             RosterCall::SeasonTrialists => add_season_trialists(&mut ours, &mut roster, &mut rng)
                 .map(|()| Vec::new())
                 .map_err(Refusal::Roster),
@@ -660,9 +710,14 @@ proptest! {
                 prop_assert!(false, "refused: {}", error);
                 return Ok(());
             }
+            Err(Refusal::Training(error)) => {
+                prop_assert!(false, "refused: {}", error);
+                return Ok(());
+            }
         };
         let theirs = oracle.career_roster(call, squad_numbers);
         prop_assert_eq!(theirs, Ok(RosterOutcome { shown, leaving: told.0, answer }));
+
         let Generator { seed, xor_index, xor_key } = rng.primary;
         prop_assert_eq!(oracle.rand_state(), RandState { seed, xor_index, xor_key }, "the first generator");
         let Generator { seed, xor_index, xor_key } = rng.secondary;
