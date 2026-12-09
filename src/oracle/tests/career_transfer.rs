@@ -141,8 +141,14 @@ impl WorldSquad for Told {
         self.extras.push((team, index));
     }
 
-    fn after_sale(&mut self, _: &mut CareerState, team: u16, slot: u16) {
-        self.sales.push((team, slot));
+    fn after_sale<F: TeamFiles>(
+        &mut self,
+        _: &mut CareerState,
+        _: (&TeamReader<'_, F>, &CareerParams),
+        player: (u16, u16),
+    ) -> Result<(), TransferError> {
+        self.sales.push(player);
+        Ok(())
     }
 
     fn take_added(&mut self, _: &mut CareerState) -> bool {

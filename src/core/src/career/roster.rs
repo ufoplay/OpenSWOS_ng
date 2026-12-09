@@ -25,6 +25,8 @@ use super::market::MarketError;
 use super::params::CareerParams;
 use super::state::{CareerState, CareerStateError};
 use super::tables::TRIAL_POSITIONS;
+use super::team_file::{TeamFiles, TeamReader};
+use super::transfer::TransferError;
 use super::trialist::{TrialistError, convert_to_trialist};
 use super::wages::{WageError, WageFacts, update_wage};
 use crate::competition::slot::{SLOT_LEN, SlotBuffer};
@@ -122,10 +124,20 @@ pub trait WorldSquad {
     /// `SquadExtras_Left`: listed as gone).
     fn extra_left(&mut self, state: &mut CareerState, team: u16, index: u16, name: &[u8]);
 
-    /// Team `team`'s player in record `slot` sold (bought by the club) and replaced by a trialist
-    /// (`CpuRepl_AfterSale`: a world's option of one of the team's own players past its 16
-    /// instead).
-    fn after_sale(&mut self, state: &mut CareerState, team: u16, slot: u16);
+    /// Team `team`'s player in record `slot` (`player`) sold (bought by the club) and replaced by
+    /// a trialist (`CpuRepl_AfterSale`: a world's option of one of the team's own players past
+    /// its 16 instead), the team's players read by the market's reader, the career pool's room
+    /// its params'.
+    ///
+    /// # Errors
+    ///
+    /// As the team's read, the career contest's and the career pool's; the state is left.
+    fn after_sale<F: TeamFiles>(
+        &mut self,
+        state: &mut CareerState,
+        market: (&TeamReader<'_, F>, &CareerParams),
+        player: (u16, u16),
+    ) -> Result<(), TransferError>;
 
     /// A world club's own players past its 16 taken into the club's squad at a season's start
     /// instead of ten trialists (`SquadExtras_TakeAdded`): whether any were.
@@ -178,7 +190,14 @@ impl WorldSquad for NoWorldSquad {
 
     fn extra_left(&mut self, _: &mut CareerState, _: u16, _: u16, _: &[u8]) {}
 
-    fn after_sale(&mut self, _: &mut CareerState, _: u16, _: u16) {}
+    fn after_sale<F: TeamFiles>(
+        &mut self,
+        _: &mut CareerState,
+        _: (&TeamReader<'_, F>, &CareerParams),
+        _: (u16, u16),
+    ) -> Result<(), TransferError> {
+        Ok(())
+    }
 
     fn take_added(&mut self, _: &mut CareerState) -> bool {
         false

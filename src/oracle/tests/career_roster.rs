@@ -53,6 +53,7 @@ use openswos_core::career::training::{
     SideNames, TrainingError, TrainingPlayer, build_b_team, play_training_game, restore_last_match,
     restore_team_selection, save_last_match, team_changed,
 };
+use openswos_core::career::transfer::TransferError;
 use openswos_core::career::trialist::TrialistError;
 use openswos_core::career::wages::{WageError, WageFacts};
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
@@ -151,7 +152,14 @@ impl WorldSquad for Told {
 
     fn extra_left(&mut self, _: &mut CareerState, _: u16, _: u16, _: &[u8]) {}
 
-    fn after_sale(&mut self, _: &mut CareerState, _: u16, _: u16) {}
+    fn after_sale<F: TeamFiles>(
+        &mut self,
+        _: &mut CareerState,
+        _: (&TeamReader<'_, F>, &CareerParams),
+        _: (u16, u16),
+    ) -> Result<(), TransferError> {
+        Ok(())
+    }
 
     fn take_added(&mut self, _: &mut CareerState) -> bool {
         false

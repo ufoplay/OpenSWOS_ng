@@ -329,6 +329,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/squad_extras_c.rs"));
     }
 
+    /// src/cpu_repl.c.
+    pub(crate) mod cpu_repl_c {
+        include!(concat!(env!("OUT_DIR"), "/cpu_repl_c.rs"));
+    }
+
     /// src/world_finance.c.
     pub(crate) mod world_finance_c {
         include!(concat!(env!("OUT_DIR"), "/world_finance_c.rs"));
@@ -602,6 +607,8 @@ pub(crate) fn reset() {
         squad_extras::DataJson_LoadTeamExtras as unsafe extern "C-unwind" fn(_, _, _, _) -> _,
     );
     black_box(squad_extras::BTeam_Holds as extern "C-unwind" fn(_, _) -> _);
+    black_box(squad_extras::SquadExtras_Left as unsafe extern "C-unwind" fn(_, _, _));
+    black_box(squad_extras::ModApi_Setting as extern "C-unwind" fn(_, _, _) -> _);
     black_box(stubs::LeaguePhase_InstallCups as extern "C-unwind" fn(_));
     black_box(stubs::World_SyncSecondFiles as extern "C-unwind" fn());
     black_box(stubs::LeaguePhase_Sort as extern "C-unwind" fn() -> _);

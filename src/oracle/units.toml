@@ -617,6 +617,25 @@ renamed = [
 variables = ["g_sqx"]
 statics = ["s_added", "s_cache", "s_rr", "s_gen"]
 
+# A world's computer clubs' replacements from their squads (M8 #6d2). Renamed `upstream_*`: the
+# oracle's stubs of their names answer the other units (none: a sale heard); a test runs
+# upstream's `CpuRepl_AfterSale` in World 2026-27 on the career's globals
+# (`ffi::squad_extras::replace_sold`: its squads of 30 upstream's).
+[[unit]]
+path = "src/cpu_repl.c"
+functions = [
+    "CpuRepl_LoadedWithout",
+    "CpuRepl_NewCareer",
+    "CpuRepl_Shown",
+    "CpuRepl_AfterSale",
+    "CpuRepl_SelfTest",
+    "CpuRepl_MenuInit",
+    "BuyPlayerCpuReplacements",
+]
+renamed = ["CpuRepl_LoadedWithout", "CpuRepl_NewCareer", "CpuRepl_AfterSale"]
+variables = ["g_cpuRepl"]
+statics = []
+
 # A world's leagues with parallel groups at the season end (M5 #9b5c).
 [[unit]]
 path = "src/league_groups.c"

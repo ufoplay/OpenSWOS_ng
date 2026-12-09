@@ -294,10 +294,11 @@ pub fn buy_player<F: TeamFiles, W: WorldSquad>(
         return Ok(slot);
     }
     convert_other_to_trialist(&mut next, &reader, (team, usize::from(ordinal)), rng)?;
+    let params = market.roster.params;
     market
         .roster
         .world
-        .after_sale(&mut next, team, u16::from(ordinal));
+        .after_sale(&mut next, (&reader, params), (team, u16::from(ordinal)))?;
     *state = next;
     Ok(slot)
 }
@@ -585,8 +586,14 @@ mod tests {
 
         fn extra_left(&mut self, _: &mut CareerState, _: u16, _: u16, _: &[u8]) {}
 
-        fn after_sale(&mut self, _: &mut CareerState, team: u16, slot: u16) {
-            self.0.push((team, slot));
+        fn after_sale<F: TeamFiles>(
+            &mut self,
+            _: &mut CareerState,
+            _: (&TeamReader<'_, F>, &CareerParams),
+            player: (u16, u16),
+        ) -> Result<(), TransferError> {
+            self.0.push(player);
+            Ok(())
         }
 
         fn take_added(&mut self, _: &mut CareerState) -> bool {

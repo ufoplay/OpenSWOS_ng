@@ -12,7 +12,10 @@
 
 use thiserror::Error;
 
+use openswos_career_params_json_resource::UnsignedKnob;
+
 use super::match_stats::Game;
+use super::params::CareerParams;
 use super::state::{CareerState, MARKET_PLAYER_LEN};
 use crate::sim::{PLAYER_LEN, PLAYERS, RECORD_LEN};
 
@@ -53,6 +56,10 @@ pub enum PoolError {
     /// The selected teams counted past those held (`_numSelectedTeams`).
     #[error("{0} selected teams past those held")]
     Selected(u16),
+    /// The transfer market's teams counted past those held (`tmd_team_count`,
+    /// `_careerFileBuffer`).
+    #[error("{0} transfer market teams past those held")]
+    Tmd(u16),
 }
 
 /// The player `ordinal` of team `team`, his record `player`, into the career pool
@@ -83,6 +90,80 @@ pub fn add_pool_player(
     scalars.pending_foreign_player_count = scalars.pending_foreign_player_count.wrapping_add(1);
     state.teams.file = None;
     Ok(())
+}
+
+/// Team `team`'s player in place `slot` made `player` for the rest of the career
+/// (`Career_WriteTeamPlayer`, a career mod's change to another club's player): every career pool
+/// record of his team and place changed, else one added ([`add_pool_player`]) unless the pool
+/// holds the params' capacity already (`foreign_pool_capacity`); the counted selected teams and
+/// transfer market teams of the number, and the menus' current team when it is it, changed; the
+/// team file loaded marked stale. Whether he was: not past a team's 16, not the career club's,
+/// not when the pool is full (the state left).
+///
+/// # Errors
+///
+/// [`PoolError::Count`] when the pool's players are counted past its records,
+/// [`PoolError::Full`] when the one added lies past them, [`PoolError::Selected`] and
+/// [`PoolError::Tmd`] when the selected or the transfer market's teams are counted past those
+/// held; the state is left.
+pub fn write_team_player(
+    state: &mut CareerState,
+    params: &CareerParams,
+    (team, slot): (u16, u16),
+    player: &[u8; PLAYER_LEN],
+) -> Result<bool, PoolError> {
+    if usize::from(slot) >= PLAYERS || team == state.scalars.sel_team_number {
+        return Ok(false);
+    }
+    let mut next = state.clone();
+    let key = team.to_be_bytes();
+    let [ordinal, _] = slot.to_le_bytes();
+    let count = next.scalars.num_foreign_market_players_2;
+    let pool = next
+        .markets
+        .foreign_pool
+        .get_mut(..usize::from(count))
+        .ok_or(PoolError::Count(count))?;
+    let mut claimed = false;
+    for entry in pool
+        .iter_mut()
+        .filter(|entry| entry[..ORDINAL_AT] == key && entry[ORDINAL_AT] == ordinal)
+    {
+        entry[PLAYER_AT..].copy_from_slice(player);
+        claimed = true;
+    }
+    if !claimed {
+        if count >= params.unsigned(UnsignedKnob::ForeignPoolCapacity) {
+            return Ok(false);
+        }
+        add_pool_player(&mut next, (team, ordinal), player)?;
+    }
+    let at = FIRST_PLAYER + usize::from(slot) * PLAYER_LEN;
+    let scalars = &next.scalars;
+    let (selected, tmd) = (scalars.num_selected_teams_inner, scalars.tmd_team_count);
+    let teams = &mut next.teams;
+    let selected = teams
+        .selected
+        .get_mut(..usize::from(selected))
+        .ok_or(PoolError::Selected(selected))?;
+    let tmd = teams
+        .tmd
+        .get_mut(..usize::from(tmd))
+        .ok_or(PoolError::Tmd(tmd))?;
+    for record in selected
+        .iter_mut()
+        .chain(tmd.iter_mut())
+        .filter(|record| record[..ORDINAL_AT] == key)
+    {
+        record[at..at + PLAYER_LEN].copy_from_slice(player);
+    }
+    let current = &mut teams.current;
+    if scalars.current_team_number == team && current[..ORDINAL_AT] == key {
+        current[at..at + PLAYER_LEN].copy_from_slice(player);
+    }
+    teams.file = None;
+    *state = next;
+    Ok(true)
 }
 
 /// The career pool's players of `record`'s team put on it (`Career_PatchTeamWithForeignMarketPlayers`,
@@ -242,7 +323,8 @@ fn put(team: &mut [u8; RECORD_LEN], entry: &[u8; MARKET_PLAYER_LEN]) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::career::roster::tests::{COUNTRY, career};
+    use crate::career::roster::tests::{CLUB, COUNTRY, career};
+    use crate::career::state::TeamFile;
 
     /// Another club of the club's country, a third.
     const OTHER: u16 = 0x0A02;
@@ -268,9 +350,12 @@ mod tests {
         &record[start..start + PLAYER_LEN]
     }
 
+    /// A pool entry of [`pooled`]: its team, place, phase and record's byte.
+    type Added = (u16, u8, u8, u8);
+
     /// The career with `selected` its selected teams and a pool of `added` (each's team, place,
     /// phase and record's byte), the last `pending` of them pending.
-    fn pooled(selected: &[u16], added: &[(u16, u8, u8, u8)], pending: u16) -> CareerState {
+    fn pooled(selected: &[u16], added: &[Added], pending: u16) -> CareerState {
         let mut state = career();
         state.teams.selected = selected.iter().copied().map(team).collect();
         state.scalars.num_selected_teams_inner = u16::try_from(selected.len()).expect("few");
@@ -423,5 +508,143 @@ mod tests {
         let before = teams.clone();
         assert_eq!(apply_all(&mut teams, Game::Season), Ok(()));
         assert_eq!(teams, before);
+    }
+
+    /// The career of [`pooled`] whose transfer market holds `tmd`, the menus' current team
+    /// `current` (its number, its record's), a team file loaded.
+    fn written(
+        (selected, added): (&[u16], &[Added]),
+        tmd: &[u16],
+        current: (u16, u16),
+    ) -> CareerState {
+        let mut state = pooled(selected, added, 1);
+        state.teams.tmd = tmd.iter().copied().map(team).collect();
+        state.scalars.tmd_team_count = u16::try_from(tmd.len()).expect("few");
+        state.scalars.current_team_number = current.0;
+        state.teams.current[..RECORD_LEN].copy_from_slice(&team(current.1));
+        state.teams.file = Some(TeamFile {
+            number: COUNTRY,
+            records: vec![team(OTHER)],
+        });
+        state
+    }
+
+    /// The current team's player in place `ordinal`.
+    fn current_at(state: &CareerState, ordinal: usize) -> &[u8] {
+        let start = FIRST_PLAYER + ordinal * PLAYER_LEN;
+        &state.teams.current[start..start + PLAYER_LEN]
+    }
+
+    #[test]
+    fn a_player_written_claims_his_pool_records_and_every_live_copy() {
+        let mut state = written(
+            (
+                &[OTHER, THIRD, OTHER],
+                &[(OTHER, 3, 0, 1), (THIRD, 3, 0, 2), (OTHER, 3, 0, 4)],
+            ),
+            &[THIRD, OTHER],
+            (OTHER, OTHER),
+        );
+        let params = CareerParams::default();
+        assert_eq!(
+            write_team_player(&mut state, &params, (OTHER, 3), &player(9)),
+            Ok(true)
+        );
+        let pool = &state.markets.foreign_pool;
+        assert_eq!(
+            [pool[0][PLAYER_AT], pool[1][PLAYER_AT], pool[2][PLAYER_AT]],
+            [9, 2, 9]
+        );
+        let scalars = &state.scalars;
+        assert_eq!(scalars.num_foreign_market_players_2, 3, "none added");
+        assert_eq!(scalars.pending_foreign_player_count, 1);
+        let teams = &state.teams;
+        assert_eq!(at(&teams.selected[0], 3), player(9));
+        assert_eq!(at(&teams.selected[1], 3), player(0));
+        assert_eq!(at(&teams.selected[2], 3), player(9));
+        assert_eq!(at(&teams.selected[2], 4), player(0), "his place only");
+        assert_eq!(at(&teams.tmd[0], 3), player(0));
+        assert_eq!(at(&teams.tmd[1], 3), player(9));
+        assert_eq!(current_at(&state, 3), player(9));
+        assert_eq!(state.teams.file, None, "the file loaded stale");
+    }
+
+    #[test]
+    fn a_player_no_pool_record_holds_is_added_to_it() {
+        let mut state = written((&[], &[(THIRD, 4, 0, 2)]), &[], (OTHER, THIRD));
+        state.scalars.view_random_phase = 5;
+        let params = CareerParams::default();
+        assert_eq!(
+            write_team_player(&mut state, &params, (OTHER, 4), &player(9)),
+            Ok(true)
+        );
+        let entry = state.markets.foreign_pool[1];
+        assert_eq!(entry[..PLAYER_AT], [COUNTRY, 0x02, 4, 5]);
+        assert_eq!(entry[PLAYER_AT..], player(9));
+        assert_eq!(state.scalars.num_foreign_market_players_2, 2);
+        assert_eq!(state.scalars.pending_foreign_player_count, 2);
+        assert_eq!(
+            current_at(&state, 4),
+            player(0),
+            "a current team of another number left"
+        );
+    }
+
+    #[test]
+    fn a_player_past_16_the_club_s_or_none_claimed_in_a_full_pool_is_refused() {
+        let params = CareerParams::default();
+        let fresh = written((&[OTHER], &[(OTHER, 3, 0, 1)]), &[], (OTHER, OTHER));
+        let slot = u16::try_from(PLAYERS).expect("a word");
+        let mut state = fresh.clone();
+        assert_eq!(
+            write_team_player(&mut state, &params, (OTHER, slot), &player(9)),
+            Ok(false)
+        );
+        assert_eq!(
+            write_team_player(&mut state, &params, (CLUB, 3), &player(9)),
+            Ok(false)
+        );
+        assert_eq!(state, fresh);
+        // A full pool: a player it holds changed, one it does not refused.
+        let full = params.unsigned(UnsignedKnob::ForeignPoolCapacity);
+        state.scalars.num_foreign_market_players_2 = full;
+        let before = state.clone();
+        assert_eq!(
+            write_team_player(&mut state, &params, (OTHER, 4), &player(9)),
+            Ok(false)
+        );
+        assert_eq!(state, before);
+        assert_eq!(
+            write_team_player(&mut state, &params, (OTHER, 3), &player(9)),
+            Ok(true)
+        );
+        assert_eq!(state.markets.foreign_pool[0][PLAYER_AT], 9);
+    }
+
+    #[test]
+    fn teams_counted_past_those_held_are_refused_the_state_left() {
+        let params = CareerParams::default();
+        let fresh = written((&[OTHER], &[]), &[OTHER], (OTHER, OTHER));
+        let mut state = fresh.clone();
+        state.scalars.num_selected_teams_inner = 2;
+        let before = state.clone();
+        assert_eq!(
+            write_team_player(&mut state, &params, (OTHER, 3), &player(9)),
+            Err(PoolError::Selected(2))
+        );
+        assert_eq!(state, before);
+        let mut state = fresh.clone();
+        state.scalars.tmd_team_count = 2;
+        assert_eq!(
+            write_team_player(&mut state, &params, (OTHER, 3), &player(9)),
+            Err(PoolError::Tmd(2))
+        );
+        let mut state = fresh;
+        let past = u16::try_from(state.markets.foreign_pool.len() + 1).expect("a word");
+        state.scalars.num_foreign_market_players_2 = past;
+        assert_eq!(
+            write_team_player(&mut state, &params, (OTHER, 3), &player(9)),
+            Err(PoolError::Count(past))
+        );
     }
 }

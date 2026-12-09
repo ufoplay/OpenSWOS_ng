@@ -198,7 +198,6 @@ zero_states!(
     g_stateRank0,
     g_stateChampions,
     g_cupRecord,
-    g_cpuRepl,
     g_contiMainCup,
     g_bteam,
     RI_STATE,

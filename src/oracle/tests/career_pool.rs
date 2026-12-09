@@ -109,7 +109,7 @@ fn legitimate(error: PoolError, state: &CareerState) -> bool {
         PoolError::Count(count) => usize::from(count) > records,
         PoolError::Pending { pending, count } => pending > count,
         PoolError::Ordinal(ordinal) => usize::from(ordinal) >= PLAYERS,
-        PoolError::Selected(_) => false,
+        PoolError::Selected(_) | PoolError::Tmd(_) => false,
     }
 }
 

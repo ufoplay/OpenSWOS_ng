@@ -26,11 +26,15 @@
 use openswos_rng::Rng;
 
 use super::{Name, SquadsState, copy_name, name_field, same_name};
+use crate::career::params::CareerParams;
 use crate::career::roster::{ExtraPlayer, WorldSquad};
 use crate::career::state::{CareerState, HeldTeam};
-use crate::career::team_file::{PlayerRef, player_record};
+use crate::career::team_file::{PlayerRef, TeamFiles, TeamReader, player_record};
+use crate::career::transfer::TransferError;
 use crate::career::wages::WageFacts;
 use crate::sim::{CAREER_LINE_UP, PLAYER_LEN, PLAYERS};
+
+mod replacement;
 
 /// A club's players past its 16 a world's team file holds, at most (`SQX_MAX`: 16 and 14, the
 /// game's squad of 30).
@@ -504,8 +508,16 @@ impl<X: TeamExtras> WorldSquad for WorldSquads<'_, X> {
         self.left(&mut state.world.squads, team, index, name);
     }
 
-    /// The computer clubs' replacements from their squads are M8 #6d2's.
-    fn after_sale(&mut self, _: &mut CareerState, _: u16, _: u16) {}
+    /// `CpuRepl_AfterSale`: one of the team's own players past its 16 in the hole, with FROM
+    /// SQUAD ([`replacement`]).
+    fn after_sale<F: TeamFiles>(
+        &mut self,
+        state: &mut CareerState,
+        market: (&TeamReader<'_, F>, &CareerParams),
+        player: (u16, u16),
+    ) -> Result<(), TransferError> {
+        self.replace_sold(state, market, player)
+    }
 
     fn take_added(&mut self, _: &mut CareerState) -> bool {
         self.cache.take_added()

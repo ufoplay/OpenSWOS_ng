@@ -1,8 +1,11 @@
 //! A world of no squad components (`NoWorldSquad`'s answers) told of the club's records
 //! leaving, as upstream's stub of `SquadExtras_OwnLeaving` records them.
 
+use openswos_core::career::params::CareerParams;
 use openswos_core::career::roster::{ExtraPlayer, NoWorldSquad, WorldSquad};
 use openswos_core::career::state::CareerState;
+use openswos_core::career::team_file::{TeamFiles, TeamReader};
+use openswos_core::career::transfer::TransferError;
 use openswos_core::career::wages::WageFacts;
 use openswos_core::sim::PLAYER_LEN;
 use openswos_rng::Rng;
@@ -41,8 +44,13 @@ impl WorldSquad for Told {
         NoWorldSquad.extra_left(state, team, index, name);
     }
 
-    fn after_sale(&mut self, state: &mut CareerState, team: u16, slot: u16) {
-        NoWorldSquad.after_sale(state, team, slot);
+    fn after_sale<F: TeamFiles>(
+        &mut self,
+        state: &mut CareerState,
+        market: (&TeamReader<'_, F>, &CareerParams),
+        player: (u16, u16),
+    ) -> Result<(), TransferError> {
+        NoWorldSquad.after_sale(state, market, player)
     }
 
     fn take_added(&mut self, state: &mut CareerState) -> bool {

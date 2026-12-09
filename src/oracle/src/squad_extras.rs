@@ -130,4 +130,34 @@ impl Oracle {
     ) -> (Vec<SquadAnswer>, SquadCareer, DepartedRaw) {
         ffi::squad_extras::apply(setup, (career, departed), ops)
     }
+
+    /// Upstream's `CpuRepl_AfterSale(team, slot)` (src/cpu_repl.c, M8 #6d2) on the career's
+    /// globals as they are, a season's game or a career's, FROM SQUAD or not, in the world
+    /// `setup` and the departed list `departed`, the session's copies of the clubs' players past
+    /// their 16 none, its teams upstream's `GetTeamPointer`'s: what the computer clubs'
+    /// replacements and the departed list are after; or its halt.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn replace_sold(
+        &mut self,
+        setup: &SquadSetup,
+        (from_squad, departed): (bool, &DepartedRaw),
+        (team, slot): (u16, u16),
+        season: bool,
+    ) -> Result<Replaced, u16> {
+        ffi::squad_extras::replace_sold(setup, (from_squad, departed), (team, slot), season)
+    }
+}
+
+/// What a sale's replacement left (`CpuRepl_AfterSale`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Replaced {
+    /// Whether a club's player past its 16 took the hole.
+    pub replaced: bool,
+    /// The computer clubs' replacements' players used: each club and its mask.
+    pub used: Vec<(u16, u16)>,
+    /// The departed list.
+    pub departed: DepartedRaw,
 }

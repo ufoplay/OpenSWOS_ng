@@ -142,10 +142,43 @@ impl Replacements {
         Self { from_squad, used }
     }
 
+    /// A new career's (upstream `CpuRepl_NewCareer`): FROM SQUAD as the world's setting says
+    /// (`cpu_replacements`), nobody used. A save without them is the default's (INVENTED,
+    /// nobody used: `CpuRepl_LoadedWithout`).
+    #[must_use]
+    pub fn new_career(from_squad: bool) -> Self {
+        Self::new(from_squad, Vec::new())
+    }
+
     /// The clubs whose players past their 16 were used.
     #[must_use]
     pub fn used(&self) -> &[UsedSquad] {
         &self.used
+    }
+
+    /// Team `team`'s players past its 16 used (`used_mask(team, 0)`): none when it has no
+    /// record.
+    #[must_use]
+    pub fn used_of(&self, team: u16) -> u16 {
+        self.used
+            .iter()
+            .find(|used| used.team == team)
+            .map_or(0, |used| used.mask)
+    }
+
+    /// Team `team`'s player `at` past its 16 used (`used_mask(team, 1)`, bit `at`: none past
+    /// the mask's, as upstream's word): its record made when it has none, the oldest club's
+    /// dropped once [`REPLACEMENT_CLUBS`] are held.
+    pub fn mark_used(&mut self, team: u16, at: u8) {
+        let bit = 1_u16.checked_shl(u32::from(at)).unwrap_or(0);
+        if let Some(used) = self.used.iter_mut().find(|used| used.team == team) {
+            used.mask |= bit;
+            return;
+        }
+        if self.used.len() >= REPLACEMENT_CLUBS {
+            self.used.remove(0);
+        }
+        self.used.push(UsedSquad { team, mask: bit });
     }
 }
 
@@ -275,6 +308,28 @@ mod tests {
         assert_eq!(copied[..NAME_LEN - 1], [b'A'; NAME_LEN - 1]);
         assert_eq!(copied[NAME_LEN - 1], 0);
         assert_eq!(copy_name(b"AB\0CD"), name("AB"));
+    }
+
+    #[test]
+    fn a_club_s_replacements_used_are_marked_the_oldest_club_dropped_once_full() {
+        let mut replacements = Replacements::new_career(true);
+        assert!(replacements.from_squad);
+        assert_eq!(replacements.used_of(7), 0, "no record");
+        replacements.mark_used(7, 2);
+        replacements.mark_used(7, 15);
+        assert_eq!(replacements.used_of(7), 0x8004);
+        replacements.mark_used(7, 16);
+        assert_eq!(replacements.used_of(7), 0x8004, "past the word's bits none");
+        let clubs = u16::try_from(REPLACEMENT_CLUBS).expect("a word");
+        for team in 8..7 + clubs {
+            replacements.mark_used(team, 0);
+        }
+        assert_eq!(replacements.used().len(), REPLACEMENT_CLUBS);
+        replacements.mark_used(7 + clubs, 3);
+        assert_eq!(replacements.used().len(), REPLACEMENT_CLUBS);
+        assert_eq!(replacements.used_of(7), 0, "the oldest dropped");
+        assert_eq!(replacements.used()[0].team, 8);
+        assert_eq!(replacements.used_of(7 + clubs), 0x0008);
     }
 
     #[test]

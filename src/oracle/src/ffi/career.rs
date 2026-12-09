@@ -1233,10 +1233,11 @@ pub(crate) extern "C-unwind" fn SquadExtras_MarketPick(_team: u16, pick: u16) ->
     pick
 }
 
-/// A world club's own player past its 16 (src/squad_extras.c `SquadExtras_Player`): none.
+/// A world club's own player past its 16 (src/squad_extras.c `SquadExtras_Player`): none, but
+/// upstream's while a test runs its computer clubs' replacements (`ffi::squad_extras`).
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn SquadExtras_Player(_team: u16, _index: u16) -> *mut c_void {
-    std::ptr::null_mut()
+pub(crate) extern "C-unwind" fn SquadExtras_Player(team: u16, index: u16) -> *mut c_void {
+    super::squad_extras::player(team, index)
 }
 
 /// The files a test gives upstream's loads (`LoadFileEx`): each its name and its bytes.

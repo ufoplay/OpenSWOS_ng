@@ -7,16 +7,23 @@
 use std::ffi::c_void;
 use std::sync::Mutex;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::bindings::career_team_buffers_c as buffers;
+use super::bindings::cpu_repl_c as replacements;
 use super::bindings::squad_extras_c as squads;
-use super::{career, save, stubs};
+use super::{career, stubs};
 use crate::career::{CLUB_RECORD, ScalarValue};
 use crate::squad_extras::{
-    DepartedRaw, NAME_BYTES, PLACES, PLAYER_BYTES, SquadAnswer, SquadCareer, SquadOp, SquadSetup,
+    DepartedRaw, NAME_BYTES, PLACES, PLAYER_BYTES, Replaced, SquadAnswer, SquadCareer, SquadOp,
+    SquadSetup,
 };
 
-/// A career's game type (`GAME_TYPE_CAREER`).
+/// A career's game type (`GAME_TYPE_CAREER`), a season's (`GAME_TYPE_SEASON`).
 const CAREER: u16 = 4;
+
+/// See [`CAREER`].
+const SEASON: u16 = 3;
 
 /// The bytes before a team record's first player (`PF_OFF`): what `SquadExtras_GetPlayer`
 /// backs off.
@@ -24,16 +31,6 @@ const PLAYERS_AT: usize = 76;
 
 /// The first departures' generation (`s_gen`'s start).
 const FIRST_GENERATION: u32 = 1;
-
-/// The bytes of the computer clubs' replacements' state the test sets: `fromSquad`, `n`, then
-/// each club's word and mask (`CpuReplState`).
-const USED_AT: usize = 2;
-
-/// See [`USED_AT`]: an entry's bytes.
-const USED_BYTES: usize = 4;
-
-/// The computer clubs' replacements' clubs at most (`CPU_REPL_CLUBS`).
-const USED_MAX: usize = 64;
 
 unsafe extern "C" {
     /// The address of `s_added` (`uint8_t`).
@@ -59,6 +56,15 @@ static EXTRAS: Mutex<Vec<(u16, Vec<[u8; PLAYER_BYTES]>)>> = Mutex::new(Vec::new(
 /// The B team's call-ups while it does.
 static HOLDS: Mutex<Vec<(u16, u16)>> = Mutex::new(Vec::new());
 
+/// Whether upstream's squads answer the other units' calls (`SquadExtras_Player`,
+/// `SquadExtras_Left`): while a test runs upstream's replacements.
+static LIVE: AtomicBool = AtomicBool::new(false);
+
+/// Whether upstream's squads answer the other units' calls.
+pub(crate) fn live() -> bool {
+    LIVE.load(Ordering::Relaxed)
+}
+
 /// The session's state and the departed list as upstream starts them: none kept, none gone, the
 /// computer clubs' replacements none (the lock's start).
 pub(crate) fn reset() {
@@ -73,10 +79,9 @@ pub(crate) fn reset() {
         added().cast::<u8>().write(0);
         squads::g_sqx.n = 0;
         squads::g_sqx.ring = 0;
-        (&raw mut save::g_cpuRepl)
-            .cast::<u8>()
-            .write_bytes(0, USED_AT + USED_MAX * USED_BYTES);
     }
+    write_used(false, &[]);
+    LIVE.store(false, Ordering::Relaxed);
     EXTRAS.lock().expect("the extras").clear();
     HOLDS.lock().expect("the call-ups").clear();
 }
@@ -119,6 +124,41 @@ pub(crate) unsafe extern "C-unwind" fn DataJson_LoadTeamExtras(
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn BTeam_Holds(team: u16, index: u16) -> i32 {
     i32::from(HOLDS.lock().expect("the call-ups").contains(&(team, index)))
+}
+
+/// Team `team`'s player `index` past its 16, named `name`, gone from it (src/squad_extras.c
+/// `SquadExtras_Left`): upstream's while a test runs its replacements; nothing else.
+///
+/// # Safety
+///
+/// `name` holds a player's name.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn SquadExtras_Left(team: u16, index: u16, name: *const i8) {
+    if live() {
+        // SAFETY: the caller's name, upstream's squads set.
+        unsafe { squads::upstream_SquadExtras_Left(team, index, name) };
+    }
+}
+
+/// Team `team`'s player `index` past its 16 (src/squad_extras.c `SquadExtras_Player`):
+/// upstream's while a test runs its replacements; none else (no world's own players past them).
+pub(crate) fn player(team: u16, index: u16) -> *mut c_void {
+    if live() {
+        // SAFETY: upstream's squads set.
+        unsafe { squads::upstream_SquadExtras_Player(team, index).cast() }
+    } else {
+        std::ptr::null_mut()
+    }
+}
+
+/// A mod's setting (src/mod_api.c `ModApi_Setting`): none set, its fallback.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModApi_Setting(
+    _slug: *const std::ffi::c_char,
+    _key: *const std::ffi::c_char,
+    fallback: *const std::ffi::c_char,
+) -> *const std::ffi::c_char {
+    fallback
 }
 
 /// The record at `player`, none for `NULL`.
@@ -260,22 +300,34 @@ fn read_departed() -> DepartedRaw {
     }
 }
 
-/// The computer clubs' replacements' players used set.
-fn write_used(used: &[(u16, u16)]) {
-    let used = &used[..used.len().min(USED_MAX)];
-    // SAFETY: plain writes to a global the lock's holder owns, of `CpuReplState`'s layout.
-    unsafe {
-        let state = (&raw mut save::g_cpuRepl).cast::<u8>();
-        state.write_bytes(0, USED_AT + USED_MAX * USED_BYTES);
-        state
-            .add(1)
-            .write(u8::try_from(used.len()).expect("at most 64"));
-        for (at, &(team, mask)) in used.iter().enumerate() {
-            let entry = state.add(USED_AT + at * USED_BYTES);
-            entry.cast::<u16>().write_unaligned(team);
-            entry.add(2).cast::<u16>().write_unaligned(mask);
-        }
+/// The computer clubs' replacements set: FROM SQUAD or not, the players used (the first
+/// `CPU_REPL_CLUBS`).
+fn write_used(from_squad: bool, used: &[(u16, u16)]) {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let mut state = unsafe { replacements::g_cpuRepl };
+    state.fromSquad = u8::from(from_squad);
+    state.n = 0;
+    for entry in &mut state.used {
+        (entry.team, entry.mask) = (0, 0);
     }
+    for (entry, &(team, mask)) in state.used.iter_mut().zip(used) {
+        (entry.team, entry.mask) = (team, mask);
+        state.n += 1;
+    }
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { replacements::g_cpuRepl = state };
+}
+
+/// The computer clubs' replacements' players used.
+fn read_used() -> Vec<(u16, u16)> {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let state = unsafe { replacements::g_cpuRepl };
+    state
+        .used
+        .iter()
+        .take(usize::from(state.n))
+        .map(|entry| (entry.team, entry.mask))
+        .collect()
 }
 
 /// Upstream's `op`.
@@ -378,7 +430,7 @@ pub(crate) fn apply(
     reset();
     EXTRAS.lock().expect("the extras").clone_from(&setup.extras);
     HOLDS.lock().expect("the call-ups").clone_from(&setup.holds);
-    write_used(&setup.used);
+    write_used(false, &setup.used);
     write_departed(departed);
     write_career(career).expect("the career's globals");
     // SAFETY: plain reads and writes of globals the lock's holder owns, put back after the calls.
@@ -398,4 +450,41 @@ pub(crate) fn apply(
     }
     reset();
     (answers, after.0, after.1)
+}
+
+/// See [`crate::Oracle::replace_sold`].
+pub(crate) fn replace_sold(
+    setup: &SquadSetup,
+    (from_squad, departed): (bool, &DepartedRaw),
+    (team, slot): (u16, u16),
+    season: bool,
+) -> Result<Replaced, u16> {
+    reset();
+    EXTRAS.lock().expect("the extras").clone_from(&setup.extras);
+    HOLDS.lock().expect("the call-ups").clone_from(&setup.holds);
+    write_used(from_squad, &setup.used);
+    write_departed(departed);
+    let mut replaced = 0;
+    // SAFETY: plain reads and writes of globals the lock's holder owns, put back after the call;
+    // upstream's function on the career's globals and the squads just set.
+    let halt = unsafe {
+        let before = (stubs::WORLD, stubs::_gameType);
+        stubs::WORLD = stubs::WORLD_2627;
+        stubs::_gameType = if season { SEASON } else { CAREER };
+        stubs::CAREER_TEAMS = true;
+        LIVE.store(true, Ordering::Relaxed);
+        let halt =
+            super::halting(|| replaced = replacements::upstream_CpuRepl_AfterSale(team, slot));
+        LIVE.store(false, Ordering::Relaxed);
+        stubs::CAREER_TEAMS = false;
+        (stubs::WORLD, stubs::_gameType) = before;
+        halt
+    };
+    let after = Replaced {
+        replaced: replaced != 0,
+        used: read_used(),
+        departed: read_departed(),
+    };
+    reset();
+    halt.map(|()| after)
 }
