@@ -50,9 +50,9 @@ use super::{engine, sim_state, stubs, style};
 use std::panic::panic_any;
 
 use crate::match_call::{
-    AfterMatch, BenchSetup, EndBuild, FILE_KITS, FacesSetup, FormSetup, FramesKept, GOALIE_FACES,
-    HIL_SCENES_LEN, KeyQueueSetup, KickOffSetup, MatchExtra, MatchFn, MatchSetup, PICTURES,
-    PLAYER_FILE, PictureGeometry, STEP_PAUSED, StartBuild, TACTICS_RECORD, TACTICS_SLOTS,
+    AfterMatch, BenchSetup, EndBuild, FILE_KITS, FacesSetup, FormSetup, FramesKept, GAME_TEXT_LEN,
+    GOALIE_FACES, HIL_SCENES_LEN, KeyQueueSetup, KickOffSetup, MatchExtra, MatchFn, MatchSetup,
+    PICTURES, PLAYER_FILE, PictureGeometry, STEP_PAUSED, StartBuild, TACTICS_RECORD, TACTICS_SLOTS,
     TEAM_GAME, TEAM_RECORD, TeamBuild, started,
 };
 
@@ -436,6 +436,15 @@ pub(crate) fn set_match_script(script: &[[(u8, u8); 2]]) {
 pub(crate) fn set_frames_kept(kept: FramesKept) {
     // SAFETY: a plain write of a global the lock's holder owns.
     unsafe { KEPT = kept };
+}
+
+/// The game's name and round and its bench the next highlights saved take.
+static mut HIGHLIGHTS_GAME: ([[u8; GAME_TEXT_LEN]; 2], u16) = ([[0; GAME_TEXT_LEN]; 2], 0);
+
+/// The game's name and round and its bench the next highlights saved take set.
+pub(crate) fn set_highlights_game(names: [[u8; GAME_TEXT_LEN]; 2], bench: u16) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { HIGHLIGHTS_GAME = (names, bench) };
 }
 
 /// The frames the last whole match played to its end, its halt or the script's end.
@@ -1289,6 +1298,19 @@ pub(crate) fn call(
             MatchFn::FadeIn => {
                 fade::upstream_FadeIn();
                 return answered(i64::from(fade::_fadeCommand));
+            }
+            MatchFn::Highlights => {
+                let (names, bench) = HIGHLIGHTS_GAME;
+                let [name, round] = names;
+                (&raw mut super::stubs::_gameName)
+                    .cast::<[u8; GAME_TEXT_LEN]>()
+                    .write(name);
+                (&raw mut super::stubs::_gameRound)
+                    .cast::<[u8; GAME_TEXT_LEN]>()
+                    .write(round);
+                bench::_gameMaxSubstitutes = bench;
+                highlight::SetHilFileHeader();
+                return answered(i64::from(super::save::write_highlights()));
             }
             MatchFn::FadeOutAndIn => {
                 fade::upstream_FadeOutAndIn();

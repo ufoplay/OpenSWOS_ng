@@ -2014,9 +2014,9 @@ pub(crate) static mut GAME_TEXT_LEFT: bool = false;
 
 unsafe extern "C" {
     /// `_gameName`'s first byte.
-    static mut _gameName: u8;
+    pub(crate) static mut _gameName: u8;
     /// `_gameRound`'s first byte.
-    static mut _gameRound: u8;
+    pub(crate) static mut _gameRound: u8;
 }
 
 /// Upstream copies a country's table entries to its second team file (src/world.c): no

@@ -41,6 +41,31 @@ pub(crate) fn write_career() -> Result<Vec<u8>, i16> {
     ))
 }
 
+/// The rate a loaded replay plays at (src/dos_replay_load.c `_replayPlaybackFps`, which the
+/// highlights' loader sets): upstream's 50 at first.
+#[unsafe(no_mangle)]
+pub(crate) static mut _replayPlaybackFps: i32 = REPLAY_FPS;
+
+/// See [`_replayPlaybackFps`].
+const REPLAY_FPS: i32 = 50;
+
+/// Upstream's highlights writer (`SaveJson_WriteHighlights`) of its highlights' buffer: its
+/// result, the file kept ([`take_written`]).
+pub(crate) fn write_highlights() -> i16 {
+    let name = c"HIGHLIGHTS.HIL";
+    // SAFETY: upstream's writer on the globals; its name a C string.
+    unsafe {
+        super::bindings::save_format_json_c::SaveJson_WriteHighlights(
+            name.as_ptr().cast_mut().cast(),
+        )
+    }
+}
+
+/// The bytes upstream's last `WriteFile` wrote, taken.
+pub(crate) fn take_written() -> Vec<u8> {
+    std::mem::take(&mut *WRITTEN.lock().expect("the written file"))
+}
+
 /// Declares world components' states as zero bytes ([`STATE_BYTES`] each).
 macro_rules! zero_states {
     ($($name:ident),+ $(,)?) => {

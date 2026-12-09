@@ -1549,6 +1549,7 @@ functions = [
     "SaveHighlightScene",
     "HandleInstantReplayStateSwitch",
     "SetPitchTypeAndNumber",
+    "SetHilFileHeader",
 ]
 variables = ["_hilStartOfGoalsBuffer", "_normalReplayRunning", "_goIntoHighlightsLoop", "_replayState"]
 
@@ -1740,7 +1741,12 @@ variables = []
 path = "src/save_format_json.c"
 # The career params' load; a tournament's record loaded as the game's loader appends the Copa
 # (`DataJson_InstallCompetitionGraph`'s dynamic tournaments, at the oracle's first lock).
-functions = ["DataJson_LoadCareerParams", "DataJson_LoadCompetitionTournament", "SaveJson_WriteCareer"]
+functions = [
+    "DataJson_LoadCareerParams",
+    "DataJson_LoadCompetitionTournament",
+    "SaveJson_WriteCareer",
+    "SaveJson_WriteHighlights",
+]
 variables = []
 constants = ["FLD_.*"]
 types = ["FieldDesc", "CompetitionTournament"]

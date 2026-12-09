@@ -8,6 +8,7 @@
 
 use thiserror::Error;
 
+pub mod highlights;
 pub mod line_up;
 pub mod selector;
 

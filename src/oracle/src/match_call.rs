@@ -13,6 +13,9 @@ pub enum FramesKept {
     Last,
 }
 
+/// The bytes of the game's name and of its round the highlights' header copies (40).
+pub const GAME_TEXT_LEN: usize = 40;
+
 /// An engine function, its arguments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MatchFn {
@@ -289,6 +292,11 @@ pub enum MatchFn {
     FadeOutToBlack,
     /// `FadeIn`, waited for: as [`MatchFn::FadeOutToBlack`].
     FadeIn,
+    /// The match's highlights saved (`SetHilFileHeader` at the match's end, then
+    /// `SaveJson_WriteHighlights`), the game's name, round and bench as
+    /// [`Oracle::set_highlights_game`] set them: answers the writer's result, its file read with
+    /// [`Oracle::highlights_written`].
+    Highlights,
     /// `FadeOutAndIn`, waited for: as [`MatchFn::FadeOutToBlack`].
     FadeOutAndIn,
     /// A vertical blank's fade ticks (`_Int3TimerHandler`'s `FadeOutTick`, `FadeInTick`): as
@@ -813,6 +821,18 @@ impl Oracle {
     /// The .HIL file's scenes' bytes set to `scenes`' (their first [`HIL_SCENES_LEN`]).
     pub fn set_hil_scenes(&mut self, scenes: &[u8]) {
         ffi::match_call::set_hil_scenes(scenes);
+    }
+
+    /// The game's name and round (`_gameName`, `_gameRound`: 40 bytes each) and its bench
+    /// (`_gameMaxSubstitutes`) the next [`MatchFn::Highlights`] saves.
+    pub fn set_highlights_game(&mut self, names: [[u8; GAME_TEXT_LEN]; 2], bench: u16) {
+        ffi::match_call::set_highlights_game(names, bench);
+    }
+
+    /// The highlights file the last [`MatchFn::Highlights`] wrote, taken.
+    #[must_use]
+    pub fn highlights_written(&mut self) -> Vec<u8> {
+        ffi::save::take_written()
     }
 
     /// The inputs [`MatchFn::WholeMatch`] plays its frames by: each frame's two players'
