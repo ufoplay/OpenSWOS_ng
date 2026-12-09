@@ -526,11 +526,13 @@ pub fn euro_championship_fixtures() -> Result<Vec<u8>, Unavailable> {
     }
 }
 
-/// The own draws' tables (src/swos_data_bulk_imports.c), as compiled: diy_competition.c's
-/// `buildCompSpecificTeamList` (the World Cup's) and `buildCompSpecificTeamShuffle` (the
-/// European Championships') draw a later stage by them.
+/// The draws' tables, as compiled: the own draws' (src/swos_data_bulk_imports.c), by which
+/// diy_competition.c's `buildCompSpecificTeamList` (the World Cup's) and
+/// `buildCompSpecificTeamShuffle` (the European Championships') draw a later stage, and the
+/// divisions' weights (src/competition_data.c) by which career_teams.c draws a career's cup's and
+/// tournament's clubs from a team file.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OwnDrawTables {
+pub struct DrawTables {
     /// `_diyShuffleOrder8Teams`: the European Championships' eight.
     pub order_8: Vec<u8>,
     /// `_diyShuffleOrder4Teams`: the European Championships' four.
@@ -543,18 +545,25 @@ pub struct OwnDrawTables {
     /// `_diyLeagueTeamShuffleMap`: the World Cup's sixteen, each a place before or (below 0)
     /// the next of a pattern's order.
     pub best_placed_map: Vec<i8>,
+    /// `_careerRegionPickWeightsTable`: a cup's divisions' weights.
+    pub cup_weights: [u8; REGION_WEIGHTS],
+    /// `_careerRegionPickWeightsTable2`: a tournament's.
+    pub tournament_weights: [u8; REGION_WEIGHTS],
 }
 
-/// The own draws' tables.
+/// The entries of a divisions' weights' table (`_careerRegionPickWeightsTable[32]`).
+pub const REGION_WEIGHTS: usize = 32;
+
+/// The draws' tables.
 ///
 /// # Errors
 ///
 /// [`Unavailable`] without the checkout.
-pub fn own_draw_tables() -> Result<OwnDrawTables, Unavailable> {
+pub fn draw_tables() -> Result<DrawTables, Unavailable> {
     #[cfg(not(oracle_unavailable))]
     {
         let _held = crate::Oracle::lock();
-        Ok(crate::ffi::tables::own_draw_tables())
+        Ok(crate::ffi::tables::draw_tables())
     }
     #[cfg(oracle_unavailable)]
     {

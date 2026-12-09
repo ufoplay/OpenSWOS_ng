@@ -424,7 +424,7 @@ fn play_with<T>(
     let index = setting.index;
     let fields = oracle.career_scalar_fields();
     let records = oracle.compiled_tactics();
-    let weights = oracle.region_weights();
+    let weights = *world.region_weights();
     let numbering = squad_names::WORLD.team_numbering().clone();
     let bases: Vec<u16> = (0..TEAM_FILES)
         .map(|file| numbering.base(TeamFileNumber(u8::try_from(file).expect("a file"))))
@@ -514,8 +514,8 @@ fn play_with<T>(
         auto_advance: false,
     };
     let selection = SelectionWorld {
-        cup_weights: &weights.0,
-        tournament_weights: &weights.1,
+        cup_weights: &weights.cup,
+        tournament_weights: &weights.tournament,
         second_file: no_second_file as fn(u8) -> Option<u8>,
     };
     let schedule = |size: u8| world.schedules().of_size(size).cloned();

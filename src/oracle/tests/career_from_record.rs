@@ -48,6 +48,7 @@ use openswos_oracle::rng::RandState;
 use openswos_rng::{Generator, Rng};
 use openswos_test_utils::world_1996_97_path;
 use openswos_world_package_resource::{PackageFiles, WorldPackage};
+use openswos_world_rules_resource::RegionWeights;
 use phase_host::Quiet;
 use sim_setup::core_tactics;
 use simulated::{england, variant};
@@ -220,7 +221,7 @@ struct Env<'w> {
     /// Upstream's compiled tactics' records.
     records: Vec<[u8; openswos_oracle::sim::TACTICS_LEN]>,
     /// The regions' weights.
-    weights: ([u8; 32], [u8; 32]),
+    weights: RegionWeights,
     /// The world's numbering.
     numbering: openswos_core::world::TeamNumbering,
     /// Each team file's first global number.
@@ -360,8 +361,8 @@ fn check(env: &mut Env<'_>, case: &Case<'_>) -> bool {
         auto_advance: false,
     };
     let selection = SelectionWorld {
-        cup_weights: &weights.0,
-        tournament_weights: &weights.1,
+        cup_weights: &weights.cup,
+        tournament_weights: &weights.tournament,
         second_file: |_: u8| None,
     };
     let schedule = |size: u8| world.schedules().of_size(size).cloned();
@@ -475,7 +476,7 @@ fn env(world: &World) -> Env<'_> {
     let mut oracle = Oracle::lock();
     let fields = oracle.career_scalar_fields();
     let records = oracle.compiled_tactics();
-    let weights = oracle.region_weights();
+    let weights = *squad_names::WORLD.region_weights();
     let numbering = squad_names::WORLD.team_numbering().clone();
     let bases: Vec<u16> = (0..TEAM_FILES)
         .map(|file| numbering.base(TeamFileNumber(u8::try_from(file).expect("a file"))))

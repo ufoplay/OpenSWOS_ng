@@ -1,6 +1,8 @@
 //! `rules/draws.json`: the draws a world states for its tournaments apart from the engine's
 //! own (upstream diy_competition.c draws some tournaments' stages by its own tables, and ranks
-//! their first stage's qualifiers its own way, picked by competition id).
+//! their first stage's qualifiers its own way, picked by competition id), and the divisions a
+//! career's cups and tournaments draw their clubs from (upstream career_teams.c's
+//! `_careerRegionPickWeightsTable`, `…2`).
 
 use openswos_competitions_json_resource::SymbolId;
 use serde::{Deserialize, Serialize};
@@ -17,7 +19,8 @@ use crate::file::RulesFile;
 ///       "ranking": "by_place",
 ///       "stages": [{"keep": 16}, {"order": [1, 4, 5, 0, 2, 7, 6, 3]}, {"keep": 2}]
 ///     }
-///   ]
+///   ],
+///   "region_weights": {"cup": [0, 0, 1, …], "tournament": [0, 0, 1, …]}
 /// }
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +29,24 @@ pub struct Draws {
     /// The tournaments whose stages are drawn by their own tables, not the engine's draw
     /// (upstream `buildCompSpecificTeamList`, `buildCompSpecificTeamShuffle`).
     pub own_draws: Vec<OwnDraw>,
+    /// The divisions a career's cups and tournaments draw their clubs from.
+    pub region_weights: RegionWeights,
+}
+
+/// The draws of a weighted pick (upstream `Rand2() & 0x1F`): each weights' table's entries.
+pub const REGION_WEIGHTS: usize = 32;
+
+/// The divisions a career's cup and tournament draw their clubs from, once their own rounds
+/// are done (upstream `fillCupTeamSelectionFromFile`, `fillTournamentTeamSelectionFromFile`):
+/// each pick a division (a club record's league byte) by a draw of its table's entries, so a
+/// division listed more often is picked more often.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegionWeights {
+    /// A cup's (`_careerRegionPickWeightsTable`).
+    pub cup: [u8; REGION_WEIGHTS],
+    /// A tournament's (`_careerRegionPickWeightsTable2`).
+    pub tournament: [u8; REGION_WEIGHTS],
 }
 
 /// Tournaments drawn by the same own tables.
@@ -108,7 +129,7 @@ mod tests {
     use super::*;
     use crate::file::{read, write};
 
-    /// A file of one own draw, as this crate writes it.
+    /// A file of one own draw, as this crate writes it, before its weights.
     const TEXT: &str = "{\n  \"own_draws\": [\n    {\n      \"competitions\": [\n        \
         \"_worldCup\"\n      ],\n      \"ranking\": \"by_group\",\n      \"stages\": [\n        \
         {\n          \"keep\": 24\n        },\n        {\n          \"best_placed\": {\n            \
@@ -117,11 +138,41 @@ mod tests {
         \"order\": [\n                  1,\n                  0\n                ]\n              \
         }\n            ],\n            \"places\": [\n              null,\n              3,\n              \
         null,\n              5\n            ]\n          }\n        },\n        {\n          \
-        \"order\": [\n            1,\n            0\n          ]\n        }\n      ]\n    }\n  ]\n}\n";
+        \"order\": [\n            1,\n            0\n          ]\n        }\n      ]\n    }\n  ],\n";
+
+    /// The weights of the file of [`TEXT`]: a cup's division 2 in one pick of the table, the
+    /// rest division 0; a tournament's division 1 in its last pick.
+    fn weights() -> RegionWeights {
+        let mut weights = RegionWeights {
+            cup: [0; REGION_WEIGHTS],
+            tournament: [0; REGION_WEIGHTS],
+        };
+        weights.cup[0] = 2;
+        weights.tournament[REGION_WEIGHTS - 1] = 1;
+        weights
+    }
+
+    /// [`weights`] as this crate writes them, after [`TEXT`].
+    fn weights_text() -> String {
+        let table = |name: &str, entries: &[u8]| {
+            let lines: Vec<String> = entries
+                .iter()
+                .map(|entry| format!("      {entry}"))
+                .collect();
+            format!("    \"{name}\": [\n{}\n    ]", lines.join(",\n"))
+        };
+        let weights = weights();
+        format!(
+            "  \"region_weights\": {{\n{},\n{}\n  }}\n}}\n",
+            table("cup", &weights.cup),
+            table("tournament", &weights.tournament)
+        )
+    }
 
     #[test]
     fn it_reads_and_writes_back() {
-        let draws: Draws = read(TEXT.as_bytes()).expect("draws");
+        let text = format!("{TEXT}{}", weights_text());
+        let draws: Draws = read(text.as_bytes()).expect("draws");
         assert_eq!(
             draws.own_draws,
             [OwnDraw {
@@ -141,7 +192,16 @@ mod tests {
                 ],
             }]
         );
-        assert_eq!(String::from_utf8(write(&draws)).expect("text"), TEXT);
+        assert_eq!(draws.region_weights, weights());
+        assert_eq!(String::from_utf8(write(&draws)).expect("text"), text);
+    }
+
+    #[test]
+    fn a_file_without_its_weights_or_of_a_table_short_does_not_read() {
+        let error = read::<Draws>(br#"{"own_draws": []}"#).expect_err("no weights");
+        assert!(error.to_string().contains("region_weights"), "{error}");
+        let short = format!("{TEXT}{}", weights_text().replacen("      2,\n", "", 1));
+        read::<Draws>(short.as_bytes()).expect_err("a cup's table of 31");
     }
 
     #[test]

@@ -22,7 +22,8 @@ use openswos_test_utils::{assets_path, tactics_path};
 use openswos_world_package_resource::{WorldIdentity, WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
     Calendar, CompetitionClasses, CompetitionSchedule, CountryDetail, CountryDetails, Draws,
-    Fixtures, Rules, Schedule, Season, SeasonEnd, Strings, TeamFiles,
+    Fixtures, REGION_WEIGHTS, RegionWeights, Rules, Schedule, Season, SeasonEnd, Strings,
+    TeamFiles,
 };
 
 /// Albania's number.
@@ -288,6 +289,10 @@ pub(crate) fn rules() -> Rules {
         competition_classes: Some(competition_classes()),
         draws: Some(Draws {
             own_draws: Vec::new(),
+            region_weights: RegionWeights {
+                cup: [0; REGION_WEIGHTS],
+                tournament: [0; REGION_WEIGHTS],
+            },
         }),
         league_splits: None,
         league_playoffs: None,

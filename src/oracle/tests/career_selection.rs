@@ -29,6 +29,7 @@ use openswos_core::world::TEAM_FILES;
 use openswos_oracle::Oracle;
 use openswos_oracle::rng::RandState;
 use openswos_rng::{Generator, Rng};
+use openswos_world_rules_resource::RegionWeights;
 use proptest::prelude::*;
 
 /// The team files: the competition's, another a listed team is of.
@@ -157,6 +158,15 @@ fn legitimate(error: SelectionError) -> bool {
     }
 }
 
+#[test]
+fn the_world_s_divisions_weights_are_upstream_s() {
+    let weights = squad_names::WORLD.region_weights();
+    assert_eq!(
+        Oracle::lock().region_weights(),
+        (weights.cup, weights.tournament)
+    );
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(1024))]
 
@@ -172,7 +182,7 @@ proptest! {
     ) {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
-        let (cup_weights, tournament_weights) = oracle.region_weights();
+        let RegionWeights { cup: cup_weights, tournament: tournament_weights } = *squad_names::WORLD.region_weights();
         let numbering = squad_names::WORLD.team_numbering().clone();
         let bases = (0..TEAM_FILES).map(|file| numbering.base(TeamFileNumber(u8::try_from(file).expect("a file")))).collect();
         let world_files = vec![(FILE, first.clone()), (OTHER, other.clone())];

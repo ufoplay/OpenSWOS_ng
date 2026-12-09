@@ -35,7 +35,9 @@ use openswos_competitions_json_resource::{CompetitionHeader, Continent, SymbolId
 use openswos_national_teams_json_resource::NationalTeams;
 use openswos_tmd_resource::TmdFileFormat;
 use openswos_world_package_resource::{WorldPackage, WorldTag};
-use openswos_world_rules_resource::{CopaQualifying, FirstSeasonFile, NationalSeasons, SeasonEnd};
+use openswos_world_rules_resource::{
+    CopaQualifying, FirstSeasonFile, NationalSeasons, RegionWeights, SeasonEnd,
+};
 
 pub use classes::Source;
 pub use competitions::{
@@ -118,6 +120,9 @@ pub struct World {
     season_classes: SeasonClasses,
     /// Its tournaments drawn by their own tables, with the places a first stage keeps.
     own_draws: BTreeMap<TournamentRef, OwnDraw>,
+    /// The divisions its careers' cups and tournaments draw their clubs from
+    /// (`rules/draws.json`).
+    region_weights: RegionWeights,
     /// Its split divisions (`rules/league_splits.json`), in their order.
     splits: Vec<Split>,
     /// Its leagues' play-off rules (`rules/league_playoffs.json`), in their order.
@@ -378,6 +383,13 @@ impl World {
             CompetitionRef::Tournament(tournament) => self.own_draws.get(&tournament),
             CompetitionRef::League(_) | CompetitionRef::Cup(_) | CompetitionRef::Playoff(_) => None,
         }
+    }
+
+    /// The divisions its careers' cups and tournaments draw their clubs from
+    /// (`rules/draws.json`; upstream `_careerRegionPickWeightsTable`, `…2`).
+    #[must_use]
+    pub fn region_weights(&self) -> &RegionWeights {
+        &self.region_weights
     }
 
     /// Its split divisions (`rules/league_splits.json`), in their order: a running split league
@@ -748,6 +760,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         classes: classes?,
         season_classes: season_classes?,
         own_draws: own_draws?,
+        region_weights: rules.draws.region_weights,
         splits: splits?,
         play_off_rules: play_off_rules?,
         league_groups: league_groups?,

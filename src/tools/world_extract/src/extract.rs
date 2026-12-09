@@ -158,7 +158,7 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
         )?),
         draws: Some(crate::draws::draws(
             &package.competitions,
-            &tables::own_draw_tables()?,
+            &tables::draw_tables()?,
         )?),
         // The original splits no division (no `rules/league_splits.json`).
         league_splits: None,

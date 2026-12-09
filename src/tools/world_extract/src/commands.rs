@@ -188,7 +188,7 @@ pub fn complete_2627(out: Option<&Path>) -> Result<Completed, ExtractError> {
         .as_deref()
         .map(unpack_pool)
         .transpose()?;
-    let own_draws = openswos_oracle::tables::own_draw_tables()?;
+    let draw_tables = openswos_oracle::tables::draw_tables()?;
     let baked = openswos_oracle::tables::world_2627()?;
     let base = crate::assemble::committed(&world_1996_97_path())?;
     let package = crate::complete::world_2627(
@@ -197,7 +197,7 @@ pub fn complete_2627(out: Option<&Path>) -> Result<Completed, ExtractError> {
         &crate::complete::Upstream {
             baked: &baked,
             cup_rows: &cup_rows,
-            own_draws: &own_draws,
+            draws: &draw_tables,
         },
         pool,
     )?;

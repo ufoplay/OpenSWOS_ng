@@ -4,14 +4,18 @@
 //! `buildCompSpecificTeamList`, `buildCompSpecificTeamShuffle`), and whose first stage's
 //! qualifiers it ranks its own way (`DIY_BuildSeededBracketAndUpdateScores`,
 //! `DIY_CopyTeamGridFromCompToDIY`: `DIY_AdjustWorldCupBracketScores`), each the world's
-//! tournament records of the ids. The tables are upstream's compiled ones (`own_draw_tables`);
-//! the counts its code copies are stated here.
+//! tournament records of the ids; and the divisions' weights a career's cups and tournaments
+//! draw their clubs by (career_teams.c `fillCupTeamSelectionFromFile`,
+//! `fillTournamentTeamSelectionFromFile`). The tables are upstream's compiled ones
+//! (`draw_tables`); the counts its code copies are stated here.
 
 use std::collections::BTreeMap;
 
 use openswos_competitions_json_resource::{CompetitionsDocument, CompetitionsFile};
-use openswos_oracle::tables::OwnDrawTables;
-use openswos_world_rules_resource::{BestPlaced, Draws, OwnDraw, Pattern, Ranking, StageDraw};
+use openswos_oracle::tables::DrawTables;
+use openswos_world_rules_resource::{
+    BestPlaced, Draws, OwnDraw, Pattern, Ranking, RegionWeights, StageDraw,
+};
 
 use crate::error::ExtractError;
 
@@ -76,7 +80,7 @@ fn patterns(table: &[u8]) -> Vec<Pattern> {
 
 /// The World Cup's best placed draw: its map's entries a place before, or (below 0) the next
 /// of the matched pattern's.
-fn best_placed(tables: &OwnDrawTables) -> BestPlaced {
+fn best_placed(tables: &DrawTables) -> BestPlaced {
     BestPlaced {
         first: BEST_PLACED_FIRST,
         patterns: patterns(&tables.group_patterns),
@@ -89,7 +93,7 @@ fn best_placed(tables: &OwnDrawTables) -> BestPlaced {
 }
 
 /// The World Cup's stages (`buildCompSpecificTeamList`'s cases) and its ranking.
-fn world_cup(tables: &OwnDrawTables) -> (Ranking, Vec<StageDraw>) {
+fn world_cup(tables: &DrawTables) -> (Ranking, Vec<StageDraw>) {
     (
         Ranking::ByGroup,
         vec![
@@ -104,7 +108,7 @@ fn world_cup(tables: &OwnDrawTables) -> (Ranking, Vec<StageDraw>) {
 
 /// The European Championships' stages (`buildCompSpecificTeamShuffle`'s cases), ranked as the
 /// engine ranks.
-fn european_championships(tables: &OwnDrawTables) -> (Ranking, Vec<StageDraw>) {
+fn european_championships(tables: &DrawTables) -> (Ranking, Vec<StageDraw>) {
     (
         Ranking::ByPlace,
         vec![
@@ -118,14 +122,14 @@ fn european_championships(tables: &OwnDrawTables) -> (Ranking, Vec<StageDraw>) {
 
 /// `rules/draws.json`: each own draw upstream's code names, its stages from upstream's
 /// `tables`, its competitions the tournaments of `competitions` with its ids, in the ids'
-/// order; a draw of no tournament left out.
+/// order, a draw of no tournament left out; the divisions' weights `tables`'.
 ///
 /// # Errors
 ///
 /// [`ExtractError::NoCompetitionFile`] when `competitions` has no tournaments.
 pub(crate) fn draws(
     competitions: &BTreeMap<String, CompetitionsDocument>,
-    tables: &OwnDrawTables,
+    tables: &DrawTables,
 ) -> Result<Draws, ExtractError> {
     let Some(CompetitionsFile::Tournaments(file)) =
         competitions.get(TOURNAMENTS).map(|document| &document.file)
@@ -152,13 +156,20 @@ pub(crate) fn draws(
     })
     .filter(|draw| !draw.competitions.is_empty())
     .collect();
-    Ok(Draws { own_draws })
+    Ok(Draws {
+        own_draws,
+        region_weights: RegionWeights {
+            cup: tables.cup_weights,
+            tournament: tables.tournament_weights,
+        },
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use openswos_common::Importer;
     use openswos_competitions_json_resource::{CompetitionsJsonFormat, SymbolId};
+    use openswos_oracle::tables::REGION_WEIGHTS;
 
     use super::*;
 
@@ -181,14 +192,18 @@ mod tests {
         BTreeMap::from([(TOURNAMENTS.to_owned(), document)])
     }
 
-    /// Tables of two patterns, then the end.
-    fn tables() -> OwnDrawTables {
-        OwnDrawTables {
+    /// Tables of two patterns, then the end; a cup's weights each its entry's index, a
+    /// tournament's their reverse.
+    fn tables() -> DrawTables {
+        let index = |entry: usize| u8::try_from(entry).expect("32");
+        DrawTables {
             order_8: vec![1, 0, 3, 2, 5, 4, 7, 6],
             order_4: vec![3, 2, 1, 0],
             tournament_order_8: vec![7, 6, 5, 4, 3, 2, 1, 0],
             group_patterns: vec![0b1111, 0, 1, 2, 3, 0b11_0000, 3, 2, 1, 0, 0xFF],
             best_placed_map: vec![-1, 3, -1, 5],
+            cup_weights: std::array::from_fn(index),
+            tournament_weights: std::array::from_fn(|entry| index(REGION_WEIGHTS - 1 - entry)),
         }
     }
 
@@ -234,6 +249,19 @@ mod tests {
                     ],
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn the_divisions_weights_are_upstream_s_tables() {
+        let tables = tables();
+        let draws = draws(&competitions(), &tables).expect("draws");
+        assert_eq!(
+            draws.region_weights,
+            RegionWeights {
+                cup: tables.cup_weights,
+                tournament: tables.tournament_weights,
+            }
         );
     }
 

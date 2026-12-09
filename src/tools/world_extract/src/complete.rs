@@ -26,7 +26,7 @@ mod rules;
 pub use national_cups::{CupRow, cup_rows};
 
 use openswos_competitions_json_resource::CompetitionsFile;
-use openswos_oracle::tables::{BakedWorld, OwnDrawTables};
+use openswos_oracle::tables::{BakedWorld, DrawTables};
 use openswos_poolplyr_resource::PoolFile;
 use openswos_world_package_resource::WorldPackage;
 
@@ -46,9 +46,9 @@ pub struct Upstream<'a> {
     pub baked: &'a BakedWorld,
     /// Upstream's table of the world's cups ([`cup_rows`]).
     pub cup_rows: &'a [CupRow],
-    /// The own draws' tables, read before the install (after which the oracle serves nothing
+    /// The draws' tables, read before the install (after which the oracle serves nothing
     /// else).
-    pub own_draws: &'a OwnDrawTables,
+    pub draws: &'a DrawTables,
 }
 
 /// World 2026-27 completed: its `download` over World 1996-97's committed package `base`,
@@ -70,7 +70,7 @@ pub fn world_2627(
     let Upstream {
         baked,
         cup_rows,
-        own_draws,
+        draws: draw_tables,
     } = *upstream;
     let Some(CompetitionsFile::Leagues(world_leagues)) = download
         .competitions
@@ -99,7 +99,7 @@ pub fn world_2627(
         })
         .ok_or(ExtractError::NoCountries)?;
     let continental = crate::texts::continental_records(&competitions);
-    let draws = crate::draws::draws(&competitions, own_draws)?;
+    let draws = crate::draws::draws(&competitions, draw_tables)?;
     let mut rules = rules::world_2627(
         countries,
         &download.teams,

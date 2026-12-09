@@ -431,7 +431,7 @@ pub(crate) fn season_contests(
 mod tests {
     use openswos_common::{Importer, TeamOrdinal};
     use openswos_competitions_json_resource::{CompetitionsFile, CompetitionsJsonFormat};
-    use openswos_world_rules_resource::CountryDetail;
+    use openswos_world_rules_resource::{CountryDetail, REGION_WEIGHTS, RegionWeights};
 
     use super::*;
 
@@ -691,6 +691,10 @@ mod tests {
             }),
             draws: Some(Draws {
                 own_draws: Vec::new(),
+                region_weights: RegionWeights {
+                    cup: [0; REGION_WEIGHTS],
+                    tournament: [0; REGION_WEIGHTS],
+                },
             }),
             league_splits: None,
             league_playoffs: None,

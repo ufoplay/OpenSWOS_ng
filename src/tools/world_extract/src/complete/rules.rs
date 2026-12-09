@@ -461,7 +461,7 @@ mod tests {
     };
     use openswos_world_rules_resource::{
         CompetitionSchedule, EuropeanEnd, FinalsQualifier, FinalsQualifying, LeagueSplit, OwnDraw,
-        Ranking, Schedule, StageDraw,
+        REGION_WEIGHTS, Ranking, RegionWeights, Schedule, StageDraw,
     };
 
     use super::*;
@@ -705,6 +705,10 @@ mod tests {
                 ranking: Ranking::ByGroup,
                 stages: vec![StageDraw::Keep(24)],
             }],
+            region_weights: RegionWeights {
+                cup: [0; REGION_WEIGHTS],
+                tournament: [1; REGION_WEIGHTS],
+            },
         }
     }
 

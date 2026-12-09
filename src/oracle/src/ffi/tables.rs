@@ -14,7 +14,7 @@ use super::stubs::{self, LIST_END};
 use crate::tables::{
     BakedGroups, BakedPlayoffs, BakedPool, BakedPromedio, BakedSplit, BakedUefaSeeds, BakedWorld,
     CompetitionBase, CompetitionLists, CompiledNational, CompiledString, CountryEntry, CupRecord,
-    DefaultNames, FixtureSchedule, ListedRecord, OwnDrawTables, TournamentRecord, WorldCupEntry,
+    DefaultNames, DrawTables, FixtureSchedule, ListedRecord, TournamentRecord, WorldCupEntry,
 };
 
 /// The entries of `_countriesTable` (src/strings_data.c).
@@ -174,11 +174,11 @@ pub(crate) fn euro_championship_fixtures() -> Vec<u8> {
     table.iter().map(|&byte| byte.cast_unsigned()).collect()
 }
 
-/// The own draws' tables, as compiled.
-pub(crate) fn own_draw_tables() -> OwnDrawTables {
+/// The draws' tables, as compiled.
+pub(crate) fn draw_tables() -> DrawTables {
     // SAFETY: plain reads of upstream's arrays, of their declared lengths.
     unsafe {
-        OwnDrawTables {
+        DrawTables {
             order_8: (&raw const swos_data_bulk_imports_c::_diyShuffleOrder8Teams)
                 .read()
                 .to_vec(),
@@ -194,6 +194,9 @@ pub(crate) fn own_draw_tables() -> OwnDrawTables {
             best_placed_map: (&raw const swos_data_bulk_imports_c::_diyLeagueTeamShuffleMap)
                 .read()
                 .to_vec(),
+            cup_weights: (&raw const competition_data_c::_careerRegionPickWeightsTable).read(),
+            tournament_weights: (&raw const competition_data_c::_careerRegionPickWeightsTable2)
+                .read(),
         }
     }
 }
