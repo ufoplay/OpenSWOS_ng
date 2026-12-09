@@ -25,6 +25,7 @@ use openswos_world_rules_resource::{
 };
 
 use super::GLOBAL_TEAM_NUMBERS;
+use super::simulated_cups::simulated_cups;
 use crate::error::ExtractError;
 use crate::extract::{OWN_COUNTRY_FIRST, country_detail};
 use crate::schedules::schedules;
@@ -316,6 +317,7 @@ pub(super) fn world_2627(
         match_rules: Some(match_rules()),
         finance: Some(finance()),
         benches: Some(benches(&baked.benches)),
+        simulated_cups: simulated_cups(baked.level_cup.as_ref())?,
     })
 }
 
@@ -754,6 +756,7 @@ mod tests {
                     (0, 7, 0, "OFC CHAMPIONS LEAGUE".to_owned()),
                 ],
             },
+            level_cup: None,
             promedio: vec![(
                 47,
                 vec![BakedPromedio {
@@ -900,6 +903,7 @@ mod tests {
             match_rules: None,
             finance: None,
             benches: None,
+            simulated_cups: None,
         }
     }
 

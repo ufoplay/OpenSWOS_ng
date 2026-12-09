@@ -63,6 +63,33 @@ pub struct BakedWorld {
     pub uefa_seeds: Option<BakedUefaSeeds>,
     /// Its long benches (src/world_benches.c).
     pub benches: BakedBenches,
+    /// Its level cup (`WorldData2627_CupD`: the Coppa Italia Serie D), none for none.
+    pub level_cup: Option<BakedLevelCup>,
+}
+
+/// A world's level cup as upstream compiles it (include/world_cupd.h `WorldCupD`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedLevelCup {
+    /// `country`.
+    pub country: u8,
+    /// `round`, `rounds` of them: week 1, week 2, legs, host, ties, flags, first tie (low,
+    /// high).
+    pub rounds: Vec<[u8; 8]>,
+    /// `tie`, `ties` of them: side a (low, high), side b (low, high), the real winner, a
+    /// spare byte.
+    pub ties: Vec<[u8; 6]>,
+    /// `first`.
+    pub first: u8,
+    /// `groups`.
+    pub groups: u8,
+    /// `base`, a country's 512 slots'.
+    pub base: Vec<u8>,
+    /// `strength`, the 512 slots'.
+    pub strength: Vec<u16>,
+    /// `poolStrength`, `pool` of them.
+    pub pool_strength: Vec<u16>,
+    /// `name`: long, short.
+    pub names: [String; 2],
 }
 
 /// A world's long benches as upstream compiles them (src/world_benches.c, include/long_bench.h).

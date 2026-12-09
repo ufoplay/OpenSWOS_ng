@@ -12,10 +12,10 @@ use super::bindings::{
 };
 use super::stubs::{self, LIST_END};
 use crate::tables::{
-    BakedBenches, BakedGroups, BakedPlayoffs, BakedPool, BakedPromedio, BakedSplit, BakedUefaSeeds,
-    BakedWorld, CompetitionBase, CompetitionLists, CompiledNational, CompiledString, CountryEntry,
-    CupRecord, DefaultNames, DrawTables, FixtureSchedule, ListedRecord, TournamentRecord,
-    WorldCupEntry,
+    BakedBenches, BakedGroups, BakedLevelCup, BakedPlayoffs, BakedPool, BakedPromedio, BakedSplit,
+    BakedUefaSeeds, BakedWorld, CompetitionBase, CompetitionLists, CompiledNational,
+    CompiledString, CountryEntry, CupRecord, DefaultNames, DrawTables, FixtureSchedule,
+    ListedRecord, TournamentRecord, WorldCupEntry,
 };
 
 /// The entries of `_countriesTable` (src/strings_data.c).
@@ -405,7 +405,41 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
         team_pools: team_pools(),
         uefa_seeds: uefa_seeds(),
         benches: benches(),
+        level_cup: level_cup(),
     })
+}
+
+/// A country's slots a level cup's tables hold (include/world.h `WORLD_SLOTS`).
+const LEVEL_CUP_SLOTS: usize = 512;
+
+/// World 2026-27's level cup as compiled, none outside a world.
+pub(crate) fn level_cup() -> Option<BakedLevelCup> {
+    // SAFETY: the accessor returns the static cup (or null), whose tables hold as many rounds,
+    // ties and pool clubs as it states and a country's slots' bases and strengths, its names
+    // compiled strings.
+    unsafe {
+        let cup = world_data_c::WorldData2627_CupD();
+        if cup.is_null() {
+            return None;
+        }
+        let cup = cup.read();
+        let [long, short] = cup.name;
+        Some(BakedLevelCup {
+            country: cup.country,
+            rounds: std::slice::from_raw_parts(cup.round, usize::from(cup.rounds)).to_vec(),
+            ties: std::slice::from_raw_parts(cup.tie, usize::from(cup.ties)).to_vec(),
+            first: cup.first,
+            groups: cup.groups,
+            base: std::slice::from_raw_parts(cup.base, LEVEL_CUP_SLOTS).to_vec(),
+            strength: std::slice::from_raw_parts(cup.strength, LEVEL_CUP_SLOTS).to_vec(),
+            pool_strength: std::slice::from_raw_parts(cup.poolStrength, usize::from(cup.pool))
+                .to_vec(),
+            names: [
+                text(long.cast_const()).unwrap_or_default(),
+                text(short.cast_const()).unwrap_or_default(),
+            ],
+        })
+    }
 }
 
 /// World 2026-27's long benches as compiled.

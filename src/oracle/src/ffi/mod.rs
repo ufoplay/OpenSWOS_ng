@@ -16,6 +16,7 @@ pub(crate) mod league;
 pub(crate) mod league_phase;
 pub(crate) mod league_playoffs;
 pub(crate) mod league_split;
+pub(crate) mod level_cup;
 pub(crate) mod line_up;
 pub(crate) mod long_bench;
 pub(crate) mod match_call;
@@ -354,6 +355,11 @@ mod bindings {
     /// src/world_finance.c.
     pub(crate) mod world_finance_c {
         include!(concat!(env!("OUT_DIR"), "/world_finance_c.rs"));
+    }
+
+    /// src/world_cupd.c: a world's level cup, renamed `upstream_*`.
+    pub(crate) mod world_cupd_c {
+        include!(concat!(env!("OUT_DIR"), "/world_cupd_c.rs"));
     }
 
     /// src/world_rules.c.
@@ -734,6 +740,27 @@ pub(crate) fn reset() {
     black_box(stubs::WorldRules_CpuAny as extern "C-unwind" fn() -> _);
     black_box(stubs::WorldRules_CpuDay as extern "C-unwind" fn());
     black_box(stubs::WorldRules_GkAfterMatch as extern "C-unwind" fn(_, _));
+    black_box(level_cup::upstream_Career_RetireSlotCalendarEntries as extern "C-unwind" fn(_));
+    black_box(
+        level_cup::upstream_Career_SetCurrentCompetitionSlot
+            as unsafe extern "C-unwind" fn(_, _, _, _),
+    );
+    black_box(
+        level_cup::upstream_Career_LoadCompetitionSlotStateFromBuffer as extern "C-unwind" fn(_),
+    );
+    black_box(
+        level_cup::upstream_Career_StoreCompetitionSlotStateToBuffer as extern "C-unwind" fn(_),
+    );
+    black_box(level_cup::upstream_DIY_BuildTeamSelectionPointerCache as extern "C-unwind" fn());
+    black_box(
+        level_cup::upstream_DIY_UpdateCompetitionProgressOrAdvanceSlot as extern "C-unwind" fn(_),
+    );
+    black_box(
+        level_cup::upstream_AppendTeamsToSelectionFromTmdOrTeamFile
+            as extern "C-unwind" fn(_, _, _),
+    );
+    black_box(level_cup::upstream_GetCurrentSeasonPointer as extern "C-unwind" fn() -> _);
+    black_box(level_cup::upstream_Career_SlotInCalendar as extern "C-unwind" fn(_) -> _);
     black_box(stubs::ModApi_SettingInt as unsafe extern "C-unwind" fn(_, _, _) -> _);
     black_box(stubs::ModApi_SetSetting as extern "C-unwind" fn(_, _, _) -> _);
     black_box(stubs::ReplayTest_Running as extern "C-unwind" fn() -> _);

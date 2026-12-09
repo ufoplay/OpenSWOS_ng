@@ -187,6 +187,7 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
         match_rules: None,
         finance: None,
         benches: None,
+        simulated_cups: None,
     })
 }
 

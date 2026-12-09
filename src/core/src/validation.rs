@@ -456,6 +456,34 @@ pub enum Problem {
         /// The draw's best placed.
         best: usize,
     },
+    /// A level cup of fewer rounds than its two drawn ones, or more than a season's 8.
+    #[error("a level cup of {0} rounds: 2 to 8")]
+    LevelCupRounds(usize),
+    /// A level cup's level past the league's 16 divisions.
+    #[error("a level of {groups} groups from division {first}: past the league's 16")]
+    LevelCupLevel {
+        /// Its first division.
+        first: u8,
+        /// Its groups.
+        groups: u8,
+    },
+    /// A level cup of more ties than a season's 168.
+    #[error("a level cup of {0} ties: 168 at most")]
+    LevelCupTies(usize),
+    /// A level cup's divisions or strengths not a country's 512 slots'.
+    #[error("{0} slots: a country's 512")]
+    LevelCupSlots(usize),
+    /// A level cup's round whose ties do not follow the round before's (the last index: the
+    /// ties past every round's).
+    #[error("round {0}'s ties do not follow the round before's")]
+    LevelCupRoundTies(usize),
+    /// A round of drawn pairs other than one of a level cup's last two, not its first, of 2
+    /// ties at most.
+    #[error("round {0} draws pairs: only one of the last two, not the first, of 2 ties")]
+    LevelCupDrawnRound(usize),
+    /// A tie's side drawn outside a round of drawn pairs, or the winner of a tie not before it.
+    #[error("tie {0}'s side is drawn outside a drawn round, or won in a tie not before it")]
+    LevelCupSide(usize),
 }
 
 /// One problem and where it is.

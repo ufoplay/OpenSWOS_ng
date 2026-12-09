@@ -193,7 +193,6 @@ macro_rules! zero_states {
 zero_states!(
     g_worldSuperCup,
     g_worldStageTitle,
-    g_worldCupD,
     g_stateSeasons,
     g_stateRank0,
     g_stateChampions,
@@ -222,10 +221,11 @@ pub(crate) extern "C-unwind" fn World_SuperCups(count: *mut i32) -> *const c_voi
     std::ptr::null()
 }
 
-/// A world's Coppa Italia Serie D (src/world_baked.c `World_CupD`): none.
+/// A world's Coppa Italia Serie D (src/world_baked.c `World_CupD`): World 2026-27's while a test
+/// runs upstream's level cup ([`super::level_cup`]), else none.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn World_CupD() -> *const c_void {
-    std::ptr::null()
+    super::level_cup::world_cupd()
 }
 
 /// A world's id by its tag (src/world.c `World_FromTag`): World 1996-97's (0) for its tag,

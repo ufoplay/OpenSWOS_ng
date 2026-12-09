@@ -42,6 +42,7 @@ mod table;
 pub use check::{CheckCode, CheckError, league_check, spec_check};
 pub use cup_entrants::{CLUB_SLOTS, CUP_CLUBS, CupClubs, Quota, cup_entrants};
 pub use fixed_tiers::{FixedTiersSeason, fixed_tier_brackets, play_off_held, play_out_held};
+pub(crate) use generator::{below, below_wide};
 pub use grouped_cup::{
     FIRST_ROUND_TIES, GroupedCup, GroupedCupEnd, GroupedCupRounds, PRELIMINARY_TIES, SIDES,
     grouped_cup_rounds,

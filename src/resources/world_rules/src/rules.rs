@@ -19,6 +19,7 @@ use crate::match_rules::MatchRules;
 use crate::national_cups::NationalCups;
 use crate::national_seasons::NationalSeasons;
 use crate::season::Season;
+use crate::simulated_cups::SimulatedCups;
 use crate::strings::Strings;
 use crate::team_files::TeamFiles;
 use crate::team_pools::TeamPools;
@@ -67,11 +68,13 @@ pub enum RulesFileKind {
     Finance,
     /// `benches.json`.
     Benches,
+    /// `simulated_cups.json`.
+    SimulatedCups,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -92,6 +95,7 @@ impl RulesFileKind {
         Self::MatchRules,
         Self::Finance,
         Self::Benches,
+        Self::SimulatedCups,
     ];
 
     /// Its file name in `rules/`.
@@ -118,6 +122,7 @@ impl RulesFileKind {
             Self::MatchRules => MatchRules::FILE_NAME,
             Self::Finance => Finance::FILE_NAME,
             Self::Benches => Benches::FILE_NAME,
+            Self::SimulatedCups => SimulatedCups::FILE_NAME,
         }
     }
 
@@ -181,6 +186,8 @@ pub struct Rules {
     pub finance: Option<Finance>,
     /// `benches.json` (optional: none, the game's benches).
     pub benches: Option<Benches>,
+    /// `simulated_cups.json` (optional: none, no cup of the world's own simulated).
+    pub simulated_cups: Option<SimulatedCups>,
 }
 
 impl Rules {
@@ -231,6 +238,9 @@ impl Rules {
             RulesFileKind::MatchRules => self.match_rules = Some(read(bytes).map_err(error)?),
             RulesFileKind::Finance => self.finance = Some(read(bytes).map_err(error)?),
             RulesFileKind::Benches => self.benches = Some(read(bytes).map_err(error)?),
+            RulesFileKind::SimulatedCups => {
+                self.simulated_cups = Some(read(bytes).map_err(error)?);
+            }
         }
         Ok(())
     }
@@ -267,6 +277,7 @@ impl Rules {
             RulesFileKind::MatchRules => self.match_rules.as_ref().map(write),
             RulesFileKind::Finance => self.finance.as_ref().map(write),
             RulesFileKind::Benches => self.benches.as_ref().map(write),
+            RulesFileKind::SimulatedCups => self.simulated_cups.as_ref().map(write),
         }
     }
 }

@@ -20,6 +20,7 @@ pub mod national_cups;
 pub mod national_seasons;
 pub mod rules;
 pub mod season;
+pub mod simulated_cups;
 pub mod strings;
 pub mod team_files;
 pub mod team_pools;
@@ -52,6 +53,10 @@ pub use national_seasons::{
 pub use rules::{Rules, RulesError, RulesFileKind};
 pub use season::{
     CopaQualifying, EuropeanEnd, FinalsQualifier, FinalsQualifying, Season, SeasonEnd, SeedGroup,
+};
+pub use simulated_cups::{
+    BeforeLine, Club, ClubStrength, FirstSeasonCup, FirstSeasonRound, LevelCup, LevelCupRound,
+    LevelCupTie, RoundHost, SimulatedCups, TieSide, TieWinner,
 };
 pub use strings::Strings;
 pub use team_files::{SecondFile, TeamFiles, TodaysName, TodaysNames};

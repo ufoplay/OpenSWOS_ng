@@ -517,10 +517,15 @@ pub(crate) extern "C-unwind" fn World_FileCountry(file: u8) -> u8 {
         .map_or(file, |&(country, _)| country)
 }
 
-/// A club's slot in its country (src/world.c `World_Slot`): its ordinal.
+/// A club's slot in its country (src/world.c `World_Slot`): its ordinal, 256 past it in a second
+/// file (a test's).
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn World_Slot(_file: u8, ordinal: u8) -> u16 {
-    u16::from(ordinal)
+pub(crate) extern "C-unwind" fn World_Slot(file: u8, ordinal: u8) -> u16 {
+    if World_FileCountry(file) == file {
+        u16::from(ordinal)
+    } else {
+        SECOND_FILE_SLOTS + u16::from(ordinal)
+    }
 }
 
 /// The career club's own play-off's state (src/world_playoff.c `g_worldPlayoff`), as a test
@@ -2127,10 +2132,11 @@ pub(crate) extern "C-unwind" fn CupD_InSlot4() -> i32 {
 }
 
 /// Whether a world's Super Cup's tie holds the play-offs' slot (src/world_supercup.c
-/// `SuperCup_InSlot4`): no world here.
+/// `SuperCup_InSlot4`): no world here, but a decided one giving way while a test of upstream's
+/// level cup sets it ([`super::level_cup`]).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SuperCup_InSlot4() -> i32 {
-    0
+    i32::from(super::level_cup::giving_way())
 }
 
 /// Whether the 2026 Intercontinental Cup's tie holds the play-offs' slot (src/ic2026.c

@@ -19,6 +19,8 @@ pub mod league;
 #[cfg(not(oracle_unavailable))]
 pub mod league_phase;
 #[cfg(not(oracle_unavailable))]
+pub mod level_cup;
+#[cfg(not(oracle_unavailable))]
 pub mod line_up;
 #[cfg(not(oracle_unavailable))]
 pub mod long_bench;

@@ -229,6 +229,7 @@ functions = [
     "WorldData2627_LeagueGroups",
     "WorldData2627_TeamPools",
     "WorldData2627_UefaSeeds",
+    "WorldData2627_CupD",
 ]
 variables = []
 # A world cup's record, behind `WorldCup.record` (a `void *`).
@@ -564,6 +565,54 @@ renamed = [
 ]
 variables = ["g_uefaPrize", "g_ffp"]
 statics = ["s_tvPeriod", "s_tvPeriodKnown", "s_ffpWagesEnd", "s_ffpSponsorship"]
+
+# A world's level cup (M8 #6e1: World 2026-27's Coppa Italia Serie D). Renamed `upstream_*`: the
+# oracle's stubs of its functions' names answer the other units (1996-97's game: none); a test
+# runs upstream's in World 2026-27 (`ffi::level_cup::apply`: `World_CupD` its baked table). Its
+# calls into the career's slots are renamed too, the oracle's recording them: a slot's contest
+# set and its calendar's entries retired, the slot's buffers and its teams' selection (none),
+# the season's names (a scratch record), whether the slot's game is in the season's list.
+[[unit]]
+path = "src/world_cupd.c"
+functions = [
+    "CupD_Reset",
+    "CupD_Step",
+    "CupD_SeasonStart",
+    "CupD_TieDecided",
+    "CupD_InSlot4",
+    "CupD_RestoreSlot",
+    "CupD_DecidedWeek",
+    "CupD_RoundStringIndex",
+    "CupD_ArrangeNextRound",
+    "CupD_KeepPlace",
+    "CupD_NoteArrival",
+    "CupD_Member",
+]
+renamed = [
+    "CupD_Reset",
+    "CupD_Step",
+    "CupD_SeasonStart",
+    "CupD_TieDecided",
+    "CupD_InSlot4",
+    "CupD_RestoreSlot",
+    "CupD_DecidedWeek",
+    "CupD_RoundStringIndex",
+    "CupD_ArrangeNextRound",
+    "CupD_KeepPlace",
+    "CupD_NoteArrival",
+    "CupD_Member",
+    "Career_RetireSlotCalendarEntries",
+    "Career_SetCurrentCompetitionSlot",
+    "Career_LoadCompetitionSlotStateFromBuffer",
+    "Career_StoreCompetitionSlotStateToBuffer",
+    "DIY_BuildTeamSelectionPointerCache",
+    "DIY_UpdateCompetitionProgressOrAdvanceSlot",
+    "AppendTeamsToSelectionFromTmdOrTeamFile",
+    "GetCurrentSeasonPointer",
+    "Career_SlotInCalendar",
+]
+variables = ["g_worldCupD"]
+statics = ["s_rec", "s_cup64", "s_end", "s_ranked"]
 
 # A world's squads of 30 (M8 #6d1). Renamed `upstream_*`: the oracle's stubs of their names
 # answer the other units (1996-97's game: none); a test runs upstream's in World 2026-27

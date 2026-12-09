@@ -307,6 +307,7 @@ pub(crate) fn rules() -> Rules {
         match_rules: None,
         finance: None,
         benches: None,
+        simulated_cups: None,
     }
 }
 
