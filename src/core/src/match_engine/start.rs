@@ -22,13 +22,15 @@ use super::form::CELLS_BYTE;
 use super::input::{Controls, Player, player_status};
 use super::kits::{FileKits, in_game_kits};
 use super::match_setup::KickOff;
-use super::portable::{Pointer, TacticsByte, TileSlot};
+use super::portable::{Pointer, TacticsByte, TeamSide, TileSlot};
 use super::random::rand;
 use super::rules::{MatchRules, PitchSurface};
 use super::state::{
     LB_EXTRA_LEN, MatchState, PITCH_DAT_BUFFER_BOTTOM_FANS_LEN, PITCH_DAT_BUFFER_TOP_FANS_LEN,
 };
-use super::team_set_up::{TeamSetUp, TeamSetUpError, TeamSource, init_in_game_team};
+use super::team_set_up::{
+    LONG_BENCH_PLACES, TeamSetUp, TeamSetUpError, TeamSource, init_in_game_team, init_long_bench,
+};
 use crate::sim::{MatchTeam, SimError, StatusRules, available_players, strength_and_sum};
 
 /// A team's line-up places (`playerNumbers[16]`).
@@ -106,6 +108,8 @@ pub struct StartTeam {
     pub name: [u8; TEAM_NAME],
     /// A training game's own team ([`TeamSource::training_own`]).
     pub training_own: bool,
+    /// A long bench's places past the 16, each one's player ([`TeamSource::bench`]).
+    pub bench: [Option<u8>; LONG_BENCH_PLACES],
     /// Its file's kits, a kit chosen before the match over both (`Uniform_Kits`' copy).
     pub kits: FileKits,
 }
@@ -119,6 +123,7 @@ impl StartTeam {
             picked: self.picked,
             name: self.name,
             training_own: self.training_own,
+            bench: self.bench,
         }
     }
 }
@@ -131,9 +136,11 @@ pub struct TeamsStart<'a> {
     /// Whether a kit was chosen before the match (`Uniform_Kits`' answer, or a live online
     /// match): worn as chosen.
     pub kits_chosen: bool,
-    /// How the teams' records are built; its bench's size the substitutes the teams' strengths
-    /// count (`_lbGameBench`).
+    /// How the teams' records are built.
     pub set_up: TeamSetUp<'a>,
+    /// The substitutes the teams' strengths count (`_lbGameBench`: a long bench's game's bench,
+    /// 5 at most; else the bench's size).
+    pub counted_bench: u16,
     /// The mode a player's availability is read in as his match value is reckoned
     /// (`_inEditTactics`: the menus' last, 0 outside the tactics editor).
     pub value_mode: i16,
@@ -223,7 +230,7 @@ pub fn set_up_teams(
     for team in &mut start.teams {
         let (_, skills_sum) = strength_and_sum(
             &mut team.file,
-            start.set_up.bench_size,
+            start.counted_bench,
             start.set_up.tactics,
             &values,
         )
@@ -251,10 +258,23 @@ pub fn set_up_teams(
         team.secondary_kit = kits.secondary;
     }
     let mut appearances = [0; 2];
-    for (at, team) in start.teams.iter().enumerate() {
+    for ((at, team), team_side) in start
+        .teams
+        .iter()
+        .enumerate()
+        .zip([TeamSide::Top, TeamSide::Bottom])
+    {
+        let source = team.source();
         let game = side(state, at);
         appearances[at] =
-            init_in_game_team(game, &team.source(), &start.set_up).map_err(StartError::Team)?;
+            init_in_game_team(game, &source, &start.set_up).map_err(StartError::Team)?;
+        init_long_bench(
+            state,
+            team_side,
+            (&source, &start.set_up),
+            rules.bench_places,
+        )
+        .map_err(StartError::Team)?;
     }
     let status = StatusRules {
         mode: ALL_STATUS,
@@ -451,6 +471,8 @@ pub fn init_game_save_teams(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::match_engine::rules::BenchPlaces;
+    use crate::match_engine::state::Shape;
     use crate::match_engine::team_set_up::NONE_PICKED;
     use crate::sim::RECORD_LEN;
     use openswos_common::ByteReader;
@@ -484,6 +506,7 @@ mod tests {
                 picked: [NONE_PICKED; 2],
                 name: *b"TEAM\0\0\0\0\0\0\0\0\0\0\0\0\0",
                 training_own: false,
+                bench: [None; LONG_BENCH_PLACES],
                 kits: FileKits::of_record(&record),
             }
         };
@@ -498,6 +521,7 @@ mod tests {
                 equal_teams: None,
                 tactics,
             },
+            counted_bench: 3,
             value_mode: 0,
             friendly: false,
             career: false,
@@ -507,6 +531,42 @@ mod tests {
     fn blank_tactics() -> [TeamTactics; 1] {
         let blank = [0; TACTICS_RECORD_LEN];
         [TeamTactics::read(&mut ByteReader::new(&blank)).expect("a tactics record")]
+    }
+
+    #[test]
+    fn a_long_bench_s_places_are_seated_past_the_16() {
+        let tactics = blank_tactics();
+        let mut start = teams(&tactics);
+        start.teams[0].bench[1] = Some(2);
+        let mut rules = MatchRules {
+            bench_places: BenchPlaces(18),
+            ..MatchRules::default()
+        };
+        let mut state = MatchState::at_start(Shape {
+            long_bench: true,
+            ..Shape::default()
+        });
+        start.set_up.bench_size = 7;
+        set_up_teams(&mut state, &mut rules, &mut start).expect("set up");
+        let seat = |state: &MatchState, side, place| {
+            crate::match_engine::bench::place_player(state, side, place).expect("a place")
+        };
+        let empty = seat(&state, TeamSide::Top, 16);
+        assert_eq!((empty.player_index, empty.skip), (16, 1), "an empty seat");
+        let seated = seat(&state, TeamSide::Top, 17);
+        assert_eq!(
+            (seated.player_index, seated.skip),
+            (2, 0),
+            "player 2 seated"
+        );
+        assert_eq!(seated.full_name.as_bytes()[0], b'P');
+        assert_eq!(seat(&state, TeamSide::Bottom, 17).skip, 1, "none seated");
+        // A match without a long bench has no places past the 16.
+        let mut state = MatchState::at_start(Shape::default());
+        assert_eq!(
+            set_up_teams(&mut state, &mut rules, &mut start),
+            Err(StartError::Team(TeamSetUpError::NoLongBench(16)))
+        );
     }
 
     #[test]

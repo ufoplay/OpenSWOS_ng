@@ -44,7 +44,7 @@ fn long_bench_at(team: TeamSide, place: u16) -> usize {
 /// # Errors
 ///
 /// [`BenchError`] when the place is past the places' table, or a long bench's without one.
-pub(super) fn player(
+pub(crate) fn player(
     state: &MatchState,
     team: TeamSide,
     place: u16,
@@ -75,7 +75,7 @@ pub(super) fn player(
 /// # Errors
 ///
 /// As [`player`].
-pub(super) fn set_player(
+pub(crate) fn set_player(
     state: &mut MatchState,
     team: TeamSide,
     place: u16,

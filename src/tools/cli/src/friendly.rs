@@ -138,6 +138,8 @@ pub fn play_match(game: &Game, options: &MatchOptions) -> Result<MatchPlayed, Cl
             .data
             .world()
             .stoppage(&options.mod_rules, GameType::NoCompetition, false),
+        // A world's long bench is the session's (M8 #6l).
+        long_bench: None,
     };
     let (mut played, pitch) = kick_off_friendly(&friendly)?;
     let frames = play_within(&mut played, |_| [PlayerInput::default(); 2], MOST_FRAMES)?

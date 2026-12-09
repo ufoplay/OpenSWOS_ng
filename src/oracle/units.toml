@@ -911,10 +911,23 @@ variables = ["_gOriginalFireHoldLockout"]
 [[unit]]
 path = "src/long_bench.c"
 # A match's bench (M8 #6d4a): the pre-match screen's and the kick-off's over World 2026-27's
-# compiled benches, a league's match its static (`LongBench_LeagueMatch` the stubs').
-functions = ["LongBench_PreMatch", "LongBench_MatchStart", "LongBench_MatchEnd"]
-variables = []
-statics = ["s_places", "s_et", "s_kickoff", "league_match"]
+# compiled benches, a league's match its static (`LongBench_LeagueMatch` the stubs'). A friendly
+# club's own order and a long bench's places past the 16 (M8 #6d4b) over the test's clubs
+# (`ffi::stubs::set_bench_clubs`); `LongBench_FrOrder` and `LongBench_InitPlace` renamed
+# `upstream_*`, the oracle's stubs of their names answering the other units.
+functions = [
+    "LongBench_PreMatch",
+    "LongBench_MatchStart",
+    "LongBench_MatchEnd",
+    "LongBench_FrActivate",
+    "LongBench_FrOrder",
+    "LongBench_FrSwap",
+    "LongBench_FrRotate",
+    "LongBench_InitPlace",
+]
+renamed = ["LongBench_FrOrder", "LongBench_InitPlace"]
+variables = ["g_lbExtra"]
+statics = ["s_places", "s_et", "s_kickoff", "league_match", "s_fr", "s_frNext", "s_frActive"]
 
 # A world's UEFA coefficients (M5 #9b8b): the league phases' points, a club's coefficient, the
 # pot key, the associations' ranking, the season's close (`close_season` through the oracle's

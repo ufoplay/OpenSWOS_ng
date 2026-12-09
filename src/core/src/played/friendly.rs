@@ -9,7 +9,10 @@
 //! Mod's rules (M8 #6b), each side's unavailable starters change places with its substitutes
 //! (src/world_rules.c `WorldRules_CpuLineupsBegin`: the teams' copies, the records the caller's
 //! left as they were, as `WorldRules_CpuLineupsEnd` puts them back), the computer's players are
-//! booked and stoppage time added as the world's rules say.
+//! booked and stoppage time added as the world's rules say. A world's long bench (M8 #6d4b:
+//! src/long_bench.c `LongBench_MatchStart`, `LongBench_InitPlace`) names its substitutes and
+//! changes, and seats each club's players past its 16 after its own: a club's own order is the
+//! pre-match screen's (the view's), its record's line-up then its players past it without one.
 
 use openswos_game_style::GameStyle;
 use openswos_tac_resource::TeamTactics;
@@ -17,6 +20,7 @@ use openswos_team_resource::TeamControls;
 use thiserror::Error;
 
 use super::FixtureGame;
+use super::long_bench::{WorldBench, club_seats, record_order, squad};
 use crate::match_engine::form::{FormRoll, GameTeam};
 use crate::match_engine::game_loop::{FrameError, Match, MatchSetUp};
 use crate::match_engine::input::Controls;
@@ -24,13 +28,14 @@ use crate::match_engine::keys::KeyQueue;
 use crate::match_engine::kits::FileKits;
 use crate::match_engine::player_positioning::{TACTICS_SLOTS, TacticsTable};
 use crate::match_engine::player_sprites::{Faces, FacesError, goalie_faces};
+use crate::match_engine::rules::GAME_PLACES;
 use crate::match_engine::rules::{MatchRules, StoppageEra};
 use crate::match_engine::start::{
     Pitch, PitchFans, StartError, StartTeam, TeamsStart, set_up_teams, stadium, start_sequence,
 };
 use crate::match_engine::state::{Generators, MatchState, Shape};
-use crate::match_engine::team_set_up::{NONE_PICKED, TeamSetUp};
-use crate::sim::{Day, MatchTeam, ModRules, RECORD_LEN, field_available};
+use crate::match_engine::team_set_up::{LONG_BENCH_PLACES, NONE_PICKED, TeamSetUp};
+use crate::sim::{Day, MatchTeam, ModRules, PLAYER_LEN, RECORD_LEN, field_available};
 
 /// The offset of a team record's controls (`teamControls`).
 const CONTROLS_AT: usize = 4;
@@ -95,6 +100,19 @@ pub struct Friendly<'a> {
     /// The stoppage time's era, none without (the world's STOPPAGE TIME rule:
     /// `Stoppage_Wanted`, a friendly's era `Stoppage_Reset`'s).
     pub stoppage: Option<StoppageEra>,
+    /// The world's long bench, none in a world without benches.
+    pub long_bench: Option<FriendlyBench<'a>>,
+}
+
+/// A friendly's long bench: the world's bench and each club's players past its 16.
+#[derive(Debug, Clone, Copy)]
+pub struct FriendlyBench<'a> {
+    /// The bench the world names for the friendly
+    /// ([`LongBenches::match_bench`](super::long_bench::LongBenches::match_bench)).
+    pub bench: WorldBench,
+    /// Each club's players past its 16 a long bench seats, their indices and records
+    /// (`SquadExtras_BenchPlayer`'s, in order), the game's first's first.
+    pub extras: [&'a [(u16, [u8; PLAYER_LEN])]; 2],
 }
 
 /// Why a friendly cannot be kicked off as upstream's.
@@ -126,7 +144,16 @@ pub fn kick_off_friendly(friendly: &Friendly<'_>) -> Result<(Match, Pitch), Frie
         .to_vec()
         .try_into()
         .map_err(|tactics: Vec<TeamTactics>| FriendlyError::Tactics(tactics.len()))?;
-    let mut state = MatchState::at_start(Shape::default());
+    let bench = friendly
+        .long_bench
+        .map(|long| long.bench)
+        .unwrap_or_default()
+        .start(friendly.game.substitutes);
+    let long_bench = bench.places.0 > GAME_PLACES;
+    let mut state = MatchState::at_start(Shape {
+        long_bench,
+        ..Shape::default()
+    });
     state.generators = friendly.generators;
     // The game played, as the menus set it before the set-up.
     state.clock.play_game = 1;
@@ -138,6 +165,10 @@ pub fn kick_off_friendly(friendly: &Friendly<'_>) -> Result<(Match, Pitch), Frie
     state.teams.pl2_tactics = bottom_tactics;
     let mut rules = MatchRules::default();
     friendly.game.set_up_match(&mut state, &mut rules);
+    rules.max_subs = bench.changes;
+    rules.bench_size = bench.named;
+    rules.bench_places = bench.places;
+    rules.extra_time_sub = bench.extra_time_sub;
     rules.game_length = friendly.game_length;
     (rules.auto_replays, rules.auto_save_highlights) = friendly.replays_highlights;
     rules.cpu_cards = friendly.mod_rules.cpu_cards;
@@ -146,18 +177,23 @@ pub fn kick_off_friendly(friendly: &Friendly<'_>) -> Result<(Match, Pitch), Frie
     let teams = friendly
         .teams
         .map(|record| fielded(record, mode, &friendly.mod_rules));
-    let (_, bench) = friendly.game.substitutes;
+    let extras = friendly
+        .long_bench
+        .filter(|_| long_bench)
+        .map_or([&[][..]; 2], |long| long.extras);
+    let [top, bottom] = &teams;
     let mut start = TeamsStart {
-        teams: teams.each_ref().map(start_team),
+        teams: [start_team(top, extras[0]), start_team(bottom, extras[1])],
         kits_chosen: false,
         set_up: TeamSetUp {
             cards_track: rules.cards_track,
-            bench_size: bench,
+            bench_size: bench.named,
             training: false,
             no_injuries_cards: false,
             equal_teams: None,
             tactics: friendly.tactics,
         },
+        counted_bench: bench.counted,
         value_mode: OUTSIDE_EDITOR,
         friendly: true,
         career: false,
@@ -230,19 +266,28 @@ fn fielded(record: &[u8; RECORD_LEN], mode: i16, rules: &ModRules) -> [u8; RECOR
 }
 
 /// What the team of `record` brings to a friendly: its record, its own line-up and name, nobody
-/// picked, its file's kits.
-fn start_team(record: &[u8; RECORD_LEN]) -> StartTeam {
+/// picked, its file's kits; with players past its 16 (`extras`: a long bench's), its squad, a
+/// long bench's seats past the 16 its line-up then they.
+fn start_team(record: &[u8; RECORD_LEN], extras: &[(u16, [u8; PLAYER_LEN])]) -> StartTeam {
     let record = *record;
     let mut order = [0; PLACES];
     order.copy_from_slice(&record[LINE_UP_AT..LINE_UP_AT + PLACES]);
     let mut name = [0; NAME_LEN];
     name.copy_from_slice(&record[NAME_AT..NAME_AT + NAME_LEN]);
+    let (file, bench) = if extras.is_empty() {
+        (MatchTeam::selected(&record), [None; LONG_BENCH_PLACES])
+    } else {
+        let file = squad(&record, extras);
+        let bench = club_seats(&file, &record_order(&order, extras));
+        (file, bench)
+    };
     StartTeam {
-        file: MatchTeam::selected(&record),
+        file,
         order,
         picked: [NONE_PICKED; 2],
         name,
         training_own: false,
+        bench,
         kits: FileKits::of_record(&record),
     }
 }
@@ -257,7 +302,9 @@ mod tests {
     use super::*;
     use crate::data::PresetTactics;
     use crate::fixture::tactics;
+    use crate::match_engine::bench::place_player;
     use crate::match_engine::input::PlayerInput;
+    use crate::match_engine::portable::TeamSide;
     use crate::match_engine::rules::PitchSurface;
     use crate::match_engine::start::PitchChoice;
     use crate::played::{friendly_game, play_within, played_result};
@@ -317,7 +364,58 @@ mod tests {
             ),
             mod_rules: ModRules::NONE,
             stoppage: None,
+            long_bench: None,
         }
+    }
+
+    #[test]
+    fn a_world_s_long_bench_seats_a_club_s_players_past_its_16() {
+        let teams = clubs();
+        let tactics = session_table();
+        let mut extra = [0; PLAYER_LEN];
+        extra[3..8].copy_from_slice(b"EXTRA");
+        let extras = [(17, extra)];
+        let long = Friendly {
+            long_bench: Some(FriendlyBench {
+                bench: WorldBench {
+                    named: 7,
+                    extra_time_sub: true,
+                },
+                extras: [&extras, &[]],
+            }),
+            ..friendly(&teams, &tactics)
+        };
+        let (game, _) = kick_off_friendly(&long).expect("kicked off");
+        let rules = &game.set_up.rules;
+        assert_eq!(
+            (rules.max_subs, rules.bench_size, rules.bench_places.0),
+            (5, 7, 18)
+        );
+        assert!(rules.extra_time_sub);
+        let seat = |side, place| place_player(&game.state, side, place).expect("a place");
+        let first = seat(TeamSide::Top, 16);
+        assert_eq!(first.player_index, 17);
+        assert_eq!(first.full_name.text_bytes(), b"EXTRA");
+        assert_eq!(seat(TeamSide::Top, 17).skip, 1, "an empty seat");
+        assert_eq!(seat(TeamSide::Bottom, 16).skip, 1, "none past its 16");
+        // A short bench: the game's places.
+        let short = Friendly {
+            long_bench: Some(FriendlyBench {
+                bench: WorldBench {
+                    named: 3,
+                    extra_time_sub: true,
+                },
+                extras: [&extras, &[]],
+            }),
+            ..friendly(&teams, &tactics)
+        };
+        let (game, _) = kick_off_friendly(&short).expect("kicked off");
+        let rules = &game.set_up.rules;
+        assert_eq!(
+            (rules.max_subs, rules.bench_size, rules.bench_places.0),
+            (3, 3, 16)
+        );
+        assert!(game.state.long_bench.is_none());
     }
 
     #[test]

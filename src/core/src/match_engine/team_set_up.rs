@@ -4,7 +4,9 @@
 //! the player its line-up puts there (his file index, his short name, his face, his position,
 //! whether he may play, his cards, his injuries, his shirt), the full name and second face of the
 //! player its formation puts at the place, his skills cleared; the player marked when picked;
-//! the team's name. A long bench's places past the game's 16 are the career's (M7).
+//! the team's name. A long bench's places past the game's 16 (src/long_bench.c
+//! `LongBench_InitPlace`, M8 #6d4b): each the player its seat holds as one of the 16, his skills
+//! cleared, else an empty seat.
 
 use thiserror::Error;
 
@@ -13,12 +15,19 @@ use openswos_hil_resource::{DosPlayerGame, TeamGame};
 use openswos_tac_resource::TeamTactics;
 use openswos_team_resource::TeamControls;
 
+use super::bench::{place_player, set_place_player};
+use super::portable::TeamSide;
+use super::rules::BenchPlaces;
+use super::state::MatchState;
 use crate::competition::value::{Prices, average_price};
 use crate::sim::tables::LINE_UP_ORDERS;
 use crate::sim::{MatchTeam, StatusRules, unavailable};
 
 /// The places a team's record holds (`LB_GAME_PLACES`).
 const PLACES: usize = 16;
+
+/// A long bench's places past the game's 16, each team's (`LB_EXTRA_PLACES`).
+pub const LONG_BENCH_PLACES: usize = 10;
 
 /// The places the formation orders (the eleven).
 const ELEVEN: usize = 11;
@@ -109,6 +118,12 @@ pub struct TeamSource<'a> {
     pub name: [u8; 17],
     /// A training game's own team: its places from the 14th its first's.
     pub training_own: bool,
+    /// A long bench's places past the 16: the file index of the player each seats, none for an
+    /// empty seat (upstream `LongBench_InitPlace`: the career club's order up to its players,
+    /// `GetPlayerAtIndex`; a friendly club's own order, `LongBench_FrOrder`; another club's
+    /// players past its 16 still there, `SquadExtras_BenchPlayer`). Their records are the
+    /// team's image's (the career club's, a world club's squad's).
+    pub bench: [Option<u8>; LONG_BENCH_PLACES],
 }
 
 /// How the records are built: the match's.
@@ -150,6 +165,12 @@ pub enum TeamSetUpError {
     /// A player-coached team of no value in a game of equal teams (upstream divides by zero).
     #[error("a player-coached team of no value in a game of equal teams")]
     ValuelessTeam,
+    /// A team's places past the long bench's (upstream writes past them).
+    #[error("{0} places are past a long bench's")]
+    PastLongBench(u16),
+    /// A long bench's places in a match without one.
+    #[error("place {0} is a long bench's, the match has none")]
+    NoLongBench(u16),
 }
 
 /// `team`'s record for the match built from its file (upstream `InitInGameTeamStructure`):
@@ -200,6 +221,85 @@ pub fn init_in_game_team(
     }
     team.name = FixedName::from_bytes(team_name(source.name));
     Ok(appearance)
+}
+
+/// `side`'s long bench's places past the 16 up to `places` (upstream `InitInGameTeamStructure`'s
+/// `LongBench_InitPlace` loop): each its seat's player ([`long_bench_place`]).
+///
+/// # Errors
+///
+/// [`TeamSetUpError`] when the places are past a long bench's or the match has none, a seat's
+/// record is past the team's or his name has no end.
+pub fn init_long_bench(
+    state: &mut MatchState,
+    side: TeamSide,
+    (source, set_up): (&TeamSource<'_>, &TeamSetUp<'_>),
+    places: BenchPlaces,
+) -> Result<(), TeamSetUpError> {
+    let first = u16::try_from(PLACES).expect("16 places");
+    if places.0 <= first {
+        return Ok(());
+    }
+    if state.long_bench.is_none() {
+        return Err(TeamSetUpError::NoLongBench(first));
+    }
+    for (place, seat) in (first..places.0).zip(0_usize..) {
+        let index = *source
+            .bench
+            .get(seat)
+            .ok_or(TeamSetUpError::PastLongBench(places.0))?;
+        let record = index
+            .map(|index| player_record(source, index).map(|record| (index, record)))
+            .transpose()?;
+        let mut player = place_player(state, side, place).expect("a long bench's place");
+        long_bench_place(&mut player, place, record, set_up)?;
+        set_place_player(state, side, place, player).expect("a long bench's place");
+    }
+    Ok(())
+}
+
+/// `player` at a long bench's place `place` past the 16 (upstream `LongBench_InitPlace`): the
+/// player `seat` seats (his file index and his file record) as one of the 16
+/// ([`in_game_player`]), his own full name and face ([`name_and_face`]), his skills cleared; an
+/// empty seat for none or for one who may not play (the Mod 4.0.6: an injured or suspended
+/// substitute left out).
+///
+/// # Errors
+///
+/// [`TeamSetUpError::UnendedName`] when his name has no end within its bytes.
+pub fn long_bench_place(
+    player: &mut DosPlayerGame,
+    place: u16,
+    seat: Option<(u8, &[u8])>,
+    set_up: &TeamSetUp<'_>,
+) -> Result<(), TeamSetUpError> {
+    let Some((index, record)) = seat else {
+        empty_place(player, place);
+        return Ok(());
+    };
+    in_game_player(player, record, (place, index), set_up)?;
+    name_and_face(player, record)?;
+    player.passing = 0;
+    player.shooting = 0;
+    player.heading = 0;
+    player.tackling = 0;
+    player.ball_control = 0;
+    player.speed = 0;
+    player.finishing = 0;
+    player.goalie_skill = 0;
+    if player.skip != 0 {
+        empty_place(player, place);
+    }
+    Ok(())
+}
+
+/// An empty seat at `place` (upstream `empty_place`): everything cleared, its index the place,
+/// no position and skipped, as a substituted player every bench routine passes over.
+fn empty_place(player: &mut DosPlayerGame, place: u16) {
+    *player = DosPlayerGame::default();
+    player.player_index = place.to_le_bytes()[0].cast_signed();
+    player.position = NO_POSITION;
+    player.skip = 1;
 }
 
 /// A team's players' appearance, percent (upstream `InitInGameTeamStructure`'s `avgPricePct`):
@@ -422,7 +522,6 @@ fn short_name(name: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::match_engine::state::MatchState;
     use crate::sim::RECORD_LEN;
     use openswos_common::{ByteReader, Tactics};
     use openswos_tac_resource::TACTICS_RECORD_LEN;
@@ -494,6 +593,7 @@ mod tests {
             picked: [1, NONE_PICKED],
             name: *b"THE TEAM\0\0\0\0\0\0\0\0\0",
             training_own: false,
+            bench: [None; LONG_BENCH_PLACES],
         };
         let set_up = TeamSetUp {
             cards_track: 0,
@@ -535,5 +635,66 @@ mod tests {
         );
         assert_eq!(game.players[13].skip, 0);
         assert_eq!(game.name.text_bytes(), b"THE TEAM");
+    }
+
+    #[test]
+    fn a_long_bench_s_seat_is_its_player_his_skills_cleared_else_empty() {
+        let team = record();
+        let set_up = TeamSetUp {
+            cards_track: 0,
+            bench_size: 12,
+            training: false,
+            no_injuries_cards: false,
+            equal_teams: None,
+            tactics: &[],
+        };
+        let mut player = DosPlayerGame {
+            passing: 7,
+            goalie_skill: 7,
+            goals_scored: 2,
+            ..DosPlayerGame::default()
+        };
+        let record_of = |index: u8| player_record_of(&team, index);
+        long_bench_place(&mut player, 20, Some((5, record_of(5))), &set_up).expect("seated");
+        assert_eq!((player.player_index, player.skip), (5, 0));
+        assert_eq!(player.full_name.text_bytes(), b"P5 NAME", "his own name");
+        assert_eq!((player.face2, player.shirt_number), (1, 6));
+        assert_eq!(
+            (player.passing, player.goalie_skill, player.goals_scored),
+            (0, 0, 0)
+        );
+        // An injured substitute: an empty seat, his index the place.
+        let mut injured = team.clone();
+        injured.set_cards_injuries(5, 0x40);
+        let mut player = DosPlayerGame {
+            shirt_number: 9,
+            ..DosPlayerGame::default()
+        };
+        let record = player_record_of(&injured, 5);
+        long_bench_place(&mut player, 20, Some((5, record)), &set_up).expect("seated");
+        let empty = DosPlayerGame {
+            skip: 1,
+            player_index: 20,
+            position: -1,
+            ..DosPlayerGame::default()
+        };
+        assert_eq!(player, empty, "an injured substitute left out");
+        // Past the bench too; no player an empty seat.
+        let short = TeamSetUp {
+            bench_size: 5,
+            ..set_up
+        };
+        let mut player = DosPlayerGame::default();
+        long_bench_place(&mut player, 20, Some((5, record_of(5))), &short).expect("seated");
+        assert_eq!(player, empty, "past the bench");
+        let mut player = DosPlayerGame::default();
+        long_bench_place(&mut player, 20, None, &set_up).expect("empty");
+        assert_eq!(player, empty, "no player");
+    }
+
+    /// Player record `index` of `team`.
+    fn player_record_of(team: &MatchTeam, index: u8) -> &[u8] {
+        let from = PLAYERS_AT + usize::from(index) * PLAYER_LEN;
+        &team.image()[from..from + PLAYER_LEN]
     }
 }

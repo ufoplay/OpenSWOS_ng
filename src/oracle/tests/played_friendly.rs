@@ -114,6 +114,7 @@ proptest! {
             day: (Day { season, seed: day_seed, phase: 0 }, random_seed),
             mod_rules: ModRules::NONE,
             stoppage: None,
+            long_bench: None,
         };
         let (mut played, _) = kick_off_friendly(&friendly).expect("kicked off");
         // Upstream's: the state and rules before the set-up as `InitAndPlayGame` leaves them.

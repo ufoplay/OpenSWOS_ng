@@ -4,7 +4,8 @@
 //! [`RunningCompetition`](crate::competition::running::RunningCompetition) is: an index past an
 //! array's end reaches the bytes after it, as the C does. A selected team's record is 684 bytes
 //! (16 players); the career club's 1,292 (its 16 reserves after them), and its line-up is its
-//! own (`_currentMatchPlayers`), not its record's.
+//! own (`_currentMatchPlayers`), not its record's; a world's club in a match with a long bench as
+//! many, its players past its 16 after them ([`MatchTeam::squad`]).
 
 use openswos_common::ByteWriter;
 use openswos_team_resource::{
@@ -25,6 +26,10 @@ pub const PLAYERS: usize = PLAYERS_PER_TEAM;
 
 /// The places of the career club's line-up (`_currentMatchPlayers[32]`).
 pub const CAREER_LINE_UP: usize = 32;
+
+/// The players a world's club holds at most, its 16 and those past them a long bench reaches
+/// (src/squad_extras.c `16 + SQX_MAX`).
+const SQUAD_PLAYERS: usize = 30;
 
 /// The offset of the first player's record (`sizeof(TeamFile)`).
 const PLAYERS_OFFSET: usize = TEAM_HEADER_LEN;
@@ -110,6 +115,27 @@ impl MatchTeam {
         let mut selected = Self::selected(&image);
         selected.set_global_number(team.global_number.0);
         selected
+    }
+
+    /// A world's club `image` holds with its players past its 16 after its record's (a long
+    /// bench's: src/squad_extras.c `SquadExtras_BenchRecord`'s, the session's kept copy),
+    /// fielding its record's line-up; a player it does not have of no name.
+    #[must_use]
+    pub fn squad(image: &[u8; CAREER_RECORD_LEN]) -> Self {
+        Self {
+            image: Box::new(*image),
+            career: None,
+        }
+    }
+
+    /// Whether record `slot` past the 16 is a world club's player a long bench reaches
+    /// (`SquadExtras_BenchRecord`): a squad's ([`Self::squad`]) up to its 30, of a name.
+    #[must_use]
+    pub fn holds_extra(&self, slot: usize) -> bool {
+        self.career.is_none()
+            && (PLAYERS..SQUAD_PLAYERS).contains(&slot)
+            && slot < self.records()
+            && self.name_byte(slot, 0) != 0
     }
 
     /// The career club `image` holds, fielding `line_up`.
@@ -349,6 +375,31 @@ mod tests {
             (team.cards_injuries(1), team.price(1)),
             (141, 146_u8.cast_signed())
         );
+    }
+
+    #[test]
+    fn a_squad_reaches_its_named_players_past_its_16_up_to_its_30() {
+        let mut image = [0; CAREER_RECORD_LEN];
+        for slot in [0, 16, 29, 30] {
+            image[PLAYERS_OFFSET + slot * PLAYER_LEN + PLAYER_NAME] = b'A';
+        }
+        let squad = MatchTeam::squad(&image);
+        assert!(!squad.is_career());
+        assert_eq!(squad.records(), 2 * PLAYERS);
+        assert!(squad.holds_extra(16) && squad.holds_extra(29));
+        assert!(!squad.holds_extra(0), "one of its 16");
+        assert!(!squad.holds_extra(17), "one of no name");
+        assert!(!squad.holds_extra(30), "past its 30");
+        let selected = MatchTeam::selected(&[b'A'; RECORD_LEN]);
+        assert!(!selected.holds_extra(16), "a selected team's 16 only");
+        let career = MatchTeam::career(
+            &image,
+            CareerLineUp {
+                order: [0; CAREER_LINE_UP],
+                players: 30,
+            },
+        );
+        assert!(!career.holds_extra(16), "the career club's are its own");
     }
 
     #[test]

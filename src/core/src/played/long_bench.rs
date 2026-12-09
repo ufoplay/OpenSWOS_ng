@@ -16,15 +16,28 @@
 //! team, the game's custom teams or a team made from a club keep the game's). A bench of more
 //! than 5 is a long one: 15 at most, 5 changes ([`BenchStart`]: `LongBench_MatchStart`); one of
 //! 5 or fewer names that many. A training game and a national team's career keep the game's.
-//! The places it gives, the pre-match screen's own order of a friendly's club and the names'
-//! sprites are #6d4b's and the view's.
+//!
+//! A long bench's places past the 16 (M8 #6d4b: upstream `LongBench_InitPlace`) seat the career
+//! club's players by its order up to its players ([`career_seats`]), another club's by its own
+//! order or its 16 then its players past them ([`club_seats`], the club's team a
+//! [`squad`] holding them); a friendly club keeps its own order of its places
+//! ([`FriendlyOrders`]: the pre-match screen's, the view's). The names' sprites, the front row
+//! and the replays' places are the view's.
+
+mod own_order;
 
 use std::ops::RangeInclusive;
 
 use openswos_common::TeamFileNumber;
 use openswos_world_rules_resource::{Benches, DivisionBench, TitleBench};
 
+pub use own_order::{
+    FriendlyOrders, LINE_UP, OrderCandidate, OrderClub, OrderGame, keeps_own_order,
+};
+
 use crate::match_engine::rules::BenchPlaces;
+use crate::match_engine::team_set_up::LONG_BENCH_PLACES;
+use crate::sim::{CAREER_RECORD_LEN, MatchTeam, PLAYER_LEN, RECORD_LEN};
 use crate::world::{TeamNumbering, World};
 
 /// The game's custom teams' file (`CN_CUSTOM`, TEAM.072): they keep the game's bench.
@@ -48,6 +61,15 @@ const LONG_BENCH_CHANGES: u16 = 5;
 
 /// A team's starters: a long bench's places are they and its substitutes.
 const STARTERS: u16 = 11;
+
+/// The game's places of a team: a long bench's seats are past them (`LB_GAME_PLACES`).
+const GAME_PLACES: usize = 16;
+
+/// A world club's players' indices past its 16 (`16 + SQX_MAX`'s).
+const EXTRA_INDICES: std::ops::Range<u16> = 16..30;
+
+/// The offset of a team record's first player (`sizeof(TeamFile)`).
+const FIRST_PLAYER: usize = 76;
 
 /// A club as a bench reads it: its team file number (`countryNumber`) and its division
 /// (`league`).
@@ -270,6 +292,60 @@ impl<'a> LongBenches<'a> {
         }
         own.map(of_division)
     }
+}
+
+/// The career club's long bench's seats past the 16 (upstream `LongBench_InitPlace`'s managed
+/// club's: `GetPlayerAtIndex`): each place's player by its `order` up to its `players`, none
+/// past them.
+#[must_use]
+pub fn career_seats(order: &[u8], players: u16) -> [Option<u8>; LONG_BENCH_PLACES] {
+    std::array::from_fn(|seat| {
+        let place = GAME_PLACES + seat;
+        (place < usize::from(players))
+            .then(|| order.get(place).copied())
+            .flatten()
+    })
+}
+
+/// Another club's long bench's seats past the 16 (upstream `LongBench_InitPlace`'s other
+/// club's): each place's player by `order` (its own order, `LongBench_FrOrder`; else its 16
+/// then its players past them, `SquadExtras_BenchPlayer`'s), none past them or for a player
+/// past its 16 its `team` does not hold (`SquadExtras_BenchRecord`).
+#[must_use]
+pub fn club_seats(team: &MatchTeam, order: &[u8]) -> [Option<u8>; LONG_BENCH_PLACES] {
+    std::array::from_fn(|seat| {
+        order
+            .get(GAME_PLACES + seat)
+            .copied()
+            .filter(|&index| usize::from(index) < GAME_PLACES || team.holds_extra(index.into()))
+    })
+}
+
+/// A world club's team for a match with a long bench: its `record`, then its players past its
+/// 16 at their indices (`extras`: each one's index and record, `SquadExtras_BenchPlayer`'s; one
+/// of an index outside them left out).
+#[must_use]
+pub fn squad(record: &[u8; RECORD_LEN], extras: &[(u16, [u8; PLAYER_LEN])]) -> MatchTeam {
+    let mut image = [0; CAREER_RECORD_LEN];
+    image[..RECORD_LEN].copy_from_slice(record);
+    for (index, player) in extras {
+        if EXTRA_INDICES.contains(index) {
+            let at = FIRST_PLAYER + usize::from(*index) * PLAYER_LEN;
+            image[at..at + PLAYER_LEN].copy_from_slice(player);
+        }
+    }
+    MatchTeam::squad(&image)
+}
+
+/// A club's places as a long bench seats them without an own order: its record's line-up, then
+/// its players past its 16 in order (`extras`' indices).
+#[must_use]
+pub fn record_order(line_up: &[u8; LINE_UP], extras: &[(u16, [u8; PLAYER_LEN])]) -> Vec<u8> {
+    line_up
+        .iter()
+        .copied()
+        .chain(extras.iter().map(|(index, _)| index.to_le_bytes()[0]))
+        .collect()
 }
 
 /// A country's own bench (`country_bench`): its first listed, none without.
@@ -625,5 +701,40 @@ mod tests {
                 counted: 5,
             }
         );
+    }
+
+    /// A player record named `name`.
+    fn named(name: &[u8]) -> [u8; PLAYER_LEN] {
+        let mut record = [0; PLAYER_LEN];
+        record[3..3 + name.len()].copy_from_slice(name);
+        record
+    }
+
+    #[test]
+    fn the_career_club_seats_its_order_up_to_its_players() {
+        let order: Vec<u8> = (0..32).rev().collect();
+        let seats = career_seats(&order, 19);
+        assert_eq!(&seats[..4], &[Some(15), Some(14), Some(13), None]);
+        assert_eq!(career_seats(&order, 0), [None; LONG_BENCH_PLACES]);
+        assert_eq!(career_seats(&order[..17], 30)[1], None, "past its order");
+    }
+
+    #[test]
+    fn another_club_seats_its_order_s_players_its_squad_holds() {
+        let record = [0; RECORD_LEN];
+        let extras = [(16, named(b"A")), (18, named(b"B")), (40, named(b"C"))];
+        let team = squad(&record, &extras);
+        assert!(team.holds_extra(16) && team.holds_extra(18));
+        assert!(!team.holds_extra(17), "none of his index");
+        let line_up: [u8; LINE_UP] = std::array::from_fn(|at| u8::try_from(at).expect("16"));
+        let order = record_order(&line_up, &extras[..2]);
+        assert_eq!(&order[15..], &[15, 16, 18]);
+        let seats = club_seats(&team, &order);
+        assert_eq!(&seats[..3], &[Some(16), Some(18), None]);
+        // An own order: one of the 16 past them seated, one the squad does not hold not.
+        let mut own = order.clone();
+        own[16] = 3;
+        own[17] = 17;
+        assert_eq!(&club_seats(&team, &own)[..2], &[Some(3), None]);
     }
 }

@@ -5,7 +5,7 @@ use openswos_common::ByteWriter;
 use openswos_core::match_engine::kits::FileKits;
 use openswos_core::match_engine::rules::PitchSurface;
 use openswos_core::match_engine::start::{PitchChoice, StartTeam};
-use openswos_core::match_engine::team_set_up::NONE_PICKED;
+use openswos_core::match_engine::team_set_up::{LONG_BENCH_PLACES, NONE_PICKED};
 use openswos_core::sim::MatchTeam;
 use openswos_hil_resource::{TeamGame, WordOrder};
 use openswos_oracle::match_call::{TEAM_GAME, TEAM_NAME, TEAM_RECORD};
@@ -183,6 +183,7 @@ pub fn start_team(record: &[u8; TEAM_RECORD], pick: u16, name: [u8; TEAM_NAME]) 
         picked: [pick, NONE_PICKED],
         name,
         training_own: false,
+        bench: [None; LONG_BENCH_PLACES],
         kits: FileKits::of_record(record),
     }
 }

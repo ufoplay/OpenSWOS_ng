@@ -14,6 +14,7 @@ mod subs;
 use thiserror::Error;
 
 pub use draw::draw_bench_and_subs_menu;
+pub(crate) use places::{player as place_player, set_player as set_place_player};
 
 use openswos_game_style::{GameStyle, Release};
 

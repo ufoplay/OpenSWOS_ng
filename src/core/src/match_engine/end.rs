@@ -11,9 +11,12 @@
 //! A world's computer clubs field available players for the match (`WorldRules_CpuLineupsBegin`,
 //! `WorldRules_CpuLineupsEnd`): the files are swapped before the match's teams are set up
 //! ([`field_available`](crate::sim::field_available)) and put back after its end
-//! ([`restore_order`](crate::sim::restore_order)). The career club's players' records after it
-//! (`UpdateCareerPlayerStatsAfterMatch`) and a long bench's places past the 16 are the career's
-//! (M7); the menus' music after it is the view's.
+//! ([`restore_order`](crate::sim::restore_order)). A long bench's places past the 16 are kept as
+//! the 16 are (src/long_bench.c `LongBench_Record`, M8 #6d4b): the career club's in its records,
+//! a world club's players past its 16 in its squad's ([`MatchTeam::squad`]: the caller's to keep
+//! as the session's copy). The career club's players' records after it
+//! (`UpdateCareerPlayerStatsAfterMatch`) are the career's (M7); the menus' music after it is the
+//! view's.
 
 use thiserror::Error;
 
@@ -21,7 +24,9 @@ use openswos_hil_resource::{DosPlayerGame, TeamGame};
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 
-use super::rules::MatchRules;
+use super::bench::place_player;
+use super::portable::TeamSide;
+use super::rules::{BenchPlaces, MatchRules};
 use super::state::MatchState;
 use crate::sim::{
     ComputerStatuses, GameType, KeeperDraws, KeeperRoll, MatchTeam, ModRules, SimError, SimRules,
@@ -30,6 +35,9 @@ use crate::sim::{
 
 /// The places a team's record holds (`LB_GAME_PLACES`).
 const PLACES: usize = 16;
+
+/// A long bench's places past the 16 at most, each team's (`LB_EXTRA_PLACES`).
+const LONG_BENCH_PLACES: u16 = 10;
 
 /// A team's match's flag set when it played a training game (`andWith0xFE`'s bit 0).
 const PLAYED_FLAG: u8 = 0x01;
@@ -89,6 +97,83 @@ pub enum EndError {
     /// The statuses cannot be counted down.
     #[error("the countdown: {0}")]
     Countdown(SimError),
+    /// A team's places past a long bench's (upstream reads past them).
+    #[error("{0} places are past a long bench's")]
+    PastLongBench(u16),
+    /// A long bench's places in a match without one.
+    #[error("the match's {0} places are a long bench's, it has none")]
+    NoLongBench(u16),
+}
+
+/// A team's places at the match's end (upstream's loops over `LongBench_Places()` by
+/// `LongBench_Player`): its game record's 16, a long bench's past them.
+#[derive(Debug, Clone, Copy)]
+pub struct TeamPlaces<'a> {
+    /// Its game record.
+    pub game: &'a TeamGame,
+    /// A long bench's places past the 16, none without one.
+    pub long_bench: &'a [DosPlayerGame],
+}
+
+impl<'a> TeamPlaces<'a> {
+    /// The game's 16 places of `game` alone.
+    #[must_use]
+    pub fn game(game: &'a TeamGame) -> Self {
+        Self {
+            game,
+            long_bench: &[],
+        }
+    }
+
+    /// Its places from the last to the first, as upstream's loops run.
+    fn last_first(&self) -> impl Iterator<Item = &'a DosPlayerGame> {
+        self.long_bench
+            .iter()
+            .rev()
+            .chain(self.game.players[..PLACES].iter().rev())
+    }
+}
+
+/// `side`'s long bench's places past the 16 up to `places`, none without one.
+///
+/// # Errors
+///
+/// [`EndError`] when the places are past a long bench's or the match has none.
+pub fn long_bench_places(
+    state: &MatchState,
+    side: TeamSide,
+    places: BenchPlaces,
+) -> Result<Vec<DosPlayerGame>, EndError> {
+    let first = u16::try_from(PLACES).expect("16 places");
+    if places.0 <= first {
+        return Ok(Vec::new());
+    }
+    if places.0 > first + LONG_BENCH_PLACES {
+        return Err(EndError::PastLongBench(places.0));
+    }
+    if state.long_bench.is_none() {
+        return Err(EndError::NoLongBench(places.0));
+    }
+    Ok((first..places.0)
+        .map(|place| place_player(state, side, place).expect("a long bench's place"))
+        .collect())
+}
+
+/// The two teams' places: their 16 and their long benches.
+fn team_places<'a>(
+    state: &'a MatchState,
+    [top, bottom]: &'a [Vec<DosPlayerGame>; 2],
+) -> [TeamPlaces<'a>; 2] {
+    [
+        TeamPlaces {
+            game: &state.teams.top_team_in_game,
+            long_bench: top,
+        },
+        TeamPlaces {
+            game: &state.teams.bottom_team_in_game,
+            long_bench: bottom,
+        },
+    ]
 }
 
 /// The match's end kept in its teams' files `[top, bottom]` (upstream
@@ -108,16 +193,19 @@ pub fn end_match(
     if end.canceled {
         return Ok(());
     }
-    let games = [
-        &state.teams.top_team_in_game,
-        &state.teams.bottom_team_in_game,
+    let long_benches = [
+        long_bench_places(state, TeamSide::Top, rules.bench_places)?,
+        long_bench_places(state, TeamSide::Bottom, rules.bench_places)?,
     ];
     if rules.training {
         for file in [&mut *top, &mut *bottom] {
             file.set_match_flags(file.match_flags() | PLAYED_FLAG);
         }
-        for (game, file) in games.into_iter().zip([&mut *top, &mut *bottom]) {
-            update_player_injuries(game, file, end.computer)?;
+        for (team, file) in team_places(state, &long_benches)
+            .into_iter()
+            .zip([&mut *top, &mut *bottom])
+        {
+            update_player_injuries(team, file, end.computer)?;
         }
         return Ok(());
     }
@@ -134,15 +222,14 @@ pub fn end_match(
         draws: keepers,
         rng: &rng,
     };
-    let games = [
-        &state.teams.top_team_in_game,
-        &state.teams.bottom_team_in_game,
-    ];
-    for (game, file) in games.into_iter().zip([top, bottom]) {
-        accumulate_goals(game, file, column)?;
-        update_player_injuries(game, file, end.computer)?;
-        keeper_after_match(game, file, rules, &mut roll)?;
-        apply_player_status(game, file, (rules, end))?;
+    for (team, file) in team_places(state, &long_benches)
+        .into_iter()
+        .zip([top, bottom])
+    {
+        accumulate_goals(team, file, column)?;
+        update_player_injuries(team, file, end.computer)?;
+        keeper_after_match(team.game, file, rules, &mut roll)?;
+        apply_player_status(team, file, (rules, end))?;
     }
     Ok(())
 }
@@ -178,7 +265,8 @@ pub fn count_down(
 }
 
 /// The record of `player` in `file` (upstream `LongBench_Record`), none for no player (an index
-/// below 0) or a selected team's past its 16 (a long bench's, none here).
+/// below 0) or another club's past its 16 its squad does not hold
+/// ([`MatchTeam::holds_extra`]: `SquadExtras_BenchRecord`).
 ///
 /// # Errors
 ///
@@ -187,7 +275,7 @@ fn record_slot(player: &DosPlayerGame, file: &MatchTeam) -> Result<Option<usize>
     let Ok(slot) = usize::try_from(player.player_index) else {
         return Ok(None);
     };
-    if slot >= PLACES && !file.is_career() {
+    if slot >= PLACES && !file.is_career() && !file.holds_extra(slot) {
         return Ok(None);
     }
     if slot >= file.records() {
@@ -203,15 +291,15 @@ fn record_slot(player: &DosPlayerGame, file: &MatchTeam) -> Result<Option<usize>
 ///
 /// [`EndError`] when a player's record or the column is past the team's.
 pub fn accumulate_goals(
-    game: &TeamGame,
+    team: TeamPlaces<'_>,
     file: &mut MatchTeam,
     column: u16,
 ) -> Result<(), EndError> {
     let own = file
         .own_goals()
-        .wrapping_add(game.num_own_goals.to_le_bytes()[0]);
+        .wrapping_add(team.game.num_own_goals.to_le_bytes()[0]);
     file.set_own_goals(own);
-    for player in game.players[..PLACES].iter().rev() {
+    for player in team.last_first() {
         if player.goals_scored == 0 {
             continue;
         }
@@ -237,14 +325,14 @@ pub fn accumulate_goals(
 ///
 /// [`EndError::PastRecords`] when a player's record is past the team's.
 pub fn update_player_injuries(
-    game: &TeamGame,
+    team: TeamPlaces<'_>,
     file: &mut MatchTeam,
     computer: ComputerStatuses,
 ) -> Result<(), EndError> {
     if computer_kept(file, computer.injuries) {
         return Ok(());
     }
-    for player in game.players[..PLACES].iter().rev() {
+    for player in team.last_first() {
         if player.skip != 0 || player.is_injured == 0 {
             continue;
         }
@@ -304,14 +392,14 @@ fn computer_kept(file: &MatchTeam, open: bool) -> bool {
 ///
 /// [`EndError::PastRecords`] when a player's record is past the team's.
 pub fn apply_player_status(
-    game: &TeamGame,
+    team: TeamPlaces<'_>,
     file: &mut MatchTeam,
     (rules, end): (&MatchRules, &MatchEnd),
 ) -> Result<(), EndError> {
     if rules.training || computer_kept(file, end.computer.cards) {
         return Ok(());
     }
-    for player in game.players[..PLACES].iter().rev() {
+    for player in team.last_first() {
         if player.skip != 0 || player.num_yellow_cards == 0 {
             continue;
         }
@@ -568,7 +656,12 @@ mod tests {
             drawn_cards: false,
             ..END
         };
-        apply_player_status(game, &mut league, (&MatchRules::default(), &undrawn)).expect("kept");
+        apply_player_status(
+            TeamPlaces::game(game),
+            &mut league,
+            (&MatchRules::default(), &undrawn),
+        )
+        .expect("kept");
         assert_eq!(
             league.cards_injuries(2),
             0,
@@ -577,18 +670,23 @@ mod tests {
         let mut booked = state.clone();
         booked.teams.top_team_in_game.players[0].num_yellow_cards = 2;
         let game = &booked.teams.top_team_in_game;
-        apply_player_status(game, &mut league, (&MatchRules::default(), &undrawn)).expect("kept");
+        apply_player_status(
+            TeamPlaces::game(game),
+            &mut league,
+            (&MatchRules::default(), &undrawn),
+        )
+        .expect("kept");
         assert_eq!(league.cards_injuries(2), 0x08, "two");
         let cup = MatchRules {
             cards_track: 1,
             ..MatchRules::default()
         };
         let mut cup_file = file();
-        apply_player_status(game, &mut cup_file, (&cup, &END)).expect("kept");
+        apply_player_status(TeamPlaces::game(game), &mut cup_file, (&cup, &END)).expect("kept");
         assert_eq!(cup_file.cards_injuries(2), 1, "one fewer");
         let mut computer = file();
         computer.set_controls(u8::from(TeamControls::Computer));
-        apply_player_status(game, &mut computer, (&cup, &END)).expect("kept");
+        apply_player_status(TeamPlaces::game(game), &mut computer, (&cup, &END)).expect("kept");
         assert_eq!(computer.cards_injuries(2), 0, "a computer club's: not kept");
     }
 
@@ -615,14 +713,74 @@ mod tests {
     }
 
     #[test]
+    fn a_long_bench_s_places_are_kept_in_the_club_s_squad_past_its_16() {
+        let state = MatchState::at_start(crate::match_engine::state::Shape {
+            long_bench: true,
+            ..crate::match_engine::state::Shape::default()
+        });
+        let mut extra = state.teams.top_team_in_game.players[0].clone();
+        (extra.player_index, extra.goals_scored) = (20, 3);
+        (extra.is_injured, extra.injuries_bitfield) = (1, 0x40);
+        let mut image = [0; CAREER_RECORD_LEN];
+        image[..RECORD_LEN].copy_from_slice(file().image());
+        // Player 20 named: a player of the squad's.
+        image[76 + 20 * 38 + 3] = b'X';
+        let mut squad = MatchTeam::squad(&image);
+        let bench = [extra.clone()];
+        let team = TeamPlaces {
+            game: &state.teams.top_team_in_game,
+            long_bench: &bench,
+        };
+        accumulate_goals(team, &mut squad, 1).expect("kept");
+        update_player_injuries(team, &mut squad, END.computer).expect("kept");
+        assert_eq!(squad.goals(20, 1), 3, "his goals in his record past the 16");
+        assert_eq!(squad.cards_injuries(20), 0x40, "his injuries");
+        // A selected team's: none past its 16.
+        let mut selected = file();
+        accumulate_goals(team, &mut selected, 1).expect("kept");
+        assert_eq!(selected.image(), file().image(), "nothing kept");
+    }
+
+    #[test]
+    fn a_long_bench_s_places_are_read_up_to_its_own() {
+        let state = MatchState::at_start(crate::match_engine::state::Shape {
+            long_bench: true,
+            ..crate::match_engine::state::Shape::default()
+        });
+        let places = long_bench_places(&state, TeamSide::Top, BenchPlaces(20)).expect("read");
+        assert_eq!(places.len(), 4);
+        assert_eq!(
+            long_bench_places(&state, TeamSide::Top, BenchPlaces(16)).map(|places| places.len()),
+            Ok(0)
+        );
+        assert_eq!(
+            long_bench_places(&state, TeamSide::Top, BenchPlaces(27)),
+            Err(EndError::PastLongBench(27))
+        );
+        assert_eq!(
+            long_bench_places(&MatchState::default(), TeamSide::Top, BenchPlaces(17)),
+            Err(EndError::NoLongBench(17))
+        );
+    }
+
+    #[test]
     fn a_goals_column_reaches_the_next_records_not_past_the_team_s() {
         let state = played();
         let mut team = file();
         // Column 5 of record 2: record 3's first byte, as upstream writes it.
-        accumulate_goals(&state.teams.top_team_in_game, &mut team, 5).expect("kept");
+        accumulate_goals(
+            TeamPlaces::game(&state.teams.top_team_in_game),
+            &mut team,
+            5,
+        )
+        .expect("kept");
         assert_eq!(team.nationality(3), 2);
         assert_eq!(
-            accumulate_goals(&state.teams.top_team_in_game, &mut team, 600),
+            accumulate_goals(
+                TeamPlaces::game(&state.teams.top_team_in_game),
+                &mut team,
+                600
+            ),
             Err(EndError::PastColumns(600))
         );
     }

@@ -19,7 +19,8 @@ use match_harness::{Setting, alike_answer, random_state, tactics};
 use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::state::{MatchState, Shape};
 use openswos_core::match_engine::team_set_up::{
-    NONE_PICKED, TeamSetUp, TeamSource, in_game_player, init_in_game_team, name_and_face,
+    LONG_BENCH_PLACES, NONE_PICKED, TeamSetUp, TeamSource, in_game_player, init_in_game_team,
+    name_and_face,
 };
 use openswos_core::sim::MatchTeam;
 use openswos_hil_resource::{DosPlayerGame, TeamGame};
@@ -232,6 +233,7 @@ proptest! {
             picked: [picked[at], if current { picked[2] } else { NONE_PICKED }],
             name: if training { names[at] } else { name },
             training_own: training && current,
+            bench: [None; LONG_BENCH_PLACES],
         };
         let set_up = TeamSetUp {
             equal_teams: equal_teams.filter(|_| !career),

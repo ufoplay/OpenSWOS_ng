@@ -183,6 +183,7 @@ proptest! {
             ],
             kits_chosen,
             set_up,
+            counted_bench: set_up.bench_size,
             value_mode: 0,
             friendly: false,
             career: false,

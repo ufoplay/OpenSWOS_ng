@@ -10,20 +10,25 @@
 //! not, every game type, a training game, in 1996-97's game or a world of the SWOS 96/97 Mod's
 //! rules. The state, the files and the keepers' generator after alike. Cases ours refuses (a
 //! line-up or a goals' column past the team's) or upstream reads and writes past the records (a
-//! keeper's record past them) are left out.
+//! keeper's record past them) are left out. Now and then the match has a long bench (M8 #6d4b:
+//! 17 to 26 places), its places past the 16 kept as theirs are (`LongBench_Record`: none of a
+//! selected team's past its 16).
 #![cfg(not(oracle_unavailable))]
 
 mod match_harness;
 mod world_setup;
 
 use match_harness::{Setting, WorldSetting, alike_answer, random_state};
+use openswos_common::{ByteReader, ByteWriter};
 use openswos_core::match_engine::end::{
-    MatchEnd, accumulate_goals, apply_player_status, count_down, keeper_after_match,
-    update_player_injuries,
+    MatchEnd, TeamPlaces, accumulate_goals, apply_player_status, count_down, keeper_after_match,
+    long_bench_places, update_player_injuries,
 };
-use openswos_core::match_engine::rules::MatchRules;
+use openswos_core::match_engine::portable::TeamSide;
+use openswos_core::match_engine::rules::{BenchPlaces, MatchRules};
 use openswos_core::match_engine::state::{MatchState, Shape};
 use openswos_core::sim::{ComputerStatuses, GameType, KeeperDraws, KeeperRoll, MatchTeam};
+use openswos_hil_resource::{DosPlayerGame, PLAYER_GAME_LEN};
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::{AfterMatch, EndBuild, MatchFn, TEAM_RECORD};
 use openswos_oracle::world_rules::KeeperWorld;
@@ -54,6 +59,12 @@ const GAME_TYPES: u16 = 5;
 
 /// The goals' columns drawn: a record's five, and past them.
 const COLUMNS: u16 = 8;
+
+/// A long bench's places drawn: past the game's 16, up to 26.
+const LONG_BENCH: std::ops::RangeInclusive<u16> = 17..=26;
+
+/// A long bench's places past the 16, each team's (`LB_EXTRA_PLACES`).
+const LONG_BENCH_SEATS: usize = 10;
 
 /// A team file: random bytes, its controls drawn, its line-up mostly within its records.
 fn record() -> impl Strategy<Value = [u8; TEAM_RECORD]> {
@@ -136,21 +147,28 @@ fn ours(
         state.teams.top_team_in_game.clone(),
         state.teams.bottom_team_in_game.clone(),
     ];
+    let benches = [TeamSide::Top, TeamSide::Bottom]
+        .map(|side| long_bench_places(state, side, rules.bench_places).expect("its places"));
+    let places: Vec<TeamPlaces<'_>> = games
+        .iter()
+        .zip(&benches)
+        .map(|(game, long_bench)| TeamPlaces { game, long_bench })
+        .collect();
     let files = [&mut *top, &mut *bottom];
     match step {
         AfterMatch::Countdown => count_down(state, rules, files, end).is_ok(),
-        AfterMatch::Goals(column) => games
+        AfterMatch::Goals(column) => places
             .iter()
             .zip(files)
-            .all(|(game, file)| accumulate_goals(game, file, column).is_ok()),
-        AfterMatch::Injuries => games
+            .all(|(team, file)| accumulate_goals(*team, file, column).is_ok()),
+        AfterMatch::Injuries => places
             .iter()
             .zip(files)
-            .all(|(game, file)| update_player_injuries(game, file, end.computer).is_ok()),
-        AfterMatch::Status => games
+            .all(|(team, file)| update_player_injuries(*team, file, end.computer).is_ok()),
+        AfterMatch::Status => places
             .iter()
             .zip(files)
-            .all(|(game, file)| apply_player_status(game, file, (rules, end)).is_ok()),
+            .all(|(team, file)| apply_player_status(*team, file, (rules, end)).is_ok()),
         AfterMatch::Keepers => {
             let mut rng = Rng::default();
             rng.primary = state.generators.primary;
@@ -185,9 +203,22 @@ proptest! {
         ),
         (code, computer, drawn_cards) in (0..GAME_TYPES, any::<(bool, bool)>(), prop::bool::weighted(0.8)),
         world in prop::option::weighted(0.5, world()),
+        (places, bench_players) in (
+            prop::option::weighted(0.3, LONG_BENCH),
+            prop::collection::vec(player(), 2 * LONG_BENCH_SEATS),
+        ),
     ) {
         let mut oracle = Oracle::lock();
-        let mut state = random_state(&mut oracle, seed, Shape::default());
+        let shape = Shape { long_bench: places.is_some(), ..Shape::default() };
+        let mut state = random_state(&mut oracle, seed, shape);
+        let drawn_into = |player: &mut DosPlayerGame, drawn: &(i8, bool, bool, i8, i8)| {
+            let &(index, skip, injured, cards, goals) = drawn;
+            player.player_index = index;
+            player.skip = i8::from(skip);
+            player.is_injured = i8::from(injured);
+            player.num_yellow_cards = cards;
+            player.goals_scored = goals;
+        };
         let teams = &mut state.teams;
         for (player, drawn) in teams
             .top_team_in_game
@@ -196,18 +227,30 @@ proptest! {
             .chain(teams.bottom_team_in_game.players.iter_mut())
             .zip(&players)
         {
-            let &(index, skip, injured, cards, goals) = drawn;
-            player.player_index = index;
-            player.skip = i8::from(skip);
-            player.is_injured = i8::from(injured);
-            player.num_yellow_cards = cards;
-            player.goals_scored = goals;
+            drawn_into(player, drawn);
+        }
+        if let Some(long) = state.long_bench.as_mut() {
+            let (records, _) = long.lb_extra.as_chunks_mut::<PLAYER_GAME_LEN>();
+            for (record, drawn) in records.iter_mut().zip(&bench_players) {
+                let mut player =
+                    DosPlayerGame::read(&mut ByteReader::new(record)).expect("a record");
+                drawn_into(&mut player, drawn);
+                let mut writer = ByteWriter::new();
+                player.write(&mut writer);
+                record.copy_from_slice(&writer.into_bytes());
+            }
         }
         let mut records = [files.0, files.1];
         // Distinct teams: `GetPlayer` finds each by its number.
         records[1][COUNTRY] = records[0][COUNTRY];
         records[1][ORDINAL] = records[0][ORDINAL] ^ 1;
-        let rules = MatchRules { cards_track, training, fixed_random: fixed, ..MatchRules::default() };
+        let rules = MatchRules {
+            cards_track,
+            training,
+            fixed_random: fixed,
+            bench_places: places.map_or(BenchPlaces::default(), BenchPlaces),
+            ..MatchRules::default()
+        };
         // The keepers' step is a world's: every rule on when none is drawn.
         let world = world.or((step == AfterMatch::Keepers).then_some(KeeperWorld { rules: ALL_RULES, seed: 0 }));
         let mod_rules = mod_rules(world);

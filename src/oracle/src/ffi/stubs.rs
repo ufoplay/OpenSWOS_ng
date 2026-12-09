@@ -909,11 +909,21 @@ pub(crate) extern "C-unwind" fn LongBench_FrOrder(_team: u16, _count: *mut u16) 
     std::ptr::null()
 }
 
-/// A long bench's record past the team's (src/squad_extras.c `SquadExtras_BenchRecord`): none
-/// here.
+/// A long bench's record past the team's (src/squad_extras.c `SquadExtras_BenchRecord`): a long
+/// bench's test's club's player of index `index`, of a name; none here otherwise.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn SquadExtras_BenchRecord(_team: u16, _index: u16) -> *mut c_void {
-    std::ptr::null_mut()
+pub(crate) extern "C-unwind" fn SquadExtras_BenchRecord(team: u16, index: u16) -> *mut c_void {
+    /// A player record's name's first byte.
+    const NAME_AT: usize = 3;
+    bench_club(team)
+        .and_then(|(_, extras)| {
+            extras
+                .iter_mut()
+                .find(|(at, player)| *at == index && player[NAME_AT] != 0)
+        })
+        .map_or(std::ptr::null_mut(), |(_, player)| {
+            player.as_mut_ptr().cast()
+        })
 }
 
 /// The kinds of statuses a computer club's records keep (`WorldRules_CpuOpen`: its cards,
@@ -1265,11 +1275,15 @@ pub(crate) extern "C-unwind" fn World_GlobalBase(file: u8) -> u16 {
 pub(crate) static mut CAREER_TEAMS: bool = false;
 
 /// A team's record by its number (src/career_teams.c `GetTeamPointer`, which loads the team
-/// files): upstream's when a career test asks ([`CAREER_TEAMS`]: the career's held teams, the
+/// files): a long bench's test's club while it holds clubs ([`set_bench_clubs`], none for another
+/// number); upstream's when a career test asks ([`CAREER_TEAMS`]: the career's held teams, the
 /// team files never loaded); else the form's team of that number (the first's when both are), no
 /// other team loaded here.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn GetTeamPointer(team: u16) -> *mut std::ffi::c_void {
+    if let Some(record) = bench_club_record(team) {
+        return record;
+    }
     // SAFETY: plain reads of globals the lock's holder owns; the address is the C's, for it to
     // read through.
     unsafe {
@@ -1677,15 +1691,69 @@ pub(crate) extern "C-unwind" fn CustomTeam_IsEdited(team: *const c_void) -> i32 
     }
 }
 
-/// A club's bench player past its 16 (src/squad_extras.c `SquadExtras_BenchPlayer`): none here
-/// (no long bench).
+/// A club a long bench's test holds: its record, its players past its 16 (each one's index and
+/// record, in order).
+pub(crate) type BenchClub = (Box<[u8; TEAM_RECORD]>, Vec<(u16, [u8; PLAYER_FILE])>);
+
+/// A player's file record's bytes (`sizeof(PlayerFile)`).
+const PLAYER_FILE: usize = 38;
+
+/// The clubs a long bench's test holds (M8 #6d4b): `GetTeamPointer`, `GetPlayer`,
+/// `SquadExtras_BenchPlayer` and `SquadExtras_BenchRecord` answer them while any are set.
+static mut BENCH_CLUBS: Vec<BenchClub> = Vec::new();
+
+/// `clubs` the clubs [`GetTeamPointer`] and the bench's stubs answer, none to leave them.
+pub(crate) fn set_bench_clubs(clubs: Vec<BenchClub>) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { *(&raw mut BENCH_CLUBS).as_mut().expect("a global") = clubs };
+}
+
+/// The clubs a long bench's test holds, none when none are set.
+fn bench_clubs() -> Option<&'static mut Vec<BenchClub>> {
+    // SAFETY: a plain access of a global the lock's holder owns, as long as the call it serves.
+    let clubs = unsafe { (&raw mut BENCH_CLUBS).as_mut().expect("a global") };
+    (!clubs.is_empty()).then_some(clubs)
+}
+
+/// The club of team number `team` a long bench's test holds.
+fn bench_club(team: u16) -> Option<&'static mut BenchClub> {
+    bench_clubs()?
+        .iter_mut()
+        .find(|(record, _)| u16::from_be_bytes([record[0], record[1]]) == team)
+}
+
+/// A club's record by its number while a long bench's test holds clubs, none for another.
+pub(crate) fn bench_club_record(team: u16) -> Option<*mut c_void> {
+    bench_clubs()?;
+    Some(
+        bench_club(team).map_or(std::ptr::null_mut(), |(record, _)| {
+            record.as_mut_ptr().cast()
+        }),
+    )
+}
+
+/// A club's bench player past its 16 (src/squad_extras.c `SquadExtras_BenchPlayer`): the
+/// `n`-th of a long bench's test's club, his index into `index`; none here otherwise (no long
+/// bench).
+///
+/// # Safety
+///
+/// `index` is a word to write.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn SquadExtras_BenchPlayer(
-    _team: u16,
-    _n: i32,
-    _index: *mut u16,
+pub(crate) unsafe extern "C-unwind" fn SquadExtras_BenchPlayer(
+    team: u16,
+    n: i32,
+    index: *mut u16,
 ) -> *mut c_void {
-    std::ptr::null_mut()
+    let Some((_, extras)) = bench_club(team) else {
+        return std::ptr::null_mut();
+    };
+    let Some((at, player)) = usize::try_from(n).ok().and_then(|n| extras.get_mut(n)) else {
+        return std::ptr::null_mut();
+    };
+    // SAFETY: the caller's.
+    unsafe { index.write(*at) };
+    player.as_mut_ptr().cast()
 }
 
 /// A live online match's crowd (src/netplay_setup.c `NetplaySetup_TakeCrowd`): none here.
@@ -1755,8 +1823,8 @@ pub(crate) static mut _currentTeamSelectedPlayerPosition: u16 = 0;
 #[unsafe(no_mangle)]
 pub(crate) static mut _cGetPlayerAtIndexFileIdx: u16 = 0;
 
-/// A long bench's place past the game's 16 (src/long_bench.c `LongBench_InitPlace`): the
-/// career's (M7), never reached here (no long bench).
+/// A long bench's place past the game's 16 (src/long_bench.c `LongBench_InitPlace`): never
+/// reached by the other units here (no long bench; its own tests call upstream's).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn LongBench_InitPlace(
     _team: *mut std::ffi::c_void,
