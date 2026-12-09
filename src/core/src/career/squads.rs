@@ -9,7 +9,10 @@
 
 pub mod extras;
 
-pub use extras::{EXTRAS_MAX, ExtrasCache, TeamExtras, WorldSquads};
+pub use extras::{
+    BTeamError, BTeamWorld, CallUpKind, CallUpRefused, EXTRAS_MAX, ExtrasCache, ReturnContext,
+    TeamExtras, WorldSquads,
+};
 
 /// The bytes of a player's name (`playerName[23]`, `SqxLeft.name`, `BTeamCall.name`).
 pub const NAME_LEN: usize = 23;
@@ -215,6 +218,21 @@ impl BTeamCalls {
     #[must_use]
     pub fn called(&self) -> &[BTeamCall] {
         &self.called
+    }
+
+    /// A call-up listed last (`BTeam_Add`'s; its checks keep the list within
+    /// [`CALL_UPS_MAX`]).
+    pub(crate) fn push(&mut self, call: BTeamCall) {
+        self.called.push(call);
+    }
+
+    /// The call-up `at` of the list off it, the later ones moved down (`back`'s).
+    ///
+    /// # Panics
+    ///
+    /// Past the list's call-ups.
+    pub(crate) fn remove(&mut self, at: usize) -> BTeamCall {
+        self.called.remove(at)
     }
 
     /// Whether team `team`'s player `index` is called up (`BTeam_Holds`).

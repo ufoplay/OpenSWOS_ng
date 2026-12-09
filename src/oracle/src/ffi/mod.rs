@@ -5,6 +5,7 @@
 #![allow(unsafe_code)]
 
 mod appended;
+pub(crate) mod b_team;
 pub(crate) mod calendar;
 pub(crate) mod career;
 pub(crate) mod cup;
@@ -334,6 +335,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/cpu_repl_c.rs"));
     }
 
+    /// src/bteam.c.
+    pub(crate) mod bteam_c {
+        include!(concat!(env!("OUT_DIR"), "/bteam_c.rs"));
+    }
+
     /// src/world_finance.c.
     pub(crate) mod world_finance_c {
         include!(concat!(env!("OUT_DIR"), "/world_finance_c.rs"));
@@ -609,6 +615,9 @@ pub(crate) fn reset() {
     black_box(squad_extras::BTeam_Holds as extern "C-unwind" fn(_, _) -> _);
     black_box(squad_extras::SquadExtras_Left as unsafe extern "C-unwind" fn(_, _, _));
     black_box(squad_extras::ModApi_Setting as extern "C-unwind" fn(_, _, _) -> _);
+    black_box(squad_extras::SquadExtras_Count as extern "C-unwind" fn(_) -> _);
+    black_box(b_team::DataJson_LoadTeamBorn as unsafe extern "C-unwind" fn(_, _, _, _) -> _);
+    black_box(engine::World_SeasonYear as extern "C-unwind" fn(_) -> _);
     black_box(stubs::LeaguePhase_InstallCups as extern "C-unwind" fn(_));
     black_box(stubs::World_SyncSecondFiles as extern "C-unwind" fn());
     black_box(stubs::LeaguePhase_Sort as extern "C-unwind" fn() -> _);

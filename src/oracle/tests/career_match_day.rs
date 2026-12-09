@@ -478,6 +478,7 @@ fn halt_of(error: &MatchDayError) -> Option<u16> {
             | CalendarError::NoTeam(_)
             | CalendarError::League(_)
             | CalendarError::Computer(_)
+            | CalendarError::BTeam(_)
             | CalendarError::Endless => None,
         },
         MatchDayError::Form(_)

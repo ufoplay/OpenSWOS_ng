@@ -37,7 +37,7 @@ const TAKEN_SPOTS: std::ops::Range<usize> = 8..10;
 const NONE: u16 = u16::MAX;
 
 /// A game's first season's year (`_seasonPlaying` 96).
-const FIRST_YEAR: u8 = 96;
+pub(crate) const FIRST_YEAR: u8 = 96;
 
 /// A club's controls: the manager as its coach, as its player-coach (`teamControls` 2, 3).
 const COACH: u8 = 2;

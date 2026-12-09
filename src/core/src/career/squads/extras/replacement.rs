@@ -231,6 +231,10 @@ mod tests {
                 Vec::new()
             }
         }
+
+        fn born(&self, _: u8, _: u8) -> Vec<u16> {
+            Vec::new()
+        }
     }
 
     impl TeamFiles for Files {

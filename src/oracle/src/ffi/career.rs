@@ -610,6 +610,10 @@ fn club_record(player: *const c_void) -> Option<usize> {
 /// Called by upstream's wages, while the lock's holder runs them.
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C-unwind" fn SquadExtras_IsOwnExtra(player: *const c_void) -> i32 {
+    if super::squad_extras::live() {
+        // SAFETY: the caller's record, upstream's squads set.
+        return unsafe { super::squad_extras::is_own_extra(player) };
+    }
     // SAFETY: a plain read of a global the lock's holder owns.
     let facts = unsafe { WAGE_FACTS };
     club_record(player).map_or(0, |record| i32::from(facts[record].0))
@@ -622,6 +626,10 @@ pub(crate) unsafe extern "C-unwind" fn SquadExtras_IsOwnExtra(player: *const c_v
 /// Called by upstream's wages, while the lock's holder runs them.
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C-unwind" fn BTeam_CalledKind(player: *const c_void) -> i32 {
+    if super::squad_extras::live() {
+        // SAFETY: the caller's record, upstream's call-ups set.
+        return unsafe { super::b_team::called_kind(player) };
+    }
     // SAFETY: a plain read of a global the lock's holder owns.
     let facts = unsafe { WAGE_FACTS };
     club_record(player).map_or(0, |record| i32::from(facts[record].1))
@@ -1297,6 +1305,10 @@ static LEAVING: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
 /// world club's own players past its 16 listed as gone): recorded.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SquadExtras_OwnLeaving(slot: u16) {
+    if super::squad_extras::live() {
+        super::squad_extras::own_leaving(slot);
+        return;
+    }
     LEAVING.lock().expect("the records").push(slot);
 }
 

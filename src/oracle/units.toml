@@ -46,7 +46,8 @@ include_dirs = ["src", "include"]
 # (M7 #8l2). Whether a world plays the SWOS 96/97 Mod's rules and which (src/world_rules.c
 # `WorldRules_World`, `WorldRules_On`: the settings the test's), a career's copies of them and its
 # keepers' generator's reset are the stubs' (M8 #6b). A world's clubs' players past their 16
-# (src/save_format_json.c `DataJson_LoadTeamExtras`) are the test's (M8 #6d1).
+# (src/save_format_json.c `DataJson_LoadTeamExtras`) are the test's (M8 #6d1), as are their
+# years of birth (`DataJson_LoadTeamBorn`, M8 #6d3).
 replaced = [
     "VerifyTeamLoaded",
     "DrawMenu",
@@ -83,6 +84,7 @@ replaced = [
     "DataJson_LoadWorldTeamFile",
     "DataJson_LoadTeamFileForCountry",
     "DataJson_LoadTeamExtras",
+    "DataJson_LoadTeamBorn",
     "_allPlayerTeamsEqual",
     "_cGetPlayerAtIndexFileIdx",
     "_autoReplays",
@@ -635,6 +637,44 @@ functions = [
 renamed = ["CpuRepl_LoadedWithout", "CpuRepl_NewCareer", "CpuRepl_AfterSale"]
 variables = ["g_cpuRepl"]
 statics = []
+
+# A world's B teams' call-ups (M8 #6d3). The functions the other units call renamed `upstream_*`:
+# the oracle's stubs of their names answer them (nobody called up; the wages' call-ups the
+# test's); a test runs upstream's `BTeam_Add`, `BTeam_ReturnMatch` and `BTeam_ReturnAll` in World
+# 2026-27 on the career's globals (`ffi::b_team`: its squads of 30 upstream's, its `bteams.json`
+# read by upstream's `load` from the test's data folder, `B` read again at each call).
+[[unit]]
+path = "src/bteam.c"
+functions = [
+    "BTeam_Reset",
+    "BTeam_Holds",
+    "BTeam_CalledKind",
+    "BTeam_CodeText",
+    "BTeam_Of",
+    "BTeam_Shown",
+    "BTeam_Born",
+    "BTeam_Can",
+    "BTeam_Add",
+    "BTeam_ReturnMatch",
+    "BTeam_ReturnAll",
+    "BTeam_Browsing",
+    "BTeam_BrowseTeam",
+    "BTeam_SquadMenuInit",
+    "BTeam_PickPlayer",
+    "BTeamSquadButton",
+    "BTeam_SelfTest",
+    "BTeam_TestShowCalled",
+    "BTeam_TestRequests",
+]
+renamed = [
+    "BTeam_Reset",
+    "BTeam_Holds",
+    "BTeam_CalledKind",
+    "BTeam_ReturnMatch",
+    "BTeam_ReturnAll",
+]
+variables = ["g_bteam"]
+statics = ["B"]
 
 # A world's leagues with parallel groups at the season end (M5 #9b5c).
 [[unit]]

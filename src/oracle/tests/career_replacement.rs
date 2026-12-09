@@ -99,6 +99,10 @@ impl TeamExtras for Files {
             Vec::new()
         }
     }
+
+    fn born(&self, _: u8, _: u8) -> Vec<u16> {
+        Vec::new()
+    }
 }
 
 /// The seller's number.

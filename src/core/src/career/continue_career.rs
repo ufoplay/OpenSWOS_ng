@@ -32,6 +32,7 @@ use super::season_end::{
 use super::season_money::{SeasonMoneyError, starting_balance};
 use super::season_review::{ReviewError, chairman_opinion};
 use super::season_start::StartPlay;
+use super::squads::BTeamError;
 use super::state::CareerState;
 use super::team_file::TeamFiles;
 use super::trophies::Played;
@@ -63,6 +64,9 @@ pub enum NextSeasonError {
     /// The new season.
     #[error(transparent)]
     NewSeason(#[from] NewSeasonError),
+    /// The B team's call-ups back.
+    #[error(transparent)]
+    BTeam(#[from] BTeamError),
 }
 
 /// What a career's next season needs of the world: the season's update's, the new season's,
@@ -164,7 +168,7 @@ where
     } else {
         (state.scalars.youre_sacked == 0).then_some(ChairmanMessage::Leaving { national })
     };
-    career.season_ended(state);
+    career.season_ended(state, rng)?;
     let mut scratch = update_season(
         state,
         (&mut *competition, &mut *tournament),

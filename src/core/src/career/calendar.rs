@@ -25,6 +25,7 @@ pub use progress::{record_bracket, record_league, reset_progress};
 use super::finances::{FinanceError, WorldMoney, deduct_weeks};
 use super::match_stats::Game;
 use super::season_record::SeasonRecordError;
+use super::squads::BTeamError;
 use super::state::CareerState;
 use crate::competition::cup::{round_name, stage_name};
 use crate::competition::league::PlayError;
@@ -150,13 +151,21 @@ pub enum CalendarError {
     /// A computer club's countdown of the day.
     #[error(transparent)]
     Computer(#[from] SimError),
+    /// The B team's call-ups back.
+    #[error(transparent)]
+    BTeam(#[from] BTeamError),
 }
 
 /// What a world's own components do as a day of the calendar passes (upstream World 2026-27's;
 /// World 1996-97's none).
 pub trait CalendarComponents {
-    /// A world's B teams' call-ups for one match back (`BTeam_ReturnMatch`).
-    fn match_returned(&mut self, state: &mut CareerState);
+    /// A world's B teams' call-ups for one match back (`BTeam_ReturnMatch`:
+    /// [`WorldSquads::return_match`](super::squads::WorldSquads::return_match)), drawn by `rng`.
+    ///
+    /// # Errors
+    ///
+    /// The call-ups' [`BTeamError`].
+    fn match_returned(&mut self, state: &mut CareerState, rng: &mut Rng) -> Result<(), BTeamError>;
     /// A world's computer clubs' injuries and suspensions counted down (`WorldRules_CpuDay`:
     /// [`computer_clubs_day`](super::mod_rules::computer_clubs_day)), drawn by `rng`.
     ///
@@ -176,7 +185,9 @@ pub trait CalendarComponents {
 pub struct NoCalendarComponents;
 
 impl CalendarComponents for NoCalendarComponents {
-    fn match_returned(&mut self, _: &mut CareerState) {}
+    fn match_returned(&mut self, _: &mut CareerState, _: &mut Rng) -> Result<(), BTeamError> {
+        Ok(())
+    }
 
     fn computer_day(&mut self, _: &mut CareerState, _: &mut Rng) -> Result<(), CalendarError> {
         Ok(())
@@ -561,7 +572,7 @@ pub fn advance<M: WorldMoney>(
     fill: &mut dyn FnMut(&mut CareerState) -> Result<(), SeasonRecordError>,
     rng: &mut Rng,
 ) -> Result<(), CalendarError> {
-    components.match_returned(state);
+    components.match_returned(state, rng)?;
     components.computer_day(state, rng)?;
     if state.scalars.team_selection_key_cache_count != 0 {
         let at = usize::from(state.scalars.team_selection_key_cache_offset);

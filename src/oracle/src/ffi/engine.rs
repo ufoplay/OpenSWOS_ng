@@ -60,6 +60,26 @@ pub(crate) extern "C-unwind" fn World_FirstYear() -> u16 {
 /// 1996-97's game's first year.
 const GAME_FIRST_YEAR: u16 = 1996;
 
+/// The century the season's byte counts its years from (src/world.c `World_SeasonYear`).
+const CENTURY: u16 = 1900;
+
+/// A century's years.
+const CENTURY_YEARS: u16 = 100;
+
+/// The year of the season of byte `season_playing` (src/world.c `World_SeasonYear`, which the
+/// oracle does not compile): upstream's, of [`World_FirstYear`].
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_SeasonYear(season_playing: u8) -> u16 {
+    let year = CENTURY + u16::from(season_playing);
+    let year = if year < GAME_FIRST_YEAR {
+        year + CENTURY_YEARS
+    } else {
+        year
+    };
+    year.wrapping_add(World_FirstYear())
+        .wrapping_sub(GAME_FIRST_YEAR)
+}
+
 /// The camera set at (`x`, `y`) (src/display.c `SetCameraCoordinates`, which the oracle does not
 /// compile): upstream's simulation half, its whole parts set, x kept within the Amiga's pan of
 /// 336; the scroll's counters, render state, left alone.

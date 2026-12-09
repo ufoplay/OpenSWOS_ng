@@ -394,7 +394,7 @@ pub fn sell_player<F: TeamFiles, W: WorldSquad>(
 
 /// The bench's numbers (`SetBenchPlayersNumbers` of the club's record, `_careerTeam`): unless
 /// its team keeps its numbers, the players of its number's places 11 to 15 numbered 12 to 16.
-fn set_bench_numbers<F: TeamFiles>(
+pub(crate) fn set_bench_numbers<F: TeamFiles>(
     state: &mut CareerState,
     reader: &TeamReader<'_, F>,
 ) -> Result<(), TransferError> {

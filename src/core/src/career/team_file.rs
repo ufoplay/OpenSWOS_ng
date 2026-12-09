@@ -19,7 +19,7 @@ use crate::sim::{CAREER_LINE_UP, MatchTeam, PLAYER_LEN, PLAYERS, RECORD_LEN};
 use crate::world::TeamNumbering;
 
 /// A team record's offset of its line-up (`playerNumbers[16]`).
-const LINE_UP_AT: usize = 60;
+pub(crate) const LINE_UP_AT: usize = 60;
 
 /// The offset of a team record's first player (`sizeof(TeamFile)`).
 const FIRST_PLAYER: usize = RECORD_LEN - PLAYER_LEN * PLAYERS;

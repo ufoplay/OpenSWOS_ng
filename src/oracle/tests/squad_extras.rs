@@ -65,6 +65,10 @@ impl TeamExtras for Files {
             .cloned()
             .unwrap_or_default()
     }
+
+    fn born(&self, _: u8, _: u8) -> Vec<u16> {
+        Vec::new()
+    }
 }
 
 /// A name's field.

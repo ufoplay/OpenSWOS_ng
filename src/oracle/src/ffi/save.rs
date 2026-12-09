@@ -199,7 +199,6 @@ zero_states!(
     g_stateChampions,
     g_cupRecord,
     g_contiMainCup,
-    g_bteam,
     RI_STATE,
     CT_ST,
     CT_ED,
@@ -305,9 +304,14 @@ pub(crate) extern "C-unwind" fn Ffp_LoadedWithout() {}
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn CpuRepl_LoadedWithout() {}
 
-/// A loaded squads of 30's list (src/squad_extras.c `SquadExtras_Changed`): none kept.
+/// A loaded squads of 30's list (src/squad_extras.c `SquadExtras_Changed`): none kept, but
+/// upstream's while a test runs its call-ups (`ffi::b_team`).
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn SquadExtras_Changed() {}
+pub(crate) extern "C-unwind" fn SquadExtras_Changed() {
+    if super::squad_extras::live() {
+        super::squad_extras::changed();
+    }
+}
 
 /// The mods' section of a career save (src/mod_hooks.c `ModHooks_CareerSaveSection`): none.
 #[unsafe(no_mangle)]

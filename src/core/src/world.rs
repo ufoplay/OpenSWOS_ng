@@ -34,7 +34,7 @@ use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::{CompetitionHeader, Continent, SymbolId};
 use openswos_national_teams_json_resource::NationalTeams;
 use openswos_tmd_resource::TmdFileFormat;
-use openswos_world_package_resource::{WorldPackage, WorldTag};
+use openswos_world_package_resource::{BTeams, WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
     CopaQualifying, Finance, FinanceSettings, FirstSeasonFile, NationalSeasons, RegionWeights,
     RuleSettings, SeasonEnd,
@@ -169,6 +169,9 @@ pub struct World {
     national_seasons: Option<NationalSeasons>,
     /// Its national teams (`competitions/national_teams.json`), none for none.
     national_teams: Option<NationalTeams>,
+    /// Its B teams and their countries' call-up rules (`competitions/bteams.json`), none for
+    /// none.
+    b_teams: Option<BTeams>,
     /// Its European cups' first season's clubs' files (`rules/europe.json`), none for none.
     first_season_files: Option<Vec<FirstSeasonFile>>,
     /// The first season's clubs' records of each file the package holds (`teams/*.TMD`).
@@ -594,6 +597,13 @@ impl World {
         self.national_teams.as_ref()
     }
 
+    /// Its B teams and their countries' call-up rules (`competitions/bteams.json`; upstream
+    /// src/bteam.c `load`, every world but 96/97), none for a world without them.
+    #[must_use]
+    pub fn b_teams(&self) -> Option<&BTeams> {
+        self.b_teams.as_ref()
+    }
+
     /// Its European cups' first season's clubs' files (`rules/europe.json`), in their loading
     /// order; none for a world without them (`career::opening` reads them).
     #[must_use]
@@ -898,6 +908,10 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
             .national_teams
             .as_ref()
             .map(|document| document.teams.clone()),
+        b_teams: package
+            .bteams
+            .as_ref()
+            .map(|document| document.content.clone()),
         first_season_files: package
             .rules
             .europe
@@ -970,6 +984,24 @@ mod tests {
             (2, 3, 1, 1)
         );
         assert_eq!(world.seed_buckets().len(), 1);
+    }
+
+    #[test]
+    fn a_world_s_b_teams_are_its_package_s() {
+        let mut package = package();
+        assert_eq!(
+            World::from_package(&package)
+                .expect("a valid world")
+                .b_teams(),
+            None
+        );
+        let text =
+            br#"{"rules": [{"u23": 21}], "teams": [{"b": 2561, "parent": 2562, "rules": 0}]}"#;
+        let document =
+            openswos_world_package_resource::BTeamsDocument::read(text).expect("B teams");
+        package.bteams = Some(document.clone());
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.b_teams(), Some(&document.content));
     }
 
     #[test]

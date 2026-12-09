@@ -34,7 +34,10 @@ use crate::career::transfer::TransferError;
 use crate::career::wages::WageFacts;
 use crate::sim::{CAREER_LINE_UP, PLAYER_LEN, PLAYERS};
 
+mod b_team;
 mod replacement;
+
+pub use b_team::{BTeamError, BTeamWorld, CallUpKind, CallUpRefused, ReturnContext};
 
 /// A club's players past its 16 a world's team file holds, at most (`SQX_MAX`: 16 and 14, the
 /// game's squad of 30).
@@ -79,6 +82,11 @@ pub trait TeamExtras {
     /// Team file `number`'s team of ordinal `ordinal`'s players from place 17 on, their records,
     /// in order (`DataJson_LoadTeamExtras`): none for a team of none, or none of the number.
     fn extras(&self, number: u8, ordinal: u8) -> Vec<[u8; PLAYER_LEN]>;
+
+    /// Team file `number`'s team of ordinal `ordinal`'s players' years of birth
+    /// (`DataJson_LoadTeamBorn`): its 16's, then its players' from place 17 on, at most 30; 0
+    /// for a year the game does not take. None for a team of none, or none of the number.
+    fn born(&self, number: u8, ordinal: u8) -> Vec<u16>;
 }
 
 /// A club's players past its 16, as the session keeps them (upstream `Block`).
@@ -621,6 +629,10 @@ mod tests {
             self.reads.set(self.reads.get() + 1);
             let team = u16::from_be_bytes([number, ordinal]);
             self.extras.get(&team).cloned().unwrap_or_default()
+        }
+
+        fn born(&self, _: u8, _: u8) -> Vec<u16> {
+            Vec::new()
         }
     }
 

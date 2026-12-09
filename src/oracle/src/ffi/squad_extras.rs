@@ -120,10 +120,68 @@ pub(crate) unsafe extern "C-unwind" fn DataJson_LoadTeamExtras(
 }
 
 /// Whether team `team`'s player `index` is called up from a B team (src/bteam.c `BTeam_Holds`):
-/// the test's call-ups; none outside a test.
+/// upstream's while a test runs its call-ups, else the test's call-ups; none outside a test.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn BTeam_Holds(team: u16, index: u16) -> i32 {
+    if live() {
+        return super::b_team::holds(team, index);
+    }
     i32::from(HOLDS.lock().expect("the call-ups").contains(&(team, index)))
+}
+
+/// Team `team`'s players past its 16 (src/squad_extras.c `SquadExtras_Count`): upstream's while
+/// a test runs its call-ups; none else.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SquadExtras_Count(team: u16) -> i32 {
+    if live() {
+        // SAFETY: upstream's squads set.
+        unsafe { squads::upstream_SquadExtras_Count(team) }
+    } else {
+        0
+    }
+}
+
+/// The departures changed (src/squad_extras.c `SquadExtras_Changed`): upstream's.
+pub(crate) fn changed() {
+    // SAFETY: upstream's squads set.
+    unsafe { squads::upstream_SquadExtras_Changed() };
+}
+
+/// Whether the club's player `player` is one of its own players past its 16
+/// (`SquadExtras_IsOwnExtra`): upstream's.
+///
+/// # Safety
+///
+/// `player` holds a player's record.
+pub(crate) unsafe fn is_own_extra(player: *const c_void) -> i32 {
+    // SAFETY: the caller's.
+    unsafe { squads::upstream_SquadExtras_IsOwnExtra(player.cast()) }
+}
+
+/// The club's player of record `slot` leaving it (`SquadExtras_OwnLeaving`): upstream's.
+pub(crate) fn own_leaving(slot: u16) {
+    // SAFETY: upstream's squads set.
+    unsafe { squads::upstream_SquadExtras_OwnLeaving(slot) };
+}
+
+/// Whether upstream's squads answer the other units' calls set.
+pub(crate) fn set_live(live: bool) {
+    LIVE.store(live, Ordering::Relaxed);
+}
+
+/// The world's squads `setup` set, upstream's state as it starts but FROM SQUAD `from_squad`
+/// and the departed list `departed`.
+pub(crate) fn prepare(setup: &SquadSetup, (from_squad, departed): (bool, &DepartedRaw)) {
+    reset();
+    EXTRAS.lock().expect("the extras").clone_from(&setup.extras);
+    HOLDS.lock().expect("the call-ups").clone_from(&setup.holds);
+    write_used(from_squad, &setup.used);
+    write_departed(departed);
+}
+
+/// The departed list.
+pub(crate) fn departed() -> DepartedRaw {
+    read_departed()
 }
 
 /// Team `team`'s player `index` past its 16, named `name`, gone from it (src/squad_extras.c
@@ -459,11 +517,7 @@ pub(crate) fn replace_sold(
     (team, slot): (u16, u16),
     season: bool,
 ) -> Result<Replaced, u16> {
-    reset();
-    EXTRAS.lock().expect("the extras").clone_from(&setup.extras);
-    HOLDS.lock().expect("the call-ups").clone_from(&setup.holds);
-    write_used(from_squad, &setup.used);
-    write_departed(departed);
+    prepare(setup, (from_squad, departed));
     let mut replaced = 0;
     // SAFETY: plain reads and writes of globals the lock's holder owns, put back after the call;
     // upstream's function on the career's globals and the squads just set.
@@ -472,10 +526,10 @@ pub(crate) fn replace_sold(
         stubs::WORLD = stubs::WORLD_2627;
         stubs::_gameType = if season { SEASON } else { CAREER };
         stubs::CAREER_TEAMS = true;
-        LIVE.store(true, Ordering::Relaxed);
+        set_live(true);
         let halt =
             super::halting(|| replaced = replacements::upstream_CpuRepl_AfterSale(team, slot));
-        LIVE.store(false, Ordering::Relaxed);
+        set_live(false);
         stubs::CAREER_TEAMS = false;
         (stubs::WORLD, stubs::_gameType) = before;
         halt

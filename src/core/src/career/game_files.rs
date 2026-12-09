@@ -7,15 +7,16 @@
 //! take their names today.
 
 use openswos_common::{ByteWriter, TeamFileNumber, TeamOrdinal};
+use openswos_team_json_resource::{BirthYear, EntryExtras};
 use openswos_team_resource::Team;
 use openswos_world_rules_resource::TodaysNames;
 
 use super::match_stats::Game;
-use super::squads::TeamExtras;
+use super::squads::{EXTRAS_MAX, TeamExtras};
 use super::team_file::TeamFiles;
 use crate::competition::team_pool::{PoolSources, TeamPools};
 use crate::data::GameData;
-use crate::sim::{PLAYER_LEN, RECORD_LEN};
+use crate::sim::{PLAYER_LEN, PLAYERS, RECORD_LEN};
 
 /// The offset of a team record's name (`teamName`).
 const NAME_AT: usize = 5;
@@ -93,25 +94,27 @@ fn rename(names: &TodaysNames, number: u8, records: &mut [[u8; RECORD_LEN]]) {
     }
 }
 
-impl TeamExtras for GameFiles<'_> {
-    /// The players from place 17 on of country `number`'s roster's first team of ordinal
-    /// `ordinal`, their records (upstream reads its JSON's first entry of the ordinal).
-    fn extras(&self, number: u8, ordinal: u8) -> Vec<[u8; PLAYER_LEN]> {
-        let Some(country) = self.data.world().countries().get(TeamFileNumber(number)) else {
-            return Vec::new();
-        };
-        let Some(roster) = country
-            .roster
-            .as_deref()
-            .and_then(|file| self.data.rosters().roster(file))
-        else {
-            return Vec::new();
-        };
+impl<'a> GameFiles<'a> {
+    /// Country `number`'s roster's first team of ordinal `ordinal`'s extras (upstream reads its
+    /// JSON's first entry of the ordinal), none for none.
+    fn entry_extras(&self, number: u8, ordinal: u8) -> Option<&'a EntryExtras> {
+        let data = self.data;
+        let country = data.world().countries().get(TeamFileNumber(number))?;
+        let roster = data.rosters().roster(country.roster.as_deref()?)?;
         roster
             .teams
             .iter()
             .find(|team| team.team.id.ordinal == TeamOrdinal(ordinal))
-            .and_then(|team| team.extras.extra_players.as_ref())
+            .map(|team| &team.extras)
+    }
+}
+
+impl TeamExtras for GameFiles<'_> {
+    /// The players from place 17 on of country `number`'s roster's first team of ordinal
+    /// `ordinal`, their records.
+    fn extras(&self, number: u8, ordinal: u8) -> Vec<[u8; PLAYER_LEN]> {
+        self.entry_extras(number, ordinal)
+            .and_then(|extras| extras.extra_players.as_ref())
             .map(|players| {
                 players
                     .iter()
@@ -126,6 +129,22 @@ impl TeamExtras for GameFiles<'_> {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// The years of birth of country `number`'s roster's first team of ordinal `ordinal`'s
+    /// players: its 16's, then its players' from place 17 on, at most 30; 0 for a year the game
+    /// does not take ([`BirthYear::known`]).
+    fn born(&self, number: u8, ordinal: u8) -> Vec<u16> {
+        let Some(extras) = self.entry_extras(number, ordinal) else {
+            return Vec::new();
+        };
+        let known = |born: Option<BirthYear>| born.and_then(BirthYear::known).unwrap_or(0);
+        let mut born: Vec<u16> = extras.born.iter().map(|&year| known(year)).collect();
+        if let Some(players) = &extras.extra_players {
+            born.extend(players.iter().map(|player| known(player.born)));
+        }
+        born.truncate(PLAYERS + EXTRAS_MAX);
+        born
     }
 }
 
@@ -292,6 +311,42 @@ mod tests {
         assert!(files.extras(ALBANIA.0, first).is_empty(), "none of its own");
         assert!(files.extras(ALBANIA.0, u8::MAX).is_empty(), "no such team");
         assert!(files.extras(NO_COUNTRY, 0).is_empty(), "no such country");
+    }
+
+    #[test]
+    fn a_club_s_years_of_birth_are_its_roster_s_known_ones() {
+        let mut documents = teams();
+        let albania = documents.get_mut("ALBANIA.json").expect("Albania's roster");
+        let entry = albania.file.teams[1].clone();
+        let team = entry.to_team().expect("a team");
+        let mut born: [Option<BirthYear>; PLAYERS] = Default::default();
+        born[0] = Some(BirthYear(1990));
+        born[1] = Some(BirthYear(1800));
+        born[2] = Some(BirthYear(2199));
+        let extra = |year: u16| ExtraPlayer {
+            uuid: Uuid::nil(),
+            player: team.players[3],
+            born: Some(BirthYear(year)),
+        };
+        let extras = EntryExtras {
+            born,
+            extra_players: Some(
+                (0..=EXTRAS_MAX)
+                    .map(|at| extra(2000 + u16::try_from(at).expect("a few")))
+                    .collect(),
+            ),
+        };
+        albania.file.teams[1] = entry.with_extras(&extras);
+        let world = World::from_package(&package()).expect("a valid world");
+        let data = GameData::new(world, &documents, pool(), tactics()).expect("valid game data");
+        let files = GameFiles::new(&data);
+        let years = files.born(ALBANIA.0, team.id.ordinal.0);
+        assert_eq!(years.len(), PLAYERS + EXTRAS_MAX, "at most 30");
+        assert_eq!(years[..4], [1990, 0, 2199, 0], "the known");
+        assert_eq!(years[PLAYERS], 2000);
+        assert_eq!(years[PLAYERS + EXTRAS_MAX - 1], 2013);
+        assert!(files.born(ALBANIA.0, u8::MAX).is_empty(), "no such team");
+        assert!(files.born(NO_COUNTRY, 0).is_empty(), "no such country");
     }
 
     /// The ordinal of Albania's roster's first team.

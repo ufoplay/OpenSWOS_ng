@@ -24,6 +24,7 @@ use super::roster::WorldSquad;
 use super::season_scratch::{GLOBAL_TEAM_NUMBERS, Scratch};
 use super::season_start::StartPlay;
 use super::slots::{CareerSlot, SlotError};
+use super::squads::BTeamError;
 use super::state::{CareerState, Contests};
 use super::team_file::TeamFiles;
 use crate::competition::running::RunningCompetition;
@@ -74,8 +75,13 @@ pub trait CareerComponents {
     /// (`WorldPlayoff_StageWins`: the Apertura's, the Clausura's), the chairman's opinion's.
     fn stage_titles(&self, state: &CareerState) -> i16;
     /// The world's season ended before its update (`BTeam_ReturnAll`: a world's B team's
-    /// call-ups back).
-    fn season_ended(&mut self, state: &mut CareerState);
+    /// call-ups back, [`WorldSquads::return_all`](super::squads::WorldSquads::return_all)),
+    /// drawn by `rng`.
+    ///
+    /// # Errors
+    ///
+    /// The call-ups' [`BTeamError`].
+    fn season_ended(&mut self, state: &mut CareerState, rng: &mut Rng) -> Result<(), BTeamError>;
 }
 
 /// A world without components of a career's start and seasons (World 1996-97).
@@ -93,7 +99,9 @@ impl CareerComponents for NoCareerComponents {
         0
     }
 
-    fn season_ended(&mut self, _: &mut CareerState) {}
+    fn season_ended(&mut self, _: &mut CareerState, _: &mut Rng) -> Result<(), BTeamError> {
+        Ok(())
+    }
 }
 
 /// A career's opening: the club, the game's tick, the first season's transfer market's pool
