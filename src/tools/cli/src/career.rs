@@ -1,0 +1,352 @@
+//! A career on the CLI (docs/PLAN.md M8 #5c): a club's career begun on a new career's storage,
+//! then played under the autopilot from hub to hub, as upstream's golden careers play it
+//! (src/career_autopilot.c `CareerAutopilot_Tick`, `at_hub`): NEXT MATCH (the day, the career
+//! after its match, a sacked manager's season played out), FINISH SEASON, CONTINUE CAREER (the
+//! next season; after the career's last, the manager retired), to the seasons asked or the
+//! career's end. Each step is core's ([`session`]); the CLI holds the career between them.
+
+use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_core::career::auto_advance::{Show, Shown};
+use openswos_core::career::autopilot::{Autopilot, HubAction, club_simulated, hub_action};
+use openswos_core::career::chairman::ChairmanMessage;
+use openswos_core::career::continue_career::retire;
+use openswos_core::career::europe::EuropeanSeeds;
+use openswos_core::career::european_entries::Entrants;
+use openswos_core::career::from_record::Loads;
+use openswos_core::career::new_season::{NewSeason, primary_country};
+use openswos_core::career::options::GameOptions;
+use openswos_core::career::roster::NoWorldSquad;
+use openswos_core::career::season_end::NoSeasonEndComponents;
+use openswos_core::career::session::{self, CareerParts, CareerWorld, FlowCall};
+use openswos_core::career::state::CareerState;
+use openswos_core::career::team_file::TeamFiles;
+use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
+use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
+use openswos_core::sim::tables::ELEVEN;
+use openswos_core::sim::{
+    ComputerStatuses, Day, GameType, Session, SimRules, Simulation, Squads, StatusRules,
+    formation_orders,
+};
+use openswos_game_style::Release;
+use openswos_rng::Rng;
+use openswos_save_json_resource::SaveString;
+use openswos_tac_resource::TeamTactics;
+
+use crate::error::CliError;
+use crate::game::Game;
+
+/// The text a tie of three or more best scorers gives (upstream `_aSeveral`, the game's
+/// English text, src/swos_amiga_strings.c).
+const SEVERAL: &[u8] = b"SEVERAL";
+
+/// The match days a season plays at most (a season's calendar holds fewer): past them, a hub
+/// never ends its season.
+const MOST_DAYS: usize = 200;
+
+/// How a career is played.
+#[derive(Debug, Clone)]
+pub struct CareerOptions {
+    /// The club taken on (its team number).
+    pub club: u16,
+    /// The seasons to play: the career stops at the hub of the last one's end.
+    pub seasons: usize,
+    /// The game's clock (upstream `_currentTick`, which the autopilot pins): the career's
+    /// tick throughout.
+    pub tick: u16,
+    /// The release whose formations the session's tactics are (the game style's).
+    pub formations: Release,
+    /// The manager's name and surname.
+    pub manager: (Vec<u8>, Vec<u8>),
+    /// The game's options: the career's competitions play on its pitch.
+    pub game: GameOptions,
+}
+
+/// What the chairman told the manager, in turn: each message and the season it came in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Said {
+    /// The season shown (`_currentSeasonShowing`).
+    pub season: u16,
+    /// The message.
+    pub message: ChairmanMessage,
+}
+
+/// How far a career went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    /// The seasons asked were played.
+    Seasons,
+    /// The manager retired after the career's last season.
+    Retired,
+    /// The career is over: sacked, no offer taken and none left.
+    Over,
+}
+
+/// A career played: its state at its last hub, the seasons ended, the sackings, how it ended,
+/// the chairman's messages, the country of the competition its primary slot plays (the save's).
+#[derive(Debug, Clone)]
+pub struct Career {
+    /// The state.
+    pub state: CareerState,
+    /// The seasons ended.
+    pub seasons: usize,
+    /// The sackings.
+    pub sackings: usize,
+    /// How it ended.
+    pub ending: Ending,
+    /// The chairman's messages.
+    pub said: Vec<Said>,
+    /// The country of the competition the primary slot plays: its last season's start's (the
+    /// save's, as upstream's writer reads `_currentCompetitionPtr`, which a season's start
+    /// sets and a sacking or a retirement leaves).
+    pub country: Option<u8>,
+}
+
+/// The career `options` asks for, of `game`'s world, played.
+///
+/// # Errors
+///
+/// A [`CliError`]: a world whose team files change on load, no European cups' seed groups, a
+/// step refused, a hub that never ends its season.
+pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
+    let files = game.files()?;
+    let world = CareerWorld {
+        world: game.data.world(),
+        params: &game.params,
+        national: &game.national,
+        pool: &game.pool,
+        files: &files,
+        pitch: options.game.pitch,
+        several: SEVERAL,
+    };
+    let mut seeds = EuropeanSeeds::of_world(world.world).ok_or(CliError::NoSeeds)?;
+    let mut table = game.data.tactics().session_table(options.formations);
+    let mut state = CareerState::fresh();
+    options.game.apply(&mut state.scalars);
+    let (name, surname) = &options.manager;
+    state.scalars.manager_name_buffer = SaveString(name.clone());
+    state.scalars.manager_surname_buffer = SaveString(surname.clone());
+    let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
+    let mut tournament = TournamentState::from_image(&[0; STATE_LEN]);
+    let mut rng = Rng::default();
+    let mut entrants = Entrants::fresh();
+    let opening = game.opening.opening(options.club, options.tick);
+    let mut said = Vec::new();
+    // The career's start reads no result: its session's tactics are the table it begins.
+    let begun = {
+        let mut results = results(&[], &[]);
+        let mut parts = CareerParts {
+            state: &mut state,
+            competition: &mut competition,
+            tournament: &mut tournament,
+            results: &mut results,
+            rng: &mut rng,
+            entrants: &mut entrants,
+        };
+        session::begin(&mut parts, &world, (&opening, &mut table))?
+    };
+    said.push(Said {
+        season: state.scalars.current_season_showing,
+        message: begun.message,
+    });
+    let [club_country, _] = options.club.to_be_bytes();
+    let mut hubs = Hubs {
+        begun,
+        seasons: 0,
+        sackings: 0,
+        said,
+        country: primary_country(&state, world.world, club_country),
+    };
+    let ending = {
+        let orders = formation_orders(&table);
+        let mut results = results(&table, &orders);
+        let mut parts = CareerParts {
+            state: &mut state,
+            competition: &mut competition,
+            tournament: &mut tournament,
+            results: &mut results,
+            rng: &mut rng,
+            entrants: &mut entrants,
+        };
+        hubs.play(&mut parts, &world, (options, &mut seeds))?
+    };
+    let Hubs {
+        seasons,
+        sackings,
+        mut said,
+        country,
+        ..
+    } = hubs;
+    if ending == Ending::Retired {
+        let message = retire(
+            &mut state,
+            &game.params,
+            (options.tick, &mut table),
+            &mut rng,
+        )?;
+        said.extend(message.map(|message| Said {
+            season: state.scalars.current_season_showing,
+            message,
+        }));
+    }
+    Ok(Career {
+        state,
+        seasons,
+        sackings,
+        ending,
+        said,
+        country,
+    })
+}
+
+/// The career's hubs as the autopilot plays them: the season's competitions in play, the
+/// seasons ended, the sackings, the chairman's messages, the primary competition's country.
+struct Hubs {
+    /// The season's competitions in play.
+    begun: NewSeason,
+    /// The seasons ended.
+    seasons: usize,
+    /// The sackings.
+    sackings: usize,
+    /// The chairman's messages.
+    said: Vec<Said>,
+    /// The country of the competition the primary slot plays, as the season started.
+    country: Option<u8>,
+}
+
+impl Hubs {
+    /// The hubs' actions in turn, to the seasons `options` asks for or the career's end (the
+    /// manager's retirement the caller's: it needs the session's tactics).
+    fn play<F: TeamFiles>(
+        &mut self,
+        parts: &mut CareerParts<'_, '_>,
+        world: &CareerWorld<'_, F>,
+        (options, seeds): (&CareerOptions, &mut EuropeanSeeds),
+    ) -> Result<Ending, CliError> {
+        let last = world
+            .params
+            .unsigned(UnsignedKnob::NumSeasons)
+            .wrapping_sub(1);
+        let mut show = |_: &mut RunningCompetition, _: Shown| {};
+        let days = MOST_DAYS * options.seasons.max(1);
+        for _ in 0..days {
+            club_simulated(parts.state);
+            let played = session::played_of(&self.begun);
+            match hub_action(parts.state, world.params) {
+                HubAction::NextMatch => {
+                    session::next_match(parts, world, (&played, &mut Autopilot))?;
+                    let after = session::after_match(
+                        (&mut *parts.state, &mut *parts.rng),
+                        world,
+                        (&self.begun, options.tick),
+                        &mut NoWorldSquad,
+                    )?;
+                    self.tell(parts.state, after.warning);
+                    if parts.state.scalars.youre_sacked != 0 {
+                        self.sackings += 1;
+                        let call: (FlowCall, Show<'_>) = (FlowCall::PostMatch, &mut show);
+                        session::season_flow(parts, world, (&played, &self.begun), call)?;
+                    }
+                }
+                HubAction::FinishSeason => {
+                    let call: (FlowCall, Show<'_>) = (FlowCall::Finished, &mut show);
+                    session::season_flow(parts, world, (&played, &self.begun), call)?;
+                }
+                HubAction::ContinueCareer => {
+                    self.seasons += 1;
+                    if parts.state.scalars.current_season_showing == last {
+                        return Ok(Ending::Retired);
+                    }
+                    if self.seasons >= options.seasons {
+                        return Ok(Ending::Seasons);
+                    }
+                    let mut season_end = NoSeasonEndComponents;
+                    let next = session::next_season(
+                        parts,
+                        world,
+                        (&played, &self.begun),
+                        (&mut *seeds, &mut season_end),
+                        &mut show,
+                    )?;
+                    self.tell(parts.state, next.said);
+                    let [club_country, _] = options.club.to_be_bytes();
+                    self.country = primary_country(parts.state, world.world, club_country);
+                    self.begun = next.begun;
+                    self.tell(parts.state, Some(self.begun.message));
+                }
+                HubAction::Over => return Ok(Ending::Over),
+            }
+        }
+        Err(CliError::Runaway(days))
+    }
+
+    /// The chairman's `message`, when told, at the season `state` shows.
+    fn tell(&mut self, state: &CareerState, message: Option<ChairmanMessage>) {
+        self.said.extend(message.map(|message| Said {
+            season: state.scalars.current_season_showing,
+            message,
+        }));
+    }
+}
+
+/// The results of a career's matches: the session's tactics `tactics` and their formations'
+/// orders `orders`, a career's game, its statuses' rules the original's (a world's own CPU
+/// rules, upstream `WorldRules_CpuOpen`, are World 2026-27's components: M8 #6); its squads,
+/// loads and day the career's at each day ([`session::ready_results`], the slot's readying).
+fn results<'a>(tactics: &'a [TeamTactics], orders: &'a [[u8; ELEVEN]]) -> Simulation<'a, Loads> {
+    let session = Session {
+        tactics,
+        orders,
+        rules: SimRules {
+            status: StatusRules {
+                mode: 0,
+                training: false,
+                no_injuries_cards: false,
+            },
+            game: GameType::Career,
+            computer: ComputerStatuses {
+                cards: false,
+                injuries: false,
+            },
+        },
+        statuses_apply: false,
+        national_selector: false,
+        day: Day {
+            season: 0,
+            seed: 0,
+            phase: 0,
+        },
+    };
+    let squads = Squads {
+        selected: Vec::new(),
+        career: None,
+    };
+    Simulation::new(squads, session, Box::new(|_| None))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_career_s_results_are_a_career_game_s_of_the_original_s_status_rules() {
+        let results = results(&[], &[]);
+        let rules = results.session.rules;
+        assert_eq!(rules.game, GameType::Career);
+        assert_eq!(
+            rules.status,
+            StatusRules {
+                mode: 0,
+                training: false,
+                no_injuries_cards: false,
+            }
+        );
+        assert_eq!(
+            rules.computer,
+            ComputerStatuses {
+                cards: false,
+                injuries: false,
+            }
+        );
+        assert!(!results.session.statuses_apply);
+    }
+}

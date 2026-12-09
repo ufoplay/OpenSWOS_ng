@@ -1,0 +1,83 @@
+//! Why the CLI cannot play what it is asked to.
+
+use openswos_career_save_resource::CareerSaveError;
+use openswos_core::Invalid;
+use openswos_core::career::career_start::CareerStartError;
+use openswos_core::career::game_files::GameFilesError;
+use openswos_core::career::national_data::NationalDataError;
+use openswos_core::career::opening::OpeningError;
+use openswos_core::career::save::SaveError;
+use openswos_core::career::session::SessionError;
+use openswos_poolplyr_resource::PoolFileError;
+use openswos_tactics_json_resource::FolderError;
+use openswos_world_package_resource::WorldPackageError;
+use thiserror::Error;
+
+/// Why the CLI cannot play what it is asked to.
+#[derive(Debug, Error)]
+pub enum CliError {
+    /// The world's package does not open.
+    #[error("the world's package: {0}")]
+    Package(#[from] WorldPackageError),
+    /// The world, or its game data, is not valid.
+    #[error("the world is not valid: {0}")]
+    Invalid(#[from] Invalid),
+    /// The built-in tactics' folder does not read.
+    #[error("the built-in tactics: {0}")]
+    Tactics(#[from] FolderError),
+    /// The world's package holds no foreign players' pool (`teams/POOLPLYR.DAT`).
+    #[error("the world's package holds no pool (teams/POOLPLYR.DAT)")]
+    NoPool,
+    /// The pool does not encode.
+    #[error("the pool: {0}")]
+    Pool(#[from] PoolFileError),
+    /// The pool's file is not whole records.
+    #[error("the pool's {0} bytes are not whole records")]
+    PoolRecords(usize),
+    /// The world's national teams' data does not hold.
+    #[error("the world's national teams: {0}")]
+    National(#[from] NationalDataError),
+    /// The world's career opening does not hold.
+    #[error("the world's career opening: {0}")]
+    Opening(#[from] OpeningError),
+    /// The world changes its team files on load (not ported).
+    #[error("the world's team files: {0}")]
+    Files(#[from] GameFilesError),
+    /// The world has no European cups' seed groups.
+    #[error("the world has no European cups' seed groups")]
+    NoSeeds,
+    /// No country of the name.
+    #[error("no country {0}")]
+    NoCountry(String),
+    /// No club of the name in the country.
+    #[error("no club {name} in {country}")]
+    NoClub {
+        /// The country.
+        country: String,
+        /// The club's name.
+        name: String,
+    },
+    /// A career's step refused.
+    #[error("the career: {0}")]
+    Session(#[from] SessionError),
+    /// The manager's retirement refused.
+    #[error("the retirement: {0}")]
+    Retirement(#[from] CareerStartError),
+    /// The career's state gives no save.
+    #[error("the career's save: {0}")]
+    Save(#[from] SaveError),
+    /// The save does not encode.
+    #[error("the career's save: {0}")]
+    SaveFormat(#[from] CareerSaveError),
+    /// A file cannot be written.
+    #[error("cannot write {path}: {source}")]
+    Write {
+        /// The file.
+        path: std::path::PathBuf,
+        /// Why.
+        source: std::io::Error,
+    },
+    /// The career went past its days: a hub that never ends its season.
+    #[error("the career went past {0} days")]
+    Runaway(usize),
+}

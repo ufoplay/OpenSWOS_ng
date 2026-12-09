@@ -5,6 +5,7 @@
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_core::career::continue_career::retire;
 use openswos_core::career::europe::EuropeanSeeds;
+use openswos_core::career::new_season::primary_country;
 use openswos_core::career::session::{self, FlowCall};
 use openswos_oracle::play::SeasonOwn;
 use season_harness::finishes;
@@ -52,6 +53,7 @@ pub(super) fn golden_career(
     let setting = golden.setting(club, index, empty);
     let name = format!("{} {}", club_label.0, String::from_utf8_lossy(club_label.1));
     let (mut carried, mut begun) = begin(oracle, golden, (&setting, &name));
+    assert_primary_country(oracle, golden, (&carried, club, &name));
     let mut seeds = EuropeanSeeds::of_world(&golden.world).expect("the seed groups");
     oracle.set_european_seeds(
         &seeds
@@ -101,6 +103,7 @@ pub(super) fn golden_career(
                     (&carried, &id),
                     call,
                 );
+                assert_primary_country(oracle, golden, (&carried, club, &id));
             }
             HubAction::ContinueCareer => {
                 if run.retiring {
@@ -134,6 +137,7 @@ pub(super) fn golden_career(
                     (&carried, &id),
                     &mut seeds,
                 );
+                assert_primary_country(oracle, golden, (&carried, club, &id));
                 day = 0;
             }
             HubAction::Over => {
@@ -146,6 +150,21 @@ pub(super) fn golden_career(
         }
     }
     panic!("{name}: the career past {} days", MOST_DAYS * run.seasons);
+}
+
+/// Case `id`'s primary competition's country alike on both sides (ours `played`, its club
+/// `club`): ours as the save writes it, upstream's `_currentCompetitionPtr`'s.
+fn assert_primary_country(
+    oracle: &mut Oracle,
+    golden: &Golden,
+    (played, club, id): (&Played, u16, &str),
+) {
+    let [country, _] = club.to_be_bytes();
+    assert_eq!(
+        primary_country(&played.state, &golden.world, country),
+        oracle.current_competition_country(),
+        "{id}: the primary competition's country"
+    );
 }
 
 /// Case `id`'s NEXT MATCH day (`Career_NextMatch`) on both sides (ours `carried`, its setting

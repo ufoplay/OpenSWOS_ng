@@ -504,6 +504,15 @@ impl Oracle {
         ffi::match_day::new_season(scratch)
     }
 
+    /// The country of the competition upstream's career plays in its primary slot
+    /// (`_currentCompetitionPtr`'s `teamNumber`, which its writer saves as
+    /// `primary_country_code`); none without one. Read in lockstep
+    /// ([`Oracle::keep_competition_pointers`]): otherwise each call clears the pointers.
+    #[must_use]
+    pub fn current_competition_country(&mut self) -> Option<u8> {
+        ffi::match_day::current_competition_country()
+    }
+
     /// The career's competitions' pointers kept between the calls (`keep`: a career played in
     /// lockstep, upstream's as its own calls leave them), or cleared before and after each (the
     /// default: each call's career its own).

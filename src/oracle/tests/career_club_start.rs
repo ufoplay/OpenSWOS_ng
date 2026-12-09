@@ -1,12 +1,13 @@
 //! `openswos_core::career::career_start` against upstream's src/menus.c `InitUserTactics`,
 //! `InitCareerVariables`, src/career_teams.c `GetTeamLeague`, src/career_init.c
 //! `Career_InitializeSelectedTeamAndStartingBalance`, `Career_ContinueToNextSeasonInitTeamAndFunds`
-//! and src/transfer_market.c `Career_BuildForeignMarketPoolFromSelectedTeam`: the user tactics
+//! and src/transfer_market.c `Career_BuildForeignMarketPoolFromSelectedTeam`; and
+//! `openswos_core::career::options` against src/menus.c `SetDefaultOptions`: the user tactics
 //! begun on the compiled tactics; a game's variables begun over random careers, ticks and
-//! second generators; over England's clubs of a synthetic team file, a club's division read, a
-//! club taken on, the next season's club and funds, the old club's players into the career pool
-//! (the club in the transfer market's pool now and then, its line-up a turn of its own): the
-//! career, the tactics and both generators after alike.
+//! second generators; the game's options as it starts; over England's clubs of a synthetic team
+//! file, a club's division read, a club taken on, the next season's club and funds, the old
+//! club's players into the career pool (the club in the transfer market's pool now and then, its
+//! line-up a turn of its own): the career, the tactics and both generators after alike.
 #![cfg(not(oracle_unavailable))]
 
 mod career_harness;
@@ -24,6 +25,7 @@ use openswos_core::career::career_start::{
     user_tactics,
 };
 use openswos_core::career::european_entries::TMD_POOL;
+use openswos_core::career::options::GameOptions;
 use openswos_core::career::roster::NoWorldSquad;
 use openswos_core::career::selection::SELECTED_TEAMS;
 use openswos_core::career::state::{
@@ -158,7 +160,9 @@ fn on_ours(ours: &mut Ours<'_, '_>, call: ClubCall) -> Result<Option<i16>, Caree
         )
         .map(|()| None),
         ClubCall::Pool => pool_from_club(&mut ours.state, &mut NoWorldSquad).map(|()| None),
-        ClubCall::UserTactics | ClubCall::Variables(..) => unreachable!("not a club's call"),
+        ClubCall::UserTactics | ClubCall::Variables(..) | ClubCall::DefaultOptions => {
+            unreachable!("not a club's call")
+        }
     }
 }
 
@@ -193,6 +197,35 @@ fn a_club_is_taken_on_as_upstream_s() {
         );
         compare(&mut oracle, &id, played, advanced);
     }
+}
+
+#[test]
+fn the_game_s_options_begin_as_upstream_s() {
+    let mut oracle = Oracle::lock();
+    let fields = oracle.career_scalar_fields();
+    // Options apart from every default, so each one written is seen.
+    let drawn = CareerState {
+        scalars: CareerScalars {
+            game_length: u16::MAX,
+            pitch_type: 0,
+            auto_replays: 0,
+            all_player_teams_equal: u16::MAX,
+            auto_save_highlights: 0,
+            menu_music: 0,
+            ..CareerScalars::default()
+        },
+        club: Box::new([0; CAREER_RECORD_LEN]),
+        season: SeasonTotals::default(),
+        markets: Markets::default(),
+        teams: Teams::default(),
+        contests: Contests::default(),
+        seasons: Vec::new(),
+    };
+    load(&mut oracle, &fields, &drawn).expect("the career");
+    let mut ours = read(&mut oracle, &fields).expect("the career read");
+    GameOptions::default().apply(&mut ours.scalars);
+    assert_eq!(oracle.career_club_call(ClubCall::DefaultOptions), Ok(None));
+    assert_eq!(read(&mut oracle, &fields).expect("the career read"), ours);
 }
 
 #[test]

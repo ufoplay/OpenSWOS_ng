@@ -186,6 +186,19 @@ pub fn remove_from_pool(state: &mut CareerState, team: u16) {
 }
 
 impl Entrants {
+    /// The caches as a process starts them (upstream's statics, zero): every record cleared,
+    /// every number 0.
+    #[must_use]
+    pub fn fresh() -> Self {
+        Self {
+            records: vec![[0; RECORD_LEN]; GRIDS],
+            primary: [0; PRIMARY],
+            secondary: [0; SECONDARY],
+            tertiary: 0,
+            holders: [0; CUPS],
+        }
+    }
+
     /// The record at `at`, refused past the records.
     fn record(&self, at: usize) -> Result<&[u8; RECORD_LEN], EntrantsError> {
         self.records.get(at).ok_or(EntrantsError::PastRecords)
@@ -615,6 +628,15 @@ mod tests {
             .take(usize::from(count))
             .map(|&bytes| u16::from_be_bytes(bytes))
             .collect()
+    }
+
+    #[test]
+    fn a_new_process_s_caches_are_zero() {
+        let fresh = Entrants::fresh();
+        assert_eq!(fresh.records, vec![[0; RECORD_LEN]; GRIDS]);
+        assert_eq!(fresh.primary, [0; PRIMARY]);
+        assert_eq!(fresh.secondary, [0; SECONDARY]);
+        assert_eq!((fresh.tertiary, fresh.holders), (0, [0; CUPS]));
     }
 
     #[test]

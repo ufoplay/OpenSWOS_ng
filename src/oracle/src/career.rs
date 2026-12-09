@@ -360,6 +360,8 @@ pub enum ClubCall {
     Next(u16, u32),
     /// `Career_BuildForeignMarketPoolFromSelectedTeam`.
     Pool,
+    /// `SetDefaultOptions`.
+    DefaultOptions,
 }
 
 /// A unit of upstream's moving the clubs' offers for the career club's players and its transfer

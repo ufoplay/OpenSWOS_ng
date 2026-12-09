@@ -57,6 +57,20 @@ pub enum Pitch {
     Type(i16),
 }
 
+/// The season's pitch's code (`_pitchType` -2: `SEASONAL`, 0xFFFE).
+const SEASONAL: i16 = -2;
+
+impl Pitch {
+    /// Its code (`_pitchType`, as the career's scalars hold it): -2 the season's, else its type.
+    #[must_use]
+    pub fn code(self) -> u16 {
+        match self {
+            Self::Seasonal => SEASONAL.cast_unsigned(),
+            Self::Type(pitch_type) => pitch_type.cast_unsigned(),
+        }
+    }
+}
+
 /// A team of the competition, as upstream finds it (`VerifyTeamLoaded`): its identity among
 /// the session's teams, who controls it and its valued players' prices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -186,6 +200,19 @@ mod tests {
             &competition.name()[..12],
             b"FA\0LISH CUP\0",
             "its tail left"
+        );
+    }
+
+    #[test]
+    fn a_pitch_s_code_is_upstream_s_pitch_type() {
+        /// Upstream's `SEASONAL` (src/menus.c).
+        const SEASONAL_CODE: u16 = 0xFFFE;
+        /// A pitch's type.
+        const TYPE: i16 = 3;
+        assert_eq!(Pitch::Seasonal.code(), SEASONAL_CODE);
+        assert_eq!(
+            Pitch::Type(TYPE).code(),
+            u16::try_from(TYPE).expect("a type")
         );
     }
 

@@ -5,6 +5,8 @@
 //! offers, upstream's records (the save's sections); the manager's record of each season (the
 //! save's `season_informations`); and the season's totals upstream keeps outside the save.
 
+mod fresh;
+
 use thiserror::Error;
 
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};

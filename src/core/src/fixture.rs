@@ -12,7 +12,7 @@ use openswos_competitions_json_resource::Continent;
 use openswos_competitions_json_resource::SymbolId;
 use openswos_poolplyr_resource::{PoolFile, PoolFileFormat};
 use openswos_tac_resource::TeamTactics;
-use openswos_tactics_json_resource::{PresetFile, TacticsJsonFormat};
+use openswos_tactics_json_resource::{PresetFile, read_folder};
 use openswos_team_json_resource::{
     EntryIds, TeamJsonDocument, TeamJsonFile, TrailingNewline, WORLD_1996_97_TAG,
     WORLD_PACKAGE_INDENT, WORLD_PACKAGE_NON_ASCII,
@@ -363,19 +363,5 @@ pub(crate) fn pool() -> PoolFile {
 
 /// The built-in tactics (`data/tactics/`).
 pub(crate) fn tactics() -> BTreeMap<PresetFile, TeamTactics> {
-    std::fs::read_dir(tactics_path())
-        .expect("the built-in tactics")
-        .map(|entry| {
-            let path = entry.expect("an entry").path();
-            let name = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .expect("a UTF-8 name")
-                .to_owned();
-            let file = PresetFile::parse(&name).unwrap_or_else(|| panic!("{name}: a preset"));
-            let bytes = std::fs::read(&path).expect("readable");
-            let json = TacticsJsonFormat::import(&bytes).expect("tactics");
-            (file, json.tactics)
-        })
-        .collect()
+    read_folder(&tactics_path()).expect("the built-in tactics")
 }

@@ -659,6 +659,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "openswos_cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "openswos_career_params_json_resource",
+ "openswos_career_save_resource",
+ "openswos_common",
+ "openswos_core",
+ "openswos_game_style",
+ "openswos_poolplyr_resource",
+ "openswos_rng",
+ "openswos_save_json_resource",
+ "openswos_tac_resource",
+ "openswos_tactics_json_resource",
+ "openswos_test_utils",
+ "openswos_world_extract",
+ "openswos_world_package_resource",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "openswos_common"
 version = "0.1.0"
 dependencies = [
@@ -884,6 +906,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
 ]
 

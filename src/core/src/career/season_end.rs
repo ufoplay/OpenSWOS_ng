@@ -18,8 +18,8 @@ use openswos_common::json::JsonByte;
 
 pub use copa::{CopaQualification, CopaWorld, expected_entrants, update_copa};
 pub use country::{
-    CountryEnd, EndRecords, Finished, FinishedKind, Own, QUALIFIED_INDICES, SeasonEndComponents,
-    SeasonEndError, end_country,
+    CountryEnd, EndRecords, Finished, FinishedKind, NoSeasonEndComponents, Own, QUALIFIED_INDICES,
+    SeasonEndComponents, SeasonEndError, end_country,
 };
 pub use europe::{EuropeanSlot, update_european_cup};
 pub use national::{Finals, NationalEnd, Qualifier, update_championship, update_world_cup};

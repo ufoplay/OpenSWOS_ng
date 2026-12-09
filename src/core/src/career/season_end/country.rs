@@ -117,6 +117,40 @@ pub trait SeasonEndComponents {
     fn cups_season_ended(&mut self);
 }
 
+/// No world's components at a season's end (a world of none: World 1996-97's): each hook does
+/// nothing, a finished competition told to none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct NoSeasonEndComponents;
+
+impl SeasonEndComponents for NoSeasonEndComponents {
+    fn begin(&mut self) {}
+
+    fn keep_table(
+        &mut self,
+        _: &RunningCompetition,
+        _: &dyn TableTeams,
+        _: u16,
+    ) -> Result<(), PlayError> {
+        Ok(())
+    }
+
+    fn competition_finished(&mut self, _: Finished) {}
+
+    fn restore_early_table(&mut self, _: &mut RunningCompetition, _: u16) {}
+
+    fn table_ended(&mut self, _: TeamFileNumber) {}
+
+    fn cup_ended(&mut self, _: TeamFileNumber, _: u16, _: u16) {}
+
+    fn decide(&mut self, _: TeamFileNumber, _: &[u8], _: &mut [u8]) {}
+
+    fn holders_ended(&mut self, _: [u16; 3]) {}
+
+    fn continental_season_end(&mut self) {}
+
+    fn cups_season_ended(&mut self) {}
+}
+
 /// What a country's season end reads: the world, the country, the pitch its competitions play
 /// on.
 #[derive(Debug, Clone, Copy)]
@@ -673,6 +707,33 @@ mod tests {
 
     /// See [`TEAM`].
     const OTHER: u16 = 0x0E07;
+
+    /// No team.
+    struct NoTeams;
+
+    impl TableTeams for NoTeams {
+        fn name(&self, _: i32) -> Option<Vec<u8>> {
+            None
+        }
+
+        fn numbers(&self, _: i32) -> Option<crate::competition::table::TeamNumbers> {
+            None
+        }
+    }
+
+    #[test]
+    fn no_world_s_components_keep_every_table_and_change_nothing() {
+        let mut none = NoSeasonEndComponents;
+        let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
+        let held = competition.clone();
+        none.begin();
+        assert_eq!(none.keep_table(&competition, &NoTeams, 0), Ok(()));
+        none.restore_early_table(&mut competition, 0);
+        let mut scratch = [OTHER.to_be_bytes()[0]; 2];
+        none.decide(TeamFileNumber(0), &[], &mut scratch);
+        assert_eq!(competition, held);
+        assert_eq!(scratch, [OTHER.to_be_bytes()[0]; 2]);
+    }
 
     #[test]
     fn a_competitions_winner_is_its_result_a_cups_of_none_the_tournaments() {

@@ -23,30 +23,27 @@ use std::path::{Path, PathBuf};
 
 use career::{Run, Went, golden_career};
 use career_harness::told::Told;
-use openswos_career_save_resource::SeasonInformation;
 use openswos_common::TeamFileNumber;
 use openswos_core::career::auto_advance::Shown;
 use openswos_core::career::autopilot::{Autopilot, HubAction, club_simulated, hub_action};
-use openswos_core::career::european_entries::TMD_POOL;
+use openswos_core::career::career_start::user_tactics;
 use openswos_core::career::match_day::{
     CupCommand, CupMenu, LeagueCommand, LeagueMenu, MenuDriver,
 };
 use openswos_core::career::national_data::NationalData;
 use openswos_core::career::new_season::NewSeason;
 use openswos_core::career::opening::OpeningData;
+use openswos_core::career::options::GameOptions;
 use openswos_core::career::params::CareerParams;
-use openswos_core::career::selection::SELECTED_TEAMS;
 use openswos_core::career::session::{self, SessionError};
-use openswos_core::career::slots::CareerSlot;
-use openswos_core::career::state::{
-    Contests, CupPick, MARKET_PLAYER_LEN, ORIGINAL_FOREIGN_POOL, POOL_RECORD_LEN,
-};
+use openswos_core::career::state::{CareerState, Contests, CupPick, POOL_RECORD_LEN};
 use openswos_core::career::trophies::Played as InPlay;
 use openswos_core::competition::running::RunningCompetition;
-use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_core::competition::start::Pitch;
+use openswos_core::data::PresetTactics;
 use openswos_core::sim::RECORD_LEN;
 use openswos_core::world::{TableContent, World};
+use openswos_game_style::Release;
 use openswos_oracle::Oracle;
 use openswos_oracle::career::RosterOutcome;
 use openswos_oracle::play::{DaySequence, MenuCommand, SeasonFlowCall};
@@ -54,8 +51,9 @@ use openswos_oracle::rng::RandState;
 use openswos_rng::Generator;
 use openswos_save_json_resource::SaveString;
 use openswos_tac_resource::TeamTactics;
+use openswos_tactics_json_resource::read_folder;
 use openswos_test_utils::data::{find_ignoring_case, game_dir};
-use openswos_test_utils::{require, world_1996_97_path};
+use openswos_test_utils::{require, tactics_path, world_1996_97_path};
 use openswos_world_package_resource::{PackageFiles, WorldPackage};
 use season_harness::{
     FileClubs, Ours, Played, Setting, WORLD, compare, compare_career, no_adjust, play_continued,
@@ -74,28 +72,6 @@ const GOLDEN: [(&str, &[u8]); 7] = [
     ("SCOTLAND", b"CELTIC"),
     ("BRAZIL", b"FLAMENGO"),
 ];
-
-/// The rows of the manager's record upstream holds (`CAREER_MAX_SEASONS`).
-const ROWS: usize = 40;
-
-/// The arrays' bytes upstream holds: the unavailable players' list, their lookup, the
-/// competitions' last matches, the calendar.
-const UNAVAILABLE_LIST: usize = 16;
-
-/// See [`UNAVAILABLE_LIST`].
-const UNAVAILABLE_LOOKUP: usize = 80;
-
-/// See [`UNAVAILABLE_LIST`].
-const LAST_MATCHES: usize = 256;
-
-/// See [`UNAVAILABLE_LIST`].
-const KEY_CACHE: usize = 8192;
-
-/// The club's line-up's places; the training match's saved tactics' bytes.
-const LINE_UP: usize = 32;
-
-/// See [`LINE_UP`].
-const SAVED_TACTICS: usize = 2;
 
 /// A team file's count's bytes, before its records.
 const TEAM_COUNT_LEN: usize = 2;
@@ -194,38 +170,30 @@ fn club_of(files: &BTreeMap<u8, Vec<[u8; RECORD_LEN]>>, (country, label): (&str,
     u16::from_be_bytes([record[0], record[1]])
 }
 
-/// The career prepared on ours for its start.
+/// The career prepared on ours for its start, as the command line's careers begin: a new
+/// career's storage (as a process starts it), the game's options as it starts, the manager
+/// named.
 fn prepare(ours: &mut Ours<'_, '_>) {
-    ours.state.seasons = vec![SeasonInformation::default(); ROWS];
-    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
-    ours.state.teams.selected = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
-    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
-    ours.state.teams.file = None;
-    ours.state.markets.foreign_pool = vec![[0; MARKET_PLAYER_LEN]; ORIGINAL_FOREIGN_POOL];
+    let mut fresh = CareerState::fresh();
+    GameOptions::default().apply(&mut fresh.scalars);
+    // The contests' copies' room upstream's (its reader gives as many lists as set); a career
+    // begun makes them its templates.
+    fresh.contests = std::mem::take(&mut ours.state.contests);
+    ours.state = fresh;
     let scalars = &mut ours.state.scalars;
-    scalars.board_confidence_history = vec![0; 4];
-    scalars.career_unavailable_player_list = vec![0; UNAVAILABLE_LIST];
-    scalars.career_unavailable_player_lookup_table = vec![0; UNAVAILABLE_LOOKUP];
-    scalars.career_last_match_index_by_competition_slot = vec![0; LAST_MATCHES];
-    scalars.removed_player_stat_accum = vec![0];
-    scalars.team_selection_key_cache = vec![0; KEY_CACHE];
-    scalars.player_positions = (0..32).collect();
-    scalars.training_match_saved_players = (0..32).collect();
-    scalars.training_match_saved_shirt_nums = (1..=32).collect();
-    scalars.training_match_saved_tactics = vec![0; SAVED_TACTICS];
-    scalars.weekly_wage_by_player_index = vec![0; LINE_UP];
-    scalars.player_form_modifiers = vec![0; LINE_UP];
+    // The second generator's scalars its own (the career's load writes them into upstream's).
+    let Generator {
+        seed,
+        xor_index,
+        xor_key,
+    } = ours.rng.secondary;
+    (
+        scalars.seed_2,
+        scalars.rand_xor_index_2,
+        scalars.rand_xor_key_2,
+    ) = (seed, xor_index, xor_key);
     scalars.manager_name_buffer = SaveString(b"ALEX".to_vec());
     scalars.manager_surname_buffer = SaveString(b"BROWN".to_vec());
-    for slot in [
-        CareerSlot::Primary,
-        CareerSlot::Secondary,
-        CareerSlot::Tertiary,
-        CareerSlot::EuroCups,
-        CareerSlot::Diy,
-    ] {
-        slot.store(&mut ours.state, &SlotBuffer::from_image(&[0; SLOT_LEN]));
-    }
 }
 
 /// Upstream's first generator as ours starts (the harness sets the second).
@@ -285,6 +253,31 @@ fn the_golden_careers_begin_as_upstream_s() {
             "{id}: the first generator"
         );
     }
+}
+
+#[test]
+fn a_new_career_s_storage_is_upstream_s_as_a_process_starts_it() {
+    let mut oracle = Oracle::lock();
+    let fields = oracle.career_scalar_fields();
+    let mut fresh = CareerState::fresh();
+    // The contests' copies' room is upstream's (ours makes them its templates as a career begins).
+    fresh.contests.team_lists = empty_lists(&mut oracle);
+    career_harness::load(&mut oracle, &fields, &fresh).expect("the storage fits upstream's");
+    let read = career_harness::read(&mut oracle, &fields).expect("the storage read");
+    assert_eq!(read, fresh);
+}
+
+#[test]
+fn the_session_s_tactics_are_upstream_s_as_the_game_starts_them() {
+    let mut oracle = Oracle::lock();
+    let presets = PresetTactics::new(read_folder(&tactics_path()).expect("the built-in tactics"))
+        .expect("every preset");
+    let ours = presets.session_table(Release::Amiga);
+    let mut theirs = core_tactics(&oracle.compiled_tactics());
+    theirs.truncate(ours.len());
+    // Upstream's start's `InitUserTactics` (a retired career's tactics begin them again).
+    user_tactics(&mut theirs).expect("the user slots");
+    assert_eq!(ours, theirs);
 }
 
 #[test]

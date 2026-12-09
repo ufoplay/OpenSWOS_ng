@@ -937,10 +937,11 @@ functions = ["TestRules_SetSetting", "TestRules_Force"]
 variables = []
 
 # The menus' formations: each formation's outfield players by how defensive they are
-# (`InitializeTacticsPositions`), which a simulated result's stand-ins take their places by.
+# (`InitializeTacticsPositions`), which a simulated result's stand-ins take their places by; the
+# game's options as it starts (`SetDefaultOptions`, M8 #5c).
 [[unit]]
 path = "src/menus.c"
-functions = ["InitializeTacticsPositions", "InitUserTactics", "InitCareerVariables", "SeasonFinished"]
+functions = ["InitializeTacticsPositions", "InitUserTactics", "InitCareerVariables", "SeasonFinished", "SetDefaultOptions"]
 variables = ["_playersPositionsByTactics"]
 
 # The rules library (src/rules/, MIT: Davide Lorigliola's, src/rules/LICENSE-MIT), built as

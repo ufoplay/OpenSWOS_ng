@@ -705,6 +705,23 @@ fn coach_name(state: &mut CareerState) -> Result<(), NewSeasonError> {
     Ok(())
 }
 
+/// The country of the competition a career's primary slot plays (upstream
+/// `_currentCompetitionPtr`'s `teamNumber`, which the career's writer saves as
+/// `primary_country_code`): its season's table's first's record's (a national coach's pick
+/// list's, a club coach's country's: the club's, else `country`'s, a season game's); none of a
+/// table of none.
+#[must_use]
+pub fn primary_country(state: &CareerState, world: &World, country: u8) -> Option<u8> {
+    let club = state.scalars.sel_team_number;
+    let country = if club == NONE {
+        country
+    } else {
+        club.to_be_bytes()[0]
+    };
+    slots::primary(world, &table(state, world, country))
+        .map(|competition| world.header(competition).team_number.byte())
+}
+
 /// The prices of the team of number `number` the career's cache holds (`VerifyTeamLoaded`'s:
 /// its first 16 players'), none for one it holds not.
 pub fn held_prices(state: &CareerState, number: u16) -> Option<Prices> {
@@ -743,6 +760,43 @@ mod tests {
         scalars.diy_league_season_state_table = vec![0; 2000];
         state.seasons = vec![openswos_career_save_resource::SeasonInformation::default(); 40];
         state
+    }
+
+    #[test]
+    fn the_primary_s_country_is_the_season_s_table_s_first_record_s() {
+        /// England's team file, a club of it.
+        const ENGLAND: u8 = 8;
+        /// See [`ENGLAND`].
+        const CLUB: u16 = 0x0803;
+        /// A region's team file (Europe's national teams'): no table of its own.
+        const REGION: u8 = 0x50;
+        let world = crate::career::national_data::tests::world_1996_97();
+        let england = ENGLAND;
+        let mut state = ready();
+        state.scalars.sel_team_number = CLUB;
+        assert_eq!(
+            primary_country(&state, &world, 0),
+            Some(england),
+            "the club's"
+        );
+        state.scalars.sel_team_number = NONE;
+        assert_eq!(primary_country(&state, &world, england), Some(england));
+        assert_eq!(primary_country(&state, &world, REGION), None, "no table");
+        // A national coach's: his pick list's first contest's record's.
+        let (contest, country) = world
+            .career()
+            .iter()
+            .enumerate()
+            .find_map(|(at, copy)| {
+                let country = world.header(copy.competition?).team_number.byte();
+                (country != england).then_some((at, country))
+            })
+            .expect("a contest of another country");
+        state.scalars.sel_team_number = CLUB;
+        state.scalars.is_national_selector = 1;
+        state.contests.pick_list[0] =
+            super::super::state::CupPick::Contest(u8::try_from(contest).expect("a contest"));
+        assert_eq!(primary_country(&state, &world, 0), Some(country));
     }
 
     #[test]

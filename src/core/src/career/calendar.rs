@@ -38,6 +38,11 @@ use crate::competition::tournament::TournamentState;
 /// them.
 pub const KEY_CACHE_LEN: usize = 8192;
 
+/// The key cache's bytes a career's save holds (src/save_format_json.c's
+/// `team_selection_key_cache` field, `TSKC_SIZE`): a career's cache until an entry needs more
+/// room ([`KEY_CACHE_LEN`]).
+pub const KEY_CACHE_SAVED: usize = 1870;
+
 /// An entry's fields' offsets: its slot, its key, its stride (a word), its phase's flag, its
 /// matches, those left, its round, its legs, its round's name.
 const COMP_SLOT: usize = 0;

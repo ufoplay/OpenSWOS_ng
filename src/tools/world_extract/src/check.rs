@@ -4,10 +4,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use openswos_common::Importer;
 use openswos_core::{GameData, World};
 use openswos_tac_resource::TeamTactics;
-use openswos_tactics_json_resource::{PresetFile, TacticsJsonFormat};
+use openswos_tactics_json_resource::{FolderError, PresetFile, read_folder};
 use openswos_world_package_resource::WorldPackage;
 
 use crate::error::ExtractError;
@@ -18,28 +17,14 @@ use crate::error::ExtractError;
 ///
 /// When a file does not read, does not decode, or is not a preset's.
 pub fn builtin_tactics(dir: &Path) -> Result<BTreeMap<PresetFile, TeamTactics>, ExtractError> {
-    let read_error = |path: &Path| {
-        let path = path.to_path_buf();
-        move |source| ExtractError::Read { path, source }
-    };
-    let mut tactics = BTreeMap::new();
-    for entry in std::fs::read_dir(dir).map_err(read_error(dir))? {
-        let path = entry.map_err(read_error(dir))?.path();
-        let tactics_error = |reason: String| ExtractError::Tactics {
-            path: path.clone(),
-            reason,
-        };
-        let file = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(PresetFile::parse)
-            .ok_or_else(|| tactics_error("not a built-in tactics file".to_owned()))?;
-        let bytes = std::fs::read(&path).map_err(read_error(&path))?;
-        let json =
-            TacticsJsonFormat::import(&bytes).map_err(|error| tactics_error(error.to_string()))?;
-        tactics.insert(file, json.tactics);
-    }
-    Ok(tactics)
+    read_folder(dir).map_err(|error| match error {
+        FolderError::Read { path, source } => ExtractError::Read { path, source },
+        FolderError::NotPreset(path) => ExtractError::Tactics {
+            path,
+            reason: "not a built-in tactics file".to_owned(),
+        },
+        FolderError::Tactics { path, reason } => ExtractError::Tactics { path, reason },
+    })
 }
 
 /// `package`'s game data: its world, its rosters and its pool, with `tactics`.
@@ -59,6 +44,7 @@ pub fn game_data(
 
 #[cfg(test)]
 mod tests {
+    use openswos_common::Importer;
     use openswos_poolplyr_resource::PoolFileFormat;
     use openswos_test_utils::{assets_path, tactics_path, world_1996_97_path};
 

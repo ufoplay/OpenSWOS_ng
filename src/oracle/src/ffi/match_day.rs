@@ -411,6 +411,21 @@ pub(crate) fn keep_pointers(keep: bool) {
     KEEP_POINTERS.store(keep, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// The country of upstream's current competition (`_currentCompetitionPtr`'s
+/// `Competition.teamNumber`, as the career's writer takes it: its byte); none without one.
+pub(crate) fn current_competition_country() -> Option<u8> {
+    use super::bindings::competition_data_c::Competition;
+    // SAFETY: a plain read of a global the lock's holder owns; a pointer set points at a
+    // competition's record.
+    unsafe {
+        let pointer = typed::_currentCompetitionPtr;
+        (!pointer.is_null()).then(|| {
+            let record = pointer.cast::<Competition>().read_unaligned();
+            record.teamNumber.cast_unsigned()
+        })
+    }
+}
+
 /// Whether the career's competitions' pointers are kept between the calls ([`KEEP_POINTERS`]).
 pub(crate) fn pointers_kept() -> bool {
     KEEP_POINTERS.load(std::sync::atomic::Ordering::SeqCst)

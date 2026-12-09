@@ -141,6 +141,11 @@ pub(crate) extern "C-unwind" fn SquadExtras_ClubLoaded() {}
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SquadExtras_JobChange() {}
 
+/// SWOS.ini's options a game applies over its defaults (src/arcade.c `g_arcadeOpts`, the SDL
+/// front end's, which `SetDefaultOptions` reads): none, as a game of no saved options starts.
+#[unsafe(no_mangle)]
+pub(crate) static mut g_arcadeOpts: *mut std::ffi::c_void = std::ptr::null_mut();
+
 /// Upstream's `call` on the career's globals, upstream's own loader of the career's held teams:
 /// what it returns (a division), or its halt.
 pub(crate) fn club_call(call: crate::career::ClubCall) -> Result<Option<i16>, u16> {
@@ -169,6 +174,7 @@ pub(crate) fn club_call(call: crate::career::ClubCall) -> Result<Option<i16>, u1
             crate::career::ClubCall::Pool => {
                 market::Career_BuildForeignMarketPoolFromSelectedTeam()
             }
+            crate::career::ClubCall::DefaultOptions => menus::SetDefaultOptions(),
         }
     });
     // SAFETY: a plain write of a global the lock's holder owns.

@@ -26,6 +26,7 @@ use self::slots::{
     comp_slots, competition_overrides, context_stage, league_rows, load_primary_standings,
     primary_stage,
 };
+use super::calendar::KEY_CACHE_SAVED;
 use super::european_entries::TMD_POOL;
 use super::params::{FOREIGN_LISTING, SEASONS, TRANSFER_LIST};
 use super::season_scratch::GLOBAL_TEAM_NUMBERS;
@@ -52,7 +53,7 @@ const NO_COUNTRY: u8 = u8::MAX;
 /// The calendar's bytes (`TSKC_SIZE`), an entry's stride's and its matches' offsets, its
 /// matches' (`TSKC_GAMEREC_OFF`), a match's bytes and its scores' offsets (packed goals, the
 /// aggregate, the shoot-out's).
-const CACHE_LEN: usize = 1870;
+const CACHE_LEN: usize = KEY_CACHE_SAVED;
 
 /// See [`CACHE_LEN`].
 const STRIDE_AT: usize = 2;
@@ -102,9 +103,11 @@ fn trimmed<T: Default + PartialEq>(list: &mut Vec<T>, original: usize) {
 
 /// The scalars as the save writes them (`emit_scalar_table`): the lists a bigger build grows
 /// at the original's lengths unless an entry past them is in use, so a career's save is the
-/// one it always was.
+/// one it always was; the calendar's key cache its field's bytes. Faithful to the original:
+/// a cache grown past them for an entry's room is cut, the entries past them lost.
 fn saved_scalars(scalars: &CareerScalars) -> CareerScalars {
     let mut saved = scalars.clone();
+    saved.team_selection_key_cache.truncate(CACHE_LEN);
     for context in [
         &mut saved.primary_competition_context,
         &mut saved.competition_context,
@@ -714,6 +717,7 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::career::calendar::KEY_CACHE_LEN;
     use crate::career::roster::tests::career;
     use crate::competition::slot::SLOT_LEN;
 
@@ -758,6 +762,21 @@ mod tests {
             cache_walk(&short, 2),
             (vec![1], Vec::new()),
             "a stride out of range written, the walk stopped"
+        );
+    }
+
+    #[test]
+    fn a_grown_calendar_is_written_at_its_field_s_bytes() {
+        let mut scalars = CareerScalars {
+            team_selection_key_cache: calendar(),
+            ..CareerScalars::default()
+        };
+        assert_eq!(saved_scalars(&scalars).team_selection_key_cache, calendar());
+        scalars.team_selection_key_cache.resize(KEY_CACHE_LEN, 1);
+        assert_eq!(
+            saved_scalars(&scalars).team_selection_key_cache,
+            calendar(),
+            "the entries past the field lost"
         );
     }
 

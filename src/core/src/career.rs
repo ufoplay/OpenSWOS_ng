@@ -31,6 +31,7 @@ pub mod national_squad;
 pub mod new_season;
 pub mod offers;
 pub mod opening;
+pub mod options;
 pub mod params;
 pub mod play_offs;
 pub mod pool;
