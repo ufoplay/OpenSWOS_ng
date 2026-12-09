@@ -21,7 +21,10 @@ use self::records::{
     SaveRecordError, job_offer, job_record, market_player, market_record, offer_record,
     player_record, save_player, save_team, team_record, transfer_offer,
 };
-use self::slots::{comp_slots, competition_overrides, context_stage, league_rows, primary_stage};
+use self::slots::{
+    comp_slots, competition_overrides, context_stage, league_rows, load_primary_standings,
+    primary_stage,
+};
 use super::european_entries::TMD_POOL;
 use super::params::{FOREIGN_LISTING, SEASONS, TRANSFER_LIST};
 use super::season_scratch::GLOBAL_TEAM_NUMBERS;
@@ -527,6 +530,9 @@ pub enum LoadError {
     /// A pick list's id of no contest's copy nor mark.
     #[error("the pick list's id {0}: no contest's copy")]
     Pick(i32),
+    /// A slot's image.
+    #[error(transparent)]
+    Slot(#[from] SlotError),
 }
 
 /// `list` grown with defaults to `len` (a list a save writes shorter than its storage: the
@@ -581,18 +587,33 @@ fn team_records(
     padded(teams.iter().map(team_record).collect(), len, what)
 }
 
+/// The seasons of the career a save `save` holds (`SaveJson_LoadCareer`'s CAREER YEARS, which
+/// its loader sets `_careerParams.num_seasons` to): its `career_years`, the original's 20 when
+/// it writes none; more than the season it is in (so one at least), at most a career's most.
+#[must_use]
+pub fn career_years(save: &CareerSave) -> u16 {
+    let years = save.career_years.unwrap_or(ORIGINAL_SEASONS);
+    let current = save.career_scalars.current_season_showing;
+    years.max(current.saturating_add(1)).min(SEASONS.1)
+}
+
 /// The save `save` as the career's state (`SaveJson_LoadCareer`, a save of upstream's own
 /// layout): its scalars (the lists a bigger build grows to their storage, the rest zero), its
 /// seasons' rows (to the most a career holds), its teams' records (the selection and the
 /// market's to their tables', the club's and the current team's buffers with their reserves),
-/// its markets' and offers' records, its contests' copies and a national coach's pick list
-/// (none otherwise: a club's career draws none); the season's running totals, which the save
-/// leaves, zero; no team file loaded, no transfer pool.
+/// its markets' and offers' records, its contests' copies as their `templates` make them
+/// (`reconstruct_comp_copy_region_from_templates`, the world's
+/// [`template_contests`](super::opening::template_contests)), each list overlaid by the save's
+/// as far as it reaches within its template's room, the save's dynamic bytes and a national
+/// coach's pick list (none otherwise: a club's career draws none); the season's running totals,
+/// which the save leaves, zero; no team file loaded, no transfer pool. A tournament primary's
+/// stage of groups takes the save's standings as upstream's loader lays them
+/// ([`load_primary_standings`]).
 ///
 /// # Errors
 ///
 /// A [`LoadError`].
-pub fn from_save(save: &CareerSave) -> Result<CareerState, LoadError> {
+pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, LoadError> {
     let mut scalars = save.career_scalars.clone();
     grown(
         &mut scalars.diy_league_season_state_table,
@@ -637,11 +658,21 @@ pub fn from_save(save: &CareerSave) -> Result<CareerState, LoadError> {
         }
         None => [CupPick::Empty; PICK_LIST_LEN],
     };
+    let mut contests = templates;
+    for (list, saved) in contests
+        .team_lists
+        .iter_mut()
+        .zip(&save.comp_copy_teamlists)
+    {
+        for (byte, &held) in list.iter_mut().zip(saved) {
+            *byte = held;
+        }
+    }
     let dynamic = save.comp_copy_dynamic;
-    let mut dynamic_bytes = [0; 2];
-    dynamic_bytes[WC_GROUP8] = dynamic.wc_group8_teams;
-    dynamic_bytes[OCEANIA] = dynamic.oceania_qual_teams;
-    Ok(CareerState {
+    contests.dynamic[WC_GROUP8] = dynamic.wc_group8_teams;
+    contests.dynamic[OCEANIA] = dynamic.oceania_qual_teams;
+    contests.pick_list = pick_list;
+    let mut state = CareerState {
         scalars,
         club: club_record(&save.career_team, &save.career_team_reserves)?,
         season: SeasonTotals::default(),
@@ -663,13 +694,16 @@ pub fn from_save(save: &CareerSave) -> Result<CareerState, LoadError> {
             file: None,
             parked,
         },
-        contests: Contests {
-            team_lists: save.comp_copy_teamlists.clone(),
-            dynamic: dynamic_bytes,
-            pick_list,
-        },
+        contests,
         seasons,
-    })
+    };
+    if let Some(rows) = &save.stage_standings {
+        let mut primary = CareerSlot::Primary.buffer(&state)?;
+        if load_primary_standings(&mut primary, rows) {
+            CareerSlot::Primary.store(&mut state, &primary);
+        }
+    }
+    Ok(state)
 }
 
 #[cfg(test)]
@@ -823,9 +857,60 @@ mod tests {
             save.selected_teams.len(),
             usize::from(state.scalars.num_selected_teams_inner)
         );
-        let mut loaded = from_save(&save).expect("a career");
+        let mut loaded = from_save(&save, state.contests.clone()).expect("a career");
         assert_eq!(loaded, state, "the saved parts alike");
         assert_eq!(to_save(&mut loaded, &world()).expect("again"), save);
+    }
+
+    #[test]
+    fn the_save_s_lists_overlay_their_templates_within_their_room() {
+        let mut state = saved_career();
+        let mut save = to_save(&mut state, &world()).expect("a save");
+        save.comp_copy_teamlists = vec![vec![5, 6], vec![1, 2], vec![3, 3, 3], vec![4]];
+        save.comp_copy_dynamic = CompCopyDynamic {
+            wc_group8_teams: 7,
+            oceania_qual_teams: 8,
+        };
+        save.cup_pick_list = None;
+        let templates = Contests {
+            team_lists: vec![vec![1, 2, 3, 4], Vec::new(), vec![9, 9]],
+            dynamic: [1, 2],
+            pick_list: [CupPick::Contest(2); PICK_LIST_LEN],
+        };
+        let contests = from_save(&save, templates).expect("a career").contests;
+        assert_eq!(
+            contests.team_lists,
+            [vec![5, 6, 3, 4], Vec::new(), vec![3, 3]],
+            "a short list over its template's head, a long one to its room, none past the \
+             contests"
+        );
+        assert_eq!(contests.dynamic, [7, 8], "the save's");
+        assert_eq!(
+            contests.pick_list,
+            [CupPick::Empty; PICK_LIST_LEN],
+            "a club's"
+        );
+    }
+
+    #[test]
+    fn a_save_s_career_is_its_years_past_the_season_it_is_in() {
+        let mut state = saved_career();
+        let mut save = to_save(&mut state, &world()).expect("a save");
+        let years = |written: Option<u16>, current: u16| {
+            let mut save = save.clone();
+            save.career_years = written;
+            save.career_scalars.current_season_showing = current;
+            career_years(&save)
+        };
+        assert_eq!(years(None, 0), ORIGINAL_SEASONS, "the original's");
+        assert_eq!(years(Some(SEASONS.1), 0), SEASONS.1);
+        assert_eq!(years(Some(0), 0), SEASONS.0, "at least one");
+        assert_eq!(years(None, ORIGINAL_SEASONS), ORIGINAL_SEASONS + 1);
+        assert_eq!(years(Some(3), 3), 4, "past the season it is in");
+        assert_eq!(years(Some(4), 3), 4);
+        assert_eq!(years(None, u16::MAX), SEASONS.1, "at most a career's most");
+        save.career_years = Some(u16::MAX);
+        assert_eq!(career_years(&save), SEASONS.1);
     }
 
     #[test]
@@ -835,18 +920,21 @@ mod tests {
         let mut too_many = save.clone();
         too_many.selected_teams = vec![save.career_team.clone(); SELECTED_TEAMS + 1];
         assert_eq!(
-            from_save(&too_many),
+            from_save(&too_many, Contests::default()),
             Err(LoadError::TooMany("selected_teams"))
         );
         let mut offers = save.clone();
         offers.transfer_offer_table.pop();
         assert_eq!(
-            from_save(&offers),
+            from_save(&offers, Contests::default()),
             Err(LoadError::Offers(TRANSFER_OFFERS - 1))
         );
         let mut picks = save;
         picks.cup_pick_list = Some([-4; PICK_LIST_LEN]);
-        assert_eq!(from_save(&picks), Err(LoadError::Pick(-4)));
+        assert_eq!(
+            from_save(&picks, Contests::default()),
+            Err(LoadError::Pick(-4))
+        );
     }
 
     #[test]

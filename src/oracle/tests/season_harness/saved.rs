@@ -1,52 +1,169 @@
 //! A case's career as upstream's writer saves it (src/save_format_json.c
 //! `SaveJson_WriteCareer`, on the oracle's globals) and as `openswos_core::career::save` saves
-//! ours: alike, field by field; ours loaded and saved again alike.
+//! ours: alike, field by field; upstream's save loaded by upstream's loader (`SaveJson_LoadCareer`,
+//! its rebuild apart) as ours loads it; the career loaded saved again by both alike.
 
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_career_save_resource::{CareerSave, CareerSaveFormat};
 use openswos_common::Importer;
+use openswos_core::career::opening::template_contests;
 use openswos_core::career::params::CareerParams;
-use openswos_core::career::save::{SaveWorld, from_save, to_save};
-use openswos_core::career::state::CareerState;
+use openswos_core::career::save::{SaveWorld, career_years, from_save, to_save};
+use openswos_core::career::state::{CareerState, Contests};
+use openswos_core::sim::RECORD_LEN;
 use openswos_oracle::Oracle;
+
+use super::{WORLD, mask_slot_pointers, read};
 
 /// World 1996-97's tag (`World_Tag`).
 const WORLD_1996_97: &[u8] = b"9697";
 
-/// Upstream's save of the oracle's career.
-fn upstream_save(oracle: &mut Oracle, id: &str) -> CareerSave {
+/// Upstream's save of the oracle's career: its bytes, read.
+fn upstream_save(oracle: &mut Oracle, id: &str) -> (Vec<u8>, CareerSave) {
     let bytes = oracle
         .write_career_save()
         .unwrap_or_else(|error| panic!("{id}: upstream's save: {error:?}"));
-    CareerSaveFormat::import(&bytes).unwrap_or_else(|error| panic!("{id}: its save: {error}"))
+    let save =
+        CareerSaveFormat::import(&bytes).unwrap_or_else(|error| panic!("{id}: its save: {error}"));
+    (bytes, save)
 }
 
-/// Ours' save of `state` and upstream's alike, field by field; the current competition's
-/// country upstream's (its record's: the world's, which the career's state does not hold).
-pub fn assert_saved(oracle: &mut Oracle, id: &str, state: &CareerState) {
-    let theirs = upstream_save(oracle, id);
-    let world = SaveWorld {
-        tag: WORLD_1996_97,
-        national_files: None,
-        country: Some(theirs.primary_country_code),
-        seasons: CareerParams::default().unsigned(UnsignedKnob::NumSeasons),
-    };
-    // A case of fewer seasons' rows than the save's (the harness's): upstream's past them.
-    let mut padded = state.clone();
-    if let Some(rest) = theirs.season_informations.get(state.seasons.len()..) {
-        padded.seasons.extend_from_slice(rest);
-    }
+/// The career contests' copies as World 1996-97's templates make them.
+fn templates() -> Contests {
+    template_contests(&WORLD).expect("the templates")
+}
+
+/// Upstream's loader of upstream's save `bytes` (read: `save`) on the oracle's globals: the
+/// career ours' loader makes of it.
+fn assert_loaded(oracle: &mut Oracle, id: &str, (bytes, save): (&[u8], &CareerSave)) {
+    let result = oracle
+        .load_career_save(bytes)
+        .unwrap_or_else(|code| panic!("{id}: upstream's load halts with {code:#06x}"));
+    assert_eq!(result, 0, "{id}: upstream's load");
+    assert_eq!(
+        oracle.career_years(),
+        career_years(save),
+        "{id}: the career's seasons loaded"
+    );
     let mut ours =
-        to_save(&mut padded, &world).unwrap_or_else(|error| panic!("{id}: ours' save: {error}"));
-    if state.contests.team_lists.is_empty() {
-        // A case of no contests' lists of its own (the harness's default): upstream's copies
-        // hold their templates'.
-        ours.comp_copy_teamlists
-            .clone_from(&theirs.comp_copy_teamlists);
-    }
+        from_save(save, templates()).unwrap_or_else(|error| panic!("{id}: ours' load: {error}"));
+    let fields = oracle.career_scalar_fields();
+    let mut theirs = read(oracle, &fields).expect("the career read");
+    mask_slot_pointers(&mut theirs.scalars, &ours.scalars);
+    // What the save does not hold upstream's loader leaves as the memory held it: the season's
+    // totals, the transfer market's pool, the selected, parked and market's teams past their
+    // counts.
+    ours.season = theirs.season;
+    ours.markets
+        .transfer_pool
+        .clone_from(&theirs.markets.transfer_pool);
+    // The oracle reads as many of a list's entries as the case set: ours' past them unread.
+    ours.teams.tmd.truncate(theirs.teams.tmd.len());
+    ours.teams
+        .parked
+        .records
+        .truncate(theirs.teams.parked.records.len());
+    ours.contests
+        .team_lists
+        .truncate(theirs.contests.team_lists.len());
+    ours.seasons.truncate(theirs.seasons.len());
+    let past = |ours: &mut [[u8; RECORD_LEN]], theirs: &[[u8; RECORD_LEN]], count: u16| {
+        for (record, held) in ours.iter_mut().zip(theirs).skip(usize::from(count)) {
+            *record = *held;
+        }
+    };
+    let selected = ours.scalars.num_selected_teams_inner;
+    past(&mut ours.teams.selected, &theirs.teams.selected, selected);
+    let tmd = ours.scalars.tmd_team_count;
+    past(&mut ours.teams.tmd, &theirs.teams.tmd, tmd);
+    let parked = ours.teams.parked.count;
+    past(
+        &mut ours.teams.parked.records,
+        &theirs.teams.parked.records,
+        parked,
+    );
+    assert!(
+        theirs == ours,
+        "{id}: the career loaded: {}",
+        differing(&theirs, &ours)
+    );
+}
+
+/// The parts of two careers that differ, by name (the scalars' by theirs), each but the scalars
+/// with where it first differs.
+fn differing(theirs: &CareerState, ours: &CareerState) -> String {
+    let scalars = |state: &CareerState| {
+        serde_json::to_value(&state.scalars)
+            .ok()
+            .and_then(|value| value.as_object().cloned())
+            .unwrap_or_default()
+    };
+    let (their_scalars, our_scalars) = (scalars(theirs), scalars(ours));
+    let mut parts: Vec<String> = their_scalars
+        .iter()
+        .filter(|&(name, value)| our_scalars.get(name) != Some(value))
+        .map(|(name, _)| format!("scalars.{name}"))
+        .collect();
+    let mut differs = |name: &str, (their, our): (String, String)| {
+        if their != our {
+            parts.push(format!("{name}{}", first_difference(&our, &their)));
+        }
+    };
+    let forms = |their: &dyn std::fmt::Debug, our: &dyn std::fmt::Debug| {
+        (format!("{their:?}"), format!("{our:?}"))
+    };
+    differs("club", forms(&theirs.club, &ours.club));
+    differs("season", forms(&theirs.season, &ours.season));
+    differs("markets", forms(&theirs.markets, &ours.markets));
+    differs(
+        "teams.selected",
+        forms(&theirs.teams.selected, &ours.teams.selected),
+    );
+    differs("teams.tmd", forms(&theirs.teams.tmd, &ours.teams.tmd));
+    differs(
+        "teams.current",
+        forms(&theirs.teams.current, &ours.teams.current),
+    );
+    differs("teams.file", forms(&theirs.teams.file, &ours.teams.file));
+    differs(
+        "teams.parked",
+        forms(&theirs.teams.parked, &ours.teams.parked),
+    );
+    differs("contests", forms(&theirs.contests, &ours.contests));
+    differs("seasons", forms(&theirs.seasons, &ours.seasons));
+    parts.join(", ")
+}
+
+/// Where two values' debug forms `ours` and `theirs` part: their tails from shortly before.
+fn first_difference(ours: &str, theirs: &str) -> String {
+    /// The characters shown of each form before the first that differs.
+    const BEFORE: usize = 120;
+    /// The characters shown of each form from the first that differs.
+    const AFTER: usize = 200;
+    let at = ours
+        .chars()
+        .zip(theirs.chars())
+        .take_while(|(our, their)| our == their)
+        .count();
+    let tail = |form: &str| -> String {
+        form.chars()
+            .skip(at.saturating_sub(BEFORE))
+            .take(BEFORE + AFTER)
+            .collect()
+    };
+    format!("\n  ours   …{}\n  theirs …{}", tail(ours), tail(theirs))
+}
+
+/// Ours' save `ours` and upstream's `theirs` alike, field by field (`what`: the saves').
+fn assert_alike(id: &str, what: &str, ours: &CareerSave, theirs: &CareerSave) {
     macro_rules! alike {
         ($($field:ident),* $(,)?) => {
-            $(assert!(ours.$field == theirs.$field, "{id}: the save's {}", stringify!($field));)*
+            $(assert!(
+                ours.$field == theirs.$field,
+                "{id}: {what}'s {}: {}",
+                stringify!($field),
+                first_difference(&format!("{:?}", ours.$field), &format!("{:?}", theirs.$field)),
+            );)*
         };
     }
     alike!(
@@ -125,8 +242,44 @@ pub fn assert_saved(oracle: &mut Oracle, id: &str, state: &CareerState) {
         conti_edition,
         mods,
     );
-    assert!(ours == theirs, "{id}: the save");
-    let mut loaded = from_save(&ours).unwrap_or_else(|error| panic!("{id}: ours' load: {error}"));
+    assert!(ours == theirs, "{id}: {what}");
+}
+
+/// Ours' save of `state` and upstream's alike, field by field; the current competition's
+/// country upstream's (its record's: the world's, which the career's state does not hold).
+pub fn assert_saved(oracle: &mut Oracle, id: &str, state: &CareerState) {
+    let (bytes, theirs) = upstream_save(oracle, id);
+    let world = SaveWorld {
+        tag: WORLD_1996_97,
+        national_files: None,
+        country: Some(theirs.primary_country_code),
+        seasons: CareerParams::default().unsigned(UnsignedKnob::NumSeasons),
+    };
+    // A case of fewer seasons' rows than the save's (the harness's): upstream's past them.
+    let mut padded = state.clone();
+    if let Some(rest) = theirs.season_informations.get(state.seasons.len()..) {
+        padded.seasons.extend_from_slice(rest);
+    }
+    let mut ours =
+        to_save(&mut padded, &world).unwrap_or_else(|error| panic!("{id}: ours' save: {error}"));
+    if state.contests.team_lists.is_empty() {
+        // A case of no contests' lists of its own (the harness's default): upstream's copies
+        // hold their templates'.
+        ours.comp_copy_teamlists
+            .clone_from(&theirs.comp_copy_teamlists);
+    }
+    assert_alike(id, "the save", &ours, &theirs);
+    let years = oracle.career_years();
+    assert_loaded(oracle, id, (&bytes, &theirs));
+    let mut loaded =
+        from_save(&ours, templates()).unwrap_or_else(|error| panic!("{id}: ours' load: {error}"));
+    let world = SaveWorld {
+        seasons: career_years(&ours),
+        ..world
+    };
     let again = to_save(&mut loaded, &world).unwrap_or_else(|error| panic!("{id}: again: {error}"));
-    assert!(again == ours, "{id}: the career loaded saves alike");
+    let (_, theirs_again) = upstream_save(oracle, id);
+    // The career's seasons upstream's loader set: the next cases' as they were.
+    oracle.set_career_years(years);
+    assert_alike(id, "the career loaded saved", &again, &theirs_again);
 }

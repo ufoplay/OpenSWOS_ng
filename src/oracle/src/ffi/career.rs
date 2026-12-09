@@ -317,6 +317,18 @@ pub(crate) fn load_params(folder: &std::path::Path, text: &[u8]) -> Vec<(&'stati
     }
 }
 
+/// The career's seasons (`_careerParams.num_seasons`).
+pub(crate) fn career_years() -> u16 {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    unsafe { params::_careerParams.num_seasons }
+}
+
+/// Sets the career's seasons (`_careerParams.num_seasons`) to `years`.
+pub(crate) fn set_career_years(years: u16) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { params::_careerParams.num_seasons = years };
+}
+
 /// `params`' fields by name, in the struct's order.
 fn params_fields(params: &params::CareerParams) -> Vec<(&'static str, i64)> {
     let mut fields = vec![

@@ -2,7 +2,9 @@
 //! src/save_format_json.c `emit_comp_slot`, `emit_competition_overrides`,
 //! `emit_ctx_league_standings`, `emit_stage_cupfull`, `emit_ctx_stage` and the primary's stage
 //! in `SaveJson_WriteCareer`): each slot's header and its type's fields, a tournament's current
-//! stage, the league tables by their teams' identities, a world league's split.
+//! stage, the league tables by their teams' identities, a world league's split. And what of them
+//! upstream's loader lays over the slots' images other than as they were
+//! (`apply_semantic_load`): the primary's stage's standings.
 
 use openswos_career_save_resource::{
     CompSlots, CompetitionOverrides, CompetitionSlot, CupSlot, LeagueRow, LeagueSlot, LeagueSplit,
@@ -13,8 +15,9 @@ use openswos_save_json_resource::SaveString;
 use crate::career::slots::{CareerSlot, SlotError};
 use crate::career::state::CareerState;
 use crate::competition::league::split::SPLIT_MAGIC;
-use crate::competition::running::{RunningCompetition, STANDINGS_ROWS};
+use crate::competition::running::{RunningCompetition, STANDINGS_ROWS, StandingsRow};
 use crate::competition::slot::SlotBuffer;
+use crate::competition::table::Line;
 use crate::competition::tournament::{STAGES, STATE_LEN, TournamentState};
 
 /// A competition's types: a league's, a cup's, a tournament's (`competitionType`).
@@ -371,6 +374,48 @@ pub fn primary_stage(buffer: &SlotBuffer) -> Option<Stage<StageRow>> {
     })
 }
 
+/// The primary's stage's standings as upstream's loader lays the save's over its image
+/// (`apply_semantic_load`'s `stage_standings`): a tournament primary whose current stage is of
+/// groups, each of its first rows (as many as the tournament's teams, none below one, at most 64,
+/// and the save's) the save's line, its team the row's index; whether they were laid.
+/// Faithful to the original: the row's index is taken for its team (`identity = selTeamsPtr team
+/// index i`), though the stage's table may have been sorted since, its rows then naming other
+/// teams than they did.
+pub fn load_primary_standings(buffer: &mut SlotBuffer, rows: &[StageRow]) -> bool {
+    let (view, state) = (buffer.competition(), buffer.tournament());
+    if view.competition_type() != TOURNAMENT || !stage_of_groups(&state) {
+        return false;
+    }
+    let teams = usize::try_from(view.num_teams())
+        .unwrap_or_default()
+        .min(STANDINGS_ROWS);
+    let mut stage = buffer.stage();
+    for (at, row) in rows.iter().take(teams).enumerate() {
+        let &StageRow {
+            gp,
+            w,
+            d,
+            l,
+            gf,
+            ga,
+            pts,
+        } = row;
+        let line = Line {
+            played: gp,
+            won: w,
+            drawn: d,
+            lost: l,
+            goals_for: gf,
+            goals_against: ga,
+            points: pts,
+        };
+        let team = i32::try_from(at).expect("at most 64 rows");
+        stage.set_row(at, StandingsRow { team, line });
+    }
+    buffer.store(&stage, &state);
+    true
+}
+
 /// Another slot's tournament's stage (`emit_ctx_stage`): its standings by their teams' places
 /// when the stage is of groups.
 #[must_use]
@@ -568,6 +613,65 @@ mod tests {
         league.store(&started(), &TournamentState::from_image(&[0; STATE_LEN]));
         assert_eq!(primary_stage(&league), None);
         assert_eq!(context_stage(&league), None);
+    }
+
+    #[test]
+    fn a_stage_of_groups_takes_the_save_s_lines_its_rows_teams_their_places() {
+        let rows: Vec<StageRow> = (0..u16::try_from(STANDINGS_ROWS).expect("64"))
+            .map(|at| StageRow {
+                gp: at,
+                w: at + 1,
+                d: 2,
+                l: 3,
+                gf: at + 4,
+                ga: 5,
+                pts: 6,
+            })
+            .collect();
+        let mut groups = tournament_slot(true, 0);
+        let before = groups.stage();
+        assert!(load_primary_standings(&mut groups, &rows));
+        let stage = groups.stage();
+        let teams = usize::try_from(TOURNAMENT_TEAMS).expect("60");
+        for (at, row) in rows.iter().enumerate().take(teams) {
+            let laid = stage.row(at);
+            assert_eq!(laid.team, i32::try_from(at).expect("few"), "row {at}");
+            assert_eq!(
+                (laid.line.played, laid.line.won, laid.line.goals_for),
+                (row.gp, row.w, row.gf),
+                "row {at}"
+            );
+            assert_eq!(
+                (laid.line.drawn, laid.line.lost, laid.line.goals_against),
+                (2, 3, 5)
+            );
+            assert_eq!(laid.line.points, 6);
+        }
+        for at in teams..STANDINGS_ROWS {
+            assert_eq!(stage.row(at), before.row(at), "row {at}, past the teams");
+        }
+        let mut short = tournament_slot(true, 0);
+        assert!(load_primary_standings(
+            &mut short,
+            rows.get(..2).expect("rows")
+        ));
+        assert_eq!(short.stage().row(2), before.row(2), "past the save's rows");
+        let mut none = tournament_slot(true, 0);
+        let mut state = none.tournament();
+        state.set_num_teams(-1);
+        none.store(&none.stage(), &state);
+        let unset = none.clone();
+        assert!(load_primary_standings(&mut none, &rows));
+        assert_eq!(none, unset, "no teams, no rows");
+        for mut other in [tournament_slot(false, 0), {
+            let mut league = SlotBuffer::from_image(&[0; SLOT_LEN]);
+            league.store(&started(), &TournamentState::from_image(&[0; STATE_LEN]));
+            league
+        }] {
+            let unset = other.clone();
+            assert!(!load_primary_standings(&mut other, &rows));
+            assert_eq!(other, unset, "a knockout stage or a league: left");
+        }
     }
 
     #[test]

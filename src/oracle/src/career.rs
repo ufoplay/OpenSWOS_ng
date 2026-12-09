@@ -1263,6 +1263,29 @@ impl Oracle {
         ffi::save::write_career()
     }
 
+    /// Upstream's career loader (src/save_format_json.c `SaveJson_LoadCareer`) of the save
+    /// `bytes` on the career's globals, the loaded career's rebuild not run (its own:
+    /// [`Oracle::rebuild_after_load`]): its result, 0 loaded, 1 refused.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn load_career_save(&mut self, bytes: &[u8]) -> Result<i16, u16> {
+        ffi::save::load_career(bytes)
+    }
+
+    /// The career's seasons upstream plays (`_careerParams.num_seasons`, which its career loader
+    /// sets).
+    #[must_use]
+    pub fn career_years(&mut self) -> u16 {
+        ffi::career::career_years()
+    }
+
+    /// Sets the career's seasons upstream plays (`_careerParams.num_seasons`) to `years`.
+    pub fn set_career_years(&mut self, years: u16) {
+        ffi::career::set_career_years(years);
+    }
+
     /// The national teams upstream holds (`_nationalTeams`: each's number, nationality, clubs' team
     /// file and skill; the first `_nat_teams_rand_limit1` drawn for jobs), the seasons they hire in
     /// (`_nationalSelectorSeasonMaskA`, `…MaskB`).

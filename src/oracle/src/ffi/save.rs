@@ -1,9 +1,10 @@
 //! Upstream's career save writer (src/save_format_json.c `SaveJson_WriteCareer`, M7 #10a): the
 //! file it writes kept (`WriteFile`), and the world components it reads (src/world_*.c,
 //! src/states.c, src/bteam.c and the rest) none, as World 1996-97 has none: their states zero,
-//! their tables none, their hooks quiet.
+//! their tables none, their hooks quiet. Its loader (`SaveJson_LoadCareer`, M8 #4b) of a test's
+//! bytes (`swos_io_load_alloc`), the loaded career's rebuild left to its own check.
 
-use std::ffi::{c_char, c_void};
+use std::ffi::{c_char, c_int, c_void};
 use std::sync::Mutex;
 
 /// The bytes upstream's last `WriteFile` wrote (the save the writer made).
@@ -23,6 +24,74 @@ pub(crate) unsafe extern "C-unwind" fn WriteFile(_name: *mut u8, src: *mut u8, s
     let bytes = unsafe { std::slice::from_raw_parts(src, usize::try_from(size).unwrap_or(0)) };
     *WRITTEN.lock().expect("the written file") = bytes.to_vec();
     0
+}
+
+/// The bytes the save folder's file loader gives ([`load_career`]): none but while a load runs.
+static LOADING: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+unsafe extern "C" {
+    /// src/swos_io.c's own allocator (`swos_io_alloc`, compiled renamed): a block
+    /// `swos_io_free` frees.
+    fn upstream_swos_io_alloc(size: u32) -> *mut c_void;
+}
+
+/// The save folder's file loader (src/swos_io.c `swos_io_load_alloc`): the bytes a load gives
+/// ([`load_career`]), NUL-terminated in a block of upstream's allocator, and their length; none
+/// (1) but while a load runs.
+///
+/// # Safety
+///
+/// `out_buf` and `out_size` writable.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn swos_io_load_alloc(
+    _name: *const u8,
+    out_buf: *mut *mut u8,
+    out_size: *mut u32,
+) -> c_int {
+    let bytes = LOADING.lock().expect("the loaded file");
+    let Ok(size) = u32::try_from(bytes.len()) else {
+        return 1;
+    };
+    if bytes.is_empty() {
+        return 1;
+    }
+    // SAFETY: a block of the bytes and their NUL from upstream's allocator, filled; the caller's
+    // outputs written.
+    unsafe {
+        let block = upstream_swos_io_alloc(size + 1).cast::<u8>();
+        if block.is_null() {
+            return 1;
+        }
+        block.copy_from_nonoverlapping(bytes.as_ptr(), bytes.len());
+        block.add(bytes.len()).write(0);
+        out_buf.write(block);
+        out_size.write(size);
+    }
+    0
+}
+
+/// A loaded career's rebuild (src/career_init.c `RebuildPointersAfterLoad`, compiled renamed
+/// `upstream_*`) as the save's loader calls it: none (ours' `after_load` is checked against
+/// upstream's apart: [`super::match_day::rebuild_after_load`]).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn RebuildPointersAfterLoad() {}
+
+/// Upstream's career loader (`SaveJson_LoadCareer`) of `bytes` on the career's globals, the
+/// loaded career's rebuild not run: its result (0 loaded, 1 refused), or its halt.
+pub(crate) fn load_career(bytes: &[u8]) -> Result<i16, u16> {
+    *LOADING.lock().expect("the loaded file") = bytes.to_vec();
+    let name = c"SAVE.CAR";
+    let mut result = 0;
+    // SAFETY: upstream's loader on the globals; its name a C string, no buffer of its own.
+    let outcome = super::halting(|| unsafe {
+        result = super::bindings::save_format_json_c::SaveJson_LoadCareer(
+            name.as_ptr().cast_mut().cast(),
+            std::ptr::null(),
+            0,
+        );
+    });
+    LOADING.lock().expect("the loaded file").clear();
+    outcome.map(|()| result)
 }
 
 /// Upstream's career save of the career's globals (`SaveJson_WriteCareer`): its bytes, or the

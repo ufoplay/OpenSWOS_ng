@@ -341,7 +341,7 @@ pub(crate) fn rebuild_after_load() -> Result<(Advanced, [usize; 5]), u16> {
     clear_pointers();
     // SAFETY: upstream's function on the globals set.
     let outcome = super::halting(|| unsafe {
-        super::bindings::career_init_c::RebuildPointersAfterLoad();
+        super::bindings::career_init_c::upstream_RebuildPointersAfterLoad();
     });
     // SAFETY: plain reads of globals the lock's holder owns.
     let pointers = unsafe {

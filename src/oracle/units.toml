@@ -407,6 +407,9 @@ variables = []
 [[unit]]
 path = "src/career_init.c"
 functions = ["Career_RandomizeInvitationTournamentCup", "Career_InitTransferMarketState", "Career_InitSeasonTransferMarketState", "InitializeNewSeason", "Career_InitializeSelectedTeamAndStartingBalance", "Career_ContinueToNextSeasonInitTeamAndFunds", "InitCareer", "InitNewSeason", "ContinueCareerNextSeason", "ContinueCareer", "RebuildPointersAfterLoad"]
+# A loaded career's rebuild renamed `upstream_*` (M8 #4b): the save's loader calls the oracle's
+# stub, which leaves it to `after_load`'s own check.
+renamed = ["RebuildPointersAfterLoad"]
 variables = []
 
 # The European cups' entrants at a season's end (M7 #8e): a country's qualified clubs, the title
@@ -1750,6 +1753,7 @@ functions = [
     "DataJson_LoadCompetitionTournament",
     "SaveJson_WriteCareer",
     "SaveJson_WriteHighlights",
+    "SaveJson_LoadCareer",
 ]
 variables = []
 constants = ["FLD_.*"]
@@ -1895,5 +1899,6 @@ variables = []
 [[unit]]
 path = "src/swos_io.c"
 functions = ["swos_io_snprintf", "swos_io_realloc", "swos_io_free"]
-renamed = ["swos_io_alloc", "swos_data_path", "swos_data_exists"]
+# The save folder's file loader too (M8 #4b): the oracle's gives a load the test's bytes.
+renamed = ["swos_io_alloc", "swos_data_path", "swos_data_exists", "swos_io_load_alloc"]
 variables = []
