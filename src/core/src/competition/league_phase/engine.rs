@@ -188,6 +188,44 @@ pub trait PhaseHost {
     fn knockout_drawn(&mut self, competition: u8, stage: i16, teams: &[u16]);
 }
 
+/// The world around a league phase of a world that plays none (World 1996-97): nothing of it is
+/// asked; were it asked, each team file its own country, the first season, a club's pot its
+/// value, no prize, no cards, nothing told.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NoPhaseHost;
+
+impl PhaseHost for NoPhaseHost {
+    fn file_country(&self, file: u8) -> u8 {
+        file
+    }
+
+    fn season(&self) -> u8 {
+        0
+    }
+
+    fn pot_key(&mut self, _competition: u8, _team: u16, value: u32) -> u32 {
+        value
+    }
+
+    fn stage_started(&mut self, _competition: u8, _teams: &[u16; CLUBS]) {}
+
+    fn played_cards(&mut self, _home: u16, _away: u16) -> Option<[Cards; 2]> {
+        None
+    }
+
+    fn result(&mut self, _competition: u8, _home: u16, _away: u16, _score: Score) {}
+
+    fn prized_club(&self) -> Option<u16> {
+        None
+    }
+
+    fn career_result(&mut self, _result: CareerResult<'_>) {}
+
+    fn phase_ended(&mut self, _competition: u8, _order: &[u16; CLUBS], _points: &[u16; CLUBS]) {}
+
+    fn knockout_drawn(&mut self, _competition: u8, _stage: i16, _teams: &[u16]) {}
+}
+
 /// Why a league phase cannot be played on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PhaseError {

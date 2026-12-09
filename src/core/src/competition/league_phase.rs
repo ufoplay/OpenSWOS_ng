@@ -18,8 +18,8 @@ pub use draw::{Drawn, Relaxation, draw};
 #[cfg(test)]
 pub(crate) use engine::testing;
 pub use engine::{
-    Cards, CareerResult, PhaseContests, PhaseError, PhaseHost, after_result, final_table,
-    knockout_drawn, pair, seed_knockouts, showing, sort, stage_days, stage_start,
+    Cards, CareerResult, NoPhaseHost, PhaseContests, PhaseError, PhaseHost, after_result,
+    final_table, knockout_drawn, pair, seed_knockouts, showing, sort, stage_days, stage_start,
 };
 
 /// The clubs of a league phase (`LEAGUE_PHASE_CLUBS`).

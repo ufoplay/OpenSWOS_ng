@@ -94,6 +94,8 @@ pub struct NationalData {
     tours: Vec<u8>,
     /// The friendly's competition's id (its record's `compId`).
     friendly_comp_id: u8,
+    /// The tour's competition's id (its record's `compId`).
+    tour_comp_id: u8,
     /// Each region's season kinds, by the regions' files from [`FIRST_REGION`].
     kinds: Vec<[u8; KIND_SEASONS]>,
     /// Each cycle's qualifying teams.
@@ -204,6 +206,10 @@ impl NationalData {
                 .header(resolver.record(&friendlies.friendly)?)
                 .comp_id
                 .byte(),
+            tour_comp_id: world
+                .header(resolver.record(&friendlies.tour)?)
+                .comp_id
+                .byte(),
             kinds,
             cycles,
         })
@@ -262,10 +268,24 @@ impl NationalData {
         competition.comp_id() == self.friendly_comp_id
     }
 
+    /// Whether `competition` is a tour (upstream `Career_IsTourName`: its name one of the regions'
+    /// tours', `_tourStringTable`, which only the tour's copy is given, as a national coach's
+    /// season sets it up): a competition started from the tour's record, of its id.
+    #[must_use]
+    pub fn is_tour(&self, competition: &RunningCompetition) -> bool {
+        competition.comp_id() == self.tour_comp_id
+    }
+
     /// The seasons national teams hire in: the first region's file's, the others'.
     #[must_use]
     pub fn hiring(&self) -> (u32, u32) {
         self.hiring
+    }
+
+    /// Whether team file `file` is national teams' (upstream's 0x50 to 0x55): a region's.
+    #[must_use]
+    pub fn is_national_file(&self, file: u8) -> bool {
+        self.regions.iter().any(|region| region.file == file)
     }
 }
 
@@ -413,7 +433,7 @@ impl Resolver<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use openswos_national_teams_json_resource::{NationalTeamRecord, NationalTeams};
     use openswos_test_utils::world_1996_97_path;
@@ -447,7 +467,7 @@ mod tests {
     const GROUP_TEAMS: u8 = 6;
 
     /// World 1996-97's committed package.
-    fn package_1996_97() -> WorldPackage {
+    pub(crate) fn package_1996_97() -> WorldPackage {
         let mut files = PackageFiles::read_dir(&world_1996_97_path()).expect("the package");
         files
             .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
@@ -458,7 +478,7 @@ mod tests {
     }
 
     /// World 1996-97's committed package's world.
-    fn world_1996_97() -> World {
+    pub(crate) fn world_1996_97() -> World {
         World::from_package(&package_1996_97()).expect("a valid world")
     }
 
@@ -478,6 +498,19 @@ mod tests {
     }
 
     #[test]
+    fn a_world_s_national_teams_files_are_its_regions() {
+        let data = NationalData::of_world(&world_1996_97()).expect("its national seasons");
+        let first = FIRST_REGION;
+        let last = first + u8::try_from(REGIONS - 1).expect("6");
+        for file in [first, first + 1, last] {
+            assert!(data.is_national_file(file), "{file:#04x}");
+        }
+        for file in [0, first - 1, last + 1, u8::MAX] {
+            assert!(!data.is_national_file(file), "{file:#04x}");
+        }
+    }
+
+    #[test]
     fn the_friendly_is_known_by_its_record_s_id() {
         let world = world_1996_97();
         let data = NationalData::of_world(&world).expect("its national seasons");
@@ -490,6 +523,25 @@ mod tests {
         assert!(data.is_friendly(&competition));
         competition.set_comp_id(competition.comp_id().wrapping_add(1));
         assert!(!data.is_friendly(&competition));
+    }
+
+    #[test]
+    fn a_tour_is_known_by_its_record_s_id() {
+        let world = world_1996_97();
+        let data = NationalData::of_world(&world).expect("its national seasons");
+        let [tour, friendly] = ["_tour", "_friendly"].map(|id| {
+            world
+                .competition(&SymbolId(id.to_owned()))
+                .map(|record| world.header(record).comp_id.byte())
+                .expect("a record")
+        });
+        let mut competition =
+            RunningCompetition::from_image(&[0; crate::competition::running::IMAGE_LEN]);
+        competition.set_comp_id(tour);
+        assert!(data.is_tour(&competition));
+        assert!(!data.is_friendly(&competition));
+        competition.set_comp_id(friendly);
+        assert!(!data.is_tour(&competition));
     }
 
     #[test]

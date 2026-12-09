@@ -163,6 +163,28 @@ pub trait RecordComponents {
     fn conti_trophy_bit(&self) -> Option<u8>;
 }
 
+/// The record's components of a world without its own trophies (World 1996-97's).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NoRecordComponents;
+
+impl RecordComponents for NoRecordComponents {
+    fn super_cup_won(&self, _uefa: bool) -> bool {
+        false
+    }
+
+    fn title_won(&self) -> bool {
+        false
+    }
+
+    fn league_phases(&self) -> bool {
+        false
+    }
+
+    fn conti_trophy_bit(&self) -> Option<u8> {
+        None
+    }
+}
+
 /// Why the season's record cannot be filled as upstream's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum SeasonRecordError {

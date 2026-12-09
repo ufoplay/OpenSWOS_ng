@@ -5,10 +5,11 @@
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_core::career::continue_career::retire;
 use openswos_core::career::europe::EuropeanSeeds;
+use openswos_core::career::session::{self, FlowCall};
 use openswos_oracle::play::SeasonOwn;
 use season_harness::finishes;
 
-use super::day::{Recorded, day_on_ours, flow_on_ours, next_season_on_ours};
+use super::day::{Recorded, career_world, day_on_ours, flow_on_ours, next_season_on_ours};
 use super::*;
 
 /// A golden career's run: its manager sacked after the match of its first season's day
@@ -60,7 +61,7 @@ pub(super) fn golden_career(
     );
     let (mut season, mut day, mut sackings) = (0, 0, 0);
     for _ in 0..MOST_DAYS * run.seasons {
-        let classes = classes_of(&begun);
+        let classes = session::played_of(&begun);
         let at = format!("{name}, season {season}");
         match hub_action(&carried.state, &params) {
             HubAction::NextMatch => {
@@ -202,8 +203,13 @@ fn flow(
     (played, id): (&Played, &str),
     call: SeasonFlowCall,
 ) -> Played {
+    let session_call = match call {
+        SeasonFlowCall::PostMatch => FlowCall::PostMatch,
+        SeasonFlowCall::Finished => FlowCall::Finished,
+        SeasonFlowCall::Retirement => FlowCall::Retirement,
+    };
     let (outcome, after) = play_continued(oracle, setting, played, autopiloted, |ours| {
-        flow_on_ours(ours, (golden, classes, begun), call)
+        flow_on_ours(ours, (golden, classes, begun), session_call)
     });
     outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
     oracle.set_statuses_apply(true);
@@ -263,31 +269,13 @@ fn after_the_match(
 ) {
     let params = CareerParams::default();
     let mut told = Told::default();
-    let mut roster = Roster {
-        params: &params,
-        numbering: golden.world.team_numbering(),
-        world: &mut told,
-    };
-    let mut split = SplitState::default();
-    let zones = Zones {
-        splits: golden.world.splits(),
-        state: &mut split,
-    };
-    let held = played.state.clone();
-    let prices = |number: u16| held_prices(&held, number);
-    let [secondary, tertiary] = begun.cups;
-    let done = after_match(
-        &mut played.state,
-        &mut roster,
-        (
-            Others {
-                secondary,
-                tertiary,
-            },
-            TICK,
-        ),
-        (zones, &prices),
-        &mut played.rng,
+    // The career after its match reads no team file.
+    let world = career_world(golden, &params, &());
+    let done = session::after_match(
+        (&mut played.state, &mut played.rng),
+        &world,
+        (begun, TICK),
+        &mut told,
     )
     .unwrap_or_else(|error| panic!("{id}: after the match refused: {error}"));
     let theirs = oracle

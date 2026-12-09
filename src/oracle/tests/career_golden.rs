@@ -25,52 +25,27 @@ use career::{Run, Went, golden_career};
 use career_harness::told::Told;
 use openswos_career_save_resource::SeasonInformation;
 use openswos_common::TeamFileNumber;
-use openswos_core::career::after_match::after_match;
-use openswos_core::career::auto_advance::{Running, Shown};
+use openswos_core::career::auto_advance::Shown;
 use openswos_core::career::autopilot::{Autopilot, HubAction, club_simulated, hub_action};
-use openswos_core::career::board::{BoardError, confidence_score};
-use openswos_core::career::calendar::NoCalendarComponents;
-use openswos_core::career::chairman::Others;
 use openswos_core::career::european_entries::TMD_POOL;
-use openswos_core::career::finances::NoWorldMoney;
-use openswos_core::career::from_record::RecordPlay;
-use openswos_core::career::init_career::{NoCareerComponents, init_career};
-use openswos_core::career::job_offers::generate::JobWorld;
 use openswos_core::career::match_day::{
-    Calendar, CupCommand, CupMenu, DayCalls, DayFlags, DayPlay, LeagueCommand, LeagueMenu,
-    MatchDayError, MenuDriver, NoMatchDayComponents, ResultWorld, next_match,
+    CupCommand, CupMenu, LeagueCommand, LeagueMenu, MenuDriver,
 };
-use openswos_core::career::match_stats::Game;
-use openswos_core::career::national::NationalTeam;
 use openswos_core::career::national_data::NationalData;
-use openswos_core::career::new_season::loaded::Loaded;
-use openswos_core::career::new_season::{NewSeason, held_prices};
-use openswos_core::career::new_season::{NewSeasonWorld, NoNewSeasonComponents};
-use openswos_core::career::offers::OfferWorld;
+use openswos_core::career::new_season::NewSeason;
 use openswos_core::career::opening::OpeningData;
 use openswos_core::career::params::CareerParams;
-use openswos_core::career::play_offs::PlayOffsWorld;
-use openswos_core::career::roster::{NoWorldSquad, Roster};
-use openswos_core::career::season_flow::{FlowError, FlowWorld, post_match_update};
-use openswos_core::career::season_record::{RecordComponents, fill_current_season};
-use openswos_core::career::season_start::StartPlay;
 use openswos_core::career::selection::SELECTED_TEAMS;
+use openswos_core::career::session::{self, SessionError};
 use openswos_core::career::slots::CareerSlot;
-use openswos_core::career::state::CareerState;
 use openswos_core::career::state::{
     Contests, CupPick, MARKET_PLAYER_LEN, ORIGINAL_FOREIGN_POOL, POOL_RECORD_LEN,
 };
-use openswos_core::career::trophies::{Class, Played as InPlay};
-use openswos_core::competition::cup::NoComponents;
-use openswos_core::competition::league::split::SplitState;
-use openswos_core::competition::league_phase::PhaseContests;
-use openswos_core::competition::place::{PlaceError, Searched, Zones, find_team};
+use openswos_core::career::trophies::Played as InPlay;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_core::competition::start::Pitch;
-use openswos_core::competition::tournament::{ResetNames, StageRules};
 use openswos_core::sim::RECORD_LEN;
-use openswos_core::world::LeagueRef;
 use openswos_core::world::{TableContent, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::career::RosterOutcome;
@@ -78,6 +53,7 @@ use openswos_oracle::play::{DaySequence, MenuCommand, SeasonFlowCall};
 use openswos_oracle::rng::RandState;
 use openswos_rng::Generator;
 use openswos_save_json_resource::SaveString;
+use openswos_tac_resource::TeamTactics;
 use openswos_test_utils::data::{find_ignoring_case, game_dir};
 use openswos_test_utils::{require, world_1996_97_path};
 use openswos_world_package_resource::{PackageFiles, WorldPackage};
@@ -98,9 +74,6 @@ const GOLDEN: [(&str, &[u8]); 7] = [
     ("SCOTLAND", b"CELTIC"),
     ("BRAZIL", b"FLAMENGO"),
 ];
-
-/// No league phase (World 1996-97's).
-const NO_PHASES: &PhaseContests = &PhaseContests::none();
 
 /// The rows of the manager's record upstream holds (`CAREER_MAX_SEASONS`).
 const ROWS: usize = 40;
@@ -272,79 +245,25 @@ fn reset_primary(oracle: &mut Oracle) {
 #[test]
 fn the_golden_careers_begin_as_upstream_s() {
     let game = require!(game_dir());
-    let data = data_dir(&game);
-    let files = team_files(&data);
-    let (world, mut loaded) = first_season_world(&data);
-    let pool_bytes = std::fs::read(find_ignoring_case(&data, POOL.0).expect("the game's pool"))
-        .expect("readable");
-    let (pool, _) = pool_bytes.as_chunks::<POOL_RECORD_LEN>();
-    loaded.push((POOL.1.to_owned(), pool_bytes.clone()));
-    let opening = OpeningData::of_world(&world).expect("the career's opening");
+    let golden = Golden::of(&game);
     let mut oracle = Oracle::lock();
-    let (records, (_, counted), _) = oracle.national_jobs();
-    let national: Vec<NationalTeam> = records
-        .into_iter()
-        .take(usize::from(counted))
-        .map(|(team, nationality, club_file, skill)| NationalTeam {
-            team,
-            nationality,
-            club_file,
-            skill,
-        })
-        .collect();
-    let lengths = oracle.career_contest_list_lengths();
-    let empty: Vec<Vec<u8>> = lengths
-        .iter()
-        .map(|len| vec![0; len.unwrap_or_default()])
-        .collect();
-    for (index, golden) in GOLDEN.into_iter().enumerate() {
-        let club = club_of(&files, golden);
-        let setting = Setting {
-            files: files
-                .iter()
-                .map(|(&number, records)| (number, FileClubs::Records(records.clone())))
-                .collect(),
-            index,
-            club,
-            contests: Contests {
-                team_lists: empty.clone(),
-                ..Contests::default()
-            },
-            adjust: no_adjust,
-        };
+    let empty = empty_lists(&mut oracle);
+    for (index, golden_club) in GOLDEN.into_iter().enumerate() {
+        let club = club_of(&golden.files, golden_club);
+        let setting = golden.setting(club, index, &empty);
         oracle.set_career_contests(&(empty.clone(), [0; 2], [CupPick::Empty.id(); 5]));
         let mut tactics = core_tactics(&oracle.compiled_tactics());
         reset_primary(&mut oracle);
         let (outcome, played) = play_prepared(&mut oracle, &setting, prepare, |ours| {
-            let params = CareerParams::default();
-            let new_season = NewSeasonWorld {
-                world: &world,
-                params: &params,
-                pitch: Pitch::Seasonal,
-                national: |country: u8| NATIONAL_FILES.contains(&country),
-                national_teams: &national,
-                national_tables: None,
-                pool,
-                splits: world.splits(),
-            };
-            let none = |_: &RunningCompetition| false;
-            let mut play = StartPlay {
-                play: &mut *ours.play,
-                cups: &[],
-                friendly: &none,
-            };
-            init_career(
-                &mut ours.state,
-                (&mut ours.competition, &mut ours.tournament),
-                (&new_season, &opening.opening(club, TICK), &mut tactics),
-                (&mut play, &mut NoWorldSquad, &mut NoWorldMoney),
-                (&mut NoNewSeasonComponents, &mut NoCareerComponents),
-                &mut ours.rng,
-            )
+            begin_on_ours(ours, &golden, (club, &mut tactics))
         });
-        let id = format!("{} {}", golden.0, String::from_utf8_lossy(golden.1));
+        let id = format!(
+            "{} {}",
+            golden_club.0,
+            String::from_utf8_lossy(golden_club.1)
+        );
         let begun = outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
-        oracle.set_loaded_files(loaded.clone());
+        oracle.set_loaded_files(golden.loaded.clone());
         let (advanced, shown) = oracle
             .career_init(club, TICK)
             .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
@@ -364,6 +283,18 @@ fn the_golden_careers_begin_as_upstream_s() {
                 xor_key: primary.xor_key,
             },
             "{id}: the first generator"
+        );
+    }
+}
+
+#[test]
+fn the_world_s_national_teams_files_are_upstream_s() {
+    let national = NationalData::of_world(&WORLD).expect("the national teams' data");
+    for file in 0..=u8::MAX {
+        assert_eq!(
+            national.is_national_file(file),
+            NATIONAL_FILES.contains(&file),
+            "file {file:#04x}"
         );
     }
 }
@@ -525,37 +456,8 @@ fn begin(
     oracle.set_career_contests(&(empty, [0; 2], [CupPick::Empty.id(); 5]));
     let mut tactics = core_tactics(&oracle.compiled_tactics());
     reset_primary(oracle);
-    let world = &golden.world;
     let (outcome, played) = play_prepared(oracle, setting, prepare, |ours| {
-        let params = CareerParams::default();
-        let new_season = NewSeasonWorld {
-            world,
-            params: &params,
-            pitch: Pitch::Seasonal,
-            national: |country: u8| NATIONAL_FILES.contains(&country),
-            national_teams: golden.national.teams(),
-            national_tables: None,
-            pool: &golden.pool,
-            splits: world.splits(),
-        };
-        let none = |_: &RunningCompetition| false;
-        let mut play = StartPlay {
-            play: &mut *ours.play,
-            cups: &[],
-            friendly: &none,
-        };
-        init_career(
-            &mut ours.state,
-            (&mut ours.competition, &mut ours.tournament),
-            (
-                &new_season,
-                &golden.opening.opening(club, TICK),
-                &mut tactics,
-            ),
-            (&mut play, &mut NoWorldSquad, &mut NoWorldMoney),
-            (&mut NoNewSeasonComponents, &mut NoCareerComponents),
-            &mut ours.rng,
-        )
+        begin_on_ours(ours, golden, (club, &mut tactics))
     });
     let begun = outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
     oracle.set_loaded_files(golden.loaded.clone());
@@ -567,17 +469,18 @@ fn begin(
     (played, begun)
 }
 
-/// The competitions in play of a club's career begun so: each club competition's class none of
-/// a national team's (the World Cup's, a qualifier's).
-fn classes_of(begun: &NewSeason) -> InPlay {
-    let in_play = |playing: bool| playing.then_some(Class::Other);
-    InPlay {
-        current: Class::Other,
-        secondary: in_play(begun.cups[0]),
-        tertiary: in_play(begun.cups[1]),
-        european: begun.in_play.quaternary.map(|_| Class::Other),
-        conti_tier: None,
-    }
+/// Ours' career of `club` begun (`InitCareer`) through the session, its world `golden`'s, the
+/// session's tactics `tactics`.
+fn begin_on_ours(
+    ours: &mut Ours<'_, '_>,
+    golden: &Golden,
+    (club, tactics): (u16, &mut [TeamTactics]),
+) -> Result<NewSeason, SessionError> {
+    let params = CareerParams::default();
+    let (mut parts, files, _) = day::session_of(ours);
+    let world = day::career_world(golden, &params, files);
+    let opening = golden.opening.opening(club, TICK);
+    session::begin(&mut parts, &world, (&opening, tactics))
 }
 
 #[test]
