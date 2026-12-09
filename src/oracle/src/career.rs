@@ -1071,6 +1071,16 @@ impl Oracle {
         ffi::career::national_season()
     }
 
+    /// Upstream's national coach's pick list restored without a draw, as a load whose save keeps
+    /// none restores it (`Career_RestoreCupPickListWithoutDraw`), on the career's globals.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn career_restore_pick_list(&mut self) -> Result<(), u16> {
+        ffi::career::restore_pick_list()
+    }
+
     /// The team lists' lengths of the career's contests' copies made from their templates (none
     /// for a copy without one).
     #[must_use]

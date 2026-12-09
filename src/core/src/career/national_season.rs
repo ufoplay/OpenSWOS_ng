@@ -7,7 +7,9 @@
 //! and each other region's qualification filled from the national teams' files sorted by price,
 //! the coach's team in one of its region's; in a championship's qualifying season the grouped
 //! region's groups as well; the friendly's, the invitation tournament's and the tour's teams
-//! drawn among the world's national teams.
+//! drawn among the world's national teams. A load's pick list when the save keeps none
+//! (`Career_RestoreCupPickListWithoutDraw`): the season's competitions chosen again, but the
+//! coach's group found where the season's draw put him.
 //!
 //! A world's own qualifying groups (a classic world's cycle: `WorldNationals_FillWorldCupGroups`,
 //! `WorldNationals_FillEuroGroups`) are its component's (none in World 1996-97).
@@ -78,6 +80,9 @@ const SORT_BUFFER: usize = 64;
 
 /// A team's number's bytes in a team list.
 const TEAM_BYTES: usize = 2;
+
+/// The teams of a group's list a load's pick scans at most (`pickCareerGroup`'s `i < 64`).
+const PICK_SCANNED: usize = 64;
 
 /// The career contests' count the grouped region's last World Cup group's teams are kept in
 /// ([`Contests::dynamic`]'s first), and the region's qualification's whose teams the hosts count.
@@ -160,6 +165,20 @@ pub struct Groups {
     pub size: u8,
     /// The last group's teams (a World Cup's: before its hosts are counted).
     pub last: u8,
+}
+
+impl Groups {
+    /// Each group's contest and teams, its copy's count: `size` each but the last's, `last`
+    /// (a byte, signed).
+    fn listed(self, last: u8) -> impl Iterator<Item = (u8, i8)> {
+        self.contests
+            .into_iter()
+            .enumerate()
+            .map(move |(at, contest)| {
+                let teams = if at == GROUPS - 1 { last } else { self.size };
+                (contest, teams.cast_signed())
+            })
+    }
 }
 
 /// A region's teams of its World Cup's qualification.
@@ -398,6 +417,109 @@ fn season<F: TeamFiles>(
     (world, reader): (&NationalWorld<'_>, &TeamReader<'_, F>),
     rng: &mut Rng,
 ) -> Result<NationalSeason, NationalSeasonError> {
+    let Chosen {
+        region,
+        kind,
+        team,
+        hosts,
+    } = choose(state, world, rng)?;
+    if kind & WORLD_QUALIFYING != 0 {
+        world_cup_groups(state, (&world.world_cup, reader), (team, hosts), rng)?;
+    }
+    if let RegionPicks::Grouped { groups, .. } = &region.picks
+        && kind & CHAMPIONSHIP_QUALIFYING != 0
+    {
+        championship_groups(state, (region.file, groups, reader), (team, hosts), rng)?;
+    }
+    friendlies(state, world, team, rng)
+}
+
+/// A loaded national coach's pick list when the save keeps none
+/// (`Career_RestoreCupPickListWithoutDraw`): the season's competitions chosen as
+/// [`set_up_season`] chooses them, each invitation tournament a tour by an odd draw of the first
+/// generator as well, but nothing drawn again (the qualifying groups are being played: drawing
+/// them again put a team in two). In a World Cup's qualifying season the season's first
+/// competition the grouped region's group whose team list holds the coach's team, else the other
+/// region's qualification that does ([`pick_group`]); in the grouped region's championship's
+/// qualifying season its group that does. No team file is sorted, no count kept, no friendly's
+/// team drawn.
+///
+/// # Errors
+///
+/// Upstream's halts, and [`NationalSeasonError::List`] for a team list shorter than its teams
+/// (upstream reads past it): the state and the generator are left.
+pub fn restore_pick_list(
+    state: &mut CareerState,
+    world: &NationalWorld<'_>,
+    rng: &mut Rng,
+) -> Result<(), NationalSeasonError> {
+    let (pick_list, before) = (state.contests.pick_list, rng.clone());
+    let restored = restore(state, world, rng);
+    if restored.is_err() {
+        state.contests.pick_list = pick_list;
+        *rng = before;
+    }
+    restored
+}
+
+/// See [`restore_pick_list`].
+fn restore(
+    state: &mut CareerState,
+    world: &NationalWorld<'_>,
+    rng: &mut Rng,
+) -> Result<(), NationalSeasonError> {
+    let Chosen {
+        region, kind, team, ..
+    } = choose(state, world, rng)?;
+    let contests = &mut state.contests;
+    if kind & WORLD_QUALIFYING != 0 {
+        let qualifying = &world.world_cup;
+        let dynamic = contests.dynamic;
+        let regions = qualifying.regions.iter().map(|region| {
+            let teams = match region.teams {
+                QualifyingTeams::Fixed(teams) => teams,
+                QualifyingTeams::Hosts(_) => dynamic[REGION_COUNT].cast_signed(),
+            };
+            (region.contest, teams)
+        });
+        if !pick_group(
+            contests,
+            qualifying.groups.listed(dynamic[GROUPED_COUNT]),
+            team,
+        )? {
+            pick_group(contests, regions, team)?;
+        }
+    }
+    if let RegionPicks::Grouped { groups, .. } = &region.picks
+        && kind & CHAMPIONSHIP_QUALIFYING != 0
+    {
+        pick_group(contests, groups.listed(groups.last), team)?;
+    }
+    Ok(())
+}
+
+/// The season's choice: the coach's region, the season's kind, his team, the hosts.
+struct Chosen<'w> {
+    /// The coach's region.
+    region: &'w Region,
+    /// The season's kind (`_someTeamFlags`).
+    kind: u8,
+    /// The coach's team.
+    team: u16,
+    /// The hosts.
+    hosts: Hosts,
+}
+
+/// The season's competitions chosen (`Career_SetCupPickList_ForSelectedRegion`'s): by the
+/// coach's team's region (halting for a team of none) and the season's kind, its first stages
+/// pending or not (halting for a kind the region knows none of); each invitation tournament among
+/// them, from the last, a tour by an odd draw of the first generator
+/// (`Career_RandomizeInvitationTournamentCup`).
+fn choose<'w>(
+    state: &mut CareerState,
+    world: &NationalWorld<'w>,
+    rng: &mut Rng,
+) -> Result<Chosen<'w>, NationalSeasonError> {
     let scalars = &state.scalars;
     let team = scalars.sel_team_number;
     let hosts = Hosts {
@@ -427,15 +549,38 @@ fn season<F: TeamFiles>(
             *pick = CupPick::Contest(cups.tour.index);
         }
     }
-    if kind & WORLD_QUALIFYING != 0 {
-        world_cup_groups(state, (&world.world_cup, reader), (team, hosts), rng)?;
+    Ok(Chosen {
+        region,
+        kind,
+        team,
+        hosts,
+    })
+}
+
+/// The first of `groups` (each a contest and its teams, its copy's count: a byte, signed) whose
+/// team list holds `team` among its first teams (none of a count below one, at most
+/// [`PICK_SCANNED`]), the season's first competition (`pickCareerGroup`); whether one did.
+fn pick_group(
+    contests: &mut Contests,
+    groups: impl IntoIterator<Item = (u8, i8)>,
+    team: u16,
+) -> Result<bool, NationalSeasonError> {
+    for (contest, teams) in groups {
+        let scanned = usize::try_from(teams).unwrap_or_default().min(PICK_SCANNED);
+        for place in 0..scanned {
+            let at = place * TEAM_BYTES;
+            let listed = contests
+                .team_lists
+                .get(usize::from(contest))
+                .and_then(|list| list.get(at..at + TEAM_BYTES))
+                .ok_or(NationalSeasonError::List(contest))?;
+            if listed == team.to_be_bytes() {
+                contests.pick_list[0] = CupPick::Contest(contest);
+                return Ok(true);
+            }
+        }
     }
-    if let RegionPicks::Grouped { groups, .. } = &region.picks
-        && kind & CHAMPIONSHIP_QUALIFYING != 0
-    {
-        championship_groups(state, (region.file, groups, reader), (team, hosts), rng)?;
-    }
-    friendlies(state, world, team, rng)
+    Ok(false)
 }
 
 /// The teams a World Cup's qualification of `base` teams plays (Oceania's, and the grouped
@@ -1334,6 +1479,173 @@ mod tests {
                 Some(OTHER)
             );
         });
+    }
+
+    /// A career of contests' lists of four teams, the coach's team `coach`, the season's kind
+    /// `kind`, the kept counts `dynamic`, his team listed at each of `listed` (a contest, a place).
+    fn loaded(coach: u16, kind: u8, dynamic: [u8; 2], listed: &[(usize, usize)]) -> CareerState {
+        let mut state = career();
+        state.scalars.sel_team_number = coach;
+        state.scalars.some_team_flags = kind;
+        state.contests.team_lists = vec![vec![0; 8]; 34];
+        state.contests.dynamic = dynamic;
+        for &(contest, place) in listed {
+            state.contests.team_lists[contest][place * 2..place * 2 + 2]
+                .copy_from_slice(&coach.to_be_bytes());
+        }
+        state
+    }
+
+    #[test]
+    fn a_load_s_world_cup_qualifying_picks_the_group_listing_the_coach_drawing_nothing() {
+        let regions = regions();
+        let others = [
+            RegionQualifying {
+                file: OTHER,
+                contest: 30,
+                teams: QualifyingTeams::Hosts(4),
+            },
+            RegionQualifying {
+                file: OTHER,
+                contest: 29,
+                teams: QualifyingTeams::Fixed(1),
+            },
+        ];
+        let national = nationals(&[0, 0, 0, 0]);
+        let world = world(&regions, &others, &national);
+        let restored = |coach: u16, dynamic: [u8; 2], listed: &[(usize, usize)]| {
+            let mut state = loaded(coach, WORLD_QUALIFYING, dynamic, listed);
+            let before = state.clone();
+            let mut rng = Rng::default();
+            restore_pick_list(&mut state, &world, &mut rng).expect("restored");
+            // Nothing drawn, sorted, counted nor listed: the pick list alone.
+            assert_eq!(rng, Rng::default());
+            let pick = state.contests.pick_list[0];
+            state.contests.pick_list = before.contests.pick_list;
+            assert_eq!(state, before);
+            pick
+        };
+        let grouped = u16::from_be_bytes([GROUPED, 7]);
+        // The groups of two: the first listing him; the last's teams its kept count, past it
+        // unread; the groups before the other regions' qualifications.
+        assert_eq!(
+            restored(grouped, [1, 3], &[(27, 1), (25, 1), (30, 0)]),
+            CupPick::Contest(25)
+        );
+        assert_eq!(
+            restored(grouped, [1, 3], &[(27, 0), (30, 0)]),
+            CupPick::Contest(27)
+        );
+        assert_eq!(restored(grouped, [1, 3], &[(27, 1)]), CupPick::Contest(5));
+        assert_eq!(restored(grouped, [1, 3], &[(23, 2)]), CupPick::Contest(5));
+        // No championship's groups in a World Cup's qualifying season (its last of one team).
+        assert_eq!(restored(grouped, [0, 3], &[(27, 0)]), CupPick::Contest(5));
+        // Another region's: the qualifications in order, Oceania's teams its kept count, the
+        // others' their record's.
+        let other = u16::from_be_bytes([OTHER, 5]);
+        assert_eq!(
+            restored(other, [0, 2], &[(30, 1), (29, 0)]),
+            CupPick::Contest(30)
+        );
+        assert_eq!(
+            restored(other, [0, 2], &[(30, 2), (29, 0)]),
+            CupPick::Contest(29)
+        );
+        assert_eq!(
+            restored(other, [0, 2], &[(30, 2), (29, 1)]),
+            CupPick::Contest(13)
+        );
+        // A group (any region's) before a qualification, whoever's.
+        assert_eq!(
+            restored(other, [0, 2], &[(30, 0), (20, 0)]),
+            CupPick::Contest(20)
+        );
+    }
+
+    #[test]
+    fn a_load_s_championship_qualifying_picks_its_group_listing_the_coach() {
+        let regions = regions();
+        let national = nationals(&[0, 0, 0, 0]);
+        let world = world(&regions, &[], &national);
+        let coach = u16::from_be_bytes([GROUPED, 0]);
+        let pick = |listed: &[(usize, usize)]| {
+            let mut state = loaded(coach, CHAMPIONSHIP_QUALIFYING, [0, 0], listed);
+            restore_pick_list(&mut state, &world, &mut fixed(1)).expect("restored");
+            state.contests.pick_list[0]
+        };
+        // Its groups of one, the last one too.
+        assert_eq!(pick(&[(23, 0)]), CupPick::Contest(23));
+        assert_eq!(pick(&[(27, 0)]), CupPick::Contest(27));
+        assert_eq!(pick(&[(23, 1)]), CupPick::Contest(7));
+        // Another region's coach: a kind his region knows not, upstream halts.
+        let mut state = loaded(
+            u16::from_be_bytes([OTHER, 0]),
+            CHAMPIONSHIP_QUALIFYING,
+            [0, 0],
+            &[(23, 0)],
+        );
+        let refused = restore_pick_list(&mut state, &world, &mut fixed(1));
+        assert_eq!(refused, Err(NationalSeasonError::Halt(NO_KIND)));
+    }
+
+    #[test]
+    fn a_load_s_pick_reads_no_list_past_its_end_and_none_of_no_teams() {
+        let regions = regions();
+        let national = nationals(&[0, 0, 0, 0]);
+        let mut world = world(&regions, &[], &national);
+        let coach = u16::from_be_bytes([GROUPED, 7]);
+        let mut state = loaded(coach, WORLD_QUALIFYING, [2, 0], &[]);
+        state.contests.team_lists[22].truncate(3);
+        let before = state.clone();
+        let mut rng = Rng::default();
+        let generator = rng.clone();
+        let refused = restore_pick_list(&mut state, &world, &mut rng);
+        assert_eq!(refused, Err(NationalSeasonError::List(22)));
+        assert_eq!(state, before);
+        assert_eq!(rng, generator);
+        // Groups of a count below one (a byte, signed) read nothing.
+        world.world_cup.groups.size = 0x80;
+        let mut state = loaded(coach, WORLD_QUALIFYING, [0x80, 0], &[(20, 0)]);
+        state.contests.team_lists = vec![Vec::new(); 34];
+        restore_pick_list(&mut state, &world, &mut rng).expect("restored");
+        assert_eq!(state.contests.pick_list[0], CupPick::Contest(5));
+        // An invitation a tour by an odd draw, as the season's.
+        let mut regions = regions;
+        regions[0].picks = RegionPicks::Grouped {
+            picks: GroupedPicks {
+                world_qualifying: [CupPick::Contest(32); PICK_LIST_LEN],
+                ..grouped()
+            },
+            groups: groups(1, 1),
+        };
+        let world = self::world(&regions, &[], &national);
+        let mut state = loaded(coach, WORLD_QUALIFYING, [0, 0], &[]);
+        restore_pick_list(&mut state, &world, &mut fixed(1)).expect("restored");
+        assert_eq!(
+            state.contests.pick_list,
+            [CupPick::Contest(33); PICK_LIST_LEN]
+        );
+        // Refused after its draws: the generator left too.
+        let mut state = loaded(coach, WORLD_QUALIFYING, [0, 0], &[]);
+        state.contests.team_lists[20].clear();
+        let mut rng = Rng::default();
+        let refused = restore_pick_list(&mut state, &world, &mut rng);
+        assert_eq!(refused, Err(NationalSeasonError::List(20)));
+        assert_eq!(rng, Rng::default());
+    }
+
+    #[test]
+    fn a_long_group_is_read_to_its_scanned_teams() {
+        let mut contests = Contests {
+            team_lists: vec![vec![0; 2 * 70]; 2],
+            ..Contests::default()
+        };
+        let team: u16 = 0x5009;
+        contests.team_lists[0][2 * 64..2 * 65].copy_from_slice(&team.to_be_bytes());
+        contests.team_lists[1][2 * 63..2 * 64].copy_from_slice(&team.to_be_bytes());
+        let groups = [(0, i8::MAX), (1, i8::MAX)];
+        assert_eq!(pick_group(&mut contests, groups, team), Ok(true));
+        assert_eq!(contests.pick_list[0], CupPick::Contest(1));
     }
 
     #[test]

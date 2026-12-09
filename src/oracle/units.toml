@@ -376,6 +376,7 @@ functions = [
     "ShowChairmanOpinionAboutTheSeason",
     "Career_PrepareEuropeanCupQualificationState",
     "Career_SetCupPickList_ForSelectedRegion",
+    "Career_RestoreCupPickListWithoutDraw",
     "Career_ProcessCompetitionForNextSeason",
     "Career_AdvanceToNextSeason_UpdateCompetitions",
     "BeginContractNegotiationSequence",
@@ -384,6 +385,9 @@ functions = [
 # stub of its name runs it when a career's match test asks.
 renamed = ["BeginContractNegotiationSequence"]
 variables = []
+# A load's pick list without a draw (M8 #4a): its mode, which a halt inside it leaves set
+# (upstream's halt ends the game; the oracle's unwinds to the next test).
+statics = ["s_cupPickNoDraw"]
 
 # The Copa Libertadores' entrants at a season's end and its slot (M7 #8i1): its qualification's
 # state the tests read and set.

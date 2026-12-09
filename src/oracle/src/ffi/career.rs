@@ -2556,6 +2556,26 @@ pub(crate) fn national_season() -> Result<Option<usize>, u16> {
     }
 }
 
+unsafe extern "C" {
+    /// The address of src/career_season.c's `s_cupPickNoDraw` (`int32_t`).
+    #[link_name = "oracle_static_career_season_s_cupPickNoDraw"]
+    fn pick_without_draw() -> *mut std::ffi::c_void;
+}
+
+/// Upstream's national coach's pick list restored without a draw
+/// (`Career_RestoreCupPickListWithoutDraw`) on the career's globals; its mode cleared after, as
+/// its return clears it (a halt leaves it set: upstream's ends the game).
+pub(crate) fn restore_pick_list() -> Result<(), u16> {
+    use super::bindings::career_season_c as season;
+    // SAFETY: upstream's function on the lock's holder's globals, then its mode's static, an
+    // `int32_t` the lock's holder owns, cleared.
+    unsafe {
+        let restored = super::halting(|| season::Career_RestoreCupPickListWithoutDraw());
+        pick_without_draw().cast::<i32>().write(0);
+        restored
+    }
+}
+
 /// The team lists' lengths of the career's contests' copies made from their templates (none for a
 /// copy without one).
 pub(crate) fn contest_list_lengths() -> Vec<Option<usize>> {

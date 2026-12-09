@@ -8,7 +8,11 @@
 //! the contests' lists, counts and competitions random, both generators random: the tour's region,
 //! each halt, the generators and the career after alike. Cases ours refuses (a file's sorted teams
 //! run out, no national team left to draw: upstream reads past its sort or draws forever) are left
-//! out.
+//! out. And `restore_pick_list` against `Career_RestoreCupPickListWithoutDraw` (a load whose save
+//! keeps no pick list): the coach's team listed in one of the groups' or qualifications' lists at
+//! a random place, its season's kind mostly that contest's qualifying's (his team the grouped
+//! region's for the championship's), and in a few others; the kept counts small mostly; cases ours
+//! refuses (a list read past its end) are left out.
 #![cfg(not(oracle_unavailable))]
 
 mod career_harness;
@@ -23,7 +27,7 @@ use openswos_core::career::national_data::NationalData;
 use openswos_core::career::national_season::{
     ContinentalPicks, DrawnContest, Friendlies, GROUPS, GroupedPicks, Groups, NationalSeasonError,
     NationalWorld, Picks, QualifyingTeams, Region, RegionPicks, RegionQualifying,
-    WorldCupQualifying, set_up_season,
+    WorldCupQualifying, restore_pick_list, set_up_season,
 };
 use openswos_core::career::state::{CareerState, Contests, CupPick, Markets, SeasonTotals, Teams};
 use openswos_core::career::team_file::{TeamFiles, TeamReader};
@@ -59,6 +63,12 @@ const PAST: usize = 9;
 /// The seasons' kinds of upstream's cycle (`_someTeamFlags`): a World Cup's, its qualifying's, a
 /// championship's, its qualifying's, none, two at once.
 const KINDS: [u8; 6] = [0x80, 0x40, 0x02, 0x01, 0, 0xC0];
+
+/// A season's kind (`_someTeamFlags`): the World Cup's qualifying.
+const WORLD_QUALIFYING: u8 = 0x40;
+
+/// See [`WORLD_QUALIFYING`]: the championship's qualifying.
+const CHAMPIONSHIP_QUALIFYING: u8 = 0x01;
 
 /// A record's kind, its teams if a cup's and if a tournament's (a qualification's: `type`,
 /// `roundStringBase`, its first stage's teams).
@@ -465,6 +475,118 @@ proptest! {
             ours.scalars.seed_2 = seed;
             ours.scalars.rand_xor_index_2 = xor_index;
             ours.scalars.rand_xor_key_2 = xor_key;
+            prop_assert_eq!(read(&mut oracle, &fields).map_err(TestCaseError::fail)?, ours, "the career after");
+        }
+    }
+}
+
+/// The contests a load's pick scans, each whether the championship's: the World Cup's groups,
+/// the other regions' qualifications, the championship's groups.
+fn scanned(world: &NationalWorld<'_>) -> Vec<(u8, bool)> {
+    let mut contests: Vec<(u8, bool)> = world
+        .world_cup
+        .groups
+        .contests
+        .iter()
+        .map(|&contest| (contest, false))
+        .collect();
+    contests.extend(
+        world
+            .world_cup
+            .regions
+            .iter()
+            .map(|region| (region.contest, false)),
+    );
+    for region in world.regions {
+        if let RegionPicks::Grouped { groups, .. } = &region.picks {
+            contests.extend(groups.contests.iter().map(|&contest| (contest, true)));
+        }
+    }
+    contests
+}
+
+/// A load's season aimed at a scanned contest (unless not `aimed`): the season's kind its
+/// qualifying's (the championship's for one of its groups, the World Cup's else), with the
+/// other's bit of `other`; the coach the grouped region's for the championship's.
+fn aimed(scalars: &mut CareerScalars, championship: bool, (aimed, other): (bool, u8)) {
+    if !aimed {
+        return;
+    }
+    let ordinal = scalars.sel_team_number.to_be_bytes()[1];
+    scalars.some_team_flags = if championship {
+        scalars.sel_team_number = u16::from_be_bytes([EUROPE, ordinal]);
+        CHAMPIONSHIP_QUALIFYING | (other & WORLD_QUALIFYING)
+    } else {
+        WORLD_QUALIFYING | (other & CHAMPIONSHIP_QUALIFYING)
+    };
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    #[test]
+    fn a_load_s_pick_list_is_upstream_s(
+        (mut scalars, aim) in (scalars(), (prop::bool::weighted(0.8), any::<u8>())),
+        (bytes, dynamic, pick_list) in (prop::collection::vec(any::<u8>(), 4096), prop::array::uniform2(prop_oneof![10 => 0..8u8, 1 => any::<u8>()]), prop::array::uniform5(pick())),
+        (target, listed) in ((any::<prop::sample::Index>(), 0..8usize), prop::collection::vec((any::<prop::sample::Index>(), 0..8usize), 0..3)),
+        (rand, rand2) in any::<((u8, u8, u8), (u8, u8, u8))>(),
+    ) {
+        let mut oracle = Oracle::lock();
+        let fields = oracle.career_scalar_fields();
+        let data = NationalData::of_world(&squad_names::WORLD).expect("its national seasons");
+        let national_world = data.world();
+        let scanned = scanned(&national_world);
+        let mut drawn_bytes = bytes.into_iter().cycle();
+        let mut team_lists: Vec<Vec<u8>> = oracle
+            .career_contest_list_lengths()
+            .into_iter()
+            .map(|len| drawn_bytes.by_ref().take(len.unwrap_or_default()).collect())
+            .collect();
+        let (aimed_at, place) = target;
+        let &(_, championship) = aimed_at.get(&scanned);
+        aimed(&mut scalars, championship, aim);
+        let coach = scalars.sel_team_number.to_be_bytes();
+        for (contest, place) in std::iter::once((aimed_at, place)).chain(listed) {
+            let (contest, _) = *contest.get(&scanned);
+            let list = &mut team_lists[usize::from(contest)];
+            if let Some(slot) = list.get_mut(place * 2..place * 2 + 2) {
+                slot.copy_from_slice(&coach);
+            }
+        }
+        let mut club = [0; CAREER_RECORD_LEN];
+        club[..2].copy_from_slice(&coach);
+        let loaded = CareerState {
+            scalars,
+            club: Box::new(club),
+            season: SeasonTotals::default(),
+            markets: Markets::default(),
+            teams: Teams::default(),
+            contests: Contests { team_lists, dynamic, pick_list }, seasons: Vec::new(),
+        };
+        load(&mut oracle, &fields, &loaded).map_err(TestCaseError::fail)?;
+        let ((seed, xor_index, xor_key), (seed2, xor_index2, xor_key2)) = (rand, rand2);
+        oracle.set_rand_state(RandState { seed, xor_index, xor_key });
+        oracle.set_rand2_state(RandState { seed: seed2, xor_index: xor_index2, xor_key: xor_key2 });
+        let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
+        let mut rng = Rng::default();
+        rng.primary = Generator { seed, xor_index, xor_key };
+        rng.secondary = Generator { seed: seed2, xor_index: xor_index2, xor_key: xor_key2 };
+        let mut ours = state.clone();
+        let expected = match restore_pick_list(&mut ours, &national_world, &mut rng) {
+            Ok(()) => Ok(()),
+            Err(NationalSeasonError::Halt(code)) => Err(code),
+            Err(error) => {
+                prop_assert!(matches!(error, NationalSeasonError::List(_)), "refused: {}", error);
+                return Ok(());
+            }
+        };
+        let ok = expected.is_ok();
+        prop_assert_eq!(oracle.career_restore_pick_list(), expected, "the halt");
+        if ok {
+            let Generator { seed, xor_index, xor_key } = rng.primary;
+            prop_assert_eq!(oracle.rand_state(), RandState { seed, xor_index, xor_key }, "the first generator");
+            let Generator { seed, xor_index, xor_key } = rng.secondary;
+            prop_assert_eq!(oracle.rand2_state(), RandState { seed, xor_index, xor_key }, "the second generator");
             prop_assert_eq!(read(&mut oracle, &fields).map_err(TestCaseError::fail)?, ours, "the career after");
         }
     }

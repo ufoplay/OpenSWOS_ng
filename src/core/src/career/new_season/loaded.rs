@@ -119,6 +119,9 @@ pub enum LoadError {
 /// competition under way and the tournament's state; a league with a result its qualifiers again
 /// ([`restore_qualifiers`]), the slot stored back; the competitions in play ([`in_play`]). The
 /// club's country is `country` when the career has no club (the save's `primary_country_code`).
+/// A national coach's save that keeps no pick list has it restored first
+/// ([`restore_pick_list`](crate::career::national_season::restore_pick_list), as
+/// `Rebuild_CompetitionSlotPointers` restores it).
 ///
 /// # Errors
 ///
