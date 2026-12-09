@@ -910,9 +910,11 @@ variables = ["_gOriginalFireHoldLockout"]
 # oracle's accessor) decides which regions the match state holds.
 [[unit]]
 path = "src/long_bench.c"
-functions = []
+# A match's bench (M8 #6d4a): the pre-match screen's and the kick-off's over World 2026-27's
+# compiled benches, a league's match its static (`LongBench_LeagueMatch` the stubs').
+functions = ["LongBench_PreMatch", "LongBench_MatchStart", "LongBench_MatchEnd"]
 variables = []
-statics = ["s_places", "s_et", "s_kickoff"]
+statics = ["s_places", "s_et", "s_kickoff", "league_match"]
 
 # A world's UEFA coefficients (M5 #9b8b): the league phases' points, a club's coefficient, the
 # pot key, the associations' ranking, the season's close (`close_season` through the oracle's
@@ -1944,6 +1946,9 @@ path = "src/general_data.c"
 
 [[data]]
 path = "src/world_benches.c"
+# World 2026-27's long benches, by division and by contest (M8 #6d4a: world_extract's
+# `rules/benches.json`).
+variables = ["g_worldBenchDivs", "g_worldBenchDivCount", "g_worldBenchTitles", "g_worldBenchTitleCount"]
 
 [[unit]]
 path = "src/edit_tactics.c"

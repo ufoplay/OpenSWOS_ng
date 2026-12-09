@@ -36,8 +36,8 @@ use openswos_national_teams_json_resource::NationalTeams;
 use openswos_tmd_resource::TmdFileFormat;
 use openswos_world_package_resource::{BTeams, WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
-    CopaQualifying, Finance, FinanceSettings, FirstSeasonFile, NationalSeasons, RegionWeights,
-    RuleSettings, SeasonEnd,
+    Benches, CopaQualifying, Finance, FinanceSettings, FirstSeasonFile, NationalSeasons,
+    RegionWeights, RuleSettings, SeasonEnd,
 };
 
 pub use classes::Source;
@@ -159,6 +159,8 @@ pub struct World {
     match_rules: Option<MatchRules>,
     /// The SWOS 96/97 Mod's club money it pays (`rules/finance.json`), none for none.
     finance: Option<Finance>,
+    /// Its long benches (`rules/benches.json`), none for none.
+    benches: Option<Benches>,
     /// The contests it plays as league phases (`rules/league_phases.json`).
     league_phases: PhaseContests,
     /// Its national and league cups' draws (`rules/national_cups.json`), in their order.
@@ -597,6 +599,14 @@ impl World {
         self.national_teams.as_ref()
     }
 
+    /// Its long benches by contest, division and country (`rules/benches.json`; upstream
+    /// src/world_benches.c, World 2026-27's), none for a world without them: the game's
+    /// benches.
+    #[must_use]
+    pub fn benches(&self) -> Option<&Benches> {
+        self.benches.as_ref()
+    }
+
     /// Its B teams and their countries' call-up rules (`competitions/bteams.json`; upstream
     /// src/bteam.c `load`, every world but 96/97), none for a world without them.
     #[must_use]
@@ -900,6 +910,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
             .and_then(|files| files.todays_names.clone()),
         match_rules: package.rules.match_rules,
         finance: finance?,
+        benches: package.rules.benches.clone(),
         league_phases: league_phases?,
         national_cups: national_cups??,
         uefa_seeds: uefa_seeds?,
@@ -984,6 +995,29 @@ mod tests {
             (2, 3, 1, 1)
         );
         assert_eq!(world.seed_buckets().len(), 1);
+    }
+
+    #[test]
+    fn a_world_s_benches_are_its_package_s() {
+        let mut package = package();
+        assert_eq!(
+            World::from_package(&package)
+                .expect("a valid world")
+                .benches(),
+            None
+        );
+        let benches = rules_file::Benches {
+            divisions: vec![rules_file::DivisionBench {
+                country: 43,
+                division: None,
+                named: 12,
+                extra_time_sub: false,
+            }],
+            titles: Vec::new(),
+        };
+        package.rules.benches = Some(benches.clone());
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.benches(), Some(&benches));
     }
 
     #[test]

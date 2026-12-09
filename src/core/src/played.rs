@@ -11,6 +11,7 @@ use thiserror::Error;
 pub mod friendly;
 pub mod highlights;
 pub mod line_up;
+pub mod long_bench;
 pub mod selector;
 
 use crate::competition::results::Played;

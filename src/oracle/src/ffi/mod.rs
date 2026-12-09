@@ -17,6 +17,7 @@ pub(crate) mod league_phase;
 pub(crate) mod league_playoffs;
 pub(crate) mod league_split;
 pub(crate) mod line_up;
+pub(crate) mod long_bench;
 pub(crate) mod match_call;
 pub(crate) mod match_day;
 pub(crate) mod math;
@@ -338,6 +339,16 @@ mod bindings {
     /// src/bteam.c.
     pub(crate) mod bteam_c {
         include!(concat!(env!("OUT_DIR"), "/bteam_c.rs"));
+    }
+
+    /// src/long_bench.c.
+    pub(crate) mod long_bench_c {
+        include!(concat!(env!("OUT_DIR"), "/long_bench_c.rs"));
+    }
+
+    /// src/world_benches.c.
+    pub(crate) mod world_benches_c {
+        include!(concat!(env!("OUT_DIR"), "/world_benches_c.rs"));
     }
 
     /// src/world_finance.c.

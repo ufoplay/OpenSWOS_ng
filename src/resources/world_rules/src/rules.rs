@@ -2,6 +2,7 @@
 
 use thiserror::Error;
 
+use crate::benches::Benches;
 use crate::calendar::Calendar;
 use crate::competition_classes::CompetitionClasses;
 use crate::country_details::CountryDetails;
@@ -64,11 +65,13 @@ pub enum RulesFileKind {
     MatchRules,
     /// `finance.json`.
     Finance,
+    /// `benches.json`.
+    Benches,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -88,6 +91,7 @@ impl RulesFileKind {
         Self::Europe,
         Self::MatchRules,
         Self::Finance,
+        Self::Benches,
     ];
 
     /// Its file name in `rules/`.
@@ -113,6 +117,7 @@ impl RulesFileKind {
             Self::Europe => Europe::FILE_NAME,
             Self::MatchRules => MatchRules::FILE_NAME,
             Self::Finance => Finance::FILE_NAME,
+            Self::Benches => Benches::FILE_NAME,
         }
     }
 
@@ -174,6 +179,8 @@ pub struct Rules {
     pub match_rules: Option<MatchRules>,
     /// `finance.json` (optional: none, the original game's money).
     pub finance: Option<Finance>,
+    /// `benches.json` (optional: none, the game's benches).
+    pub benches: Option<Benches>,
 }
 
 impl Rules {
@@ -223,6 +230,7 @@ impl Rules {
             RulesFileKind::Europe => self.europe = Some(read(bytes).map_err(error)?),
             RulesFileKind::MatchRules => self.match_rules = Some(read(bytes).map_err(error)?),
             RulesFileKind::Finance => self.finance = Some(read(bytes).map_err(error)?),
+            RulesFileKind::Benches => self.benches = Some(read(bytes).map_err(error)?),
         }
         Ok(())
     }
@@ -258,6 +266,7 @@ impl Rules {
             RulesFileKind::Europe => self.europe.as_ref().map(write),
             RulesFileKind::MatchRules => self.match_rules.as_ref().map(write),
             RulesFileKind::Finance => self.finance.as_ref().map(write),
+            RulesFileKind::Benches => self.benches.as_ref().map(write),
         }
     }
 }

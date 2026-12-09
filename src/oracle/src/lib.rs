@@ -21,6 +21,8 @@ pub mod league_phase;
 #[cfg(not(oracle_unavailable))]
 pub mod line_up;
 #[cfg(not(oracle_unavailable))]
+pub mod long_bench;
+#[cfg(not(oracle_unavailable))]
 pub mod match_call;
 #[cfg(not(oracle_unavailable))]
 pub mod match_state;

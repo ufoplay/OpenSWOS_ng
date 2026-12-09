@@ -1654,10 +1654,27 @@ pub(crate) extern "C-unwind" fn ModMatch_PitchNumber() -> i16 {
     0
 }
 
-/// Whether a team was edited by the user (src/custom_team.c `CustomTeam_IsEdited`): no.
+/// The teams a test makes edited by the user, by number ([`CustomTeam_IsEdited`]'s).
+static mut EDITED_TEAMS: Vec<u16> = Vec::new();
+
+/// `teams` as [`CustomTeam_IsEdited`] answers them, edited.
+pub(crate) fn set_edited_teams(teams: &[u16]) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { *(&raw mut EDITED_TEAMS).as_mut().expect("a global") = teams.to_vec() };
+}
+
+/// Whether a team was edited by the user (src/custom_team.c `CustomTeam_IsEdited`: a team made
+/// from a club): those a test sets, by number.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn CustomTeam_IsEdited(_team: *const c_void) -> i32 {
-    0
+pub(crate) extern "C-unwind" fn CustomTeam_IsEdited(team: *const c_void) -> i32 {
+    // SAFETY: upstream passes a team's record, its number its first two bytes; a plain read of
+    // a global the lock's holder owns.
+    unsafe {
+        let bytes = team.cast::<u8>();
+        let number = u16::from_be_bytes([bytes.read(), bytes.add(1).read()]);
+        let edited = (&raw const EDITED_TEAMS).as_ref().expect("a global");
+        i32::from(edited.contains(&number))
+    }
 }
 
 /// A club's bench player past its 16 (src/squad_extras.c `SquadExtras_BenchPlayer`): none here

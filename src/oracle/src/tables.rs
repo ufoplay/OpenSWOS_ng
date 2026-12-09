@@ -61,6 +61,19 @@ pub struct BakedWorld {
     pub team_pools: Vec<BakedPool>,
     /// Its UEFA coefficients' seeds (`WorldData2627_UefaSeeds`), none for none.
     pub uefa_seeds: Option<BakedUefaSeeds>,
+    /// Its long benches (src/world_benches.c).
+    pub benches: BakedBenches,
+}
+
+/// A world's long benches as upstream compiles them (src/world_benches.c, include/long_bench.h).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedBenches {
+    /// `g_worldBenchDivs`, `g_worldBenchDivCount` of them: each one's `country`, `division`,
+    /// `named` and `et`.
+    pub divisions: Vec<[u8; 4]>,
+    /// `g_worldBenchTitles`, `g_worldBenchTitleCount` of them: each one's `country`, `named`,
+    /// `et` and `name`.
+    pub titles: Vec<(u8, u8, u8, String)>,
 }
 
 /// A world's UEFA coefficients' seeds as upstream lists them (include/uefa_coef.h

@@ -7,15 +7,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::{CountriesFile, SymbolId};
 use openswos_oracle::tables::{
-    BakedGroups, BakedPlayoffs, BakedPromedio, BakedSplit, BakedUefaSeeds, BakedWorld,
+    BakedBenches, BakedGroups, BakedPlayoffs, BakedPromedio, BakedSplit, BakedUefaSeeds, BakedWorld,
 };
 use openswos_team_json_resource::TeamJsonDocument;
 use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{
-    Calendar, CompetitionClasses, CountryDetails, CupPrizes, Draws, Finance, FinanceSettings,
-    Fixtures, LeagueSplits, MatchRules, NationalSeasons, RuleSettings, Rules, RulesFile, Season,
-    SeasonEnd, SecondFile, StoppageEra, Strings, TeamFiles, TodaysName, TodaysNames,
+    Benches, Calendar, CompetitionClasses, CountryDetails, CupPrizes, Draws, Finance,
+    FinanceSettings, Fixtures, LeagueSplits, MatchRules, NationalSeasons, RuleSettings, Rules,
+    RulesFile, Season, SeasonEnd, SecondFile, StoppageEra, Strings, TeamFiles, TodaysName,
+    TodaysNames,
 };
+use openswos_world_rules_resource::{DivisionBench, TitleBench};
 use openswos_world_rules_resource::{
     FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePhases, LeaguePlayoffs,
     PhaseContest, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, TeamPool, TeamPools,
@@ -313,7 +315,43 @@ pub(super) fn world_2627(
         europe: None,
         match_rules: Some(match_rules()),
         finance: Some(finance()),
+        benches: Some(benches(&baked.benches)),
     })
+}
+
+/// A baked division's byte of its country's own bench (include/long_bench.h `LongBenchDiv`'s
+/// `division` 0xFF).
+const OWN_BENCH: u8 = 0xFF;
+
+/// A baked contest's country of a continental contest, any country's (`LongBenchTitle`'s
+/// `country` 0).
+const ANY_COUNTRY: u8 = 0;
+
+/// The world's long benches (`rules/benches.json`): its baked tables', entry for entry
+/// (src/world_benches.c).
+fn benches(baked: &BakedBenches) -> Benches {
+    Benches {
+        divisions: baked
+            .divisions
+            .iter()
+            .map(|&[country, division, named, et]| DivisionBench {
+                country,
+                division: (division != OWN_BENCH).then_some(division),
+                named,
+                extra_time_sub: et != 0,
+            })
+            .collect(),
+        titles: baked
+            .titles
+            .iter()
+            .map(|(country, named, et, name)| TitleBench {
+                country: (*country != ANY_COUNTRY).then_some(*country),
+                name: name.clone(),
+                named: *named,
+                extra_time_sub: *et != 0,
+            })
+            .collect(),
+    }
 }
 
 /// The world's UEFA coefficients' seeds (`rules/uefa_seeds.json`): its install's, field for
@@ -709,6 +747,13 @@ mod tests {
                 clubs: vec![(47, 3, 12)],
                 cup_only: 8,
             }),
+            benches: BakedBenches {
+                divisions: vec![[43, 0xFF, 12, 0], [43, 1, 9, 0]],
+                titles: vec![
+                    (8, 9, 1, "FA CUP".to_owned()),
+                    (0, 7, 0, "OFC CHAMPIONS LEAGUE".to_owned()),
+                ],
+            },
             promedio: vec![(
                 47,
                 vec![BakedPromedio {
@@ -854,6 +899,7 @@ mod tests {
             europe: None,
             match_rules: None,
             finance: None,
+            benches: None,
         }
     }
 
@@ -946,6 +992,40 @@ mod tests {
         );
         assert_eq!(matches.defaults, RULES_ON);
         assert_eq!(rules.finance, Some(finance()), "the Mod's money");
+        assert_eq!(
+            rules.benches,
+            Some(Benches {
+                divisions: vec![
+                    DivisionBench {
+                        country: 43,
+                        division: None,
+                        named: 12,
+                        extra_time_sub: false,
+                    },
+                    DivisionBench {
+                        country: 43,
+                        division: Some(1),
+                        named: 9,
+                        extra_time_sub: false,
+                    },
+                ],
+                titles: vec![
+                    TitleBench {
+                        country: Some(8),
+                        name: "FA CUP".to_owned(),
+                        named: 9,
+                        extra_time_sub: true,
+                    },
+                    TitleBench {
+                        country: None,
+                        name: "OFC CHAMPIONS LEAGUE".to_owned(),
+                        named: 7,
+                        extra_time_sub: false,
+                    },
+                ],
+            }),
+            "the install's, a country's own and a continental contest's keys left out"
+        );
         assert_eq!(rules.strings, base().strings, "the base's");
         assert_eq!(rules.draws, Some(own_draws()), "the world's");
         assert_eq!(

@@ -14,6 +14,7 @@
   "competitions/stadiums.json": "80f70cc0d12c1723fa6f7ac86b8c5925a0466ddf23a4a8a35018ae66943053cf",
   "competitions/tournaments.json": "aa12d873e4e8900411b8bc8578a7cf40b74c64eafd0f2141df998da37b0cd92e",
   "mod.json": "d54a5f9ba0b12b3acf2996edff0387fc637303a4a63945751212e660cd291c3e",
+  "rules/benches.json": "b05ba6d417e84832c8739868f64b2b0d3bd7205b3a78643dcd18b5730761c7c5",
   "rules/calendar.json": "4846a197043027184b7e7165e6ce4eb658f7e9e47264505d35d3612ee2253709",
   "rules/career_params.json": "e560e65ac06fc94c97d6f619931313224710aebaf372c4b896d6bf087fd8b215",
   "rules/competition_classes.json": "f93b5ed79d2bbbc7a4420eda04ec2bd5a9985a2e1bac6e137435ae07e5b8f539",

@@ -8,13 +8,14 @@ use std::ffi::{CStr, c_char, c_void};
 use super::bindings::{
     competition_data_c, fixture_data_c, fixture_rounds_c, string_symbols_c, strings_data_c,
     swos_amiga_data_imports_c, swos_amiga_ptr_imports_c, swos_amiga_strings_c,
-    swos_data_bulk_imports_c, world_data_c,
+    swos_data_bulk_imports_c, world_benches_c, world_data_c,
 };
 use super::stubs::{self, LIST_END};
 use crate::tables::{
-    BakedGroups, BakedPlayoffs, BakedPool, BakedPromedio, BakedSplit, BakedUefaSeeds, BakedWorld,
-    CompetitionBase, CompetitionLists, CompiledNational, CompiledString, CountryEntry, CupRecord,
-    DefaultNames, DrawTables, FixtureSchedule, ListedRecord, TournamentRecord, WorldCupEntry,
+    BakedBenches, BakedGroups, BakedPlayoffs, BakedPool, BakedPromedio, BakedSplit, BakedUefaSeeds,
+    BakedWorld, CompetitionBase, CompetitionLists, CompiledNational, CompiledString, CountryEntry,
+    CupRecord, DefaultNames, DrawTables, FixtureSchedule, ListedRecord, TournamentRecord,
+    WorldCupEntry,
 };
 
 /// The entries of `_countriesTable` (src/strings_data.c).
@@ -403,7 +404,41 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
         league_groups: league_groups(),
         team_pools: team_pools(),
         uefa_seeds: uefa_seeds(),
+        benches: benches(),
     })
+}
+
+/// World 2026-27's long benches as compiled.
+pub(crate) fn benches() -> BakedBenches {
+    // SAFETY: the tables are static arrays of as many entries as their counts state, each
+    // title's name a static string.
+    unsafe {
+        let count = |count: i32| usize::try_from(count).unwrap_or_default();
+        let divisions =
+            (&raw const world_benches_c::g_worldBenchDivs).cast::<world_benches_c::LongBenchDiv>();
+        let titles = (&raw const world_benches_c::g_worldBenchTitles)
+            .cast::<world_benches_c::LongBenchTitle>();
+        BakedBenches {
+            divisions: (0..count(world_benches_c::g_worldBenchDivCount))
+                .map(|at| {
+                    let division = divisions.add(at).read();
+                    [
+                        division.country,
+                        division.division,
+                        division.named,
+                        division.et,
+                    ]
+                })
+                .collect(),
+            titles: (0..count(world_benches_c::g_worldBenchTitleCount))
+                .map(|at| {
+                    let title = titles.add(at).read();
+                    let name = CStr::from_ptr(title.name).to_string_lossy().into_owned();
+                    (title.country, title.named, title.et, name)
+                })
+                .collect(),
+        }
+    }
 }
 
 /// World 2026-27's UEFA coefficients' seeds, none outside a world.

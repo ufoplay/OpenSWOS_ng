@@ -2,6 +2,7 @@
 // Resource crates handle untrusted data: every access is checked.
 #![deny(clippy::indexing_slicing)]
 
+pub mod benches;
 pub mod calendar;
 pub mod competition_classes;
 pub mod country_details;
@@ -24,6 +25,7 @@ pub mod team_files;
 pub mod team_pools;
 pub mod uefa_seeds;
 
+pub use benches::{Benches, DivisionBench, TitleBench};
 pub use calendar::Calendar;
 pub use competition_classes::{AdvancedFrom, CompetitionClasses};
 pub use country_details::{CountryDetail, CountryDetails};

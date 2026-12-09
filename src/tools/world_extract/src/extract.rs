@@ -186,6 +186,7 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
         // The original game's matches: none of the Mod's rules.
         match_rules: None,
         finance: None,
+        benches: None,
     })
 }
 
