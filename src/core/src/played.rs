@@ -8,6 +8,7 @@
 
 use thiserror::Error;
 
+pub mod friendly;
 pub mod highlights;
 pub mod line_up;
 pub mod selector;
@@ -126,14 +127,28 @@ impl FixtureGame {
 /// [`FrameError`] when a frame cannot be played.
 pub fn play_out(
     game: &mut Match,
-    mut inputs: impl FnMut(&Match) -> [PlayerInput; 2],
+    inputs: impl FnMut(&Match) -> [PlayerInput; 2],
 ) -> Result<usize, FrameError> {
-    let mut frames = 0;
-    loop {
+    let frames = play_within(game, inputs, usize::MAX)?;
+    Ok(frames.expect("a match ends within the frames a count holds"))
+}
+
+/// The match played as [`play_out`] plays it, at most `most` frames: the frames played to its
+/// end, none when it did not end within them (a restart nobody takes: upstream's loop never
+/// ends).
+///
+/// # Errors
+///
+/// [`FrameError`] when a frame cannot be played.
+pub fn play_within(
+    game: &mut Match,
+    mut inputs: impl FnMut(&Match) -> [PlayerInput; 2],
+    most: usize,
+) -> Result<Option<usize>, FrameError> {
+    for frames in 1..=most {
         let frame = game.step(inputs(game))?;
-        frames += 1;
         match frame.result {
-            FrameResult::MatchOver => return Ok(frames),
+            FrameResult::MatchOver => return Ok(Some(frames)),
             FrameResult::Done
             | FrameResult::Held
             | FrameResult::Paused
@@ -141,6 +156,7 @@ pub fn play_out(
             | FrameResult::InstantReplay => {}
         }
     }
+    Ok(None)
 }
 
 /// The result a played match leaves its competition (upstream's caches after

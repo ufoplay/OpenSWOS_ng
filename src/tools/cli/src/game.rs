@@ -79,9 +79,20 @@ impl Game {
     ///
     /// # Errors
     ///
+    /// As [`Game::team`].
+    pub fn club(&self, country: &str, name: &str) -> Result<u16, CliError> {
+        let record = self.team(country, name)?;
+        Ok(u16::from_be_bytes([record[0], record[1]]))
+    }
+
+    /// The record of country `country`'s club `name` (its name, or the first starting so; case
+    /// ignored), as its team file holds it.
+    ///
+    /// # Errors
+    ///
     /// [`CliError::NoCountry`] or [`CliError::NoClub`]; [`CliError::Files`] as
     /// [`Game::files`]'.
-    pub fn club(&self, country: &str, name: &str) -> Result<u16, CliError> {
+    pub fn team(&self, country: &str, name: &str) -> Result<[u8; RECORD_LEN], CliError> {
         let number = self
             .data
             .world()
@@ -98,7 +109,7 @@ impl Game {
             .iter()
             .find(named)
             .or_else(|| records.iter().find(starting))
-            .map(|record| u16::from_be_bytes([record[0], record[1]]))
+            .copied()
             .ok_or_else(|| CliError::NoClub {
                 country: country.to_owned(),
                 name: name.to_owned(),
@@ -117,7 +128,7 @@ impl Game {
 }
 
 /// A team record's name, to its end.
-fn team_name(record: &[u8; RECORD_LEN]) -> Vec<u8> {
+pub(crate) fn team_name(record: &[u8; RECORD_LEN]) -> Vec<u8> {
     let field = &record[TEAM_NAME];
     let end = field
         .iter()

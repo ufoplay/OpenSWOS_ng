@@ -5,7 +5,7 @@ version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "The game's logic on the command line: a club's career on any world package (docs/PLAN.md M8 #5)"
+description = "The game's logic on the command line: a club's career, a competition or a match on any world package (docs/PLAN.md M8 #5)"
 
 [[bin]]
 name = "openswos"
@@ -16,8 +16,10 @@ clap = { workspace = true }
 openswos_career_params_json_resource = { workspace = true }
 openswos_career_save_resource = { workspace = true }
 openswos_common = { workspace = true }
+openswos_competitions_json_resource = { workspace = true }
 openswos_core = { workspace = true }
 openswos_game_style = { workspace = true }
+openswos_hil_resource = { workspace = true }
 openswos_poolplyr_resource = { workspace = true }
 openswos_rng = { workspace = true }
 openswos_save_json_resource = { workspace = true }

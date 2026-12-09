@@ -13,6 +13,8 @@
 //! …): World 2026-27's come with M8 #6. A split league's state is fresh at each call (World
 //! 1996-97 splits none).
 
+mod through;
+
 use openswos_common::TeamFileNumber;
 use openswos_rng::Rng;
 use openswos_tac_resource::TeamTactics;
@@ -64,6 +66,8 @@ use crate::competition::start::Pitch;
 use crate::competition::tournament::{ResetNames, StageRules, TournamentState};
 use crate::sim::Simulation;
 use crate::world::{LeagueRef, TableContent, World};
+
+pub use through::{ThroughError, play_through};
 
 /// What a career plays with of its world: the world, the career's params, its national teams'
 /// data, the foreign pool's records, its team files, the pitch its competitions play on, the
@@ -740,7 +744,7 @@ mod tests {
     }
 
     /// Results of no squads in a career's game, nothing applying, on day 0.
-    fn results() -> Simulation<'static, Loads> {
+    pub(super) fn results() -> Simulation<'static, Loads> {
         let session = Session {
             tactics: &[],
             orders: &[],
@@ -821,7 +825,7 @@ mod tests {
     }
 
     /// No team file.
-    struct NoFiles;
+    pub(super) struct NoFiles;
 
     impl TeamFiles for NoFiles {
         fn records(&self, _: u8) -> Option<Vec<[u8; RECORD_LEN]>> {
@@ -858,7 +862,7 @@ mod tests {
 
     #[test]
     fn a_day_knows_the_national_teams_friendly_and_tour() {
-        with_world(|career_world| {
+        with_world(&(), |career_world| {
             let world = career_world.world;
             let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
             for (id, friendly, tour) in [
@@ -902,8 +906,8 @@ mod tests {
     }
 
     /// `run` on World 1996-97 as a career plays it: its national teams' data, the default
-    /// params, no pool, no team file, the seasonal pitch.
-    fn with_world<T>(run: impl FnOnce(&CareerWorld<'_, ()>) -> T) -> T {
+    /// params, no pool, the team files `files`, the seasonal pitch.
+    pub(super) fn with_world<F, T>(files: &F, run: impl FnOnce(&CareerWorld<'_, F>) -> T) -> T {
         let world = world_1996_97();
         let national = NationalData::of_world(&world).expect("its national seasons");
         let params = CareerParams::default();
@@ -912,7 +916,7 @@ mod tests {
             params: &params,
             national: &national,
             pool: &[],
-            files: &(),
+            files,
             pitch: Pitch::Seasonal,
             several: b"",
         })
@@ -920,7 +924,7 @@ mod tests {
 
     #[test]
     fn the_new_season_reads_the_world_s_national_teams_and_tables() {
-        with_world(|career_world| {
+        with_world(&(), |career_world| {
             let national = career_world.national;
             let season = new_season_world(career_world, national_of(national));
             assert!((season.national)(EUROPE));

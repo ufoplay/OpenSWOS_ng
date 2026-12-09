@@ -489,6 +489,19 @@ impl RunningCompetition {
         }
     }
 
+    /// The standings row at place `place` of the league's order by standing (its entry's
+    /// offset, `teamEntryOffsets[place]`, a row's bytes times its index, as the table's sort
+    /// lays it); none for a place past the order or an entry that is no row's.
+    #[must_use]
+    pub fn standing(&self, place: usize) -> Option<StandingsRow> {
+        if place >= STANDINGS_ROWS {
+            return None;
+        }
+        let entry = usize::from(self.team_entry_offset(place));
+        let index = entry / ROW_LEN;
+        (entry.is_multiple_of(ROW_LEN) && index < STANDINGS_ROWS).then(|| self.row(index))
+    }
+
     header_fields!();
 
     // After the header.
@@ -702,5 +715,35 @@ mod tests {
             &competition.image()[STANDINGS + 63 * ROW_LEN..][..4],
             &[0xFF; 4]
         );
+    }
+
+    #[test]
+    fn a_place_s_standing_is_the_row_its_entry_offset_names() {
+        /// The row the first place names.
+        const LEADER_ROW: usize = 5;
+        /// The team of that row (its index among the selected teams).
+        const LEADER: i32 = 3;
+        let mut competition = RunningCompetition::default();
+        let leader = StandingsRow {
+            team: LEADER,
+            line: Line {
+                points: 1,
+                ..Line::default()
+            },
+        };
+        competition.set_row(LEADER_ROW, leader);
+        let offset = |row: usize| u16::try_from(row * ROW_LEN).expect("an entry's offset");
+        competition.set_team_entry_offset(0, offset(LEADER_ROW));
+        assert_eq!(competition.standing(0), Some(leader));
+        assert_eq!(
+            competition.standing(1),
+            Some(competition.row(0)),
+            "offset 0: row 0"
+        );
+        competition.set_team_entry_offset(1, offset(LEADER_ROW) + 1);
+        assert_eq!(competition.standing(1), None, "not a row's offset");
+        competition.set_team_entry_offset(1, offset(STANDINGS_ROWS));
+        assert_eq!(competition.standing(1), None, "past the rows");
+        assert_eq!(competition.standing(STANDINGS_ROWS), None, "past the order");
     }
 }

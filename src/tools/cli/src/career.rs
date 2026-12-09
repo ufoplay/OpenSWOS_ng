@@ -37,7 +37,7 @@ use crate::game::Game;
 
 /// The text a tie of three or more best scorers gives (upstream `_aSeveral`, the game's
 /// English text, src/swos_amiga_strings.c).
-const SEVERAL: &[u8] = b"SEVERAL";
+pub(crate) const SEVERAL: &[u8] = b"SEVERAL";
 
 /// The match days a season plays at most (a season's calendar holds fewer): past them, a hub
 /// never ends its season.
@@ -292,7 +292,10 @@ impl Hubs {
 /// orders `orders`, a career's game, its statuses' rules the original's (a world's own CPU
 /// rules, upstream `WorldRules_CpuOpen`, are World 2026-27's components: M8 #6); its squads,
 /// loads and day the career's at each day ([`session::ready_results`], the slot's readying).
-fn results<'a>(tactics: &'a [TeamTactics], orders: &'a [[u8; ELEVEN]]) -> Simulation<'a, Loads> {
+pub(crate) fn results<'a>(
+    tactics: &'a [TeamTactics],
+    orders: &'a [[u8; ELEVEN]],
+) -> Simulation<'a, Loads> {
     let session = Session {
         tactics,
         orders,

@@ -1,5 +1,8 @@
 //! `openswos`: the game's logic on the command line (docs/PLAN.md M8 #5), on any world package.
-//! `openswos career --world target/cache/worlds/1996-97 --country ENGLAND --club ARSENAL`
+//! `openswos career --world target/cache/worlds/1996-97 --country ENGLAND --club ARSENAL`,
+//! `openswos season --world target/cache/worlds/1996-97 --competition _englishLeague`,
+//! `openswos match --world target/cache/worlds/1996-97 --home-country ENGLAND --home ARSENAL
+//! --away-country ENGLAND --away CHELSEA`
 //! (`just world_extract_9697` assembles World 1996-97 there from your copy of the game).
 
 use std::path::PathBuf;
@@ -8,10 +11,16 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 use openswos_cli::career::{CareerOptions, play};
 use openswos_cli::error::CliError;
+use openswos_cli::friendly::{
+    FriendlyPitch, MatchOptions, match_report, play_match, write_highlights,
+};
 use openswos_cli::game::Game;
 use openswos_cli::report::report;
 use openswos_cli::save::write_save;
+use openswos_cli::season::{SeasonOptions, play_season, season_report};
 use openswos_core::career::options::GameOptions;
+use openswos_core::match_engine::rules::PitchSurface;
+use openswos_game_style::GameStyle;
 
 /// The longest manager's name the game holds (`_managerNameBuffer[9]`, its last byte the
 /// end), and surname (`_managerSurnameBuffer[13]`).
@@ -19,6 +28,29 @@ const NAME: usize = 8;
 
 /// See [`NAME`].
 const SURNAME: usize = 12;
+
+/// A friendly's substitutes a side may make, the CLI's choice.
+const SUBSTITUTES: u16 = 2;
+
+/// A friendly's bench, the CLI's choice.
+const BENCH: u16 = 5;
+
+/// The months a pitch's odds are drawn by (0 January to 11).
+const MONTHS: u16 = 12;
+
+/// The surfaces by name, as the options' screen names them.
+const SURFACES: [(&str, PitchSurface); 7] = [
+    ("frozen", PitchSurface::Frozen),
+    ("muddy", PitchSurface::Muddy),
+    ("wet", PitchSurface::Wet),
+    ("soft", PitchSurface::Soft),
+    ("normal", PitchSurface::Normal),
+    ("dry", PitchSurface::Dry),
+    ("hard", PitchSurface::Hard),
+];
+
+/// A pitch drawn by a month's odds: `month:` and the month.
+const MONTH_PREFIX: &str = "month:";
 
 #[derive(Debug, Parser)]
 #[command(
@@ -34,6 +66,11 @@ struct Cli {
 enum Command {
     /// A club's career under the autopilot: its seasons reported, its save written.
     Career(CareerArgs),
+    /// A world's competition played through: its table or its winner reported.
+    Season(SeasonArgs),
+    /// A friendly between two clubs played by the match engine, the computer on both sides:
+    /// its result reported, its highlights written.
+    Match(MatchArgs),
 }
 
 #[derive(Debug, Args)]
@@ -70,6 +107,72 @@ struct CareerArgs {
     save: Option<PathBuf>,
 }
 
+#[derive(Debug, Args)]
+struct SeasonArgs {
+    /// The world package's folder (e.g. target/cache/worlds/1996-97).
+    #[arg(long)]
+    world: PathBuf,
+    /// The built-in tactics' folder.
+    #[arg(long, default_value = "data/tactics")]
+    tactics: PathBuf,
+    /// The competition's id in the world (e.g. _englishLeague, _englishCup).
+    #[arg(long)]
+    competition: String,
+    /// A league's division (0 its top).
+    #[arg(long, default_value_t = 0)]
+    division: u8,
+    /// The session's seed, which the competition's draws take.
+    #[arg(long, default_value_t = 0)]
+    seed: u16,
+    /// The game style whose formations the teams use (amiga, dos, …; the game's default).
+    #[arg(long)]
+    style: Option<String>,
+}
+
+#[derive(Debug, Args)]
+struct MatchArgs {
+    /// The world package's folder (e.g. target/cache/worlds/1996-97).
+    #[arg(long)]
+    world: PathBuf,
+    /// The built-in tactics' folder.
+    #[arg(long, default_value = "data/tactics")]
+    tactics: PathBuf,
+    /// The home club's country, as the world names it (e.g. ENGLAND).
+    #[arg(long)]
+    home_country: String,
+    /// The home club's name, or its start (e.g. ARSENAL).
+    #[arg(long)]
+    home: String,
+    /// The away club's country.
+    #[arg(long)]
+    away_country: String,
+    /// The away club's name, or its start.
+    #[arg(long)]
+    away: String,
+    /// The pitch: random, a surface (frozen, muddy, wet, soft, normal, dry, hard), or a month's
+    /// odds (month:0 for January to month:11).
+    #[arg(long, default_value = "random", value_parser = pitch)]
+    pitch: FriendlyPitch,
+    /// The substitutes a side may make.
+    #[arg(long, default_value_t = SUBSTITUTES)]
+    substitutes: u16,
+    /// The bench's size.
+    #[arg(long, default_value_t = BENCH)]
+    bench: u16,
+    /// The game's length: 0 (3 minutes) to 3 (10 minutes).
+    #[arg(long, default_value_t = 0)]
+    length: u16,
+    /// The session's seed, which the match's draws take.
+    #[arg(long, default_value_t = 0)]
+    seed: u16,
+    /// The game style (amiga, dos, …; the game's default).
+    #[arg(long)]
+    style: Option<String>,
+    /// Where to write the match's highlights (upstream's JSON).
+    #[arg(long)]
+    highlights: Option<PathBuf>,
+}
+
 /// Why the command line is refused.
 #[derive(Debug, thiserror::Error)]
 enum ArgsError {
@@ -88,6 +191,8 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match cli.command {
         Command::Career(args) => career(&args),
+        Command::Season(args) => season(&args),
+        Command::Match(args) => friendly(&args),
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
@@ -100,10 +205,7 @@ fn main() -> ExitCode {
 
 /// `openswos career`.
 fn career(args: &CareerArgs) -> Result<(), ArgsError> {
-    let style = match &args.style {
-        Some(id) => openswos_game_style::by_id(id).ok_or_else(|| ArgsError::Style(id.clone()))?,
-        None => openswos_game_style::DEFAULT,
-    };
+    let style = style(args.style.as_deref())?;
     let manager = (name(&args.name, NAME)?, name(&args.surname, SURNAME)?);
     let game = Game::open(&args.world, &args.tactics)?;
     let options = CareerOptions {
@@ -121,6 +223,79 @@ fn career(args: &CareerArgs) -> Result<(), ArgsError> {
         println!("the career's save: {}", path.display());
     }
     Ok(())
+}
+
+/// `openswos season`.
+fn season(args: &SeasonArgs) -> Result<(), ArgsError> {
+    let style = style(args.style.as_deref())?;
+    let game = Game::open(&args.world, &args.tactics)?;
+    let options = SeasonOptions {
+        competition: args.competition.clone(),
+        division: args.division,
+        seed: args.seed,
+        formations: style.formations(),
+        game: GameOptions::default(),
+    };
+    let outcome = play_season(&game, &options)?;
+    print!("{}", season_report(&args.competition, &outcome));
+    Ok(())
+}
+
+/// `openswos match`.
+fn friendly(args: &MatchArgs) -> Result<(), ArgsError> {
+    let style = style(args.style.as_deref())?;
+    let game = Game::open(&args.world, &args.tactics)?;
+    let options = GameOptions {
+        game_length: args.length,
+        ..GameOptions::default()
+    };
+    let options = MatchOptions {
+        teams: [
+            (args.home_country.clone(), args.home.clone()),
+            (args.away_country.clone(), args.away.clone()),
+        ],
+        pitch: args.pitch,
+        substitutes: (args.substitutes, args.bench),
+        seed: args.seed,
+        style,
+        game: options,
+    };
+    let played = play_match(&game, &options)?;
+    print!("{}", match_report(&played.names, played.result));
+    if let Some(path) = &args.highlights {
+        write_highlights(&played, path)?;
+        println!("the highlights: {}", path.display());
+    }
+    Ok(())
+}
+
+/// The pitch `text` names: `random`, a surface's name, or `month:` and a month (0 to 11).
+fn pitch(text: &str) -> Result<FriendlyPitch, String> {
+    let text = text.to_ascii_lowercase();
+    if text == "random" {
+        return Ok(FriendlyPitch::Drawn);
+    }
+    if let Some(month) = text.strip_prefix(MONTH_PREFIX) {
+        return month
+            .parse::<u16>()
+            .ok()
+            .filter(|&month| month < MONTHS)
+            .map(FriendlyPitch::Month)
+            .ok_or_else(|| format!("{text}: no month (0 to 11)"));
+    }
+    SURFACES
+        .iter()
+        .find(|(name, _)| *name == text)
+        .map(|&(_, surface)| FriendlyPitch::Surface(surface))
+        .ok_or_else(|| format!("{text}: no pitch"))
+}
+
+/// The game style of id `id`; the game's default for none.
+fn style(id: Option<&str>) -> Result<&'static dyn GameStyle, ArgsError> {
+    match id {
+        Some(id) => openswos_game_style::by_id(id).ok_or_else(|| ArgsError::Style(id.to_owned())),
+        None => Ok(openswos_game_style::DEFAULT),
+    }
 }
 
 /// A manager's name `text` as the game holds it (upper case), at most `most` letters.
@@ -158,7 +333,9 @@ mod tests {
             "ARSENAL",
         ])
         .expect("a career's command line");
-        let Command::Career(args) = cli.command;
+        let Command::Career(args) = cli.command else {
+            panic!("a career's command");
+        };
         assert_eq!(args.seasons, 1);
         assert_eq!(args.tactics, PathBuf::from("data/tactics"));
         assert_eq!(
@@ -183,7 +360,94 @@ mod tests {
             "atari",
         ])
         .expect("a career's command line");
-        let Command::Career(args) = cli.command;
+        let Command::Career(args) = cli.command else {
+            panic!("a career's command");
+        };
         assert!(matches!(career(&args), Err(ArgsError::Style(id)) if id == "atari"));
+    }
+
+    #[test]
+    fn a_season_s_command_line_gives_its_defaults() {
+        let cli = Cli::try_parse_from([
+            "openswos",
+            "season",
+            "--world",
+            "w",
+            "--competition",
+            "_englishLeague",
+        ])
+        .expect("a season's command line");
+        let Command::Season(args) = cli.command else {
+            panic!("a season's command");
+        };
+        assert_eq!(args.competition, "_englishLeague");
+        assert_eq!((args.division, args.seed), (0, 0));
+        assert_eq!(args.tactics, PathBuf::from("data/tactics"));
+        assert_eq!(args.style, None);
+    }
+
+    #[test]
+    fn a_season_s_game_style_of_no_id_is_refused() {
+        let cli = Cli::try_parse_from([
+            "openswos",
+            "season",
+            "--world",
+            "w",
+            "--competition",
+            "_englishCup",
+            "--style",
+            "atari",
+        ])
+        .expect("a season's command line");
+        let Command::Season(args) = cli.command else {
+            panic!("a season's command");
+        };
+        assert!(matches!(season(&args), Err(ArgsError::Style(id)) if id == "atari"));
+    }
+
+    /// A month's index.
+    const MARCH: u16 = 2;
+
+    #[test]
+    fn a_pitch_is_random_a_surface_or_a_month_s_odds() {
+        assert_eq!(pitch("random"), Ok(FriendlyPitch::Drawn));
+        assert_eq!(
+            pitch("Hard"),
+            Ok(FriendlyPitch::Surface(PitchSurface::Hard))
+        );
+        assert_eq!(pitch("month:2"), Ok(FriendlyPitch::Month(MARCH)));
+        assert!(pitch("month:12").is_err(), "past the months");
+        assert!(pitch("month:x").is_err());
+        assert!(pitch("grass").is_err());
+    }
+
+    #[test]
+    fn a_match_s_command_line_gives_its_defaults() {
+        let cli = Cli::try_parse_from([
+            "openswos",
+            "match",
+            "--world",
+            "w",
+            "--home-country",
+            "ENGLAND",
+            "--home",
+            "ARSENAL",
+            "--away-country",
+            "ENGLAND",
+            "--away",
+            "CHELSEA",
+        ])
+        .expect("a match's command line");
+        let Command::Match(args) = cli.command else {
+            panic!("a match's command");
+        };
+        assert_eq!(
+            (args.home.as_str(), args.away.as_str()),
+            ("ARSENAL", "CHELSEA")
+        );
+        assert_eq!(args.pitch, FriendlyPitch::Drawn);
+        assert_eq!((args.substitutes, args.bench), (SUBSTITUTES, BENCH));
+        assert_eq!((args.length, args.seed), (0, 0));
+        assert_eq!(args.highlights, None);
     }
 }

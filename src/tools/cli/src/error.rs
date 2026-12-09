@@ -7,7 +7,11 @@ use openswos_core::career::game_files::GameFilesError;
 use openswos_core::career::national_data::NationalDataError;
 use openswos_core::career::opening::OpeningError;
 use openswos_core::career::save::SaveError;
-use openswos_core::career::session::SessionError;
+use openswos_core::career::session::{SessionError, ThroughError};
+use openswos_core::match_engine::game_loop::FrameError;
+use openswos_core::played::PlayedError;
+use openswos_core::played::friendly::FriendlyError;
+use openswos_hil_resource::JsonHilError;
 use openswos_poolplyr_resource::PoolFileError;
 use openswos_tactics_json_resource::FolderError;
 use openswos_world_package_resource::WorldPackageError;
@@ -77,6 +81,30 @@ pub enum CliError {
         /// Why.
         source: std::io::Error,
     },
+    /// No competition of the id in the world.
+    #[error("no competition {0} in the world")]
+    NoCompetition(String),
+    /// A competition not played through.
+    #[error("the competition: {0}")]
+    Through(#[from] ThroughError),
+    /// A league's place whose row names no team selected.
+    #[error("the table's place {0} names no team")]
+    NoStanding(usize),
+    /// A friendly's game not set up.
+    #[error("the friendly's game: {0}")]
+    Game(#[from] PlayedError),
+    /// A friendly not kicked off.
+    #[error("the friendly's kick-off: {0}")]
+    KickOff(#[from] FriendlyError),
+    /// A match's frame not played.
+    #[error("the match: {0}")]
+    Frame(#[from] FrameError),
+    /// A match that did not end within its frames (a restart nobody takes).
+    #[error("the match did not end within {0} frames")]
+    EndlessMatch(usize),
+    /// The highlights do not encode.
+    #[error("the highlights: {0}")]
+    Highlights(#[from] JsonHilError),
     /// The career went past its days: a hub that never ends its season.
     #[error("the career went past {0} days")]
     Runaway(usize),
