@@ -5,7 +5,11 @@
 //! computer's sides), no kit chosen before the match, the
 //! stadium's wait, the pitch's fans' tiles the state's (the pitch's picture is the view's), the
 //! goalkeepers' faces as the sprites' colouring finds them at the start (src/color_sprites.c
-//! `DetermineGoalieFaces`), no team's standing counting.
+//! `DetermineGoalieFaces`), no team's standing counting. In a world that plays the SWOS 96/97
+//! Mod's rules (M8 #6b), each side's unavailable starters change places with its substitutes
+//! (src/world_rules.c `WorldRules_CpuLineupsBegin`: the teams' copies, the records the caller's
+//! left as they were, as `WorldRules_CpuLineupsEnd` puts them back), the computer's players are
+//! booked and stoppage time added as the world's rules say.
 
 use openswos_game_style::GameStyle;
 use openswos_tac_resource::TeamTactics;
@@ -20,13 +24,13 @@ use crate::match_engine::keys::KeyQueue;
 use crate::match_engine::kits::FileKits;
 use crate::match_engine::player_positioning::{TACTICS_SLOTS, TacticsTable};
 use crate::match_engine::player_sprites::{Faces, FacesError, goalie_faces};
-use crate::match_engine::rules::MatchRules;
+use crate::match_engine::rules::{MatchRules, StoppageEra};
 use crate::match_engine::start::{
     Pitch, PitchFans, StartError, StartTeam, TeamsStart, set_up_teams, stadium, start_sequence,
 };
 use crate::match_engine::state::{Generators, MatchState, Shape};
 use crate::match_engine::team_set_up::{NONE_PICKED, TeamSetUp};
-use crate::sim::{Day, MatchTeam, RECORD_LEN};
+use crate::sim::{Day, MatchTeam, ModRules, RECORD_LEN, field_available};
 
 /// The offset of a team record's controls (`teamControls`).
 const CONTROLS_AT: usize = 4;
@@ -86,6 +90,11 @@ pub struct Friendly<'a> {
     pub generators: Generators,
     /// The day each player's form is seeded by, and the session's seed (`_randomSeed`).
     pub day: (Day, u16),
+    /// The SWOS 96/97 Mod's rules the world plays (the computer's line-ups and cards).
+    pub mod_rules: ModRules,
+    /// The stoppage time's era, none without (the world's STOPPAGE TIME rule:
+    /// `Stoppage_Wanted`, a friendly's era `Stoppage_Reset`'s).
+    pub stoppage: Option<StoppageEra>,
 }
 
 /// Why a friendly cannot be kicked off as upstream's.
@@ -131,9 +140,15 @@ pub fn kick_off_friendly(friendly: &Friendly<'_>) -> Result<(Match, Pitch), Frie
     friendly.game.set_up_match(&mut state, &mut rules);
     rules.game_length = friendly.game_length;
     (rules.auto_replays, rules.auto_save_highlights) = friendly.replays_highlights;
+    rules.cpu_cards = friendly.mod_rules.cpu_cards;
+    rules.stoppage = friendly.stoppage;
+    let mode = rules.cards_track.cast_signed();
+    let teams = friendly
+        .teams
+        .map(|record| fielded(record, mode, &friendly.mod_rules));
     let (_, bench) = friendly.game.substitutes;
     let mut start = TeamsStart {
-        teams: friendly.teams.map(start_team),
+        teams: teams.each_ref().map(start_team),
         kits_chosen: false,
         set_up: TeamSetUp {
             cards_track: rules.cards_track,
@@ -202,11 +217,22 @@ pub fn kick_off_friendly(friendly: &Friendly<'_>) -> Result<(Match, Pitch), Frie
     Ok((game, pitch))
 }
 
-/// What the team of `record` brings to a friendly: its record, the computer at its controls,
-/// its own line-up and name, nobody picked, its file's kits.
-fn start_team(record: &[u8; RECORD_LEN]) -> StartTeam {
+/// `record` the computer's, its unavailable starters changed places with its substitutes by
+/// card mode `mode` where `rules` keep a computer club's statuses ([`field_available`]).
+fn fielded(record: &[u8; RECORD_LEN], mode: i16, rules: &ModRules) -> [u8; RECORD_LEN] {
     let mut record = *record;
     record[CONTROLS_AT] = TeamControls::Computer.into();
+    let mut file = MatchTeam::selected(&record);
+    if field_available(&mut file, mode, rules).is_some() {
+        record.copy_from_slice(file.image());
+    }
+    record
+}
+
+/// What the team of `record` brings to a friendly: its record, its own line-up and name, nobody
+/// picked, its file's kits.
+fn start_team(record: &[u8; RECORD_LEN]) -> StartTeam {
+    let record = *record;
     let mut order = [0; PLACES];
     order.copy_from_slice(&record[LINE_UP_AT..LINE_UP_AT + PLACES]);
     let mut name = [0; NAME_LEN];
@@ -289,6 +315,8 @@ mod tests {
                 },
                 SEED,
             ),
+            mod_rules: ModRules::NONE,
+            stoppage: None,
         }
     }
 
@@ -330,6 +358,58 @@ mod tests {
         assert_eq!(within(FRAMES), (Some(frames), result));
         assert_eq!(within(frames).0, Some(frames), "its last frame within");
         assert_eq!(within(frames - 1).0, None, "its last frame past");
+    }
+
+    /// A status that keeps a player out by card mode 0: a moderate injury.
+    const INJURED: u8 = 0x0C;
+
+    /// A line-up place's bits that name its record.
+    const RECORD_BITS: u8 = 0x0F;
+
+    /// A world's friendly's stoppage era (World 2026-27's `kEra1996`).
+    const ERA: StoppageEra = StoppageEra {
+        caps: [2, 3, 1],
+        base: 1,
+        dead_ball_ticks: 0,
+    };
+
+    #[test]
+    fn a_world_s_rules_field_the_computer_s_available_players_and_book_them() {
+        let teams = clubs();
+        let tactics = session_table();
+        let mut injured = teams;
+        let mut first = MatchTeam::selected(&injured[0]);
+        let starter = usize::from(first.player_number(1) & RECORD_BITS);
+        first.set_cards_injuries(starter, INJURED);
+        injured[0].copy_from_slice(first.image());
+        let all = ModRules {
+            stoppage: true,
+            cpu_cards: true,
+            cpu_injuries: true,
+            keeper_injuries: true,
+        };
+        let number = |record: &[u8; RECORD_LEN]| MatchTeam::selected(record).player_number(1);
+        assert_ne!(
+            number(&fielded(&injured[0], 0, &all)),
+            number(&injured[0]),
+            "the injured out"
+        );
+        assert_eq!(
+            number(&fielded(&injured[0], 0, &ModRules::NONE)),
+            number(&injured[0]),
+            "no rules: he plays"
+        );
+        let world = Friendly {
+            mod_rules: all,
+            stoppage: Some(ERA),
+            ..friendly(&injured, &tactics)
+        };
+        let (game, _) = kick_off_friendly(&world).expect("kicked off");
+        assert!(game.set_up.rules.cpu_cards);
+        assert_eq!(game.set_up.rules.stoppage, Some(ERA));
+        let (game, _) = kick_off_friendly(&friendly(&injured, &tactics)).expect("kicked off");
+        assert!(!game.set_up.rules.cpu_cards);
+        assert_eq!(game.set_up.rules.stoppage, None);
     }
 
     #[test]

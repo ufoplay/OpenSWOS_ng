@@ -12,6 +12,7 @@
 use openswos_rng::Rng;
 
 use super::countdown::countdown;
+use super::mod_rules::KeeperDraws;
 use super::result::{Session, Simulated, extra_time, penalties, simulate};
 use super::team::{CAREER_LINE_UP, MatchTeam};
 use super::value::SimError;
@@ -109,6 +110,8 @@ pub struct Simulation<'a, L> {
     view_phase: Option<u8>,
     /// A played match's result, each part taken once when the competition asks for it.
     cached: Cached,
+    /// The keepers' injuries' generator (upstream `g_gkInjurySeed`: a career's kept with it).
+    pub keepers: KeeperDraws,
 }
 
 /// A played match's result kept until the competition asks for it (upstream's caches, each its
@@ -135,6 +138,7 @@ impl<'a, L: Fn(TeamBytes) -> Option<LoadedTeam>> Simulation<'a, L> {
             last: None,
             view_phase: None,
             cached: Cached::default(),
+            keepers: KeeperDraws::default(),
         }
     }
 
@@ -215,8 +219,15 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> MatchResults for Simulation<'_, L> 
         for team in [&mut *home, &mut *away] {
             team.set_match_flags(team.match_flags() & !SIMULATED_FLAG);
         }
-        let (score, simulated) =
-            simulate(competition, setup, [home, away], &self.teams, &session, rng)?;
+        let (score, simulated) = simulate(
+            competition,
+            setup,
+            [home, away],
+            &self.teams,
+            &session,
+            &mut self.keepers,
+            rng,
+        )?;
         self.last = Some(simulated);
         Ok(score)
     }
@@ -249,6 +260,7 @@ mod tests {
     use super::*;
     use crate::competition::results::Venue;
     use crate::sim::formation::formation_orders;
+    use crate::sim::mod_rules::ModRules;
     use crate::sim::standing::Day;
     use crate::sim::status::{ComputerStatuses, GameType, SimRules};
     use crate::sim::tables::AREAS;
@@ -316,6 +328,7 @@ mod tests {
             tactics: &tactics,
             orders: &orders,
             rules,
+            mod_rules: ModRules::NONE,
             statuses_apply: true,
             national_selector: false,
             day: Day {
@@ -354,6 +367,7 @@ mod tests {
             [&mut home, &mut away],
             no_teams,
             &day,
+            &mut KeeperDraws::default(),
             &mut by_hand,
         );
         let (expected, _) = simulated.expect("simulated");
@@ -383,6 +397,7 @@ mod tests {
                 [&mut home, &mut away],
                 no_teams,
                 &day,
+                &mut KeeperDraws::default(),
                 &mut by_hand,
             )
             .expect("simulated")
@@ -425,6 +440,7 @@ mod tests {
                     injuries: false,
                 },
             },
+            mod_rules: ModRules::NONE,
             statuses_apply: true,
             national_selector: false,
             day: Day {
@@ -477,6 +493,7 @@ mod tests {
                     injuries: false,
                 },
             },
+            mod_rules: ModRules::NONE,
             statuses_apply: true,
             national_selector: false,
             day: Day {

@@ -41,6 +41,7 @@ pub(crate) mod team_pool;
 pub(crate) mod tournament;
 pub(crate) mod uefa_coef;
 pub(crate) mod unpack;
+pub(crate) mod world_rules;
 
 use std::hint::black_box;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
@@ -321,6 +322,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/team_pool_c.rs"));
     }
 
+    /// src/world_rules.c.
+    pub(crate) mod world_rules_c {
+        include!(concat!(env!("OUT_DIR"), "/world_rules_c.rs"));
+    }
+
     /// src/league_groups.c.
     pub(crate) mod league_groups_c {
         include!(concat!(env!("OUT_DIR"), "/league_groups_c.rs"));
@@ -563,6 +569,7 @@ pub(crate) fn reset() {
     sim_play::reset();
     rng::reset();
     style::reset();
+    world_rules::reset();
     black_box(stubs::PanicHaltLoop as extern "C-unwind" fn() -> !);
     black_box(
         bindings::league_playoffs_c::LeaguePlayoffs_Decide as unsafe extern "C-unwind" fn(_, _, _),
@@ -679,6 +686,10 @@ pub(crate) fn reset() {
     black_box(stubs::SquadExtras_BenchRecord as extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::WorldRules_CpuOpen as extern "C-unwind" fn(_) -> _);
     black_box(stubs::WorldRules_CpuAny as extern "C-unwind" fn() -> _);
+    black_box(stubs::WorldRules_CpuDay as extern "C-unwind" fn());
+    black_box(stubs::WorldRules_GkAfterMatch as extern "C-unwind" fn(_, _));
+    black_box(stubs::ModApi_SettingInt as extern "C-unwind" fn(_, _, _) -> _);
+    black_box(stubs::ModApi_SetSetting as extern "C-unwind" fn(_, _, _) -> _);
     black_box(stubs::ReplayTest_Running as extern "C-unwind" fn() -> _);
     black_box(stubs::Rollback_Enabled as extern "C-unwind" fn() -> _);
 }

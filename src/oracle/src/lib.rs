@@ -58,6 +58,8 @@ pub mod tournament;
 #[cfg(not(oracle_unavailable))]
 pub mod uefa_coef;
 pub mod unpack;
+#[cfg(not(oracle_unavailable))]
+pub mod world_rules;
 
 #[cfg(not(oracle_unavailable))]
 pub use oracle::Oracle;

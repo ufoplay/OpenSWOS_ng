@@ -5,10 +5,12 @@
 //! them ([`available_players`], [`status_buckets`], M5 #8b), the simulated result, its extra
 //! time and its shoot-out ([`simulate`], [`extra_time`], [`penalties`], M5 #8c), by the engine's
 //! [`tables`]; the countdown of the teams' statuses before a match ([`countdown`]) and a
-//! competition's matches simulated, the squads kept ([`Simulation`], M5 #8d).
+//! competition's matches simulated, the squads kept ([`Simulation`], M5 #8d); the SWOS 96/97
+//! Mod's rules of a world's computer clubs and keepers ([`ModRules`], M8 #6b).
 
 mod countdown;
 mod formation;
+mod mod_rules;
 mod play;
 mod result;
 mod stand_ins;
@@ -20,6 +22,10 @@ mod value;
 
 pub use countdown::countdown;
 pub use formation::{FORMATIONS, defensive_order, formation_orders};
+pub use mod_rules::{
+    HeldOrder, KeeperDraws, KeeperRoll, ModRules, computer_day, field_available, keeper_after_sim,
+    keeper_injury, restore_order,
+};
 pub use play::{Simulation, Squads};
 pub use result::{Session, Simulated, extra_time, penalties, simulate};
 pub use stand_ins::{NONE, StandIns, stand_ins};

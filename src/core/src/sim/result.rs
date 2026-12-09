@@ -7,13 +7,15 @@
 //! a scorer. Extra time draws from the second half's forms; a shoot-out from its own table. A
 //! world's computer clubs field available players for a result, and its keepers may be injured
 //! after one (`WorldRules_CpuLineupsBegin`, `WorldRules_CpuLineupsEnd`, `WorldRules_GkAfterSim`,
-//! the SWOS 96/97 Mod's rules in another world): with their components (M5 #9). The career
-//! club's players' form after a match (`Career_ApplyPostMatchPlayerStatModsIfCareerTeam`) is the
-//! career's (M7).
+//! the SWOS 96/97 Mod's rules in another world: [`ModRules`]). The career club's players' form
+//! after a match (`Career_ApplyPostMatchPlayerStatModsIfCareerTeam`) is the career's (M7).
 
 use openswos_rng::Rng;
 use openswos_tac_resource::TeamTactics;
 
+use super::mod_rules::{
+    KeeperDraws, KeeperRoll, ModRules, field_available, keeper_after_sim, restore_order,
+};
 use super::stand_ins::{StandIns, stand_ins};
 use super::standing::{Day, Form, form, price_rank};
 use super::status::{SimRules, after_match, status_buckets};
@@ -90,6 +92,8 @@ pub struct Session<'a> {
     pub orders: &'a [[u8; ELEVEN]],
     /// The rules of the players' statuses (their mode replaced by the competition's track).
     pub rules: SimRules,
+    /// The SWOS 96/97 Mod's rules the world plays (all off in a world without them).
+    pub mod_rules: ModRules,
     /// Whether a match's statuses apply (upstream `ShouldApplyRandomPlayerStatusAfterSim`: the
     /// career's competitions, M7).
     pub statuses_apply: bool,
@@ -252,8 +256,10 @@ fn clamped(value: i16) -> i16 {
 }
 
 /// The simulated result of `setup` between `home` and `away` in `competition` (upstream
-/// `CalculateViewResult`), drawn by `rng`: each side's stand-ins ([`stand_ins`]), its players'
-/// status buckets ([`status_buckets`]), cards and injuries ([`after_match`]); each side's
+/// `CalculateViewResult`), drawn by `rng`: a computer club's unavailable starters out for the
+/// match ([`field_available`], its order back after it), each side's stand-ins ([`stand_ins`]),
+/// its players' status buckets ([`status_buckets`]), cards and injuries ([`after_match`]), its
+/// first-choice keeper's injury ([`keeper_after_sim`], drawn by `keepers`); each side's
 /// strength ([`strength`], the bench its most substitutes) moved by its rank by price
 /// ([`price_rank`], its teams found by `teams`) unless the computer plays both, its form
 /// ([`form`]) added; the difference, the home side 2 up on its own ground, at most 23 either
@@ -270,11 +276,16 @@ pub fn simulate(
     [home, away]: [&mut MatchTeam; 2],
     teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
     session: &Session<'_>,
+    keepers: &mut KeeperDraws,
     rng: &mut Rng,
 ) -> Result<(Score, Simulated), SimError> {
     let mut rules = session.rules;
     rules.status.mode = competition.substitutes_count();
     let mode = rules.status.mode;
+    let held = [
+        field_available(home, mode, &session.mod_rules),
+        field_available(away, mode, &session.mod_rules),
+    ];
     let home_stand_ins = stand_ins(home, setup.substitutes, session.orders, mode, rng)?;
     let away_stand_ins = stand_ins(away, setup.substitutes, session.orders, mode, rng)?;
     status_buckets(home, Some(&home_stand_ins.table), &rules, rng)?;
@@ -293,6 +304,14 @@ pub fn simulate(
         session.statuses_apply,
         rng,
     )?;
+    let mut roll = KeeperRoll {
+        rules: &session.mod_rules,
+        game: rules.game,
+        draws: keepers,
+        rng,
+    };
+    keeper_after_sim(home, rules.status.training, &mut roll);
+    keeper_after_sim(away, rules.status.training, &mut roll);
     let (_, bench) = setup.substitutes;
     let mut home_strength = strength(home, bench, session.tactics, &rules.status)?;
     let mut away_strength = strength(away, bench, session.tactics, &rules.status)?;
@@ -336,6 +355,13 @@ pub fn simulate(
         session.tactics,
         rng,
     )?;
+    let [home_held, away_held] = held;
+    if let Some(order) = home_held {
+        restore_order(home, order);
+    }
+    if let Some(order) = away_held {
+        restore_order(away, order);
+    }
     Ok((
         Score {
             home: goals[0],

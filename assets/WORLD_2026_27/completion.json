@@ -24,6 +24,7 @@
   "rules/league_phases.json": "752af9156cc0f7d90bd6d09f153132ad1871dc8e58d9d22acc394721c432fa8c",
   "rules/league_playoffs.json": "cd7e37d1c52461890e94103bd809d4b921418e3f7343d1d929ab108980f1e6c4",
   "rules/league_splits.json": "339275051fecbc27819ed9831542fd57e3fe1fb62bc7f0a3b7ce55755f40fc76",
+  "rules/match_rules.json": "44ae262694751eb972f726aea1a369235fa87da11291485d90645ccea1d75b85",
   "rules/national_cups.json": "8fa675352ebfd390956be1629aa6e290324d9652ab859fe0cf967bdc17c45f54",
   "rules/national_seasons.json": "a9f46fb4c10b77286cb560e56d841d84ed39953e7fe0693b64aebfa61d458331",
   "rules/season.json": "9684298ef5613aee5d1ce1bfc6268ec3931e454af872f7fd026f057274cbe621",

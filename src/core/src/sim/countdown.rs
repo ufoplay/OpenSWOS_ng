@@ -18,7 +18,7 @@ use super::status::{
     MODERATE_INJURY, RED_CARD, SERIOUS_INJURY, STATUS_BUCKET, SimRules, place_slot, squad, walked,
 };
 use super::team::{MatchTeam, PLAYERS};
-use super::value::SimError;
+use super::value::{SimError, StatusRules};
 
 /// The sixth status bucket, which a player leaves only by a draw in eight.
 const SIXTH_BUCKET: u8 = 0xC0;
@@ -83,6 +83,11 @@ fn decay_buckets(team: &mut MatchTeam, rules: &SimRules, rng: &mut Rng) -> Resul
     if !counts_down(team, rules.computer.injuries, rules.game) {
         return Ok(());
     }
+    decay_all(team, rng)
+}
+
+/// `team`'s status buckets fallen, whoever plays it ([`decay_buckets`]' walk).
+fn decay_all(team: &mut MatchTeam, rng: &mut Rng) -> Result<(), SimError> {
     let slots: Vec<usize> = match team.career_line_up() {
         Some(line_up) => (0..walked(line_up.players))
             .rev()
@@ -122,7 +127,12 @@ fn cycle_statuses(team: &mut MatchTeam, rules: &SimRules) -> Result<(), SimError
     if rules.status.training || !counts_down(team, rules.computer.cards, rules.game) {
         return Ok(());
     }
-    let cards = rules.status.mode != 0;
+    cycle_all(team, rules.status.mode != 0)
+}
+
+/// `team`'s cards (`cards`) or injuries counted down, whoever plays it ([`cycle_statuses`]'
+/// walk).
+fn cycle_all(team: &mut MatchTeam, cards: bool) -> Result<(), SimError> {
     for place in (0..walked(squad(team))).rev() {
         let slot = place_slot(team, place)?;
         let status = team.cards_injuries(slot);
@@ -147,6 +157,25 @@ pub fn countdown(
     decay_buckets(away, rules, rng)?;
     cycle_statuses(home, rules)?;
     cycle_statuses(away, rules)
+}
+
+/// `team`'s statuses counted down once, whoever plays it (upstream `CareerStatus_CountdownTeam`
+/// while `WorldRules_CpuDay` runs: its countdowns open), drawn by `rng`: its status buckets
+/// fallen, then outside a training game its cards (`status.mode` not 0) or its injuries.
+///
+/// # Errors
+///
+/// [`SimError`] when a line-up place is past the line-up or names no record of the team.
+pub(super) fn count_down_open(
+    team: &mut MatchTeam,
+    status: &StatusRules,
+    rng: &mut Rng,
+) -> Result<(), SimError> {
+    decay_all(team, rng)?;
+    if status.training {
+        return Ok(());
+    }
+    cycle_all(team, status.mode != 0)
 }
 
 #[cfg(test)]

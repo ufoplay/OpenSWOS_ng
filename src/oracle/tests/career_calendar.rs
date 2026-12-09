@@ -31,6 +31,7 @@ use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::play::CalendarCall;
+use openswos_rng::Rng;
 use proptest::prelude::*;
 
 /// The rows of the manager's record upstream holds (`CAREER_MAX_SEASONS`).
@@ -317,7 +318,7 @@ proptest! {
                         &|_| None,
                     )
                 };
-                let outcome = advance(&mut ours, (game, &mut NoWorldMoney, &mut NoCalendarComponents), &mut fill).map(|()| 0);
+                let outcome = advance(&mut ours, (game, &mut NoWorldMoney, &mut NoCalendarComponents), &mut fill, &mut Rng::default()).map(|()| 0);
                 (outcome, oracle.calendar_call(CalendarCall::Advance, career))
             }
             Call::Retire(slot) => (retire(&mut ours, *slot).map(|()| 0), oracle.calendar_call(CalendarCall::Retire(*slot), career)),

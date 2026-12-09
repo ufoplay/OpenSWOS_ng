@@ -15,7 +15,9 @@ use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 use super::selection::SELECTED_TEAMS;
 use crate::competition::team_pool::TeamPools;
 use crate::competition::value::Prices;
-use crate::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, MatchTeam, RECORD_LEN};
+use crate::sim::{
+    CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, KeeperDraws, MatchTeam, RECORD_LEN,
+};
 
 /// The career's state.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,11 +44,14 @@ pub struct CareerState {
 }
 
 /// A world's own parts of the career (World 2026-27's components' states; the save's world
-/// members): each pooled country's identities (`g_teamPool`).
+/// members): each pooled country's identities (`g_teamPool`), the keepers' injuries' generator
+/// (`g_gkInjurySeed`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WorldParts {
     /// The pools' identities.
     pub pools: TeamPools,
+    /// The keepers' injuries' generator.
+    pub keepers: KeeperDraws,
 }
 
 /// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,

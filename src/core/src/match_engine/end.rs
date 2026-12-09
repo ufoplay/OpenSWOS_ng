@@ -4,10 +4,14 @@
 //! `InitInGameTeams_PlayerControlled`): a training game's teams flagged played and their
 //! players' injuries kept; another's statuses counted down (as a simulated match's, by the
 //! competition's track of cards), then, in a competition, each team's goals counted into its
-//! column, its players' injuries and cards kept.
+//! column, its players' injuries kept, its keeper's injury rolled where a world plays the SWOS
+//! 96/97 Mod's rules (src/world_rules.c `WorldRules_GkAfterMatch`, M8 #6b), its players' cards
+//! kept.
 //!
-//! A world's keepers' injuries after a match (`WorldRules_GkAfterMatch`) are a world's component
-//! (with its computer clubs' line-ups, M5 #9); the career club's players' records after it
+//! A world's computer clubs field available players for the match (`WorldRules_CpuLineupsBegin`,
+//! `WorldRules_CpuLineupsEnd`): the files are swapped before the match's teams are set up
+//! ([`field_available`](crate::sim::field_available)) and put back after its end
+//! ([`restore_order`](crate::sim::restore_order)). The career club's players' records after it
 //! (`UpdateCareerPlayerStatsAfterMatch`) and a long bench's places past the 16 are the career's
 //! (M7); the menus' music after it is the view's.
 
@@ -20,7 +24,8 @@ use openswos_team_resource::TeamControls;
 use super::rules::MatchRules;
 use super::state::MatchState;
 use crate::sim::{
-    ComputerStatuses, GameType, MatchTeam, SimError, SimRules, StatusRules, countdown,
+    ComputerStatuses, GameType, KeeperDraws, KeeperRoll, MatchTeam, ModRules, SimError, SimRules,
+    StatusRules, countdown, keeper_injury,
 };
 
 /// The places a team's record holds (`LB_GAME_PLACES`).
@@ -65,8 +70,10 @@ pub struct MatchEnd {
     pub drawn_cards: bool,
     /// The statuses a computer club's records keep (a world's CPU RED CARDS, CPU INJURIES).
     pub computer: ComputerStatuses,
-    /// The kind of game (the countdown's).
+    /// The kind of game (the countdown's, the keepers' injuries').
     pub game: GameType,
+    /// The SWOS 96/97 Mod's rules the world plays (its keepers' injuries).
+    pub mod_rules: ModRules,
 }
 
 /// Why the match's end cannot be kept.
@@ -86,7 +93,7 @@ pub enum EndError {
 
 /// The match's end kept in its teams' files `[top, bottom]` (upstream
 /// `InitializeInGameTeamsAndStartGame`'s end), from the in-game teams of `state`; the
-/// countdown's draws from the match's second generator.
+/// countdown's draws from the match's second generator, the keepers' injuries' from `keepers`.
 ///
 /// # Errors
 ///
@@ -96,7 +103,7 @@ pub fn end_match(
     state: &mut MatchState,
     rules: &MatchRules,
     [top, bottom]: [&mut MatchTeam; 2],
-    end: &MatchEnd,
+    (end, keepers): (&MatchEnd, &mut KeeperDraws),
 ) -> Result<(), EndError> {
     if end.canceled {
         return Ok(());
@@ -118,6 +125,15 @@ pub fn end_match(
     let Some(column) = end.goals_column else {
         return Ok(());
     };
+    let mut rng = Rng::default();
+    rng.primary = state.generators.primary;
+    rng.secondary = state.generators.secondary;
+    let mut roll = KeeperRoll {
+        rules: &end.mod_rules,
+        game: end.game,
+        draws: keepers,
+        rng: &rng,
+    };
     let games = [
         &state.teams.top_team_in_game,
         &state.teams.bottom_team_in_game,
@@ -125,6 +141,7 @@ pub fn end_match(
     for (game, file) in games.into_iter().zip([top, bottom]) {
         accumulate_goals(game, file, column)?;
         update_player_injuries(game, file, end.computer)?;
+        keeper_after_match(game, file, rules, &mut roll)?;
         apply_player_status(game, file, (rules, end))?;
     }
     Ok(())
@@ -241,6 +258,37 @@ pub fn update_player_injuries(
     Ok(())
 }
 
+/// The injury of `file`'s keeper on the pitch at the final whistle (upstream
+/// `WorldRules_GkAfterMatch`): the in-game team's first player (a substitution swaps the whole
+/// player), none substituted or injured in the match, none of no record, none in a training
+/// game; rolled by `roll` ([`keeper_injury`]: its generator seeded from the match's generators
+/// as they are).
+///
+/// Upstream finds his record by `GetPlayer`, by the team's number (the menus' current team's
+/// copy when it is the current one, a world's squads' past the 16): here in the match's file.
+///
+/// # Errors
+///
+/// [`EndError::PastRecords`] when his record is past the team's.
+pub fn keeper_after_match(
+    game: &TeamGame,
+    file: &mut MatchTeam,
+    rules: &MatchRules,
+    roll: &mut KeeperRoll<'_>,
+) -> Result<(), EndError> {
+    let [keeper, ..] = &game.players;
+    if rules.training || keeper.skip != 0 || keeper.is_injured != 0 {
+        return Ok(());
+    }
+    let Some(slot) = record_slot(keeper, file)? else {
+        return Ok(());
+    };
+    let computer = file.controls() == u8::from(TeamControls::Computer);
+    let status = keeper_injury(file.cards_injuries(slot), computer, roll);
+    file.set_cards_injuries(slot, status);
+    Ok(())
+}
+
 /// Whether `file` is a computer club's whose statuses of a kind the world does not keep
 /// (`open` false).
 fn computer_kept(file: &MatchTeam, open: bool) -> bool {
@@ -317,6 +365,7 @@ mod tests {
             injuries: false,
         },
         game: GameType::Competition,
+        mod_rules: ModRules::NONE,
     };
 
     /// A state whose top team's first player (record 2) scored twice, was booked once and was
@@ -353,7 +402,7 @@ mod tests {
             &mut state,
             &MatchRules::default(),
             [&mut top, &mut bottom],
-            &END,
+            (&END, &mut KeeperDraws::default()),
         )
         .expect("kept");
         assert_eq!(top.own_goals(), 1);
@@ -376,7 +425,7 @@ mod tests {
             &mut state,
             &MatchRules::default(),
             [&mut top, &mut bottom],
-            &friendly,
+            (&friendly, &mut KeeperDraws::default()),
         )
         .expect("kept");
         assert_eq!(top.goals(2, 1), 0);
@@ -395,7 +444,14 @@ mod tests {
             training: true,
             ..MatchRules::default()
         };
-        end_match(&mut state, &training, [&mut top, &mut bottom], &END).expect("kept");
+        let mut keepers = KeeperDraws::default();
+        end_match(
+            &mut state,
+            &training,
+            [&mut top, &mut bottom],
+            (&END, &mut keepers),
+        )
+        .expect("kept");
         assert_eq!((top.match_flags(), bottom.match_flags()), (1, 1));
         assert_eq!(top.cards_injuries(2), 0x40, "the injury, no card");
         assert_eq!(top.goals(2, 1), 0);
@@ -405,8 +461,102 @@ mod tests {
             canceled: true,
             ..END
         };
-        end_match(&mut played(), &training, [&mut canceled, &mut other], &end).expect("kept");
+        end_match(
+            &mut played(),
+            &training,
+            [&mut canceled, &mut other],
+            (&end, &mut keepers),
+        )
+        .expect("kept");
         assert_eq!(canceled.image(), file().image(), "nothing kept");
+    }
+
+    /// A keepers' generator whose next draw injures a keeper, out of the next match.
+    const INJURING_ONE: u32 = 18;
+
+    /// Out of the next match: status bucket 2.
+    const OUT_ONE: u8 = 0x40;
+
+    /// The bottom team's keeper's record.
+    const KEEPER: usize = 4;
+
+    /// A player's status of one yellow card (its bits 2-4).
+    const ONE_YELLOW: u8 = 0x04;
+
+    #[test]
+    fn a_world_s_keeper_on_the_pitch_may_be_injured_after_a_competition_s_match() {
+        let all = MatchEnd {
+            mod_rules: ModRules {
+                stoppage: true,
+                cpu_cards: true,
+                cpu_injuries: true,
+                keeper_injuries: true,
+            },
+            ..END
+        };
+        let ended = |end: &MatchEnd, rules: &MatchRules, keepers: &mut KeeperDraws| {
+            let mut state = played();
+            let keeper = &mut state.teams.bottom_team_in_game.players[0];
+            keeper.player_index = i8::try_from(KEEPER).expect("a record");
+            let (mut top, mut bottom) = (file(), file());
+            end_match(&mut state, rules, [&mut top, &mut bottom], (end, keepers)).expect("kept");
+            (top, bottom)
+        };
+        let mut keepers = KeeperDraws { seed: INJURING_ONE };
+        let (top, bottom) = ended(&all, &MatchRules::default(), &mut keepers);
+        assert_eq!(
+            bottom.cards_injuries(KEEPER),
+            OUT_ONE,
+            "the bottom team's keeper"
+        );
+        assert_eq!(
+            top.cards_injuries(2),
+            OUT_ONE | ONE_YELLOW,
+            "injured in the match: no roll"
+        );
+        assert_ne!(keepers.seed, INJURING_ONE);
+        for (end, rules) in [
+            (&END, MatchRules::default()),
+            (
+                &MatchEnd {
+                    goals_column: None,
+                    ..all
+                },
+                MatchRules::default(),
+            ),
+            (
+                &all,
+                MatchRules {
+                    training: true,
+                    ..MatchRules::default()
+                },
+            ),
+        ] {
+            let mut keepers = KeeperDraws { seed: INJURING_ONE };
+            let (_, bottom) = ended(end, &rules, &mut keepers);
+            assert_eq!(bottom.cards_injuries(KEEPER), 0);
+            assert_eq!(keepers.seed, INJURING_ONE, "no roll");
+        }
+        // Called on its own in a training game: no roll either.
+        let mut game = played().teams.bottom_team_in_game;
+        game.players[0].player_index = i8::try_from(KEEPER).expect("a record");
+        let rng = Rng::default();
+        let mut keepers = KeeperDraws { seed: INJURING_ONE };
+        let mut roll = KeeperRoll {
+            rules: &all.mod_rules,
+            game: all.game,
+            draws: &mut keepers,
+            rng: &rng,
+        };
+        let mut bottom = file();
+        let training = MatchRules {
+            training: true,
+            ..MatchRules::default()
+        };
+        keeper_after_match(&game, &mut bottom, &training, &mut roll).expect("kept");
+        assert_eq!(bottom.cards_injuries(KEEPER), 0, "a training game");
+        keeper_after_match(&game, &mut bottom, &MatchRules::default(), &mut roll).expect("kept");
+        assert_eq!(bottom.cards_injuries(KEEPER), OUT_ONE);
     }
 
     #[test]

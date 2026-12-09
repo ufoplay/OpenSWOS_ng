@@ -707,6 +707,7 @@ mod tests {
             uefa_seeds: None,
             national_seasons: None,
             europe: None,
+            match_rules: None,
         };
         let picked = checked(|problems| pick(&rules, problems)).expect("picked");
         assert!(picked.fixtures.odd_tournament_groups);

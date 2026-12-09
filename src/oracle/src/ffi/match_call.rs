@@ -46,7 +46,7 @@ use super::bindings::team_control_c as control;
 use super::bindings::teams_c as teams_db;
 use super::bindings::test_rules_c as test_rules;
 use super::bindings::update_players_c as players;
-use super::{engine, sim_state, stubs, style};
+use super::{engine, sim_state, stubs, style, world_rules};
 use std::panic::panic_any;
 
 use crate::match_call::{
@@ -529,12 +529,15 @@ pub(crate) extern "C-unwind" fn ModMatch_Ended() {
 }
 
 /// [`MatchFn::AfterMatch`]: `build`'s files the form's teams, the computer's statuses kept and
-/// the cards drawn as it says; then upstream's step on them.
+/// the cards drawn as it says; then upstream's step on them, in its world when it plays one.
 ///
 /// # Safety
 ///
 /// Upstream's calls, on globals the lock's holder owns.
 unsafe fn after_match(build: &EndBuild, step: AfterMatch) {
+    if let Some(world) = build.world {
+        world_rules::enter_world(world);
+    }
     // SAFETY: the caller's; the files and the in-game teams are the C's own records.
     unsafe {
         FORM_TEAMS = build.files;
@@ -568,7 +571,15 @@ unsafe fn after_match(build: &EndBuild, step: AfterMatch) {
                     game_init::ApplyPlayerStatusAfterSim(game, file);
                 }
             }
+            AfterMatch::Keepers => {
+                for (game, file) in games.into_iter().zip(files) {
+                    stubs::WorldRules_GkAfterMatch(game.cast(), file.cast());
+                }
+            }
         }
+    }
+    if build.world.is_some() {
+        world_rules::leave_world();
     }
 }
 

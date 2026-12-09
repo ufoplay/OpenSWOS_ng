@@ -22,7 +22,7 @@ use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::state::{Generators, MatchState, Shape, Tiers};
 use openswos_core::played::friendly::{Friendly, kick_off_friendly};
 use openswos_core::played::{friendly_game, play_within, played_result};
-use openswos_core::sim::{Day, RECORD_LEN};
+use openswos_core::sim::{Day, ModRules, RECORD_LEN};
 use openswos_game_style::{Amiga50Hz, Dos70Hz, GameStyle, Release};
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::{
@@ -112,6 +112,8 @@ proptest! {
             style,
             generators,
             day: (Day { season, seed: day_seed, phase: 0 }, random_seed),
+            mod_rules: ModRules::NONE,
+            stoppage: None,
         };
         let (mut played, _) = kick_off_friendly(&friendly).expect("kicked off");
         // Upstream's: the state and rules before the set-up as `InitAndPlayGame` leaves them.

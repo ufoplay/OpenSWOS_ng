@@ -15,6 +15,7 @@
 //! matches and those left (a signed byte), its round, its legs (0 one, 1 and 2 a tie's, 3 a
 //! replay), its round's name; then its matches, 12 bytes each.
 
+use openswos_rng::Rng;
 use thiserror::Error;
 
 mod progress;
@@ -33,6 +34,7 @@ use crate::competition::running::{
 };
 use crate::competition::slot::{SLOT_LEN, SlotBuffer};
 use crate::competition::tournament::TournamentState;
+use crate::sim::SimError;
 
 /// Upstream's key cache's bytes (src/career_key_cache.c `KEY_CACHE_BUF_SIZE`): no entry past
 /// them.
@@ -145,6 +147,9 @@ pub enum CalendarError {
     /// A league's walk that does not end (upstream walks on forever).
     #[error("a league's walk that does not end")]
     Endless,
+    /// A computer club's countdown of the day.
+    #[error(transparent)]
+    Computer(#[from] SimError),
 }
 
 /// What a world's own components do as a day of the calendar passes (upstream World 2026-27's;
@@ -152,8 +157,14 @@ pub enum CalendarError {
 pub trait CalendarComponents {
     /// A world's B teams' call-ups for one match back (`BTeam_ReturnMatch`).
     fn match_returned(&mut self, state: &mut CareerState);
-    /// A world's computer clubs' injuries and suspensions counted down (`WorldRules_CpuDay`).
-    fn computer_day(&mut self, state: &mut CareerState);
+    /// A world's computer clubs' injuries and suspensions counted down (`WorldRules_CpuDay`:
+    /// [`computer_clubs_day`](super::mod_rules::computer_clubs_day)), drawn by `rng`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalendarError::Computer`] when a club's line-up names no record of it.
+    fn computer_day(&mut self, state: &mut CareerState, rng: &mut Rng)
+    -> Result<(), CalendarError>;
     /// The day of key `key` played: a world's Serie D cup's rounds, Super Cups, qualifying and
     /// other confederations' ties, play-offs (`CupD_Step`, `SuperCup_Step`, `UefaQual_Daily`,
     /// `Conti_Daily`, `WorldPlayoff_Advance`).
@@ -167,7 +178,9 @@ pub struct NoCalendarComponents;
 impl CalendarComponents for NoCalendarComponents {
     fn match_returned(&mut self, _: &mut CareerState) {}
 
-    fn computer_day(&mut self, _: &mut CareerState) {}
+    fn computer_day(&mut self, _: &mut CareerState, _: &mut Rng) -> Result<(), CalendarError> {
+        Ok(())
+    }
 
     fn day_played(&mut self, _: &mut CareerState, _: u8) {}
 }
@@ -546,9 +559,10 @@ pub fn advance<M: WorldMoney>(
     state: &mut CareerState,
     (game, money, components): (Game, &mut M, &mut dyn CalendarComponents),
     fill: &mut dyn FnMut(&mut CareerState) -> Result<(), SeasonRecordError>,
+    rng: &mut Rng,
 ) -> Result<(), CalendarError> {
     components.match_returned(state);
-    components.computer_day(state);
+    components.computer_day(state, rng)?;
     if state.scalars.team_selection_key_cache_count != 0 {
         let at = usize::from(state.scalars.team_selection_key_cache_offset);
         let key = byte(&state.scalars.team_selection_key_cache, at + SORT_KEY)?;
@@ -835,6 +849,7 @@ mod tests {
             &mut state,
             (Game::Season, &mut NoWorldMoney, &mut NoCalendarComponents),
             &mut fill,
+            &mut Rng::default(),
         )
         .expect("advanced");
         assert_eq!(state.scalars.team_selection_key_cache_index, 2);
@@ -846,6 +861,7 @@ mod tests {
             &mut state,
             (Game::Season, &mut NoWorldMoney, &mut NoCalendarComponents),
             &mut fill,
+            &mut Rng::default(),
         )
         .expect("advanced");
         assert_eq!(

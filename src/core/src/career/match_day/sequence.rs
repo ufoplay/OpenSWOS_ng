@@ -137,7 +137,12 @@ pub trait CalendarWorld {
     /// # Errors
     ///
     /// [`advance`]'s.
-    fn advance(&mut self, state: &mut CareerState, game: Game) -> Result<(), CalendarError>;
+    fn advance(
+        &mut self,
+        state: &mut CareerState,
+        game: Game,
+        rng: &mut Rng,
+    ) -> Result<(), CalendarError>;
 }
 
 /// A calendar's world of the world's money, its components and the season's record.
@@ -151,11 +156,17 @@ pub struct Calendar<'c, M> {
 }
 
 impl<M: WorldMoney> CalendarWorld for Calendar<'_, M> {
-    fn advance(&mut self, state: &mut CareerState, game: Game) -> Result<(), CalendarError> {
+    fn advance(
+        &mut self,
+        state: &mut CareerState,
+        game: Game,
+        rng: &mut Rng,
+    ) -> Result<(), CalendarError> {
         advance(
             state,
             (game, &mut *self.money, &mut *self.components),
             &mut *self.fill,
+            rng,
         )
     }
 }
@@ -423,7 +434,7 @@ fn day_end<R: CareerLoads>(
             rng,
         )?;
     }
-    calls.calendar.advance(state, flags.game)?;
+    calls.calendar.advance(state, flags.game, rng)?;
     update_finished(state)?;
     state.scalars.view_random_phase = entry_byte(state, KEY_AT)?;
     Ok(())
@@ -458,7 +469,7 @@ pub fn play_match_menu_loop<R: CareerLoads>(
             (&mut *results, flags),
             rng,
         )?;
-        calls.calendar.advance(state, flags.game)?;
+        calls.calendar.advance(state, flags.game, rng)?;
         if state.scalars.season_finished != 0 {
             return Ok(());
         }
@@ -556,7 +567,7 @@ pub fn play_career_match<R: CareerLoads>(
             rng,
         )?;
     }
-    calls.calendar.advance(state, flags.game)?;
+    calls.calendar.advance(state, flags.game, rng)?;
     let mut days = 0;
     while state.scalars.season_finished == 0 {
         chosen(&mut days)?;
@@ -567,7 +578,7 @@ pub fn play_career_match<R: CareerLoads>(
             (&mut *results, flags),
             rng,
         )?;
-        calls.calendar.advance(state, flags.game)?;
+        calls.calendar.advance(state, flags.game, rng)?;
     }
     Ok(())
 }

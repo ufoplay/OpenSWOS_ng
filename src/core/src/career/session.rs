@@ -191,7 +191,8 @@ pub fn begin<F: TeamFiles>(
 
 /// The results ready for a day of the career: the session's day and national selector the
 /// career's (its season shown, its seed, `_isNationalSelector`: upstream's simulation reads the
-/// globals), a simulated match's statuses applying as the career's competitions in play `played`
+/// globals), the keepers' injuries' generator the career's (kept with it after each step), a
+/// simulated match's statuses applying as the career's competitions in play `played`
 /// say (`ShouldApplyRandomPlayerStatusAfterSim`, asked at the day's start).
 ///
 /// # Errors
@@ -203,6 +204,7 @@ pub fn ready_results(
     played: &Played,
 ) -> Result<(), SquadError> {
     let scalars = &state.scalars;
+    results.keepers = state.world.keepers;
     let session = &mut results.session;
     session.day.season = scalars.current_season_showing;
     session.day.seed = scalars.new_random_seed_copy;
@@ -280,7 +282,7 @@ pub fn next_match<F: TeamFiles>(
         }),
         None => DayPlayOffs::None,
     };
-    with_day_play(world, |play| {
+    let outcome = with_day_play(world, |play| {
         let mut calls = DayCalls {
             play,
             records: &mut records,
@@ -296,8 +298,9 @@ pub fn next_match<F: TeamFiles>(
             (parts.results, flags),
             parts.rng,
         )
-    })?;
-    Ok(())
+    });
+    keep_draws(parts);
+    Ok(outcome?)
 }
 
 /// The career `state` after its match (`UpdateCareerAfterMatch`) at tick `tick`, its season's
@@ -385,7 +388,7 @@ pub fn season_flow<F: TeamFiles>(
         records: &NoRecordComponents,
         several: world.several,
     };
-    with_day_play(world, |play| {
+    let outcome = with_day_play(world, |play| {
         let playing = (&mut *parts.competition, &mut *parts.tournament);
         match call {
             FlowCall::PostMatch => post_match_update(
@@ -410,8 +413,9 @@ pub fn season_flow<F: TeamFiles>(
                 handle_retirement(parts.state, &flow, play, parts.rng).map(|()| None)
             }
         }
-    })
-    .map_err(SessionError::from)
+    });
+    keep_draws(parts);
+    Ok(outcome?)
 }
 
 /// The career's next season (`ContinueCareerNextSeason`), its season's competitions' classes
@@ -444,7 +448,7 @@ pub fn next_season<F: TeamFiles>(
         season: &season,
         played,
     };
-    with_record_play(world, |play| {
+    let outcome = with_record_play(world, |play| {
         let none = |_: &RunningCompetition| false;
         let mut start = StartPlay {
             play,
@@ -473,8 +477,14 @@ pub fn next_season<F: TeamFiles>(
             (Running::default(), show),
             parts.rng,
         )
-    })
-    .map_err(SessionError::from)
+    });
+    keep_draws(parts);
+    Ok(outcome?)
+}
+
+/// The keepers' injuries' generator, as the step's matches left it, kept with the career.
+fn keep_draws(parts: &mut CareerParts<'_, '_>) {
+    parts.state.world.keepers = parts.results.keepers;
 }
 
 /// Whether team file `file` is national teams' (upstream 0x50 to 0x55): one of `national`'s
@@ -706,7 +716,8 @@ mod tests {
     use crate::competition::team_pool::TeamPools;
     use crate::competition::tournament::STATE_LEN;
     use crate::sim::{
-        ComputerStatuses, Day, GameType, RECORD_LEN, Session, SimRules, Squads, StatusRules,
+        ComputerStatuses, Day, GameType, ModRules, RECORD_LEN, Session, SimRules, Squads,
+        StatusRules,
     };
     use crate::world::CompetitionRef;
     use openswos_competitions_json_resource::SymbolId;
@@ -761,6 +772,7 @@ mod tests {
                     injuries: false,
                 },
             },
+            mod_rules: ModRules::NONE,
             statuses_apply: false,
             national_selector: false,
             day: Day {

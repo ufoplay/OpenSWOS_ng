@@ -199,7 +199,6 @@ zero_states!(
     g_stateRank0,
     g_stateChampions,
     g_sqx,
-    g_gkInjurySeed,
     g_ffp,
     g_cupRecord,
     g_cpuRepl,

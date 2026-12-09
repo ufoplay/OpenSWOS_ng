@@ -14,7 +14,7 @@ use openswos_core::career::state::CareerState;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::table::Line;
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
-use openswos_core::sim::{RECORD_LEN, formation_orders};
+use openswos_core::sim::{ModRules, RECORD_LEN, formation_orders};
 use openswos_core::world::CompetitionRef;
 use openswos_game_style::Release;
 use openswos_rng::Rng;
@@ -48,6 +48,8 @@ pub struct SeasonOptions {
     pub formations: Release,
     /// The game's options: the competition plays on its pitch.
     pub game: GameOptions,
+    /// The SWOS 96/97 Mod's rules the world plays.
+    pub mod_rules: ModRules,
 }
 
 /// A team's line of a league's table.
@@ -92,7 +94,7 @@ pub fn play_season(game: &Game, options: &SeasonOptions) -> Result<Outcome, CliE
         .ok_or_else(|| CliError::NoCompetition(options.competition.clone()))?;
     let table = game.data.tactics().session_table(options.formations);
     let orders = formation_orders(&table);
-    let mut results = results(&table, &orders);
+    let mut results = results(&table, &orders, options.mod_rules);
     let mut state = CareerState::fresh();
     options.game.apply(&mut state.scalars);
     state.scalars.sel_team_number = NO_TEAM;

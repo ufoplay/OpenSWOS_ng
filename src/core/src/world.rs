@@ -36,7 +36,7 @@ use openswos_national_teams_json_resource::NationalTeams;
 use openswos_tmd_resource::TmdFileFormat;
 use openswos_world_package_resource::{WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
-    CopaQualifying, FirstSeasonFile, NationalSeasons, RegionWeights, SeasonEnd,
+    CopaQualifying, FirstSeasonFile, NationalSeasons, RegionWeights, RuleSettings, SeasonEnd,
 };
 
 pub use classes::Source;
@@ -64,11 +64,18 @@ use crate::competition::national_cups::NationalCup;
 use crate::competition::schedule::Schedules;
 use crate::competition::tournament::OwnDraw;
 use crate::competition::uefa_coef::UefaSeeds;
+use crate::match_engine::rules::StoppageEra;
+use crate::sim::{GameType, ModRules};
 use crate::validation::{Invalid, Problems};
 
 /// The division of a club of no league (`Team_IsOutsideLeague`'s 4, a country of no league's).
 const NO_LEAGUE_DIVISION: u8 = 4;
-use openswos_world_rules_resource::{GroupLeague, TeamPool, TodaysNames};
+use openswos_world_rules_resource::{GroupLeague, MatchRules, TeamPool, TodaysNames};
+
+/// A world's setting of no rule (a key not one of [`RuleSettings::KEYS`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("no world setting {0}")]
+pub struct NoSetting(pub String);
 
 /// A world, valid.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +141,8 @@ pub struct World {
     /// Its national teams renamed as their files load (`rules/team_files.json`), none for
     /// none.
     todays_names: Option<TodaysNames>,
+    /// The SWOS 96/97 Mod's match rules it plays (`rules/match_rules.json`), none for none.
+    match_rules: Option<MatchRules>,
     /// The contests it plays as league phases (`rules/league_phases.json`).
     league_phases: PhaseContests,
     /// Its national and league cups' draws (`rules/national_cups.json`), in their order.
@@ -451,6 +460,64 @@ impl World {
     pub fn todays_names(&self) -> Option<&TodaysNames> {
         self.todays_names.as_ref()
     }
+
+    /// The SWOS 96/97 Mod's match rules it plays (`rules/match_rules.json`; upstream
+    /// `WorldRules_World`), none for none: the original game's matches.
+    #[must_use]
+    pub fn match_rules(&self) -> Option<&MatchRules> {
+        self.match_rules.as_ref()
+    }
+
+    /// The Mod's rules it plays, each by its default ([`MatchRules::defaults`]) but those the
+    /// player's settings `changed` turn on or off (upstream `WorldRules_On`: SWOS.ini's
+    /// `[mod.world<tag>]`, by their keys, [`RuleSettings::KEYS`]); none of them in a world
+    /// without them.
+    ///
+    /// # Errors
+    ///
+    /// [`NoSetting`] for a setting of no rule.
+    pub fn mod_rules(&self, changed: &[(String, bool)]) -> Result<ModRules, NoSetting> {
+        if let Some((key, _)) = changed
+            .iter()
+            .find(|(key, _)| !RuleSettings::KEYS.contains(&key.as_str()))
+        {
+            return Err(NoSetting(key.clone()));
+        }
+        let Some(rules) = &self.match_rules else {
+            return Ok(ModRules::NONE);
+        };
+        let mut settings = rules.defaults;
+        for (key, on) in changed {
+            settings.set(key, *on);
+        }
+        Ok(ModRules::of(&settings))
+    }
+
+    /// The stoppage time a match of game `game` adds by `rules` (upstream `Stoppage_Reset`'s
+    /// era: a career's, or every other game's): none in a world without the Mod's rules, without
+    /// STOPPAGE TIME, or in a training game (`Stoppage_Wanted`).
+    #[must_use]
+    pub fn stoppage(
+        &self,
+        rules: &ModRules,
+        game: GameType,
+        training: bool,
+    ) -> Option<StoppageEra> {
+        let eras = self.match_rules.as_ref()?;
+        if !rules.stoppage || training {
+            return None;
+        }
+        let era = match game {
+            GameType::Career => eras.career_stoppage,
+            GameType::NoCompetition | GameType::Competition | GameType::Season => eras.stoppage,
+        };
+        Some(StoppageEra {
+            caps: era.caps,
+            base: era.base,
+            dead_ball_ticks: era.dead_ball_ticks,
+        })
+    }
+
     /// The contests it plays as league phases (`rules/league_phases.json`; upstream
     /// src/league_phase.c `ours_id`).
     #[must_use]
@@ -779,6 +846,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
             .team_files
             .as_ref()
             .and_then(|files| files.todays_names.clone()),
+        match_rules: package.rules.match_rules,
         league_phases: league_phases?,
         national_cups: national_cups??,
         uefa_seeds: uefa_seeds?,
@@ -859,6 +927,84 @@ mod tests {
             (2, 3, 1, 1)
         );
         assert_eq!(world.seed_buckets().len(), 1);
+    }
+
+    #[test]
+    fn a_world_s_mod_rules_are_its_defaults_but_the_settings_changed() {
+        /// The career's era's caps and dead-ball ticks.
+        const CAREER: u8 = 3;
+        /// The other games' era's.
+        const OTHER: u8 = 2;
+        let all = ModRules {
+            stoppage: true,
+            cpu_cards: true,
+            cpu_injuries: true,
+            keeper_injuries: true,
+        };
+        let none = World::from_package(&package()).expect("a valid world");
+        assert_eq!(none.match_rules(), None);
+        assert_eq!(none.mod_rules(&[]), Ok(ModRules::NONE));
+        assert_eq!(none.stoppage(&all, GameType::Career, false), None);
+        let era = |cap| rules_file::StoppageEra {
+            caps: [cap; 3],
+            base: 1,
+            dead_ball_ticks: cap,
+        };
+        let match_rules = rules_file::MatchRules {
+            career_stoppage: era(CAREER),
+            stoppage: era(OTHER),
+            defaults: RuleSettings {
+                stoppage_time: true,
+                cpu_red_cards: true,
+                cpu_injuries: true,
+                goalkeeper_injuries: true,
+            },
+        };
+        let mut package = package();
+        package.rules.match_rules = Some(match_rules);
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.match_rules(), Some(&match_rules));
+        assert_eq!(world.mod_rules(&[]), Ok(all));
+        let changed = world.mod_rules(&[
+            ("cpu_injuries".to_owned(), false),
+            ("stoppage_time".to_owned(), false),
+            ("stoppage_time".to_owned(), true),
+        ]);
+        let no_injuries = ModRules {
+            cpu_injuries: false,
+            ..all
+        };
+        assert_eq!(changed, Ok(no_injuries), "the last of a key's");
+        let unknown = [("bench_info".to_owned(), true)];
+        let error = Err(NoSetting("bench_info".to_owned()));
+        assert_eq!(world.mod_rules(&unknown), error);
+        assert_eq!(none.mod_rules(&unknown), error, "a world without them");
+        let core_era = |cap| StoppageEra {
+            caps: [cap; 3],
+            base: 1,
+            dead_ball_ticks: cap,
+        };
+        assert_eq!(
+            world.stoppage(&all, GameType::Career, false),
+            Some(core_era(CAREER))
+        );
+        for game in [
+            GameType::NoCompetition,
+            GameType::Competition,
+            GameType::Season,
+        ] {
+            assert_eq!(world.stoppage(&all, game, false), Some(core_era(OTHER)));
+        }
+        assert_eq!(
+            world.stoppage(&all, GameType::Career, true),
+            None,
+            "training"
+        );
+        let without = ModRules {
+            stoppage: false,
+            ..all
+        };
+        assert_eq!(world.stoppage(&without, GameType::Career, false), None);
     }
 
     #[test]

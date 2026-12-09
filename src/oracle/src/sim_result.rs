@@ -7,13 +7,16 @@
 //! the selected teams'. Its draws come from the second generator: set it with
 //! [`Oracle::set_rand2_state`] first. The countdown of a match's teams' statuses before it
 //! (src/career_status.c `InitInGameTeams_WithMatchParam`, renamed
-//! `upstream_InitInGameTeams_WithMatchParam`, M5 #8d) is called over the same records.
+//! `upstream_InitInGameTeams_WithMatchParam`, M5 #8d) is called over the same records. A world's
+//! rules (M8 #6b: src/world_rules.c's computer clubs' line-ups and keepers' injuries) play when
+//! the setup asks.
 
 use crate::Oracle;
 use crate::cup::SelectedTeam;
 use crate::ffi;
 use crate::running::IMAGE_LEN;
 use crate::sim::{CAREER_LINE_UP, DayGlobals, Status, TACTICS_LEN};
+use crate::world_rules::KeeperWorld;
 
 /// The places of a formation's order (`TacticsPosition`).
 pub const ORDER_LEN: usize = 11;
@@ -61,6 +64,8 @@ pub struct ResultSetup {
     pub day: DayGlobals,
     /// Whether extra time is played after, and a shoot-out after that.
     pub then: (bool, bool),
+    /// The world played, none for 1996-97's game.
+    pub world: Option<KeeperWorld>,
 }
 
 /// What the countdown of a match's teams' statuses reads besides the teams.
@@ -89,6 +94,8 @@ pub struct Outcome {
     pub records: [Vec<u8>; 2],
     /// Each side's goals by record (`_team1GoalCounterByPlayer`, `_team2GoalCounterByPlayer`).
     pub scorers: [[u8; CAREER_LINE_UP]; 2],
+    /// The keepers' generator's state after (`g_gkInjurySeed`), 0 with no world played.
+    pub keepers_seed: u32,
 }
 
 impl Oracle {

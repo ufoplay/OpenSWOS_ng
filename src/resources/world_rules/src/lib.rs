@@ -13,6 +13,7 @@ pub mod league_groups;
 pub mod league_phases;
 pub mod league_playoffs;
 pub mod league_splits;
+pub mod match_rules;
 pub mod national_cups;
 pub mod national_seasons;
 pub mod rules;
@@ -37,6 +38,7 @@ pub use league_playoffs::{
     FixedTiers, LeaguePlayoffs, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, WinnersLine,
 };
 pub use league_splits::{LeagueSplit, LeagueSplits, PointsRule, SplitGroup, SplitPair, SplitStage};
+pub use match_rules::{MatchRules, RuleSettings, StoppageEra};
 pub use national_cups::{NationalCup, NationalCups};
 pub use national_seasons::{
     ContinentalCompetitions, GroupedCompetitions, NationalCycle, NationalFriendlies,

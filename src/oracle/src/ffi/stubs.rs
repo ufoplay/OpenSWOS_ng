@@ -3,7 +3,9 @@
 //! function stub records what the tests need to see, or panics as upstream halts.
 
 use super::bindings::league_phase_c as phase;
-use std::ffi::{c_int, c_void};
+use super::bindings::world_rules_c as rules;
+use super::world_rules;
+use std::ffi::{c_char, c_int, c_void};
 use std::panic::panic_any;
 
 /// `_replayFixedRandom`'s value when no recording pins the generators (upstream
@@ -285,9 +287,15 @@ pub(crate) extern "C-unwind" fn World_EuropeKnockouts() -> *const std::ffi::c_vo
 pub(crate) extern "C-unwind" fn BTeam_ReturnMatch() {}
 
 /// A world's computer clubs' injuries and suspensions counted down a day (src/world_rules.c
-/// `WorldRules_CpuDay`): none in the oracle's worlds.
+/// `WorldRules_CpuDay`): upstream's while a test plays a world ([`world_rules::playing`]), else
+/// none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldRules_CpuDay() {}
+pub(crate) extern "C-unwind" fn WorldRules_CpuDay() {
+    if world_rules::playing() {
+        // SAFETY: upstream's day on the globals the lock's holder owns.
+        unsafe { rules::upstream_WorldRules_CpuDay() };
+    }
+}
 
 /// A world's Serie D cup's rounds come by the calendar's key (src/world_cupd.c `CupD_Step`):
 /// none in the oracle's worlds.
@@ -919,9 +927,14 @@ const CPU_CARDS: c_int = 1;
 const CPU_INJURIES: c_int = 2;
 
 /// Whether a computer club's records keep kind `rule` (src/world_rules.c
-/// `WorldRules_CpuOpen`): as [`COMPUTER_STATUSES`] says.
+/// `WorldRules_CpuOpen`): upstream's while a test plays a world ([`world_rules::playing`]), else
+/// as [`COMPUTER_STATUSES`] says.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldRules_CpuOpen(rule: c_int) -> c_int {
+    if world_rules::playing() {
+        // SAFETY: upstream's answer of the world's settings.
+        return unsafe { rules::upstream_WorldRules_CpuOpen(rule) };
+    }
     // SAFETY: a plain read of a global the lock's holder owns.
     let (cards, injuries) = unsafe { COMPUTER_STATUSES };
     c_int::from(match rule {
@@ -931,9 +944,14 @@ pub(crate) extern "C-unwind" fn WorldRules_CpuOpen(rule: c_int) -> c_int {
     })
 }
 
-/// Whether a computer club's records keep either kind (`WorldRules_CpuAny`).
+/// Whether a computer club's records keep either kind (`WorldRules_CpuAny`): upstream's while a
+/// test plays a world.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldRules_CpuAny() -> c_int {
+    if world_rules::playing() {
+        // SAFETY: upstream's answer of the world's settings.
+        return unsafe { rules::upstream_WorldRules_CpuAny() };
+    }
     c_int::from(WorldRules_CpuOpen(CPU_CARDS) != 0 || WorldRules_CpuOpen(CPU_INJURIES) != 0)
 }
 
@@ -944,13 +962,40 @@ const DIY_GAME: u16 = 1;
 const PRESET_GAME: u16 = 2;
 
 /// Whether a computer club's statuses of kind `rule` count down before a simulated match
-/// (src/world_rules.c `WorldRules_CpuCountdown`, no calendar's day running): the kind kept
-/// ([`WorldRules_CpuOpen`]), in a DIY or a preset competition.
+/// (src/world_rules.c `WorldRules_CpuCountdown`): upstream's while a test plays a world (every
+/// one in a calendar's day); else, no day running, the kind kept ([`WorldRules_CpuOpen`]), in a
+/// DIY or a preset competition.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldRules_CpuCountdown(rule: c_int) -> c_int {
+    if world_rules::playing() {
+        // SAFETY: upstream's answer of the world's settings and its day.
+        return unsafe { rules::upstream_WorldRules_CpuCountdown(rule) };
+    }
     // SAFETY: a plain read of a global the lock's holder owns.
     let game = unsafe { _gameType };
     c_int::from(WorldRules_CpuOpen(rule) != 0 && (game == DIY_GAME || game == PRESET_GAME))
+}
+
+/// A mod's setting as a number (src/mod_api.c `ModApi_SettingInt`): only the stubbed
+/// `WorldRules_On` asks it, never reached.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModApi_SettingInt(
+    _slug: *const c_char,
+    _key: *const c_char,
+    _fallback: c_int,
+) -> c_int {
+    unreachable!("a world's rules are the test's");
+}
+
+/// A mod's setting changed (src/mod_api.c `ModApi_SetSetting`): only the stubbed
+/// `WorldRules_CareerLoaded` asks it, never reached.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn ModApi_SetSetting(
+    _slug: *const c_char,
+    _key: *const c_char,
+    _value: *const c_char,
+) -> c_int {
+    unreachable!("a world's rules are the test's");
 }
 
 /// Whether the replay corpus is armed (src/replay_test.c `ReplayTest_Armed`): no recording
@@ -1567,10 +1612,12 @@ pub(crate) unsafe extern "C-unwind" fn Career_UpdateSinglePlayerPostMatchStats(p
 }
 
 /// A world's goalkeepers' injuries after a match (src/world_rules.c `WorldRules_GkAfterMatch`):
-/// never reached here.
+/// upstream's while a test plays a world ([`world_rules::playing`]), else never reached.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldRules_GkAfterMatch(_game: *mut c_void, _team: *mut c_void) {
-    unreachable!("a match's end");
+pub(crate) extern "C-unwind" fn WorldRules_GkAfterMatch(game: *mut c_void, team: *mut c_void) {
+    assert!(world_rules::playing(), "a match's end");
+    // SAFETY: the caller's in-game team and its file, for upstream's roll.
+    unsafe { rules::upstream_WorldRules_GkAfterMatch(game.cast(), team.cast()) };
 }
 
 /// Whether the career's autopilot plays (src/career_autopilot.c `CareerAutopilot_Active`): no.
@@ -1749,23 +1796,42 @@ pub(crate) unsafe extern "C-unwind" fn CalculateViewResult(
 }
 
 /// A world's computer clubs field available players for a result (src/world_rules.c
-/// `WorldRules_CpuLineupsBegin`, the SWOS 96/97 Mod's rules in another world, M5 #9): none here.
+/// `WorldRules_CpuLineupsBegin`, the SWOS 96/97 Mod's rules in another world): upstream's while
+/// a test plays a world ([`world_rules::playing`]), else none.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldRules_CpuLineupsBegin(
-    _which: i32,
-    _team1: *mut u8,
-    _team2: *mut u8,
-    _mode: i16,
+    which: i32,
+    team1: *mut u8,
+    team2: *mut u8,
+    mode: i16,
 ) {
+    if world_rules::playing() {
+        // SAFETY: the caller's teams, for upstream's swaps.
+        unsafe {
+            rules::upstream_WorldRules_CpuLineupsBegin(which, team1.cast(), team2.cast(), mode);
+        }
+    }
 }
 
-/// The line-ups put back after a result (`WorldRules_CpuLineupsEnd`): none here.
+/// The line-ups put back after a result (`WorldRules_CpuLineupsEnd`): upstream's while a test
+/// plays a world, else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldRules_CpuLineupsEnd(_which: i32) {}
+pub(crate) extern "C-unwind" fn WorldRules_CpuLineupsEnd(which: i32) {
+    if world_rules::playing() {
+        // SAFETY: upstream's, on the teams its begin kept.
+        unsafe { rules::upstream_WorldRules_CpuLineupsEnd(which) };
+    }
+}
 
-/// A world's keeper injuries after a result (`WorldRules_GkAfterSim`, M5 #9): none here.
+/// A world's keeper injuries after a result (`WorldRules_GkAfterSim`): upstream's while a test
+/// plays a world, else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldRules_GkAfterSim(_team: *mut u8, _stand_ins: *const u8) {}
+pub(crate) extern "C-unwind" fn WorldRules_GkAfterSim(team: *mut u8, stand_ins: *const u8) {
+    if world_rules::playing() {
+        // SAFETY: the caller's team, for upstream's roll.
+        unsafe { rules::upstream_WorldRules_GkAfterSim(team.cast(), stand_ins) };
+    }
+}
 
 /// Whether a simulated match's statuses apply (src/career_status.c
 /// `ShouldApplyRandomPlayerStatusAfterSim`: the career's competitions, M7), as the test sets it.

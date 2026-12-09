@@ -24,8 +24,7 @@ use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::sim::tables::ELEVEN;
 use openswos_core::sim::{
-    ComputerStatuses, Day, GameType, Session, SimRules, Simulation, Squads, StatusRules,
-    formation_orders,
+    Day, GameType, ModRules, Session, SimRules, Simulation, Squads, StatusRules, formation_orders,
 };
 use openswos_game_style::Release;
 use openswos_rng::Rng;
@@ -59,6 +58,8 @@ pub struct CareerOptions {
     pub manager: (Vec<u8>, Vec<u8>),
     /// The game's options: the career's competitions play on its pitch.
     pub game: GameOptions,
+    /// The SWOS 96/97 Mod's rules the world plays.
+    pub mod_rules: ModRules,
 }
 
 /// What the chairman told the manager, in turn: each message and the season it came in.
@@ -133,7 +134,7 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
     let mut said = Vec::new();
     // The career's start reads no result: its session's tactics are the table it begins.
     let begun = {
-        let mut results = results(&[], &[]);
+        let mut results = results(&[], &[], options.mod_rules);
         let mut parts = CareerParts {
             state: &mut state,
             competition: &mut competition,
@@ -158,7 +159,7 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
     };
     let ending = {
         let orders = formation_orders(&table);
-        let mut results = results(&table, &orders);
+        let mut results = results(&table, &orders, options.mod_rules);
         let mut parts = CareerParts {
             state: &mut state,
             competition: &mut competition,
@@ -289,12 +290,14 @@ impl Hubs {
 }
 
 /// The results of a career's matches: the session's tactics `tactics` and their formations'
-/// orders `orders`, a career's game, its statuses' rules the original's (a world's own CPU
-/// rules, upstream `WorldRules_CpuOpen`, are World 2026-27's components: M8 #6); its squads,
-/// loads and day the career's at each day ([`session::ready_results`], the slot's readying).
+/// orders `orders`, a career's game, its statuses' rules the original's but for the SWOS 96/97
+/// Mod's rules `mod_rules` (the computer's statuses kept as they say, upstream
+/// `WorldRules_CpuOpen`); its squads, loads and day the career's at each day
+/// ([`session::ready_results`], the slot's readying).
 pub(crate) fn results<'a>(
     tactics: &'a [TeamTactics],
     orders: &'a [[u8; ELEVEN]],
+    mod_rules: ModRules,
 ) -> Simulation<'a, Loads> {
     let session = Session {
         tactics,
@@ -306,11 +309,9 @@ pub(crate) fn results<'a>(
                 no_injuries_cards: false,
             },
             game: GameType::Career,
-            computer: ComputerStatuses {
-                cards: false,
-                injuries: false,
-            },
+            computer: mod_rules.computer(),
         },
+        mod_rules,
         statuses_apply: false,
         national_selector: false,
         day: Day {
@@ -329,10 +330,11 @@ pub(crate) fn results<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use openswos_core::sim::ComputerStatuses;
 
     #[test]
     fn a_career_s_results_are_a_career_game_s_of_the_original_s_status_rules() {
-        let results = results(&[], &[]);
+        let results = results(&[], &[], ModRules::NONE);
         let rules = results.session.rules;
         assert_eq!(rules.game, GameType::Career);
         assert_eq!(
@@ -351,5 +353,25 @@ mod tests {
             }
         );
         assert!(!results.session.statuses_apply);
+        assert_eq!(results.session.mod_rules, ModRules::NONE);
+    }
+
+    #[test]
+    fn a_world_s_rules_keep_the_computer_s_statuses_as_they_say() {
+        let cards = ModRules {
+            stoppage: false,
+            cpu_cards: true,
+            cpu_injuries: false,
+            keeper_injuries: true,
+        };
+        let results = results(&[], &[], cards);
+        assert_eq!(results.session.mod_rules, cards);
+        assert_eq!(
+            results.session.rules.computer,
+            ComputerStatuses {
+                cards: true,
+                injuries: false,
+            }
+        );
     }
 }

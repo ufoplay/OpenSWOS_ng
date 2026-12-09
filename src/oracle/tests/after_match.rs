@@ -5,24 +5,31 @@
 //! or not): the countdown by the track of cards
 //! (`InitInGameTeams_PlayerControlled`, from the match's second generator or a recording's fixed
 //! value), the goals into a column (`AccumulateMatchGoalsIntoTeamFile`), the injuries
-//! (`UpdatePlayerInjuries`), the cards (`ApplyPlayerStatusAfterSim`); a computer club's statuses
-//! kept or not, the cards drawn or not, every game type, a training game. The state and the files
-//! after alike. Cases ours refuses (a line-up or a goals' column past the team's: upstream reads
-//! and writes past them) are left out.
+//! (`UpdatePlayerInjuries`), the cards (`ApplyPlayerStatusAfterSim`), a world's keepers' injuries
+//! (`WorldRules_GkAfterMatch`, M8 #6b); a computer club's statuses kept or not, the cards drawn or
+//! not, every game type, a training game, in 1996-97's game or a world of the SWOS 96/97 Mod's
+//! rules. The state, the files and the keepers' generator after alike. Cases ours refuses (a
+//! line-up or a goals' column past the team's) or upstream reads and writes past the records (a
+//! keeper's record past them) are left out.
 #![cfg(not(oracle_unavailable))]
 
 mod match_harness;
+mod world_setup;
 
 use match_harness::{Setting, WorldSetting, alike_answer, random_state};
 use openswos_core::match_engine::end::{
-    MatchEnd, accumulate_goals, apply_player_status, count_down, update_player_injuries,
+    MatchEnd, accumulate_goals, apply_player_status, count_down, keeper_after_match,
+    update_player_injuries,
 };
 use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::state::{MatchState, Shape};
-use openswos_core::sim::{ComputerStatuses, GameType, MatchTeam};
+use openswos_core::sim::{ComputerStatuses, GameType, KeeperDraws, KeeperRoll, MatchTeam};
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::{AfterMatch, EndBuild, MatchFn, TEAM_RECORD};
+use openswos_oracle::world_rules::KeeperWorld;
+use openswos_rng::Rng;
 use proptest::prelude::*;
+use world_setup::{ALL_RULES, mod_rules, world};
 
 /// A team file's byte of its country, of its place in its file, of its controls.
 const COUNTRY: usize = 0;
@@ -89,6 +96,7 @@ fn step() -> impl Strategy<Value = AfterMatch> {
         (0..COLUMNS).prop_map(AfterMatch::Goals),
         Just(AfterMatch::Injuries),
         Just(AfterMatch::Status),
+        Just(AfterMatch::Keepers),
     ]
 }
 
@@ -102,11 +110,26 @@ fn game_type(code: u16) -> GameType {
     }
 }
 
-/// Ours: `step` on `files` from `state`'s in-game teams.
+/// Whether upstream's keepers' step reads and writes past the records: a keeper rolled for (not
+/// substituted, not injured, no training game) of an index not one of the 16.
+fn keeper_past_records(state: &MatchState, rules: &MatchRules) -> bool {
+    let teams = &state.teams;
+    !rules.training
+        && [&teams.top_team_in_game, &teams.bottom_team_in_game]
+            .iter()
+            .any(|game| {
+                let [keeper, ..] = &game.players;
+                keeper.skip == 0
+                    && keeper.is_injured == 0
+                    && !(0..i8::try_from(PLACES).expect("16")).contains(&keeper.player_index)
+            })
+}
+
+/// Ours: `step` on `files` from `state`'s in-game teams, the keepers drawn by `keepers`.
 fn ours(
     state: &mut MatchState,
     (rules, end): (&MatchRules, &MatchEnd),
-    [top, bottom]: &mut [MatchTeam; 2],
+    ([top, bottom], keepers): (&mut [MatchTeam; 2], &mut KeeperDraws),
     step: AfterMatch,
 ) -> bool {
     let games = [
@@ -128,6 +151,21 @@ fn ours(
             .iter()
             .zip(files)
             .all(|(game, file)| apply_player_status(game, file, (rules, end)).is_ok()),
+        AfterMatch::Keepers => {
+            let mut rng = Rng::default();
+            rng.primary = state.generators.primary;
+            rng.secondary = state.generators.secondary;
+            let mut roll = KeeperRoll {
+                rules: &end.mod_rules,
+                game: end.game,
+                draws: keepers,
+                rng: &rng,
+            };
+            games
+                .iter()
+                .zip(files)
+                .all(|(game, file)| keeper_after_match(game, file, rules, &mut roll).is_ok())
+        }
     }
 }
 
@@ -146,6 +184,7 @@ proptest! {
             prop::option::weighted(0.1, any::<u8>()),
         ),
         (code, computer, drawn_cards) in (0..GAME_TYPES, any::<(bool, bool)>(), prop::bool::weighted(0.8)),
+        world in prop::option::weighted(0.5, world()),
     ) {
         let mut oracle = Oracle::lock();
         let mut state = random_state(&mut oracle, seed, Shape::default());
@@ -169,22 +208,37 @@ proptest! {
         records[1][COUNTRY] = records[0][COUNTRY];
         records[1][ORDINAL] = records[0][ORDINAL] ^ 1;
         let rules = MatchRules { cards_track, training, fixed_random: fixed, ..MatchRules::default() };
+        // The keepers' step is a world's: every rule on when none is drawn.
+        let world = world.or((step == AfterMatch::Keepers).then_some(KeeperWorld { rules: ALL_RULES, seed: 0 }));
+        let mod_rules = mod_rules(world);
+        // In a world, its rules say what a computer club's records keep.
+        let computer = if world.is_some() {
+            let kept = mod_rules.computer();
+            (kept.cards, kept.injuries)
+        } else {
+            computer
+        };
         let end = MatchEnd {
             canceled: false,
             goals_column: None,
             drawn_cards,
             computer: ComputerStatuses { cards: computer.0, injuries: computer.1 },
             game: game_type(code),
+            mod_rules,
         };
+        if step == AfterMatch::Keepers && keeper_past_records(&state, &rules) {
+            return Ok(());
+        }
         let mut ours_state = state.clone();
         let mut files = records.map(|record| MatchTeam::selected(&record));
-        if !ours(&mut ours_state, (&rules, &end), &mut files, step) {
+        let mut keepers = KeeperDraws { seed: world.map_or(0, |world| world.seed) };
+        if !ours(&mut ours_state, (&rules, &end), (&mut files, &mut keepers), step) {
             return Ok(());
         }
         let setting = Setting {
             rules,
             world: WorldSetting { game_type: code, ..WorldSetting::default() },
-            end_build: Some(EndBuild { files: records, computer, drawn_cards }),
+            end_build: Some(EndBuild { files: records, computer, drawn_cards, world }),
             ..Setting::default()
         };
         alike_answer(&mut oracle, (&state, &setting), MatchFn::AfterMatch(step), |state| {
@@ -194,6 +248,9 @@ proptest! {
         let theirs = oracle.form_teams();
         for (theirs, file) in theirs.iter().zip(&files) {
             prop_assert_eq!(&theirs[..], file.image(), "a team's file after");
+        }
+        if world.is_some() {
+            prop_assert_eq!(oracle.keepers_seed(), keepers.seed, "the keepers' generator after");
         }
     }
 }

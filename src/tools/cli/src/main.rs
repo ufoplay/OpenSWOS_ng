@@ -105,6 +105,10 @@ struct CareerArgs {
     /// Where to write the career's save at its last hub.
     #[arg(long)]
     save: Option<PathBuf>,
+    /// A world's setting changed from its default: KEY=on or KEY=off (stoppage_time,
+    /// cpu_red_cards, cpu_injuries, goalkeeper_injuries); repeated for more.
+    #[arg(long = "setting", value_parser = setting)]
+    settings: Vec<(String, bool)>,
 }
 
 #[derive(Debug, Args)]
@@ -127,6 +131,10 @@ struct SeasonArgs {
     /// The game style whose formations the teams use (amiga, dos, …; the game's default).
     #[arg(long)]
     style: Option<String>,
+    /// A world's setting changed from its default: KEY=on or KEY=off (stoppage_time,
+    /// cpu_red_cards, cpu_injuries, goalkeeper_injuries); repeated for more.
+    #[arg(long = "setting", value_parser = setting)]
+    settings: Vec<(String, bool)>,
 }
 
 #[derive(Debug, Args)]
@@ -171,6 +179,10 @@ struct MatchArgs {
     /// Where to write the match's highlights (upstream's JSON).
     #[arg(long)]
     highlights: Option<PathBuf>,
+    /// A world's setting changed from its default: KEY=on or KEY=off (stoppage_time,
+    /// cpu_red_cards, cpu_injuries, goalkeeper_injuries); repeated for more.
+    #[arg(long = "setting", value_parser = setting)]
+    settings: Vec<(String, bool)>,
 }
 
 /// Why the command line is refused.
@@ -215,6 +227,11 @@ fn career(args: &CareerArgs) -> Result<(), ArgsError> {
         formations: style.formations(),
         manager,
         game: GameOptions::default(),
+        mod_rules: game
+            .data
+            .world()
+            .mod_rules(&args.settings)
+            .map_err(CliError::from)?,
     };
     let mut career = play(&game, &options)?;
     print!("{}", report(&career, game.data.world().first_year()));
@@ -235,6 +252,11 @@ fn season(args: &SeasonArgs) -> Result<(), ArgsError> {
         seed: args.seed,
         formations: style.formations(),
         game: GameOptions::default(),
+        mod_rules: game
+            .data
+            .world()
+            .mod_rules(&args.settings)
+            .map_err(CliError::from)?,
     };
     let outcome = play_season(&game, &options)?;
     print!("{}", season_report(&args.competition, &outcome));
@@ -259,6 +281,11 @@ fn friendly(args: &MatchArgs) -> Result<(), ArgsError> {
         seed: args.seed,
         style,
         game: options,
+        mod_rules: game
+            .data
+            .world()
+            .mod_rules(&args.settings)
+            .map_err(CliError::from)?,
     };
     let played = play_match(&game, &options)?;
     print!("{}", match_report(&played.names, played.result));
@@ -290,6 +317,20 @@ fn pitch(text: &str) -> Result<FriendlyPitch, String> {
         .ok_or_else(|| format!("{text}: no pitch"))
 }
 
+/// The world's setting `text` names: its key, `=`, then `on` or `off` (case ignored, as
+/// upstream's `ModApi_SettingInt` reads them).
+fn setting(text: &str) -> Result<(String, bool), String> {
+    let (key, value) = text
+        .split_once('=')
+        .ok_or_else(|| format!("{text}: not KEY=on or KEY=off"))?;
+    let on = match value.to_ascii_lowercase().as_str() {
+        "on" => true,
+        "off" => false,
+        _ => return Err(format!("{text}: not on or off")),
+    };
+    Ok((key.to_owned(), on))
+}
+
 /// The game style of id `id`; the game's default for none.
 fn style(id: Option<&str>) -> Result<&'static dyn GameStyle, ArgsError> {
     match id {
@@ -318,6 +359,20 @@ mod tests {
             name("ALEXANDER", NAME),
             Err(ArgsError::TooLong(_, NAME))
         ));
+    }
+
+    #[test]
+    fn a_world_setting_is_a_key_on_or_off() {
+        assert_eq!(
+            setting("cpu_injuries=on"),
+            Ok(("cpu_injuries".to_owned(), true))
+        );
+        assert_eq!(
+            setting("stoppage_time=OFF"),
+            Ok(("stoppage_time".to_owned(), false))
+        );
+        assert!(setting("cpu_injuries").is_err(), "no value");
+        assert!(setting("cpu_injuries=yes").is_err(), "neither on nor off");
     }
 
     #[test]

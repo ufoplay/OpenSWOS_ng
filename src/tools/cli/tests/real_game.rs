@@ -81,6 +81,11 @@ fn a_club_s_season_is_played_reported_and_saved() {
         formations: Release::Amiga,
         manager: (b"ALEX".to_vec(), b"BROWN".to_vec()),
         game: GameOptions::default(),
+        mod_rules: game
+            .data
+            .world()
+            .mod_rules(&[])
+            .expect("no setting changed"),
     };
     let mut career = play(&game, &options).expect("a season played");
     assert_eq!(career.ending, Ending::Seasons);
@@ -156,6 +161,11 @@ fn a_career_s_last_season_retires_its_manager() {
         formations: Release::Amiga,
         manager: (b"ALEX".to_vec(), b"BROWN".to_vec()),
         game: GameOptions::default(),
+        mod_rules: game
+            .data
+            .world()
+            .mod_rules(&[])
+            .expect("no setting changed"),
     };
     let career = play(&game, &options).expect("a career played");
     assert_eq!(career.ending, Ending::Retired);
@@ -181,6 +191,11 @@ fn season(game: &Game, id: &str, division: u8, seed: u16) -> Result<Outcome, Cli
         seed,
         formations: Release::Amiga,
         game: GameOptions::default(),
+        mod_rules: game
+            .data
+            .world()
+            .mod_rules(&[])
+            .expect("no setting changed"),
     };
     play_season(game, &options)
 }
@@ -268,6 +283,11 @@ fn a_friendly_is_played_reported_and_its_highlights_written() {
         seed: 0,
         style: &Amiga50Hz,
         game: GameOptions::default(),
+        mod_rules: game
+            .data
+            .world()
+            .mod_rules(&[])
+            .expect("no setting changed"),
     };
     let played = play_match(&game, &options).expect("a friendly played");
     assert_eq!(played.names, ["ARSENAL".to_owned(), "CHELSEA".to_owned()]);

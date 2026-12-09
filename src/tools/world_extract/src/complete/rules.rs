@@ -12,8 +12,9 @@ use openswos_oracle::tables::{
 use openswos_team_json_resource::TeamJsonDocument;
 use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{
-    Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeagueSplits, NationalSeasons,
-    Rules, RulesFile, Season, SeasonEnd, SecondFile, Strings, TeamFiles, TodaysName, TodaysNames,
+    Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeagueSplits, MatchRules,
+    NationalSeasons, RuleSettings, Rules, RulesFile, Season, SeasonEnd, SecondFile, StoppageEra,
+    Strings, TeamFiles, TodaysName, TodaysNames,
 };
 use openswos_world_rules_resource::{
     FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePhases, LeaguePlayoffs,
@@ -46,6 +47,50 @@ const TODAYS_NAMES: [(&str, &str); 4] = [
     ("SWAZILAND", "ESWATINI"),
     ("CZECH REPUBLIC", "CZECHIA"),
 ];
+
+/// The first year from which a world's career adds today's stoppage time (upstream
+/// src/stoppage.c `Stoppage_Reset`: `World_FirstYear() >= 2000`).
+const TODAYS_STOPPAGE_FROM: u16 = 2000;
+
+/// Today's stoppage time (src/stoppage.c `kEraToday`: at most 3 minutes in the first half, 5 in
+/// the second, 1 in each half of extra time; 1 every half; 233 dead-ball ticks a unit).
+const ERA_TODAY: StoppageEra = StoppageEra {
+    caps: [3, 5, 1],
+    base: 1,
+    dead_ball_ticks: 233,
+};
+
+/// 1996-97's stoppage time (src/stoppage.c `kEra1996`: at most 2, 3, then 1; 1 every half; no
+/// dead ball counted).
+const ERA_1996: StoppageEra = StoppageEra {
+    caps: [2, 3, 1],
+    base: 1,
+    dead_ball_ticks: 0,
+};
+
+/// Each rule on where the player's settings hold none (src/world_rules.c `WorldRules_On`:
+/// `ModApi_SettingInt(..., 1)`, the Mod's defaults).
+const RULES_ON: RuleSettings = RuleSettings {
+    stoppage_time: true,
+    cpu_red_cards: true,
+    cpu_injuries: true,
+    goalkeeper_injuries: true,
+};
+
+/// World 2026-27's match rules: the SWOS 96/97 Mod's (src/world_rules.c, every world but
+/// 96/97), its career's stoppage time today's (its first year past 2000), every other game's
+/// 1996-97's, each rule on by default.
+fn match_rules() -> MatchRules {
+    MatchRules {
+        career_stoppage: if FIRST_YEAR_2627 >= TODAYS_STOPPAGE_FROM {
+            ERA_TODAY
+        } else {
+            ERA_1996
+        },
+        stoppage: ERA_1996,
+        defaults: RULES_ON,
+    }
+}
 
 /// World 2026-27's national teams renamed on load: its first year is past 2019 (upstream
 /// `LoadTeamFile`'s `World_FirstYear() >= 2019`), each national teams' file's.
@@ -180,6 +225,7 @@ pub(super) fn world_2627(
             }),
         // Its first season's foreign clubs its league phases' (a component's): no files.
         europe: None,
+        match_rules: Some(match_rules()),
     })
 }
 
@@ -719,6 +765,7 @@ mod tests {
             uefa_seeds: None,
             national_seasons: None,
             europe: None,
+            match_rules: None,
         }
     }
 
@@ -803,6 +850,13 @@ mod tests {
             ),
             ("YUGOSLAVIA", "CZECHIA")
         );
+        let matches = rules.match_rules.expect("the Mod's match rules");
+        assert_eq!(
+            (matches.career_stoppage, matches.stoppage),
+            (ERA_TODAY, ERA_1996),
+            "a career's today's"
+        );
+        assert_eq!(matches.defaults, RULES_ON);
         assert_eq!(rules.strings, base().strings, "the base's");
         assert_eq!(rules.draws, Some(own_draws()), "the world's");
         assert_eq!(

@@ -10,6 +10,7 @@ use openswos_core::career::session::{SessionError, ThroughError};
 use openswos_core::match_engine::game_loop::FrameError;
 use openswos_core::played::PlayedError;
 use openswos_core::played::friendly::FriendlyError;
+use openswos_core::world::NoSetting;
 use openswos_hil_resource::JsonHilError;
 use openswos_poolplyr_resource::PoolFileError;
 use openswos_tactics_json_resource::FolderError;
@@ -46,6 +47,9 @@ pub enum CliError {
     /// The world has no European cups' seed groups.
     #[error("the world has no European cups' seed groups")]
     NoSeeds,
+    /// A setting of no rule of the world (`--setting`).
+    #[error(transparent)]
+    Setting(#[from] NoSetting),
     /// No country of the name.
     #[error("no country {0}")]
     NoCountry(String),

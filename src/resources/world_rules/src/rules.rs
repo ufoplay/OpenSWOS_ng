@@ -13,6 +13,7 @@ use crate::league_groups::LeagueGroups;
 use crate::league_phases::LeaguePhases;
 use crate::league_playoffs::LeaguePlayoffs;
 use crate::league_splits::LeagueSplits;
+use crate::match_rules::MatchRules;
 use crate::national_cups::NationalCups;
 use crate::national_seasons::NationalSeasons;
 use crate::season::Season;
@@ -58,11 +59,13 @@ pub enum RulesFileKind {
     NationalSeasons,
     /// `europe.json`.
     Europe,
+    /// `match_rules.json`.
+    MatchRules,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -80,6 +83,7 @@ impl RulesFileKind {
         Self::UefaSeeds,
         Self::NationalSeasons,
         Self::Europe,
+        Self::MatchRules,
     ];
 
     /// Its file name in `rules/`.
@@ -103,6 +107,7 @@ impl RulesFileKind {
             Self::UefaSeeds => UefaSeeds::FILE_NAME,
             Self::NationalSeasons => NationalSeasons::FILE_NAME,
             Self::Europe => Europe::FILE_NAME,
+            Self::MatchRules => MatchRules::FILE_NAME,
         }
     }
 
@@ -160,6 +165,8 @@ pub struct Rules {
     pub national_seasons: Option<NationalSeasons>,
     /// `europe.json` (optional: none, no first season's files).
     pub europe: Option<Europe>,
+    /// `match_rules.json` (optional: none, the original game's matches).
+    pub match_rules: Option<MatchRules>,
 }
 
 impl Rules {
@@ -207,6 +214,7 @@ impl Rules {
                 self.national_seasons = Some(read(bytes).map_err(error)?);
             }
             RulesFileKind::Europe => self.europe = Some(read(bytes).map_err(error)?),
+            RulesFileKind::MatchRules => self.match_rules = Some(read(bytes).map_err(error)?),
         }
         Ok(())
     }
@@ -240,6 +248,7 @@ impl Rules {
             RulesFileKind::UefaSeeds => self.uefa_seeds.as_ref().map(write),
             RulesFileKind::NationalSeasons => self.national_seasons.as_ref().map(write),
             RulesFileKind::Europe => self.europe.as_ref().map(write),
+            RulesFileKind::MatchRules => self.match_rules.as_ref().map(write),
         }
     }
 }

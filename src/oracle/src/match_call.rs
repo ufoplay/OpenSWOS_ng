@@ -3,6 +3,7 @@
 
 use crate::Oracle;
 use crate::ffi;
+use crate::world_rules::KeeperWorld;
 
 /// Which frames' states a whole match keeps ([`Oracle::set_frames_kept`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -563,6 +564,8 @@ pub enum AfterMatch {
     Injuries,
     /// `ApplyPlayerStatusAfterSim` of each team into its file.
     Status,
+    /// `WorldRules_GkAfterMatch` of each team into its file (in a world [`EndBuild`] plays).
+    Keepers,
 }
 
 /// What [`MatchFn::AfterMatch`] keeps the match's end in (M6 #10r).
@@ -576,6 +579,9 @@ pub struct EndBuild {
     pub computer: (bool, bool),
     /// Whether the players' cards are kept as drawn (`ShouldApplyRandomPlayerStatusAfterSim`).
     pub drawn_cards: bool,
+    /// The world played through the step, none for 1996-97's game (its keepers' generator's
+    /// state after: [`Oracle::keepers_seed`]).
+    pub world: Option<KeeperWorld>,
 }
 
 /// The selected teams [`StartBuild`] gives (`_selectedTeams`' first).

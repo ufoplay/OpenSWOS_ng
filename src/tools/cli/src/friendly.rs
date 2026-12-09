@@ -15,7 +15,7 @@ use openswos_core::match_engine::state::Generators;
 use openswos_core::played::friendly::{Friendly, kick_off_friendly};
 use openswos_core::played::highlights::highlights;
 use openswos_core::played::{friendly_game, play_within, played_result};
-use openswos_core::sim::{Day, RECORD_LEN};
+use openswos_core::sim::{Day, GameType, ModRules, RECORD_LEN};
 use openswos_game_style::GameStyle;
 use openswos_hil_resource::{JsonHilFile, JsonHilFormat};
 use openswos_rng::Generator;
@@ -80,6 +80,9 @@ pub struct MatchOptions {
     pub style: &'static dyn GameStyle,
     /// The game's options: its length, the goals' replays and highlights.
     pub game: GameOptions,
+    /// The SWOS 96/97 Mod's rules the world plays (the computer's line-ups and cards, the
+    /// stoppage time).
+    pub mod_rules: ModRules,
 }
 
 /// A friendly played.
@@ -130,6 +133,11 @@ pub fn play_match(game: &Game, options: &MatchOptions) -> Result<MatchPlayed, Cl
             },
             options.seed,
         ),
+        mod_rules: options.mod_rules,
+        stoppage: game
+            .data
+            .world()
+            .stoppage(&options.mod_rules, GameType::NoCompetition, false),
     };
     let (mut played, pitch) = kick_off_friendly(&friendly)?;
     let frames = play_within(&mut played, |_| [PlayerInput::default(); 2], MOST_FRAMES)?

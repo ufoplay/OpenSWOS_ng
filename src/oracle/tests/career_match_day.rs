@@ -60,7 +60,7 @@ use openswos_oracle::Oracle;
 use openswos_oracle::play::{Advanced, CalendarCall, CalendarRecord, DaySequence, MenuCommand};
 use openswos_oracle::played::StandIn;
 use openswos_oracle::rng::RandState;
-use openswos_rng::Generator;
+use openswos_rng::{Generator, Rng};
 use openswos_team_resource::TeamControls;
 use season_harness::{
     ORDINAL_OFFSET, Ours, SEASONAL, Setting, WORLD, compare, competitions, files_of, no_adjust,
@@ -352,6 +352,7 @@ fn day_on_ours(
                 &mut ours.state,
                 (Game::Career, &mut NoWorldMoney, &mut NoCalendarComponents),
                 &mut |_| Ok(()),
+                &mut Rng::default(),
             )?;
         }
         for &after in day_kind.calls() {
@@ -476,6 +477,7 @@ fn halt_of(error: &MatchDayError) -> Option<u16> {
             | CalendarError::SeasonRecord(_)
             | CalendarError::NoTeam(_)
             | CalendarError::League(_)
+            | CalendarError::Computer(_)
             | CalendarError::Endless => None,
         },
         MatchDayError::Form(_)

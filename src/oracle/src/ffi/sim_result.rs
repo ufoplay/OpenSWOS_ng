@@ -12,6 +12,7 @@ use super::bindings::tactics_data_c::{self as tactics, TeamTactics};
 use super::bindings::test_rules_c as rules;
 use super::cup::set_cup_session;
 use super::stubs;
+use super::world_rules::{enter_world, leave_world, left_seed};
 use crate::sim::{CAREER_LINE_UP, TACTICS_LEN, TACTICS_SLOTS};
 use crate::sim_result::{CountdownSetup, ORDER_LEN, Outcome, ResultSetup, Side};
 
@@ -199,9 +200,12 @@ pub(crate) fn simulate(setup: &ResultSetup) -> Result<Outcome, u16> {
     }
     let (mut home, mut away) = (0, 0);
     let (fewest, most) = setup.substitutes;
+    if let Some(world) = setup.world {
+        enter_world(world);
+    }
     // SAFETY: the competition, the sides, the tactics and the globals the call reads are set;
     // the caller checks every record it reads is within its storage.
-    super::halting(|| unsafe {
+    let halted = super::halting(|| unsafe {
         sim::upstream_CalculateViewResult(
             (&raw mut diy::_diyCompetitionStart).cast(),
             setup.mode,
@@ -213,7 +217,12 @@ pub(crate) fn simulate(setup: &ResultSetup) -> Result<Outcome, u16> {
             &raw mut home,
             &raw mut away,
         );
-    })?;
+    });
+    let keepers_seed = setup.world.map_or(0, |_| {
+        leave_world();
+        left_seed()
+    });
+    halted?;
     let (with_extra_time, with_penalties) = setup.then;
     let extra_time = with_extra_time.then(|| {
         let (mut home, mut away) = (0, 0);
@@ -246,5 +255,6 @@ pub(crate) fn simulate(setup: &ResultSetup) -> Result<Outcome, u16> {
         penalties,
         records,
         scorers,
+        keepers_seed,
     })
 }

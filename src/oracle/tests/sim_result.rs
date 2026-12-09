@@ -2,10 +2,12 @@
 //! tactics, each formation's defensive order (src/menus.c `InitializeTacticsPositions`) alike;
 //! from any league, any two sides (selected teams' records or the career club's, its line-up),
 //! any setup (venue, substitutes, goals' column), any tactics, status rules, game, computer
-//! statuses, career's answers, day and state of the second generator (pinned now and then), a
-//! simulated match (`CalculateViewResult`), its extra time (`ExtraTimeSecondPhaseScoring`) and
-//! its shoot-out (`PenaltyShootoutScorerPair`) alike: the goals, both records after byte for
-//! byte, the scorers, the generator after; a side not in its league refused as upstream halts
+//! statuses, career's answers, day and state of the second generator (pinned now and then), in
+//! 1996-97's game or a world of the SWOS 96/97 Mod's rules (M8 #6b: src/world_rules.c's computer
+//! clubs' line-ups, its keepers' injuries), a simulated match (`CalculateViewResult`), its extra
+//! time (`ExtraTimeSecondPhaseScoring`) and its shoot-out (`PenaltyShootoutScorerPair`) alike:
+//! the goals, both records after byte for byte, the scorers, the generators after (the keepers'
+//! too); a side not in its league refused as upstream halts
 //! (0x6006); England's teams of the real team file (`assets/TEAM/TEAM.008`) in a league of their
 //! 20, each match over many seeds, with upstream's compiled tactics. Cases the port refuses
 //! (where upstream reads past its records, tables or memory, or divides by 0) are not run.
@@ -14,14 +16,15 @@
 #![cfg(not(oracle_unavailable))]
 
 mod sim_setup;
+mod world_setup;
 
 use openswos_common::Importer;
 use openswos_core::competition::results::{MatchSetup, Venue};
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::sim::{
-    CAREER_RECORD_LEN, CareerLineUp, ComputerStatuses, Day, GameType, MatchTeam, PLAYER_LEN,
-    PLAYERS as PLAYERS_HELD, RECORD_LEN, Session, SimError, SimRules, StatusRules, countdown,
-    extra_time, formation_orders, penalties, simulate,
+    CAREER_RECORD_LEN, CareerLineUp, ComputerStatuses, Day, GameType, KeeperDraws, MatchTeam,
+    PLAYER_LEN, PLAYERS as PLAYERS_HELD, RECORD_LEN, Session, SimError, SimRules, StatusRules,
+    countdown, extra_time, formation_orders, penalties, simulate,
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::cup::SelectedTeam;
@@ -39,6 +42,7 @@ use sim_setup::{
     game_type_code, game_type_of, league, loader, record, selected, squad_status, status, tactics,
     tactics_record, team,
 };
+use world_setup::{mod_rules, world};
 
 /// The mode flag of a neutral ground (upstream's 0xFF).
 const NEUTRAL: u16 = 0xFF;
@@ -161,11 +165,12 @@ fn core_side(side: &Side) -> MatchTeam {
     }
 }
 
-/// The port's outcome of `setup`, or its refusal.
+/// The port's outcome of `setup`, its generators set as `fixed` and `rand` (the first's state,
+/// the second's) say, or its refusal.
 fn ours(
     setup: &ResultSetup,
     fixed: Option<u8>,
-    rand: (u8, u8, u8),
+    rand: [(u8, u8, u8); 2],
 ) -> Result<(Outcome, Rng), SimError> {
     let competition = RunningCompetition::from_image(&setup.competition);
     let records = core_tactics(&setup.tactics);
@@ -181,6 +186,7 @@ fn ours(
                 injuries: setup.computer.1,
             },
         },
+        mod_rules: mod_rules(setup.world),
         statuses_apply: setup.statuses_apply,
         national_selector: setup.national_selector,
         day: Day {
@@ -198,14 +204,18 @@ fn ours(
         substitutes: setup.substitutes,
         column: setup.column,
     };
-    let (seed, xor_index, xor_key) = rand;
-    let mut rng = Rng::default();
-    rng.secondary = Generator {
+    let [primary, secondary] = rand.map(|(seed, xor_index, xor_key)| Generator {
         seed,
         xor_index,
         xor_key,
-    };
+    });
+    let mut rng = Rng::default();
+    rng.primary = primary;
+    rng.secondary = secondary;
     rng.fixed = fixed;
+    let mut keepers = KeeperDraws {
+        seed: setup.world.map_or(0, |world| world.seed),
+    };
     let [mut home, mut away] = [core_side(&setup.sides[0]), core_side(&setup.sides[1])];
     let (score, mut simulated) = simulate(
         &competition,
@@ -213,6 +223,7 @@ fn ours(
         [&mut home, &mut away],
         loader(&setup.teams, &setup.career_team),
         &session,
+        &mut keepers,
         &mut rng,
     )?;
     let (with_extra_time, with_penalties) = setup.then;
@@ -233,6 +244,7 @@ fn ours(
             penalties: shoot_out,
             records: [home.image().to_vec(), away.image().to_vec()],
             scorers: simulated.scorers,
+            keepers_seed: keepers.seed,
         },
         rng,
     ))
@@ -244,13 +256,15 @@ fn theirs(
     oracle: &mut Oracle,
     setup: &ResultSetup,
     fixed: Option<u8>,
-    (seed, xor_index, xor_key): (u8, u8, u8),
+    rand: [(u8, u8, u8); 2],
 ) -> (Result<Outcome, u16>, RandState) {
-    oracle.set_rand2_state(RandState {
+    let [primary, secondary] = rand.map(|(seed, xor_index, xor_key)| RandState {
         seed,
         xor_index,
         xor_key,
     });
+    oracle.set_rand_state(primary);
+    oracle.set_rand2_state(secondary);
     oracle.set_fixed_random(fixed);
     let outcome = oracle.simulate(setup);
     oracle.set_fixed_random(None);
@@ -276,6 +290,12 @@ fn alike(
         }
     }
     prop_assert_eq!(ours.scorers, theirs.scorers, "{}: the scorers", what);
+    prop_assert_eq!(
+        ours.keepers_seed,
+        theirs.keepers_seed,
+        "{}: the keepers' generator",
+        what
+    );
     prop_assert_eq!(
         (
             rng.secondary.seed,
@@ -366,10 +386,20 @@ proptest! {
         flags in (game_type(), any::<(bool, bool)>(), any::<bool>(), any::<bool>()),
         day in any::<(u16, u8, u8)>(),
         then in any::<(bool, bool)>(),
-        rand in any::<(u8, u8, u8)>(),
-        fixed in prop_oneof![3 => Just(None), 1 => proptest::sample::select(&PINNED[..]).prop_map(Some)],
+        rand in any::<[(u8, u8, u8); 2]>(),
+        (fixed, world) in (
+            prop_oneof![3 => Just(None), 1 => proptest::sample::select(&PINNED[..]).prop_map(Some)],
+            prop::option::weighted(0.5, world()),
+        ),
     ) {
         let (game, computer, statuses_apply, national_selector) = flags;
+        // In a world, its rules say what a computer club's records keep.
+        let computer = if world.is_some() {
+            let kept = mod_rules(world).computer();
+            (kept.cards, kept.injuries)
+        } else {
+            computer
+        };
         // The away side a selected team: one career club at most.
         let mut sides = [
             Side { record: home, career: home_career },
@@ -403,6 +433,7 @@ proptest! {
             national_selector,
             day: DayGlobals { season, seed, phase },
             then,
+            world,
         };
         let ours = ours(&setup, fixed, rand);
         // Refused where upstream reads past its records, tables or memory: not run.
@@ -495,8 +526,9 @@ fn a_real_team_file_s_teams_play_their_simulated_matches_as_upstream_s() {
                     phase: u8::try_from(index).expect("20"),
                 },
                 then: (true, true),
+                world: None,
             };
-            let rand = (seed, seed.wrapping_mul(7), seed.wrapping_add(3));
+            let rand = [(seed, seed.wrapping_mul(7), seed.wrapping_add(3)); 2];
             let ours = ours(&setup, None, rand)
                 .unwrap_or_else(|error| panic!("match {index}, seed {seed}: {error}"));
             let (upstream, state) = theirs(&mut oracle, &setup, None, rand);

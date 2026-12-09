@@ -43,7 +43,9 @@ include_dirs = ["src", "include"]
 # (M7 #1). The menus' drawing (`DrawMenu`, `DrawMenuItem`, `CallDrawMultipleItems`,
 # `CallDrawMenuItem`: src/menu_system.c; the DIY league's and cup's menus' strings, entries'
 # places and focus: src/diy_competition.c) does nothing, a match day's menus' handlers run
-# (M7 #8l2).
+# (M7 #8l2). Whether a world plays the SWOS 96/97 Mod's rules and which (src/world_rules.c
+# `WorldRules_World`, `WorldRules_On`: the settings the test's), a career's copies of them and its
+# keepers' generator's reset are the stubs' (M8 #6b).
 replaced = [
     "VerifyTeamLoaded",
     "DrawMenu",
@@ -130,6 +132,11 @@ replaced = [
     "GetPlayer",
     "ApplyFadeStep",
     "PlayHighlightsLoop",
+    "WorldRules_World",
+    "WorldRules_On",
+    "WorldRules_NewCareer",
+    "WorldRules_CareerBits",
+    "WorldRules_CareerLoaded",
 ]
 
 # The units the tests call: their functions, the globals they read and write (by name), the
@@ -467,6 +474,34 @@ variables = []
 path = "src/team_pool.c"
 functions = ["TeamPool_Reset", "TeamPool_Swap", "TeamPool_SwapsDone", "TeamPool_Assign", "TeamPool_Area", "TeamPool_ApplyToFile"]
 variables = ["g_teamPool"]
+
+# The SWOS 96/97 Mod's rules in a world (M8 #6b): the computer clubs' line-ups for a match, the
+# keepers' injuries after one, a calendar day's countdowns of the computer's clubs. Renamed
+# `upstream_*`: the oracle's stubs of their names answer the other units (1996-97's game: none),
+# or run upstream's while a test plays a world (`ffi::world_rules::enter_world`).
+[[unit]]
+path = "src/world_rules.c"
+functions = [
+    "WorldRules_CpuOpen",
+    "WorldRules_CpuAny",
+    "WorldRules_CpuCountdown",
+    "WorldRules_CpuDay",
+    "WorldRules_CpuLineupsBegin",
+    "WorldRules_CpuLineupsEnd",
+    "WorldRules_GkAfterSim",
+    "WorldRules_GkAfterMatch",
+]
+renamed = [
+    "WorldRules_CpuOpen",
+    "WorldRules_CpuAny",
+    "WorldRules_CpuCountdown",
+    "WorldRules_CpuDay",
+    "WorldRules_CpuLineupsBegin",
+    "WorldRules_CpuLineupsEnd",
+    "WorldRules_GkAfterSim",
+    "WorldRules_GkAfterMatch",
+]
+variables = ["g_gkInjurySeed"]
 
 # A world's leagues with parallel groups at the season end (M5 #9b5c).
 [[unit]]
