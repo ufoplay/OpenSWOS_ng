@@ -57,6 +57,7 @@ use openswos_core::career::trialist::TrialistError;
 use openswos_core::career::wages::{WageError, WageFacts};
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::SLOT_LEN;
+use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::played::selector::LineUpAsked;
 use openswos_core::played::{FixtureGame, friendly_game, friendly_line_up};
 use openswos_core::sim::{
@@ -422,7 +423,7 @@ impl TeamFiles for NoFiles {
         None
     }
 
-    fn amend(&self, _number: u8, _records: &mut [[u8; RECORD_LEN]], _game: Game) {}
+    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
 }
 
 /// A substitute's place in the line-up (the twelfth): a training game's change is not his.
@@ -632,6 +633,7 @@ proptest! {
             markets,
             teams: Teams { selected, tmd, current, file: None, ..Teams::default() },
             contests: Contests::default(), seasons: Vec::new(),
+            world: Default::default(),
         };
         let mut drawn = drawn;
         drawn.scalars.coach_or_player = coach;

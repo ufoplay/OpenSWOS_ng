@@ -3,7 +3,8 @@
 //! `s_career_scalars`) and the career club's record with its reserves (`_careerTeam`), fielding
 //! its match line-up (the scalars' `_currentMatchPlayers`, `_careerNumPlayers`); its markets and
 //! offers, upstream's records (the save's sections); the manager's record of each season (the
-//! save's `season_informations`); and the season's totals upstream keeps outside the save.
+//! save's `season_informations`); the season's totals upstream keeps outside the save; and a
+//! world's own parts (its components' states).
 
 mod fresh;
 
@@ -12,6 +13,7 @@ use thiserror::Error;
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 
 use super::selection::SELECTED_TEAMS;
+use crate::competition::team_pool::TeamPools;
 use crate::competition::value::Prices;
 use crate::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, MatchTeam, RECORD_LEN};
 
@@ -35,6 +37,16 @@ pub struct CareerState {
     /// scalars' `current_season_showing`. A competition's name a row's lines give is empty for
     /// none (upstream's pointer null, as its loader makes an empty one).
     pub seasons: Vec<SeasonInformation>,
+    /// A world's own parts.
+    pub world: WorldParts,
+}
+
+/// A world's own parts of the career (World 2026-27's components' states; the save's world
+/// members): each pooled country's identities (`g_teamPool`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WorldParts {
+    /// The pools' identities.
+    pub pools: TeamPools,
 }
 
 /// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,
@@ -585,6 +597,7 @@ mod tests {
             teams: Teams::default(),
             contests: Contests::default(),
             seasons: vec![SeasonInformation::default(); 2],
+            world: Default::default(),
         }
     }
 

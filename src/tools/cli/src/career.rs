@@ -108,7 +108,7 @@ pub struct Career {
 /// A [`CliError`]: a world whose team files change on load, no European cups' seed groups, a
 /// step refused, a hub that never ends its season.
 pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
-    let files = game.files()?;
+    let files = game.files();
     let world = CareerWorld {
         world: game.data.world(),
         params: &game.params,

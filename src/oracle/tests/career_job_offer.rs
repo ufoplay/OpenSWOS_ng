@@ -36,6 +36,7 @@ use openswos_core::career::team_file::{TeamFileError, TeamFiles, TeamReader};
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::place::{PlaceError, Searched, Zones, find_team};
 use openswos_core::competition::slot::SlotBuffer;
+use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::sim::{CAREER_RECORD_LEN, RECORD_LEN};
 use openswos_core::world::TEAM_FILES;
 use openswos_oracle::Oracle;
@@ -78,7 +79,7 @@ impl TeamFiles for Files {
             .map(|(_, records)| records.clone())
     }
 
-    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
 }
 
 /// A team's record of one of [`COUNTRIES`] (the club's mostly when `home`), a random ordinal,
@@ -341,6 +342,7 @@ proptest! {
             markets,
             teams: Teams { selected, tmd, ..Teams::default() },
             contests: Contests::default(), seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let ((seed, xor_index, xor_key), (seed2, xor_index2, xor_key2)) = (rand, rand2);

@@ -131,6 +131,8 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
             bases,
             second_files: Vec::new(),
             squad_numbers: SQUAD_NUMBERS,
+            // 96/97's names are its era's.
+            todays_names: None,
         }),
         season: Some(Season {
             end: SeasonEnd {

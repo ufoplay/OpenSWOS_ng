@@ -34,7 +34,7 @@ use super::selection::SELECTED_TEAMS;
 use super::slots::{CareerSlot, SlotError};
 use super::state::{
     CareerState, Contests, CupPick, JOB_OFFER_LEN, Markets, ORIGINAL_JOB_OFFERS, PICK_LIST_LEN,
-    Parked, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams,
+    Parked, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams, WorldParts,
 };
 use crate::competition::running::{NAME_LEN, NAME_POINTER, NAMED};
 use crate::competition::tournament::STATE_LEN;
@@ -704,6 +704,7 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
         },
         contests,
         seasons,
+        world: WorldParts::default(),
     };
     if let Some(rows) = &save.stage_standings {
         let mut primary = CareerSlot::Primary.buffer(&state)?;

@@ -35,6 +35,7 @@ use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_core::competition::start::Pitch;
+use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::sim::{RECORD_LEN, Simulation, Squads, formation_orders};
 use openswos_core::world::{CompetitionRef, Source, TEAM_FILES, TableContent, World};
@@ -105,7 +106,7 @@ impl TeamFiles for Files {
             .map(|(_, records)| records.clone())
     }
 
-    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
 }
 
 /// A synthetic team file's clubs: a league's, each division's count; or a listed
@@ -472,6 +473,7 @@ fn play_with<T>(
         },
         contests: setting.contests.clone(),
         seasons: Vec::new(),
+        world: Default::default(),
     };
     load(oracle, &fields, &drawn).expect("the career");
     oracle.set_simulation(&session);

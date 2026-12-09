@@ -220,6 +220,7 @@ fn the_game_s_options_begin_as_upstream_s() {
         teams: Teams::default(),
         contests: Contests::default(),
         seasons: Vec::new(),
+        world: Default::default(),
     };
     load(&mut oracle, &fields, &drawn).expect("the career");
     let mut ours = read(&mut oracle, &fields).expect("the career read");
@@ -287,6 +288,7 @@ proptest! {
             teams: Teams::default(),
             contests: Contests::default(),
             seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed2, xor_index, xor_key) = rand2;

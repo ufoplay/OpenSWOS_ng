@@ -379,6 +379,7 @@ pub(crate) mod tests {
     use crate::career::roster::NoWorldSquad;
     use crate::career::roster::tests::{career, numbering};
     use crate::career::state::Teams;
+    use crate::competition::team_pool::TeamPools;
     use openswos_common::ByteReader;
 
     /// A tactics record's bytes; its name's; the tactics a session holds.
@@ -457,7 +458,7 @@ pub(crate) mod tests {
             (number == self.0).then(|| self.1.clone())
         }
 
-        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
     }
 
     /// File 3's two clubs, the second of division 2, its line-up reversed.

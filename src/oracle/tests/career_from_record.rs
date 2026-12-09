@@ -37,6 +37,7 @@ use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::start::Pitch;
+use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::competition::tournament::WorldTournament;
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::sim::{RECORD_LEN, Simulation, Squads, formation_orders};
@@ -110,7 +111,7 @@ impl TeamFiles for Files {
             .map(|(_, records)| records.clone())
     }
 
-    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
 }
 
 /// A record of `file`'s `ordinal`: one of `templates` (England's real teams) renumbered, a
@@ -336,6 +337,7 @@ fn check(env: &mut Env<'_>, case: &Case<'_>) -> bool {
         },
         contests: Contests::default(),
         seasons: Vec::new(),
+        world: Default::default(),
     };
     let mut drawn = drawn;
     drawn.scalars.num_selected_teams_inner = COUNTED_BEFORE;

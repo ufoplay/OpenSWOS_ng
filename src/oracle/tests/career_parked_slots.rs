@@ -85,6 +85,7 @@ proptest! {
                 ..Teams::default()
             },
             contests: Contests::default(), seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let mut ours = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;

@@ -100,6 +100,7 @@ proptest! {
             markets,
             teams: Teams::default(),
             contests: Contests::default(), seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &state).map_err(TestCaseError::fail)?;
         let back = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
@@ -140,6 +141,7 @@ proptest! {
             markets: Markets::default(),
             teams: Teams::default(),
             contests: Contests { team_lists, dynamic, pick_list: picks }, seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &state).map_err(TestCaseError::fail)?;
         let back = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;

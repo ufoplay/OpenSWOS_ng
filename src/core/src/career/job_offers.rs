@@ -355,6 +355,7 @@ mod tests {
     use super::*;
     use crate::career::match_stats::Game;
     use crate::career::roster::tests::{career, fixed, numbering};
+    use crate::competition::team_pool::TeamPools;
     use crate::sim::RECORD_LEN;
 
     /// Clubs offering jobs: the shared career's selected team, two others.
@@ -374,7 +375,7 @@ mod tests {
             None
         }
 
-        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
     }
 
     /// An offer of club `team` named `name` with `funds`.

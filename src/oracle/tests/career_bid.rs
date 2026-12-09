@@ -213,7 +213,7 @@ proptest! {
             scalars.current_team_number = seller;
         }
         let state_teams = Teams { selected, tmd, current: Box::new(current), file: None, ..Teams::default() };
-        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: state_teams, contests: Contests::default(), seasons: Vec::new() };
+        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: state_teams, contests: Contests::default(), seasons: Vec::new(), world: Default::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (rand_seed, xor_index, xor_key) = rand2;
         oracle.set_rand2_state(RandState { seed: rand_seed, xor_index, xor_key });

@@ -645,21 +645,67 @@ pub(crate) unsafe extern "C-unwind" fn DataJson_LoadTeamFileForCountry(
     c_int::try_from(count).expect("a file's records")
 }
 
-/// See [`DataJson_LoadTeamFileForCountry`].
+/// A world's own team file by name (src/save_format_json.c `DataJson_LoadWorldTeamFile`: an
+/// off-file pool's roster): the test's roster of that name ([`WORLD_ROSTERS`]), as
+/// [`DataJson_LoadTeamFileForCountry`] serves a file; none (-1) without it, or of none.
+///
+/// # Safety
+///
+/// `name` is a C string; `buffer` holds a count word and `most` records.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn DataJson_LoadWorldTeamFile(
-    _name: *const std::ffi::c_char,
-    _buffer: *mut u8,
-    _most: c_int,
+pub(crate) unsafe extern "C-unwind" fn DataJson_LoadWorldTeamFile(
+    name: *const std::ffi::c_char,
+    buffer: *mut u8,
+    most: c_int,
 ) -> c_int {
-    0
+    // SAFETY: the caller's: a C string.
+    let name = unsafe { std::ffi::CStr::from_ptr(name) };
+    let rosters = WORLD_ROSTERS.lock().expect("the rosters");
+    let Some((_, records)) = rosters
+        .iter()
+        .find(|(roster, _)| roster.as_bytes() == name.to_bytes())
+    else {
+        return -1;
+    };
+    let count = records.len().min(usize::try_from(most).unwrap_or_default());
+    if count == 0 {
+        return -1;
+    }
+    // SAFETY: the buffer holds a count word and the most records upstream asks for.
+    unsafe {
+        let word = u16::try_from(count)
+            .expect("a roster's records")
+            .to_ne_bytes();
+        buffer.copy_from_nonoverlapping(word.as_ptr(), COUNT_WORD);
+        for (at, record) in records[..count].iter().enumerate() {
+            buffer
+                .add(COUNT_WORD + at * TEAM_RECORD)
+                .copy_from_nonoverlapping(record.as_ptr(), TEAM_RECORD);
+        }
+    }
+    c_int::try_from(count).expect("a roster's records")
 }
 
-/// The I/O layer's allocator (src/swos_io.c `swos_io_alloc`): none (a pool's records are not
-/// loaded here).
+/// Whether the I/O layer's allocator gives blocks ([`swos_io_alloc`]): only while a pool's
+/// records load ([`crate::Oracle::apply_to_file`]); none otherwise, as the oracle's units are
+/// checked (a save's round-trip check, `verify_roundtrip_region`, skipped).
+pub(crate) static mut ALLOCATES: bool = false;
+
+/// The I/O layer's allocator (src/swos_io.c `swos_io_alloc`): while [`ALLOCATES`], `size` bytes,
+/// zeroed and aligned for any word, never freed (src/team_pool.c keeps its buffers for the
+/// process); none otherwise.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn swos_io_alloc(_size: u32) -> *mut c_void {
-    std::ptr::null_mut()
+pub(crate) extern "C-unwind" fn swos_io_alloc(size: u32) -> *mut c_void {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    if !unsafe { ALLOCATES } {
+        return std::ptr::null_mut();
+    }
+    let words = usize::try_from(size)
+        .expect("a size")
+        .div_ceil(size_of::<u64>());
+    Box::leak(vec![0u64; words].into_boxed_slice())
+        .as_mut_ptr()
+        .cast()
 }
 
 /// The selected teams `VerifyTeamLoaded` gives (upstream `SELECTED_TEAMS_MAX`).
@@ -1107,7 +1153,7 @@ pub(crate) extern "C-unwind" fn LongBench_LeagueMatch(_on: i32) {}
 pub(crate) const TEAM_FILE_TEAMS: usize = 256;
 
 /// See [`TEAM_FILE_TEAMS`].
-const TEAM_RECORD: usize = 684;
+pub(crate) const TEAM_RECORD: usize = 684;
 
 /// See [`TEAM_FILE_TEAMS`].
 pub(crate) const COUNT_WORD: usize = 2;
@@ -1139,6 +1185,11 @@ pub(crate) extern "C-unwind" fn ShowFsErrorByCode(_code: u16) {
 /// The world's team files a test sets (`DataJson_LoadTeamFileForCountry`'s): each's number and
 /// records; none by default.
 pub(crate) static WORLD_FILES: std::sync::Mutex<Vec<(u8, Vec<[u8; TEAM_RECORD]>)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// The world's rosters by name a test sets (`DataJson_LoadWorldTeamFile`'s): each's name and
+/// records; none by default.
+pub(crate) static WORLD_ROSTERS: std::sync::Mutex<Vec<(String, Vec<[u8; TEAM_RECORD]>)>> =
     std::sync::Mutex::new(Vec::new());
 
 /// Each team file's first global number a test sets (`World_GlobalBase`'s): none by default.
@@ -2036,7 +2087,9 @@ pub(crate) fn reset() {
         PLACES_KEPT = Vec::new();
         ARRIVALS = Vec::new();
         SECOND_FILES = Vec::new();
+        ALLOCATES = false;
     }
+    WORLD_ROSTERS.lock().expect("the rosters").clear();
     // SAFETY: a plain write to a global the lock's holder owns.
     unsafe { STAGE_ENDED = None };
     // SAFETY: plain writes to globals the lock's holder owns.

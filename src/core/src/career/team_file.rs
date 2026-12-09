@@ -14,6 +14,7 @@ use super::match_stats::Game;
 use super::pool::{PoolError, patch_team};
 use super::season_scratch::GLOBAL_TEAM_NUMBERS;
 use super::state::{CareerState, HeldTeam, TeamFile};
+use crate::competition::team_pool::TeamPools;
 use crate::sim::{CAREER_LINE_UP, MatchTeam, PLAYER_LEN, PLAYERS, RECORD_LEN};
 use crate::world::TeamNumbering;
 
@@ -32,10 +33,17 @@ pub trait TeamFiles {
     /// of.
     fn records(&self, number: u8) -> Option<Vec<[u8; RECORD_LEN]>>;
 
-    /// File `number`'s records, their global numbers set, as the world changes them
-    /// (`TeamPool_ApplyToFile`: a pooled file's swapped identities; a world of today's renamed
-    /// national teams), in a career's game or a season's.
-    fn amend(&self, number: u8, records: &mut [[u8; RECORD_LEN]], game: Game);
+    /// File `number`'s records, their global numbers set, as the world changes them in a
+    /// career's game or a season's (`game`): a pooled file's swapped identities in a career
+    /// (`TeamPool_ApplyToFile`: the career's `pools`, a country's state made as its file first
+    /// loads), a world of today's renamed national teams.
+    fn amend(
+        &self,
+        number: u8,
+        records: &mut [[u8; RECORD_LEN]],
+        game: Game,
+        pools: &mut TeamPools,
+    );
 }
 
 /// What reads the career's teams: the world's team files and numbering, the game, whether an
@@ -138,7 +146,9 @@ fn load<F: TeamFiles>(
         team.set_global_number(reader.numbering.global_number(id).cast_signed());
         *record = team.image().try_into().expect("a record");
     }
-    reader.files.amend(number, &mut records, reader.game);
+    reader
+        .files
+        .amend(number, &mut records, reader.game, &mut state.world.pools);
     if moved {
         league_numbers(state, &mut records)?;
     }
@@ -331,7 +341,7 @@ mod tests {
                 .map(|(_, records)| records.clone())
         }
 
-        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
     }
 
     /// A record of team `team`, its line-up its 16 in turn, its bytes past them `byte`.

@@ -13,7 +13,6 @@ use openswos_core::career::national_data::NationalData;
 use openswos_core::career::opening::OpeningData;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::state::POOL_RECORD_LEN;
-use openswos_core::career::team_file::TeamFiles;
 use openswos_core::sim::RECORD_LEN;
 use openswos_poolplyr_resource::{PoolFile, PoolFileFormat};
 use openswos_tactics_json_resource::read_folder;
@@ -65,13 +64,9 @@ impl Game {
     }
 
     /// The team files a career reads.
-    ///
-    /// # Errors
-    ///
-    /// [`CliError::Files`] for a world whose loads change its files (World 2026-27's
-    /// components, not ported).
-    pub fn files(&self) -> Result<GameFiles<'_>, CliError> {
-        Ok(GameFiles::new(&self.data)?)
+    #[must_use]
+    pub fn files(&self) -> GameFiles<'_> {
+        GameFiles::new(&self.data)
     }
 
     /// The number of country `country`'s club `name` (its name, or the first starting so; case
@@ -86,12 +81,11 @@ impl Game {
     }
 
     /// The record of country `country`'s club `name` (its name, or the first starting so; case
-    /// ignored), as its team file holds it.
+    /// ignored), as a friendly loads its team file (the world's names of today).
     ///
     /// # Errors
     ///
-    /// [`CliError::NoCountry`] or [`CliError::NoClub`]; [`CliError::Files`] as
-    /// [`Game::files`]'.
+    /// [`CliError::NoCountry`] or [`CliError::NoClub`].
     pub fn team(&self, country: &str, name: &str) -> Result<[u8; RECORD_LEN], CliError> {
         let number = self
             .data
@@ -101,7 +95,7 @@ impl Game {
             .find(|entry| entry.name.eq_ignore_ascii_case(country))
             .map(|entry| entry.number)
             .ok_or_else(|| CliError::NoCountry(country.to_owned()))?;
-        let records = self.files()?.records(number.0).unwrap_or_default();
+        let records = self.files().loaded(number.0).unwrap_or_default();
         let wanted = name.to_ascii_uppercase().into_bytes();
         let named = |record: &&[u8; RECORD_LEN]| team_name(record) == wanted;
         let starting = |record: &&[u8; RECORD_LEN]| team_name(record).starts_with(&wanted);

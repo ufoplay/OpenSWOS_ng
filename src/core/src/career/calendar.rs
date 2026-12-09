@@ -532,7 +532,8 @@ pub fn update_finished(state: &mut CareerState) -> Result<(), CalendarError> {
 }
 
 /// The calendar's next day (`Career_AdvanceToNextTeamSelectionKeyCacheEntry`): the day just
-/// played told to the world's components; in a career, the markets' backlogs and the offers'
+/// played told to the world's components (its computer clubs' countdown drawn by `rng`); in a
+/// career, the markets' backlogs and the offers'
 /// countdown one more and the week's deductions ([`deduct_weeks`]); the slot's processing and
 /// the season's flag none; then the next entry not yet played the current one, else (past the
 /// last, or a stride no entry's) the season and the career finished, the season's record filled

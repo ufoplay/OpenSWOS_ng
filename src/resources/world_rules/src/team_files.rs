@@ -15,7 +15,7 @@ use crate::file::RulesFile;
 /// }
 /// ```
 ///
-/// (written one number a line).
+/// (written one number a line; `todays_names` only for a world that has them).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TeamFiles {
@@ -30,6 +30,31 @@ pub struct TeamFiles {
     /// Whether careers and matches keep the players' own squad numbers (upstream
     /// `World_SquadNumbers`): not in 96/97.
     pub squad_numbers: bool,
+    /// The national teams renamed as their files load, in a world of today: none in 96/97.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub todays_names: Option<TodaysNames>,
+}
+
+/// The national teams a world of today renames as their team files load (upstream src/teams.c
+/// `LoadTeamFile`: the SWOS 96/97 Mod 4.1's `NAT_TEAM_TODAY`, its renamed copies of the
+/// national teams' files).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TodaysNames {
+    /// The team files whose teams are renamed.
+    pub files: Vec<TeamFileNumber>,
+    /// Each name renamed, and its name today.
+    pub names: Vec<TodaysName>,
+}
+
+/// A national team's name, and its name today.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TodaysName {
+    /// The name a team's record holds.
+    pub name: String,
+    /// Its name today.
+    pub today: String,
 }
 
 /// A country's second team file.
@@ -65,8 +90,29 @@ mod tests {
                     country: TeamFileNumber(20),
                     file: TeamFileNumber(197)
                 }],
-                squad_numbers: true
+                squad_numbers: true,
+                todays_names: None,
             }
+        );
+        assert_eq!(write(&files), text.as_bytes());
+    }
+
+    #[test]
+    fn today_s_names_read_and_write_back() {
+        let text = "{\n  \"bases\": [],\n  \"second_files\": [],\n  \"squad_numbers\": false,\n  \
+                    \"todays_names\": {\n    \"files\": [\n      80\n    ],\n    \"names\": [\n      \
+                    {\n        \"name\": \"SWAZILAND\",\n        \"today\": \"ESWATINI\"\n      }\n    \
+                    ]\n  }\n}\n";
+        let files: TeamFiles = read(text.as_bytes()).expect("team files");
+        assert_eq!(
+            files.todays_names,
+            Some(TodaysNames {
+                files: vec![TeamFileNumber(80)],
+                names: vec![TodaysName {
+                    name: "SWAZILAND".to_owned(),
+                    today: "ESWATINI".to_owned(),
+                }],
+            })
         );
         assert_eq!(write(&files), text.as_bytes());
     }

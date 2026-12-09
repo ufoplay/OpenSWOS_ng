@@ -390,7 +390,7 @@ proptest! {
         let club = club_record(&club, &names);
         let current = if scalars.current_team_number == club_number { club } else { [0; CAREER_RECORD_LEN] };
         let teams = Teams { current: Box::new(current), ..Teams::default() };
-        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams, contests: Contests::default(), seasons };
+        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams, contests: Contests::default(), seasons, world: Default::default() };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let mut numbers: Vec<[u8; 2]> = slots.iter().flat_map(|drawn| drawn.numbers.iter().copied()).filter(|number| number[0] != CLUB_COUNTRY).collect();
@@ -462,7 +462,7 @@ proptest! {
         let (new_offers, shown) = offers.split_at(5);
         markets.new_job_offers[..5].copy_from_slice(new_offers);
         markets.job_offers[..5].copy_from_slice(shown);
-        let drawn_state = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets, teams: Teams::default(), contests: Contests::default(), seasons };
+        let drawn_state = CareerState { scalars, club: Box::new([0; CAREER_RECORD_LEN]), season: SeasonTotals::default(), markets, teams: Teams::default(), contests: Contests::default(), seasons, world: Default::default() };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let mut ours = state.clone();

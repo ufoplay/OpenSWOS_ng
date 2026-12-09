@@ -7,6 +7,7 @@
 //! groups and pools as its tables state them, for a test to build the port's from.
 
 use crate::Oracle;
+use crate::career::POOL_TEAM_LEN;
 use crate::ffi;
 use crate::knockouts::{PromedioSetup, WinnersSetup};
 use crate::play::Teams;
@@ -106,7 +107,45 @@ pub struct SeasonTables {
     pub cups: Vec<WorldCupEntry>,
 }
 
+/// A team file's load under the pools (`TeamPool_ApplyToFile`), World 2026-27's pools
+/// answering: the pools' states (`g_teamPool`'s, each started, in order), the world's team files
+/// and pool rosters served, its second files (the test's: `World_FileCountry`'s), the game, the
+/// file and its records as loaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApplySetup {
+    /// The pools' states.
+    pub pools: Vec<PoolSetup>,
+    /// The world's team files: each's number and records (`DataJson_LoadTeamFileForCountry`).
+    pub files: Vec<(u8, Vec<[u8; POOL_TEAM_LEN]>)>,
+    /// The world's rosters: each's name and records (`DataJson_LoadWorldTeamFile`).
+    pub rosters: Vec<(String, Vec<[u8; POOL_TEAM_LEN]>)>,
+    /// The second files: each country and its second.
+    pub second_files: Vec<(u8, u8)>,
+    /// `_gameType`: 4 a career.
+    pub game: u16,
+    /// The file loaded.
+    pub file: u8,
+    /// Its records.
+    pub records: Vec<[u8; POOL_TEAM_LEN]>,
+}
+
+/// What a team file's load under the pools left: its records, the pools' started states.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Applied {
+    /// The file's records.
+    pub records: Vec<[u8; POOL_TEAM_LEN]>,
+    /// `g_teamPool`'s started states.
+    pub pools: Vec<PoolSetup>,
+}
+
 impl Oracle {
+    /// The load of `setup`'s file under its pools (`TeamPool_ApplyToFile`, from
+    /// `TeamPool_Reset` and the states written).
+    #[must_use]
+    pub fn apply_to_file(&mut self, setup: &ApplySetup) -> Applied {
+        ffi::team_pool::apply_to_file(setup)
+    }
+
     /// World 2026-27's tables a season end reads (`World_Current` answering it for the read
     /// alone: nothing installed).
     #[must_use]

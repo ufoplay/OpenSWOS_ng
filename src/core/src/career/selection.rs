@@ -471,6 +471,7 @@ mod tests {
     use super::*;
     use crate::career::roster::tests::{career, fixed, numbering};
     use crate::career::state::HeldTeam;
+    use crate::competition::team_pool::TeamPools;
 
     /// Whether `held` is a selected team's place.
     fn is_selected(held: Option<HeldTeam>) -> bool {
@@ -503,7 +504,7 @@ mod tests {
                 .map(|(_, records)| records.clone())
         }
 
-        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
     }
 
     /// The tests' files: 6 clubs of division 0 and 4 of division 1, the second file's 2 of

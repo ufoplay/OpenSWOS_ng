@@ -45,7 +45,7 @@ pub use competitions::{
     TournamentRef,
 };
 pub use countries::{Countries, Country};
-pub use rules::{TEAM_FILES, TeamNumbering};
+pub use rules::{SECOND_FILE_SLOTS, TEAM_FILES, TeamNumbering};
 pub use tables::{
     Berths, BlockLeague, BlockRef, CareerContest, CountryTable, GroupEntry, GroupRef, LeagueBlock,
     QualifyingGroup, SeedBucket, TableContent,
@@ -68,7 +68,7 @@ use crate::validation::{Invalid, Problems};
 
 /// The division of a club of no league (`Team_IsOutsideLeague`'s 4, a country of no league's).
 const NO_LEAGUE_DIVISION: u8 = 4;
-use openswos_world_rules_resource::{GroupLeague, TeamPool};
+use openswos_world_rules_resource::{GroupLeague, TeamPool, TodaysNames};
 
 /// A world, valid.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,6 +131,9 @@ pub struct World {
     league_groups: Vec<GroupLeague>,
     /// Its off-file pools (`rules/team_pools.json`), in their order.
     team_pools: Vec<TeamPool>,
+    /// Its national teams renamed as their files load (`rules/team_files.json`), none for
+    /// none.
+    todays_names: Option<TodaysNames>,
     /// The contests it plays as league phases (`rules/league_phases.json`).
     league_phases: PhaseContests,
     /// Its national and league cups' draws (`rules/national_cups.json`), in their order.
@@ -442,6 +445,12 @@ impl World {
         &self.team_pools
     }
 
+    /// Its national teams renamed as their files load (`rules/team_files.json`), none for
+    /// none.
+    #[must_use]
+    pub fn todays_names(&self) -> Option<&TodaysNames> {
+        self.todays_names.as_ref()
+    }
     /// The contests it plays as league phases (`rules/league_phases.json`; upstream
     /// src/league_phase.c `ours_id`).
     #[must_use]
@@ -765,6 +774,11 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         play_off_rules: play_off_rules?,
         league_groups: league_groups?,
         team_pools: team_pools?,
+        todays_names: package
+            .rules
+            .team_files
+            .as_ref()
+            .and_then(|files| files.todays_names.clone()),
         league_phases: league_phases?,
         national_cups: national_cups??,
         uefa_seeds: uefa_seeds?,

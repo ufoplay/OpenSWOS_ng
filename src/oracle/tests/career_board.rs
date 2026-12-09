@@ -122,7 +122,7 @@ proptest! {
         let mut scalars = scalars;
         scalars.primary_competition_context = slot.image().to_vec();
         let club: [u8; CAREER_RECORD_LEN] = club.try_into().expect("the club's bytes");
-        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default(), seasons: Vec::new() };
+        let drawn_state = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default(), seasons: Vec::new(), world: Default::default() };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let teams: Vec<([u8; 2], [u8; RECORD])> = league

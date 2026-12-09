@@ -31,6 +31,7 @@ use openswos_core::career::national_season::{
 };
 use openswos_core::career::state::{CareerState, Contests, CupPick, Markets, SeasonTotals, Teams};
 use openswos_core::career::team_file::{TeamFiles, TeamReader};
+use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::competition::value::VALUED_PLAYERS;
 use openswos_core::sim::{CAREER_RECORD_LEN, MatchTeam, RECORD_LEN};
 use openswos_core::world::TEAM_FILES;
@@ -117,7 +118,7 @@ impl TeamFiles for Files {
             .map(|(_, records)| records.clone())
     }
 
-    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
 }
 
 /// A team record of `file`'s `ordinal`, its valued players' `prices`, the rest `bytes`.
@@ -444,6 +445,7 @@ proptest! {
             markets: Markets::default(),
             teams: Teams::default(),
             contests: Contests { team_lists, dynamic, pick_list }, seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         let ((seed, xor_index, xor_key), (seed2, xor_index2, xor_key2)) = (rand, rand2);
@@ -562,6 +564,7 @@ proptest! {
             markets: Markets::default(),
             teams: Teams::default(),
             contests: Contests { team_lists, dynamic, pick_list }, seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &loaded).map_err(TestCaseError::fail)?;
         let ((seed, xor_index, xor_key), (seed2, xor_index2, xor_key2)) = (rand, rand2);

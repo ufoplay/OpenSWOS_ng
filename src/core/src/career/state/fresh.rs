@@ -4,7 +4,7 @@
 
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 
-use super::{CareerState, Contests, Markets, Parked, SeasonTotals, Teams};
+use super::{CareerState, Contests, Markets, Parked, SeasonTotals, Teams, WorldParts};
 use crate::career::calendar::KEY_CACHE_SAVED;
 use crate::career::european_entries::TMD_POOL;
 use crate::career::params::{FOREIGN_LISTING, SEASONS, TRANSFER_LIST};
@@ -65,7 +65,7 @@ impl CareerState {
     /// and the selection's teams, the foreign market's original pool, the slots, the listings'
     /// largest; the calendar's key cache as a save holds it, grown when an entry needs the
     /// room), no team file loaded, the transfer pool not loaded, the contests' copies none (a
-    /// career begun makes them its templates).
+    /// career begun makes them its templates), no world part's state.
     #[must_use]
     pub fn fresh() -> Self {
         let slot = || vec![0; SLOT_LEN];
@@ -119,6 +119,7 @@ impl CareerState {
             },
             contests: Contests::default(),
             seasons: vec![SeasonInformation::default(); usize::from(SEASONS.1)],
+            world: WorldParts::default(),
         }
     }
 }

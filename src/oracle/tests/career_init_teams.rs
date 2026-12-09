@@ -50,6 +50,7 @@ proptest! {
             markets: Markets::default(),
             teams: Teams { selected: records, ..Teams::default() },
             contests: Contests::default(), seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;

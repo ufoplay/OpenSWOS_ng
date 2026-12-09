@@ -48,6 +48,6 @@ pub use season::{
     CopaQualifying, EuropeanEnd, FinalsQualifier, FinalsQualifying, Season, SeasonEnd, SeedGroup,
 };
 pub use strings::Strings;
-pub use team_files::{SecondFile, TeamFiles};
+pub use team_files::{SecondFile, TeamFiles, TodaysName, TodaysNames};
 pub use team_pools::{TeamPool, TeamPools};
 pub use uefa_seeds::{UEFA_SEASONS, UefaAssociation, UefaClub, UefaSeeds};

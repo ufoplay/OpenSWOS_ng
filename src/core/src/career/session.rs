@@ -703,6 +703,7 @@ mod tests {
     use crate::career::roster::tests::career;
     use crate::career::season_end::InPlay;
     use crate::competition::running::IMAGE_LEN;
+    use crate::competition::team_pool::TeamPools;
     use crate::competition::tournament::STATE_LEN;
     use crate::sim::{
         ComputerStatuses, Day, GameType, RECORD_LEN, Session, SimRules, Squads, StatusRules,
@@ -832,7 +833,7 @@ mod tests {
             None
         }
 
-        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
     }
 
     #[test]

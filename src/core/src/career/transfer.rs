@@ -506,6 +506,7 @@ mod tests {
         CLUB, COUNTRY, PLAYERS as CLUB_PLAYERS, career, fixed, numbering,
     };
     use crate::career::wages::WageFacts;
+    use crate::competition::team_pool::TeamPools;
     use crate::sim::PLAYER_LEN;
 
     /// The selected team of the club's country the shared career holds.
@@ -522,7 +523,7 @@ mod tests {
             None
         }
 
-        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
     }
 
     /// A world told of the sales.

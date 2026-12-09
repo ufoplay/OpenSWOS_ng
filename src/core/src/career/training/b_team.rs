@@ -333,6 +333,7 @@ mod tests {
     use super::*;
     use crate::career::match_stats::Game;
     use crate::career::roster::tests::{COUNTRY, career, numbering};
+    use crate::competition::team_pool::TeamPools;
     use crate::sim::CAREER_LINE_UP;
 
     /// No team files: the B team reads the club and the menus' current team alone.
@@ -343,7 +344,7 @@ mod tests {
             None
         }
 
-        fn amend(&self, _number: u8, _records: &mut [[u8; RECORD_LEN]], _game: Game) {}
+        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
     }
 
     /// The session's table, each slot's ball out of play `preset` (its position map).

@@ -328,7 +328,7 @@ proptest! {
         let club_number = scalars.sel_team_number;
         let mut club = [0; CAREER_RECORD_LEN];
         set_prices(&mut club, &club_prices);
-        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default(), seasons: Vec::new() };
+        let drawn = CareerState { scalars, club: Box::new(club), season: SeasonTotals::default(), markets: Markets::default(), teams: Teams::default(), contests: Contests::default(), seasons: Vec::new(), world: Default::default() };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         prop_assert_eq!(state.scalars.current_match_players.len(), CAREER_LINE_UP);

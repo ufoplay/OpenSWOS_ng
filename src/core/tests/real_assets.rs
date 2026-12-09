@@ -73,7 +73,7 @@ fn world_1996_97_plays_with_the_pc_games_teams() {
         "derived checksums are the teams'"
     );
     assert_eq!(data.pool().len(), 900);
-    let career_files = GameFiles::new(&data).expect("a world of no changes on load");
+    let career_files = GameFiles::new(&data);
     for (number, bytes) in files {
         let (_, records) = bytes.split_at(TEAM_COUNT_LEN);
         let (records, rest) = records.as_chunks::<RECORD_LEN>();

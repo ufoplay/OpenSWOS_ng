@@ -180,6 +180,7 @@ proptest! {
             markets: Markets::default(),
             teams: Teams { tmd, ..Teams::default() },
             contests: Contests { team_lists, ..Contests::default() }, seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
         oracle.set_european_qualification(&(eligible.clone(), qualified));

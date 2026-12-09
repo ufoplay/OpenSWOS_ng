@@ -276,6 +276,7 @@ mod tests {
             teams: Teams::default(),
             contests: Contests::default(),
             seasons: Vec::new(),
+            world: Default::default(),
         }
     }
 

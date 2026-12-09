@@ -28,6 +28,7 @@ use openswos_core::career::state::{
     CareerState, Contests, JOB_OFFER_LEN, Markets, SeasonTotals, Teams,
 };
 use openswos_core::career::team_file::{TeamFileError, TeamFiles, TeamReader};
+use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::sim::{CAREER_RECORD_LEN, RECORD_LEN};
 use openswos_core::world::TEAM_FILES;
 use openswos_oracle::Oracle;
@@ -157,7 +158,7 @@ impl TeamFiles for Files {
             .map(|(_, records)| records.clone())
     }
 
-    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
 }
 
 /// Ours: `call` on `state`, as the oracle's answer (`Is…JobOffer`'s 0 found, 1 not).
@@ -237,6 +238,7 @@ proptest! {
             markets,
             teams: Teams { selected, ..Teams::default() },
             contests: Contests::default(), seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;

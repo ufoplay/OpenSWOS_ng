@@ -223,6 +223,7 @@ fn career(scalars: CareerScalars, club: [u8; CAREER_RECORD_LEN]) -> CareerState 
         teams: Teams::default(),
         contests: Contests::default(),
         seasons: Vec::new(),
+        world: Default::default(),
     }
 }
 

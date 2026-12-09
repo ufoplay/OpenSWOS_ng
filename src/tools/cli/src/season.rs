@@ -76,7 +76,7 @@ pub enum Outcome {
 /// competition core does not play through ([`session::ThroughError`]), a table's team not
 /// among the selected teams.
 pub fn play_season(game: &Game, options: &SeasonOptions) -> Result<Outcome, CliError> {
-    let files = game.files()?;
+    let files = game.files();
     let world = CareerWorld {
         world: game.data.world(),
         params: &game.params,

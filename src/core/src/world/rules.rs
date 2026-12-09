@@ -112,8 +112,9 @@ impl TeamNumbering {
     }
 }
 
-/// The slots of a country's own file, before its second file's (upstream `World_Slot`: 256).
-const SECOND_FILE_SLOTS: u16 = 256;
+/// The slots of a country's own file, before its second file's (upstream `World_Slot`,
+/// src/team_pool.c's 256: an ordinal is a byte).
+pub const SECOND_FILE_SLOTS: u16 = 256;
 
 /// A word's low byte.
 const LOW_BYTE: u16 = 0xFF;
@@ -473,6 +474,7 @@ mod tests {
             bases,
             second_files,
             squad_numbers: false,
+            todays_names: None,
         }
     }
 

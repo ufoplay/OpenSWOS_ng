@@ -3,11 +3,14 @@
 //! identity of the next club of a queue below the league, the club going down joining the
 //! queue's end (`TeamPool_Swap`, `TeamPool_SwapsDone`); a state pool assigns an identity of its
 //! own (`TeamPool_Assign`); a swapped slot plays at a level of groups in its new identity's
-//! area (`TeamPool_Area`). The identities' records, copied into the loaded team files and the
-//! career's records of the slots (`TeamPool_ApplyToFile`, the refresh), are the career's (M7):
-//! the swaps' end names the slots to refresh.
+//! area (`TeamPool_Area`). The identities' records are copied into the team files a career
+//! loads (`TeamPool_ApplyToFile`, [`TeamPools::apply_to_file`]) and, at the swaps' end, which
+//! names the slots, into the career's records of them (the refresh, [`Identities::copy`]).
 
 use openswos_world_rules_resource::{GroupLeague, TeamPool};
+
+mod identities;
+pub use identities::{Identities, PoolSources};
 
 /// The pooled countries a career keeps (`TEAM_POOL_FILES`).
 pub const POOL_COUNTRIES: usize = 8;
@@ -73,6 +76,25 @@ impl TeamPools {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A career's pools of `states`, in their order (as a save holds them), no swaps under way;
+    /// none for more than [`POOL_COUNTRIES`], a country's again, a queue past [`POOL_QUEUE`] or
+    /// a map not of [`POOL_SLOTS`].
+    #[must_use]
+    pub fn from_states(states: Vec<PoolState>) -> Option<Self> {
+        let valid = states.len() <= POOL_COUNTRIES
+            && states.iter().enumerate().all(|(index, state)| {
+                state.queue.len() <= POOL_QUEUE
+                    && state.map.len() == POOL_SLOTS
+                    && states[..index]
+                        .iter()
+                        .all(|earlier| earlier.country != state.country)
+            });
+        valid.then_some(Self {
+            states,
+            swaps: None,
+        })
     }
 
     /// The states, in their order (saved with the career).
@@ -397,6 +419,27 @@ mod tests {
         alone.assign(&pools, 46, 3, club(1));
         assert!(alone.swaps_done(&pools).is_some());
         assert_eq!(alone.state(46).expect("kept").queue, [club(0), club(1)]);
+    }
+
+    #[test]
+    fn pools_are_made_of_valid_states_alone() {
+        let state = |country| PoolState {
+            country,
+            queue: vec![club(0)],
+            map: vec![None; POOL_SLOTS],
+        };
+        let made = TeamPools::from_states(vec![state(20), state(46)]).expect("valid states");
+        assert_eq!(made.states(), [state(20), state(46)]);
+        assert_eq!(TeamPools::from_states(Vec::new()), Some(TeamPools::new()));
+        let many = (0..=8).map(state).collect();
+        assert_eq!(TeamPools::from_states(many), None, "nine");
+        assert_eq!(TeamPools::from_states(vec![state(20), state(20)]), None);
+        let mut long = state(20);
+        long.queue = vec![0; POOL_QUEUE + 1];
+        assert_eq!(TeamPools::from_states(vec![long]), None, "a queue past 64");
+        let mut short = state(20);
+        short.map.pop();
+        assert_eq!(TeamPools::from_states(vec![short]), None, "a map of 511");
     }
 
     #[test]

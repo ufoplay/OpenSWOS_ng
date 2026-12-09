@@ -379,6 +379,7 @@ mod tests {
     use crate::competition::league::split::SplitState;
     use crate::competition::schedule::Schedules;
     use crate::competition::slot::{SLOT_LEN, SlotBuffer};
+    use crate::competition::team_pool::TeamPools;
     use crate::sim::{RECORD_LEN, Squads};
 
     /// The small world's divisions' links' offsets: the first none.
@@ -404,7 +405,7 @@ mod tests {
             None
         }
 
-        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
     }
 
     #[test]

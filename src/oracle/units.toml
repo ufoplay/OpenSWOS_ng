@@ -462,10 +462,10 @@ functions = [
 variables = []
 
 # A world's off-file pools (M5 #9b5c): the identities' map and queue at the season end; the
-# records' loaders are the career's (stubbed: none).
+# identities' records as a career loads a team file (M8 #6a: the records' loaders the test's).
 [[unit]]
 path = "src/team_pool.c"
-functions = ["TeamPool_Reset", "TeamPool_Swap", "TeamPool_SwapsDone", "TeamPool_Assign", "TeamPool_Area"]
+functions = ["TeamPool_Reset", "TeamPool_Swap", "TeamPool_SwapsDone", "TeamPool_Assign", "TeamPool_Area", "TeamPool_ApplyToFile"]
 variables = ["g_teamPool"]
 
 # A world's leagues with parallel groups at the season end (M5 #9b5c).

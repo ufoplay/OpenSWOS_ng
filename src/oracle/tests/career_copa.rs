@@ -141,6 +141,7 @@ fn the_copas_qualification_is_upstreams() {
                 ..Contests::default()
             },
             seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).expect("the career");
         let mut state = read(&mut oracle, &fields).expect("the career read");

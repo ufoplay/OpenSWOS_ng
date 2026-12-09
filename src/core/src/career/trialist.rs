@@ -655,6 +655,7 @@ mod tests {
             },
             contests: Contests::default(),
             seasons: Vec::new(),
+            world: Default::default(),
         }
     }
 

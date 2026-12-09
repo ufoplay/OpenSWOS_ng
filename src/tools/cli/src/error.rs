@@ -3,7 +3,6 @@
 use openswos_career_save_resource::CareerSaveError;
 use openswos_core::Invalid;
 use openswos_core::career::career_start::CareerStartError;
-use openswos_core::career::game_files::GameFilesError;
 use openswos_core::career::national_data::NationalDataError;
 use openswos_core::career::opening::OpeningError;
 use openswos_core::career::save::SaveError;
@@ -44,9 +43,6 @@ pub enum CliError {
     /// The world's career opening does not hold.
     #[error("the world's career opening: {0}")]
     Opening(#[from] OpeningError),
-    /// The world changes its team files on load (not ported).
-    #[error("the world's team files: {0}")]
-    Files(#[from] GameFilesError),
     /// The world has no European cups' seed groups.
     #[error("the world has no European cups' seed groups")]
     NoSeeds,

@@ -27,6 +27,7 @@ use openswos_core::career::team_file::{
     PLACE_PAST, PlayerRef, TeamFileError, TeamFiles, TeamReader, load_team_file, player_at,
     team_pointer,
 };
+use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYERS, RECORD_LEN};
 use openswos_core::world::TEAM_FILES;
 use openswos_oracle::Oracle;
@@ -155,7 +156,7 @@ impl TeamFiles for Files {
             .map(|(_, records)| records.clone())
     }
 
-    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
 }
 
 /// `team`'s code, as the oracle's.
@@ -265,6 +266,7 @@ proptest! {
             markets: Markets { foreign_pool, ..Markets::default() },
             teams: Teams { selected, tmd, current: Box::new(current_buffer), file, ..Teams::default() },
             contests: Contests::default(), seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;

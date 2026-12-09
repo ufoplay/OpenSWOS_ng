@@ -45,6 +45,7 @@ use openswos_core::career::trialist::{TrialistError, convert_other_to_trialist};
 use openswos_core::career::wages::{WageError, WageFacts};
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::SLOT_LEN;
+use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN, PLAYERS, RECORD_LEN};
 use openswos_core::world::TEAM_FILES;
 use openswos_oracle::Oracle;
@@ -178,7 +179,7 @@ impl TeamFiles for Files {
             .map(|(_, records)| records.clone())
     }
 
-    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
 }
 
 /// A team's record of the club's country (its players named, their positions, prices and
@@ -564,6 +565,7 @@ proptest! {
             markets,
             teams: Teams { selected, tmd, current: Box::new(current), file: None, ..Teams::default() },
             contests: Contests::default(), seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;

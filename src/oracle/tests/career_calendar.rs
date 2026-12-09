@@ -277,6 +277,7 @@ proptest! {
             teams: Teams::default(),
             contests: Contests::default(),
             seasons: vec![SeasonInformation::default(); ROWS],
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         oracle.set_calendar(&cache);

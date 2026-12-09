@@ -357,6 +357,7 @@ pub fn read(oracle: &mut Oracle, fields: &[ScalarField]) -> Result<CareerState, 
             pick_list,
         },
         seasons: oracle.season_records(),
+        world: Default::default(),
     })
 }
 

@@ -13,7 +13,7 @@ use openswos_team_json_resource::TeamJsonDocument;
 use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{
     Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeagueSplits, NationalSeasons,
-    Rules, RulesFile, Season, SeasonEnd, SecondFile, Strings, TeamFiles,
+    Rules, RulesFile, Season, SeasonEnd, SecondFile, Strings, TeamFiles, TodaysName, TodaysNames,
 };
 use openswos_world_rules_resource::{
     FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePhases, LeaguePlayoffs,
@@ -37,6 +37,30 @@ const WORLD_ODD_TOURNAMENT_GROUPS: bool = true;
 /// The national teams' files: countries 80 to 85 (Europe, Africa, South America, North
 /// America, Asia, Oceania; upstream save_format_json.c `kNationalFiles`).
 const NATIONAL_FILES: std::ops::RangeInclusive<u8> = 80..=85;
+
+/// The national teams a world of today renames as their files load, and their names today
+/// (upstream src/teams.c `LoadTeamFile`'s `kToday`: every world but 96/97 from 2019 on).
+const TODAYS_NAMES: [(&str, &str); 4] = [
+    ("YUGOSLAVIA", "SERBIA"),
+    ("MACEDONIA", "NORTH MACEDONIA"),
+    ("SWAZILAND", "ESWATINI"),
+    ("CZECH REPUBLIC", "CZECHIA"),
+];
+
+/// World 2026-27's national teams renamed on load: its first year is past 2019 (upstream
+/// `LoadTeamFile`'s `World_FirstYear() >= 2019`), each national teams' file's.
+fn todays_names() -> TodaysNames {
+    TodaysNames {
+        files: NATIONAL_FILES.map(TeamFileNumber).collect(),
+        names: TODAYS_NAMES
+            .iter()
+            .map(|&(name, today)| TodaysName {
+                name: name.to_owned(),
+                today: today.to_owned(),
+            })
+            .collect(),
+    }
+}
 
 /// World 2026-27's rules: its first year; each country of `countries`' details and the team
 /// files' bases as its baked install leaves them, the national files grown to its rosters'
@@ -96,6 +120,7 @@ pub(super) fn world_2627(
                 })
                 .collect(),
             squad_numbers: baked.squad_numbers,
+            todays_names: Some(todays_names()),
         }),
         season: Some(Season {
             end: SeasonEnd {
@@ -758,8 +783,25 @@ mod tests {
             "the base's"
         );
         assert_eq!(
-            rules.team_files.map(|files| files.squad_numbers),
+            rules.team_files.as_ref().map(|files| files.squad_numbers),
             Some(true)
+        );
+        let todays = rules
+            .team_files
+            .as_ref()
+            .and_then(|files| files.todays_names.clone())
+            .expect("a world of today's names");
+        assert_eq!(
+            todays.files.len(),
+            NATIONAL_FILES.count(),
+            "the national files"
+        );
+        assert_eq!(
+            (
+                todays.names[0].name.as_str(),
+                todays.names[3].today.as_str()
+            ),
+            ("YUGOSLAVIA", "CZECHIA")
         );
         assert_eq!(rules.strings, base().strings, "the base's");
         assert_eq!(rules.draws, Some(own_draws()), "the world's");

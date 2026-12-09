@@ -23,6 +23,7 @@ use openswos_core::career::selection::{
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::team_file::{TeamFileError, TeamFiles, TeamReader};
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
+use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::sim::{CAREER_RECORD_LEN, RECORD_LEN};
 use openswos_core::world::TEAM_FILES;
@@ -92,7 +93,7 @@ impl TeamFiles for Files {
             .map(|(_, records)| records.clone())
     }
 
-    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game) {}
+    fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
 }
 
 /// A file's records: each its own ordinal, a division of [`DIVISIONS`], the rest random.
@@ -233,6 +234,7 @@ proptest! {
             markets: Markets::default(),
             teams: Teams { selected: records, tmd: market, ..Teams::default() },
             contests: Contests::default(), seasons: Vec::new(),
+            world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let (seed, xor_index, xor_key) = rand2;
