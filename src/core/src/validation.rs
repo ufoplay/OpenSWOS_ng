@@ -251,6 +251,12 @@ pub enum Problem {
     /// A level of no group or more than the rules library's 9.
     #[error("{0} groups at a level: 1 to 9")]
     LevelGroups(usize),
+    /// A world's money without a level's TV money.
+    #[error("no level's TV money")]
+    NoTvBase,
+    /// A world's money whose euros are divided by 0.
+    #[error("the euros are divided by 0")]
+    NoEuroUnit,
     /// A pool whose roster is not one of the package's.
     #[error("no roster teams/{0}")]
     PoolRoster(String),

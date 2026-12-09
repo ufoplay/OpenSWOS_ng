@@ -503,6 +503,64 @@ renamed = [
 ]
 variables = ["g_gkInjurySeed"]
 
+# A world's club money (M8 #6c): the TV and commercial income, the UEFA prizes, financial fair
+# play. Renamed `upstream_*`: the oracle's stubs of their names answer the other units (1996-97's
+# game: none); a test runs upstream's in World 2026-27 (`ffi::world_finance::apply`).
+[[unit]]
+path = "src/world_finance.c"
+functions = [
+    "WorldFinance_On",
+    "WorldFinance_Charge",
+    "WorldFinance_PeriodStart",
+    "WorldFinance_Loaded",
+    "WorldFinance_PeriodTv",
+    "UefaPrize_On",
+    "UefaPrize_NewCareer",
+    "UefaPrize_LoadedWithout",
+    "UefaPrize_Result",
+    "UefaPrize_PhaseEnd",
+    "UefaPrize_Stage",
+    "UefaPrize_CupWon",
+    "UefaPrize_SkipSeasonStartTerm",
+    "UefaPrize_ShowRow",
+    "UefaPrize_Shown",
+    "Ffp_NewCareer",
+    "Ffp_LoadedWithout",
+    "Ffp_Gate",
+    "Ffp_SeasonStartBefore",
+    "Ffp_SeasonStartAfter",
+    "Ffp_PurchasesBlocked",
+    "Ffp_Shown",
+    "Ffp_RatioText",
+]
+renamed = [
+    "WorldFinance_On",
+    "WorldFinance_Charge",
+    "WorldFinance_PeriodStart",
+    "WorldFinance_Loaded",
+    "WorldFinance_PeriodTv",
+    "UefaPrize_On",
+    "UefaPrize_NewCareer",
+    "UefaPrize_LoadedWithout",
+    "UefaPrize_Result",
+    "UefaPrize_PhaseEnd",
+    "UefaPrize_Stage",
+    "UefaPrize_CupWon",
+    "UefaPrize_SkipSeasonStartTerm",
+    "UefaPrize_ShowRow",
+    "UefaPrize_Shown",
+    "Ffp_NewCareer",
+    "Ffp_LoadedWithout",
+    "Ffp_Gate",
+    "Ffp_SeasonStartBefore",
+    "Ffp_SeasonStartAfter",
+    "Ffp_PurchasesBlocked",
+    "Ffp_Shown",
+    "Ffp_RatioText",
+]
+variables = ["g_uefaPrize", "g_ffp"]
+statics = ["s_tvPeriod", "s_tvPeriodKnown", "s_ffpWagesEnd", "s_ffpSponsorship"]
+
 # A world's leagues with parallel groups at the season end (M5 #9b5c).
 [[unit]]
 path = "src/league_groups.c"

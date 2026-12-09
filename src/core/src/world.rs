@@ -36,7 +36,8 @@ use openswos_national_teams_json_resource::NationalTeams;
 use openswos_tmd_resource::TmdFileFormat;
 use openswos_world_package_resource::{WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
-    CopaQualifying, FirstSeasonFile, NationalSeasons, RegionWeights, RuleSettings, SeasonEnd,
+    CopaQualifying, Finance, FinanceSettings, FirstSeasonFile, NationalSeasons, RegionWeights,
+    RuleSettings, SeasonEnd,
 };
 
 pub use classes::Source;
@@ -72,10 +73,23 @@ use crate::validation::{Invalid, Problems};
 const NO_LEAGUE_DIVISION: u8 = 4;
 use openswos_world_rules_resource::{GroupLeague, MatchRules, TeamPool, TodaysNames};
 
-/// A world's setting of no rule (a key not one of [`RuleSettings::KEYS`]).
+/// A world's setting of no rule (a key not one of [`RuleSettings::KEYS`] or
+/// [`FinanceSettings::KEYS`]).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("no world setting {0}")]
 pub struct NoSetting(pub String);
+
+/// `changed`'s keys checked: each a world's setting's ([`RuleSettings::KEYS`],
+/// [`FinanceSettings::KEYS`]).
+fn check_settings(changed: &[(String, bool)]) -> Result<(), NoSetting> {
+    match changed.iter().find(|(key, _)| {
+        !RuleSettings::KEYS.contains(&key.as_str())
+            && !FinanceSettings::KEYS.contains(&key.as_str())
+    }) {
+        Some((key, _)) => Err(NoSetting(key.clone())),
+        None => Ok(()),
+    }
+}
 
 /// A world, valid.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,6 +157,8 @@ pub struct World {
     todays_names: Option<TodaysNames>,
     /// The SWOS 96/97 Mod's match rules it plays (`rules/match_rules.json`), none for none.
     match_rules: Option<MatchRules>,
+    /// The SWOS 96/97 Mod's club money it pays (`rules/finance.json`), none for none.
+    finance: Option<Finance>,
     /// The contests it plays as league phases (`rules/league_phases.json`).
     league_phases: PhaseContests,
     /// Its national and league cups' draws (`rules/national_cups.json`), in their order.
@@ -477,12 +493,7 @@ impl World {
     ///
     /// [`NoSetting`] for a setting of no rule.
     pub fn mod_rules(&self, changed: &[(String, bool)]) -> Result<ModRules, NoSetting> {
-        if let Some((key, _)) = changed
-            .iter()
-            .find(|(key, _)| !RuleSettings::KEYS.contains(&key.as_str()))
-        {
-            return Err(NoSetting(key.clone()));
-        }
+        check_settings(changed)?;
         let Some(rules) = &self.match_rules else {
             return Ok(ModRules::NONE);
         };
@@ -491,6 +502,36 @@ impl World {
             settings.set(key, *on);
         }
         Ok(ModRules::of(&settings))
+    }
+
+    /// The SWOS 96/97 Mod's club money it pays (`rules/finance.json`; upstream
+    /// src/world_finance.c, every world but 96/97), none for none: the original game's money.
+    #[must_use]
+    pub fn finance(&self) -> Option<&Finance> {
+        self.finance.as_ref()
+    }
+
+    /// The Mod's money's switches a new career starts with, each by its default
+    /// ([`Finance::defaults`]) but those the player's settings `changed` turn on or off
+    /// (upstream `UefaPrize_NewCareer`, `Ffp_NewCareer`: `ModApi_SettingInt`, by their keys,
+    /// [`FinanceSettings::KEYS`]; upstream reads them under World 2026-27's mod in every world,
+    /// each world its own here); none in a world without the money.
+    ///
+    /// # Errors
+    ///
+    /// [`NoSetting`] for a setting of no rule.
+    pub fn finance_settings(
+        &self,
+        changed: &[(String, bool)],
+    ) -> Result<Option<FinanceSettings>, NoSetting> {
+        check_settings(changed)?;
+        Ok(self.finance.as_ref().map(|finance| {
+            let mut settings = finance.defaults;
+            for (key, on) in changed {
+                settings.set(key, *on);
+            }
+            settings
+        }))
     }
 
     /// The stoppage time a match of game `game` adds by `rules` (upstream `Stoppage_Reset`'s
@@ -784,6 +825,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let team_numbering = team_numbering?;
     let play_off_rules = playoffs::playoffs(rules.league_playoffs, &team_numbering, problems);
     let league_groups = groups::league_groups(rules.league_groups, problems);
+    let finance = rules::finance(package.rules.finance.as_ref(), problems);
     let team_pools = groups::team_pools(rules.team_pools, &package.teams, problems);
     let league_phases = phases::league_phases(rules.league_phases, problems);
     let national_cups = cups
@@ -847,6 +889,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
             .as_ref()
             .and_then(|files| files.todays_names.clone()),
         match_rules: package.rules.match_rules,
+        finance: finance?,
         league_phases: league_phases?,
         national_cups: national_cups??,
         uefa_seeds: uefa_seeds?,
@@ -927,6 +970,57 @@ mod tests {
             (2, 3, 1, 1)
         );
         assert_eq!(world.seed_buckets().len(), 1);
+    }
+
+    #[test]
+    fn a_world_s_money_s_switches_are_its_defaults_but_the_settings_changed() {
+        let none = World::from_package(&package()).expect("a valid world");
+        assert_eq!(none.finance(), None);
+        assert_eq!(none.finance_settings(&[]), Ok(None));
+        let finance = rules_file::Finance {
+            tv_base: vec![1],
+            prizes: Vec::new(),
+            euros_per_unit: 1,
+            media_markets: Vec::new(),
+            fair_play_limit: 0,
+            defaults: FinanceSettings {
+                uefa_prizes: true,
+                financial_fair_play: false,
+            },
+        };
+        let mut package = package();
+        package.rules.finance = Some(finance.clone());
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.finance(), Some(&finance));
+        assert_eq!(world.finance_settings(&[]), Ok(Some(finance.defaults)));
+        let changed = [
+            ("uefa_prizes".to_owned(), false),
+            ("financial_fair_play".to_owned(), true),
+            ("cpu_injuries".to_owned(), false),
+        ];
+        let flipped = FinanceSettings {
+            uefa_prizes: false,
+            financial_fair_play: true,
+        };
+        assert_eq!(world.finance_settings(&changed), Ok(Some(flipped)));
+        assert_eq!(
+            world.mod_rules(&changed),
+            Ok(ModRules::NONE),
+            "the money's keys a world's settings too"
+        );
+        let unknown = [("bench_info".to_owned(), true)];
+        assert_eq!(
+            world.finance_settings(&unknown),
+            Err(NoSetting("bench_info".to_owned()))
+        );
+        // A money without a level's TV money or with euros divided by 0: not valid.
+        package.rules.finance = Some(rules_file::Finance {
+            tv_base: Vec::new(),
+            euros_per_unit: 0,
+            ..finance
+        });
+        let invalid = World::from_package(&package).expect_err("not valid");
+        assert_eq!(invalid.0.len(), 2, "{invalid}");
     }
 
     #[test]

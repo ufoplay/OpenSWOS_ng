@@ -12,9 +12,9 @@ use openswos_oracle::tables::{
 use openswos_team_json_resource::TeamJsonDocument;
 use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{
-    Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeagueSplits, MatchRules,
-    NationalSeasons, RuleSettings, Rules, RulesFile, Season, SeasonEnd, SecondFile, StoppageEra,
-    Strings, TeamFiles, TodaysName, TodaysNames,
+    Calendar, CompetitionClasses, CountryDetails, CupPrizes, Draws, Finance, FinanceSettings,
+    Fixtures, LeagueSplits, MatchRules, NationalSeasons, RuleSettings, Rules, RulesFile, Season,
+    SeasonEnd, SecondFile, StoppageEra, Strings, TeamFiles, TodaysName, TodaysNames,
 };
 use openswos_world_rules_resource::{
     FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePhases, LeaguePlayoffs,
@@ -89,6 +89,92 @@ fn match_rules() -> MatchRules {
         },
         stoppage: ERA_1996,
         defaults: RULES_ON,
+    }
+}
+
+/// World 2026-27's TV and commercial money a season, by the club's level, the top division's
+/// first (src/world_finance.c `kTvBase`).
+const TV_BASE: [i32; 4] = [3_000_000, 1_200_000, 500_000, 200_000];
+
+/// The UEFA prizes in euros of the Champions League, the Europa League and the Conference
+/// League, by their competition ids (src/world_finance.c `kEuros`, `kValueEuros`: UEFA's
+/// circular No. 48/2026, the 2026/27 distribution).
+const PRIZES: [CupPrizes; 3] = [
+    CupPrizes {
+        participation: 18_620_000,
+        win: 2_100_000,
+        draw: 700_000,
+        play_offs: 1_000_000,
+        round_of_16: 11_000_000,
+        quarter_finals: 12_500_000,
+        semi_finals: 15_000_000,
+        final_reached: 18_500_000,
+        winner: 6_500_000,
+        ranking_share: 275_000,
+        top_8: 2_000_000,
+        top_16: 1_000_000,
+        value_shares: [935_000, 346_000],
+    },
+    CupPrizes {
+        participation: 4_310_000,
+        win: 450_000,
+        draw: 150_000,
+        play_offs: 300_000,
+        round_of_16: 1_750_000,
+        quarter_finals: 2_500_000,
+        semi_finals: 4_200_000,
+        final_reached: 7_000_000,
+        winner: 6_000_000,
+        ranking_share: 75_000,
+        top_8: 600_000,
+        top_16: 300_000,
+        value_shares: [217_000, 80_000],
+    },
+    CupPrizes {
+        participation: 3_170_000,
+        win: 400_000,
+        draw: 133_000,
+        play_offs: 200_000,
+        round_of_16: 800_000,
+        quarter_finals: 1_300_000,
+        semi_finals: 2_500_000,
+        final_reached: 4_000_000,
+        winner: 3_000_000,
+        ranking_share: 28_000,
+        top_8: 400_000,
+        top_16: 200_000,
+        value_shares: [63_000, 23_000],
+    },
+];
+
+/// The game's money is the euros divided by this (src/world_finance.c `SCALE_DIV`).
+const EUROS_PER_UNIT: u32 = 20;
+
+/// The media markets' associations, biggest first: England, Spain, Germany, Italy, France
+/// (src/world_finance.c `kMarket`, their league files).
+const MEDIA_MARKETS: [u8; 5] = [8, 35, 14, 20, 13];
+
+/// Financial fair play's limit: the wage bill's most per cent of last season's income
+/// (src/world_finance.c `FFP_LIMIT`).
+const FAIR_PLAY_LIMIT: i32 = 40;
+
+/// Both switches on where the player's settings hold none (src/world_finance.c
+/// `UefaPrize_NewCareer`, `Ffp_NewCareer`: `ModApi_SettingInt(..., 1)`).
+const FINANCE_ON: FinanceSettings = FinanceSettings {
+    uefa_prizes: true,
+    financial_fair_play: true,
+};
+
+/// World 2026-27's club money: the SWOS 96/97 Mod's (src/world_finance.c, every world but
+/// 96/97).
+fn finance() -> Finance {
+    Finance {
+        tv_base: TV_BASE.to_vec(),
+        prizes: PRIZES.to_vec(),
+        euros_per_unit: EUROS_PER_UNIT,
+        media_markets: MEDIA_MARKETS.to_vec(),
+        fair_play_limit: FAIR_PLAY_LIMIT,
+        defaults: FINANCE_ON,
     }
 }
 
@@ -226,6 +312,7 @@ pub(super) fn world_2627(
         // Its first season's foreign clubs its league phases' (a component's): no files.
         europe: None,
         match_rules: Some(match_rules()),
+        finance: Some(finance()),
     })
 }
 
@@ -766,6 +853,7 @@ mod tests {
             national_seasons: None,
             europe: None,
             match_rules: None,
+            finance: None,
         }
     }
 
@@ -857,6 +945,7 @@ mod tests {
             "a career's today's"
         );
         assert_eq!(matches.defaults, RULES_ON);
+        assert_eq!(rules.finance, Some(finance()), "the Mod's money");
         assert_eq!(rules.strings, base().strings, "the base's");
         assert_eq!(rules.draws, Some(own_draws()), "the world's");
         assert_eq!(

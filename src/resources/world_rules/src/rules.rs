@@ -8,6 +8,7 @@ use crate::country_details::CountryDetails;
 use crate::draws::Draws;
 use crate::europe::Europe;
 use crate::file::{RulesFile, read, write};
+use crate::finance::Finance;
 use crate::fixtures::Fixtures;
 use crate::league_groups::LeagueGroups;
 use crate::league_phases::LeaguePhases;
@@ -61,11 +62,13 @@ pub enum RulesFileKind {
     Europe,
     /// `match_rules.json`.
     MatchRules,
+    /// `finance.json`.
+    Finance,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -84,6 +87,7 @@ impl RulesFileKind {
         Self::NationalSeasons,
         Self::Europe,
         Self::MatchRules,
+        Self::Finance,
     ];
 
     /// Its file name in `rules/`.
@@ -108,6 +112,7 @@ impl RulesFileKind {
             Self::NationalSeasons => NationalSeasons::FILE_NAME,
             Self::Europe => Europe::FILE_NAME,
             Self::MatchRules => MatchRules::FILE_NAME,
+            Self::Finance => Finance::FILE_NAME,
         }
     }
 
@@ -167,6 +172,8 @@ pub struct Rules {
     pub europe: Option<Europe>,
     /// `match_rules.json` (optional: none, the original game's matches).
     pub match_rules: Option<MatchRules>,
+    /// `finance.json` (optional: none, the original game's money).
+    pub finance: Option<Finance>,
 }
 
 impl Rules {
@@ -215,6 +222,7 @@ impl Rules {
             }
             RulesFileKind::Europe => self.europe = Some(read(bytes).map_err(error)?),
             RulesFileKind::MatchRules => self.match_rules = Some(read(bytes).map_err(error)?),
+            RulesFileKind::Finance => self.finance = Some(read(bytes).map_err(error)?),
         }
         Ok(())
     }
@@ -249,6 +257,7 @@ impl Rules {
             RulesFileKind::NationalSeasons => self.national_seasons.as_ref().map(write),
             RulesFileKind::Europe => self.europe.as_ref().map(write),
             RulesFileKind::MatchRules => self.match_rules.as_ref().map(write),
+            RulesFileKind::Finance => self.finance.as_ref().map(write),
         }
     }
 }

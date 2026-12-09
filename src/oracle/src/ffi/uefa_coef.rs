@@ -121,7 +121,7 @@ pub(crate) fn reset() {
 }
 
 /// `setup` as the stubs answer it.
-fn set_world(setup: &CoefSetup) {
+pub(super) fn set_world(setup: &CoefSetup) {
     let seeds = setup.seeds.as_ref().map(|setup| {
         let mut seeds = Box::new(Seeds {
             countries: setup
@@ -164,7 +164,7 @@ fn set_world(setup: &CoefSetup) {
 }
 
 /// `state` written as `g_uefaCoef`.
-fn write_state(state: &CoefState) {
+pub(super) fn write_state(state: &CoefState) {
     // SAFETY: a plain write to a global the lock's holder owns.
     unsafe {
         let c = (&raw mut coef::g_uefaCoef).as_mut().expect("a global");

@@ -305,6 +305,7 @@ pub(crate) fn rules() -> Rules {
         national_seasons: None,
         europe: None,
         match_rules: None,
+        finance: None,
     }
 }
 

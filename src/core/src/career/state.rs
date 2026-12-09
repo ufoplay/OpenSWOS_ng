@@ -13,6 +13,7 @@ use thiserror::Error;
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 
 use super::selection::SELECTED_TEAMS;
+use super::world_money::MoneyState;
 use crate::competition::team_pool::TeamPools;
 use crate::competition::value::Prices;
 use crate::sim::{
@@ -52,6 +53,8 @@ pub struct WorldParts {
     pub pools: TeamPools,
     /// The keepers' injuries' generator.
     pub keepers: KeeperDraws,
+    /// Its club money's state.
+    pub money: MoneyState,
 }
 
 /// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,

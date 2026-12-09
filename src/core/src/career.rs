@@ -57,3 +57,4 @@ pub mod transfer;
 pub mod trialist;
 pub mod trophies;
 pub mod wages;
+pub mod world_money;

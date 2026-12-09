@@ -976,15 +976,24 @@ pub(crate) extern "C-unwind" fn WorldRules_CpuCountdown(rule: c_int) -> c_int {
     c_int::from(WorldRules_CpuOpen(rule) != 0 && (game == DIY_GAME || game == PRESET_GAME))
 }
 
-/// A mod's setting as a number (src/mod_api.c `ModApi_SettingInt`): only the stubbed
-/// `WorldRules_On` asks it, never reached.
+/// A mod's setting as a number (src/mod_api.c `ModApi_SettingInt`): the world mod's money's
+/// while a test runs upstream's (`super::world_finance::setting`); only the stubbed
+/// `WorldRules_On` asks it otherwise, never reached.
+///
+/// # Safety
+///
+/// `key` is a C string.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn ModApi_SettingInt(
+pub(crate) unsafe extern "C-unwind" fn ModApi_SettingInt(
     _slug: *const c_char,
-    _key: *const c_char,
+    key: *const c_char,
     _fallback: c_int,
 ) -> c_int {
-    unreachable!("a world's rules are the test's");
+    // SAFETY: the caller's string.
+    let key = unsafe { std::ffi::CStr::from_ptr(key) };
+    let on = super::world_finance::setting(key.to_bytes())
+        .expect("a world's rules are the test's, its money's settings the test's");
+    c_int::from(on)
 }
 
 /// A mod's setting changed (src/mod_api.c `ModApi_SetSetting`): only the stubbed

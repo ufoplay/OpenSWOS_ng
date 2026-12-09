@@ -9,9 +9,9 @@ use openswos_common::{TeamFileNumber, TeamId};
 use openswos_competitions_json_resource::{Continent, SymbolId};
 use openswos_world_package_resource::RULES_FOLDER;
 use openswos_world_rules_resource::{
-    Calendar, CompetitionClasses, CountryDetails, Draws, Fixtures, LeagueGroups, LeaguePhases,
-    LeaguePlayoffs, LeagueSplits, NationalCups, Rules, RulesFile, Season, SeasonEnd, SecondFile,
-    Strings, TeamFiles, TeamPools, UefaSeeds,
+    Calendar, CompetitionClasses, CountryDetails, Draws, Finance, Fixtures, LeagueGroups,
+    LeaguePhases, LeaguePlayoffs, LeagueSplits, NationalCups, Rules, RulesFile, Season, SeasonEnd,
+    SecondFile, Strings, TeamFiles, TeamPools, UefaSeeds,
 };
 
 use super::competitions::competition_ref;
@@ -318,6 +318,27 @@ pub(crate) fn team_numbering(
         second_files: files.second_files.clone(),
         squad_numbers: files.squad_numbers,
     })
+}
+
+/// A world's club money (none for none): a level's TV money at least, the euros divided by a
+/// number not 0; `None` (each fault reported) when it is not valid.
+pub(crate) fn finance(file: Option<&Finance>, problems: &mut Problems) -> Option<Option<Finance>> {
+    let Some(file) = file else {
+        return Some(None);
+    };
+    let mut valid = true;
+    if file.tv_base.is_empty() {
+        problems.push(at::<Finance>(&Field::key("tv_base")), Problem::NoTvBase);
+        valid = false;
+    }
+    if file.euros_per_unit == 0 {
+        problems.push(
+            at::<Finance>(&Field::key("euros_per_unit")),
+            Problem::NoEuroUnit,
+        );
+        valid = false;
+    }
+    valid.then(|| Some(file.clone()))
 }
 
 /// The season end's countries: each a country of the world, each once.
@@ -708,6 +729,7 @@ mod tests {
             national_seasons: None,
             europe: None,
             match_rules: None,
+            finance: None,
         };
         let picked = checked(|problems| pick(&rules, problems)).expect("picked");
         assert!(picked.fixtures.odd_tournament_groups);

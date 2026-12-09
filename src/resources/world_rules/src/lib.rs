@@ -8,6 +8,7 @@ pub mod country_details;
 pub mod draws;
 pub mod europe;
 pub mod file;
+pub mod finance;
 pub mod fixtures;
 pub mod league_groups;
 pub mod league_phases;
@@ -31,6 +32,7 @@ pub use draws::{
 };
 pub use europe::{Europe, FirstSeasonFile};
 pub use file::{RulesFile, read, write};
+pub use finance::{CupPrizes, Finance, FinanceSettings};
 pub use fixtures::{CompetitionSchedule, Fixtures, Schedule};
 pub use league_groups::{GroupClub, GroupLeague, GroupLevel, LeagueGroups};
 pub use league_phases::{LeaguePhases, PhaseContest};

@@ -180,15 +180,25 @@ fn words(words: *const u16, count: i32) -> Vec<u16> {
     unsafe { std::slice::from_raw_parts(words, count).to_vec() }
 }
 
-/// Whether the world keeps coefficients (src/uefa_coef.c `UefaCoef_On`).
+/// Whether the world keeps coefficients (src/uefa_coef.c `UefaCoef_On`): upstream's while a test
+/// runs a world's money.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn UefaCoef_On() -> i32 {
+    if super::world_finance::playing() {
+        // SAFETY: upstream's over the coefficients' world the test set.
+        return unsafe { super::bindings::uefa_coef_c::upstream_UefaCoef_On() };
+    }
     i32::from(world().is_some_and(|world| world.coefficients.is_some()))
 }
 
-/// A club's coefficient (src/uefa_coef.c `UefaCoef_Club`): the world's table's, 0 for none.
+/// A club's coefficient (src/uefa_coef.c `UefaCoef_Club`): the world's table's, 0 for none;
+/// upstream's while a test runs a world's money.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn UefaCoef_Club(team: u16) -> u32 {
+    if super::world_finance::playing() {
+        // SAFETY: upstream's over the coefficients' world and state the test set.
+        return unsafe { super::bindings::uefa_coef_c::upstream_UefaCoef_Club(team) };
+    }
     world()
         .and_then(|world| world.coefficients.as_ref())
         .and_then(|table| table.iter().find(|&&(word, _)| word == team))

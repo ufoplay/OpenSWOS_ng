@@ -19,6 +19,7 @@
   "rules/competition_classes.json": "f93b5ed79d2bbbc7a4420eda04ec2bd5a9985a2e1bac6e137435ae07e5b8f539",
   "rules/country_details.json": "e4c2a7d0f2c6723ecd2d1fafc57dda4457a460439585addeefc63a182203605d",
   "rules/draws.json": "0c408ff3d2bd78dca82c1de875dcea0c29cd45e2b82868c444d8fe1029131e2b",
+  "rules/finance.json": "40449ac1b7e00634130f130bb793fe5391240cc48d3f753b99107034a82db0c6",
   "rules/fixtures.json": "266d775c9c2e2930ad59739f4b256f6ef304c126ddf7b5cf8beac8010a2ee3c0",
   "rules/league_groups.json": "9c9fb63ea79953da893012afe2ccc7572e34040709ae60583d3d278aa4abc620",
   "rules/league_phases.json": "752af9156cc0f7d90bd6d09f153132ad1871dc8e58d9d22acc394721c432fa8c",
