@@ -301,15 +301,19 @@ impl WorldFinance<'_> {
         wages * charges
     }
 
-    /// The wage bill over financial fair play's limit (upstream `over_by`: above 0 over it),
-    /// the limit its share of last season's income.
-    fn over_by(&self, fair_play: &FairPlay, wages: i32) -> i32 {
+    /// Financial fair play's limit on the wage bill (upstream `over_by`'s): its share of last
+    /// season's income.
+    fn wages_limit(&self, fair_play: &FairPlay) -> i32 {
         let income = fair_play.last_income;
         let limit = self.finance.fair_play_limit;
-        let most = (income / PERCENT)
+        (income / PERCENT)
             .wrapping_mul(limit)
-            .wrapping_add((income % PERCENT).wrapping_mul(limit) / PERCENT);
-        wages.wrapping_sub(most)
+            .wrapping_add((income % PERCENT).wrapping_mul(limit) / PERCENT)
+    }
+
+    /// The wage bill over financial fair play's limit (upstream `over_by`: above 0 over it).
+    fn over_by(&self, fair_play: &FairPlay, wages: i32) -> i32 {
+        wages.wrapping_sub(self.wages_limit(fair_play))
     }
 
     /// Financial fair play before the season's money (upstream `Ffp_SeasonStartBefore`): the
@@ -371,13 +375,14 @@ impl WorldFinance<'_> {
     #[must_use]
     pub fn purchases_blocked(&self, state: &CareerState) -> bool {
         let fair_play = &state.world.money.fair_play;
+        // Faithful to the original: `over_by(...) > 0`, whose 32-bit difference overflows for
+        // a save's negative income under a saturated bill; the compiled C compares the bill
+        // with the limit, as here.
         self.on()
             && fair_play.on.is_on()
             && fair_play.blocked.is_on()
-            && self.over_by(
-                fair_play,
-                Self::wage_bill(&state.scalars, state.scalars.wage_scaling_divisor),
-            ) > 0
+            && Self::wage_bill(&state.scalars, state.scalars.wage_scaling_divisor)
+                > self.wages_limit(fair_play)
     }
 
     /// CLUB BUSINESS's ratio (upstream `Ffp_RatioText`): "WAGES/INCOME 37% (MAX 40%)", the
@@ -1226,6 +1231,30 @@ mod tests {
         assert_eq!(state.world.money.fair_play.blocked, Switch::OFF);
         assert!(!money.purchases_blocked(&state));
         assert_eq!(money.ratio_text(&state), "WAGES/INCOME 40% (MAX 40%)");
+        // Sanctioned, the bill at the limit: still open.
+        state.world.money.fair_play.blocked = Switch::ON;
+        assert!(!money.purchases_blocked(&state));
+    }
+
+    #[test]
+    fn a_saturated_bill_over_a_save_s_negative_income_is_blocked() {
+        let world = world();
+        let money = WorldFinance::of(&world, true).expect("its money");
+        let mut state = career(0);
+        state.scalars.weekly_player_wages = i32::MAX.cast_unsigned();
+        state.world.money.fair_play = FairPlay {
+            on: Switch::ON,
+            blocked: Switch::ON,
+            last_income: i32::MIN,
+            ..FairPlay::default()
+        };
+        // The bill less the limit would pass 32 bits: compared, it is over.
+        assert!(
+            money
+                .over_by(&state.world.money.fair_play, i32::MAX)
+                .is_negative()
+        );
+        assert!(money.purchases_blocked(&state));
     }
 
     #[test]
