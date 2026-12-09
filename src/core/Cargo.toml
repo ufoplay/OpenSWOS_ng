@@ -12,6 +12,7 @@ readme = "readme.md"
 [dependencies]
 openswos_career_params_json_resource = { workspace = true }
 openswos_career_save_resource = { workspace = true }
+openswos_competition_save_resource = { workspace = true }
 openswos_common = { workspace = true }
 openswos_competitions_json_resource = { workspace = true }
 openswos_game_style = { workspace = true }

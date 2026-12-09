@@ -3,6 +3,7 @@
 //! (`openswos_career_save_resource::CareerSave`), field by field as upstream's writer and loader
 //! map them.
 
+pub mod competition;
 pub mod records;
 pub mod slots;
 
@@ -251,6 +252,10 @@ pub enum SaveError {
     /// Fewer records than counted.
     #[error("{0}: fewer records than counted")]
     Counted(&'static str),
+    /// A competition of a negative count of teams (which upstream's writer writes as an
+    /// unsigned number the save's format does not hold).
+    #[error("a competition of {0} teams")]
+    Teams(i16),
 }
 
 /// A team's record and its 16 reserves (a career club's buffer, `TeamFileEx` and the players

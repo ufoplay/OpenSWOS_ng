@@ -1754,6 +1754,10 @@ functions = [
     "SaveJson_WriteCareer",
     "SaveJson_WriteHighlights",
     "SaveJson_LoadCareer",
+    "SaveJson_WritePreset",
+    "SaveJson_WriteDIY",
+    "SaveJson_LoadPreset",
+    "SaveJson_LoadDIY",
 ]
 variables = []
 constants = ["FLD_.*"]

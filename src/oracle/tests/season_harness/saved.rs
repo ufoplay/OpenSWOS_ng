@@ -6,14 +6,16 @@
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_career_save_resource::{CareerSave, CareerSaveFormat};
 use openswos_common::Importer;
+use openswos_competition_save_resource::{CompetitionKind, CompetitionSaveFormat};
 use openswos_core::career::opening::template_contests;
 use openswos_core::career::params::CareerParams;
+use openswos_core::career::save::competition::{from_competition_save, to_competition_save};
 use openswos_core::career::save::{SaveWorld, career_years, from_save, to_save};
 use openswos_core::career::state::{CareerState, Contests};
 use openswos_core::sim::RECORD_LEN;
 use openswos_oracle::Oracle;
 
-use super::{WORLD, mask_slot_pointers, read};
+use super::{WORLD, load, mask_slot_pointers, read};
 
 /// World 1996-97's tag (`World_Tag`).
 const WORLD_1996_97: &[u8] = b"9697";
@@ -282,4 +284,53 @@ pub fn assert_saved(oracle: &mut Oracle, id: &str, state: &CareerState) {
     // The career's seasons upstream's loader set: the next cases' as they were.
     oracle.set_career_years(years);
     assert_alike(id, "the career loaded saved", &again, &theirs_again);
+    assert_competitions_saved(oracle, id);
+}
+
+/// Upstream's competition saves of the career's primary (a preset's, then a DIY competition's)
+/// as ours' of the career as read, the career after the writer alike; each loaded by upstream's
+/// loader as ours' loads it over the same career, the next save of the career loaded; the career
+/// as it was again after.
+fn assert_competitions_saved(oracle: &mut Oracle, id: &str) {
+    let fields = oracle.career_scalar_fields();
+    let before = read(oracle, &fields).expect("the career read");
+    let mut career = before.clone();
+    for kind in [CompetitionKind::Preset, CompetitionKind::Diy] {
+        let bytes = oracle
+            .write_competition_save(kind)
+            .unwrap_or_else(|error| panic!("{id}: upstream's {kind:?} save: {error}"));
+        let theirs = CompetitionSaveFormat::import(&bytes)
+            .unwrap_or_else(|error| panic!("{id}: its {kind:?} save: {error}"));
+        let mut written = career;
+        let ours = to_competition_save(&mut written, kind, WORLD_1996_97)
+            .unwrap_or_else(|error| panic!("{id}: ours' {kind:?} save: {error}"));
+        assert!(
+            ours == theirs,
+            "{id}: the {kind:?} save: {}",
+            first_difference(&format!("{ours:?}"), &format!("{theirs:?}"))
+        );
+        let mut theirs_written = read(oracle, &fields).expect("the career read");
+        mask_slot_pointers(&mut theirs_written.scalars, &written.scalars);
+        assert!(
+            theirs_written == written,
+            "{id}: the career {kind:?} saved: {}",
+            differing(&theirs_written, &written)
+        );
+        let mut loaded = written;
+        from_competition_save(&theirs, &mut loaded)
+            .unwrap_or_else(|error| panic!("{id}: ours' {kind:?} load: {error}"));
+        let result = oracle
+            .load_competition_save(&bytes, kind)
+            .unwrap_or_else(|code| panic!("{id}: upstream's {kind:?} load halts with {code:#06x}"));
+        assert_eq!(result, 0, "{id}: upstream's {kind:?} load");
+        let mut theirs_loaded = read(oracle, &fields).expect("the career read");
+        mask_slot_pointers(&mut theirs_loaded.scalars, &loaded.scalars);
+        assert!(
+            theirs_loaded == loaded,
+            "{id}: the career {kind:?} loaded: {}",
+            differing(&theirs_loaded, &loaded)
+        );
+        career = loaded;
+    }
+    load(oracle, &fields, &before).expect("the career restored");
 }

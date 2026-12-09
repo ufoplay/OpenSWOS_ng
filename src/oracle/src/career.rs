@@ -2,6 +2,7 @@
 //! (src/save_format_json.c `s_career_scalars`), each field as the save writes and loads it.
 
 use openswos_career_save_resource::SeasonInformation;
+use openswos_competition_save_resource::CompetitionKind;
 
 use crate::Oracle;
 use crate::ffi;
@@ -1261,6 +1262,32 @@ impl Oracle {
     /// The writer's failure.
     pub fn write_career_save(&mut self) -> Result<Vec<u8>, i16> {
         ffi::save::write_career()
+    }
+
+    /// Upstream's competition save of the career's globals' primary competition
+    /// (src/save_format_json.c `SaveJson_WritePreset`, `SaveJson_WriteDIY` by `kind`): the save's
+    /// bytes, as the writer writes its file.
+    ///
+    /// # Errors
+    ///
+    /// The writer's failure.
+    pub fn write_competition_save(&mut self, kind: CompetitionKind) -> Result<Vec<u8>, i16> {
+        ffi::save::write_competition(kind)
+    }
+
+    /// Upstream's competition loader (src/save_format_json.c `SaveJson_LoadPreset`,
+    /// `SaveJson_LoadDIY` by `kind`) of the save `bytes` on the career's globals: its result, 0
+    /// loaded, 1 refused.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn load_competition_save(
+        &mut self,
+        bytes: &[u8],
+        kind: CompetitionKind,
+    ) -> Result<i16, u16> {
+        ffi::save::load_competition(bytes, kind)
     }
 
     /// Upstream's career loader (src/save_format_json.c `SaveJson_LoadCareer`) of the save

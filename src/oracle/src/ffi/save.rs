@@ -2,10 +2,14 @@
 //! file it writes kept (`WriteFile`), and the world components it reads (src/world_*.c,
 //! src/states.c, src/bteam.c and the rest) none, as World 1996-97 has none: their states zero,
 //! their tables none, their hooks quiet. Its loader (`SaveJson_LoadCareer`, M8 #4b) of a test's
-//! bytes (`swos_io_load_alloc`), the loaded career's rebuild left to its own check.
+//! bytes (`swos_io_load_alloc`), the loaded career's rebuild left to its own check. The
+//! competition saves' writers and loaders (`SaveJson_WritePreset`, `SaveJson_LoadDIY` and the
+//! rest, M8 #4c) alike.
 
 use std::ffi::{c_char, c_int, c_void};
 use std::sync::Mutex;
+
+use openswos_competition_save_resource::CompetitionKind;
 
 /// The bytes upstream's last `WriteFile` wrote (the save the writer made).
 static WRITTEN: Mutex<Vec<u8>> = Mutex::new(Vec::new());
@@ -110,6 +114,46 @@ pub(crate) fn write_career() -> Result<Vec<u8>, i16> {
     ))
 }
 
+/// Upstream's competition save of the career's globals' primary competition
+/// (`SaveJson_WritePreset`, `SaveJson_WriteDIY` by `kind`): its bytes, or the writer's failure.
+pub(crate) fn write_competition(kind: CompetitionKind) -> Result<Vec<u8>, i16> {
+    use super::bindings::save_format_json_c::{SaveJson_WriteDIY, SaveJson_WritePreset};
+    let name = c"SAVE.DIY";
+    let name = name.as_ptr().cast_mut().cast();
+    // SAFETY: upstream's writer on the globals; its name a C string.
+    let result = unsafe {
+        match kind {
+            CompetitionKind::Preset => SaveJson_WritePreset(name),
+            CompetitionKind::Diy => SaveJson_WriteDIY(name),
+        }
+    };
+    if result != 0 {
+        return Err(result);
+    }
+    Ok(std::mem::take(
+        &mut *WRITTEN.lock().expect("the written file"),
+    ))
+}
+
+/// Upstream's competition loader (`SaveJson_LoadPreset`, `SaveJson_LoadDIY` by `kind`) of
+/// `bytes` on the career's globals: its result (0 loaded, 1 refused), or its halt.
+pub(crate) fn load_competition(bytes: &[u8], kind: CompetitionKind) -> Result<i16, u16> {
+    use super::bindings::save_format_json_c::{SaveJson_LoadDIY, SaveJson_LoadPreset};
+    *LOADING.lock().expect("the loaded file") = bytes.to_vec();
+    let name = c"SAVE.DIY";
+    let name = name.as_ptr().cast_mut().cast();
+    let mut result = 0;
+    // SAFETY: upstream's loader on the globals; its name a C string, no buffer of its own.
+    let outcome = super::halting(|| unsafe {
+        result = match kind {
+            CompetitionKind::Preset => SaveJson_LoadPreset(name, std::ptr::null(), 0),
+            CompetitionKind::Diy => SaveJson_LoadDIY(name, std::ptr::null(), 0),
+        };
+    });
+    LOADING.lock().expect("the loaded file").clear();
+    outcome.map(|()| result)
+}
+
 /// The rate a loaded replay plays at (src/dos_replay_load.c `_replayPlaybackFps`, which the
 /// highlights' loader sets): upstream's 50 at first.
 #[unsafe(no_mangle)]
@@ -204,6 +248,39 @@ pub(crate) unsafe extern "C-unwind" fn World_FromTag(tag: *const c_char) -> i32 
     // SAFETY: the caller's C string.
     let tag = unsafe { std::ffi::CStr::from_ptr(tag) };
     if tag.to_bytes() == b"9697" { 0 } else { -1 }
+}
+
+/// A world's tag by its id (src/world.c `World_TagOf`): World 1996-97's (0) tag, none for
+/// another (the competition writer asks it of another world's pack only, of which there is none).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_TagOf(world: i32) -> *const c_char {
+    if world == 0 {
+        c"9697".as_ptr()
+    } else {
+        std::ptr::null()
+    }
+}
+
+/// Another world's country a pack number names (src/world_packs.c `WorldPacks_Info`): none (0),
+/// no other world installed.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPacks_Info(
+    _number: i32,
+    _world: *mut i32,
+    _file: *mut *const c_char,
+) -> i32 {
+    0
+}
+
+/// A save's pack number given to another world's country (src/world_packs.c
+/// `WorldPacks_UseAt`): none (0), no other world installed.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn WorldPacks_UseAt(
+    _number: i32,
+    _world: i32,
+    _file: *const c_char,
+) -> i32 {
+    0
 }
 
 /// A world's match rules' bits a career keeps (src/world_rules.c `WorldRules_CareerBits`):

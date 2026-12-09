@@ -13,6 +13,8 @@ publish = false
 [dependencies]
 # The manager's record of each season, the save's typed rows (`Oracle::season_records`).
 openswos_career_save_resource = { workspace = true }
+# A competition save's kind (`Oracle::write_competition_save`).
+openswos_competition_save_resource = { workspace = true }
 openswos_save_json_resource = { workspace = true }
 # Upstream's data files the oracle reads at its first lock (the appended contests).
 serde_json = { workspace = true }

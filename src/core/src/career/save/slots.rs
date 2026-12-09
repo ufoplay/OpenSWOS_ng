@@ -452,7 +452,7 @@ pub fn context_stage(buffer: &SlotBuffer) -> Option<Stage<StageStandingsRow>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::career::auto_advance::tests::started;
     use crate::career::roster::tests::career;
@@ -550,7 +550,7 @@ mod tests {
 
     /// A tournament's slot, its current stage `stage` of groups or a knockout: its state's
     /// first slot's.
-    fn tournament_slot(groups: bool, round: i16) -> SlotBuffer {
+    pub(crate) fn tournament_slot(groups: bool, round: i16) -> SlotBuffer {
         let mut state = TournamentState::from_image(&[0; STATE_LEN]);
         state.set_competition_type(TOURNAMENT);
         state.set_num_teams(TOURNAMENT_TEAMS);
