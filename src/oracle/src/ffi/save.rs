@@ -197,7 +197,6 @@ zero_states!(
     g_stateSeasons,
     g_stateRank0,
     g_stateChampions,
-    g_sqx,
     g_cupRecord,
     g_cpuRepl,
     g_contiMainCup,

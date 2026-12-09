@@ -117,7 +117,7 @@ struct Unit {
     renamed: Vec<String>,
     /// Its file's `static` variables the tests read and write, by name: the unit is compiled
     /// through a file of the oracle's that includes it unchanged and gives each one's address
-    /// ([`statics_file`]).
+    /// and size ([`statics_file`]).
     #[serde(default)]
     statics: Vec<String>,
 }
@@ -128,6 +128,10 @@ const RENAMED_PREFIX: &str = "upstream_";
 /// What the function giving a static's address is called: this, the unit's file stem, `_`, the
 /// static's name (`oracle_static_league_split_s_pend`).
 const STATIC_PREFIX: &str = "oracle_static_";
+
+/// What the function giving a static's size in bytes is called: this, the unit's file stem, `_`,
+/// the static's name (`oracle_static_size_squad_extras_s_cache`).
+const STATIC_SIZE_PREFIX: &str = "oracle_static_size_";
 
 /// What the file giving a unit's statics' addresses is called after: the unit's file stem, then
 /// this, in `OUT_DIR`.
@@ -307,7 +311,8 @@ fn main() {
 
 /// Writes into `out` the file `unit` is compiled through when it has statics, and returns it: the
 /// unit's file of the checkout in `upstream` included unchanged, then for each static a function
-/// giving its address ([`STATIC_PREFIX`], the file stem, the name).
+/// giving its address ([`STATIC_PREFIX`], the file stem, the name) and one its size
+/// ([`STATIC_SIZE_PREFIX`]).
 fn statics_file(upstream: &Path, out: &Path, unit: &Unit) -> PathBuf {
     let source = upstream.join(&unit.path);
     let stem = source
@@ -316,13 +321,16 @@ fn statics_file(upstream: &Path, out: &Path, unit: &Unit) -> PathBuf {
         .expect("a unit's file name");
     let mut text = format!(
         "/* The oracle's way to {}'s statics (src/oracle/build.rs): the file, unchanged, then each\n \
-         * static's address. */\n#include \"{}\"\n",
+         * static's address and size. */\n#include \"{}\"\n",
         unit.path,
         source.display()
     );
     for name in &unit.statics {
         text.push_str(&format!(
             "void *{STATIC_PREFIX}{stem}_{name}(void);\nvoid *{STATIC_PREFIX}{stem}_{name}(void) {{ return (void *)&{name}; }}\n"
+        ));
+        text.push_str(&format!(
+            "unsigned long {STATIC_SIZE_PREFIX}{stem}_{name}(void);\nunsigned long {STATIC_SIZE_PREFIX}{stem}_{name}(void) {{ return (unsigned long)sizeof {name}; }}\n"
         ));
     }
     let file = out.join(format!("{stem}{STATICS_SUFFIX}"));

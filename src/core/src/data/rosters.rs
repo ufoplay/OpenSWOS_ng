@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use openswos_common::TeamId;
-use openswos_team_json_resource::{EntryIds, TeamJsonDocument, team_checksum};
+use openswos_team_json_resource::{EntryExtras, EntryIds, TeamJsonDocument, team_checksum};
 use openswos_team_resource::{PLAYERS_PER_TEAM, Team};
 use openswos_world_package_resource::TEAMS_FOLDER;
 use uuid::Uuid;
@@ -41,6 +41,9 @@ pub struct RosterTeam {
     /// kept is not canonical: upstream does not offer it as what its id stands for, to a
     /// custom team or online (docs/TEAM_IDS.md §4). It plays all the same.
     pub canonical: bool,
+    /// Its players' years of birth and its players from place 17 on (a world's: upstream
+    /// `DataJson_LoadTeamBorn`, `DataJson_LoadTeamExtras`).
+    pub extras: EntryExtras,
 }
 
 /// The rosters, and every team by its identity and by its id.
@@ -114,6 +117,13 @@ impl Rosters {
                         continue;
                     }
                 };
+                let extras = match entry.extras() {
+                    Ok(extras) => extras,
+                    Err(source) => {
+                        problems.push(Location::field(&path, &field), Problem::Team(source));
+                        continue;
+                    }
+                };
                 let location = Location::field(&path, &field);
                 if let Some(first) = team_at.get(&team.id) {
                     problems.push(
@@ -161,6 +171,7 @@ impl Rosters {
                     team,
                     uuid: ids.team,
                     player_uuids: ids.players,
+                    extras,
                 });
             }
             rosters.by_file.insert(file.clone(), roster_index);

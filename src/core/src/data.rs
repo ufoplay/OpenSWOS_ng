@@ -424,6 +424,28 @@ mod tests {
     }
 
     #[test]
+    fn a_team_whose_player_past_16_does_not_convert_is_reported() {
+        let mut parts = parts();
+        let entry = roster_mut(&mut parts, "ENGLAND.json")
+            .file
+            .teams
+            .first_mut()
+            .expect("a team");
+        let mut extra = entry.players[0].clone();
+        extra.player_name = "ROSSI \u{3a9}".to_owned();
+        entry.extra_players = Some(vec![extra]);
+        let found = problems(parts);
+        let [converts, seed] = found.as_slice() else {
+            panic!("two problems: {found:?}");
+        };
+        assert!(
+            converts.starts_with("teams/ENGLAND.json: teams[0]: "),
+            "{converts}"
+        );
+        assert!(seed.ends_with("the rosters have no team (8, 0)"), "{seed}");
+    }
+
+    #[test]
     fn a_pool_player_must_be_a_player_of_a_team_of_the_rosters() {
         let mut parts = parts();
         for player in &mut parts.pool.players {

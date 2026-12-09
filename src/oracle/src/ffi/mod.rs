@@ -32,6 +32,7 @@ pub(crate) mod sim;
 pub(crate) mod sim_play;
 pub(crate) mod sim_result;
 pub(crate) mod sim_state;
+pub(crate) mod squad_extras;
 pub(crate) mod stage;
 pub(crate) mod stubs;
 pub(crate) mod style;
@@ -323,6 +324,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/team_pool_c.rs"));
     }
 
+    /// src/squad_extras.c.
+    pub(crate) mod squad_extras_c {
+        include!(concat!(env!("OUT_DIR"), "/squad_extras_c.rs"));
+    }
+
     /// src/world_finance.c.
     pub(crate) mod world_finance_c {
         include!(concat!(env!("OUT_DIR"), "/world_finance_c.rs"));
@@ -577,6 +583,7 @@ pub(crate) fn reset() {
     style::reset();
     world_rules::reset();
     world_finance::reset();
+    squad_extras::reset();
     black_box(stubs::PanicHaltLoop as extern "C-unwind" fn() -> !);
     black_box(
         bindings::league_playoffs_c::LeaguePlayoffs_Decide as unsafe extern "C-unwind" fn(_, _, _),
@@ -591,6 +598,10 @@ pub(crate) fn reset() {
     black_box(stubs::Tweaks_On as extern "C-unwind" fn(_) -> _);
     black_box(stubs::World_Current as extern "C-unwind" fn() -> _);
     black_box(world_finance::Int2Pounds as unsafe extern "C-unwind" fn(_, _));
+    black_box(
+        squad_extras::DataJson_LoadTeamExtras as unsafe extern "C-unwind" fn(_, _, _, _) -> _,
+    );
+    black_box(squad_extras::BTeam_Holds as extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::LeaguePhase_InstallCups as extern "C-unwind" fn(_));
     black_box(stubs::World_SyncSecondFiles as extern "C-unwind" fn());
     black_box(stubs::LeaguePhase_Sort as extern "C-unwind" fn() -> _);

@@ -113,19 +113,23 @@ struct Told {
 }
 
 impl WorldSquad for Told {
-    fn own_leaving(&mut self, _: &CareerState, slot: usize) {
+    fn own_leaving(&mut self, _: &mut CareerState, slot: usize) {
         self.leaving.push(u16::try_from(slot).expect("a record"));
     }
 
-    fn wage_facts(&self, _: &CareerState, _: usize) -> WageFacts {
+    fn wage_facts(&mut self, _: &CareerState, _: usize) -> WageFacts {
         WageFacts::default()
     }
 
-    fn market_pick(&mut self, _: u16, pick: u16, _: &mut Rng) -> u16 {
+    fn market_pick(&mut self, _: &CareerState, _: u16, pick: u16, _: &mut Rng) -> u16 {
         pick
     }
 
-    fn extra_player(&self, _: u16, _: u16) -> Option<ExtraPlayer> {
+    fn extra_player(&mut self, _: &CareerState, _: u16, _: u16) -> Option<ExtraPlayer> {
+        None
+    }
+
+    fn extra_record(&mut self, _: &CareerState, _: u16, _: u16) -> Option<&mut [u8; PLAYER_LEN]> {
         None
     }
 
@@ -133,7 +137,7 @@ impl WorldSquad for Told {
         false
     }
 
-    fn extra_left(&mut self, team: u16, index: u16, _: &[u8]) {
+    fn extra_left(&mut self, _: &mut CareerState, team: u16, index: u16, _: &[u8]) {
         self.extras.push((team, index));
     }
 

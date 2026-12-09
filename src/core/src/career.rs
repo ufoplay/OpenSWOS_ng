@@ -49,6 +49,7 @@ pub mod selection;
 pub mod session;
 pub mod slots;
 pub mod squad;
+pub mod squads;
 pub mod state;
 pub mod tables;
 pub mod team_file;

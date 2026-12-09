@@ -6,15 +6,16 @@
 //! (src/team_pool.c `TeamPool_ApplyToFile`), and the national teams a world of today renamed
 //! take their names today.
 
-use openswos_common::{ByteWriter, TeamFileNumber};
+use openswos_common::{ByteWriter, TeamFileNumber, TeamOrdinal};
 use openswos_team_resource::Team;
 use openswos_world_rules_resource::TodaysNames;
 
 use super::match_stats::Game;
+use super::squads::TeamExtras;
 use super::team_file::TeamFiles;
 use crate::competition::team_pool::{PoolSources, TeamPools};
 use crate::data::GameData;
-use crate::sim::RECORD_LEN;
+use crate::sim::{PLAYER_LEN, RECORD_LEN};
 
 /// The offset of a team record's name (`teamName`).
 const NAME_AT: usize = 5;
@@ -92,6 +93,42 @@ fn rename(names: &TodaysNames, number: u8, records: &mut [[u8; RECORD_LEN]]) {
     }
 }
 
+impl TeamExtras for GameFiles<'_> {
+    /// The players from place 17 on of country `number`'s roster's first team of ordinal
+    /// `ordinal`, their records (upstream reads its JSON's first entry of the ordinal).
+    fn extras(&self, number: u8, ordinal: u8) -> Vec<[u8; PLAYER_LEN]> {
+        let Some(country) = self.data.world().countries().get(TeamFileNumber(number)) else {
+            return Vec::new();
+        };
+        let Some(roster) = country
+            .roster
+            .as_deref()
+            .and_then(|file| self.data.rosters().roster(file))
+        else {
+            return Vec::new();
+        };
+        roster
+            .teams
+            .iter()
+            .find(|team| team.team.id.ordinal == TeamOrdinal(ordinal))
+            .and_then(|team| team.extras.extra_players.as_ref())
+            .map(|players| {
+                players
+                    .iter()
+                    .map(|extra| {
+                        let mut writer = ByteWriter::with_capacity(PLAYER_LEN);
+                        extra.player.write(&mut writer);
+                        writer
+                            .into_bytes()
+                            .try_into()
+                            .expect("a player record's bytes")
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
 impl TeamFiles for GameFiles<'_> {
     /// Country `number`'s roster's teams' records, in its order; none for a country of no
     /// roster, or no country.
@@ -160,7 +197,9 @@ impl PoolSources for GameFiles<'_> {
 
 #[cfg(test)]
 mod tests {
+    use openswos_team_json_resource::{EntryExtras, ExtraPlayer};
     use openswos_world_rules_resource as rules_file;
+    use uuid::Uuid;
 
     use super::*;
     use crate::career::state::CareerState;
@@ -223,6 +262,48 @@ mod tests {
         assert_eq!(files.records(NO_COUNTRY), None);
         assert_eq!(files.roster("ENGLAND.json"), files.records(ENGLAND.0));
         assert_eq!(files.roster("NONE.json"), None);
+    }
+
+    #[test]
+    fn a_club_s_players_past_16_are_its_roster_s_extra_players() {
+        let mut documents = teams();
+        let albania = documents.get_mut("ALBANIA.json").expect("Albania's roster");
+        let entry = albania.file.teams[1].clone();
+        let team = entry.to_team().expect("a team");
+        let player = team.players[3];
+        let extras = EntryExtras {
+            born: Default::default(),
+            extra_players: Some(vec![ExtraPlayer {
+                uuid: Uuid::nil(),
+                player,
+                born: None,
+            }]),
+        };
+        albania.file.teams[1] = entry.with_extras(&extras);
+        let world = World::from_package(&package()).expect("a valid world");
+        let data = GameData::new(world, &documents, pool(), tactics()).expect("valid game data");
+        let files = GameFiles::new(&data);
+        let mut writer = ByteWriter::with_capacity(PLAYER_LEN);
+        player.write(&mut writer);
+        let record: [u8; PLAYER_LEN] = writer.into_bytes().try_into().expect("a record");
+        assert_eq!(files.extras(ALBANIA.0, team.id.ordinal.0), vec![record]);
+        let first = albania_first_ordinal(&data);
+        assert_ne!(first, team.id.ordinal.0);
+        assert!(files.extras(ALBANIA.0, first).is_empty(), "none of its own");
+        assert!(files.extras(ALBANIA.0, u8::MAX).is_empty(), "no such team");
+        assert!(files.extras(NO_COUNTRY, 0).is_empty(), "no such country");
+    }
+
+    /// The ordinal of Albania's roster's first team.
+    fn albania_first_ordinal(data: &GameData) -> u8 {
+        data.rosters()
+            .roster("ALBANIA.json")
+            .and_then(|roster| roster.teams.first())
+            .expect("a team")
+            .team
+            .id
+            .ordinal
+            .0
     }
 
     #[test]

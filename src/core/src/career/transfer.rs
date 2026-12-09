@@ -33,7 +33,7 @@ use super::team_file::{
 };
 use super::trialist::{TrialistError, convert_other_to_trialist};
 use super::wages::{WageError, update_wage};
-use crate::sim::{MatchTeam, PLAYERS, RECORD_LEN};
+use crate::sim::{MatchTeam, PLAYER_LEN, PLAYERS, RECORD_LEN};
 
 /// A player record's offsets: his shirt, his position and face, his goals' columns, his form.
 const SHIRT_AT: usize = 2;
@@ -220,7 +220,17 @@ pub fn buy_player<F: TeamFiles, W: WorldSquad>(
     let reader = market.reader();
     let mut next = state.clone();
     remove_from_team(&mut next, (team, ordinal))?;
-    let source = player_of(&mut next, &reader, team, usize::from(ordinal))?;
+    let other = team != next.scalars.current_team_number && team != next.scalars.sel_team_number;
+    let source = if other && usize::from(ordinal) >= PLAYERS {
+        let player = market
+            .roster
+            .world
+            .extra_record(&next, team, u16::from(ordinal))
+            .ok_or(TeamFileError::Record(usize::from(ordinal), team))?;
+        Source::Extra(mark_bought(player))
+    } else {
+        Source::Held(player_of(&mut next, &reader, team, usize::from(ordinal))?)
+    };
     let players = checked(&next)?;
     let fielded = &next.scalars.current_match_players[..players];
     let free = (0..=u8::MAX)
@@ -233,12 +243,11 @@ pub fn buy_player<F: TeamFiles, W: WorldSquad>(
         .training_match_saved_players
         .get_mut(players)
         .ok_or(RosterError::Players(count))? = free;
-    let bytes = {
-        let player =
-            player_record_mut(&mut next, source).ok_or(TransferError::Record(source.record))?;
-        player[FACE_AT] |= TRIALIST_BIT;
-        player[GOALS_AT..GOALS_AT + GOALS_COLUMNS].fill(0);
-        *player
+    let bytes = match source {
+        Source::Held(source) => mark_bought(
+            player_record_mut(&mut next, source).ok_or(TransferError::Record(source.record))?,
+        ),
+        Source::Extra(bytes) => bytes,
     };
     let own = PlayerRef {
         team: if next.club_players_in_current() {
@@ -280,7 +289,7 @@ pub fn buy_player<F: TeamFiles, W: WorldSquad>(
         market
             .roster
             .world
-            .extra_left(team, u16::from(ordinal), &name);
+            .extra_left(&mut next, team, u16::from(ordinal), &name);
         *state = next;
         return Ok(slot);
     }
@@ -291,6 +300,22 @@ pub fn buy_player<F: TeamFiles, W: WorldSquad>(
         .after_sale(&mut next, team, u16::from(ordinal));
     *state = next;
     Ok(slot)
+}
+
+/// Where a player bought is.
+enum Source {
+    /// In a record the career holds.
+    Held(PlayerRef),
+    /// A world club's player past its 16, already marked ([`mark_bought`]): his record's bytes.
+    Extra([u8; PLAYER_LEN]),
+}
+
+/// The player record `player` of a player bought: marked a trialist, his goals cleared (where
+/// his team holds him); its bytes.
+fn mark_bought(player: &mut [u8; PLAYER_LEN]) -> [u8; PLAYER_LEN] {
+    player[FACE_AT] |= TRIALIST_BIT;
+    player[GOALS_AT..GOALS_AT + GOALS_COLUMNS].fill(0);
+    *player
 }
 
 /// A player record's name's bytes (`playerName[23]`).
@@ -531,17 +556,26 @@ mod tests {
     struct Sales(Vec<(u16, u16)>);
 
     impl WorldSquad for Sales {
-        fn own_leaving(&mut self, _: &CareerState, _: usize) {}
+        fn own_leaving(&mut self, _: &mut CareerState, _: usize) {}
 
-        fn wage_facts(&self, _: &CareerState, _: usize) -> WageFacts {
+        fn wage_facts(&mut self, _: &CareerState, _: usize) -> WageFacts {
             WageFacts::default()
         }
 
-        fn market_pick(&mut self, _: u16, pick: u16, _: &mut Rng) -> u16 {
+        fn market_pick(&mut self, _: &CareerState, _: u16, pick: u16, _: &mut Rng) -> u16 {
             pick
         }
 
-        fn extra_player(&self, _: u16, _: u16) -> Option<ExtraPlayer> {
+        fn extra_player(&mut self, _: &CareerState, _: u16, _: u16) -> Option<ExtraPlayer> {
+            None
+        }
+
+        fn extra_record(
+            &mut self,
+            _: &CareerState,
+            _: u16,
+            _: u16,
+        ) -> Option<&mut [u8; PLAYER_LEN]> {
             None
         }
 
@@ -549,7 +583,7 @@ mod tests {
             false
         }
 
-        fn extra_left(&mut self, _: u16, _: u16, _: &[u8]) {}
+        fn extra_left(&mut self, _: &mut CareerState, _: u16, _: u16, _: &[u8]) {}
 
         fn after_sale(&mut self, _: &mut CareerState, team: u16, slot: u16) {
             self.0.push((team, slot));

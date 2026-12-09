@@ -377,7 +377,7 @@ where
         prizes_pay,
         conti_tier,
     };
-    new_season_finances(state, params, (&mut *money, &*squad), term, rng)?;
+    new_season_finances(state, params, (&mut *money, &mut *squad), term, rng)?;
     components.financial_start(state, true);
     let held = state.clone();
     let prices = move |number: u16| held_prices(&held, number);

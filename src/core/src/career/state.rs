@@ -13,6 +13,7 @@ use thiserror::Error;
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 
 use super::selection::SELECTED_TEAMS;
+use super::squads::SquadsState;
 use super::world_money::MoneyState;
 use crate::competition::team_pool::TeamPools;
 use crate::competition::value::Prices;
@@ -55,6 +56,8 @@ pub struct WorldParts {
     pub keepers: KeeperDraws,
     /// Its club money's state.
     pub money: MoneyState,
+    /// Its squads beyond the 16.
+    pub squads: SquadsState,
 }
 
 /// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,

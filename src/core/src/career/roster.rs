@@ -28,7 +28,7 @@ use super::tables::TRIAL_POSITIONS;
 use super::trialist::{TrialistError, convert_to_trialist};
 use super::wages::{WageError, WageFacts, update_wage};
 use crate::competition::slot::{SLOT_LEN, SlotBuffer};
-use crate::sim::{CAREER_LINE_UP, MatchTeam, SimError};
+use crate::sim::{CAREER_LINE_UP, MatchTeam, PLAYER_LEN, SimError};
 use crate::world::TeamNumbering;
 
 pub use match_trialists::{add_match_trialist, adjust_for_trialists, new_player_place};
@@ -91,18 +91,28 @@ const NAME_LEN: usize = 23;
 pub trait WorldSquad {
     /// The club's player of record `slot` leaving it (`SquadExtras_OwnLeaving`): one of a world
     /// club's own players past its 16 listed as gone.
-    fn own_leaving(&mut self, state: &CareerState, slot: usize);
+    fn own_leaving(&mut self, state: &mut CareerState, slot: usize);
 
     /// What the world says of the club's player of record `slot`'s wage.
-    fn wage_facts(&self, state: &CareerState, slot: usize) -> WageFacts;
+    fn wage_facts(&mut self, state: &CareerState, slot: usize) -> WageFacts;
 
     /// The player of team `team` the career contest picks, its draw `pick` of the 16
     /// (`SquadExtras_MarketPick`: a world club's own players past its 16 as likely, by the second
     /// generator).
-    fn market_pick(&mut self, team: u16, pick: u16, rng: &mut Rng) -> u16;
+    fn market_pick(&mut self, state: &CareerState, team: u16, pick: u16, rng: &mut Rng) -> u16;
 
     /// Team `team`'s own player `pick` past its 16 (`SquadExtras_Player`), none without him.
-    fn extra_player(&self, team: u16, pick: u16) -> Option<ExtraPlayer>;
+    fn extra_player(&mut self, state: &CareerState, team: u16, pick: u16) -> Option<ExtraPlayer>;
+
+    /// Another team `team`'s player record `index` past its 16 where upstream's `GetPlayer`
+    /// reaches it (`SquadExtras_GetPlayer`, `SquadExtras_BenchRecord`), to change: none where
+    /// upstream reads past the team's record.
+    fn extra_record(
+        &mut self,
+        state: &CareerState,
+        team: u16,
+        index: u16,
+    ) -> Option<&mut [u8; PLAYER_LEN]>;
 
     /// Whether the club's player of record `slot` is one of a world's B team called up, of any
     /// kind (`BTeam_CalledKind`: none dropped for a match's trialists).
@@ -110,7 +120,7 @@ pub trait WorldSquad {
 
     /// Team `team`'s own player `index` past its 16, named `name`, bought (`SquadExtras_Bought`'s
     /// `SquadExtras_Left`: listed as gone).
-    fn extra_left(&mut self, team: u16, index: u16, name: &[u8]);
+    fn extra_left(&mut self, state: &mut CareerState, team: u16, index: u16, name: &[u8]);
 
     /// Team `team`'s player in record `slot` sold (bought by the club) and replaced by a trialist
     /// (`CpuRepl_AfterSale`: a world's option of one of the team's own players past its 16
@@ -144,17 +154,21 @@ pub struct ExtraPlayer {
 pub struct NoWorldSquad;
 
 impl WorldSquad for NoWorldSquad {
-    fn own_leaving(&mut self, _: &CareerState, _: usize) {}
+    fn own_leaving(&mut self, _: &mut CareerState, _: usize) {}
 
-    fn wage_facts(&self, _: &CareerState, _: usize) -> WageFacts {
+    fn wage_facts(&mut self, _: &CareerState, _: usize) -> WageFacts {
         WageFacts::default()
     }
 
-    fn market_pick(&mut self, _: u16, pick: u16, _: &mut Rng) -> u16 {
+    fn market_pick(&mut self, _: &CareerState, _: u16, pick: u16, _: &mut Rng) -> u16 {
         pick
     }
 
-    fn extra_player(&self, _: u16, _: u16) -> Option<ExtraPlayer> {
+    fn extra_player(&mut self, _: &CareerState, _: u16, _: u16) -> Option<ExtraPlayer> {
+        None
+    }
+
+    fn extra_record(&mut self, _: &CareerState, _: u16, _: u16) -> Option<&mut [u8; PLAYER_LEN]> {
         None
     }
 
@@ -162,7 +176,7 @@ impl WorldSquad for NoWorldSquad {
         false
     }
 
-    fn extra_left(&mut self, _: u16, _: u16, _: &[u8]) {}
+    fn extra_left(&mut self, _: &mut CareerState, _: u16, _: u16, _: &[u8]) {}
 
     fn after_sale(&mut self, _: &mut CareerState, _: u16, _: u16) {}
 

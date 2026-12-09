@@ -47,6 +47,8 @@ pub mod sim_result;
 #[cfg(not(oracle_unavailable))]
 pub mod split;
 #[cfg(not(oracle_unavailable))]
+pub mod squad_extras;
+#[cfg(not(oracle_unavailable))]
 pub mod stage;
 #[cfg(not(oracle_unavailable))]
 pub mod style;

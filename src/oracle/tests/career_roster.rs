@@ -122,22 +122,26 @@ const STARTERS: usize = 11;
 struct Told(Vec<u16>, Vec<u8>);
 
 impl WorldSquad for Told {
-    fn own_leaving(&mut self, _: &CareerState, slot: usize) {
+    fn own_leaving(&mut self, _: &mut CareerState, slot: usize) {
         self.0.push(u16::try_from(slot).expect("a record"));
     }
 
-    fn wage_facts(&self, _: &CareerState, slot: usize) -> WageFacts {
+    fn wage_facts(&mut self, _: &CareerState, slot: usize) -> WageFacts {
         WageFacts {
             own_extra: false,
             match_call_up: self.1.get(slot) == Some(&MATCH_CALL_UP),
         }
     }
 
-    fn market_pick(&mut self, _: u16, pick: u16, _: &mut Rng) -> u16 {
+    fn market_pick(&mut self, _: &CareerState, _: u16, pick: u16, _: &mut Rng) -> u16 {
         pick
     }
 
-    fn extra_player(&self, _: u16, _: u16) -> Option<ExtraPlayer> {
+    fn extra_player(&mut self, _: &CareerState, _: u16, _: u16) -> Option<ExtraPlayer> {
+        None
+    }
+
+    fn extra_record(&mut self, _: &CareerState, _: u16, _: u16) -> Option<&mut [u8; PLAYER_LEN]> {
         None
     }
 
@@ -145,7 +149,7 @@ impl WorldSquad for Told {
         self.1.get(slot).is_some_and(|&kind| kind != 0)
     }
 
-    fn extra_left(&mut self, _: u16, _: u16, _: &[u8]) {}
+    fn extra_left(&mut self, _: &mut CareerState, _: u16, _: u16, _: &[u8]) {}
 
     fn after_sale(&mut self, _: &mut CareerState, _: u16, _: u16) {}
 

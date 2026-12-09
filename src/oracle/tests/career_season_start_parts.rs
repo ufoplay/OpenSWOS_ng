@@ -265,7 +265,7 @@ proptest! {
             conti_tier: (tier >= 0).then(|| u16::try_from(tier & 0xFFFF).expect("a word")),
         };
         let mut ours = state.clone();
-        match new_season_finances(&mut ours, &params, (&mut NoWorldMoney, &NoWorldSquad), term, &mut rng) {
+        match new_season_finances(&mut ours, &params, (&mut NoWorldMoney, &mut NoWorldSquad), term, &mut rng) {
             Ok(()) => {}
             Err(SeasonMoneyError::Wage(WageError::Price { price, .. })) => {
                 prop_assert!(price >= STEPS, "a price within the steps refused");

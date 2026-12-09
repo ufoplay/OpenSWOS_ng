@@ -122,7 +122,7 @@ pub fn pick_contest_player<W: WorldSquad>(
         if team == club {
             continue;
         }
-        let pick = world.market_pick(team, rng.rand2() & PLAYER_MASK, rng);
+        let pick = world.market_pick(state, team, rng.rand2() & PLAYER_MASK, rng);
         if left != 0 {
             let player = if usize::from(pick) < PLAYERS {
                 let drawn = MatchTeam::selected(record);
@@ -132,7 +132,7 @@ pub fn pick_contest_player<W: WorldSquad>(
                     position_and_face: drawn.position_and_face(slot),
                 })
             } else {
-                world.extra_player(team, pick)
+                world.extra_player(state, team, pick)
             };
             let Some(player) = player else {
                 continue;

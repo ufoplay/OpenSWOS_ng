@@ -110,7 +110,7 @@ pub struct EuropeanTerm {
 pub fn new_season_finances<M: WorldMoney, W: WorldSquad>(
     state: &mut CareerState,
     params: &CareerParams,
-    (money, squad): (&mut M, &W),
+    (money, squad): (&mut M, &mut W),
     european: EuropeanTerm,
     rng: &mut Rng,
 ) -> Result<(), SeasonMoneyError> {
@@ -306,7 +306,7 @@ mod tests {
         new_season_finances(
             state,
             params,
-            (&mut NoWorldMoney, &NoWorldSquad),
+            (&mut NoWorldMoney, &mut NoWorldSquad),
             european,
             rng,
         )
