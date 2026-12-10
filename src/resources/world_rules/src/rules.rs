@@ -21,6 +21,7 @@ use crate::national_seasons::NationalSeasons;
 use crate::season::Season;
 use crate::simulated_cups::SimulatedCups;
 use crate::strings::Strings;
+use crate::super_cups::SuperCups;
 use crate::team_files::TeamFiles;
 use crate::team_pools::TeamPools;
 use crate::uefa_seeds::UefaSeeds;
@@ -70,11 +71,13 @@ pub enum RulesFileKind {
     Benches,
     /// `simulated_cups.json`.
     SimulatedCups,
+    /// `super_cups.json`.
+    SuperCups,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -96,6 +99,7 @@ impl RulesFileKind {
         Self::Finance,
         Self::Benches,
         Self::SimulatedCups,
+        Self::SuperCups,
     ];
 
     /// Its file name in `rules/`.
@@ -123,6 +127,7 @@ impl RulesFileKind {
             Self::Finance => Finance::FILE_NAME,
             Self::Benches => Benches::FILE_NAME,
             Self::SimulatedCups => SimulatedCups::FILE_NAME,
+            Self::SuperCups => SuperCups::FILE_NAME,
         }
     }
 
@@ -188,6 +193,8 @@ pub struct Rules {
     pub benches: Option<Benches>,
     /// `simulated_cups.json` (optional: none, no cup of the world's own simulated).
     pub simulated_cups: Option<SimulatedCups>,
+    /// `super_cups.json` (optional: none, no Super Cup).
+    pub super_cups: Option<SuperCups>,
 }
 
 impl Rules {
@@ -241,6 +248,9 @@ impl Rules {
             RulesFileKind::SimulatedCups => {
                 self.simulated_cups = Some(read(bytes).map_err(error)?);
             }
+            RulesFileKind::SuperCups => {
+                self.super_cups = Some(read(bytes).map_err(error)?);
+            }
         }
         Ok(())
     }
@@ -278,6 +288,7 @@ impl Rules {
             RulesFileKind::Finance => self.finance.as_ref().map(write),
             RulesFileKind::Benches => self.benches.as_ref().map(write),
             RulesFileKind::SimulatedCups => self.simulated_cups.as_ref().map(write),
+            RulesFileKind::SuperCups => self.super_cups.as_ref().map(write),
         }
     }
 }

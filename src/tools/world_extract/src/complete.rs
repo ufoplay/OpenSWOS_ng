@@ -23,6 +23,7 @@ mod national_cups;
 mod records;
 mod rules;
 mod simulated_cups;
+mod super_cups;
 
 pub use national_cups::{CupRow, cup_rows};
 

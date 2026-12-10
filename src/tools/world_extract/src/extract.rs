@@ -188,6 +188,7 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
         finance: None,
         benches: None,
         simulated_cups: None,
+        super_cups: None,
     })
 }
 

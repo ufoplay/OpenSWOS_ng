@@ -732,6 +732,7 @@ mod tests {
             finance: None,
             benches: None,
             simulated_cups: None,
+            super_cups: None,
         };
         let picked = checked(|problems| pick(&rules, problems)).expect("picked");
         assert!(picked.fixtures.odd_tournament_groups);

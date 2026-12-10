@@ -24,6 +24,7 @@ mod rules;
 mod schedules;
 mod simulated_cups;
 mod splits;
+mod super_cups;
 mod tables;
 mod texts;
 mod uefa_seeds;
@@ -38,7 +39,7 @@ use openswos_tmd_resource::TmdFileFormat;
 use openswos_world_package_resource::{BTeams, WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
     Benches, CopaQualifying, Finance, FinanceSettings, FirstSeasonFile, NationalSeasons,
-    RegionWeights, RuleSettings, SeasonEnd, SimulatedCups,
+    RegionWeights, RuleSettings, SeasonEnd, SimulatedCups, SuperCups,
 };
 
 pub use classes::Source;
@@ -164,6 +165,8 @@ pub struct World {
     benches: Option<Benches>,
     /// Its cups the game simulates (`rules/simulated_cups.json`), none for none.
     simulated_cups: Option<SimulatedCups>,
+    /// Its Super Cups (`rules/super_cups.json`), none for none.
+    super_cups: Option<SuperCups>,
     /// The contests it plays as league phases (`rules/league_phases.json`).
     league_phases: PhaseContests,
     /// Its national and league cups' draws (`rules/national_cups.json`), in their order.
@@ -618,6 +621,13 @@ impl World {
         self.simulated_cups.as_ref()
     }
 
+    /// Its Super Cups, the career club's ties played (`rules/super_cups.json`; upstream
+    /// src/world_supercup.c, World 2026-27's), none for a world without them.
+    #[must_use]
+    pub fn super_cups(&self) -> Option<&SuperCups> {
+        self.super_cups.as_ref()
+    }
+
     /// Its B teams and their countries' call-up rules (`competitions/bteams.json`; upstream
     /// src/bteam.c `load`, every world but 96/97), none for a world without them.
     #[must_use]
@@ -859,6 +869,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let finance = rules::finance(package.rules.finance.as_ref(), problems);
     let simulated_cups =
         simulated_cups::simulated_cups(package.rules.simulated_cups.as_ref(), problems);
+    let super_cups = super_cups::super_cups(package.rules.super_cups.as_ref(), problems);
     let team_pools = groups::team_pools(rules.team_pools, &package.teams, problems);
     let league_phases = phases::league_phases(rules.league_phases, problems);
     let national_cups = cups
@@ -925,6 +936,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         finance: finance?,
         benches: package.rules.benches.clone(),
         simulated_cups: simulated_cups?,
+        super_cups: super_cups?,
         league_phases: league_phases?,
         national_cups: national_cups??,
         uefa_seeds: uefa_seeds?,
@@ -1070,6 +1082,45 @@ mod tests {
         assert_eq!(
             invalid.0[0].problem,
             crate::validation::Problem::LevelCupRounds(0)
+        );
+    }
+
+    #[test]
+    fn a_world_s_super_cups_are_its_package_s_when_valid() {
+        let mut package = package();
+        assert_eq!(
+            World::from_package(&package)
+                .expect("a valid world")
+                .super_cups(),
+            None
+        );
+        let cups = rules_file::SuperCups {
+            comp_id: 249,
+            cups: Vec::new(),
+        };
+        package.rules.super_cups = Some(cups.clone());
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.super_cups(), Some(&cups));
+        package.rules.super_cups = Some(rules_file::SuperCups {
+            comp_id: 249,
+            cups: vec![rules_file::SuperCup {
+                league: rules_file::SuperCupLeague::Uefa,
+                seed: 0,
+                from_second_season: true,
+                early: true,
+                week: 58,
+                final_week: 58,
+                extra_time: false,
+                entrants: Vec::new(),
+                titles: [0, 0],
+                names: [String::new(), String::new()],
+                record: String::new(),
+            }],
+        });
+        let invalid = World::from_package(&package).expect_err("no entrants");
+        assert_eq!(
+            invalid.0[0].problem,
+            crate::validation::Problem::SuperCupEntrants(0)
         );
     }
 

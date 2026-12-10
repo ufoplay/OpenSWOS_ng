@@ -65,6 +65,39 @@ pub struct BakedWorld {
     pub benches: BakedBenches,
     /// Its level cup (`WorldData2627_CupD`: the Coppa Italia Serie D), none for none.
     pub level_cup: Option<BakedLevelCup>,
+    /// Its Super Cups (`WorldData2627_SuperCups`), in their order.
+    pub super_cups: Vec<BakedSuperCup>,
+}
+
+/// A world's Super Cup as upstream compiles it (include/world_supercup.h `WorldSuperCup`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedSuperCup {
+    /// `country`.
+    pub country: u8,
+    /// `seed`.
+    pub seed: u8,
+    /// `fromSeason`.
+    pub from_season: u8,
+    /// `early`.
+    pub early: u8,
+    /// `week`.
+    pub week: u8,
+    /// `finalWeek`.
+    pub final_week: u8,
+    /// `level`.
+    pub level: u8,
+    /// `n`.
+    pub n: u8,
+    /// `rule`.
+    pub rules: [u8; 4],
+    /// `first`: each club's file and ordinal.
+    pub first: [[u8; 2]; 4],
+    /// `title`.
+    pub titles: [u8; 2],
+    /// `name`: long, short.
+    pub names: [String; 2],
+    /// `record`.
+    pub record: String,
 }
 
 /// A world's level cup as upstream compiles it (include/world_cupd.h `WorldCupD`).

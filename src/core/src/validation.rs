@@ -487,6 +487,15 @@ pub enum Problem {
     /// A first season's cup of no rounds, or more than its state's 3 winners.
     #[error("a first season's cup of {0} rounds: 1 to 3")]
     FirstSeasonCupRounds(usize),
+    /// More Super Cups than a career keeps the season end's clubs of (16).
+    #[error("{0} Super Cups: 16 at most")]
+    SuperCups(usize),
+    /// A Super Cup of a league an earlier one is of (the career finds the first).
+    #[error("Super Cup {0} is of an earlier one's league")]
+    SuperCupLeagueTwice(usize),
+    /// A Super Cup of other than one match's 2 entrants or a final four's 4.
+    #[error("a Super Cup of {0} entrants: 2 or 4")]
+    SuperCupEntrants(usize),
 }
 
 /// One problem and where it is.

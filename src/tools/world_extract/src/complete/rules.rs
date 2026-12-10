@@ -26,6 +26,7 @@ use openswos_world_rules_resource::{
 
 use super::GLOBAL_TEAM_NUMBERS;
 use super::simulated_cups::simulated_cups;
+use super::super_cups::super_cups;
 use crate::error::ExtractError;
 use crate::extract::{OWN_COUNTRY_FIRST, country_detail};
 use crate::schedules::schedules;
@@ -318,6 +319,7 @@ pub(super) fn world_2627(
         finance: Some(finance()),
         benches: Some(benches(&baked.benches)),
         simulated_cups: simulated_cups(baked.level_cup.as_ref())?,
+        super_cups: super_cups(&baked.super_cups)?,
     })
 }
 
@@ -757,6 +759,7 @@ mod tests {
                 ],
             },
             level_cup: None,
+            super_cups: Vec::new(),
             promedio: vec![(
                 47,
                 vec![BakedPromedio {
@@ -904,6 +907,7 @@ mod tests {
             finance: None,
             benches: None,
             simulated_cups: None,
+            super_cups: None,
         }
     }
 

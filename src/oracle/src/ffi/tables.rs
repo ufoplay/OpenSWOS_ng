@@ -13,7 +13,7 @@ use super::bindings::{
 use super::stubs::{self, LIST_END};
 use crate::tables::{
     BakedBenches, BakedGroups, BakedLevelCup, BakedPlayoffs, BakedPool, BakedPromedio, BakedSplit,
-    BakedUefaSeeds, BakedWorld, CompetitionBase, CompetitionLists, CompiledNational,
+    BakedSuperCup, BakedUefaSeeds, BakedWorld, CompetitionBase, CompetitionLists, CompiledNational,
     CompiledString, CountryEntry, CupRecord, DefaultNames, DrawTables, FixtureSchedule,
     ListedRecord, TournamentRecord, WorldCupEntry,
 };
@@ -406,6 +406,7 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
         uefa_seeds: uefa_seeds(),
         benches: benches(),
         level_cup: level_cup(),
+        super_cups: super_cups(),
     })
 }
 
@@ -439,6 +440,43 @@ pub(crate) fn level_cup() -> Option<BakedLevelCup> {
                 text(short.cast_const()).unwrap_or_default(),
             ],
         })
+    }
+}
+
+/// World 2026-27's Super Cups as compiled, none outside a world.
+pub(crate) fn super_cups() -> Vec<BakedSuperCup> {
+    let mut count = 0;
+    // SAFETY: the accessor returns the static table (or null) of as many cups as it states,
+    // each one's names and record compiled strings.
+    unsafe {
+        let cups = world_data_c::WorldData2627_SuperCups(&raw mut count);
+        if cups.is_null() {
+            return Vec::new();
+        }
+        std::slice::from_raw_parts(cups, usize::try_from(count).unwrap_or_default())
+            .iter()
+            .map(|cup| {
+                let [long, short] = cup.name;
+                BakedSuperCup {
+                    country: cup.country,
+                    seed: cup.seed,
+                    from_season: cup.fromSeason,
+                    early: cup.early,
+                    week: cup.week,
+                    final_week: cup.finalWeek,
+                    level: cup.level,
+                    n: cup.n,
+                    rules: cup.rule,
+                    first: cup.first.map(|club| [club.countryNumber, club.teamOrdinal]),
+                    titles: cup.title,
+                    names: [
+                        text(long.cast_const()).unwrap_or_default(),
+                        text(short.cast_const()).unwrap_or_default(),
+                    ],
+                    record: text(cup.record).unwrap_or_default(),
+                }
+            })
+            .collect()
     }
 }
 

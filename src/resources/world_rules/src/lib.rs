@@ -22,6 +22,7 @@ pub mod rules;
 pub mod season;
 pub mod simulated_cups;
 pub mod strings;
+pub mod super_cups;
 pub mod team_files;
 pub mod team_pools;
 pub mod uefa_seeds;
@@ -59,6 +60,7 @@ pub use simulated_cups::{
     LevelCupTie, RoundHost, SimulatedCups, TieSide, TieWinner,
 };
 pub use strings::Strings;
+pub use super_cups::{EntrantRule, SuperCup, SuperCupEntrant, SuperCupLeague, SuperCups};
 pub use team_files::{SecondFile, TeamFiles, TodaysName, TodaysNames};
 pub use team_pools::{TeamPool, TeamPools};
 pub use uefa_seeds::{UEFA_SEASONS, UefaAssociation, UefaClub, UefaSeeds};
