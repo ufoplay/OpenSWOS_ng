@@ -155,7 +155,7 @@ impl PlayoffState {
     }
 
     /// Whether entrant `a` is better placed than `b` (`k_better`: the lower priority).
-    fn better(&self, a: u8, b: u8) -> bool {
+    pub(super) fn better(&self, a: u8, b: u8) -> bool {
         self.priority(a) < self.priority(b)
     }
 
@@ -491,15 +491,18 @@ pub fn game_rule(spec: &[u8], round: u8) -> Option<(u8, u8)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::competition::world_playoff::{ContestKind, Entrant, StageTitle, TieResult};
 
     /// A round: its ties' members, legs, host, level, pairing, gap.
-    type Round<'a> = (&'a [u8], u8, u8, u8, u8, u8);
+    pub(in crate::competition::world_playoff) type Round<'a> = (&'a [u8], u8, u8, u8, u8, u8);
 
     /// A play-off of `entrants` entrants, its rounds.
-    fn spec(entrants: u8, rounds: &[Round<'_>]) -> Vec<u8> {
+    pub(in crate::competition::world_playoff) fn spec(
+        entrants: u8,
+        rounds: &[Round<'_>],
+    ) -> Vec<u8> {
         let mut bytes = vec![
             1,
             entrants,
@@ -519,8 +522,8 @@ mod tests {
     }
 
     /// A contest of `count` entrants: entrant `n`'s team word `0x0100 + n`, priority `n`,
-    /// points `50 - 3n`, global number `200 + n`; no tie decided.
-    fn contest(count: u8) -> PlayoffState {
+    /// points `100 - 3n`, global number `200 + n`; no tie decided.
+    pub(in crate::competition::world_playoff) fn contest(count: u8) -> PlayoffState {
         let mut state = PlayoffState {
             kind: Some(ContestKind::Spec),
             count,
@@ -536,7 +539,7 @@ mod tests {
             *entrant = Entrant {
                 team: 0x0100 + index,
                 priority: u8::try_from(index).expect("32"),
-                points: 50 - 3 * index,
+                points: 100 - 3 * index,
                 global: 200 + index,
                 ..Entrant::default()
             };

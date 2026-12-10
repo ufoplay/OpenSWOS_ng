@@ -1260,6 +1260,8 @@ path = "src/world_playoff.c"
 functions = [
     "WorldPlayoff_WinnerOf", "WorldPlayoff_ItalianResult", "WorldPlayoff_StageTitle",
     "WorldPlayoff_PlayedTie", "WorldPlayoff_PlayedTitle", "WorldPlayoff_RestoreEarlyTable",
+    "WorldPlayoff_LevelWinner", "WorldPlayoff_TieDecided", "WorldPlayoff_RoundStringIndex",
+    "WorldPlayoff_ArrangeNextRound", "WorldPlayoff_RoundName", "WorldPlayoff_RoundSize",
 ]
 renamed = [
     "WorldPlayoff_Reset", "WorldPlayoff_WinnerOf", "WorldPlayoff_ItalianResult",
@@ -1279,11 +1281,12 @@ variables = ["upstream_g_worldPlayoff", "upstream_g_worldStageTitle"]
 # alone) the oracle's stub writing the table a test sets.
 # The pack's knockouts (M8 #6i5a: `k_games`, `k_members`, `k_build`, `k_waiting`, `k_club_res`,
 # `k_done`; the stage knockout kept, `s_pendStage`) and their build (M8 #6i5b: `k_make_ex`,
-# `spec_playoff`; the contest's names, `s_kName`, `s_kShort`).
+# `spec_playoff`; the contest's names, `s_kName`, `s_kShort`). The contest's play's hooks (M8
+# #6i6a: the contest's first round, `first_round`; the round's places, `s_pairs`).
 statics = [
     "group_tie", "group_placement", "c_playoff", "s_tieName", "s_pName", "k_games", "k_members",
     "k_build", "k_waiting", "k_club_res", "k_done", "s_pendStage", "k_make_ex", "spec_playoff",
-    "s_kName", "s_kShort",
+    "s_kName", "s_kShort", "first_round", "s_pairs",
 ]
 
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the

@@ -5,12 +5,15 @@
 //! the contest's state kept with the career and what the season end reads of it; #6i4: the
 //! contests built at the league's end, a group's and the fixed tiers'; #6i5: the pack's
 //! knockouts, round by round, and their build (a play-off made the club's contest, at the
-//! league's end or as a stage ends, and its next part).
+//! league's end or as a stage ends, and its next part); #6i6: the contest played as the game's
+//! cup (a level tie's winner, its decided ties, its next round arranged and sized, its rounds'
+//! names).
 
 mod build;
 mod fixed_tiers;
 mod group_contests;
 mod knockout;
+mod play;
 mod queries;
 mod spec;
 mod state;
@@ -24,6 +27,7 @@ pub use self::knockout::{
     GAMES, GameRound, RESULT_FINALIST, RESULT_KNOCKED_OUT, RESULT_QUARTER_FINAL, RESULT_SEMI_FINAL,
     RESULT_WINNERS, game_rule, games, round_rule,
 };
+pub use self::play::{EntriesChanged, EntryLabel, LevelSide, PlayOff, TitleDecided};
 pub use self::queries::{ContestWinner, ItalianContest, NO_TEAM, PlayedHost, spec_of, stage_title};
 pub use self::spec::{first_tie, round_at, round_ties, rounds};
 pub use self::state::{

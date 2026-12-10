@@ -88,6 +88,8 @@ pub mod world_finance;
 #[cfg(not(oracle_unavailable))]
 pub mod world_playoff;
 #[cfg(not(oracle_unavailable))]
+pub mod world_playoff_hooks;
+#[cfg(not(oracle_unavailable))]
 pub mod world_rules;
 
 #[cfg(not(oracle_unavailable))]

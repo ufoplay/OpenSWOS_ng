@@ -8,7 +8,7 @@
 //! `Career_AutoAdvanceInternationalCompetitionFixtures` writes (renamed for this unit alone),
 //! the league cup played early the stub of `WorldCups_PlayLeagueCupEarly`. The pack's knockouts
 //! (M8 #6i5a: [`knockout`]) and their build (M8 #6i5b: [`make`]) likewise, World 2026-27's
-//! leagues answering.
+//! leagues answering; the contest's play's hooks (M8 #6i6a: [`hooks`]).
 
 use super::bindings::league_playoffs_c as playoffs;
 use super::bindings::world_cups_c as cups;
@@ -23,6 +23,8 @@ use crate::world_playoff::{
     TableRowSetup, TitleAfter,
 };
 use std::ffi::c_void;
+
+pub(crate) mod hooks;
 
 unsafe extern "C" {
     /// The address of `group_tie` (`static int32_t group_tie(const LeaguePlayoffs *, int32_t,
@@ -664,6 +666,23 @@ fn table_row(setup: &TableRowSetup) -> TableRow {
     }
 }
 
+/// `g_worldStageTitle` now.
+fn titles() -> [TitleAfter; 3] {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    unsafe { (&raw const playoff::upstream_g_worldStageTitle).as_ref() }
+        .expect("a global")
+        .map(|title| -> TitleAfter {
+            (
+                title.season,
+                title.done,
+                title.team,
+                title.glob,
+                title.clubResult,
+                title.pidx1,
+            )
+        })
+}
+
 /// See [`crate::Oracle::world_playoff_knockout`].
 pub(crate) fn knockout(setup: &KnockoutSetup, op: KnockoutOp) -> KnockoutAfter {
     // SAFETY: plain writes and reads of globals the lock's holder owns, put back after;
@@ -728,19 +747,7 @@ pub(crate) fn knockout(setup: &KnockoutSetup, op: KnockoutOp) -> KnockoutAfter {
         for (index, slot) in round.iter_mut().enumerate() {
             *slot = [state.tieA[index], state.tieB[index], state.tieT[index]];
         }
-        let titles = (&raw const playoff::upstream_g_worldStageTitle)
-            .as_ref()
-            .expect("a global")
-            .map(|title| -> TitleAfter {
-                (
-                    title.season,
-                    title.done,
-                    title.team,
-                    title.glob,
-                    title.clubResult,
-                    title.pidx1,
-                )
-            });
+        let titles = titles();
         let after = KnockoutAfter {
             result,
             list,

@@ -19,8 +19,10 @@ use openswos_career_save_resource::CareerScalars;
 use openswos_rng::Rng;
 use thiserror::Error;
 
+mod later;
 mod progress;
 
+pub use later::{change_later, relabel_later, retire_later};
 pub use progress::{record_bracket, record_league, reset_progress};
 
 use super::finances::{FinanceError, WorldMoney, deduct_weeks};
