@@ -211,14 +211,16 @@ const NO_STATE: u8 = 0xFF;
 #[unsafe(no_mangle)]
 pub(crate) static mut g_stateCup: u8 = NO_STATE;
 
-/// A world's Super Cups (src/world_baked.c `World_SuperCups`): none.
+/// A world's Super Cups (src/world_baked.c `World_SuperCups`): World 2026-27's while a test runs
+/// upstream's ([`super::super_cup`]), else none.
+///
+/// # Safety
+///
+/// `count` is null or the caller's count.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn World_SuperCups(count: *mut i32) -> *const c_void {
-    if !count.is_null() {
-        // SAFETY: the caller's count.
-        unsafe { count.write(0) };
-    }
-    std::ptr::null()
+pub(crate) unsafe extern "C-unwind" fn World_SuperCups(count: *mut i32) -> *const c_void {
+    // SAFETY: the caller's.
+    unsafe { super::super_cup::world_super_cups(count) }
 }
 
 /// A world's Coppa Italia Serie D (src/world_baked.c `World_CupD`): World 2026-27's while a test

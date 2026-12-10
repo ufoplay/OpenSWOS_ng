@@ -61,6 +61,8 @@ pub mod stage;
 #[cfg(not(oracle_unavailable))]
 pub mod style;
 #[cfg(not(oracle_unavailable))]
+pub mod super_cup;
+#[cfg(not(oracle_unavailable))]
 pub mod table;
 pub mod tables;
 #[cfg(not(oracle_unavailable))]

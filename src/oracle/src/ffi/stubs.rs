@@ -2125,10 +2125,19 @@ pub(crate) extern "C-unwind" fn WorldPlayoff_CareerLeagueEnded() -> i32 {
 }
 
 /// Whether a world's Serie D cup's tie holds the play-offs' slot (src/world_cupd.c
-/// `CupD_InSlot4`): no world here.
+/// `CupD_InSlot4`): no world here, but its tie while a test of upstream's Super Cups sets it
+/// ([`super::super_cup`]).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn CupD_InSlot4() -> i32 {
-    0
+    super::super_cup::level_cup_in_slot()
+}
+
+/// The week of a world's Serie D cup's tie decided this season (src/world_cupd.c
+/// `CupD_DecidedWeek`): none, but the week a test of upstream's Super Cups sets
+/// ([`super::super_cup`]).
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn CupD_DecidedWeek() -> i32 {
+    super::super_cup::level_cup_decided_week()
 }
 
 /// Whether a world's Super Cup's tie holds the play-offs' slot (src/world_supercup.c
@@ -2140,10 +2149,11 @@ pub(crate) extern "C-unwind" fn SuperCup_InSlot4() -> i32 {
 }
 
 /// Whether the 2026 Intercontinental Cup's tie holds the play-offs' slot (src/ic2026.c
-/// `Ic2026_InSlot4`): no world here.
+/// `Ic2026_InSlot4`): no world here, but its tie while a test of upstream's Super Cups sets it
+/// ([`super::super_cup`]).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Ic2026_InSlot4() -> i32 {
-    0
+    super::super_cup::first_season_cup_in_slot()
 }
 
 /// The career calendar's cache's bytes (src/career_key_cache.c `KEY_CACHE_BUF_SIZE`).

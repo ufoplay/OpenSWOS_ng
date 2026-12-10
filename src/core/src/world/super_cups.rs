@@ -5,10 +5,8 @@
 use openswos_world_rules_resource::{SuperCup, SuperCups};
 
 use super::rules::at;
+use crate::competition::super_cup::MAX;
 use crate::validation::{Field, Problem, Problems};
-
-/// The Super Cups a career keeps the season end's clubs of (`WORLD_SUPERCUPS_MAX`).
-const MAX: usize = 16;
 
 /// A Super Cup's entrants: one match's, a final four's (`WorldSuperCup` `n`).
 const ENTRANTS: [usize; 2] = [2, 4];

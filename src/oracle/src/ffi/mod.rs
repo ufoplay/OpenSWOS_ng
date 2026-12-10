@@ -40,6 +40,7 @@ pub(crate) mod squad_extras;
 pub(crate) mod stage;
 pub(crate) mod stubs;
 pub(crate) mod style;
+pub(crate) mod super_cup;
 pub(crate) mod table;
 pub(crate) mod tables;
 pub(crate) mod team_pool;
@@ -371,6 +372,11 @@ mod bindings {
     /// src/ic2026.c: a world's first season's cup, renamed `upstream_*`.
     pub(crate) mod ic2026_c {
         include!(concat!(env!("OUT_DIR"), "/ic2026_c.rs"));
+    }
+
+    /// src/world_supercup.c: a world's Super Cups, renamed `upstream_*`.
+    pub(crate) mod world_supercup_c {
+        include!(concat!(env!("OUT_DIR"), "/world_supercup_c.rs"));
     }
 
     /// src/world_rules.c.

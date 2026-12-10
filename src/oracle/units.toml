@@ -682,6 +682,60 @@ renamed = [
 variables = ["upstream_g_ic2026"]
 statics = ["s_rec"]
 
+# A world's Super Cups (M8 #6e3b: World 2026-27's ten). Renamed `upstream_*`, its state too (the
+# save's stub of `g_worldSuperCup` answers the other units); a test runs upstream's in World
+# 2026-27 (`ffi::super_cup::apply`: `World_SuperCups` its baked table). Its calls into the
+# career's slots are renamed and recorded as the level cup's (`ffi::level_cup`); the season end's
+# top table (`LeaguePlayoffs_TopTable`) renamed, the test's; the other world cups' answers about
+# the slot (`CupD_InSlot4`, `CupD_DecidedWeek`, `Ic2026_InSlot4`) the oracle's stubs, the test's.
+[[unit]]
+path = "src/world_supercup.c"
+functions = [
+    "SuperCup_Reset",
+    "SuperCup_TableEnded",
+    "SuperCup_CupEnded",
+    "SuperCup_HoldersEnded",
+    "SuperCup_SeasonStart",
+    "SuperCup_Step",
+    "SuperCup_TieDecided",
+    "SuperCup_UefaTie",
+    "SuperCup_InSlot4",
+    "SuperCup_RestoreSlot",
+    "SuperCup_RowNames",
+    "SuperCup_RoundStringIndex",
+    "SuperCup_RecordLine",
+    "SuperCup_RecordKind",
+    "SuperCup_WinnersLine",
+]
+renamed = [
+    "SuperCup_Reset",
+    "SuperCup_TableEnded",
+    "SuperCup_CupEnded",
+    "SuperCup_HoldersEnded",
+    "SuperCup_SeasonStart",
+    "SuperCup_Step",
+    "SuperCup_TieDecided",
+    "SuperCup_UefaTie",
+    "SuperCup_InSlot4",
+    "SuperCup_RestoreSlot",
+    "SuperCup_RowNames",
+    "SuperCup_RoundStringIndex",
+    "SuperCup_RecordLine",
+    "SuperCup_RecordKind",
+    "SuperCup_WinnersLine",
+    "Career_RetireSlotCalendarEntries",
+    "Career_SetCurrentCompetitionSlot",
+    "Career_LoadCompetitionSlotStateFromBuffer",
+    "Career_StoreCompetitionSlotStateToBuffer",
+    "DIY_BuildTeamSelectionPointerCache",
+    "DIY_UpdateCompetitionProgressOrAdvanceSlot",
+    "AppendTeamsToSelectionFromTmdOrTeamFile",
+    "LeaguePlayoffs_TopTable",
+    "g_worldSuperCup",
+]
+variables = ["upstream_g_worldSuperCup"]
+statics = ["s_rec"]
+
 # A world's squads of 30 (M8 #6d1). Renamed `upstream_*`: the oracle's stubs of their names
 # answer the other units (1996-97's game: none); a test runs upstream's in World 2026-27
 # (`ffi::squad_extras::apply`: the clubs' players past their 16 the test's,

@@ -20,6 +20,7 @@ pub mod schedule;
 pub mod slot;
 pub mod slot_cup;
 pub mod start;
+pub mod super_cup;
 pub mod table;
 pub mod team_pool;
 pub mod tournament;
