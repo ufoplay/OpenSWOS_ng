@@ -27,6 +27,7 @@ use openswos_core::competition::league_phase::{
 };
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::start::Pitch;
+use openswos_core::competition::states::ContestHost;
 use openswos_core::competition::table::{Score, TableTeams, TeamNumbers};
 use openswos_core::competition::tournament::{
     Advance, ResetNames, STATE_LEN, SeedRoom, TournamentStart, TournamentState, next_stage,
@@ -249,6 +250,10 @@ impl PhaseHost for Recorder {
             i32::from(stage),
             teams.to_vec(),
         ));
+    }
+
+    fn state_contest(&mut self) -> Option<ContestHost<'_>> {
+        None
     }
 }
 

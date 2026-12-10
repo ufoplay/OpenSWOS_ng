@@ -22,7 +22,7 @@ use crate::career::slots::CareerSlot;
 use crate::career::state::CareerState;
 use crate::competition::cup::{CupHooks, cup_fixture, next_round};
 use crate::competition::league::split::{Split, SplitState, day_left};
-use crate::competition::league::{LeagueRules, fixture};
+use crate::competition::league::{Components, LeagueRules, fixture};
 use crate::competition::league_phase::CLUBS as PHASE_CLUBS;
 use crate::competition::league_phase::{PhaseContests, PhaseHost};
 use crate::competition::results::Played;
@@ -311,7 +311,15 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                 splits: self.play.splits,
                 phases: self.play.phases,
             };
-            let next = fixture(competition, &rules, &mut *self.play.split, self.held)?;
+            let next = fixture(
+                competition,
+                (&rules, tournament.comp_id()),
+                &mut Components {
+                    split: &mut *self.play.split,
+                    phase: &mut *self.play.host,
+                },
+                self.held,
+            )?;
             if !computers(state, row_sides(competition, (next.home(), next.away())))? {
                 return Ok(());
             }
@@ -480,7 +488,14 @@ impl<R: CareerLoads> Day<'_, '_, R> {
             record_league(
                 state,
                 (competition, tournament),
-                (&rules, &mut *self.play.split, held),
+                (
+                    &rules,
+                    &mut Components {
+                        split: &mut *self.play.split,
+                        phase: &mut *self.play.host,
+                    },
+                    held,
+                ),
                 friendly,
             )?;
             reset_progress(competition);
@@ -1032,8 +1047,11 @@ pub(super) mod tests {
         };
         let next = fixture(
             &mut playing,
-            &rules,
-            &mut SplitState::default(),
+            (&rules, 0),
+            &mut Components {
+                split: &mut SplitState::default(),
+                phase: &mut Quiet,
+            },
             &Held::new(&state, false),
         )
         .expect("the next fixture");

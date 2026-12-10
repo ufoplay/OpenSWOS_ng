@@ -181,7 +181,8 @@ pub(super) fn slot(stage: u16) -> Result<usize, LoadError> {
     }
 }
 
-/// A stage of groups started as a league, then a league phase's draw.
+/// A stage of groups started as a league, then a league phase's draw and the state contest's
+/// calendar.
 fn group_stage(
     state: &mut TournamentState,
     competition: &mut RunningCompetition,
@@ -241,10 +242,14 @@ fn group_stage(
     competition.set_comp_id(state.comp_id());
     competition.set_num_teams_in_stage(state.num_teams());
     league_phase::stage_start(competition, rules.phases, table_teams, host)?;
+    if let Some(contest) = host.state_contest() {
+        let world = contest.world(state.comp_id());
+        contest.career.stage_start(&world, competition);
+    }
     Ok(())
 }
 
-/// A knockout stage started as a cup.
+/// A knockout stage started as a cup, the state contest's fixed draw over the game's.
 fn knockout_stage(
     state: &mut TournamentState,
     competition: &mut RunningCompetition,
@@ -278,6 +283,10 @@ fn knockout_stage(
         competition.set_cup_team(team, state.team(team));
     }
     knockout_draw(state, competition, stage, rules, teams, host, rng)?;
+    if let Some(contest) = host.state_contest() {
+        let world = contest.world(state.comp_id());
+        contest.career.knockout_start(&world, competition);
+    }
     competition.set_start_month(state.slot_month(stage, 0).cast_signed());
     cup::bracket(competition, teams)?;
     competition.set_round_iterator(state.has_groups());

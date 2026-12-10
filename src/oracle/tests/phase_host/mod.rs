@@ -3,6 +3,7 @@
 //! it is asked of a competition that plays no league phase).
 
 use openswos_core::competition::league_phase::{CLUBS, Cards, CareerResult, PhaseHost};
+use openswos_core::competition::states::ContestHost;
 use openswos_core::competition::table::Score;
 
 /// The quiet world around a league phase.
@@ -39,4 +40,8 @@ impl PhaseHost for Quiet {
     fn phase_ended(&mut self, _competition: u8, _order: &[u16; CLUBS], _points: &[u16; CLUBS]) {}
 
     fn knockout_drawn(&mut self, _competition: u8, _stage: i16, _teams: &[u16]) {}
+
+    fn state_contest(&mut self) -> Option<ContestHost<'_>> {
+        None
+    }
 }

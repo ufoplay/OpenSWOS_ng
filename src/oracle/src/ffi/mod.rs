@@ -644,6 +644,7 @@ pub(crate) fn reset() {
     league_split::reset();
     league_playoffs::reset();
     league_phase::reset();
+    states::reset();
     uefa_coef::reset();
     sim_play::reset();
     rng::reset();

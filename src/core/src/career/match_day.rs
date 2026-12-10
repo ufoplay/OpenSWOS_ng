@@ -449,7 +449,13 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         let begun = begin_fixture(
             competition,
             tournament,
-            (&rules, &mut *self.play.split),
+            (
+                &rules,
+                &mut Components {
+                    split: &mut *self.play.split,
+                    phase: &mut *self.play.host,
+                },
+            ),
             self.held,
         )?;
         if let Some(line_up) = selector.played_line_up(competition, false, squad_changes) {

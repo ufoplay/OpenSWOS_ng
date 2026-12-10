@@ -2315,9 +2315,11 @@ variables = []
 # A world's state championships at the season end (M8 #6f2): the SWOS 96/97 Mod's statesim and
 # ripool as upstream keeps them, and src/states.c's glue over them. The glue renamed
 # `upstream_*`, its states and the pools' too (the save's stubs of `RI_STATE`, `g_stateCup` and
-# the others answer the other units, as the oracle's stubs of `States_*` do); a test runs
-# upstream's in World 2026-27 (`ffi::states::season_end`: `World_States` its baked table,
-# `World_TeamPools` its pools).
+# the others answer the other units, as the oracle's stubs of `States_*` do: none, or upstream's
+# while a test plays a state contest, `ffi::states::engine`, M8 #6f3c); a test runs upstream's
+# in World 2026-27 (`ffi::states::season_end`: `World_States` its baked table,
+# `World_TeamPools` its pools; its contest's hooks `ffi::states::hook`, their lists' statics
+# read and written).
 [[unit]]
 path = "src/state_sim.c"
 functions = ["ss_season"]

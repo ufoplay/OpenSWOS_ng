@@ -78,6 +78,31 @@ pub struct ContestWorld<'a> {
     pub tournament: u8,
 }
 
+/// The career's state contest as the engine's host lends it (upstream src/states.c's globals
+/// and `career_states`).
+#[derive(Debug)]
+pub struct ContestHost<'a> {
+    /// The world's state contests' competition id (`COMPID_stateContest`).
+    pub comp_id: u8,
+    /// The career club's country's state championships: none for a national coach, or a
+    /// country of none.
+    pub states: Option<&'a StateCountry>,
+    /// The career's states.
+    pub career: &'a mut StatesState,
+}
+
+impl<'a> ContestHost<'a> {
+    /// The world around the contest while the tournament of id `tournament` is under way.
+    #[must_use]
+    pub fn world(&self, tournament: u8) -> ContestWorld<'a> {
+        ContestWorld {
+            comp_id: self.comp_id,
+            states: self.states,
+            tournament,
+        }
+    }
+}
+
 /// Why the contest's calendar cannot be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ContestError {

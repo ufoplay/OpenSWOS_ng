@@ -306,7 +306,13 @@ fn play_league<N: TableTeams, R: CareerSquads>(
     let played = begin_result(
         competition,
         tournament,
-        (&rules, &mut *play.split),
+        (
+            &rules,
+            &mut Components {
+                split: &mut *play.split,
+                phase: &mut *play.host,
+            },
+        ),
         results,
         play.names,
         rng,
@@ -800,6 +806,7 @@ pub(crate) mod tests {
     use crate::competition::results::{MatchSetup, Sides};
     use crate::competition::schedule::{Pair, Schedules};
     use crate::competition::start::Pitch;
+    use crate::competition::states::ContestHost;
     use crate::competition::table::Score;
     use crate::competition::tournament::{
         ResetNames, SEEDS, TournamentRecord, TournamentStart, start_tournament,
@@ -1065,6 +1072,10 @@ pub(crate) mod tests {
         fn phase_ended(&mut self, _: u8, _: &[u16; CLUBS], _: &[u16; CLUBS]) {}
 
         fn knockout_drawn(&mut self, _: u8, _: i16, _: &[u16]) {}
+
+        fn state_contest(&mut self) -> Option<ContestHost<'_>> {
+            None
+        }
     }
 
     /// No league phase.

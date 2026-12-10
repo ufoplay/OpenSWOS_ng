@@ -3,6 +3,7 @@
 //! function stub records what the tests need to see, or panics as upstream halts.
 
 use super::bindings::league_phase_c as phase;
+use super::bindings::states_c;
 use super::bindings::world_rules_c as rules;
 use super::world_rules;
 use std::ffi::{c_char, c_int, c_void};
@@ -798,14 +799,14 @@ pub(crate) extern "C-unwind" fn LeaguePhase_StageDays(
 }
 
 /// A world's state championship counts its stage's own matches (src/states.c
-/// `States_StageDays`): none here.
+/// `States_StageDays`): upstream's while a test plays a state contest, else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn States_StageDays(
-    _comp_id: u8,
-    _groups: u16,
-    _per_group: u16,
-) -> i32 {
-    0
+pub(crate) extern "C-unwind" fn States_StageDays(comp_id: u8, groups: u16, per_group: u16) -> i32 {
+    super::states::engine(
+        // SAFETY: upstream's, its arguments passed on; the lock's holder calls.
+        || unsafe { states_c::upstream_States_StageDays(comp_id, groups, per_group) },
+        0,
+    )
 }
 
 /// A world's league phase starts its stage of groups (src/league_phase.c
@@ -832,14 +833,21 @@ pub(crate) extern "C-unwind" fn LeaguePhase_KnockoutDraw(diy: *mut u8, teams: u1
 }
 
 /// A world's state championship starts its stage of groups (src/states.c
-/// `States_StageStart`: its calendar): none here.
+/// `States_StageStart`: its calendar): upstream's while a test plays a state contest, else
+/// none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn States_StageStart() {}
+pub(crate) extern "C-unwind" fn States_StageStart() {
+    // SAFETY: upstream's; the lock's holder calls.
+    super::states::engine(|| unsafe { states_c::upstream_States_StageStart() }, ());
+}
 
 /// A world's state championship starts its knockout (src/states.c `States_KnockoutStart`: its
-/// fixed draw): none here.
+/// fixed draw): upstream's while a test plays a state contest, else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn States_KnockoutStart() {}
+pub(crate) extern "C-unwind" fn States_KnockoutStart() {
+    // SAFETY: upstream's; the lock's holder calls.
+    super::states::engine(|| unsafe { states_c::upstream_States_KnockoutStart() }, ());
+}
 
 /// A world's league phase at a stage of groups' end (src/league_phase.c
 /// `LeaguePhase_GroupsEnd`: its play-off ties): upstream's in a league-phase world a test sets,
@@ -858,14 +866,23 @@ pub(crate) extern "C-unwind" fn LeaguePhase_GroupsEnd(diy: *mut u8, after: i32) 
 pub(crate) extern "C-unwind" fn Conti_GroupsEnd(_diy: *mut u8, _after: i32) {}
 
 /// A world's state championship at a stage of groups' end (src/states.c `States_GroupsEnd`):
-/// none here.
+/// upstream's while a test plays a state contest, else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn States_GroupsEnd(_diy: *mut u8, _after: i32) {}
+pub(crate) extern "C-unwind" fn States_GroupsEnd(diy: *mut u8, after: i32) {
+    // SAFETY: upstream's, its arguments passed on; the lock's holder calls.
+    super::states::engine(
+        || unsafe { states_c::upstream_States_GroupsEnd(diy, after) },
+        (),
+    );
+}
 
 /// A world's state championship at its knockout's end (src/states.c `States_KnockoutEnd`):
-/// none here.
+/// upstream's while a test plays a state contest, else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn States_KnockoutEnd() {}
+pub(crate) extern "C-unwind" fn States_KnockoutEnd() {
+    // SAFETY: upstream's; the lock's holder calls.
+    super::states::engine(|| unsafe { states_c::upstream_States_KnockoutEnd() }, ());
+}
 
 /// The bytes of a tactics record (`sizeof(TeamTactics)`).
 const TACTICS_LEN: usize = 370;
@@ -1994,10 +2011,15 @@ pub(crate) extern "C-unwind" fn LeaguePhase_Pair(team1: *mut *mut u8, team2: *mu
     unsafe { phase::upstream_LeaguePhase_Pair(team1, team2) }
 }
 
-/// See [`LeaguePhase_Pair`].
+/// A world's state championship's match (src/states.c `States_Pair`: its calendar's):
+/// upstream's while a test plays a state contest, else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn States_Pair(_team1: *mut *mut u8, _team2: *mut *mut u8) -> i32 {
-    0
+pub(crate) extern "C-unwind" fn States_Pair(team1: *mut *mut u8, team2: *mut *mut u8) -> i32 {
+    // SAFETY: upstream's, its arguments passed on; the lock's holder calls.
+    super::states::engine(
+        || unsafe { states_c::upstream_States_Pair(team1, team2) },
+        0,
+    )
 }
 
 /// See [`LeaguePhase_Pair`].

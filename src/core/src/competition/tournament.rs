@@ -30,7 +30,7 @@ pub use world_tournament::WorldTournament;
 
 use thiserror::Error;
 
-use super::league_phase::{self, PhaseContests};
+use super::league_phase::{self, PhaseContests, PhaseHost};
 use super::running::{RunningCompetition, TeamBytes};
 use super::start::{LoadedTeam, copied, defaults as common, low_word, months};
 use super::value::strength;
@@ -161,8 +161,9 @@ pub fn reset(state: &mut TournamentState, default_name: &[u8]) {
 /// Each stage's matches, their months and the teams' strength (upstream
 /// `DIYTournament_RecalculateMatchesPerTeam`): the tournament under way from its first stage,
 /// and `competition`, the stage under way, not yet. A stage of `phases`' league phase counts its
-/// own matchdays ([`league_phase::stage_days`], `LeaguePhase_StageDays`); a world's state
-/// championships (`States_StageDays`) join with their component (M5 #9).
+/// own matchdays ([`league_phase::stage_days`], `LeaguePhase_StageDays`), the first stage of
+/// `host`'s state contest its calendar's days (`StatesState::stage_days`, `States_StageDays`:
+/// over the league phase's).
 ///
 /// # Errors
 ///
@@ -172,7 +173,7 @@ pub fn reset(state: &mut TournamentState, default_name: &[u8]) {
 pub fn recalculate(
     state: &mut TournamentState,
     competition: &mut RunningCompetition,
-    phases: &PhaseContests,
+    (phases, host): (&PhaseContests, &mut dyn PhaseHost),
     teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
 ) -> Result<(), StagesError> {
     let stage_count = state.total_matches_in_round();
@@ -185,12 +186,17 @@ pub fn recalculate(
             let matches = stage_matches(state, stage)?;
             let days = (state.slot_is_league_format(stage) != 0)
                 .then(|| {
-                    league_phase::stage_days(
-                        phases,
+                    let (id, groups, per_group) = (
                         state.comp_id(),
                         state.slot_groups(stage),
                         state.slot_teams_per_group(stage),
-                    )
+                    );
+                    let phase = league_phase::stage_days(phases, id, groups, per_group);
+                    let contest = host.state_contest().and_then(|contest| {
+                        let world = contest.world(id);
+                        contest.career.stage_days(&world, groups, per_group)
+                    });
+                    contest.or(phase)
                 })
                 .flatten();
             Ok(days.unwrap_or(matches))
@@ -300,6 +306,7 @@ mod tests {
     use openswos_team_resource::TeamControls;
 
     use super::*;
+    use crate::competition::league_phase::NoPhaseHost;
 
     /// No league phase.
     const NO_PHASES: &PhaseContests = &PhaseContests::none();
@@ -370,7 +377,13 @@ mod tests {
         state.set_end_month(0x58);
         let mut competition = RunningCompetition::default();
         competition.set_is_active(1);
-        recalculate(&mut state, &mut competition, NO_PHASES, teams).expect("counted");
+        recalculate(
+            &mut state,
+            &mut competition,
+            (NO_PHASES, &mut NoPhaseHost),
+            teams,
+        )
+        .expect("counted");
         let matches: Vec<u16> = (0..4).map(|stage| state.slot_matches(stage)).collect();
         assert_eq!(matches, [3, 2, 1, 2]);
         assert_eq!(competition.is_active(), 0, "the stage not yet under way");
@@ -403,7 +416,7 @@ mod tests {
         recalculate(
             &mut state,
             &mut RunningCompetition::default(),
-            NO_PHASES,
+            (NO_PHASES, &mut NoPhaseHost),
             teams,
         )
         .expect("counted");
@@ -422,7 +435,7 @@ mod tests {
         recalculate(
             &mut state,
             &mut RunningCompetition::default(),
-            NO_PHASES,
+            (NO_PHASES, &mut NoPhaseHost),
             teams,
         )
         .expect("counted");
@@ -443,7 +456,7 @@ mod tests {
             let error = recalculate(
                 &mut state,
                 &mut RunningCompetition::default(),
-                NO_PHASES,
+                (NO_PHASES, &mut NoPhaseHost),
                 teams,
             )
             .expect_err("refused");
@@ -489,7 +502,7 @@ mod tests {
         let error = recalculate(
             &mut state,
             &mut RunningCompetition::default(),
-            NO_PHASES,
+            (NO_PHASES, &mut NoPhaseHost),
             |_| None,
         )
         .expect_err("no teams");

@@ -193,7 +193,32 @@ pub struct HookRead {
     pub competition: Box<[u8; crate::running::IMAGE_LEN]>,
 }
 
+/// The career club's state contest the engine plays (src/states.c's globals as a career that
+/// plays it sets them; its lists a new session's).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineSetup {
+    /// `RI_STATE.ovr`.
+    pub overrides: [[u16; 16]; 20],
+    /// `g_stateCup`.
+    pub played: u8,
+    /// `_selTeamNumber` while a hook runs.
+    pub career_team: u16,
+}
+
 impl Oracle {
+    /// The engine's state-contest hooks (`States_StageDays`, `States_StageStart`, `States_Pair`,
+    /// `States_GroupsEnd`, `States_KnockoutStart`, `States_KnockoutEnd`) upstream's from now on,
+    /// under `setup`'s globals and World 2026-27's tables (the lock's reset: none again).
+    pub fn set_state_contest(&mut self, setup: &EngineSetup) {
+        ffi::states::set_engine(setup);
+    }
+
+    /// The state contest's lists now: the played ranking, the merit order, the round's list.
+    #[must_use]
+    pub fn state_contest_lists(&mut self) -> ContestLists {
+        ffi::states::lists()
+    }
+
     /// `setup`'s hook of the state contest, World 2026-27's tables answering.
     #[must_use]
     pub fn states_hook(&mut self, setup: &HookSetup) -> HookRead {

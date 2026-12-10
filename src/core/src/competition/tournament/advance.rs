@@ -157,8 +157,9 @@ pub fn next_stage(
 
 /// The tournament's current stage ended (upstream `DIY_SyncCompetitionTeamGridOrBuildBracket`,
 /// [`next_stage`]'s own part): a stage of groups' teams ranked, a knockout's winners put first,
-/// into the order the next stage draws from (as [`next_stage`]); the stage's progress kept,
-/// nothing loaded.
+/// into the order the next stage draws from (as [`next_stage`]); the state contest's merit
+/// order and played ranking kept after a stage of groups, its ties' winners before a
+/// knockout's are put first; the stage's progress kept, nothing loaded.
 ///
 /// # Errors
 ///
@@ -182,7 +183,15 @@ pub fn end_stage(
         if let Some(final_table) = final_table {
             league_phase::seed_knockouts(state, &final_table, rng);
         }
+        if let Some(contest) = host.state_contest() {
+            let world = contest.world(state.comp_id());
+            contest.career.groups_end(&world, state, competition);
+        }
     } else {
+        if let Some(contest) = host.state_contest() {
+            let world = contest.world(state.comp_id());
+            contest.career.knockout_end(&world, competition);
+        }
         knockout_end(state, competition, stage, ranking, &league, table_teams)?;
     }
     Ok(())

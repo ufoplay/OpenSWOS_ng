@@ -19,7 +19,7 @@ mod splits;
 mod phase_host;
 
 use openswos_core::competition::league::Components;
-use openswos_core::competition::league_phase::PhaseContests;
+use openswos_core::competition::league_phase::{NoPhaseHost, PhaseContests};
 use phase_host::Quiet;
 
 /// No league phase.
@@ -483,7 +483,15 @@ fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
         let what = format!("match {number}");
         let before = *ours.image();
         if walking {
-            let next = fixture(&mut ours, &rules, &mut state, &Numbered(&teams));
+            let next = fixture(
+                &mut ours,
+                (&rules, tournament.comp_id()),
+                &mut Components {
+                    split: &mut state,
+                    phase: &mut NoPhaseHost,
+                },
+                &Numbered(&teams),
+            );
             if let Err(error) = &next {
                 prop_assert!(refused_past_pairs(error), "{}: {:?}", what, error);
                 return Ok(());

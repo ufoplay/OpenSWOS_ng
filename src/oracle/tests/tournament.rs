@@ -17,7 +17,7 @@ mod tournaments;
 
 mod phase_host;
 
-use openswos_core::competition::league_phase::PhaseContests;
+use openswos_core::competition::league_phase::{NoPhaseHost, PhaseContests};
 use phase_host::Quiet;
 
 /// No league phase.
@@ -172,7 +172,7 @@ proptest! {
         }
         let before = *ours.image();
         let mut ours_competition = RunningCompetition::from_image(&competition);
-        let counted = recalculate(&mut ours, &mut ours_competition, NO_PHASES, loader(&teams, &career_team));
+        let counted = recalculate(&mut ours, &mut ours_competition, (NO_PHASES, &mut NoPhaseHost), loader(&teams, &career_team));
         // Stages of no match in all: upstream's months run on past its memory.
         prop_assume!(counted.is_ok(), "{:?}", counted);
         let (after, competition_after) = Oracle::lock().recalculate_tournament(&RecalculateSetup {

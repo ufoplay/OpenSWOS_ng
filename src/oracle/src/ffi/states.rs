@@ -10,9 +10,13 @@ use super::bindings::team_pool_c as pool;
 use super::{league, play, stubs, tables, tournament};
 use crate::season_end::PoolSetup;
 use crate::states::{
-    ContestHook, ContestLists, ContestRead, ContestRecord, ContestSetup, HookRead, HookSetup,
-    MERIT_LEN, ROUND_LEN, SeasonEndSetup, SeasonEnded, StatePoolsSetup, StatesSetup,
+    ContestHook, ContestLists, ContestRead, ContestRecord, ContestSetup, EngineSetup, HookRead,
+    HookSetup, MERIT_LEN, RANKING_LEN, ROUND_LEN, SeasonEndSetup, SeasonEnded, StatePoolsSetup,
+    StatesSetup,
 };
+
+/// A list's place of no club (`s_sb`'s 0xFF).
+const NONE: u8 = 0xFF;
 use crate::tables::BakedStates;
 
 unsafe extern "C" {
@@ -31,6 +35,76 @@ unsafe extern "C" {
     /// The address of `s_sb` (`uint8_t[48]`).
     #[link_name = "oracle_static_states_s_sb"]
     fn round() -> *mut [u8; ROUND_LEN];
+}
+
+/// The career club's team word while the engine's state-contest hooks are upstream's (none:
+/// they are none).
+static mut ENGINE: Option<u16> = None;
+
+/// See [`crate::Oracle::set_state_contest`].
+pub(crate) fn set_engine(setup: &EngineSetup) {
+    // SAFETY: plain writes to globals and statics the lock's holder owns, each static its
+    // declared size.
+    unsafe {
+        let state = (&raw mut pools::upstream_RI_STATE)
+            .as_mut()
+            .expect("a global");
+        state.ovr = setup.overrides;
+        states_c::upstream_g_stateCup = setup.played;
+        states_c::upstream_g_stateRank0 = [0; RANKING_LEN];
+        *merit() = [0; MERIT_LEN];
+        *merit_count() = 0;
+        *round() = [NONE; ROUND_LEN];
+        stubs::set_second_files(&[]);
+        ENGINE = Some(setup.career_team);
+    }
+}
+
+/// No state contest in the engine (the lock's reset).
+pub(crate) fn reset() {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { ENGINE = None };
+}
+
+/// `call` under the career club's state contest's globals (its team word the selected team's,
+/// no national coach, World 2026-27's tables answering), put back after; `none` while no test
+/// plays one.
+pub(crate) fn engine<T>(call: impl FnOnce() -> T, none: T) -> T {
+    // SAFETY: plain reads and writes of globals the lock's holder owns, put back after.
+    unsafe {
+        let Some(career_team) = ENGINE else {
+            return none;
+        };
+        let held = (
+            stubs::_selTeamNumber,
+            stubs::_isNationalSelector,
+            stubs::WORLD_2627_TABLES,
+        );
+        stubs::_selTeamNumber = career_team;
+        stubs::_isNationalSelector = 0;
+        stubs::WORLD_2627_TABLES = true;
+        let answer = call();
+        (
+            stubs::_selTeamNumber,
+            stubs::_isNationalSelector,
+            stubs::WORLD_2627_TABLES,
+        ) = held;
+        answer
+    }
+}
+
+/// See [`crate::Oracle::state_contest_lists`].
+pub(crate) fn lists() -> ContestLists {
+    // SAFETY: plain reads of a global and statics the lock's holder owns, each static its
+    // declared size.
+    unsafe {
+        ContestLists {
+            ranking: states_c::upstream_g_stateRank0,
+            merit: *merit(),
+            merit_count: *merit_count(),
+            round: *round(),
+        }
+    }
 }
 
 /// See [`crate::Oracle::states_hook`].

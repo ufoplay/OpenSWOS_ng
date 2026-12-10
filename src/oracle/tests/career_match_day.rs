@@ -44,9 +44,9 @@ use openswos_core::career::play_offs::PlayOffsError;
 use openswos_core::career::selection::SELECTED_TEAMS;
 use openswos_core::career::state::{CareerState, Contests};
 use openswos_core::career::trophies::{Class, Played};
-use openswos_core::competition::league::LeagueRules;
 use openswos_core::competition::league::split::SplitState;
-use openswos_core::competition::league_phase::PhaseContests;
+use openswos_core::competition::league::{Components, LeagueRules};
+use openswos_core::competition::league_phase::{NoPhaseHost, PhaseContests};
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::schedule::Schedule;
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
@@ -199,7 +199,14 @@ fn prepare(ours: &mut Ours<'_, '_>, index: usize, recorded: bool) {
         record_league(
             &mut ours.state,
             (&mut competition, &TournamentState::default()),
-            (&rules, &mut SplitState::default(), &NoTeams),
+            (
+                &rules,
+                &mut Components {
+                    split: &mut SplitState::default(),
+                    phase: &mut NoPhaseHost,
+                },
+                &NoTeams,
+            ),
             false,
         )
         .expect("the league's fixtures recorded");
@@ -265,7 +272,14 @@ fn the_league_s_calendar_records_as_upstream_s() {
                 let recorded = record_league(
                     &mut ours.state,
                     (&mut ours.competition, &ours.tournament),
-                    (&rules, &mut SplitState::default(), &NoTeams),
+                    (
+                        &rules,
+                        &mut Components {
+                            split: &mut SplitState::default(),
+                            phase: &mut NoPhaseHost,
+                        },
+                        &NoTeams,
+                    ),
                     friendly,
                 );
                 if reset && recorded.is_ok() {

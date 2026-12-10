@@ -224,7 +224,7 @@ pub fn play_league_fixture<R: MatchResults + CachePlayed>(
     (selector, play): (Selector, PlayMatch<'_, R>),
     rng: &mut Rng,
 ) -> Result<Outcome<Fixture>, FixtureError> {
-    let begun = begin_fixture(competition, tournament, (rules, components.split), teams)?;
+    let begun = begin_fixture(competition, tournament, (rules, &mut *components), teams)?;
     if selector.played() {
         let game = league_game(competition)?;
         let Some(played) = play(&game, begun.sides, results) else {

@@ -13,6 +13,7 @@ use thiserror::Error;
 
 use super::{CLUBS, Calendar, CalendarError, Format, PhaseRow, Progress, draw, pots, rank};
 use crate::competition::running::RunningCompetition;
+use crate::competition::states::ContestHost;
 use crate::competition::table::{Line, Score, TableTeams};
 use crate::competition::tournament::TournamentState;
 
@@ -186,11 +187,15 @@ pub trait PhaseHost {
     /// A knockout stage after the league phase drawn: its clubs' team words, 16 at most
     /// (upstream `UefaCoef_Draw`, `UefaPrize_Stage`).
     fn knockout_drawn(&mut self, competition: u8, stage: i16, teams: &[u16]);
+
+    /// The career's state contest, whose hooks the engine calls beside the league phase's
+    /// (upstream src/states.c); none for a world of none.
+    fn state_contest(&mut self) -> Option<ContestHost<'_>>;
 }
 
 /// The world around a league phase of a world that plays none (World 1996-97): nothing of it is
 /// asked; were it asked, each team file its own country, the first season, a club's pot its
-/// value, no prize, no cards, nothing told.
+/// value, no prize, no cards, nothing told, no state contest.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct NoPhaseHost;
 
@@ -224,6 +229,10 @@ impl PhaseHost for NoPhaseHost {
     fn phase_ended(&mut self, _competition: u8, _order: &[u16; CLUBS], _points: &[u16; CLUBS]) {}
 
     fn knockout_drawn(&mut self, _competition: u8, _stage: i16, _teams: &[u16]) {}
+
+    fn state_contest(&mut self) -> Option<ContestHost<'_>> {
+        None
+    }
 }
 
 /// Why a league phase cannot be played on.
@@ -671,7 +680,7 @@ pub fn knockout_drawn(
 /// the first season.
 #[cfg(test)]
 pub(crate) mod testing {
-    use super::{CLUBS, Cards, CareerResult, PhaseHost, Score};
+    use super::{CLUBS, Cards, CareerResult, ContestHost, PhaseHost, Score};
 
     /// The quiet world around a league phase.
     #[derive(Debug, Default)]
@@ -708,6 +717,10 @@ pub(crate) mod testing {
         }
 
         fn knockout_drawn(&mut self, _competition: u8, _stage: i16, _teams: &[u16]) {}
+
+        fn state_contest(&mut self) -> Option<ContestHost<'_>> {
+            None
+        }
     }
 }
 
@@ -833,6 +846,10 @@ mod tests {
 
         fn knockout_drawn(&mut self, _competition: u8, stage: i16, teams: &[u16]) {
             self.drawn.push((stage, teams.to_vec()));
+        }
+
+        fn state_contest(&mut self) -> Option<ContestHost<'_>> {
+            None
         }
     }
 

@@ -185,7 +185,7 @@ pub fn start_tournament(
     if stages != STAGES {
         state.set_slot_num_teams(stages, state.slot_division_factor(stages - 1));
     }
-    recalculate(state, competition, start.phases, &teams)?;
+    recalculate(state, competition, (start.phases, &mut *host), &teams)?;
     load(
         state,
         competition,

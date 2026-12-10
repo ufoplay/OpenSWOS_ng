@@ -13,7 +13,7 @@ mod simulation;
 mod stages;
 
 pub use contest::ContestSlot;
-pub use stages::{ContestError, ContestLists, ContestWorld, MERIT, ROUND_LIST};
+pub use stages::{ContestError, ContestHost, ContestLists, ContestWorld, MERIT, ROUND_LIST};
 
 use openswos_world_rules_resource::{StateCountry, TeamPool};
 

@@ -17,6 +17,7 @@ use openswos_core::competition::rules_library::league_check;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::schedule::Pair;
 use openswos_core::competition::start::{LoadedTeam, Pitch};
+use openswos_core::competition::states::ContestHost;
 use openswos_core::competition::table::{Score, TableTeams, TeamNumbers};
 use openswos_core::competition::tournament::TournamentState;
 use openswos_core::sim::SimError;
@@ -670,4 +671,8 @@ impl PhaseHost for Quiet {
     fn phase_ended(&mut self, _competition: u8, _order: &[u16; CLUBS], _points: &[u16; CLUBS]) {}
 
     fn knockout_drawn(&mut self, _competition: u8, _stage: i16, _teams: &[u16]) {}
+
+    fn state_contest(&mut self) -> Option<ContestHost<'_>> {
+        None
+    }
 }

@@ -19,6 +19,7 @@ use crate::competition::league_phase::{self, PhaseContests, PhaseError, PhaseHos
 use crate::competition::results::{MatchResults, MatchSetup, Sides, Venue};
 use crate::competition::running::{IMAGE_LEN, PHASE_MONTHS, RunningCompetition, STANDINGS_ROWS};
 use crate::competition::schedule::Schedule;
+use crate::competition::states::ContestError;
 use crate::competition::table::{Line, Score, TableTeams, record, sort_groups};
 use crate::competition::tournament::TournamentState;
 use crate::sim::SimError;
@@ -100,6 +101,9 @@ pub enum PlayError {
     /// A league phase's team or match unknown.
     #[error(transparent)]
     Phase(#[from] PhaseError),
+    /// The state contest's calendar not read.
+    #[error(transparent)]
+    Contest(#[from] ContestError),
     /// A round robin of another size than the league's groups.
     #[error("a round robin of {schedule} clubs for groups of {groups}")]
     WrongSchedule {
@@ -160,9 +164,11 @@ pub enum PlayError {
 
 /// The fixture the league plays next (upstream `getCurrentFixtureTeamPtrs`): from a split on,
 /// the split's (its stage frozen first when due, the table sorted by `teams`' names, by the
-/// team's identity; [`split`](super::split)); otherwise the current pair of `rules`' round
-/// robin in the current group, each side the row of its place, its sides the other way round in
-/// every other cycle.
+/// team's identity; [`split`](super::split)); a league phase's its draw's; the first stage of
+/// the state contest of `components`' host its calendar's while it is the tournament of id
+/// `tournament` (`StatesState::pair`); otherwise the current pair of `rules`' round robin in
+/// the current group, each side the row of its place, its sides the other way round in every
+/// other cycle.
 ///
 /// # Errors
 ///
@@ -171,15 +177,21 @@ pub enum PlayError {
 /// over, or a place is past the order or names no row (nothing written then).
 pub fn fixture(
     competition: &mut RunningCompetition,
-    rules: &LeagueRules<'_>,
-    state: &mut SplitState,
+    (rules, tournament): (&LeagueRules<'_>, u8),
+    components: &mut Components<'_>,
     teams: &impl TableTeams,
 ) -> Result<Fixture, PlayError> {
-    if let Some((home, away)) = split::pair(competition, rules.splits, state, teams)? {
+    if let Some((home, away)) = split::pair(competition, rules.splits, components.split, teams)? {
         return Ok(Fixture { home, away });
     }
     if let Some((home, away)) = league_phase::pair(competition, rules.phases)? {
         return Ok(Fixture { home, away });
+    }
+    if let Some(contest) = components.phase.state_contest() {
+        let world = contest.world(tournament);
+        if let Some((home, away)) = contest.career.pair(&world, competition)? {
+            return Ok(Fixture { home, away });
+        }
     }
     let groups = competition.total_matches_in_round();
     let schedule = rules.schedule.ok_or(PlayError::NoSchedule(groups))?;
@@ -325,7 +337,7 @@ pub fn play_result(
     let played = begin_result(
         competition,
         tournament,
-        (rules, components.split),
+        (rules, &mut *components),
         results,
         teams,
         rng,
@@ -376,12 +388,12 @@ pub struct Begun {
 pub fn begin_result(
     competition: &mut RunningCompetition,
     tournament: &mut TournamentState,
-    (rules, split): (&LeagueRules<'_>, &mut SplitState),
+    (rules, components): (&LeagueRules<'_>, &mut Components<'_>),
     results: &mut impl MatchResults,
     teams: &impl TableTeams,
     rng: &mut Rng,
 ) -> Result<LeagueResult, PlayError> {
-    let begun = begin_fixture(competition, tournament, (rules, split), teams)?;
+    let begun = begin_fixture(competition, tournament, (rules, components), teams)?;
     fixture_result(competition, &begun, results, rng)
 }
 
@@ -422,10 +434,15 @@ pub fn fixture_result(
 pub fn begin_fixture(
     competition: &mut RunningCompetition,
     tournament: &mut TournamentState,
-    (rules, split): (&LeagueRules<'_>, &mut SplitState),
+    (rules, components): (&LeagueRules<'_>, &mut Components<'_>),
     teams: &impl TableTeams,
 ) -> Result<Begun, PlayError> {
-    let fixture = fixture(competition, rules, split, teams)?;
+    let fixture = fixture(
+        competition,
+        (rules, tournament.comp_id()),
+        components,
+        teams,
+    )?;
     competition.set_match_started(1);
     keep_progress(competition, tournament);
     let venue = if competition.play_each_team() == NEUTRAL_ROUNDS {
@@ -731,6 +748,7 @@ mod tests {
 
     use super::*;
     use crate::competition::league::{DivisionStart, LeagueRecord, start_division};
+    use crate::competition::league_phase::NoPhaseHost;
     use crate::competition::schedule::{Pair, Schedules};
     use crate::competition::start::{LoadedTeam, Pitch};
     use crate::competition::table::Score;
@@ -845,8 +863,11 @@ mod tests {
     ) -> Result<Fixture, PlayError> {
         fixture(
             competition,
-            &rules(schedule),
-            &mut SplitState::default(),
+            (&rules(schedule), 0),
+            &mut Components {
+                split: &mut SplitState::default(),
+                phase: &mut NoPhaseHost,
+            },
             &name,
         )
     }
@@ -1200,7 +1221,15 @@ mod tests {
         assert_eq!(order, [0, 3, 1, 2]);
         // No split: no round robin to play.
         assert_eq!(
-            fixture(&mut started(), &plain(), &mut SplitState::default(), &name,),
+            fixture(
+                &mut started(),
+                (&plain(), 0),
+                &mut Components {
+                    split: &mut SplitState::default(),
+                    phase: &mut NoPhaseHost,
+                },
+                &name,
+            ),
             Err(PlayError::NoSchedule(4))
         );
     }

@@ -9,8 +9,7 @@ use super::{
     REPLAY, ROUND, SECOND_LEG, TOTAL, byte, stride,
 };
 use crate::career::state::CareerState;
-use crate::competition::league::split::SplitState;
-use crate::competition::league::{LeagueRules, advance, fixture};
+use crate::competition::league::{Components, LeagueRules, advance, fixture};
 use crate::competition::league_phase;
 use crate::competition::running::{RunningCompetition, STANDINGS_ROWS, StandingsRow};
 use crate::competition::table::{Line, TableTeams};
@@ -279,17 +278,17 @@ fn league_entry(
 pub fn record_league(
     state: &mut CareerState,
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
-    (rules, split, teams): (&LeagueRules<'_>, &mut SplitState, &impl TableTeams),
+    (rules, components, teams): (&LeagueRules<'_>, &mut Components<'_>, &impl TableTeams),
     friendly: bool,
 ) -> Result<(), CalendarError> {
-    split.walking = true;
+    components.split.walking = true;
     let walked = walk_league(
         state,
         (competition, tournament),
-        (rules, &mut *split, teams),
+        (rules, &mut *components, teams),
         friendly,
     );
-    split.walking = false;
+    components.split.walking = false;
     walked
 }
 
@@ -297,7 +296,7 @@ pub fn record_league(
 fn walk_league(
     state: &mut CareerState,
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
-    (rules, split, teams): (&LeagueRules<'_>, &mut SplitState, &impl TableTeams),
+    (rules, components, teams): (&LeagueRules<'_>, &mut Components<'_>, &impl TableTeams),
     friendly: bool,
 ) -> Result<(), CalendarError> {
     if competition.min_substitutes() == 0 {
@@ -328,9 +327,14 @@ fn walk_league(
         if walked > MOST_FIXTURES {
             return Err(CalendarError::Endless);
         }
-        let next = fixture(competition, rules, split, teams)?;
+        let next = fixture(
+            competition,
+            (rules, tournament.comp_id()),
+            components,
+            teams,
+        )?;
         let progress = competition.league_match_progress();
-        advance(competition, next, rules.splits, split)?;
+        advance(competition, next, rules.splits, components.split)?;
         // Upstream mirrors the competition's month into the view's (`_viewRandomPhase`) as a
         // phase ends.
         if competition.league_match_progress() != progress {
@@ -411,6 +415,8 @@ mod tests {
     use crate::career::match_stats::Game;
     use crate::career::roster::tests::{CLUB, career};
     use crate::competition::cup::play_tests::{ONE_LEG, REPLAYED, TWO_LEGGED, started as cup_of};
+    use crate::competition::league::split::SplitState;
+    use crate::competition::league_phase::NoPhaseHost;
     use crate::competition::schedule::Schedule;
     use crate::competition::slot::{SLOT_LEN, SlotBuffer};
     use crate::competition::table::TeamNumbers;
@@ -659,7 +665,14 @@ mod tests {
         let walked = record_league(
             state,
             (competition, &TournamentState::default()),
-            (&rules, &mut split, &NoTeams),
+            (
+                &rules,
+                &mut Components {
+                    split: &mut split,
+                    phase: &mut NoPhaseHost,
+                },
+                &NoTeams,
+            ),
             friendly,
         );
         assert!(!split.walking, "the walk's mark cleared");
