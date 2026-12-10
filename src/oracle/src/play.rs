@@ -493,6 +493,26 @@ impl Oracle {
         ffi::match_day::set_slot(record, (slot, division, selected))
     }
 
+    /// Upstream's world's cup's record `record` written into the career's slot `slot`
+    /// (src/world_cupd.c `build_tie`'s writes for the play-offs' slot, 4; `build_cup64`'s for
+    /// the league cup's, 2), the record over `_div1Playoffs`' header as `make_record` builds it:
+    /// the competition, the tournament's state and the menus after.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    ///
+    /// # Panics
+    ///
+    /// For another slot, or more clubs than upstream's league cup's record holds.
+    pub fn career_slot_cup(
+        &mut self,
+        record: &crate::level_cup::CupDRecord,
+        slot: u16,
+    ) -> Result<Advanced, u16> {
+        ffi::match_day::slot_cup(record, slot)
+    }
+
     /// Upstream's new season (`InitializeNewSeason`) on the career's globals, the divisions'
     /// scratch `scratch` (the season update's): the competition, the tournament's state and no
     /// menus after, the chairman's messages shown (each its code and name).

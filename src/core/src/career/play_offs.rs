@@ -22,6 +22,7 @@ use super::team_file::TeamFiles;
 use crate::competition::cup::{StartError, identities};
 use crate::competition::league::{LeagueRules, WorldDivision};
 use crate::competition::running::RunningCompetition;
+use crate::competition::slot::SlotBuffer;
 use crate::competition::start::Pitch;
 use crate::competition::tournament::TournamentState;
 use crate::world::{CompetitionRef, LeagueBlock, LeagueLink, LeagueRef, PlayoffRef, Source, World};
@@ -195,7 +196,7 @@ pub fn rebuild_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     let Some(link) = slot4_link(world.world, world.league, division) else {
         return Ok(());
     };
-    let mut buffer = CareerSlot::Diy.buffer(state)?;
+    let buffer = CareerSlot::Diy.buffer(state)?;
     let count = buffer.tournament().num_teams();
     let primary = CareerSlot::Primary.buffer(state)?.competition();
     let mut words = Vec::new();
@@ -222,6 +223,33 @@ pub fn rebuild_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         words.push(qualified(competition, index)?);
     }
     let teams: Vec<u16> = words.iter().map(|word| word.swap_bytes()).collect();
+    fill_play_offs(
+        state,
+        (competition, tournament),
+        (buffer, &teams),
+        (&mut *world.play, world.friendly),
+        (running, game),
+        rng,
+    )
+}
+
+/// The play-offs' slot's cup's teams `teams` (`{file, ordinal}` words, the file high) selected
+/// into its buffer `buffer` (`AppendTeamsToSelectionFromTmdOrTeamFile` over its `cupTeamIds`),
+/// the slot loaded, its teams' identities (`DIY_BuildTeamSelectionPointerCache`), its matches to
+/// come in the calendar ([`progress`]), the slot stored, marked updated, its menu states the
+/// league's: the rebuild's at the league's end, a world's cup's tie's built into the slot.
+///
+/// # Errors
+///
+/// [`PlayOffsError`]'s; the state is left part changed, as upstream's halts leave it.
+pub(crate) fn fill_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
+    state: &mut CareerState,
+    (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
+    (mut buffer, teams): (SlotBuffer, &[u16]),
+    (play, friendly): (&mut RecordPlay<'_, F, S>, Friendly<'_>),
+    (running, game): (Running, Game),
+    rng: &mut Rng,
+) -> Result<(), PlayOffsError> {
     let selecting = Selecting {
         game,
         loaded: state.scalars.career_loaded_flag != 0,
@@ -229,8 +257,8 @@ pub fn rebuild_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     };
     let numbers = select_teams(
         state,
-        (world.play.reader, world.play.selection),
-        Spec::Listed(&teams),
+        (play.reader, play.selection),
+        Spec::Listed(teams),
         selecting,
         rng,
     )?;
@@ -245,7 +273,7 @@ pub fn rebuild_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         state,
         (&mut *competition, &*tournament),
         kind,
-        (&mut *world.play, &held, world.friendly),
+        (&mut *play, &held, friendly),
     )?;
     buffer.store(competition, tournament);
     let league = CareerSlot::Primary.buffer(state)?.tournament();
@@ -368,7 +396,7 @@ pub(crate) fn progress<F, S>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::career::auto_advance::tests::{HomeWins, NO_PHASES, Quiet};
     use crate::career::roster::tests::{career, numbering};
@@ -378,12 +406,12 @@ mod tests {
     use crate::competition::cup::NoComponents;
     use crate::competition::league::split::SplitState;
     use crate::competition::schedule::Schedules;
-    use crate::competition::slot::{SLOT_LEN, SlotBuffer};
+    use crate::competition::slot::SLOT_LEN;
     use crate::competition::team_pool::TeamPools;
     use crate::sim::{RECORD_LEN, Squads};
 
     /// The small world's divisions' links' offsets: the first none.
-    const LINKS: [i16; 4] = [0, 46, 120, -62];
+    pub(crate) const LINKS: [i16; 4] = [0, 46, 120, -62];
 
     /// A play-off's teams past its block's records.
     const PAST_BLOCK: i16 = 5;
@@ -398,7 +426,7 @@ mod tests {
     const TOTAL_AT: usize = 5;
 
     /// A world of no team file.
-    struct NoFiles;
+    pub(crate) struct NoFiles;
 
     impl TeamFiles for NoFiles {
         fn records(&self, _: u8) -> Option<Vec<[u8; RECORD_LEN]>> {
@@ -447,7 +475,7 @@ mod tests {
     }
 
     /// `f` on a play-offs' world of `world`'s English league.
-    fn with_world<T>(
+    pub(crate) fn with_world<T>(
         world: &World,
         f: impl FnOnce(&mut PlayOffsWorld<'_, '_, NoFiles, fn(u8) -> Option<u8>>) -> T,
     ) -> T {

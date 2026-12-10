@@ -48,6 +48,7 @@ pub mod season_scratch;
 pub mod season_start;
 pub mod selection;
 pub mod session;
+pub mod slot_cups;
 pub mod slots;
 pub mod squad;
 pub mod squads;

@@ -45,4 +45,8 @@ pub struct SlotCup {
     pub names: [String; 2],
     /// Its clubs (`{file, ordinal}` words, the file high), each tie's host first.
     pub teams: Vec<u16>,
+    /// Whether its suspensions are the continental track's (upstream src/diy_competition.c
+    /// `continental_record`'s ids: the UEFA Super Cup's tie, `SuperCup_UefaTie`; the first
+    /// season's cup's, `COMPID_ic2026`).
+    pub continental: bool,
 }

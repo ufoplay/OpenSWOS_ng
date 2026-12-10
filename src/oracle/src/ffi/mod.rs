@@ -244,6 +244,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/career_season_info_c.rs"));
     }
 
+    /// src/career_status_flags.c.
+    pub(crate) mod career_status_flags_c {
+        include!(concat!(env!("OUT_DIR"), "/career_status_flags_c.rs"));
+    }
+
     /// src/career_params.c (data): the career's params.
     pub(crate) mod career_params_c {
         include!(concat!(env!("OUT_DIR"), "/career_params_c.rs"));

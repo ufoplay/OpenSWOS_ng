@@ -15,6 +15,7 @@ use super::play::run_kept;
 use super::running::IMAGE_LEN;
 use super::stubs;
 use super::tournament::{STATE_LEN, read, write};
+use crate::level_cup::CupDRecord;
 use crate::play::{Advanced, CalendarRecord, DaySequence, MenuCommand};
 
 /// The name pointer's bytes in the competition under way (an address: `namePtr`).
@@ -304,6 +305,155 @@ pub(crate) fn set_slot(
         typed::_quaternaryCompetitionPtr = std::ptr::null_mut();
         typed::_diyCompetitionPtr = std::ptr::null_mut();
     }
+    tear_down();
+    outcome.map(|()| (image(), read(), Vec::new()))
+}
+
+/// The play-offs' slot's index and the league cup's (`_careerCompetitionSlotPtrTable`'s).
+const PLAY_OFFS_SLOT: u16 = 4;
+
+/// See [`PLAY_OFFS_SLOT`].
+const LEAGUE_CUP_SLOT: u16 = 2;
+
+/// A slot's cup's clubs at most (`s_cup64`: a record's 32, then 32 more).
+const SLOT_CUP_CLUBS: usize = 64;
+
+/// A club's bytes in a record's list (`TeamId`).
+const CLUB_LEN: usize = 2;
+
+/// The record [`slot_cup`] writes, and its names, alive while upstream's slots point at them.
+static SLOT_CUP_RECORD: std::sync::Mutex<(Vec<u8>, [Vec<u8>; 2])> =
+    std::sync::Mutex::new((Vec::new(), [Vec::new(), Vec::new()]));
+
+/// Upstream's world's cup's record `record` written into the career's slot `slot` as
+/// src/world_cupd.c writes it: the play-offs' slot's tie as `build_tie` (its link cleared, the
+/// slot's entries retired, the record set, its two clubs selected into the slot's cup, the slot
+/// loaded, its teams' cache, its progress, the slot stored, marked updated, its menu states the
+/// league's), the league cup's slot's rest of the cup as `build_cup64` (the slot's entries
+/// retired, the record set, its menu states the league's, marked updated, the season's row's
+/// league cup its name). The record as `make_record` and `make_cup64` build it: zeroed,
+/// `_div1Playoffs`' header, then `record`'s fields, its substitutes `_div1Playoffs`'. The
+/// competition, the tournament's state and no menus after; or its halt.
+///
+/// # Panics
+///
+/// For another slot, or more clubs than `s_cup64` holds.
+pub(crate) fn slot_cup(record: &CupDRecord, slot: u16) -> Result<Advanced, u16> {
+    use super::bindings::career_season_info_c::SeasonInformations;
+    use super::bindings::career_status_c as status;
+    use super::bindings::career_status_flags_c as flags;
+    use super::bindings::competition_data_c as data;
+    use super::bindings::statistics_c as statistics;
+    use super::bindings::world_data_c::{Competition, CompetitionCup};
+    assert!(
+        slot == PLAY_OFFS_SLOT || slot == LEAGUE_CUP_SLOT,
+        "slot {slot}"
+    );
+    assert!(
+        record.clubs.len() <= SLOT_CUP_CLUBS,
+        "{} clubs",
+        record.clubs.len()
+    );
+    let clubs_at = std::mem::offset_of!(CompetitionCup, teamSeedList);
+    let mut kept = SLOT_CUP_RECORD.lock().expect("the record");
+    let names = record.names.clone().map(|mut name| {
+        name.push(0);
+        name
+    });
+    kept.1 = names;
+    kept.0 = vec![0; clubs_at + SLOT_CUP_CLUBS * CLUB_LEN];
+    let comp = kept.0.as_mut_ptr();
+    // SAFETY: the record's bytes are the kept buffer's, a `CompetitionCup` and 32 more clubs;
+    // `_div1Playoffs` is upstream's, its header a `Competition` as the record's; the names'
+    // pointers at the kept names, NUL-ended.
+    unsafe {
+        comp.copy_from_nonoverlapping(
+            (&raw const data::_div1Playoffs).cast::<u8>(),
+            size_of::<Competition>(),
+        );
+        let mut cup = comp.cast::<CompetitionCup>().read_unaligned();
+        let playoff = (&raw const data::_div1Playoffs).read_unaligned();
+        cup.header.comp.compId = record.comp_id;
+        cup.header.comp.teamNumber = record.team_number;
+        [cup.header.comp.beginMonth, cup.header.comp.endMonth] = record.weeks;
+        [
+            cup.header.comp.isPlayoff,
+            cup.header.comp.reserved1,
+            cup.header.comp.reserved2,
+            cup.header.comp.seedReorderFlag,
+        ] = record.flags;
+        [
+            cup.header.teams,
+            cup.header.awayGoalsMode,
+            cup.header.roundStringBase,
+        ] = record.header;
+        cup.header.subsAndPointsForWin = playoff.subsAndMaxSubs;
+        cup.roundRuleFlags = record.round_rules;
+        cup.name = [kept.1[0].as_mut_ptr().cast(), kept.1[1].as_mut_ptr().cast()];
+        comp.cast::<CompetitionCup>().write_unaligned(cup);
+        for (at, club) in record.clubs.iter().enumerate() {
+            comp.add(clubs_at + at * CLUB_LEN)
+                .cast::<[u8; CLUB_LEN]>()
+                .write(club.to_be_bytes());
+        }
+    }
+    set_up();
+    let buffers = slot_buffers();
+    let outcome = super::halting(|| {
+        // SAFETY: upstream's functions on the globals set, the record the kept one, the slots'
+        // buffers upstream's.
+        unsafe {
+            if slot == PLAY_OFFS_SLOT {
+                typed::_diyCompetitionTablePtr = std::ptr::null_mut();
+            }
+            let byte = u8::try_from(slot).expect("a slot's byte");
+            teams::Career_RetireSlotCalendarEntries(byte);
+            status::Career_SetCurrentCompetitionSlot(comp, slot, 0, 0);
+            let context = buffers[usize::from(slot)];
+            if slot == PLAY_OFFS_SLOT {
+                let mut ids = record
+                    .clubs
+                    .iter()
+                    .map(|club| u16::from_ne_bytes(club.to_be_bytes()))
+                    .collect::<Vec<_>>();
+                let count = u16::try_from(ids.len()).expect("two clubs");
+                teams::AppendTeamsToSelectionFromTmdOrTeamFile(
+                    context
+                        .add(std::mem::offset_of!(diy::DIYCompetitionEx, cupTeamIds))
+                        .cast(),
+                    ids.as_mut_ptr(),
+                    count,
+                );
+                teams::Career_LoadCompetitionSlotStateFromBuffer(context);
+                diy::DIY_BuildTeamSelectionPointerCache();
+                diy::DIY_UpdateCompetitionProgressOrAdvanceSlot(
+                    (&raw mut diy::_diyCompetitionStart).cast(),
+                );
+                teams::Career_StoreCompetitionSlotStateToBuffer(context);
+                flags::_competitionSlotUpdatedFlag = 1;
+            }
+            // The C buffers' addresses keep no alignment of the bound type's: unaligned.
+            let league = (&raw const slots::_primaryCompetitionBuf.tourn.header).read_unaligned();
+            let header = &raw mut (*context.cast::<slots::CompetitionSlotBuffer>())
+                .tourn
+                .header;
+            (&raw mut (*header).slotStateA).write_unaligned(league.slotStateA);
+            (&raw mut (*header).slotStateB).write_unaligned(league.slotStateB);
+            (&raw mut (*header).slotStateC).write_unaligned(league.slotStateC);
+            if slot == LEAGUE_CUP_SLOT {
+                flags::_competitionSlotUpdatedFlag = 1;
+                let name = context
+                    .add(NAME_POINTER.start)
+                    .cast::<*mut u8>()
+                    .read_unaligned();
+                let row = statistics::GetCurrentSeasonPointer().cast::<SeasonInformations>();
+                (&raw mut (*row).strPtr2).write_unaligned(name);
+            }
+        }
+    });
+    clear_pointers();
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { typed::_diyCompetitionTablePtr = std::ptr::null_mut() };
     tear_down();
     outcome.map(|()| (image(), read(), Vec::new()))
 }

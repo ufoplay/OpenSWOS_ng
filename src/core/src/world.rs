@@ -167,6 +167,8 @@ pub struct World {
     simulated_cups: Option<SimulatedCups>,
     /// Its Super Cups (`rules/super_cups.json`), none for none.
     super_cups: Option<SuperCups>,
+    /// The play-off its slots' cups' records are written over, none for a world of none.
+    slot_header: Option<PlayoffRef>,
     /// The contests it plays as league phases (`rules/league_phases.json`).
     league_phases: PhaseContests,
     /// Its national and league cups' draws (`rules/national_cups.json`), in their order.
@@ -628,6 +630,15 @@ impl World {
         self.super_cups.as_ref()
     }
 
+    /// The play-off whose record's header its slots' cups' records (its level cup's, its first
+    /// season's cup's, its Super Cups') are written over: their cup type and substitutes
+    /// (`rules/simulated_cups.json` `slot_header`; upstream's `make_record`s' `_div1Playoffs`),
+    /// none for a world of none.
+    #[must_use]
+    pub fn slot_header(&self) -> Option<PlayoffRef> {
+        self.slot_header
+    }
+
     /// Its B teams and their countries' call-up rules (`competitions/bteams.json`; upstream
     /// src/bteam.c `load`, every world but 96/97), none for a world without them.
     #[must_use]
@@ -870,6 +881,19 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let simulated_cups =
         simulated_cups::simulated_cups(package.rules.simulated_cups.as_ref(), problems);
     let super_cups = super_cups::super_cups(package.rules.super_cups.as_ref(), problems);
+    let slot_header = simulated_cups::slot_header(
+        (
+            package.rules.simulated_cups.as_ref(),
+            package.rules.super_cups.is_some(),
+        ),
+        playoffs.as_deref(),
+        &mut Resolver {
+            ids: &ids,
+            countries: &countries,
+            texts: &texts,
+            problems,
+        },
+    );
     let team_pools = groups::team_pools(rules.team_pools, &package.teams, problems);
     let league_phases = phases::league_phases(rules.league_phases, problems);
     let national_cups = cups
@@ -937,6 +961,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         benches: package.rules.benches.clone(),
         simulated_cups: simulated_cups?,
         super_cups: super_cups?,
+        slot_header: slot_header?,
         league_phases: league_phases?,
         national_cups: national_cups??,
         uefa_seeds: uefa_seeds?,
@@ -1058,10 +1083,12 @@ mod tests {
         let cups = rules_file::SimulatedCups {
             level_cup: None,
             first_season_cup: None,
+            slot_header: None,
         };
         package.rules.simulated_cups = Some(cups.clone());
         let world = World::from_package(&package).expect("a valid world");
         assert_eq!(world.simulated_cups(), Some(&cups));
+        assert_eq!(world.slot_header(), None, "no slot's cup: no header");
         package.rules.simulated_cups = Some(rules_file::SimulatedCups {
             level_cup: Some(rules_file::LevelCup {
                 country: 20,
@@ -1077,12 +1104,46 @@ mod tests {
                 pool_strength: Vec::new(),
             }),
             first_season_cup: None,
+            slot_header: Some(SymbolId("_div1Playoffs".to_owned())),
         });
         let invalid = World::from_package(&package).expect_err("no rounds");
         assert_eq!(
             invalid.0[0].problem,
             crate::validation::Problem::LevelCupRounds(0)
         );
+    }
+
+    #[test]
+    fn a_world_s_slots_cups_name_the_play_off_their_records_are_written_over() {
+        let mut package = package();
+        package.rules.super_cups = Some(rules_file::SuperCups {
+            comp_id: 249,
+            cups: Vec::new(),
+        });
+        let invalid = World::from_package(&package).expect_err("no header");
+        assert_eq!(
+            invalid.0[0].problem,
+            crate::validation::Problem::NoSlotHeader
+        );
+        let named = |id: &str| rules_file::SimulatedCups {
+            level_cup: None,
+            first_season_cup: None,
+            slot_header: Some(SymbolId(id.to_owned())),
+        };
+        package.rules.simulated_cups = Some(named("_div1Playoffs"));
+        let world = World::from_package(&package).expect("a valid world");
+        let Some(CompetitionRef::Playoff(playoff)) =
+            world.competition(&SymbolId("_div1Playoffs".to_owned()))
+        else {
+            panic!("a play-off");
+        };
+        assert_eq!(world.slot_header(), Some(playoff));
+        package.rules.simulated_cups = Some(named("_englishLeague"));
+        let invalid = World::from_package(&package).expect_err("a league");
+        assert!(matches!(
+            invalid.0[0].problem,
+            crate::validation::Problem::WrongKind { .. }
+        ));
     }
 
     #[test]
@@ -1099,6 +1160,11 @@ mod tests {
             cups: Vec::new(),
         };
         package.rules.super_cups = Some(cups.clone());
+        package.rules.simulated_cups = Some(rules_file::SimulatedCups {
+            level_cup: None,
+            first_season_cup: None,
+            slot_header: Some(SymbolId("_div1Playoffs".to_owned())),
+        });
         let world = World::from_package(&package).expect("a valid world");
         assert_eq!(world.super_cups(), Some(&cups));
         package.rules.super_cups = Some(rules_file::SuperCups {

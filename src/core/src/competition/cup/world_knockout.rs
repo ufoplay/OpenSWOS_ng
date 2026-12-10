@@ -2,11 +2,22 @@
 //! [`start_cup`](super::start_cup) takes, as upstream's `InitDIYCupFromRecord` finds it for a
 //! record: the cup's name (the record's first, else the world's default), the country's
 //! adjective before it unless the competition is a national teams' one, the reset's name, the
-//! suspensions' track.
+//! suspensions' track. A world's slot's cup (M8 #6e4b: upstream src/world_cupd.c,
+//! src/world_supercup.c, src/ic2026.c `make_record`, src/world_cupd.c `make_cup64`) resolved
+//! over its world's header play-off.
 
-use super::{CupRecord, CupStart, RecordError};
+use openswos_common::TeamFileNumber;
+
+use super::{CUP_ROUND_RULES, CupRecord, CupStart, RecordError};
+use crate::competition::slot_cup::SlotCup;
 use crate::competition::start::Pitch;
 use crate::world::{CompetitionRef, Source, World};
+
+/// A slot's cup's draw: its clubs paired as listed (`seedReorderFlag` 1).
+const SEEDS_KEPT: i8 = 1;
+
+/// A slot's cup's rounds' captions' base (`roundStringBase` 1).
+const ROUND_NAMES_FROM: i8 = 1;
 
 /// A world's cup or play-off, with what the world resolves for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +77,54 @@ impl WorldKnockout {
         })
     }
 
+    /// A world's slot's cup `cup` (upstream `make_record`, `make_cup64`): its record written
+    /// over the header of the world's play-off its slots' cups name ([`World::slot_header`]),
+    /// whose substitutes it keeps; its clubs paired as listed, no away goals, no rounds forced,
+    /// its rounds' captions from 1. Its first name, its country's adjective before it (none for
+    /// a cup of no country, `team_number` -1: upstream's `_countriesTable[255]` holds none), the
+    /// reset's name; its suspensions' track the cup's (its record is in no class).
+    ///
+    /// # Errors
+    ///
+    /// [`RecordError::NoSlotHeader`] for a world naming no header play-off;
+    /// [`RecordError::TooManyRules`] for more round rules than a cup's record holds.
+    pub fn slot_cup(world: &World, cup: &SlotCup) -> Result<Self, RecordError> {
+        let header = world.slot_header().ok_or(RecordError::NoSlotHeader)?;
+        let header = CupRecord::from_playoff(&world.playoff(header).record)?;
+        let [name, _] = &cup.names;
+        if cup.round_rules.len() > CUP_ROUND_RULES {
+            return Err(RecordError::TooManyRules {
+                id: name.clone(),
+                rules: cup.round_rules.len(),
+                room: CUP_ROUND_RULES,
+            });
+        }
+        let mut round_rules = cup.round_rules.clone();
+        round_rules.resize(CUP_ROUND_RULES, 0);
+        let [begin_month, end_month] = cup.weeks.map(u8::cast_signed);
+        let record = CupRecord {
+            comp_id: cup.comp_id,
+            begin_month,
+            end_month,
+            seed_reorder: SEEDS_KEPT,
+            num_rounds_override: 0,
+            teams: i8::try_from(cup.teams.len()).unwrap_or(i8::MAX),
+            away_goals_mode: 0,
+            substitutes: header.substitutes,
+            round_string_base: ROUND_NAMES_FROM,
+            round_rules,
+        };
+        Ok(Self {
+            record,
+            name: name.as_bytes().to_vec(),
+            prefix: world
+                .adjective(TeamFileNumber(cup.team_number.cast_unsigned()))
+                .map(<[u8]>::to_vec),
+            default_name: world.texts().cup_reset_name().to_vec(),
+            continental: cup.continental,
+        })
+    }
+
     /// What [`start_cup`](super::start_cup) takes for it, on the session's `pitch`.
     #[must_use]
     pub fn start(&self, pitch: Pitch) -> CupStart<'_> {
@@ -83,9 +142,10 @@ impl WorldKnockout {
 #[cfg(test)]
 mod tests {
     use openswos_competitions_json_resource::SymbolId;
+    use openswos_world_rules_resource::SimulatedCups;
 
     use super::*;
-    use crate::fixture::{package, package_with};
+    use crate::fixture::{ENGLAND, package, package_with};
 
     fn resolved(world: &World, id: &str, source: Source) -> Result<WorldKnockout, RecordError> {
         let competition = world
@@ -158,6 +218,77 @@ mod tests {
         let world = World::from_package(&package).expect("a valid world");
         let playoff = resolved(&world, "_div1Playoffs", Source::Record).expect("resolved");
         assert_eq!(playoff.prefix, None, "a national teams' competition");
+    }
+
+    #[test]
+    fn a_slot_s_cup_is_written_over_its_world_s_header_play_off() {
+        let mut package = package();
+        let cup = SlotCup {
+            comp_id: 201,
+            team_number: ENGLAND.0.cast_signed(),
+            weeks: [60, 64],
+            round_rules: vec![0x84],
+            names: ["SERIE D CUP".to_owned(), "SD CUP".to_owned()],
+            teams: vec![0x0800, 0x0801],
+            continental: false,
+        };
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(
+            WorldKnockout::slot_cup(&world, &cup),
+            Err(RecordError::NoSlotHeader)
+        );
+        package.rules.simulated_cups = Some(SimulatedCups {
+            level_cup: None,
+            first_season_cup: None,
+            slot_header: Some(SymbolId("_div1Playoffs".to_owned())),
+        });
+        let world = World::from_package(&package).expect("a valid world");
+        let resolved = WorldKnockout::slot_cup(&world, &cup).expect("resolved");
+        let start = resolved.start(Pitch::Seasonal);
+        assert_eq!(
+            start.record,
+            &CupRecord {
+                comp_id: 201,
+                begin_month: 60,
+                end_month: 64,
+                seed_reorder: 1,
+                num_rounds_override: 0,
+                teams: 2,
+                away_goals_mode: 0,
+                substitutes: 0x33,
+                round_string_base: 1,
+                round_rules: vec![0x84, 0, 0, 0, 0, 0],
+            },
+            "the play-off's substitutes kept"
+        );
+        assert_eq!(start.name, b"SERIE D CUP");
+        assert_eq!(start.prefix, Some(&b"ENGLISH"[..]));
+        assert_eq!(start.default_name, b"DIY CUP");
+        assert!(!start.continental);
+        let no_country = SlotCup {
+            team_number: -1,
+            ..cup.clone()
+        };
+        let resolved = WorldKnockout::slot_cup(&world, &no_country).expect("resolved");
+        assert_eq!(resolved.prefix, None, "a cup of no country");
+        let continental = SlotCup {
+            continental: true,
+            ..cup.clone()
+        };
+        let resolved = WorldKnockout::slot_cup(&world, &continental).expect("resolved");
+        assert!(resolved.continental, "the continental track");
+        let past = SlotCup {
+            round_rules: vec![0x04; CUP_ROUND_RULES + 1],
+            ..cup
+        };
+        assert_eq!(
+            WorldKnockout::slot_cup(&world, &past),
+            Err(RecordError::TooManyRules {
+                id: "SERIE D CUP".to_owned(),
+                rules: CUP_ROUND_RULES + 1,
+                room: CUP_ROUND_RULES,
+            })
+        );
     }
 
     #[test]

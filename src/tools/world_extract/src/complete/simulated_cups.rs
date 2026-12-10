@@ -3,6 +3,7 @@
 //! first season's cup (src/ic2026.c, the 2026 FIFA Intercontinental Cup), from the file's
 //! `#define`s and static tables.
 
+use openswos_competitions_json_resource::SymbolId;
 use openswos_oracle::tables::BakedLevelCup;
 use openswos_world_rules_resource::{
     BeforeLine, Club, ClubStrength, FirstSeasonCup, FirstSeasonRound, LevelCup, LevelCupRound,
@@ -50,6 +51,11 @@ const FIRST_WON: u8 = 1;
 
 /// See [`NO_WINNER`].
 const SECOND_WON: u8 = 2;
+
+/// The play-off whose record's header the slots' cups' records copy (src/world_cupd.c,
+/// src/world_supercup.c and src/ic2026.c `make_record`, src/world_cupd.c `make_cup64`:
+/// `_div1Playoffs.comp`, `_div1Playoffs.subsAndMaxSubs`).
+const SLOT_HEADER: &str = "_div1Playoffs";
 
 /// The first season's cup's competition id (include/comp_identity.h `COMPID_ic2026`).
 const FIRST_SEASON_COMP_ID: u8 = 250;
@@ -131,6 +137,7 @@ pub(super) fn simulated_cups(
     Ok(Some(SimulatedCups {
         level_cup: Some(level_cup(level)?),
         first_season_cup: Some(first_season_cup()),
+        slot_header: Some(SymbolId(SLOT_HEADER.to_owned())),
     }))
 }
 
@@ -157,6 +164,7 @@ fn first_season_cup() -> FirstSeasonCup {
             .map(|&(club, strength)| ClubStrength { club, strength })
             .collect(),
         other_strength: OTHER_STRENGTH,
+        continental: true,
         before: BEFORE_LINES
             .iter()
             .map(|&(club, line, code)| BeforeLine {
@@ -334,6 +342,11 @@ mod tests {
         assert_eq!(first.rounds[0].first, Some(FLAMENGO));
         assert_eq!(first.rounds[2].second, PSG);
         assert_eq!(first.before[2].code, -111);
+        assert_eq!(
+            cups.slot_header,
+            Some(SymbolId("_div1Playoffs".to_owned())),
+            "the slots' cups' header the first division's play-off's"
+        );
         assert_eq!(simulated_cups(None).expect("none"), None);
     }
 

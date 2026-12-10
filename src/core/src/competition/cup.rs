@@ -136,6 +136,10 @@ pub enum RecordError {
     /// A competition that is no knockout: a league, a tournament, or a cup played as one.
     #[error("{0} is no knockout")]
     NotAKnockout(String),
+    /// A world's slot's cup in a world naming no play-off its record is written over
+    /// ([`World::slot_header`](crate::world::World::slot_header)).
+    #[error("the world names no play-off a slot's cup's record is written over")]
+    NoSlotHeader,
     /// More round rules than upstream's record holds.
     #[error("{id} states {rules} round rules, more than the {room} its record holds")]
     TooManyRules {

@@ -9,7 +9,12 @@
 //! grouped cup), each tie decided by strength unless the career club plays it. A first season's
 //! cup is a cup of a few rounds played in the world's first season only (the 2026 FIFA
 //! Intercontinental Cup): each round's clubs, the others decided by strength.
+//!
+//! These cups and the Super Cups (`rules/super_cups.json`) write the career club's tie over the
+//! header of one play-off's record (upstream's `make_record`s copy `_div1Playoffs`' and keep its
+//! cup type and substitutes): the file names it.
 
+use openswos_competitions_json_resource::SymbolId;
 use serde::{Deserialize, Serialize};
 
 use crate::file::RulesFile;
@@ -24,6 +29,10 @@ pub struct SimulatedCups {
     /// The first season's cup, none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_season_cup: Option<FirstSeasonCup>,
+    /// The play-off whose record's header a slot's cup's record is written over (its cup type,
+    /// its substitutes), none for a world of no such cup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_header: Option<SymbolId>,
 }
 
 /// A cup of a level of grouped divisions (upstream `WorldCupD`).
@@ -146,6 +155,9 @@ pub struct FirstSeasonCup {
     pub other_strength: u16,
     /// The career club's lines of the rounds played before the season.
     pub before: Vec<BeforeLine>,
+    /// Whether its ties' suspensions are the continental track's (upstream
+    /// src/diy_competition.c `continental_record`: `COMPID_ic2026`).
+    pub continental: bool,
 }
 
 /// A first season's cup's round.
@@ -299,6 +311,7 @@ mod tests {
                     strength: 92,
                 }],
                 other_strength: 70,
+                continental: true,
                 before: vec![BeforeLine {
                     club: Club {
                         file: 69,
@@ -308,6 +321,7 @@ mod tests {
                     code: 1,
                 }],
             }),
+            slot_header: Some(SymbolId("_div1Playoffs".to_owned())),
         }
     }
 
@@ -326,6 +340,7 @@ mod tests {
             "\"winner_of\": 0",
             "\"drawn\"",
             "\"alternate\"",
+            "\"slot_header\": \"_div1Playoffs\"",
         ] {
             assert!(text.contains(name), "{name}");
         }
@@ -341,6 +356,7 @@ mod tests {
         let none = SimulatedCups {
             level_cup: None,
             first_season_cup: None,
+            slot_header: None,
         };
         assert_eq!(write(&none), b"{}\n");
         let text = String::from_utf8(write(&cups())).expect("text").replacen(

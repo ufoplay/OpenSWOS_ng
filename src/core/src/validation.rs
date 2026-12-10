@@ -496,6 +496,13 @@ pub enum Problem {
     /// A Super Cup of other than one match's 2 entrants or a final four's 4.
     #[error("a Super Cup of {0} entrants: 2 or 4")]
     SuperCupEntrants(usize),
+    /// A world of slots' cups (a level cup, a first season's cup, Super Cups) naming no play-off
+    /// their records are written over.
+    #[error("the slots' cups name no play-off whose header their records are written over")]
+    NoSlotHeader,
+    /// The slots' cups' header play-off not of a knockout's type.
+    #[error("the slots' cups' header play-off is no knockout")]
+    SlotHeaderNoKnockout,
 }
 
 /// One problem and where it is.

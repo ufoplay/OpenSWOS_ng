@@ -482,6 +482,7 @@ mod tests {
                 round_rules: vec![ONE_MATCH_PENALTIES],
                 names: data.names.clone(),
                 teams: vec![word(3).swap_bytes(), word(4).swap_bytes()],
+                continental: false,
             }
         );
         assert!(state.built);

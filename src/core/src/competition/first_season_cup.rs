@@ -121,6 +121,7 @@ impl FirstSeasonCup<'_> {
             round_rules: vec![ONE_MATCH_EXTRA_TIME],
             names: self.data.names.clone(),
             teams: state.teams.to_vec(),
+            continental: self.data.continental,
         }
     }
 
@@ -345,6 +346,7 @@ pub(crate) mod tests {
                 },
             ],
             other_strength: 70,
+            continental: true,
             before: vec![BeforeLine {
                 club: club(9),
                 line: "BEFORE".to_owned(),
@@ -475,6 +477,7 @@ pub(crate) mod tests {
                 round_rules: vec![ONE_MATCH_EXTRA_TIME],
                 names: data.names.clone(),
                 teams: vec![a, b],
+                continental: true,
             })
         );
         assert_eq!(state.slot_tie(true), Some(SlotTie::Live));

@@ -253,6 +253,8 @@ variables = []
 path = "src/diy_competition.c"
 functions = [
     "DIY_SortLeagueTableByStandings",
+    "DIY_BuildTeamSelectionPointerCache",
+    "DIY_UpdateCompetitionProgressOrAdvanceSlot",
     "DIY_RestoreLeagueQualifiersAfterLoad",
     "GetAveragePlayerPrice",
     "FindTeamInDIY",
@@ -1151,6 +1153,7 @@ variables = ["UQ_CP", "UQ_NCP"]
 path = "src/career_teams.c"
 functions = [
     "DIY_AdvanceToNextCompetitionSlot",
+    "AppendTeamsToSelectionFromTmdOrTeamFile",
     "CareerTeams_FindInCache",
     "GetTeamPointer",
     "Career_InitCompetitionTeamSelection_Dispatch",
@@ -2042,6 +2045,7 @@ functions = [
     "UpdateAndDrawStatistics",
     "Career_FillCurrentSeasonInfo",
     "Career_StorePromotionRelegationInSeasonInfo",
+    "GetCurrentSeasonPointer",
 ]
 variables = []
 
@@ -2225,6 +2229,8 @@ variables = [
 
 [[data]]
 path = "src/career_status_flags.c"
+# The slots' updated flag a world's cup's slot write sets (M8 #6e4b).
+variables = ["_competitionSlotUpdatedFlag"]
 
 [[data]]
 path = "src/career_foreign_market.c"

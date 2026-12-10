@@ -78,6 +78,7 @@ impl LevelCup<'_> {
             round_rules,
             names: self.data.names.clone(),
             teams,
+            continental: false,
         })
     }
 
@@ -97,6 +98,7 @@ impl LevelCup<'_> {
             round_rules: vec![round_rule(state.legs)],
             names: self.data.names.clone(),
             teams: state.teams.to_vec(),
+            continental: false,
         }
     }
 

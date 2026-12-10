@@ -311,6 +311,7 @@ impl SuperCups<'_> {
             }],
             names: cup.names.clone(),
             teams: state.teams.to_vec(),
+            continental: state.uefa_tie(),
         }
     }
 }
@@ -472,10 +473,19 @@ mod tests {
                 round_rules: vec![0x14],
                 names: ["SPANISH SUPER CUP".to_owned(), "SUPER CUP".to_owned()],
                 teams: vec![0x2300, 0x2301],
+                continental: false,
             }
         );
         let italy = cups.record(&state, &data.cups[0]);
         assert_eq!(italy.round_rules, vec![0x04], "penalties after 90 minutes");
+        let uefa = SuperCupState {
+            built: Some(TieKind::Uefa),
+            ..state.clone()
+        };
+        assert!(
+            cups.record(&uefa, &data.cups[3]).continental,
+            "the UEFA Super Cup's tie: the continental track"
+        );
         assert_eq!(cups.entry_of(SuperCupLeague::Uefa), Some(3));
         assert_eq!(cups.entry_of(SuperCupLeague::Country(8)), None);
     }

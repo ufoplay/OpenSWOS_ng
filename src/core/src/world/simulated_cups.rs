@@ -4,7 +4,9 @@
 
 use openswos_world_rules_resource::{FirstSeasonCup, LevelCup, SimulatedCups, TieSide};
 
+use super::competitions::{Playoff, PlayoffRef, Resolver};
 use super::rules::at;
+use crate::competition::cup::CupRecord;
 use crate::competition::first_season_cup::ROUNDS as FIRST_SEASON_ROUNDS;
 use crate::validation::{Field, Problem, Problems};
 
@@ -41,6 +43,37 @@ pub(crate) fn simulated_cups(
         .as_ref()
         .is_none_or(|cup| first_season_cup(cup, problems));
     (level && first_season).then(|| Some(file.clone()))
+}
+
+/// The play-off the slots' cups' records are written over (`slot_header`): none for a world of
+/// no such cup (no level cup, first season's cup nor Super Cups, `super_cups`); a world of one
+/// names a play-off of a knockout's type among `playoffs`.
+pub(crate) fn slot_header(
+    (file, super_cups): (Option<&SimulatedCups>, bool),
+    playoffs: Option<&[Playoff]>,
+    resolver: &mut Resolver<'_>,
+) -> Option<Option<PlayoffRef>> {
+    let location = || at::<SimulatedCups>(&Field::key("slot_header"));
+    let needed = super_cups
+        || file.is_some_and(|file| file.level_cup.is_some() || file.first_season_cup.is_some());
+    let Some(id) = file.and_then(|file| file.slot_header.as_ref()) else {
+        if needed {
+            resolver.problems.push(location(), Problem::NoSlotHeader);
+            return None;
+        }
+        return Some(None);
+    };
+    let playoff = resolver.playoff(id, location)?;
+    let knockout = playoffs
+        .and_then(|playoffs| playoffs.get(playoff.0))
+        .is_none_or(|found| CupRecord::from_playoff(&found.record).is_ok());
+    if !knockout {
+        resolver
+            .problems
+            .push(location(), Problem::SlotHeaderNoKnockout);
+        return None;
+    }
+    Some(Some(playoff))
 }
 
 /// Whether the first season's cup's rounds are 1 to its state's winners' 3.
@@ -181,6 +214,7 @@ mod tests {
         let file = SimulatedCups {
             level_cup: Some(cup),
             first_season_cup: None,
+            slot_header: None,
         };
         let mut problems = Problems::default();
         simulated_cups(Some(&file), &mut problems).is_some()
@@ -250,8 +284,10 @@ mod tests {
                     rounds: vec![round.clone(); rounds],
                     strengths: Vec::new(),
                     other_strength: 70,
+                    continental: true,
                     before: Vec::new(),
                 }),
+                slot_header: None,
             };
             let mut problems = Problems::default();
             simulated_cups(Some(&file), &mut problems).is_some()
