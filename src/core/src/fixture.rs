@@ -309,6 +309,7 @@ pub(crate) fn rules() -> Rules {
         benches: None,
         simulated_cups: None,
         super_cups: None,
+        state_championships: None,
     }
 }
 

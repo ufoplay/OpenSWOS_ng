@@ -20,6 +20,7 @@ use crate::national_cups::NationalCups;
 use crate::national_seasons::NationalSeasons;
 use crate::season::Season;
 use crate::simulated_cups::SimulatedCups;
+use crate::state_championships::StateChampionships;
 use crate::strings::Strings;
 use crate::super_cups::SuperCups;
 use crate::team_files::TeamFiles;
@@ -73,11 +74,13 @@ pub enum RulesFileKind {
     SimulatedCups,
     /// `super_cups.json`.
     SuperCups,
+    /// `state_championships.json`.
+    StateChampionships,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -100,6 +103,7 @@ impl RulesFileKind {
         Self::Benches,
         Self::SimulatedCups,
         Self::SuperCups,
+        Self::StateChampionships,
     ];
 
     /// Its file name in `rules/`.
@@ -128,6 +132,7 @@ impl RulesFileKind {
             Self::Benches => Benches::FILE_NAME,
             Self::SimulatedCups => SimulatedCups::FILE_NAME,
             Self::SuperCups => SuperCups::FILE_NAME,
+            Self::StateChampionships => StateChampionships::FILE_NAME,
         }
     }
 
@@ -195,6 +200,8 @@ pub struct Rules {
     pub simulated_cups: Option<SimulatedCups>,
     /// `super_cups.json` (optional: none, no Super Cup).
     pub super_cups: Option<SuperCups>,
+    /// `state_championships.json` (optional: none, no state championship).
+    pub state_championships: Option<StateChampionships>,
 }
 
 impl Rules {
@@ -251,6 +258,9 @@ impl Rules {
             RulesFileKind::SuperCups => {
                 self.super_cups = Some(read(bytes).map_err(error)?);
             }
+            RulesFileKind::StateChampionships => {
+                self.state_championships = Some(read(bytes).map_err(error)?);
+            }
         }
         Ok(())
     }
@@ -289,6 +299,7 @@ impl Rules {
             RulesFileKind::Benches => self.benches.as_ref().map(write),
             RulesFileKind::SimulatedCups => self.simulated_cups.as_ref().map(write),
             RulesFileKind::SuperCups => self.super_cups.as_ref().map(write),
+            RulesFileKind::StateChampionships => self.state_championships.as_ref().map(write),
         }
     }
 }

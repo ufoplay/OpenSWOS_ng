@@ -67,6 +67,68 @@ pub struct BakedWorld {
     pub level_cup: Option<BakedLevelCup>,
     /// Its Super Cups (`WorldData2627_SuperCups`), in their order.
     pub super_cups: Vec<BakedSuperCup>,
+    /// Its countries' state championships (`WorldData2627_States`), by country.
+    pub states: Vec<BakedStates>,
+}
+
+/// A country's state championships as upstream compiles them (include/world.h `WorldStates`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedStates {
+    /// `country`.
+    pub country: u8,
+    /// `statesFile`.
+    pub states_file: u8,
+    /// `world`.
+    pub world: u8,
+    /// `firstState`.
+    pub first_state: u8,
+    /// `sim`, `simBytes` of them.
+    pub sim: Vec<u8>,
+    /// `pools`, as many bytes as its walk reads.
+    pub pools: Vec<u8>,
+    /// `wordsAt`, `states` of them.
+    pub words_at: Vec<u16>,
+    /// `contest`, `states` of them.
+    pub contests: Vec<BakedStateContest>,
+}
+
+/// A state's contest as upstream compiles it (include/world.h `WorldStateContest`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedStateContest {
+    /// `name`, `shortName`.
+    pub names: [String; 2],
+    /// `clubs`.
+    pub clubs: u8,
+    /// `beginMonth`.
+    pub begin_month: u8,
+    /// `endMonth`.
+    pub end_month: u8,
+    /// `winPoints`.
+    pub win_points: u8,
+    /// `meetings`.
+    pub meetings: u8,
+    /// `stages`.
+    pub stages: u8,
+    /// `stage`.
+    pub stage: [[u8; 3]; 5],
+    /// `stageByte`.
+    pub stage_bytes: [u8; 5],
+    /// `teams`, `clubs` of them.
+    pub teams: Vec<u16>,
+    /// `calGroups`.
+    pub cal_groups: u8,
+    /// `calSize`.
+    pub cal_size: u8,
+    /// `calDays`.
+    pub cal_days: u8,
+    /// `cal`, `calMatches` of them, none for null.
+    pub cal: Option<Vec<[u8; 2]>>,
+    /// `draws`.
+    pub draws: u8,
+    /// `draw`, its `draws` entries' bytes.
+    pub draw: Vec<u8>,
+    /// `key`.
+    pub key: u16,
 }
 
 /// A world's Super Cup as upstream compiles it (include/world_supercup.h `WorldSuperCup`).

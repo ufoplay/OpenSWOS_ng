@@ -189,6 +189,7 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
         benches: None,
         simulated_cups: None,
         super_cups: None,
+        state_championships: None,
     })
 }
 

@@ -21,6 +21,7 @@ pub mod national_seasons;
 pub mod rules;
 pub mod season;
 pub mod simulated_cups;
+pub mod state_championships;
 pub mod strings;
 pub mod super_cups;
 pub mod team_files;
@@ -58,6 +59,11 @@ pub use season::{
 pub use simulated_cups::{
     BeforeLine, Club, ClubStrength, FirstSeasonCup, FirstSeasonRound, LevelCup, LevelCupRound,
     LevelCupTie, RoundHost, SimulatedCups, TieSide, TieWinner,
+};
+pub use state_championships::{
+    ContestCalendar, ContestDraw, ContestStage, DrawKind, PoolClub, PoolSlot, Relegation,
+    RoundSides, SimulatedClub, SimulatedStage, State, StateChampionships, StateContest,
+    StateCountry, StatePool, StatePoolFile, StateSimulation,
 };
 pub use strings::Strings;
 pub use super_cups::{EntrantRule, SuperCup, SuperCupEntrant, SuperCupLeague, SuperCups};

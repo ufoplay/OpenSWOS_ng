@@ -88,6 +88,12 @@ const SERIE_D_GROUPS: usize = 9;
 /// Its off-file pools (`kWorld2627Pools`).
 const POOLS: usize = 6;
 
+/// Brazil's team file: its state championships (`kWorld2627States46`).
+const BRAZIL: u8 = 46;
+
+/// Brazil's states.
+const BRAZIL_STATES: usize = 13;
+
 /// Argentina's team file: its promedio.
 const ARGENTINA: u8 = 43;
 
@@ -337,6 +343,7 @@ fn world_2627_completes_into_a_valid_world() {
     each_split_starts(world);
     play_off_rules(world, &baked);
     groups_and_pools(world, &baked);
+    state_championships(world, &baked);
     national_cups(world, &baked);
     uefa_seeds(world, &baked);
 }
@@ -428,6 +435,49 @@ fn groups_and_pools(world: &World, baked: &BakedWorld) {
             (served.file, served.areas.len()),
             (pool.file, pool.areas.len())
         );
+    }
+}
+
+/// World 2026-27's state championships: its install's, Brazil's 13 states, each contest's
+/// names, clubs and draws upstream's, each simulated state's clubs at upstream's words in its
+/// table (`wordsAt`) and its strengths after them.
+fn state_championships(world: &World, baked: &BakedWorld) {
+    assert_eq!(
+        baked
+            .states
+            .iter()
+            .map(|states| (states.country, states.contests.len()))
+            .collect::<Vec<_>>(),
+        [(BRAZIL, BRAZIL_STATES)]
+    );
+    for states in &baked.states {
+        let served = world
+            .state_championships(states.country)
+            .unwrap_or_else(|| panic!("country {}: its states", states.country));
+        assert_eq!(served.states.len(), states.contests.len());
+        for ((state, contest), &words_at) in served
+            .states
+            .iter()
+            .zip(&states.contests)
+            .zip(&states.words_at)
+        {
+            let what = &contest.names[0];
+            assert_eq!(state.contest.names, contest.names, "{what}");
+            assert_eq!(state.contest.teams, contest.teams, "{what}");
+            assert_eq!(state.key, contest.key, "{what}");
+            assert_eq!(
+                state.contest.draws.len(),
+                usize::from(contest.draws),
+                "{what}"
+            );
+            let clubs = state.simulation.clubs.len();
+            let at = usize::from(words_at);
+            let word = |at: usize| u16::from_le_bytes([states.sim[at], states.sim[at + 1]]);
+            for (index, club) in state.simulation.clubs.iter().enumerate() {
+                assert_eq!(club.word, word(at + 2 * index), "{what}");
+                assert_eq!(club.strength, word(at + 2 * (clubs + index)), "{what}");
+            }
+        }
     }
 }
 

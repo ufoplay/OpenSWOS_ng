@@ -24,6 +24,7 @@ mod rules;
 mod schedules;
 mod simulated_cups;
 mod splits;
+mod state_championships;
 mod super_cups;
 mod tables;
 mod texts;
@@ -39,7 +40,8 @@ use openswos_tmd_resource::TmdFileFormat;
 use openswos_world_package_resource::{BTeams, WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
     Benches, CopaQualifying, Finance, FinanceSettings, FirstSeasonFile, NationalSeasons,
-    RegionWeights, RuleSettings, SeasonEnd, SimulatedCups, SuperCups,
+    RegionWeights, RuleSettings, SeasonEnd, SimulatedCups, StateChampionships, StateCountry,
+    SuperCups,
 };
 
 pub use classes::Source;
@@ -167,6 +169,8 @@ pub struct World {
     simulated_cups: Option<SimulatedCups>,
     /// Its Super Cups (`rules/super_cups.json`), none for none.
     super_cups: Option<SuperCups>,
+    /// Its state championships (`rules/state_championships.json`), none for none.
+    state_championships: Option<StateChampionships>,
     /// The play-off its slots' cups' records are written over, none for a world of none.
     slot_header: Option<PlayoffRef>,
     /// The contests it plays as league phases (`rules/league_phases.json`).
@@ -630,6 +634,18 @@ impl World {
         self.super_cups.as_ref()
     }
 
+    /// A country's state championships, its states' contests, simulations and pools
+    /// (`rules/state_championships.json`; upstream src/world_baked.c `World_States`, World
+    /// 2026-27's Brazil's), none for a country of none.
+    #[must_use]
+    pub fn state_championships(&self, country: u8) -> Option<&StateCountry> {
+        self.state_championships
+            .as_ref()?
+            .countries
+            .iter()
+            .find(|states| states.country == country)
+    }
+
     /// The play-off whose record's header its slots' cups' records (its level cup's, its first
     /// season's cup's, its Super Cups') are written over: their cup type and substitutes
     /// (`rules/simulated_cups.json` `slot_header`; upstream's `make_record`s' `_div1Playoffs`),
@@ -881,6 +897,10 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let simulated_cups =
         simulated_cups::simulated_cups(package.rules.simulated_cups.as_ref(), problems);
     let super_cups = super_cups::super_cups(package.rules.super_cups.as_ref(), problems);
+    let state_championships = state_championships::state_championships(
+        package.rules.state_championships.as_ref(),
+        problems,
+    );
     let slot_header = simulated_cups::slot_header(
         (
             package.rules.simulated_cups.as_ref(),
@@ -961,6 +981,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         benches: package.rules.benches.clone(),
         simulated_cups: simulated_cups?,
         super_cups: super_cups?,
+        state_championships: state_championships?,
         slot_header: slot_header?,
         league_phases: league_phases?,
         national_cups: national_cups??,

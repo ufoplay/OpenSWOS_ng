@@ -95,6 +95,9 @@ pub enum ExtractError {
     /// A baked Super Cup holds a code its file has no name for.
     #[error("the Super Cups: {0}")]
     SuperCup(String),
+    /// A baked state championships' table does not read as the Mod's statespec and ripool.
+    #[error("the state championships: {0}")]
+    StateChampionship(String),
     /// Upstream's countries' table has no entry for a country of the world.
     #[error("upstream's _countriesTable has no entry for country {0}")]
     NoCountryEntry(u8),

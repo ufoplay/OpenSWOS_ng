@@ -503,6 +503,54 @@ pub enum Problem {
     /// The slots' cups' header play-off not of a knockout's type.
     #[error("the slots' cups' header play-off is no knockout")]
     SlotHeaderNoKnockout,
+    /// A country's state championships past the tables upstream's season end and the career
+    /// club's contest read.
+    #[error("{0}")]
+    StateChampionship(StateLimit),
+}
+
+/// What of a country's state championships is past upstream's tables (src/states.c,
+/// src/state_sim.c, src/state_pool.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum StateLimit {
+    /// More states than its season end keeps (13).
+    #[error("{0} states: 13 at most")]
+    States(usize),
+    /// Its simulation table longer than upstream copies (4,096 bytes).
+    #[error("a simulation table of {0} bytes: 4,096 at most")]
+    Table(usize),
+    /// A simulated state of no clubs or more than a simulation's 16.
+    #[error("a simulated state of {0} clubs: 1 to 16")]
+    Clubs(usize),
+    /// A simulated state of no group, or whose clubs fall past its groups.
+    #[error("its clubs fall past its groups")]
+    Groups,
+    /// A match of a club past its list.
+    #[error("a match of a club past its list")]
+    Match,
+    /// A relegation phase's place past the clubs, a group of more than 16, or a play-off's
+    /// first place without a second.
+    #[error("a relegation phase's places past its clubs")]
+    Places,
+    /// A later stage of more than 16 clubs, its clubs past its groups or its byes past its
+    /// list.
+    #[error("a later stage past its list")]
+    Stage,
+    /// A contest of no stages or more than 5.
+    #[error("a contest of {0} stages: 1 to 5")]
+    Stages(usize),
+    /// A contest of no clubs or more than a record's 32.
+    #[error("a contest of {0} clubs: 1 to 32")]
+    ContestClubs(usize),
+    /// A fixed draw of more than 32 clubs, or a code past what its draw reads.
+    #[error("a fixed draw past what it reads")]
+    Draw,
+    /// A country of states and no pool file.
+    #[error("no pool file")]
+    NoPoolFile,
+    /// A running pool file whose slots' identities fall past the pools' 640.
+    #[error("a pool file's slots past the pools' 640 identities")]
+    PoolMap,
 }
 
 /// One problem and where it is.

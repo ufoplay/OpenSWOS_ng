@@ -231,6 +231,7 @@ functions = [
     "WorldData2627_UefaSeeds",
     "WorldData2627_CupD",
     "WorldData2627_SuperCups",
+    "WorldData2627_States",
 ]
 variables = []
 # A world cup's record, behind `WorldCup.record` (a `void *`).

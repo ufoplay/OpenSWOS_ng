@@ -16,5 +16,5 @@ pub mod world;
 mod fixture;
 
 pub use data::GameData;
-pub use validation::{Invalid, Location, Problem, ValidationError};
+pub use validation::{Invalid, Location, Problem, StateLimit, ValidationError};
 pub use world::World;

@@ -13,9 +13,9 @@ use super::bindings::{
 use super::stubs::{self, LIST_END};
 use crate::tables::{
     BakedBenches, BakedGroups, BakedLevelCup, BakedPlayoffs, BakedPool, BakedPromedio, BakedSplit,
-    BakedSuperCup, BakedUefaSeeds, BakedWorld, CompetitionBase, CompetitionLists, CompiledNational,
-    CompiledString, CountryEntry, CupRecord, DefaultNames, DrawTables, FixtureSchedule,
-    ListedRecord, TournamentRecord, WorldCupEntry,
+    BakedStateContest, BakedStates, BakedSuperCup, BakedUefaSeeds, BakedWorld, CompetitionBase,
+    CompetitionLists, CompiledNational, CompiledString, CountryEntry, CupRecord, DefaultNames,
+    DrawTables, FixtureSchedule, ListedRecord, TournamentRecord, WorldCupEntry,
 };
 
 /// The entries of `_countriesTable` (src/strings_data.c).
@@ -407,7 +407,145 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
         benches: benches(),
         level_cup: level_cup(),
         super_cups: super_cups(),
+        states: states(),
     })
+}
+
+/// A state pools' table's bytes a walk reads at most (upstream src/states.c's buffers'
+/// sizes: `s_tab`).
+const POOLS_WALK: usize = 4096;
+
+/// A pools table's file header's bytes: its world, file, pools, base, map's offset and
+/// length, spares (src/state_pool.c `ri_season`).
+const POOL_FILE_HEADER: usize = 10;
+
+/// The kind of a pools table's state pool (src/state_pool.c `ri_pool`: any other a league's).
+const STATE_POOL_KIND: u8 = 1;
+
+/// A league pool's bytes after its kind and clubs before its slots: a byte, the slots' count.
+const LEAGUE_POOL_HEADER: usize = 3;
+
+/// A state pool's bytes after its kind and clubs before its slots: its key, relegated, slots.
+const STATE_POOL_HEADER: usize = 4;
+
+/// A pool slot's bytes.
+const POOL_SLOT: usize = 4;
+
+/// A fixed draw's header's bytes: its clubs, byes, groups, size and flags (src/states.c
+/// `States_KnockoutStart`).
+const DRAW_HEADER: usize = 4;
+
+/// A pools table's bytes, as upstream's `ri_season` walks them.
+///
+/// # Safety
+///
+/// `table` points at a pools table upstream compiled.
+unsafe fn pools_bytes(table: *const u8) -> Vec<u8> {
+    // SAFETY: the caller's.
+    let byte = |at: usize| unsafe { table.add(at.min(POOLS_WALK)).read() };
+    let word = |at: usize| usize::from(byte(at)) | usize::from(byte(at + 1)) << 8;
+    let mut at = 1;
+    for _ in 0..byte(0) {
+        let pools = byte(at + 2);
+        at += POOL_FILE_HEADER + usize::from(byte(at + 9));
+        for _ in 0..pools {
+            if at >= POOLS_WALK {
+                break;
+            }
+            let (kind, clubs) = (byte(at), usize::from(byte(at + 1)));
+            let pool = at + 2;
+            at = if kind == STATE_POOL_KIND {
+                let slots = pool + STATE_POOL_HEADER;
+                let strengths = slots + POOL_SLOT * usize::from(byte(pool + 3));
+                let entries = usize::from(byte(strengths + clubs));
+                strengths + clubs + 1 + 2 * entries + clubs
+            } else {
+                pool + LEAGUE_POOL_HEADER + POOL_SLOT * word(pool + 1) + 2 * clubs
+            };
+        }
+    }
+    // SAFETY: the caller's: the walk's bytes are the table's.
+    unsafe { std::slice::from_raw_parts(table, at.min(POOLS_WALK)) }.to_vec()
+}
+
+/// World 2026-27's state championships as compiled, by country, none outside a world.
+pub(crate) fn states() -> Vec<BakedStates> {
+    (0..=u8::MAX)
+        .filter_map(|country| {
+            // SAFETY: the accessor returns the country's static states (or null): its tables
+            // hold as many bytes, words and contests as it states, each contest as many
+            // clubs and calendar matches as it states and its draws' entries, its names
+            // compiled strings.
+            unsafe {
+                let states = world_data_c::WorldData2627_States(country);
+                (!states.is_null()).then(|| baked_states(&states.read()))
+            }
+        })
+        .collect()
+}
+
+/// A country's compiled state championships.
+///
+/// # Safety
+///
+/// `states` is upstream's compiled `WorldStates`.
+unsafe fn baked_states(states: &world_data_c::WorldStates) -> BakedStates {
+    let count = usize::from(states.states);
+    // SAFETY: the caller's.
+    unsafe {
+        BakedStates {
+            country: states.country,
+            states_file: states.statesFile,
+            world: states.world,
+            first_state: states.firstState,
+            sim: std::slice::from_raw_parts(states.sim, usize::from(states.simBytes)).to_vec(),
+            pools: pools_bytes(states.pools),
+            words_at: std::slice::from_raw_parts(states.wordsAt, count).to_vec(),
+            contests: std::slice::from_raw_parts(states.contest, count)
+                .iter()
+                .map(|contest| baked_contest(contest))
+                .collect(),
+        }
+    }
+}
+
+/// A state's compiled contest.
+///
+/// # Safety
+///
+/// `contest` is upstream's compiled `WorldStateContest`.
+unsafe fn baked_contest(contest: &world_data_c::WorldStateContest) -> BakedStateContest {
+    // SAFETY: the caller's.
+    unsafe {
+        let mut draw_len = 0;
+        for _ in 0..contest.draws {
+            draw_len += DRAW_HEADER + usize::from(contest.draw.add(draw_len).read());
+        }
+        BakedStateContest {
+            names: [
+                text(contest.name).unwrap_or_default(),
+                text(contest.shortName).unwrap_or_default(),
+            ],
+            clubs: contest.clubs,
+            begin_month: contest.beginMonth,
+            end_month: contest.endMonth,
+            win_points: contest.winPoints,
+            meetings: contest.meetings,
+            stages: contest.stages,
+            stage: contest.stage,
+            stage_bytes: contest.stageByte,
+            teams: std::slice::from_raw_parts(contest.teams, usize::from(contest.clubs)).to_vec(),
+            cal_groups: contest.calGroups,
+            cal_size: contest.calSize,
+            cal_days: contest.calDays,
+            cal: (!contest.cal.is_null()).then(|| {
+                std::slice::from_raw_parts(contest.cal, usize::from(contest.calMatches)).to_vec()
+            }),
+            draws: contest.draws,
+            draw: std::slice::from_raw_parts(contest.draw, draw_len).to_vec(),
+            key: contest.key,
+        }
+    }
 }
 
 /// A country's slots a level cup's tables hold (include/world.h `WORLD_SLOTS`).
