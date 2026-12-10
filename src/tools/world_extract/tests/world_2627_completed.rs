@@ -484,6 +484,16 @@ fn continental_cups(world: &World, baked: &BakedWorld) {
     assert!(!intercontinental.contest);
     assert_eq!((cups.tie_comp_id, cups.main_comp_id), (242, 243));
     assert_eq!(cups.forced, None);
+    let templates = world.continental_templates().expect("its templates");
+    assert_eq!(
+        [
+            world.competition_id(CompetitionRef::Tournament(templates.groups)),
+            world.competition_id(CompetitionRef::Cup(templates.knockout))
+        ]
+        .map(SymbolId::as_str),
+        ["_euroCup", "_cupWinnersCup"],
+        "96/97's records"
+    );
 }
 
 fn state_championships(world: &World, baked: &BakedWorld) {

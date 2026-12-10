@@ -139,6 +139,10 @@ pub trait SeasonEndComponents {
     /// The season's update done in a world with league phases (`UefaQual_Post`): the records
     /// of the career club's possible opponents no list has, for the transfer market's pool.
     fn uefa_post(&mut self) -> Vec<[u8; RECORD_LEN]>;
+    /// A country's season ended, before its European qualification (`Conti_Country`: a
+    /// world's other confederations' cups' tables, every country's): the season end's qualified
+    /// teams' records (its top 9, then its cup's winner's and finalist's).
+    fn continental_country(&mut self, records: &[[u8; RECORD_LEN]]);
     /// The countries' seasons ended, the European cups not yet drawn (`Conti_SeasonEnd`: a
     /// world's other confederations' cups' next editions).
     fn continental_season_end(&mut self);
@@ -190,6 +194,8 @@ impl SeasonEndComponents for NoSeasonEndComponents {
     fn uefa_post(&mut self) -> Vec<[u8; RECORD_LEN]> {
         Vec::new()
     }
+
+    fn continental_country(&mut self, _: &[[u8; RECORD_LEN]]) {}
 
     fn continental_season_end(&mut self) {}
 

@@ -4,6 +4,7 @@
 //! field. A cup's header's three bytes past its rounds' count and a guest's or a first holder's
 //! fourth byte are read by nothing: they are left out.
 
+use openswos_competitions_json_resource::SymbolId;
 use openswos_oracle::tables::{BakedConti, BakedContiCup};
 use openswos_world_rules_resource::{
     AccessClub, AccessEntrant, AccessPlace, Association, AssociationRule, Club, Confederation,
@@ -19,6 +20,14 @@ const TIE_COMP_ID: u8 = 242;
 
 /// The competition id of its cup's main round's contest (`COMPID_contiMain`).
 const MAIN_COMP_ID: u8 = 243;
+
+/// The tournament whose record a main round's group stage's is written over (upstream
+/// src/conti_season.c `make_main`'s `_euroCup`).
+const GROUPS_TEMPLATE: &str = "_euroCup";
+
+/// The cup whose record a main knockout round's is written over (`make_main`'s
+/// `_cupWinnersCup`).
+const KNOCKOUT_TEMPLATE: &str = "_cupWinnersCup";
 
 /// The bytes of a cup's header: its rounds' count, then three read by nothing.
 const CUP_HEADER: usize = 4;
@@ -240,6 +249,8 @@ pub(super) fn continental_cups(
     Ok(Some(ContinentalCups {
         tie_comp_id: TIE_COMP_ID,
         main_comp_id: MAIN_COMP_ID,
+        groups_template: SymbolId(GROUPS_TEMPLATE.to_owned()),
+        knockout_template: SymbolId(KNOCKOUT_TEMPLATE.to_owned()),
         associations: files
             .into_iter()
             .zip(regions)
@@ -527,6 +538,10 @@ mod tests {
             .expect("read")
             .expect("some cups");
         assert_eq!(cups.tie_comp_id, TIE_COMP_ID);
+        assert_eq!(
+            [&cups.groups_template.0, &cups.knockout_template.0],
+            ["_euroCup", "_cupWinnersCup"]
+        );
         assert_eq!(
             cups.associations,
             [Association {

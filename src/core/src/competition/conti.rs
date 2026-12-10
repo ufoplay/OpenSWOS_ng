@@ -467,6 +467,7 @@ fn round_spec(cups: &ContinentalCups, cup: usize, round: usize) -> &ContinentalR
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use openswos_competitions_json_resource::SymbolId;
     use openswos_world_rules_resource::{
         AccessClub, AccessEntrant, AccessPlace, Association, AssociationRule, Confederation,
         ContinentalClub, ContinentalCup, Draw, HolderOf, HolderPlace, RankedClub, Route,
@@ -578,6 +579,8 @@ pub(crate) mod tests {
         ContinentalCups {
             tie_comp_id: 242,
             main_comp_id: 243,
+            groups_template: SymbolId("_euroCup".to_owned()),
+            knockout_template: SymbolId("_cupWinnersCup".to_owned()),
             associations: vec![
                 Association {
                     file: 10,

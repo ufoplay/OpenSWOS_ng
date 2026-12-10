@@ -159,11 +159,11 @@ impl StatesState {
             .collect();
         let header = &template.record.comp;
         Ok(Some(ContestSlot {
-            tournament: WorldTournament::state_contest(
+            tournament: WorldTournament::written_over(
                 world,
                 contests.template,
                 record,
-                name.as_bytes(),
+                (name.as_bytes(), false),
             ),
             teams,
             file: header.team_number.byte(),

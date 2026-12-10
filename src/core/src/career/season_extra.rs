@@ -38,7 +38,7 @@ impl Default for SeasonExtras {
 }
 
 /// A name as upstream's C string reads it: up to its first zero byte.
-fn c_name(name: &[u8]) -> &[u8] {
+pub(crate) fn c_name(name: &[u8]) -> &[u8] {
     name.split(|&byte| byte == 0).next().unwrap_or_default()
 }
 

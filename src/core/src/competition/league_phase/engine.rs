@@ -191,6 +191,26 @@ pub trait PhaseHost {
     /// The career's state contest, whose hooks the engine calls beside the league phase's
     /// (upstream src/states.c); none for a world of none.
     fn state_contest(&mut self) -> Option<ContestHost<'_>>;
+
+    /// A stage of groups of `competition` ended, before the game orders the next stage from
+    /// it (upstream `Conti_GroupsEnd(diy, 0)`: a world's other confederations' cup's main
+    /// round's), its table's teams `teams`. Nothing by default (a world of no such cups).
+    ///
+    /// # Errors
+    ///
+    /// [`PhaseError`] for a group's place the hook cannot read.
+    fn groups_ending(
+        &mut self,
+        _competition: &RunningCompetition,
+        _teams: &dyn TableTeams,
+    ) -> Result<(), PhaseError> {
+        Ok(())
+    }
+
+    /// A stage of groups of the competition of id `competition` ended, after the game ordered
+    /// the next stage (`Conti_GroupsEnd(diy, 1)`): the order of `state` rewritten. Nothing by
+    /// default.
+    fn groups_ended(&mut self, _competition: u8, _state: &mut TournamentState) {}
 }
 
 /// The world around a league phase of a world that plays none (World 1996-97): nothing of it is
@@ -247,6 +267,9 @@ pub enum PhaseError {
     /// A match before the league phase's first (upstream reads before its calendar).
     #[error("match {0} is before the league phase's calendar")]
     MatchBeforeCalendar(i32),
+    /// A group's place of a row past the standings' (upstream reads past them).
+    #[error("a group's place of row {0}, past the standings")]
+    RowPast(u8),
 }
 
 /// The matchdays of a tournament's stage of `groups` groups of `per_group` in competition

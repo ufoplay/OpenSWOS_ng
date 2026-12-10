@@ -8,6 +8,7 @@
 //! confederation's ranking, its matches simulated by the clubs' strengths; its winner the next
 //! edition's holder. The career club's own rounds are played in the European cups' slot.
 
+use openswos_competitions_json_resource::SymbolId;
 use serde::{Deserialize, Serialize};
 
 use crate::file::RulesFile;
@@ -22,6 +23,12 @@ pub struct ContinentalCups {
     pub tie_comp_id: u8,
     /// The competition id of its cup's main round's contest (`COMPID_contiMain`).
     pub main_comp_id: u8,
+    /// The tournament whose record a main round's group stage's is written over (upstream
+    /// src/conti_season.c `make_main`'s `_euroCup`).
+    pub groups_template: SymbolId,
+    /// The cup whose record a main knockout round's is written over (`make_main`'s
+    /// `_cupWinnersCup`).
+    pub knockout_template: SymbolId,
     /// The associations (countries) of the confederations, by their index.
     pub associations: Vec<Association>,
     /// The cups, by their index.
@@ -399,6 +406,8 @@ mod tests {
         ContinentalCups {
             tie_comp_id: 242,
             main_comp_id: 243,
+            groups_template: SymbolId("_euroCup".to_owned()),
+            knockout_template: SymbolId("_cupWinnersCup".to_owned()),
             associations: vec![
                 Association {
                     file: 43,

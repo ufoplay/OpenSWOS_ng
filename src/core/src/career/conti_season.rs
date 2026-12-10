@@ -10,13 +10,15 @@
 //! the world's European Cup's record ([`ContiContest::Groups`]), a knockout main round as a cup
 //! made from its Cup Winners' Cup's ([`ContiContest::Knockout`]), its clubs the engine's draw
 //! (its contest lists). Each day's result goes to the edition, and the club's next game takes
-//! the slot ([`ContiSeason::daily`]).
+//! the slot ([`ContiSeason::daily`], [`into_slot3`]), the leaving contest's line kept in the
+//! season's record ([`keep_leaving_line`]).
 //!
 //! The Mod's team words are `file | ordinal << 8`; ours `{file, ordinal}` big-endian: swapped
 //! here.
 
 mod contests;
 mod daily;
+mod slot;
 
 use openswos_world_rules_resource::{Confederation, ContinentalCups};
 
@@ -25,6 +27,7 @@ use crate::sim::RECORD_LEN;
 
 pub use contests::{ContiContest, MainTemplates};
 pub use daily::{ContestRows, NextGame, SlotContest};
+pub use slot::{MainRecords, TemplateError, into_slot3, keep_leaving_line};
 
 /// The European cups' slot's index of a tie of another confederation's cup (`CONTI_TIE_INDEX`;
 /// 0 to 2 the European cups, 3 the Copa, 4 to 6 UEFA qualifying ties).

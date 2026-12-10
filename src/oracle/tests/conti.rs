@@ -14,6 +14,7 @@
 
 #[path = "conti/conti_season.rs"]
 mod conti_season;
+mod main_records;
 #[path = "conti/season_end.rs"]
 mod season_end;
 

@@ -50,6 +50,7 @@ pub use competitions::{
     CompetitionRef, Cup, CupRef, League, LeagueLink, LeagueRef, Playoff, PlayoffRef, Tournament,
     TournamentRef,
 };
+pub use continental_cups::ContinentalTemplates;
 pub use countries::{Countries, Country};
 pub use rules::{SECOND_FILE_SLOTS, TEAM_FILES, TeamNumbering};
 pub use state_championships::StateContests;
@@ -174,6 +175,9 @@ pub struct World {
     super_cups: Option<SuperCups>,
     /// Its other confederations' club cups (`rules/continental_cups.json`), none for none.
     continental_cups: Option<ContinentalCups>,
+    /// The records its career club's main rounds' contests are written over, none for a world
+    /// of no continental cups.
+    continental_templates: Option<ContinentalTemplates>,
     /// Its state championships (`rules/state_championships.json`), none for none.
     state_championships: Option<StateChampionships>,
     /// Its state contests' record, none for a world of no state championships.
@@ -659,6 +663,14 @@ impl World {
         self.continental_cups.as_ref()
     }
 
+    /// The records its career club's main rounds' contests are written over: a group stage's
+    /// tournament, a knockout round's cup (`rules/continental_cups.json`; upstream
+    /// src/conti_season.c `make_main`), none for a world of no continental cups.
+    #[must_use]
+    pub fn continental_templates(&self) -> Option<ContinentalTemplates> {
+        self.continental_templates
+    }
+
     /// A country's state championships, its states' contests, simulations and pools
     /// (`rules/state_championships.json`; upstream src/world_baked.c `World_States`, World
     /// 2026-27's Brazil's), none for a country of none.
@@ -932,6 +944,15 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let super_cups = super_cups::super_cups(package.rules.super_cups.as_ref(), problems);
     let continental_cups =
         continental_cups::continental_cups(package.rules.continental_cups.as_ref(), problems);
+    let continental_templates = continental_cups::templates(
+        package.rules.continental_cups.as_ref(),
+        &mut Resolver {
+            ids: &ids,
+            countries: &countries,
+            texts: &texts,
+            problems,
+        },
+    );
     let state_championships = state_championships::state_championships(
         package.rules.state_championships.as_ref(),
         &mut Resolver {
@@ -1023,6 +1044,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         simulated_cups: simulated_cups?,
         super_cups: super_cups?,
         continental_cups: continental_cups?,
+        continental_templates: continental_templates?,
         state_championships: state_championships
             .clone()?
             .map(|(championships, _)| championships),
@@ -1261,6 +1283,8 @@ mod tests {
         let cups = rules_file::ContinentalCups {
             tie_comp_id: 242,
             main_comp_id: 243,
+            groups_template: SymbolId("_euroCup".to_owned()),
+            knockout_template: SymbolId("_cupWinnersCup".to_owned()),
             associations: Vec::new(),
             cups: Vec::new(),
             access: Vec::new(),
@@ -1273,6 +1297,24 @@ mod tests {
         package.rules.continental_cups = Some(cups.clone());
         let world = World::from_package(&package).expect("a valid world");
         assert_eq!(world.continental_cups(), Some(&cups));
+        let (Some(CompetitionRef::Tournament(groups)), Some(CompetitionRef::Cup(knockout))) = (
+            world.competition(&SymbolId("_euroCup".to_owned())),
+            world.competition(&SymbolId("_cupWinnersCup".to_owned())),
+        ) else {
+            panic!("a tournament and a cup");
+        };
+        assert_eq!(
+            world.continental_templates(),
+            Some(ContinentalTemplates { groups, knockout })
+        );
+        let mut a_league = cups.clone();
+        a_league.knockout_template = SymbolId("_englishLeague".to_owned());
+        package.rules.continental_cups = Some(a_league);
+        let invalid = World::from_package(&package).expect_err("a league");
+        assert!(matches!(
+            invalid.0[0].problem,
+            crate::validation::Problem::WrongKind { .. }
+        ));
         let mut of_no_cup = cups;
         of_no_cup.access.push(rules_file::AccessPlace {
             cup: 0,

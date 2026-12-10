@@ -15,6 +15,7 @@
 //! matches and those left (a signed byte), its round, its legs (0 one, 1 and 2 a tie's, 3 a
 //! replay), its round's name; then its matches, 12 bytes each.
 
+use openswos_career_save_resource::CareerScalars;
 use openswos_rng::Rng;
 use thiserror::Error;
 
@@ -622,6 +623,44 @@ pub fn advance<M: WorldMoney>(
     }
 }
 
+/// The calendar's current week: its current entry's key (upstream src/conti_season.c
+/// `week_now`, `Conti_WeekNow`: eighths of a month from January, as a contest's months); 0 for
+/// no entries.
+///
+/// # Errors
+///
+/// [`CalendarError::Past`] for a current entry past the cache's bytes.
+pub fn week_now(scalars: &CareerScalars) -> Result<u8, CalendarError> {
+    if scalars.team_selection_key_cache_count == 0 {
+        return Ok(0);
+    }
+    let at = usize::from(scalars.team_selection_key_cache_offset);
+    byte(&scalars.team_selection_key_cache, at + SORT_KEY)
+}
+
+/// The calendar's last week: the latest of its entries' keys (`cal_last`, the Mod 4.1.2's),
+/// walked from the first as many as it counts (a signed word: none below zero), an entry of
+/// no stride the walk's last; 0 for no entries.
+///
+/// # Errors
+///
+/// [`CalendarError::Past`] for a walk past the cache's bytes.
+pub fn last_week(scalars: &CareerScalars) -> Result<u8, CalendarError> {
+    let cache = &scalars.team_selection_key_cache;
+    let count = scalars.team_selection_key_cache_count.cast_signed();
+    let mut last = 0;
+    let mut at = 0;
+    for _ in 0..count.max(0) {
+        last = last.max(byte(cache, at + SORT_KEY)?);
+        let stride = stride(cache, at)?;
+        if stride == 0 {
+            break;
+        }
+        at += usize::from(stride);
+    }
+    Ok(last)
+}
+
 /// Slot `slot`'s entries up to the current one retired (`Career_RetireSlotCalendarEntries`):
 /// their round none of its next contest's.
 ///
@@ -893,5 +932,32 @@ mod tests {
             [cache[ROUND], cache[one + ROUND], cache[2 * one + ROUND]],
             [RETIRED, RETIRED, 0]
         );
+    }
+
+    #[test]
+    fn the_current_week_is_the_current_entry_s_key_and_the_last_the_latest() {
+        let mut empty = state();
+        empty.scalars.team_selection_key_cache[SORT_KEY] = 5;
+        assert_eq!(week_now(&empty.scalars), Ok(0), "no entries: a stale key unread");
+        assert_eq!(last_week(&empty.scalars), Ok(0));
+        let mut state = three();
+        let one = usize::from(ONE);
+        assert_eq!(week_now(&state.scalars), Ok(1));
+        state.scalars.team_selection_key_cache_offset = ONE;
+        assert_eq!(week_now(&state.scalars), Ok(2));
+        assert_eq!(last_week(&state.scalars), Ok(3));
+        // The latest, wherever it is; an entry of no stride the walk's last.
+        state.scalars.team_selection_key_cache[SORT_KEY] = 9;
+        assert_eq!(last_week(&state.scalars), Ok(9));
+        state.scalars.team_selection_key_cache[SORT_KEY] = 1;
+        state.scalars.team_selection_key_cache[one + STRIDE..one + STRIDE + 2].fill(0);
+        assert_eq!(last_week(&state.scalars), Ok(2));
+        // As many as counted, none for a count past a signed word's.
+        state.scalars.team_selection_key_cache_count = 1;
+        assert_eq!(last_week(&state.scalars), Ok(1));
+        state.scalars.team_selection_key_cache_count = 0x8000;
+        assert_eq!(last_week(&state.scalars), Ok(0));
+        state.scalars.team_selection_key_cache_offset = u16::MAX;
+        assert_eq!(week_now(&state.scalars), Err(CalendarError::Past));
     }
 }

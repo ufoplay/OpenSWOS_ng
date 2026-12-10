@@ -437,9 +437,11 @@ pub(crate) fn european_contests(world: &World) -> Result<Vec<usize>, NewSeasonEr
 }
 
 /// A contest a world's component built into the European cups' slot when the club is among its
-/// clubs (`Career_SelectEuroCupSlotIfTeamParticipates` over a record of the component's, a
-/// qualifying tie's: its clubs as many as its record counts, as listed): its states kept about
-/// it, its name the season's row's third, the slot's index `index`. Whether it was.
+/// clubs (`Career_SelectEuroCupSlotIfTeamParticipates` over a record of the component's, as many
+/// clubs as its record counts: a tie's, a group stage's first stage's, a knockout's): its states
+/// kept about it, its name the season's row's third, the slot's index `index`. A record written
+/// over a world's takes its clubs as its template's header does (listed, or drawn from its
+/// file). Whether it was.
 ///
 /// # Errors
 ///
@@ -452,15 +454,134 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     (built, index): (&BuiltContest, u16),
     rng: &mut Rng,
 ) -> Result<bool, NewSeasonError> {
-    let BuiltContest::Cup(built) = built;
-    let cup = &built.cup;
+    let world = placing.world;
+    let pitch = placing.pitch;
     let club = state.scalars.sel_team_number;
-    if !cup.teams.contains(&club) {
-        return Ok(false);
+    let listed = |teams: &[u16], count: i16| -> Vec<u16> {
+        teams
+            .iter()
+            .copied()
+            .take(usize::try_from(count).unwrap_or(0))
+            .collect()
+    };
+    match built {
+        BuiltContest::Cup(built) => {
+            let cup = &built.cup;
+            if !cup.teams.contains(&club) {
+                return Ok(false);
+            }
+            let resolved =
+                WorldKnockout::built(world, built).map_err(|_| NewSeasonError::Record)?;
+            let start_of = resolved.start(pitch);
+            let record = FromRecord {
+                start: RecordStart::Cup(&start_of),
+                spec: Spec::Listed(&cup.teams),
+                comp_id: cup.comp_id,
+            };
+            built_into_slot(
+                state,
+                playing,
+                placing,
+                (&record, start_of.name, index),
+                rng,
+            )?;
+        }
+        BuiltContest::Tournament {
+            record,
+            template,
+            name,
+            continental,
+        } => {
+            let [count, ..] = record.stages;
+            let count = i16::from(count.cast_signed());
+            let seeds: Vec<u16> = record
+                .seeds
+                .iter()
+                .map(|&seed| u16::from_be_bytes(seed))
+                .collect();
+            let teams = listed(&seeds, count);
+            if !teams.contains(&club) {
+                return Ok(false);
+            }
+            let resolved = WorldTournament::written_over(
+                world,
+                *template,
+                record.clone(),
+                (name.as_bytes(), *continental),
+            );
+            let start_of = resolved.start(pitch);
+            let header = world.header(CompetitionRef::Tournament(*template));
+            let file = header.team_number.byte();
+            let spec = if header.team_list_offset.byte() != 0 {
+                Spec::Listed(&teams)
+            } else {
+                Spec::Tournament { file, teams: count }
+            };
+            let record = FromRecord {
+                start: RecordStart::Tournament(&start_of),
+                spec,
+                comp_id: record.comp_id,
+            };
+            built_into_slot(
+                state,
+                playing,
+                placing,
+                (&record, start_of.name, index),
+                rng,
+            )?;
+        }
+        BuiltContest::Knockout {
+            record,
+            template,
+            name,
+            teams,
+            continental,
+        } => {
+            let count = i16::from(record.teams);
+            let teams = listed(teams, count);
+            if !teams.contains(&club) {
+                return Ok(false);
+            }
+            let resolved = WorldKnockout::written_over(
+                world,
+                *template,
+                record.clone(),
+                (name.as_bytes(), *continental),
+            );
+            let start_of = resolved.start(pitch);
+            let header = world.header(CompetitionRef::Cup(*template));
+            let file = header.team_number.byte();
+            let spec = if header.team_list_offset.byte() != 0 {
+                Spec::Listed(&teams)
+            } else {
+                Spec::Cup { file, teams: count }
+            };
+            let record = FromRecord {
+                start: RecordStart::Cup(&start_of),
+                spec,
+                comp_id: record.comp_id,
+            };
+            built_into_slot(
+                state,
+                playing,
+                placing,
+                (&record, start_of.name, index),
+                rng,
+            )?;
+        }
     }
-    let resolved =
-        WorldKnockout::built(placing.world, built).map_err(|_| NewSeasonError::Record)?;
-    let start_of = resolved.start(placing.pitch);
+    Ok(true)
+}
+
+/// `record` set into the European cups' slot ([`set_slot`]), the slot's header states kept
+/// about it, `name` the season's row's third, the slot's index `index`.
+fn built_into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
+    state: &mut CareerState,
+    playing: (&mut RunningCompetition, &mut TournamentState),
+    placing: &mut Placing<'_, '_, '_, F, S>,
+    (record, name, index): (&FromRecord<'_>, &[u8], u16),
+    rng: &mut Rng,
+) -> Result<(), NewSeasonError> {
     let slot = CareerSlot::EuroCups;
     let states = slot.buffer(state)?.tournament();
     let kept = [
@@ -473,11 +594,7 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         playing,
         &SlotStart {
             slot,
-            record: &FromRecord {
-                start: RecordStart::Cup(&start_of),
-                spec: Spec::Listed(&cup.teams),
-                comp_id: cup.comp_id,
-            },
+            record,
             division: 0,
             selected: false,
             state_contest: false,
@@ -488,9 +605,9 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     let mut buffer = slot.buffer(state)?;
     buffer.set_slot_states(kept);
     slot.store(state, &buffer);
-    state.current_season_mut()?.cup_3 = SaveString(start_of.name.to_vec());
+    state.current_season_mut()?.cup_3 = SaveString(name.to_vec());
     state.scalars.euro_cup_slot_index = index;
-    Ok(true)
+    Ok(())
 }
 
 /// A European contest's copy into the European cups' slot when the club is among its teams

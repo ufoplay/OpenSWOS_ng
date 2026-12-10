@@ -10,17 +10,27 @@
 //! around the segment's weeks. Each call's state (the engine's, the glue's) and answer (the
 //! contest built or set into the slot, the entries retired, the leaving line's code) alike.
 
+use openswos_career_save_resource::CareerScalars;
+use openswos_core::career::calendar::{KEY_CACHE_LEN, last_week, week_now};
 use openswos_core::career::conti_season::{
-    COUNTRY_RECORDS, ContestRows, ContiContest, ContiSeason, MAIN_INDEX, MainTemplates, MainTie,
-    SeasonEndInput, SlotContest, TIE_INDEX,
+    COUNTRY_RECORDS, ContiContest, ContiSeason, MAIN_INDEX, MainRecords, MainTemplates, MainTie,
+    SeasonEndInput, SlotContest, TIE_INDEX, keep_leaving_line,
 };
+use openswos_core::career::season_extra::SeasonExtras;
+use openswos_core::career::state::CareerState;
 use openswos_core::competition::cup::{CupRecord, WorldKnockout};
+use openswos_core::competition::running::{RunningCompetition, StandingsRow};
 use openswos_core::competition::start::Pitch;
-use openswos_core::competition::tournament::{ROUND_RULES, SEEDS, STAGES_BYTES, TournamentRecord};
+use openswos_core::competition::table::{Line, TableTeams, TeamNumbers};
+use openswos_core::competition::tournament::{
+    ROUND_RULES, SEEDS, STAGES_BYTES, TournamentRecord, TournamentState,
+};
 use openswos_oracle::conti_season::{
     Calendar, RecordBytes, SeasonAfter, SeasonCall, SeasonReply, SeasonStatics,
 };
+use openswos_save_json_resource::SaveString;
 
+use super::main_records::{groups_bytes, knockout_bytes, seeds};
 use super::*;
 
 /// A table's words caught at most.
@@ -77,6 +87,21 @@ const TIE_LAYOUT: [u8; 2] = [15, 21];
 
 /// A cup's record's type byte.
 const CUP_TYPE: u8 = 1;
+
+/// A calendar entry's bytes as the oracle lays them: its header alone.
+const ENTRY_LEN: usize = 10;
+
+/// An entry's sort key's offset (`sortKey`).
+const ENTRY_SORT_KEY: usize = 1;
+
+/// An entry's stride's offset (`entryStride`, a little-endian word).
+const ENTRY_STRIDE: usize = 2;
+
+/// A standings row's bytes (`DIYTeamStats`).
+const STANDINGS_ROW: u16 = 18;
+
+/// The leaving contest's line in the oracle's scratch season's record (`strPtr3`).
+const LEAVING_LINE: &std::ffi::CStr = c"THE LEAVING CONTEST";
 
 /// A cup's header's bytes (`CompCupHeader`).
 const CUP_HEADER: usize = 14;
@@ -181,11 +206,6 @@ impl Templates {
 
 /// Our contest `contest` as upstream's bytes.
 fn contest_bytes(world: &World, templates: &Templates, contest: &ContiContest) -> RecordBytes {
-    let seeds = |teams: &[u16]| -> Vec<[u8; 2]> {
-        (0..SEEDS)
-            .map(|index| teams.get(index).copied().unwrap_or(0).to_be_bytes())
-            .collect()
-    };
     match contest {
         ContiContest::Tie(built) => {
             let knockout = WorldKnockout::built(world, built).expect("built");
@@ -220,62 +240,87 @@ fn contest_bytes(world: &World, templates: &Templates, contest: &ContiContest) -
             }
         }
         ContiContest::Groups { record, names } => {
-            let mut header = templates.groups_bytes.header.clone();
-            header[0] = record.comp_id;
-            header[3] = record.begin_month.cast_unsigned();
-            header[4] = record.end_month.cast_unsigned();
-            header[8] = record.seed_reorder.cast_unsigned();
-            header[9..15].copy_from_slice(&[
-                record.seeding_type.cast_unsigned(),
-                record.menu_state.cast_unsigned(),
-                record.play_each_team.cast_unsigned(),
-                record.away_goals_mode.cast_unsigned(),
-                record.substitutes,
-                record.stage_count.cast_unsigned(),
-            ]);
-            header[STAGES_AT..].copy_from_slice(&record.stages);
-            RecordBytes {
-                header,
-                round_rules: record.round_rules,
-                names: names.clone().map(String::into_bytes),
-                seeds: record.seeds.clone(),
-            }
+            groups_bytes(&templates.groups_bytes, record, names)
         }
         ContiContest::Knockout {
             record,
             names,
             teams,
-        } => {
-            let mut header = templates.knockout_bytes.header.clone();
-            header[0] = record.comp_id;
-            header[3] = record.begin_month.cast_unsigned();
-            header[4] = record.end_month.cast_unsigned();
-            header[8..14].copy_from_slice(&[
-                record.seed_reorder.cast_unsigned(),
-                record.num_rounds_override.cast_unsigned(),
-                record.teams.cast_unsigned(),
-                record.away_goals_mode.cast_unsigned(),
-                record.substitutes,
-                record.round_string_base.cast_unsigned(),
-            ]);
-            let mut round_rules = [0; ROUND_RULES];
-            for (rule, &ours) in round_rules.iter_mut().zip(&record.round_rules) {
-                *rule = ours;
-            }
-            RecordBytes {
-                header,
-                round_rules,
-                names: names.clone().map(String::into_bytes),
-                seeds: seeds(teams),
-            }
-        }
+        } => knockout_bytes(&templates.knockout_bytes, (record, teams), names),
     }
 }
 
-/// The calendar's current week and last week (`week_now`, `cal_last`).
+/// The calendar's current week and last week, ours (`week_now`, `cal_last`), its entries laid
+/// as the oracle lays upstream's: each its header alone.
 fn weeks(calendar: &Calendar) -> (u8, u8) {
-    let now = calendar.weeks.get(calendar.current).copied().unwrap_or(0);
-    (now, calendar.weeks.iter().copied().max().unwrap_or(0))
+    let mut cache = vec![0; KEY_CACHE_LEN];
+    let stride = u16::try_from(ENTRY_LEN).expect("an entry").to_le_bytes();
+    let (entries, _) = cache.as_chunks_mut::<ENTRY_LEN>();
+    for (entry, &week) in entries.iter_mut().zip(&calendar.weeks) {
+        entry[ENTRY_SORT_KEY] = week;
+        entry[ENTRY_STRIDE..ENTRY_STRIDE + 2].copy_from_slice(&stride);
+    }
+    let scalars = CareerScalars {
+        team_selection_key_cache: cache,
+        team_selection_key_cache_count: u16::try_from(calendar.weeks.len()).expect("a calendar"),
+        team_selection_key_cache_offset: u16::try_from(calendar.current * ENTRY_LEN)
+            .expect("within the cache"),
+        ..CareerScalars::default()
+    };
+    (
+        week_now(&scalars).expect("the current entry"),
+        last_week(&scalars).expect("the entries"),
+    )
+}
+
+/// A group stage's places as upstream's arrays hold them (`_diyCompetitionStart`), ours: each
+/// place's row, the place's team the row's (its selected team, by its place).
+fn group_stage(
+    (comp_id, (groups, size)): (u8, (u8, u8)),
+    (rows, played, points): (&[u8], &[u16], &[u16]),
+) -> RunningCompetition {
+    let mut competition = RunningCompetition::default();
+    competition.set_comp_id(comp_id);
+    competition.set_match_pairs_per_round(i16::from(groups));
+    competition.set_total_matches_in_round(i16::from(size));
+    for (place, &row) in rows.iter().enumerate() {
+        competition.set_team_entry_offset(place, u16::from(row) * STANDINGS_ROW);
+        competition.set_row(
+            usize::from(row),
+            StandingsRow {
+                team: i32::try_from(place).expect("a place"),
+                line: Line {
+                    played: played[place],
+                    points: points[place],
+                    ..Line::default()
+                },
+            },
+        );
+    }
+    competition
+}
+
+/// The group stage's teams by their place, its rows' identities.
+struct PlaceTeams<'a>(&'a [u16]);
+
+impl TableTeams for PlaceTeams<'_> {
+    fn name(&self, _: i32) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn numbers(&self, identity: i32) -> Option<TeamNumbers> {
+        let word = *self.0.get(usize::try_from(identity).ok()?)?;
+        Some(TeamNumbers { word, global: 0 })
+    }
+}
+
+/// Whether ours keeps the leaving contest's line (`keep_leaving_line`) as `incoming` takes the
+/// slot, the season's row's third name the oracle's scratch row's.
+fn kept_line(incoming: &str, code: i8) -> bool {
+    let mut state = CareerState::fresh();
+    state.current_season_mut().expect("a season").cup_3 =
+        SaveString(LEAVING_LINE.to_bytes().to_vec());
+    keep_leaving_line(&state, &mut SeasonExtras::default(), (incoming, code))
 }
 
 /// The glue's statics of ours as upstream's.
@@ -384,20 +429,19 @@ impl Play<'_> {
                 played,
                 points,
             } => {
-                let contest = ContestRows {
-                    groups: usize::from(*groups),
-                    size: usize::from(*size),
-                    rows: rows.clone(),
-                    words: teams.iter().map(|team| team.swap_bytes()).collect(),
-                    played: played.clone(),
-                    points: points.clone(),
-                };
-                ours.groups_ending(cups, (*comp_id, *club), &contest);
+                let competition = group_stage((*comp_id, (*groups, *size)), (rows, played, points));
+                ours.groups_end(cups, *club, (&competition, &PlaceTeams(teams)))
+                    .expect("the places read");
             }
             SeasonCall::GroupsEnded { comp_id, order } => {
-                let mut order = order.clone();
-                ours.groups_ended(cups, *comp_id, &mut order);
-                reply.order = order;
+                let mut state = TournamentState::default();
+                for (place, &row) in order.iter().enumerate() {
+                    state.set_team_index(place, row);
+                }
+                ours.groups_reordered(cups, *comp_id, &mut state);
+                reply.order = (0..order.len())
+                    .map(|place| state.team_index(place))
+                    .collect();
             }
             SeasonCall::Daily {
                 club,
@@ -408,7 +452,9 @@ impl Play<'_> {
                 if let Some(next) = ours.daily(cups, (*club, slot), weeks(calendar), templates) {
                     reply.contest = Some((next.index, bytes(&next.contest)));
                     reply.retired = vec![EURO_SLOT];
-                    if next.leaving != 0 {
+                    let templates = self.world.continental_templates().expect("its templates");
+                    let built = next.contest.clone().built(templates);
+                    if kept_line(built.name(), next.leaving) {
                         reply.frozen = vec![next.leaving];
                     }
                 }
@@ -868,4 +914,12 @@ fn the_templates_read_as_ours() {
         templates.groups.stage_count > 0,
         "the European Cup's stages"
     );
+    let Some(world) = WORLD.as_ref() else {
+        return;
+    };
+    let ours = MainRecords::of(world)
+        .expect("read")
+        .expect("the world's templates");
+    assert_eq!(ours.groups, templates.groups, "the European Cup's record");
+    assert_eq!(ours.knockout, templates.knockout, "the Cup Winners' Cup's");
 }

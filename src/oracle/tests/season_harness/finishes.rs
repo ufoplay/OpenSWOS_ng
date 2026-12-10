@@ -63,6 +63,8 @@ impl SeasonEndComponents for Recorded {
         Vec::new()
     }
 
+    fn continental_country(&mut self, _: &[[u8; RECORD_LEN]]) {}
+
     fn continental_season_end(&mut self) {}
 
     fn cups_season_ended(&mut self) {}

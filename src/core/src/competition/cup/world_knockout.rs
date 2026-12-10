@@ -11,7 +11,7 @@ use openswos_common::TeamFileNumber;
 use super::{CUP_ROUND_RULES, CupRecord, CupStart, RecordError};
 use crate::competition::slot_cup::{BuiltCup, SlotCup};
 use crate::competition::start::Pitch;
-use crate::world::{CompetitionRef, Source, World};
+use crate::world::{CompetitionRef, CupRef, Source, World};
 
 /// A slot's cup's draw: its clubs paired as listed (`seedReorderFlag` 1).
 const SEEDS_KEPT: i8 = 1;
@@ -103,6 +103,30 @@ impl WorldKnockout {
     /// [`RecordError::TooManyRules`] for more round rules than a cup's record holds.
     pub fn built(world: &World, built: &BuiltCup) -> Result<Self, RecordError> {
         Self::of(world, &built.cup, (built.substitutes, built.away_goals))
+    }
+
+    /// A world's component's knockout of record `record` and name `name`, written over the
+    /// record of the world's cup `template` (upstream src/conti_season.c `make_main`'s
+    /// `s_knockout`, a record in no class): its template's country's adjective before its name
+    /// (none for none, `team_number` -1), the reset's name, its suspensions' track the
+    /// continental one when `continental` (upstream `continental_record`'s ids).
+    #[must_use]
+    pub fn written_over(
+        world: &World,
+        template: CupRef,
+        record: CupRecord,
+        (name, continental): (&[u8], bool),
+    ) -> Self {
+        let header = &world.cup(template).record.comp;
+        Self {
+            record,
+            name: name.to_vec(),
+            prefix: world
+                .adjective(TeamFileNumber(header.team_number.byte()))
+                .map(<[u8]>::to_vec),
+            default_name: world.texts().cup_reset_name().to_vec(),
+            continental,
+        }
     }
 
     /// A cup `cup` of `substitutes`, decided on away goals or not.

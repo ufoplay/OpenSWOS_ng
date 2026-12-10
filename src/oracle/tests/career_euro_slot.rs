@@ -5,27 +5,38 @@
 //! cups' slot mid-season (the career club's, first as `make_tie` lists it, or two others', each
 //! round's weeks, each cup's), the slot empty or holding the tie already (its entries retired):
 //! the competition, the tournament's state, the career (its slots, its calendar and its position,
-//! its selection, its season's row, the slot's index) and both generators after alike.
+//! its selection, its season's row, the slot's index) and both generators after alike. So is a
+//! main round of another confederation's cup (src/conti_season.c `into_slot3`'s, but its season
+//! record's line): a group stage over the European Cup's record, a knockout over the Cup
+//! Winners' Cup's, as `make_main` writes them.
 #![cfg(not(oracle_unavailable))]
 
 mod career_harness;
+mod main_records;
 mod phase_host;
 mod season_harness;
 mod sim_setup;
 mod simulated;
 mod squad_names;
 
+use main_records::{groups_bytes, knockout_bytes, seeds as seeds_of};
 use openswos_common::TeamFileNumber;
+use openswos_competitions_json_resource::SymbolId;
+use openswos_core::career::conti_season::MAIN_INDEX;
 use openswos_core::career::euro_slot::{BuiltContest, EuroContest, EuroSlotError, into_euro_slot};
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::new_season::Placing;
 use openswos_core::career::season_end::Quaternary;
 use openswos_core::career::season_start::StartPlay;
 use openswos_core::career::state::Contests;
+use openswos_core::competition::cup::CupRecord;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::slot_cup::{BuiltCup, SlotCup};
 use openswos_core::competition::start::Pitch;
+use openswos_core::competition::tournament::{STAGES_BYTES, SeedRoom, TournamentRecord};
+use openswos_core::world::CompetitionRef;
 use openswos_oracle::Oracle;
+use openswos_oracle::conti_season::RecordBytes;
 use openswos_oracle::level_cup::CupDRecord;
 use openswos_oracle::rng::RandState;
 use openswos_rng::Generator;
@@ -94,6 +105,27 @@ const NO_COUNTRY: i8 = -1;
 /// The European cups' slot's first tie's index (`4 + c`).
 const FIRST_TIE_INDEX: u16 = 4;
 
+/// The main rounds' cases.
+const MAIN_CASES: usize = 8;
+
+/// The main rounds' cases whose clubs hold the career club.
+const MAIN_THEIRS: [usize; 6] = [0, 1, 2, 3, 5, 6];
+
+/// A main round's contest id (`COMPID_contiMain`).
+const MAIN_COMP_ID: u8 = 243;
+
+/// A main round's names (a cup's: long, short).
+const MAIN_NAMES: [&str; 2] = ["CAF CHAMPIONS LEAGUE", "CAF CL"];
+
+/// A group stage main round's groups and their clubs.
+const MAIN_GROUPS: (u8, u8) = (8, 4);
+
+/// A main round's knockouts' rules: two legs, extra time, penalties.
+const MAIN_RULES: u8 = 0x94;
+
+/// A tournament's stage's bytes (its teams, groups, a group's teams).
+const STAGE_BYTES: usize = 3;
+
 /// The club of case `index`: one of the top division's.
 fn club_of(index: usize) -> u16 {
     let ordinal = u8::try_from(index * 7 % CLUBS).expect("a club") + ORDINAL_OFFSET;
@@ -138,7 +170,9 @@ fn tie_of(index: usize) -> (BuiltContest, u16) {
 
 /// A tie as upstream's record states it (`make_tie`'s fields).
 fn record(built: &BuiltContest) -> CupDRecord {
-    let BuiltContest::Cup(BuiltCup { cup, .. }) = built;
+    let BuiltContest::Cup(BuiltCup { cup, .. }) = built else {
+        panic!("a tie");
+    };
     let mut round_rules = [0i8; RECORD_ROUNDS];
     for (rule, &ours) in round_rules.iter_mut().zip(&cup.round_rules) {
         *rule = ours.cast_signed();
@@ -158,6 +192,103 @@ fn record(built: &BuiltContest) -> CupDRecord {
         names: cup.names.clone().map(String::into_bytes),
         clubs: cup.teams.clone(),
     }
+}
+
+/// A main round's clubs: the career club's division's clubs left out but the club itself in
+/// the cases that hold it, the rest of the file's others in turn from case `index`'s place.
+fn main_clubs(index: usize, count: usize, theirs: bool) -> Vec<u16> {
+    let others = FILE_CLUBS - CLUBS;
+    let mut clubs: Vec<u16> = (0..count)
+        .map(|place| english(CLUBS + (index * 5 + place) % others))
+        .collect();
+    if theirs {
+        clubs[index % count] = club_of(index);
+    }
+    clubs
+}
+
+/// The main round of case `index` and its slot's record as upstream's bytes: a group stage
+/// (even cases: 8 groups of 4, then 2 to 4 knockout stages) over the European Cup, or a
+/// knockout (odd: 3 or 4 rounds) over the Cup Winners' Cup, as `make_main` writes them; the
+/// career club among its clubs in the cases [`MAIN_THEIRS`] holds.
+fn main_of(oracle: &mut Oracle, index: usize) -> (BuiltContest, RecordBytes) {
+    let (groups_template, knockout_template) = oracle.conti_templates();
+    let theirs = MAIN_THEIRS.contains(&index);
+    let names = MAIN_NAMES.map(str::to_owned);
+    if index.is_multiple_of(2) {
+        let Some(CompetitionRef::Tournament(template)) =
+            WORLD.competition(&SymbolId("_euroCup".to_owned()))
+        else {
+            panic!("the European Cup");
+        };
+        let tournament = WORLD.tournament(template);
+        let seeds: Vec<[u8; 2]> = tournament
+            .seeds
+            .iter()
+            .map(|seed| seed.to_bytes())
+            .collect();
+        let mut record =
+            TournamentRecord::from_tournament(&tournament.record, &seeds, SeedRoom::Tournament)
+                .expect("the European Cup's record");
+        let (groups, size) = MAIN_GROUPS;
+        let clubs = groups * size;
+        let stages = 2 + index / 2 % 3;
+        record.comp_id = MAIN_COMP_ID;
+        record.seeding_type = 0;
+        record.menu_state = i8::from(index.is_multiple_of(4));
+        record.stage_count = i8::try_from(1 + stages).expect("a count");
+        record.stages = [0; STAGES_BYTES];
+        record.stages[..STAGE_BYTES].copy_from_slice(&[clubs, groups, size]);
+        for stage in 0..stages {
+            let teams = 1 << (stages - stage);
+            record.stages[(1 + stage) * STAGE_BYTES] = teams;
+            record.stages[(1 + stage) * STAGE_BYTES + 2] = teams;
+        }
+        record.stages[(1 + stages) * STAGE_BYTES] = 1;
+        record.round_rules = std::array::from_fn(|stage| {
+            if (1..=stages).contains(&stage) {
+                MAIN_RULES
+            } else {
+                0
+            }
+        });
+        let teams = main_clubs(index, usize::from(clubs), theirs);
+        record.seeds = seeds_of(&teams);
+        let bytes = groups_bytes(&groups_template, &record, &names);
+        let [name, _] = names;
+        let built = BuiltContest::Tournament {
+            record,
+            template,
+            name,
+            continental: true,
+        };
+        return (built, bytes);
+    }
+    let Some(CompetitionRef::Cup(template)) =
+        WORLD.competition(&SymbolId("_cupWinnersCup".to_owned()))
+    else {
+        panic!("the Cup Winners' Cup");
+    };
+    let mut record =
+        CupRecord::from_cup(&WORLD.cup(template).record).expect("the Cup Winners' Cup's record");
+    let rounds = 3 + index / 2 % 2;
+    let clubs = 1usize << rounds;
+    record.comp_id = MAIN_COMP_ID;
+    record.teams = i8::try_from(clubs).expect("a count");
+    record.round_rules = (0..RECORD_ROUNDS)
+        .map(|round| if round < rounds { MAIN_RULES } else { 0 })
+        .collect();
+    let teams = main_clubs(index, clubs, theirs);
+    let bytes = knockout_bytes(&knockout_template, (&record, &teams), &names);
+    let [name, _] = names;
+    let built = BuiltContest::Knockout {
+        record,
+        template,
+        name,
+        teams,
+        continental: true,
+    };
+    (built, bytes)
 }
 
 /// The career of case `index` prepared on ours ([`english_career`]); from case [`REWRITTEN`] on,
@@ -211,6 +342,50 @@ fn reset_primary(oracle: &mut Oracle) {
         xor_index,
         xor_key,
     });
+}
+
+#[test]
+fn a_main_round_is_set_into_the_european_cups_slot_as_upstream_s() {
+    let mut oracle = Oracle::lock();
+    for index in 0..MAIN_CASES {
+        let (built, bytes) = main_of(&mut oracle, index);
+        let setting = Setting {
+            files: files_of(&WORLD, TeamFileNumber(ENGLAND)),
+            index,
+            club: club_of(index),
+            contests: Contests::default(),
+            adjust: no_adjust,
+        };
+        reset_primary(&mut oracle);
+        let contest = (built, MAIN_INDEX);
+        let (outcome, played) = play_prepared(
+            &mut oracle,
+            &setting,
+            |ours| english_career(ours, index),
+            |ours| into_slot_on_ours(ours, &contest),
+        );
+        let id = format!("main case {index}");
+        let selected = outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
+        assert_eq!(
+            selected,
+            MAIN_THEIRS.contains(&index).then_some(Quaternary::Built),
+            "{id}: the club's main round selected"
+        );
+        let advanced = oracle
+            .career_euro_slot_bytes(&bytes, MAIN_INDEX)
+            .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
+        let primary = played.rng.primary;
+        compare(&mut oracle, &id, played, advanced);
+        assert_eq!(
+            oracle.rand_state(),
+            RandState {
+                seed: primary.seed,
+                xor_index: primary.xor_index,
+                xor_key: primary.xor_key,
+            },
+            "{id}: the first generator"
+        );
+    }
 }
 
 #[test]

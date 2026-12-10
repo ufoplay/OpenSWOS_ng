@@ -99,16 +99,18 @@ impl WorldTournament {
         })
     }
 
-    /// A world's state contest of record `record` and name `name`, written over the record of
-    /// `template` (upstream src/states.c `make_contest`, the record `s_state`, in no class):
-    /// its template's country's adjective before its name (none for none, `team_number` -1),
-    /// the resets' names, its suspensions' track the domestic one, the engine's draw.
+    /// A world's component's contest of record `record` and name `name`, written over the
+    /// record of `template` (upstream src/states.c `make_contest`'s `s_state`, src/conti_season.c
+    /// `make_main`'s `s_groups`; records in no class): its template's country's adjective before
+    /// its name (none for none, `team_number` -1), the resets' names, its suspensions' track the
+    /// continental one when `continental` (upstream `continental_record`'s ids), the engine's
+    /// draw.
     #[must_use]
-    pub fn state_contest(
+    pub fn written_over(
         world: &World,
         template: TournamentRef,
         record: TournamentRecord,
-        name: &[u8],
+        (name, continental): (&[u8], bool),
     ) -> Self {
         let header = &world.tournament(template).record.comp;
         let texts = world.texts();
@@ -123,7 +125,7 @@ impl WorldTournament {
                 texts.league_reset_name().to_vec(),
                 texts.cup_reset_name().to_vec(),
             ],
-            continental: false,
+            continental,
             own_draw: None,
             odd_groups: world.odd_tournament_groups(),
             splits: world.splits().to_vec(),

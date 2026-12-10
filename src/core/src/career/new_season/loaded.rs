@@ -326,10 +326,11 @@ fn european(
     Ok(in_play.then_some(quaternary))
 }
 
-/// A world's built contest's record's type: a cup's.
+/// A world's built contest's record's type: a knockout's a cup's, a tournament's its own.
 const fn built_kind(built: &BuiltContest) -> i16 {
     match built {
-        BuiltContest::Cup(_) => CUP,
+        BuiltContest::Cup(_) | BuiltContest::Knockout { .. } => CUP,
+        BuiltContest::Tournament { .. } => TOURNAMENT,
     }
 }
 

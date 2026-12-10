@@ -17,20 +17,64 @@ use super::slots::CareerSlot;
 use super::state::CareerState;
 use super::team_file::TeamFiles;
 use super::uefa_qualifying::TieStep;
+use crate::competition::cup::CupRecord;
 use crate::competition::running::RunningCompetition;
 use crate::competition::slot_cup::BuiltCup;
-use crate::competition::tournament::TournamentState;
+use crate::competition::tournament::{TournamentRecord, TournamentState};
 use crate::competition::uefa_access::CUPS;
+use crate::world::{CupRef, TournamentRef};
 
 /// A team's bytes in a contest's list (`{file, ordinal}`).
 const TEAM_BYTES: usize = 2;
 
 /// A contest a world's component builds for the European cups' slot, none of the world's
-/// (upstream's records `UefaQual_SeasonTie` and `UefaQual_RestoreTie` give).
+/// (upstream's records `UefaQual_SeasonTie`, `UefaQual_RestoreTie`, `Conti_SeasonTie` and
+/// `Conti_RestoreTie` give).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuiltContest {
-    /// A knockout (a qualifying tie).
+    /// A knockout (a qualifying tie, a continental cup's tie).
     Cup(BuiltCup),
+    /// A tournament written over a world's (a continental cup's main round, a group stage:
+    /// upstream src/conti_season.c `make_main`'s `s_groups`).
+    Tournament {
+        /// Its record.
+        record: TournamentRecord,
+        /// The tournament it is written over: its header's country and team list.
+        template: TournamentRef,
+        /// Its name.
+        name: String,
+        /// Whether its suspensions are the continental track's.
+        continental: bool,
+    },
+    /// A knockout written over a world's cup (a continental cup's knockout main round:
+    /// `make_main`'s `s_knockout`).
+    Knockout {
+        /// Its record.
+        record: CupRecord,
+        /// The cup it is written over: its header's country and team list.
+        template: CupRef,
+        /// Its name.
+        name: String,
+        /// Its clubs (`{file, ordinal}` words, the file high), each tie's host first: its
+        /// record's `teams` first.
+        teams: Vec<u16>,
+        /// Whether its suspensions are the continental track's.
+        continental: bool,
+    },
+}
+
+impl BuiltContest {
+    /// Its name (its record's first: upstream `comp_name_table`'s).
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Cup(built) => {
+                let [name, _] = &built.cup.names;
+                name
+            }
+            Self::Tournament { name, .. } | Self::Knockout { name, .. } => name,
+        }
+    }
 }
 
 /// What the European cups' slot takes mid-season.
@@ -148,7 +192,7 @@ pub fn write_tie_step<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::career::match_stats::Game;
     use crate::career::play_offs::tests::{NoFiles, with_world};
@@ -169,7 +213,7 @@ mod tests {
     const UNWRITTEN: u8 = 0xEE;
 
     /// `f` with the fixture world's placing.
-    fn placed<T>(
+    pub(crate) fn placed<T>(
         world: &World,
         f: impl FnOnce(&mut Placing<'_, '_, '_, NoFiles, fn(u8) -> Option<u8>>) -> T,
     ) -> T {

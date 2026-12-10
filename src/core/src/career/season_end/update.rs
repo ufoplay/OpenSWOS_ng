@@ -13,7 +13,9 @@
 //! upstream's `lp` branch): each European country seen, the rounds' entrants listed before the
 //! check of the pool, the title holders joining after it (none drawn), 36 entrants a cup, the
 //! career club's possible opponents' records into the pool at the end. A classic world's
-//! knockouts are their component's (none of World 1996-97's).
+//! knockouts are their component's (none of World 1996-97's). Every country's records go to a
+//! world's other confederations' cups first (`SeasonEndComponents::continental_country`), their
+//! next editions after the last country (`continental_season_end`).
 
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::Continent;
@@ -376,6 +378,7 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
             &mut *show,
             rng,
         )?;
+        components.continental_country(&entrants.records);
         if !phases {
             qualify_country(
                 state,

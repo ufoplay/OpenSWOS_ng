@@ -10,6 +10,7 @@ use openswos_world_rules_resource::{
     AccessEntrant, ContinentalCups, ContinentalRound, HolderOf, RoundKind, Route,
 };
 
+use super::competitions::{CupRef, Resolver, TournamentRef};
 use super::rules::at;
 use crate::validation::{ContinentalLimit, Field, Problem, Problems};
 
@@ -114,6 +115,37 @@ pub(crate) fn continental_cups(
     valid.then(|| Some(file.clone()))
 }
 
+/// The records a world's career club's main rounds' contests are written over
+/// (`rules/continental_cups.json` `groups_template`, `knockout_template`; upstream
+/// src/conti_season.c `make_main`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContinentalTemplates {
+    /// The tournament a group stage's is written over (upstream `_euroCup`).
+    pub groups: TournamentRef,
+    /// The cup a knockout round's is written over (upstream `_cupWinnersCup`).
+    pub knockout: CupRef,
+}
+
+/// The world's other confederations' cups' templates, resolved: none for no cups.
+pub(crate) fn templates(
+    file: Option<&ContinentalCups>,
+    resolver: &mut Resolver<'_>,
+) -> Option<Option<ContinentalTemplates>> {
+    let Some(file) = file else {
+        return Some(None);
+    };
+    let groups = resolver.tournament(&file.groups_template, || {
+        at::<ContinentalCups>(&Field::key("groups_template"))
+    });
+    let knockout = resolver.cup(&file.knockout_template, || {
+        at::<ContinentalCups>(&Field::key("knockout_template"))
+    });
+    Some(Some(ContinentalTemplates {
+        groups: groups?,
+        knockout: knockout?,
+    }))
+}
+
 /// What of round `round` of cup `cup` is past the engine's tables: its groups or their clubs,
 /// its places, a route's round.
 fn round_limit(cup: usize, round: usize, spec: &ContinentalRound) -> Option<ContinentalLimit> {
@@ -137,6 +169,7 @@ fn round_limit(cup: usize, round: usize, spec: &ContinentalRound) -> Option<Cont
 
 #[cfg(test)]
 mod tests {
+    use openswos_competitions_json_resource::SymbolId;
     use openswos_world_rules_resource::{
         AccessClub, AccessPlace, AssociationRule, Club, Confederation, ContinentalCup, Draw,
         ForcedEntry, ForcedPlaces, ForcedRound, HolderPlace, RoundKind, TieLevel,
@@ -176,6 +209,8 @@ mod tests {
         ContinentalCups {
             tie_comp_id: 242,
             main_comp_id: 243,
+            groups_template: SymbolId("_euroCup".to_owned()),
+            knockout_template: SymbolId("_cupWinnersCup".to_owned()),
             associations: Vec::new(),
             cups: vec![ContinentalCup {
                 names: [String::new(), String::new()],

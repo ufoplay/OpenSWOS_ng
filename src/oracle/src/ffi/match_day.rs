@@ -15,6 +15,7 @@ use super::play::run_kept;
 use super::running::IMAGE_LEN;
 use super::stubs;
 use super::tournament::{STATE_LEN, read, write};
+use crate::conti_season::RecordBytes;
 use crate::level_cup::CupDRecord;
 use crate::play::{Advanced, CalendarRecord, DaySequence, MenuCommand};
 
@@ -479,9 +480,7 @@ const EURO_CUPS_SLOT: u8 = 3;
 
 /// A world's built cup's record `record` (src/uefa_coef.c `make_tie`'s: zeroed, a cup's type
 /// `kind`, `record`'s fields, its substitutes `substitutes`) into the European cups' slot
-/// mid-season as src/uefa_coef.c `slot3` sets it: the slot's entries retired, the record selected
-/// when the career club is among its clubs (`Career_SelectEuroCupSlotIfTeamParticipates`, its
-/// index `index`), the calendar's position kept, the slots marked updated. The competition, the
+/// mid-season as src/uefa_coef.c `slot3` sets it ([`slot3`]). The competition, the
 /// tournament's state and no menus after; or its halt.
 ///
 /// # Panics
@@ -492,14 +491,102 @@ pub(crate) fn euro_slot(
     (kind, substitutes): (i8, i8),
     index: u16,
 ) -> Result<Advanced, u16> {
+    let mut kept = SLOT_CUP_RECORD.lock().expect("the record");
+    let rec = keep_record(&mut kept, record, (kind, substitutes));
+    slot3(rec, index)
+}
+
+/// A record laid out as upstream's (a cup's or a tournament's by its header's type: its
+/// header's bytes, round rules, names, seeds; src/conti_season.c `make_main`'s `s_groups`,
+/// `s_knockout`) into the European cups' slot mid-season ([`slot3`]). The competition, the
+/// tournament's state and no menus after; or its halt.
+///
+/// # Panics
+///
+/// For a header not of its type's length.
+pub(crate) fn euro_slot_bytes(record: &RecordBytes, index: u16) -> Result<Advanced, u16> {
+    let mut kept = SLOT_BYTES_RECORD.lock().expect("the record");
+    let rec = keep_bytes(&mut kept, record);
+    slot3(rec, index)
+}
+
+/// The record a byte record's call sets into the slot, kept past the call (the slot's table
+/// points at it), and its names.
+static SLOT_BYTES_RECORD: std::sync::Mutex<(Vec<u8>, [Vec<u8>; 2])> =
+    std::sync::Mutex::new((Vec::new(), [Vec::new(), Vec::new()]));
+
+/// A record's type byte's offset (`Competition.type`).
+const TYPE_AT: usize = 1;
+
+/// A cup's record's type (`Competition.type`).
+const CUP_TYPE: u8 = 1;
+
+/// `record` into the kept buffer `kept` as upstream lays a cup's or a tournament's record (by
+/// its header's type), zeroed first: its header's bytes, round rules and seeds, its names'
+/// pointers at the kept names. Its address.
+///
+/// # Panics
+///
+/// For a header not of its type's length.
+fn keep_bytes(kept: &mut (Vec<u8>, [Vec<u8>; 2]), record: &RecordBytes) -> *mut u8 {
+    use super::bindings::conti_season_c::{CompetitionCup, CompetitionTournament};
+    use std::mem::{offset_of, size_of};
+    let (size, rules_at, names_at, seeds_at) = if record.header[TYPE_AT] == CUP_TYPE {
+        (
+            size_of::<CompetitionCup>(),
+            offset_of!(CompetitionCup, roundRuleFlags),
+            offset_of!(CompetitionCup, name),
+            offset_of!(CompetitionCup, teamSeedList),
+        )
+    } else {
+        (
+            size_of::<CompetitionTournament>(),
+            offset_of!(CompetitionTournament, roundRuleFlags),
+            offset_of!(CompetitionTournament, name),
+            offset_of!(CompetitionTournament, teamSeedList),
+        )
+    };
+    assert_eq!(
+        record.header.len(),
+        rules_at,
+        "a header of its type's length"
+    );
+    kept.1 = record.names.clone().map(|mut name| {
+        name.push(0);
+        name
+    });
+    let seeds_end = seeds_at + record.seeds.len() * CLUB_LEN;
+    kept.0 = vec![0; size.max(seeds_end)];
+    kept.0[..rules_at].copy_from_slice(&record.header);
+    kept.0[rules_at..rules_at + record.round_rules.len()].copy_from_slice(&record.round_rules);
+    let (seeds, _) = kept.0[seeds_at..seeds_end].as_chunks_mut::<CLUB_LEN>();
+    for (seed, &ours) in seeds.iter_mut().zip(&record.seeds) {
+        *seed = ours;
+    }
+    let at = kept.0.as_mut_ptr();
+    // SAFETY: the names' pointers within the kept buffer (a record's), each at the kept names,
+    // NUL-ended.
+    unsafe {
+        let names = at.add(names_at).cast::<*mut std::ffi::c_char>();
+        names.write_unaligned(kept.1[0].as_mut_ptr().cast());
+        names.add(1).write_unaligned(kept.1[1].as_mut_ptr().cast());
+    }
+    at
+}
+
+/// The record at `rec` into the European cups' slot mid-season as src/uefa_coef.c `slot3` (and
+/// src/conti_season.c `into_slot3`, but its season record's line) sets it: the slot's entries
+/// retired, the record selected when the career club is among its clubs
+/// (`Career_SelectEuroCupSlotIfTeamParticipates`, its index `index`), the calendar's position
+/// kept, the slots marked updated. The competition, the tournament's state and no menus after;
+/// or its halt.
+fn slot3(rec: *mut u8, index: u16) -> Result<Advanced, u16> {
     use super::bindings::career_init_c as init;
     use super::bindings::career_key_cache_c as cache;
     use super::bindings::career_status_flags_c as flags;
-    let mut kept = SLOT_CUP_RECORD.lock().expect("the record");
-    let rec = keep_record(&mut kept, record, (kind, substitutes));
     set_up();
     let outcome = super::halting(|| {
-        // SAFETY: upstream's functions on the globals set, the record the kept one; plain
+        // SAFETY: upstream's functions on the globals set, the record a kept one; plain
         // writes of globals the lock's holder owns.
         unsafe {
             teams::Career_RetireSlotCalendarEntries(EURO_CUPS_SLOT);

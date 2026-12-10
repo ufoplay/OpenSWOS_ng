@@ -534,6 +534,25 @@ impl Oracle {
         ffi::match_day::euro_slot(record, (kind, substitutes), index)
     }
 
+    /// Upstream's European cups' slot taking a record laid out as upstream's mid-season (a cup's
+    /// or a tournament's by its header's type: src/conti_season.c `make_main`'s `s_groups`,
+    /// `s_knockout`), as [`Oracle::career_euro_slot`] sets one.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    ///
+    /// # Panics
+    ///
+    /// For a header not of its type's length.
+    pub fn career_euro_slot_bytes(
+        &mut self,
+        record: &crate::conti_season::RecordBytes,
+        index: u16,
+    ) -> Result<Advanced, u16> {
+        ffi::match_day::euro_slot_bytes(record, index)
+    }
+
     /// Upstream's new season (`InitializeNewSeason`) on the career's globals, the divisions'
     /// scratch `scratch` (the season update's): the competition, the tournament's state and no
     /// menus after, the chairman's messages shown (each its code and name).

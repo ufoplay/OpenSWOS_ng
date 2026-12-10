@@ -6,14 +6,21 @@
 use openswos_world_rules_resource::{ContinentalCups, RoundKind};
 
 use super::contests::{ContiContest, MainTemplates};
-use super::{ContiSeason, MainTie};
+use super::{ContiSeason, MainTie, swapped};
 use crate::competition::conti::{ContestGroups, contest_id, main_round};
+use crate::competition::league_phase::PhaseError;
+use crate::competition::running::{RunningCompetition, STANDINGS_ROWS};
+use crate::competition::table::TableTeams;
+use crate::competition::tournament::{TEAMS, TournamentState};
 
 /// A group end's list's room (`s_list[64]`), and its contest's rows at most.
 const LIST: usize = 64;
 
 /// A group end's list's place of none.
 const NO_ROW: u8 = 0xFF;
+
+/// A standings row's bytes (`DIYTeamStats`: a place's entry offset counts them, `/ 18`).
+const ROW_BYTES: u16 = 18;
 
 /// The group places that stay in the cup (1st, 2nd); past them the club is out of its group
 /// stage.
@@ -45,6 +52,58 @@ pub struct ContestRows {
     /// Each place's points.
     pub points: Vec<u16>,
 }
+
+impl ContestRows {
+    /// The group stage of `competition` as it ends (`Conti_GroupsEnd`'s arrays from
+    /// `_diyCompetitionStart`): its groups and their size, each place's row (its entry offset in
+    /// rows, a byte), that row's team's word (of `teams`, swapped to the Mod's), matches played
+    /// and points. None for a stage of fewer than 2 places or more than the list holds (nothing
+    /// read).
+    ///
+    /// # Errors
+    ///
+    /// [`PhaseError::RowPast`] for a place's row past the standings,
+    /// [`PhaseError::UnknownTeam`] for a row's team `teams` does not know.
+    pub fn read(
+        competition: &RunningCompetition,
+        teams: &dyn TableTeams,
+    ) -> Result<Option<Self>, PhaseError> {
+        let groups = i32::from(competition.match_pairs_per_round());
+        let size = i32::from(competition.total_matches_in_round());
+        let places = groups * size;
+        if !(2..=LIST_PLACES).contains(&places) {
+            return Ok(None);
+        }
+        let places = usize::try_from(places).expect("within the list");
+        let mut contest = Self {
+            groups: usize::try_from(groups).expect("positive"),
+            size: usize::try_from(size).expect("positive"),
+            rows: Vec::with_capacity(places),
+            words: Vec::with_capacity(places),
+            played: Vec::with_capacity(places),
+            points: Vec::with_capacity(places),
+        };
+        for place in 0..places {
+            let [row, _] = (competition.team_entry_offset(place) / ROW_BYTES).to_le_bytes();
+            if usize::from(row) >= STANDINGS_ROWS {
+                return Err(PhaseError::RowPast(row));
+            }
+            let standing = competition.row(usize::from(row));
+            let word = teams
+                .numbers(standing.team)
+                .ok_or(PhaseError::UnknownTeam(standing.team))?
+                .word;
+            contest.rows.push(row);
+            contest.words.push(swapped(word));
+            contest.played.push(standing.line.played);
+            contest.points.push(standing.line.points);
+        }
+        Ok(Some(contest))
+    }
+}
+
+/// The list's room as a stage's places are counted (`n > 64`).
+const LIST_PLACES: i32 = 64;
 
 /// The contest in the European cups' slot the day's result reads (`_careerCompetitionSlotPtrTable[3]`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,6 +208,44 @@ impl ContiSeason {
         self.list_ok = self.list.iter().any(|&row| row != NO_ROW);
         if self.group_place == 0 && self.ours(club) {
             self.group_place = ended;
+        }
+    }
+
+    /// A group stage of `competition` about to end (`Conti_GroupsEnd(diy, 0)`), its table's
+    /// teams `teams`, the career club `club`: [`Self::groups_ending`] on its places
+    /// ([`ContestRows::read`]) when it is the game's contest, of a stage the list holds.
+    ///
+    /// # Errors
+    ///
+    /// [`ContestRows::read`]'s.
+    pub fn groups_end(
+        &mut self,
+        cups: &ContinentalCups,
+        club: Option<u16>,
+        (competition, teams): (&RunningCompetition, &dyn TableTeams),
+    ) -> Result<(), PhaseError> {
+        let comp_id = competition.comp_id();
+        if comp_id != cups.main_comp_id {
+            return Ok(());
+        }
+        if let Some(contest) = ContestRows::read(competition, teams)? {
+            self.groups_ending(cups, (comp_id, club), &contest);
+        }
+        Ok(())
+    }
+
+    /// A group stage of the competition of id `comp_id` ended (`Conti_GroupsEnd(diy, 1)`):
+    /// [`Self::groups_ended`] over the next stage's order of `state` (`teamIndexOrder`).
+    pub fn groups_reordered(
+        &mut self,
+        cups: &ContinentalCups,
+        comp_id: u8,
+        state: &mut TournamentState,
+    ) {
+        let mut order: [u8; TEAMS] = std::array::from_fn(|place| state.team_index(place));
+        self.groups_ended(cups, comp_id, &mut order);
+        for (place, &row) in order.iter().enumerate() {
+            state.set_team_index(place, row);
         }
     }
 
