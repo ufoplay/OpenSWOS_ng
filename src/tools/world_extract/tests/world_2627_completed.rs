@@ -561,6 +561,13 @@ fn play_off_rules(world: &World, baked: &BakedWorld) {
         .league_playoffs(TeamFileNumber(ARGENTINA))
         .expect("Argentina's");
     assert_eq!(argentina.league().promedio_seeds.len(), PROMEDIO_CLUBS);
+    let contests = world.playoff_contests().expect("the career's play-offs");
+    assert_eq!(
+        (contests.knockout_id, contests.groups_id),
+        (200, 248),
+        "upstream's COMPID_worldPlayoff, COMPID_worldGroups"
+    );
+    assert_eq!(contests.upper_play_off.name, "PLAY-OFF SERIE B");
 }
 
 /// Each of `world`'s split divisions starts as its split states (its country's league, the

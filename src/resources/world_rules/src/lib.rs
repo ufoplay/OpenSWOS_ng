@@ -49,7 +49,8 @@ pub use fixtures::{CompetitionSchedule, Fixtures, Schedule};
 pub use league_groups::{GroupClub, GroupLeague, GroupLevel, LeagueGroups};
 pub use league_phases::{LeaguePhases, PhaseContest, TieContest};
 pub use league_playoffs::{
-    FixedTiers, LeaguePlayoffs, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, WinnersLine,
+    ContestNames, FixedTiers, LeaguePlayoffs, PlayOffTexts, PlayoffContests, PlayoffLeague,
+    PromedioClub, SecondTeam, WinnersLine,
 };
 pub use league_splits::{LeagueSplit, LeagueSplits, PointsRule, SplitGroup, SplitPair, SplitStage};
 pub use match_rules::{MatchRules, RuleSettings, StoppageEra};

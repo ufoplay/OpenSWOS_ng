@@ -17,12 +17,12 @@ use openswos_world_rules_resource::{
     RulesFile, Season, SeasonEnd, SecondFile, StoppageEra, Strings, TeamFiles, TodaysName,
     TodaysNames,
 };
-use openswos_world_rules_resource::{DivisionBench, TitleBench};
 use openswos_world_rules_resource::{
-    FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePhases, LeaguePlayoffs,
-    PhaseContest, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, TeamPool, TeamPools,
-    TieContest, UefaAssociation, UefaClub, UefaSeeds, WinnersLine,
+    ContestNames, FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePhases,
+    LeaguePlayoffs, PhaseContest, PlayOffTexts, PlayoffContests, PlayoffLeague, PromedioClub,
+    SecondTeam, TeamPool, TeamPools, TieContest, UefaAssociation, UefaClub, UefaSeeds, WinnersLine,
 };
+use openswos_world_rules_resource::{DivisionBench, TitleBench};
 
 use super::GLOBAL_TEAM_NUMBERS;
 use super::continental_cups::continental_cups;
@@ -490,13 +490,67 @@ const SECOND_PLAY_OFFS: u8 = 1;
 /// A second teams' flag: they may leave the league from its lowest division.
 const SECOND_LEAVE_LOWEST: u8 = 2;
 
+/// The career club's play-off's contest id (upstream src/world_playoff.c
+/// `COMPID_worldPlayoff`).
+const PLAYOFF_KNOCKOUT_ID: u8 = 200;
+
+/// A group contest's (include/comp_identity.h `COMPID_worldGroups`).
+const PLAYOFF_GROUPS_ID: u8 = 248;
+
+/// A play-off's names when its league names none (src/world_playoff.c `k_names`).
+const PLAYOFF_DEFAULT_NAMES: (&str, &str) = ("PLAY-OFF", "PLAY-OFF");
+
+/// A group's play-out's: the text its level's name follows, its short one (`group_tie`,
+/// `s_tieShort`).
+const GROUP_PLAY_OUT_NAMES: (&str, &str) = ("PLAY-OUT ", "PLAY-OUT");
+
+/// A group's placement play-off's (`group_placement`, `s_pShort`).
+const GROUP_PLACEMENT_NAMES: (&str, &str) = ("PLAY-OFF ", "PLAY-OFF");
+
+/// The fixed tiers' upper tier's play-out's (`s_outName`, `s_outShort`).
+const UPPER_PLAY_OUT_NAMES: (&str, &str) = ("PLAY-OUT SERIE B", "PLAY-OUT");
+
+/// Its play-off's (`s_offName`, `s_offShort`).
+const UPPER_PLAY_OFF_NAMES: (&str, &str) = ("PLAY-OFF SERIE B", "PLAY-OFF");
+
+/// The lower tier's play-off's (`s_cName`, `s_cShort`).
+const LOWER_PLAY_OFF_NAMES: (&str, &str) = ("PLAY-OFF SERIE C", "PLAY-OFF");
+
+/// The upper tier's play-off's first round's name (`s_prelim`).
+const PRELIMINARY_ROUND: &str = "PRELIMINARY ROUND";
+
+/// Names of `(name, short)`.
+fn contest_names((name, short): (&str, &str)) -> ContestNames {
+    ContestNames {
+        name: name.to_owned(),
+        short: short.to_owned(),
+    }
+}
+
+/// The contests a career club plays of its league's play-offs, as src/world_playoff.c has
+/// them: their ids and names.
+fn playoff_contests() -> PlayoffContests {
+    PlayoffContests {
+        knockout_id: PLAYOFF_KNOCKOUT_ID,
+        groups_id: PLAYOFF_GROUPS_ID,
+        default_names: contest_names(PLAYOFF_DEFAULT_NAMES),
+        group_play_out: contest_names(GROUP_PLAY_OUT_NAMES),
+        group_placement: contest_names(GROUP_PLACEMENT_NAMES),
+        upper_play_out: contest_names(UPPER_PLAY_OUT_NAMES),
+        upper_play_off: contest_names(UPPER_PLAY_OFF_NAMES),
+        lower_play_off: contest_names(LOWER_PLAY_OFF_NAMES),
+        preliminary_round: PRELIMINARY_ROUND.to_owned(),
+    }
+}
+
 /// `byte`, none for [`NONE_BYTE`].
 fn some(byte: u8) -> Option<u8> {
     (byte != NONE_BYTE).then_some(byte)
 }
 
 /// The world's play-off rules (`rules/league_playoffs.json`), each league its install lists
-/// (`kWorld2627Playoffs`), in their order, with its promedio history (`kWorld2627Promedio43`).
+/// (`kWorld2627Playoffs`), in their order, with its promedio history (`kWorld2627Promedio43`);
+/// the contests a career club plays of them ([`playoff_contests`]).
 fn league_playoffs(
     baked: &[BakedPlayoffs],
     promedio: &[(u8, Vec<BakedPromedio>)],
@@ -582,7 +636,10 @@ fn league_playoffs(
             })
         })
         .collect::<Result<_, _>>()?;
-    Ok(LeaguePlayoffs { leagues })
+    Ok(LeaguePlayoffs {
+        leagues,
+        contests: Some(playoff_contests()),
+    })
 }
 
 /// The world's split divisions (`rules/league_splits.json`), each table its install lists
@@ -1124,6 +1181,7 @@ mod tests {
                         matches: [27, 26],
                     }],
                 }],
+                contests: Some(playoff_contests()),
             }),
             "the install's"
         );
@@ -1229,6 +1287,34 @@ mod tests {
             ),
             (None, Some(2), false)
         );
+    }
+
+    #[test]
+    fn the_play_off_contests_are_upstream_s_ids_and_names() {
+        let contests = playoff_contests();
+        assert_eq!((contests.knockout_id, contests.groups_id), (200, 248));
+        let names = |names: &ContestNames| (names.name.clone(), names.short.clone());
+        assert_eq!(
+            [
+                &contests.default_names,
+                &contests.group_play_out,
+                &contests.group_placement,
+                &contests.upper_play_out,
+                &contests.upper_play_off,
+                &contests.lower_play_off,
+            ]
+            .map(names),
+            [
+                ("PLAY-OFF", "PLAY-OFF"),
+                ("PLAY-OUT ", "PLAY-OUT"),
+                ("PLAY-OFF ", "PLAY-OFF"),
+                ("PLAY-OUT SERIE B", "PLAY-OUT"),
+                ("PLAY-OFF SERIE B", "PLAY-OFF"),
+                ("PLAY-OFF SERIE C", "PLAY-OFF"),
+            ]
+            .map(|(name, short)| (name.to_owned(), short.to_owned()))
+        );
+        assert_eq!(contests.preliminary_round, "PRELIMINARY ROUND");
     }
 
     #[test]

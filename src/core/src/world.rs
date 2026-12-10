@@ -79,7 +79,9 @@ use crate::validation::{Invalid, Problems};
 
 /// The division of a club of no league (`Team_IsOutsideLeague`'s 4, a country of no league's).
 const NO_LEAGUE_DIVISION: u8 = 4;
-use openswos_world_rules_resource::{GroupLeague, MatchRules, TeamPool, TodaysNames};
+use openswos_world_rules_resource::{
+    GroupLeague, MatchRules, PlayoffContests, TeamPool, TodaysNames,
+};
 
 /// A world's setting of no rule (a key not one of [`RuleSettings::KEYS`] or
 /// [`FinanceSettings::KEYS`]).
@@ -156,6 +158,9 @@ pub struct World {
     splits: Vec<Split>,
     /// Its leagues' play-off rules (`rules/league_playoffs.json`), in their order.
     play_off_rules: Vec<PlayoffRules>,
+    /// The contests a career club plays of them, none for none
+    /// (`rules/league_playoffs.json`'s `contests`).
+    playoff_contests: Option<PlayoffContests>,
     /// Its leagues with parallel groups (`rules/league_groups.json`), in their order.
     league_groups: Vec<GroupLeague>,
     /// Its off-file pools (`rules/team_pools.json`), in their order.
@@ -482,6 +487,14 @@ impl World {
     #[must_use]
     pub fn play_off_rules(&self) -> &[PlayoffRules] {
         &self.play_off_rules
+    }
+
+    /// The contests a career club plays of its league's play-offs (upstream
+    /// src/world_playoff.c): their ids and names; none in a world whose career plays none,
+    /// each decided at the season end (`rules/league_playoffs.json`'s `contests`).
+    #[must_use]
+    pub fn playoff_contests(&self) -> Option<&PlayoffContests> {
+        self.playoff_contests.as_ref()
     }
 
     /// `country`'s league with parallel groups, none for a chain of single divisions
@@ -1031,6 +1044,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         region_weights: rules.draws.region_weights,
         splits: splits?,
         play_off_rules: play_off_rules?,
+        playoff_contests: rules.league_playoffs.and_then(|file| file.contests.clone()),
         league_groups: league_groups?,
         team_pools: team_pools?,
         todays_names: package
@@ -1940,6 +1954,14 @@ mod tests {
         }
     }
 
+    /// A contest's names, `name` and its short one alike.
+    fn contest_names(name: &str) -> rules_file::ContestNames {
+        rules_file::ContestNames {
+            name: name.to_owned(),
+            short: name.to_owned(),
+        }
+    }
+
     #[test]
     fn a_league_s_play_off_rules_are_the_last_of_its_country_as_the_library_reads_them() {
         let mut package = package();
@@ -1948,10 +1970,24 @@ mod tests {
             world.league_playoffs(TeamFileNumber(0)).is_none(),
             "no file: none"
         );
+        assert!(world.playoff_contests().is_none());
+        let contests = rules_file::PlayoffContests {
+            knockout_id: 200,
+            groups_id: 248,
+            default_names: contest_names("PLAY-OFF"),
+            group_play_out: contest_names("PLAY-OUT "),
+            group_placement: contest_names("PLAY-OFF "),
+            upper_play_out: contest_names("PLAY-OUT SERIE B"),
+            upper_play_off: contest_names("PLAY-OFF SERIE B"),
+            lower_play_off: contest_names("PLAY-OFF SERIE C"),
+            preliminary_round: "PRELIMINARY ROUND".to_owned(),
+        };
         package.rules.league_playoffs = Some(rules_file::LeaguePlayoffs {
             leagues: vec![playoff_league(0, vec![1, 0]), playoff_league(0, vec![2, 0])],
+            contests: Some(contests.clone()),
         });
         let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.playoff_contests(), Some(&contests));
         let rules = world.league_playoffs(TeamFileNumber(0)).expect("served");
         assert_eq!(world.play_off_rules().len(), 2);
         assert_eq!(rules.data().spec, Some(vec![2, 0]), "the last");
@@ -1993,6 +2029,7 @@ mod tests {
         wrong.combined = Some(vec![None; 3]);
         package.rules.league_playoffs = Some(rules_file::LeaguePlayoffs {
             leagues: vec![wrong],
+            contests: None,
         });
         assert_eq!(
             problems(&package),

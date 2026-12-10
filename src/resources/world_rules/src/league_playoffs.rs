@@ -5,7 +5,8 @@
 //! brackets, its knockouts' compiled spec, its second teams' rules, its promedio's history at a
 //! new career), and what the game shows of them (each play-off's names, the one its end builds,
 //! its rounds' names, its season record line; the stage titles won together; the SEASON
-//! WINNERS page's titles). Optional: a world without the file plays the original's play-offs.
+//! WINNERS page's titles); the contests a career club plays of them (their ids and names).
+//! Optional: a world without the file plays the original's play-offs.
 
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +18,47 @@ use crate::file::RulesFile;
 pub struct LeaguePlayoffs {
     /// The leagues, each its country's.
     pub leagues: Vec<PlayoffLeague>,
+    /// The contests a career club plays of its league's play-offs, none in a world whose
+    /// career plays none (each decided at the season end).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contests: Option<PlayoffContests>,
+}
+
+/// The contests a career club plays of its league's play-offs (upstream src/world_playoff.c):
+/// their competition ids and the names the game gives them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlayoffContests {
+    /// A knockout's id, one no competition has (`COMPID_worldPlayoff`).
+    pub knockout_id: u8,
+    /// A contest of groups' id (`COMPID_worldGroups`).
+    pub groups_id: u8,
+    /// A play-off's names when its league names none (`k_names`' default; a play-off's built
+    /// before, after a load).
+    pub default_names: ContestNames,
+    /// A group's play-out: the text its level's name follows, its short name (`group_tie`;
+    /// the short one its name too after a load).
+    pub group_play_out: ContestNames,
+    /// A group's placement play-off: likewise (`group_placement`).
+    pub group_placement: ContestNames,
+    /// The fixed tiers' upper tier's play-out (`s_outName`, `s_outShort`).
+    pub upper_play_out: ContestNames,
+    /// Its play-off (`s_offName`, `s_offShort`).
+    pub upper_play_off: ContestNames,
+    /// The lower tier's play-off (`s_cName`, `s_cShort`).
+    pub lower_play_off: ContestNames,
+    /// The upper tier's play-off's first round's name (`s_prelim`).
+    pub preliminary_round: String,
+}
+
+/// A contest's names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContestNames {
+    /// Its name.
+    pub name: String,
+    /// Its short name.
+    pub short: String,
 }
 
 /// A league's play-off rules (`LeaguePlayoffs`).
@@ -173,6 +215,25 @@ mod tests {
                     matches: [27, 27],
                 }],
             }],
+            contests: Some(PlayoffContests {
+                knockout_id: 200,
+                groups_id: 248,
+                default_names: names("PLAY-OFF", "PLAY-OFF"),
+                group_play_out: names("PLAY-OUT ", "PLAY-OUT"),
+                group_placement: names("PLAY-OFF ", "PLAY-OFF"),
+                upper_play_out: names("PLAY-OUT SERIE B", "PLAY-OUT"),
+                upper_play_off: names("PLAY-OFF SERIE B", "PLAY-OFF"),
+                lower_play_off: names("PLAY-OFF SERIE C", "PLAY-OFF"),
+                preliminary_round: "PRELIMINARY ROUND".to_owned(),
+            }),
+        }
+    }
+
+    /// Names `name`, `short`.
+    fn names(name: &str, short: &str) -> ContestNames {
+        ContestNames {
+            name: name.to_owned(),
+            short: short.to_owned(),
         }
     }
 
@@ -182,6 +243,13 @@ mod tests {
         assert_eq!(read::<LeaguePlayoffs>(&text).expect("read"), league());
         let text = String::from_utf8(text).expect("text");
         assert!(text.contains("\"then\": 5"), "{text}");
+        let none = LeaguePlayoffs {
+            contests: None,
+            ..league()
+        };
+        let text = String::from_utf8(write(&none)).expect("text");
+        assert!(!text.contains("contests"), "{text}");
+        assert_eq!(read::<LeaguePlayoffs>(text.as_bytes()).expect("read"), none);
     }
 
     #[test]
