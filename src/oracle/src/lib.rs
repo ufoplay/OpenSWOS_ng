@@ -61,6 +61,8 @@ pub mod squad_extras;
 #[cfg(not(oracle_unavailable))]
 pub mod stage;
 #[cfg(not(oracle_unavailable))]
+pub mod states;
+#[cfg(not(oracle_unavailable))]
 pub mod style;
 #[cfg(not(oracle_unavailable))]
 pub mod super_cup;

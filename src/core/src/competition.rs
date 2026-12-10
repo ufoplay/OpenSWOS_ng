@@ -21,6 +21,7 @@ pub mod slot;
 pub mod slot_cup;
 pub mod slot_cups;
 pub mod start;
+pub mod states;
 pub mod super_cup;
 pub mod table;
 pub mod team_pool;

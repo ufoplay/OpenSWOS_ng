@@ -2311,3 +2311,59 @@ functions = ["swos_io_snprintf", "swos_io_realloc", "swos_io_free"]
 # The save folder's file loader too (M8 #4b): the oracle's gives a load the test's bytes.
 renamed = ["swos_io_alloc", "swos_data_path", "swos_data_exists", "swos_io_load_alloc"]
 variables = []
+
+# A world's state championships at the season end (M8 #6f2): the SWOS 96/97 Mod's statesim and
+# ripool as upstream keeps them, and src/states.c's glue over them. The glue renamed
+# `upstream_*`, its states and the pools' too (the save's stubs of `RI_STATE`, `g_stateCup` and
+# the others answer the other units, as the oracle's stubs of `States_*` do); a test runs
+# upstream's in World 2026-27 (`ffi::states::season_end`: `World_States` its baked table,
+# `World_TeamPools` its pools).
+[[unit]]
+path = "src/state_sim.c"
+functions = ["ss_season"]
+variables = ["ss_champ"]
+
+[[unit]]
+path = "src/state_pool.c"
+functions = ["ri_season"]
+renamed = ["RI_STATE"]
+variables = ["upstream_RI_STATE", "RI_SWAPPED", "RI_MGR"]
+
+[[unit]]
+path = "src/states.c"
+functions = [
+    "States_Reset",
+    "States_SeasonEnd",
+    "States_SlotContest",
+    "States_RestoreContest",
+    "States_StageDays",
+    "States_StageStart",
+    "States_Pair",
+    "States_GroupsEnd",
+    "States_KnockoutStart",
+    "States_KnockoutEnd",
+]
+renamed = [
+    "States_Reset",
+    "States_SeasonEnd",
+    "States_SlotContest",
+    "States_RestoreContest",
+    "States_StageDays",
+    "States_StageStart",
+    "States_Pair",
+    "States_GroupsEnd",
+    "States_KnockoutStart",
+    "States_KnockoutEnd",
+    "g_stateChampions",
+    "g_stateSeasons",
+    "g_stateCup",
+    "g_stateRank0",
+    "RI_STATE",
+]
+variables = [
+    "upstream_g_stateChampions",
+    "upstream_g_stateSeasons",
+    "upstream_g_stateCup",
+    "upstream_g_stateRank0",
+]
+statics = ["s_rank"]

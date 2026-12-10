@@ -39,6 +39,7 @@ pub(crate) mod sim_state;
 pub(crate) mod slot_cups;
 pub(crate) mod squad_extras;
 pub(crate) mod stage;
+pub(crate) mod states;
 pub(crate) mod stubs;
 pub(crate) mod style;
 pub(crate) mod super_cup;
@@ -383,6 +384,21 @@ mod bindings {
     /// src/world_supercup.c: a world's Super Cups, renamed `upstream_*`.
     pub(crate) mod world_supercup_c {
         include!(concat!(env!("OUT_DIR"), "/world_supercup_c.rs"));
+    }
+
+    /// src/state_sim.c: the Mod's states simulated.
+    pub(crate) mod state_sim_c {
+        include!(concat!(env!("OUT_DIR"), "/state_sim_c.rs"));
+    }
+
+    /// src/state_pool.c: the Mod's state pools.
+    pub(crate) mod state_pool_c {
+        include!(concat!(env!("OUT_DIR"), "/state_pool_c.rs"));
+    }
+
+    /// src/states.c: a world's state championships.
+    pub(crate) mod states_c {
+        include!(concat!(env!("OUT_DIR"), "/states_c.rs"));
     }
 
     /// src/world_rules.c.

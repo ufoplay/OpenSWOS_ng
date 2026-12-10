@@ -24,7 +24,7 @@ mod rules;
 mod schedules;
 mod simulated_cups;
 mod splits;
-mod state_championships;
+pub(crate) mod state_championships;
 mod super_cups;
 mod tables;
 mod texts;

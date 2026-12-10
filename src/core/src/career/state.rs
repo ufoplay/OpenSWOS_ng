@@ -15,6 +15,7 @@ use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 use super::selection::SELECTED_TEAMS;
 use super::squads::SquadsState;
 use super::world_money::MoneyState;
+use crate::competition::states::StatesState;
 use crate::competition::team_pool::TeamPools;
 use crate::competition::value::Prices;
 use crate::sim::{
@@ -58,6 +59,8 @@ pub struct WorldParts {
     pub money: MoneyState,
     /// Its squads beyond the 16.
     pub squads: SquadsState,
+    /// Its state championships.
+    pub states: StatesState,
 }
 
 /// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,

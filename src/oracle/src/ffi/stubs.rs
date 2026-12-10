@@ -363,6 +363,19 @@ pub(crate) unsafe extern "C-unwind" fn World_LeagueGroups(
     }
 }
 
+/// A country's state championships (src/world_baked.c `World_States`): World 2026-27's while
+/// [`WORLD_2627_TABLES`] is on, else none.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn World_States(
+    country: u8,
+) -> *const super::bindings::world_data_c::WorldStates {
+    world_2627(
+        // SAFETY: the accessor returns its static table or null.
+        || unsafe { super::bindings::world_data_c::WorldData2627_States(country) },
+        std::ptr::null(),
+    )
+}
+
 /// The world's off-file pools (src/world_baked.c `World_TeamPools`).
 ///
 /// # Safety

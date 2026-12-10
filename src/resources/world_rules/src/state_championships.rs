@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::file::RulesFile;
 
+pub mod tables;
+
 /// `rules/state_championships.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
