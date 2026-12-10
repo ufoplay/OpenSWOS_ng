@@ -1,13 +1,17 @@
 //! src/states.c's season end (`upstream_States_SeasonEnd`) under the states a test writes,
 //! World 2026-27's tables answering (`World_States`, `World_TeamPools`).
 
+use super::bindings::competition_data_c as record;
 use super::bindings::diy_competition_c as diy;
 use super::bindings::state_pool_c as pools;
 use super::bindings::states_c;
 use super::bindings::team_pool_c as pool;
 use super::{stubs, tables};
 use crate::season_end::PoolSetup;
-use crate::states::{SeasonEndSetup, SeasonEnded, StatePoolsSetup, StatesSetup};
+use crate::states::{
+    ContestRead, ContestRecord, ContestSetup, SeasonEndSetup, SeasonEnded, StatePoolsSetup,
+    StatesSetup,
+};
 use crate::tables::BakedStates;
 
 unsafe extern "C" {
@@ -77,6 +81,68 @@ pub(crate) fn season_end(setup: &SeasonEndSetup) -> SeasonEnded {
             team_pools,
             rankings: std::slice::from_raw_parts(rankings(), rankings_size()).to_vec(),
         }
+    }
+}
+
+/// See [`crate::Oracle::states_contest`].
+pub(crate) fn contest(setup: &ContestSetup) -> ContestRead {
+    // SAFETY: plain writes to globals the lock's holder owns, then the function over them; the
+    // record it answers is `s_state`, a `CompetitionTournament`.
+    unsafe {
+        let state = (&raw mut pools::upstream_RI_STATE)
+            .as_mut()
+            .expect("a global");
+        state.ovr = setup.overrides;
+        states_c::upstream_g_stateCup = setup.played;
+        stubs::set_second_files(&[]);
+        stubs::_selTeamNumber = setup.career_team;
+        stubs::_isNationalSelector = u16::from(setup.national);
+        stubs::WORLD_2627_TABLES = true;
+        let record = if setup.restore {
+            states_c::upstream_States_RestoreContest()
+        } else {
+            states_c::upstream_States_SlotContest()
+        };
+        stubs::WORLD_2627_TABLES = false;
+        ContestRead {
+            record: record
+                .cast::<record::CompetitionTournament>()
+                .as_ref()
+                .map(|record| contest_record(record)),
+            played: states_c::upstream_g_stateCup,
+        }
+    }
+}
+
+/// `record`'s bytes as the engine reads them.
+///
+/// # Safety
+///
+/// `record`'s names are null or strings.
+unsafe fn contest_record(record: &record::CompetitionTournament) -> ContestRecord {
+    let tournament = *record;
+    // SAFETY: a packed plain-old-data struct, read as its bytes.
+    let header: [u8; size_of::<record::CompTournamentHeader>()] =
+        unsafe { std::mem::transmute(tournament.header) };
+    let names = tournament.name.map(|name| {
+        if name.is_null() {
+            String::new()
+        } else {
+            // SAFETY: the caller's.
+            unsafe { std::ffi::CStr::from_ptr(name) }
+                .to_string_lossy()
+                .into_owned()
+        }
+    });
+    ContestRecord {
+        header: header.to_vec(),
+        round_rules: tournament.roundRuleFlags.map(i8::cast_unsigned),
+        names,
+        seeds: tournament
+            .teamSeedList
+            .iter()
+            .map(|seed| [seed.countryNumber, seed.teamOrdinal])
+            .collect(),
     }
 }
 

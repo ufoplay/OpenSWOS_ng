@@ -71,7 +71,56 @@ pub struct SeasonEnded {
     pub rankings: Vec<u8>,
 }
 
+/// The career club's state contest asked for (`States_SlotContest`, or `States_RestoreContest`
+/// for a loaded career's): the state pools' overrides (`RI_STATE.ovr`), the state the career
+/// plays (`g_stateCup`), the career club's team word (`_selTeamNumber`), whether a national
+/// coach's career, which of the two.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContestSetup {
+    /// `RI_STATE.ovr`.
+    pub overrides: [[u16; 16]; 20],
+    /// `g_stateCup`.
+    pub played: u8,
+    /// `_selTeamNumber`.
+    pub career_team: u16,
+    /// `_isNationalSelector`.
+    pub national: bool,
+    /// `States_RestoreContest`, else `States_SlotContest`.
+    pub restore: bool,
+}
+
+/// A state contest's record (`s_state`, a `CompetitionTournament`): its header's bytes
+/// (`CompTournamentHeader`), its round rules, its names, its seeds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContestRecord {
+    /// `header`, its 34 bytes.
+    pub header: Vec<u8>,
+    /// `roundRuleFlags`.
+    pub round_rules: [u8; 6],
+    /// `name`.
+    pub names: [String; 2],
+    /// `teamSeedList`: each its country's byte, its ordinal.
+    pub seeds: Vec<[u8; 2]>,
+}
+
+/// What a contest asked for answers: its record (none for none), the state the career then
+/// plays (`g_stateCup`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContestRead {
+    /// The record.
+    pub record: Option<ContestRecord>,
+    /// `g_stateCup`.
+    pub played: u8,
+}
+
 impl Oracle {
+    /// `setup`'s state contest (`States_SlotContest` or `States_RestoreContest`), World
+    /// 2026-27's tables answering, upstream's `_euroCup` its template.
+    #[must_use]
+    pub fn states_contest(&mut self, setup: &ContestSetup) -> ContestRead {
+        ffi::states::contest(setup)
+    }
+
     /// World 2026-27's state championships as compiled, by country (`World_Current` answering
     /// it for the read alone: nothing installed).
     #[must_use]

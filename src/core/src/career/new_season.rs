@@ -43,6 +43,7 @@ use super::team_file::TeamFiles;
 use crate::competition::league::split::Split;
 use crate::competition::running::RunningCompetition;
 use crate::competition::start::Pitch;
+use crate::competition::states::ContestSlot;
 use crate::competition::tournament::TournamentState;
 use crate::competition::value::Prices;
 use crate::sim::{MatchTeam, RECORD_LEN};
@@ -163,8 +164,9 @@ pub trait NewSeasonComponents {
     fn plays(&mut self, state: &CareerState, competition: CompetitionRef) -> bool;
     /// A classic world's cycle's hosts (`WorldNationals_Hosts`).
     fn hosts(&mut self, state: &mut CareerState);
-    /// A world's state championship for the league cup's slot (`States_SlotContest`), none.
-    fn state_contest(&mut self, state: &CareerState) -> Option<CompetitionRef>;
+    /// The career club's state contest for the league cup's slot, a world's state
+    /// championship's (`States_SlotContest`), none.
+    fn state_contest(&mut self, state: &CareerState) -> Option<ContestSlot>;
     /// The club's continental tie of the season, its contest and slot index
     /// (`UefaQual_SeasonTie`, else `Conti_SeasonTie`), none.
     fn season_tie(&mut self, state: &CareerState) -> Option<(usize, u16)>;
@@ -195,7 +197,7 @@ impl NewSeasonComponents for NoNewSeasonComponents {
 
     fn hosts(&mut self, _: &mut CareerState) {}
 
-    fn state_contest(&mut self, _: &CareerState) -> Option<CompetitionRef> {
+    fn state_contest(&mut self, _: &CareerState) -> Option<ContestSlot> {
         None
     }
 

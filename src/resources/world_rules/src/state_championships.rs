@@ -12,6 +12,7 @@
 //! clubs, which are ours (`country << 8 | ordinal`, a state-only club's ordinal the first
 //! state's + its own). Optional: a world without the file has none.
 
+use openswos_competitions_json_resource::SymbolId;
 use serde::{Deserialize, Serialize};
 
 use crate::file::RulesFile;
@@ -22,6 +23,12 @@ pub mod tables;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StateChampionships {
+    /// The competition id of the career club's state contest (a free one, upstream
+    /// include/comp_identity.h's 162 to 255: `COMPID_stateContest`).
+    pub comp_id: u8,
+    /// The tournament whose record a contest's is written over, its substitutes and its teams'
+    /// list kept (upstream `make_contest`'s `_euroCup`).
+    pub template: SymbolId,
     /// The countries with state championships.
     pub countries: Vec<StateCountry>,
 }
@@ -330,6 +337,8 @@ mod tests {
 
     fn championships() -> StateChampionships {
         StateChampionships {
+            comp_id: 247,
+            template: SymbolId("_euroCup".to_owned()),
             countries: vec![StateCountry {
                 country: 46,
                 states_file: 254,

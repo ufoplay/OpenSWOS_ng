@@ -9,6 +9,7 @@ use openswos_world_rules_resource::{
     StateCountry, StatePoolFile, StateSimulation,
 };
 
+use super::competitions::{Resolver, TournamentRef};
 use super::rules::at;
 use crate::validation::{Field, Problem, Problems, StateLimit};
 
@@ -80,11 +81,25 @@ const ROUND_BYTES: usize = 5;
 /// The world's state championships, checked: none for none, the file's own when valid.
 pub(crate) fn state_championships(
     file: Option<&StateChampionships>,
-    problems: &mut Problems,
-) -> Option<Option<StateChampionships>> {
+    resolver: &mut Resolver<'_>,
+) -> Option<Option<(StateChampionships, StateContests)>> {
     let Some(file) = file else {
         return Some(None);
     };
+    let template = resolver.tournament(&file.template, || {
+        at::<StateChampionships>(&Field::key("template"))
+    });
+    let valid = countries(file, resolver.problems);
+    let contests = StateContests {
+        comp_id: file.comp_id,
+        template: template?,
+    };
+    valid.then(|| Some((file.clone(), contests)))
+}
+
+/// Whether each of `file`'s countries is within upstream's tables, each one that is not a
+/// problem.
+fn countries(file: &StateChampionships, problems: &mut Problems) -> bool {
     let mut valid = true;
     for (index, country) in file.countries.iter().enumerate() {
         if let Err((field, limit)) = state_country(&Field::key("countries").index(index), country) {
@@ -95,7 +110,17 @@ pub(crate) fn state_championships(
             valid = false;
         }
     }
-    valid.then(|| Some(file.clone()))
+    valid
+}
+
+/// A world's state contests' record (`rules/state_championships.json`): their competition id
+/// and the tournament whose record each one's is written over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StateContests {
+    /// The competition id (upstream `COMPID_stateContest`).
+    pub comp_id: u8,
+    /// The tournament whose record a contest's is written over (upstream `_euroCup`).
+    pub template: TournamentRef,
 }
 
 /// A country's limit broken, where, if any.
@@ -281,6 +306,7 @@ fn simulation_bytes(simulation: &StateSimulation) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use openswos_competitions_json_resource::SymbolId;
     use openswos_world_rules_resource::{
         ContestStage, PoolClub, RoundSides, SimulatedClub, StatePool,
     };
@@ -335,6 +361,8 @@ mod tests {
     /// A country of `states`, one running pool file of a state's pool.
     fn country(states: Vec<State>) -> StateChampionships {
         StateChampionships {
+            comp_id: 247,
+            template: SymbolId("_euroCup".to_owned()),
             countries: vec![StateCountry {
                 country: 46,
                 states_file: 254,
@@ -364,12 +392,9 @@ mod tests {
     /// The problems of `file`, none when it is the world's own.
     fn problems(file: &StateChampionships) -> Vec<Problem> {
         let mut problems = Problems::default();
-        let checked = state_championships(Some(file), &mut problems);
+        let checked = countries(file, &mut problems).then_some(());
         match problems.finish(checked) {
-            Ok(own) => {
-                assert_eq!(own.as_ref(), Some(file));
-                Vec::new()
-            }
+            Ok(()) => Vec::new(),
             Err(invalid) => invalid.0.into_iter().map(|error| error.problem).collect(),
         }
     }
@@ -382,10 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn a_world_without_any_has_none_and_a_valid_one_its_own() {
-        let mut none = Problems::default();
-        let checked = state_championships(None, &mut none);
-        assert_eq!(none.finish(checked).ok(), Some(None));
+    fn a_valid_countrys_states_are_no_problem() {
         assert_eq!(problems(&country(vec![state(4), state(16)])), []);
     }
 

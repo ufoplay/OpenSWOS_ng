@@ -23,6 +23,7 @@ use crate::competition::cup::WorldKnockout;
 use crate::competition::league::WorldDivision;
 use crate::competition::running::RunningCompetition;
 use crate::competition::running::TeamBytes;
+use crate::competition::states::ContestSlot;
 use crate::competition::tournament::{TournamentState, WorldTournament};
 use crate::world::{CompetitionRef, Source, TableContent};
 use openswos_competitions_json_resource::CompetitionType;
@@ -60,8 +61,6 @@ struct Placed {
     contest: Option<usize>,
     /// Its division.
     division: u16,
-    /// Whether a world's state championship (the league cup's slot takes it).
-    state_contest: bool,
     /// Whether the slot's header states are kept about its set-up (but the play-offs').
     keep: bool,
     /// Whether its teams are the selection's (a season game's league).
@@ -158,7 +157,6 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
                 competition: primary,
                 contest,
                 division,
-                state_contest: false,
                 keep: true,
                 selected: false,
             },
@@ -193,7 +191,6 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
                     competition: other,
                     contest,
                     division: 0,
-                    state_contest: false,
                     keep: true,
                     selected: false,
                 },
@@ -213,21 +210,11 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
     if !others[1]
         && let Some(contest) = slotting.components.state_contest(state)
     {
-        let name = into_slot(
+        let name = contest_into_slot(
             state,
             (&mut *competition, &mut *tournament),
             slotting,
-            (
-                CareerSlot::Tertiary,
-                Placed {
-                    competition: contest,
-                    contest: None,
-                    division: 0,
-                    state_contest: true,
-                    keep: true,
-                    selected: false,
-                },
-            ),
+            &contest,
             rng,
         )?;
         state.current_season_mut()?.cup_2 = name;
@@ -247,7 +234,6 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
                     competition: CompetitionRef::Playoff(link.playoff),
                     contest: None,
                     division: 0,
-                    state_contest: false,
                     keep: false,
                     selected: false,
                 },
@@ -288,7 +274,6 @@ pub(super) fn set_season_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) 
                 competition: primary,
                 contest,
                 division,
-                state_contest: false,
                 keep: false,
                 selected: true,
             },
@@ -318,7 +303,6 @@ pub(super) fn set_season_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) 
                     competition: other,
                     contest,
                     division: 0,
-                    state_contest: false,
                     keep: false,
                     selected: false,
                 },
@@ -442,7 +426,6 @@ fn select_european<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
                 competition,
                 contest: Some(contest),
                 division: 0,
-                state_contest: false,
                 keep: true,
                 selected: false,
             },
@@ -494,6 +477,64 @@ fn holds_club(
 /// record's start resolved (a division's, a knockout's, a tournament's; a contest's copy's
 /// tournament seeded by its list), its teams by its list (a copy's, as many as it counts) when
 /// its record lists them, else its file's. The name its start gives (upstream's `namePtr`).
+/// The career club's state contest `contest` set into the league cup's slot (upstream
+/// `States_SlotContest`'s record through `Career_SetCurrentCompetitionSlot(st, 2, 0, 0)`): its
+/// clubs as listed, the slot's header states kept about it. Its name.
+fn contest_into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
+    state: &mut CareerState,
+    playing: (&mut RunningCompetition, &mut TournamentState),
+    slotting: &mut Slotting<'_, '_, '_, F, S, N>,
+    contest: &ContestSlot,
+    rng: &mut Rng,
+) -> Result<SaveString, NewSeasonError> {
+    let slot = CareerSlot::Tertiary;
+    let states = slot.buffer(state)?.tournament();
+    let kept = [
+        states.slot_state_a(),
+        states.slot_state_b(),
+        states.slot_state_c(),
+    ];
+    let start_of = contest.tournament.start(slotting.world.pitch);
+    let record = contest.tournament.record();
+    let [teams, ..] = record.stages;
+    let teams = i16::from(teams.cast_signed());
+    let listed: Vec<u16> = contest
+        .teams
+        .iter()
+        .copied()
+        .take(usize::try_from(teams).unwrap_or(0))
+        .collect();
+    let spec = if contest.listed {
+        Spec::Listed(&listed)
+    } else {
+        Spec::Tournament {
+            file: contest.file,
+            teams,
+        }
+    };
+    set_slot(
+        state,
+        playing,
+        &SlotStart {
+            slot,
+            record: &FromRecord {
+                start: RecordStart::Tournament(&start_of),
+                spec,
+                comp_id: record.comp_id,
+            },
+            division: 0,
+            selected: false,
+            state_contest: true,
+        },
+        (&mut *slotting.play, slotting.game),
+        rng,
+    )?;
+    let mut buffer = slot.buffer(state)?;
+    buffer.set_slot_states(kept);
+    slot.store(state, &buffer);
+    Ok(SaveString(start_of.name.to_vec()))
+}
+
 fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
     state: &mut CareerState,
     playing: (&mut RunningCompetition, &mut TournamentState),
@@ -539,7 +580,7 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
                 record,
                 division: placed.division,
                 selected: placed.selected,
-                state_contest: placed.state_contest,
+                state_contest: false,
             },
             (&mut *slotting.play, slotting.game),
             rng,

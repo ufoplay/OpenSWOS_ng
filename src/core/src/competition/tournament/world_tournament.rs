@@ -5,6 +5,8 @@
 //! names, the suspensions' track, the world's own draw for it and whether its groups may be
 //! odd.
 
+use openswos_common::TeamFileNumber;
+
 use super::own_draw::OwnDraw;
 use super::record::{RecordError, SeedRoom, TournamentRecord};
 use super::start::{ResetNames, TournamentStart};
@@ -12,7 +14,7 @@ use crate::competition::league::split::Split;
 use crate::competition::league_phase::PhaseContests;
 use crate::competition::running::TeamBytes;
 use crate::competition::start::Pitch;
-use crate::world::{CompetitionRef, Source, World};
+use crate::world::{CompetitionRef, Source, TournamentRef, World};
 
 /// A world's tournament, with what the world resolves for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +97,44 @@ impl WorldTournament {
             splits: world.splits().to_vec(),
             phases: world.league_phases().clone(),
         })
+    }
+
+    /// A world's state contest of record `record` and name `name`, written over the record of
+    /// `template` (upstream src/states.c `make_contest`, the record `s_state`, in no class):
+    /// its template's country's adjective before its name (none for none, `team_number` -1),
+    /// the resets' names, its suspensions' track the domestic one, the engine's draw.
+    #[must_use]
+    pub fn state_contest(
+        world: &World,
+        template: TournamentRef,
+        record: TournamentRecord,
+        name: &[u8],
+    ) -> Self {
+        let header = &world.tournament(template).record.comp;
+        let texts = world.texts();
+        Self {
+            record,
+            name: name.to_vec(),
+            prefix: world
+                .adjective(TeamFileNumber(header.team_number.byte()))
+                .map(<[u8]>::to_vec),
+            reset_names: [
+                texts.tournament_reset_name().to_vec(),
+                texts.league_reset_name().to_vec(),
+                texts.cup_reset_name().to_vec(),
+            ],
+            continental: false,
+            own_draw: None,
+            odd_groups: world.odd_tournament_groups(),
+            splits: world.splits().to_vec(),
+            phases: world.league_phases().clone(),
+        }
+    }
+
+    /// Its record.
+    #[must_use]
+    pub fn record(&self) -> &TournamentRecord {
+        &self.record
     }
 
     /// The tournament with the seed list `seeds` in its record's stead (a career copy's, which

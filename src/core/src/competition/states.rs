@@ -7,8 +7,11 @@
 //! state pools' swaps, the identities of the state-only clubs' slots into the country's team
 //! pool.
 
+mod contest;
 mod pools;
 mod simulation;
+
+pub use contest::ContestSlot;
 
 use openswos_world_rules_resource::{StateCountry, TeamPool};
 

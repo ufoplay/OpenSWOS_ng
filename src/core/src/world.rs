@@ -51,6 +51,7 @@ pub use competitions::{
 };
 pub use countries::{Countries, Country};
 pub use rules::{SECOND_FILE_SLOTS, TEAM_FILES, TeamNumbering};
+pub use state_championships::StateContests;
 pub use tables::{
     Berths, BlockLeague, BlockRef, CareerContest, CountryTable, GroupEntry, GroupRef, LeagueBlock,
     QualifyingGroup, SeedBucket, TableContent,
@@ -171,6 +172,8 @@ pub struct World {
     super_cups: Option<SuperCups>,
     /// Its state championships (`rules/state_championships.json`), none for none.
     state_championships: Option<StateChampionships>,
+    /// Its state contests' record, none for a world of no state championships.
+    state_contests: Option<StateContests>,
     /// The play-off its slots' cups' records are written over, none for a world of none.
     slot_header: Option<PlayoffRef>,
     /// The contests it plays as league phases (`rules/league_phases.json`).
@@ -646,6 +649,14 @@ impl World {
             .find(|states| states.country == country)
     }
 
+    /// Its state contests' record: their competition id and the tournament whose record each
+    /// one's is written over (`rules/state_championships.json`; upstream src/states.c
+    /// `make_contest`), none for a world of no state championships.
+    #[must_use]
+    pub fn state_contests(&self) -> Option<StateContests> {
+        self.state_contests
+    }
+
     /// The play-off whose record's header its slots' cups' records (its level cup's, its first
     /// season's cup's, its Super Cups') are written over: their cup type and substitutes
     /// (`rules/simulated_cups.json` `slot_header`; upstream's `make_record`s' `_div1Playoffs`),
@@ -899,7 +910,12 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let super_cups = super_cups::super_cups(package.rules.super_cups.as_ref(), problems);
     let state_championships = state_championships::state_championships(
         package.rules.state_championships.as_ref(),
-        problems,
+        &mut Resolver {
+            ids: &ids,
+            countries: &countries,
+            texts: &texts,
+            problems,
+        },
     );
     let slot_header = simulated_cups::slot_header(
         (
@@ -981,7 +997,10 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         benches: package.rules.benches.clone(),
         simulated_cups: simulated_cups?,
         super_cups: super_cups?,
-        state_championships: state_championships?,
+        state_championships: state_championships
+            .clone()?
+            .map(|(championships, _)| championships),
+        state_contests: state_championships?.map(|(_, contests)| contests),
         slot_header: slot_header?,
         league_phases: league_phases?,
         national_cups: national_cups??,
@@ -1132,6 +1151,42 @@ mod tests {
             invalid.0[0].problem,
             crate::validation::Problem::LevelCupRounds(0)
         );
+    }
+
+    #[test]
+    fn a_world_s_state_contests_name_the_tournament_their_records_are_written_over() {
+        let mut package = package();
+        assert_eq!(
+            World::from_package(&package)
+                .expect("a valid world")
+                .state_contests(),
+            None
+        );
+        let named = |id: &str| rules_file::StateChampionships {
+            comp_id: 247,
+            template: SymbolId(id.to_owned()),
+            countries: Vec::new(),
+        };
+        package.rules.state_championships = Some(named("_euroCup"));
+        let world = World::from_package(&package).expect("a valid world");
+        let Some(CompetitionRef::Tournament(template)) =
+            world.competition(&SymbolId("_euroCup".to_owned()))
+        else {
+            panic!("a tournament");
+        };
+        assert_eq!(
+            world.state_contests(),
+            Some(StateContests {
+                comp_id: 247,
+                template
+            })
+        );
+        package.rules.state_championships = Some(named("_englishLeague"));
+        let invalid = World::from_package(&package).expect_err("a league");
+        assert!(matches!(
+            invalid.0[0].problem,
+            crate::validation::Problem::WrongKind { .. }
+        ));
     }
 
     #[test]

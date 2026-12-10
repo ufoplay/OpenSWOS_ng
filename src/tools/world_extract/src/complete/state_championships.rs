@@ -4,6 +4,7 @@
 //! src/state_sim.c `ss_season` and src/state_pool.c `ri_season` walk them
 //! (`world_rules`' `state_championships::tables`).
 
+use openswos_competitions_json_resource::SymbolId;
 use openswos_oracle::tables::{BakedStateContest, BakedStates};
 use openswos_world_rules_resource::state_championships::tables::{self, TableError, TableState};
 use openswos_world_rules_resource::{
@@ -11,6 +12,14 @@ use openswos_world_rules_resource::{
 };
 
 use crate::error::ExtractError;
+
+/// The competition id of the career club's state contest (upstream include/comp_identity.h
+/// `COMPID_stateContest`: an enumerator the oracle cannot read).
+const COMP_ID: u8 = 247;
+
+/// The tournament whose record a contest's is written over (upstream src/states.c
+/// `make_contest`'s `_euroCup`).
+const TEMPLATE: &str = "_euroCup";
 
 /// The stages a contest has room for (include/world.h `WorldStateContest.stage[5]`).
 const CONTEST_STAGES: usize = 5;
@@ -27,6 +36,8 @@ pub(super) fn state_championships(
         return Ok(None);
     }
     Ok(Some(StateChampionships {
+        comp_id: COMP_ID,
+        template: SymbolId(TEMPLATE.to_owned()),
         countries: baked.iter().map(country).collect::<Result<_, _>>()?,
     }))
 }

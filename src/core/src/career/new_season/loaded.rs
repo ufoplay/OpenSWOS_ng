@@ -56,9 +56,9 @@ const WORLD_TIES: std::ops::RangeInclusive<u16> = 4..=9;
 pub trait LoadComponents {
     /// Whether the club plays the cup `competition` this season (`WorldCups_Plays`).
     fn plays(&mut self, state: &CareerState, competition: CompetitionRef) -> bool;
-    /// A world's state championship in the league cup's slot when its slot holds one
-    /// (`States_RestoreContest`), none.
-    fn state_contest(&mut self, state: &CareerState) -> Option<CompetitionRef>;
+    /// Whether the league cup's slot holds the career club's state contest, a world's state
+    /// championship's (`States_RestoreContest`).
+    fn state_contest(&mut self, state: &CareerState) -> bool;
     /// A world's slots under way restored (`WorldPlayoff_RestoreSlot`, `CupD_RestoreSlot`,
     /// `SuperCup_RestoreSlot`).
     fn restore_slots(&mut self, state: &CareerState);
@@ -76,8 +76,8 @@ impl LoadComponents for NoLoadComponents {
         true
     }
 
-    fn state_contest(&mut self, _: &CareerState) -> Option<CompetitionRef> {
-        None
+    fn state_contest(&mut self, _: &CareerState) -> bool {
+        false
     }
 
     fn restore_slots(&mut self, _: &CareerState) {}
@@ -243,7 +243,7 @@ pub fn in_play(
             loaded.in_play.country.league_cup = contest.is_none();
         }
     }
-    if !loaded.cups[1] && components.state_contest(state).is_some() {
+    if !loaded.cups[1] && components.state_contest(state) {
         loaded.cups[1] = true;
     }
     if let Some((CompetitionRef::League(league), _)) = primary
@@ -421,8 +421,8 @@ mod tests {
             false
         }
 
-        fn state_contest(&mut self, _: &CareerState) -> Option<CompetitionRef> {
-            None
+        fn state_contest(&mut self, _: &CareerState) -> bool {
+            false
         }
 
         fn restore_slots(&mut self, _: &CareerState) {}
@@ -441,11 +441,8 @@ mod tests {
             true
         }
 
-        fn state_contest(&mut self, _: &CareerState) -> Option<CompetitionRef> {
-            world()
-                .career()
-                .get(FRIENDLY)
-                .and_then(|copy| copy.competition)
+        fn state_contest(&mut self, _: &CareerState) -> bool {
+            true
         }
 
         fn restore_slots(&mut self, _: &CareerState) {}

@@ -9,6 +9,8 @@
 //! not. Without upstream's checkout the oracle is not built and these tests are not either.
 #![cfg(not(oracle_unavailable))]
 
+mod states_harness;
+
 use openswos_core::competition::states::{
     ENTRIES, FILES, POOLS, PoolsState, QUEUE, RANKING_BYTES, SeasonEnd, StatesState,
 };
@@ -16,16 +18,10 @@ use openswos_core::competition::team_pool::{PoolState, TeamPools};
 use openswos_oracle::Oracle;
 use openswos_oracle::season_end::PoolSetup;
 use openswos_oracle::states::{SeasonEndSetup, StatePoolsSetup, StatesSetup};
-use openswos_oracle::tables::{BakedStateContest, BakedStates};
-use openswos_world_rules_resource::state_championships::tables;
-use openswos_world_rules_resource::{
-    ContestCalendar, ContestStage, State, StateContest, StateCountry, StatePool, TeamPool,
-};
+use openswos_world_rules_resource::{StateCountry, StatePool, TeamPool};
 use proptest::collection::vec;
 use proptest::prelude::*;
-
-/// Brazil's country (and team file) number.
-const BRAZIL: u8 = 46;
+use states_harness::{BRAZIL, brazil};
 
 /// A country of no states.
 const ELSEWHERE: u8 = 21;
@@ -251,55 +247,6 @@ fn case() -> impl Strategy<Value = Case> {
         })
 }
 
-/// A baked country's state championships, as the extractor reads them.
-fn country(baked: &BakedStates) -> StateCountry {
-    let simulations = tables::simulations(&baked.sim).expect("World 2026-27's table");
-    StateCountry {
-        country: baked.country,
-        states_file: baked.states_file,
-        first_state: baked.first_state,
-        states: simulations
-            .into_iter()
-            .zip(&baked.contests)
-            .map(|(state, contest)| State {
-                key: state.key,
-                contest: contest_of(contest),
-                simulation: state.simulation,
-            })
-            .collect(),
-        pool_files: tables::pool_files(&baked.pools, baked.world).expect("World 2026-27's pools"),
-    }
-}
-
-/// A baked contest, as the extractor reads it.
-fn contest_of(baked: &BakedStateContest) -> StateContest {
-    StateContest {
-        names: baked.names.clone(),
-        begin_month: baked.begin_month,
-        end_month: baked.end_month,
-        win_points: baked.win_points,
-        meetings: baked.meetings,
-        stages: baked
-            .stage
-            .iter()
-            .zip(baked.stage_bytes)
-            .take(usize::from(baked.stages))
-            .map(|(&[groups, clubs, qualifiers], round)| ContestStage {
-                groups,
-                clubs,
-                qualifiers,
-                round,
-            })
-            .collect(),
-        teams: baked.teams.clone(),
-        calendar: baked.cal.as_ref().map(|matches| ContestCalendar {
-            days: baked.cal_days,
-            matches: matches.clone(),
-        }),
-        draws: tables::draws(&baked.draw, baked.draws).expect("World 2026-27's draws"),
-    }
-}
-
 /// `seed` below `n` (0 for 0).
 fn below(seed: u32, n: usize) -> usize {
     usize::try_from(seed)
@@ -478,9 +425,7 @@ proptest! {
     #[test]
     fn a_season_end_simulates_and_swaps_the_states_as_upstream_s(case in case()) {
         let mut oracle = Oracle::lock();
-        let baked = oracle.world_2627_states();
-        let brazil = baked.iter().find(|states| states.country == BRAZIL).expect("Brazil's states");
-        let states = country(brazil);
+        let states = brazil(&oracle.world_2627_states());
         let team_pools: Vec<TeamPool> = oracle
             .world_2627_season_tables()
             .pools
