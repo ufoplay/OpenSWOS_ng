@@ -4,7 +4,8 @@
 //! questions asked of a state the test writes, World 2026-27's tables answering the play-offs'
 //! specs; an early table restored into a competition the test writes. And the contests built at
 //! the league's end (M8 #6i4: `group_tie`, `group_placement`, `c_playoff`) of a league's rules
-//! the test sets, the other groups' seasons simulated early its tables.
+//! the test sets, the other groups' seasons simulated early its tables; the pack's knockouts
+//! (M8 #6i5: `k_*`) and their build (`k_make_ex`, `spec_playoff`) of World 2026-27's leagues.
 
 use crate::Oracle;
 use crate::ffi;
@@ -290,6 +291,75 @@ pub struct KnockoutAfter {
     pub pending: (u8, u8),
 }
 
+/// A contest's build (M8 #6i5b): `k_make_ex` over its tables, or `spec_playoff` over the career
+/// club's division's final table, the other divisions' seasons simulated early its tables.
+#[derive(Debug, Clone)]
+pub enum MakeOp {
+    /// `k_make_ex`: each table's division and rows (`team`, `glob`, `won`, `gf`, `ga`, `pts`),
+    /// the play-off, the stage.
+    Make {
+        /// The tables.
+        tables: Vec<(i32, Vec<[u16; 6]>)>,
+        /// `pidx`.
+        play_off: i32,
+        /// `stage`.
+        stage: i32,
+    },
+    /// `spec_playoff`: the division, its final table, the seasons simulated early.
+    Club {
+        /// `d`.
+        division: i32,
+        /// `own`.
+        own: Vec<TableRowSetup>,
+        /// The early seasons, by division.
+        seasons: Vec<EarlySeason>,
+    },
+}
+
+/// A contest's build's setup: World 2026-27's league of `country` (its rules, groups and
+/// promedio the tables'), the stage banks, promedio and winners reset, the career club, the
+/// world's seasons ended.
+#[derive(Debug, Clone)]
+pub struct MakeSetup {
+    /// The league's country.
+    pub country: u8,
+    /// `_selTeamNumber`.
+    pub club: u16,
+    /// `g_worldCups.seasons`.
+    pub seasons: u8,
+    /// The build.
+    pub op: MakeOp,
+}
+
+/// What a contest's build left: its return, the state, the contest's names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Made {
+    /// The return.
+    pub result: i32,
+    /// `kind`.
+    pub kind: u8,
+    /// `n`.
+    pub count: u8,
+    /// `country`, `pidx`, `stage`, `season`.
+    pub contest: [u8; 4],
+    /// The entrants' `team`, `glob`, `prio`, `pts`.
+    pub entrants: Vec<(u16, u16, u8, u16)>,
+    /// `tw`.
+    pub winners: [u8; ENTRANTS],
+    /// `tl`.
+    pub losers: [u8; ENTRANTS],
+    /// `ties`.
+    pub ties: u8,
+    /// `tieA`, `tieB`, `tieT`.
+    pub round: [[u8; 3]; 16],
+    /// `g0`, `skip`, `gend`, `more`, `week`.
+    pub parts: [u8; 5],
+    /// The early tables.
+    pub early: EarlySetup,
+    /// `s_kName`, `s_kShort`.
+    pub names: (Vec<u8>, Vec<u8>),
+}
+
 impl Oracle {
     /// `queries` asked of `state`, in a row: upstream's answers.
     #[must_use]
@@ -325,5 +395,12 @@ impl Oracle {
         op: KnockoutOp,
     ) -> KnockoutAfter {
         ffi::world_playoff::knockout(setup, op)
+    }
+
+    /// The build of `setup` over a reset state: what it left, the names as they were before
+    /// put back after.
+    #[must_use]
+    pub fn world_playoff_make(&mut self, setup: &MakeSetup) -> Made {
+        ffi::world_playoff::make(setup)
     }
 }

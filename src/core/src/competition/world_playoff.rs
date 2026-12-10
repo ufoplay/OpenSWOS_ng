@@ -3,8 +3,11 @@
 //! due as a split league's stage ends (`WorldPlayoff_StageEnded`); its build into the career's
 //! slot (`WorldPlayoff_Advance`) and the play-off itself come with the career (M7). M8 #6i2:
 //! the contest's state kept with the career and what the season end reads of it; #6i4: the
-//! contests built at the league's end, a group's and the fixed tiers'.
+//! contests built at the league's end, a group's and the fixed tiers'; #6i5: the pack's
+//! knockouts, round by round, and their build (a play-off made the club's contest, at the
+//! league's end or as a stage ends, and its next part).
 
+mod build;
 mod fixed_tiers;
 mod group_contests;
 mod knockout;
@@ -12,6 +15,9 @@ mod queries;
 mod spec;
 mod state;
 
+pub use self::build::{
+    ClubContest, ContestCareer, ContestNames, SHORT_BYTES, career_season, contest_names,
+};
 pub use self::fixed_tiers::{EarlySeasons, lower_play_off, upper_play_off, upper_play_out};
 pub use self::group_contests::{
     FinalPlaces, NAME_BYTES, group_placement, group_tie, level_name, round_flags,

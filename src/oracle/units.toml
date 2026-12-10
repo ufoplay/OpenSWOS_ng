@@ -1278,10 +1278,12 @@ variables = ["upstream_g_worldPlayoff", "upstream_g_worldStageTitle"]
 # simulation (`Career_AutoAdvanceInternationalCompetitionFixtures`, renamed above for this unit
 # alone) the oracle's stub writing the table a test sets.
 # The pack's knockouts (M8 #6i5a: `k_games`, `k_members`, `k_build`, `k_waiting`, `k_club_res`,
-# `k_done`; the stage knockout kept, `s_pendStage`).
+# `k_done`; the stage knockout kept, `s_pendStage`) and their build (M8 #6i5b: `k_make_ex`,
+# `spec_playoff`; the contest's names, `s_kName`, `s_kShort`).
 statics = [
     "group_tie", "group_placement", "c_playoff", "s_tieName", "s_pName", "k_games", "k_members",
-    "k_build", "k_waiting", "k_club_res", "k_done", "s_pendStage",
+    "k_build", "k_waiting", "k_club_res", "k_done", "s_pendStage", "k_make_ex", "spec_playoff",
+    "s_kName", "s_kShort",
 ]
 
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the

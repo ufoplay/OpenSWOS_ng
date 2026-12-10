@@ -6,18 +6,21 @@
 //! of the contests built at the league's end ([`build`], M8 #6i4) called through the accessors
 //! to their addresses, an early season the stub of
 //! `Career_AutoAdvanceInternationalCompetitionFixtures` writes (renamed for this unit alone),
-//! the league cup played early the stub of `WorldCups_PlayLeagueCupEarly`.
+//! the league cup played early the stub of `WorldCups_PlayLeagueCupEarly`. The pack's knockouts
+//! (M8 #6i5a: [`knockout`]) and their build (M8 #6i5b: [`make`]) likewise, World 2026-27's
+//! leagues answering.
 
 use super::bindings::league_playoffs_c as playoffs;
 use super::bindings::world_cups_c as cups;
 use super::bindings::world_data_c::LeaguePlayoffs;
 use super::bindings::world_playoff_c::{self as playoff, WorldPlayoffRow, WorldStageTitle};
-use super::{league, play, stubs};
+use super::{league, league_playoffs, play, stubs};
 use crate::play::Teams;
 use crate::running::IMAGE_LEN;
 use crate::world_playoff::{
     Answer, BuildSetup, Builder, Built, EARLY_DIVISIONS, EARLY_ROWS, EarlySeason, EarlySetup,
-    KnockoutAfter, KnockoutOp, KnockoutSetup, Query, QueryState, TitleAfter,
+    KnockoutAfter, KnockoutOp, KnockoutSetup, Made, MakeOp, MakeSetup, Query, QueryState,
+    TableRowSetup, TitleAfter,
 };
 use std::ffi::c_void;
 
@@ -64,6 +67,20 @@ unsafe extern "C" {
     /// bytes first).
     #[link_name = "oracle_static_world_playoff_s_pendStage"]
     fn pending_stage() -> *mut c_void;
+    /// The address of `k_make_ex` (`static int32_t k_make_ex(uint8_t, int32_t, const int32_t *,
+    /// const LeagueStageRow *const *, const int32_t *, int32_t, int32_t)`).
+    #[link_name = "oracle_static_world_playoff_k_make_ex"]
+    fn k_make_ex_address() -> *mut c_void;
+    /// The address of `spec_playoff` (`static int32_t spec_playoff(const LeaguePlayoffs *,
+    /// int32_t, const TableRow *, int32_t)`).
+    #[link_name = "oracle_static_world_playoff_spec_playoff"]
+    fn spec_playoff_address() -> *mut c_void;
+    /// The address of `s_kName` (`char[24]`).
+    #[link_name = "oracle_static_world_playoff_s_kName"]
+    fn contest_name() -> *mut c_void;
+    /// The address of `s_kShort` (`char[16]`).
+    #[link_name = "oracle_static_world_playoff_s_kShort"]
+    fn contest_short() -> *mut c_void;
 }
 
 /// `s_pendStage`'s `on` byte.
@@ -112,8 +129,25 @@ struct TableRow {
     r: WorldPlayoffRow,
 }
 
-/// A name's room (`s_tieName`, `s_pName`: `char[24]`).
+/// A name's room (`s_tieName`, `s_pName`, `s_kName`: `char[24]`).
 const NAME_ROOM: usize = 24;
+
+/// A short name's room (`s_kShort`: `char[16]`).
+const SHORT_ROOM: usize = 16;
+
+/// The contest's build (`k_make_ex`).
+type MakeBuilder = unsafe extern "C" fn(
+    u8,
+    i32,
+    *const i32,
+    *const *const playoffs::sr_row,
+    *const i32,
+    i32,
+    i32,
+) -> i32;
+
+/// The career club's play-off at its league's end (`spec_playoff`).
+type ClubBuilder = unsafe extern "C" fn(*const LeaguePlayoffs, i32, *const TableRow, i32) -> i32;
 
 /// The seasons a test's builder simulates early (`simulate_early`), by division.
 static mut EARLY_SEASONS: Vec<EarlySeason> = Vec::new();
@@ -300,9 +334,33 @@ pub(crate) fn restore(
 ///
 /// `name` is a static `char[24]` of the unit.
 unsafe fn name_at(name: *mut c_void) -> Vec<u8> {
+    // SAFETY: the caller's.
+    unsafe { text_at(name, NAME_ROOM) }
+}
+
+/// The text in the room at `text`, `room` bytes.
+///
+/// # Safety
+///
+/// `text` is a static `char[room]` of the unit.
+unsafe fn text_at(text: *mut c_void, room: usize) -> Vec<u8> {
     // SAFETY: the caller's: the room's bytes.
-    let room = unsafe { std::slice::from_raw_parts(name.cast::<u8>(), NAME_ROOM) };
+    let room = unsafe { std::slice::from_raw_parts(text.cast::<u8>(), room) };
     room.iter().copied().take_while(|&byte| byte != 0).collect()
+}
+
+/// `text` written into the room at `at`, `room` bytes (its end cut).
+///
+/// # Safety
+///
+/// `at` is a static `char[room]` of the unit.
+unsafe fn write_text(at: *mut c_void, room: usize, text: &[u8]) {
+    // SAFETY: the caller's: the room's bytes.
+    unsafe {
+        let at = at.cast::<u8>();
+        at.write_bytes(0, room);
+        at.copy_from_nonoverlapping(text.as_ptr(), text.len().min(room - 1));
+    }
 }
 
 /// See [`crate::Oracle::world_playoff_build`].
@@ -319,27 +377,7 @@ pub(crate) fn build(builder: Builder, setup: &BuildSetup) -> Built {
     rules.spec = setup.spec.as_ptr();
     let teams: Vec<u16> = setup.table.iter().map(|row| row.row[0]).collect();
     let points: Vec<u16> = setup.table.iter().map(|row| row.row[7]).collect();
-    let own: Vec<TableRow> = setup
-        .table
-        .iter()
-        .map(|setup| {
-            let [team, played, won, drawn, lost, gf, ga, pts] = setup.row;
-            TableRow {
-                team,
-                glob: setup.global,
-                r: WorldPlayoffRow {
-                    team,
-                    played,
-                    won,
-                    drawn,
-                    lost,
-                    gf,
-                    ga,
-                    pts,
-                },
-            }
-        })
-        .collect();
+    let own: Vec<TableRow> = setup.table.iter().map(table_row).collect();
     let count = i32::try_from(setup.table.len()).expect("32 places at most");
     // SAFETY: plain writes and reads of globals the lock's holder owns, put back after;
     // upstream's builders through their addresses, with their signatures, on the rules, the
@@ -386,11 +424,8 @@ pub(crate) fn build(builder: Builder, setup: &BuildSetup) -> Built {
         };
         let built = read_built(result);
         let after = (name_at(tie_name()), name_at(placement_name()));
-        for (room, name) in [(tie_name(), &names.0), (placement_name(), &names.1)] {
-            let room = room.cast::<u8>();
-            room.write_bytes(0, NAME_ROOM);
-            room.copy_from_nonoverlapping(name.as_ptr(), name.len().min(NAME_ROOM - 1));
-        }
+        write_text(tie_name(), NAME_ROOM, &names.0);
+        write_text(placement_name(), NAME_ROOM, &names.1);
         zero();
         EARLY_SEASONS = Vec::new();
         EARLY_CUP_WINNER = 0;
@@ -434,6 +469,23 @@ unsafe fn read_built(result: i32) -> Built {
             )
         })
         .collect();
+    Built {
+        result,
+        kind: state.kind,
+        count: state.n,
+        penalties: state.etp,
+        rules: state.rules,
+        final_rules: state.rules2,
+        cup: state.cup,
+        entrants,
+        early: early_of(state),
+        tie_name: Vec::new(),
+        placement_name: Vec::new(),
+    }
+}
+
+/// The state's early tables.
+fn early_of(state: &playoff::WorldPlayoffState) -> EarlySetup {
     let mut rows = Box::new([[[0u16; 8]; EARLY_ROWS]; EARLY_DIVISIONS]);
     for (table, kept) in rows.iter_mut().zip(&state.earlyRow) {
         for (row, kept) in table.iter_mut().zip(kept) {
@@ -449,23 +501,166 @@ unsafe fn read_built(result: i32) -> Built {
             ];
         }
     }
-    Built {
-        result,
-        kind: state.kind,
-        count: state.n,
-        penalties: state.etp,
-        rules: state.rules,
-        final_rules: state.rules2,
-        cup: state.cup,
-        entrants,
-        early: EarlySetup {
-            early: state.early,
-            divisions: state.earlyDiv,
-            counts: state.earlyN,
-            rows,
+    EarlySetup {
+        early: state.early,
+        divisions: state.earlyDiv,
+        counts: state.earlyN,
+        rows,
+    }
+}
+
+/// See [`crate::Oracle::world_playoff_make`].
+pub(crate) fn make(setup: &MakeSetup) -> Made {
+    // SAFETY: plain writes and reads of globals the lock's holder owns, put back after;
+    // upstream's builders through their addresses, with their signatures, on the tables, rows
+    // and rules just made (World 2026-27's, a static table), which outlive the call; the names'
+    // rooms read and written within their room.
+    unsafe {
+        let held = (
+            stubs::WORLD,
+            stubs::WORLD_2627_TABLES,
+            stubs::_selTeamNumber,
+            cups::g_worldCups.seasons,
+        );
+        let names = (
+            text_at(contest_name(), NAME_ROOM),
+            text_at(contest_short(), SHORT_ROOM),
+        );
+        stubs::WORLD = stubs::WORLD_2627;
+        stubs::WORLD_2627_TABLES = true;
+        stubs::_selTeamNumber = setup.club;
+        cups::g_worldCups.seasons = setup.seasons;
+        league_playoffs::reset();
+        playoffs::g_promedio = std::mem::zeroed();
+        write_text(contest_name(), NAME_ROOM, &[]);
+        write_text(contest_short(), SHORT_ROOM, &[]);
+        zero();
+        let result = match &setup.op {
+            MakeOp::Make {
+                tables,
+                play_off,
+                stage,
+            } => {
+                let rows: Vec<Vec<playoffs::sr_row>> = tables
+                    .iter()
+                    .map(|(_, rows)| {
+                        rows.iter()
+                            .map(|&[team, glob, won, gf, ga, pts]| playoffs::sr_row {
+                                team,
+                                glob,
+                                won,
+                                gf,
+                                ga,
+                                pts,
+                            })
+                            .collect()
+                    })
+                    .collect();
+                let pointers: Vec<*const playoffs::sr_row> =
+                    rows.iter().map(|rows| rows.as_ptr()).collect();
+                let divisions: Vec<i32> = tables.iter().map(|&(division, _)| division).collect();
+                let counts: Vec<i32> = rows
+                    .iter()
+                    .map(|rows| i32::try_from(rows.len()).expect("32 rows"))
+                    .collect();
+                let call: MakeBuilder = std::mem::transmute(k_make_ex_address());
+                call(
+                    setup.country,
+                    i32::try_from(tables.len()).expect("a few tables"),
+                    divisions.as_ptr(),
+                    pointers.as_ptr(),
+                    counts.as_ptr(),
+                    *play_off,
+                    *stage,
+                )
+            }
+            MakeOp::Club {
+                division,
+                own,
+                seasons,
+            } => {
+                EARLY_SEASONS = seasons.clone();
+                let own: Vec<TableRow> = own.iter().map(table_row).collect();
+                let mut count = 0;
+                let all = stubs::World_LeaguePlayoffs(&raw mut count);
+                let rules = (0..usize::try_from(count).unwrap_or(0))
+                    .map(|index| all.add(index))
+                    .find(|&rules| (*rules).country == setup.country)
+                    .expect("the league's rules");
+                let call: ClubBuilder = std::mem::transmute(spec_playoff_address());
+                call(
+                    rules,
+                    *division,
+                    own.as_ptr(),
+                    i32::try_from(own.len()).expect("32 rows"),
+                )
+            }
+        };
+        let state = (&raw const playoff::upstream_g_worldPlayoff)
+            .as_ref()
+            .expect("a global");
+        let count = usize::from(state.n).min(crate::world_playoff::ENTRANTS);
+        let mut round = [[0u8; 3]; 16];
+        for (index, slot) in round.iter_mut().enumerate() {
+            *slot = [state.tieA[index], state.tieB[index], state.tieT[index]];
+        }
+        let made = Made {
+            result,
+            kind: state.kind,
+            count: state.n,
+            contest: [state.country, state.pidx, state.stage, state.season],
+            entrants: (0..count)
+                .map(|index| {
+                    (
+                        state.team[index],
+                        state.glob[index],
+                        state.prio[index],
+                        state.pts[index],
+                    )
+                })
+                .collect(),
+            winners: state.tw,
+            losers: state.tl,
+            ties: state.ties,
+            round,
+            parts: [state.g0, state.skip, state.gend, state.more, state.week],
+            early: early_of(state),
+            names: (
+                text_at(contest_name(), NAME_ROOM),
+                text_at(contest_short(), SHORT_ROOM),
+            ),
+        };
+        write_text(contest_name(), NAME_ROOM, &names.0);
+        write_text(contest_short(), SHORT_ROOM, &names.1);
+        zero();
+        EARLY_SEASONS = Vec::new();
+        league_playoffs::reset();
+        (
+            stubs::WORLD,
+            stubs::WORLD_2627_TABLES,
+            stubs::_selTeamNumber,
+            cups::g_worldCups.seasons,
+        ) = held;
+        made
+    }
+}
+
+/// A row of the setup's as world_playoff.c's `TableRow`.
+fn table_row(setup: &TableRowSetup) -> TableRow {
+    let [team, played, won, drawn, lost, gf, ga, pts] = setup.row;
+    TableRow {
+        team,
+        glob: setup.global,
+        r: WorldPlayoffRow {
+            team,
+            played,
+            won,
+            drawn,
+            lost,
+            gf,
+            ga,
+            pts,
         },
-        tie_name: Vec::new(),
-        placement_name: Vec::new(),
     }
 }
 

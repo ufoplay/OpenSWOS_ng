@@ -29,10 +29,10 @@ const LEGS_AT: usize = 1;
 const TWO_LEGS: u8 = 2;
 
 /// A best of three.
-const SERIES: u8 = 3;
+pub(super) const SERIES: u8 = 3;
 
 /// A group round's legs' bit (played at the season end, not here).
-const GROUP_ROUND: u8 = 0x80;
+pub(super) const GROUP_ROUND: u8 = 0x80;
 
 /// The host's bits of a round's host byte.
 const HOST_MASK: u8 = 0x7F;
@@ -130,13 +130,13 @@ pub fn round_rule(legs: u8, level: u8) -> u8 {
 /// Round `round`'s header: its ties, legs, host, level tie's rule, pairing (best v worst of its
 /// first members, bit 7 as listed) and points gap (the better placed through at it, 0 none);
 /// none past the bytes.
-fn header(spec: &[u8], round: i32) -> Option<[u8; HEADER]> {
+pub(super) fn header(spec: &[u8], round: i32) -> Option<[u8; HEADER]> {
     let at = round_at(spec, round)?;
     spec.get(at..)?.first_chunk::<HEADER>().copied()
 }
 
 /// Round `round`'s members' codes, none past the bytes.
-fn codes(spec: &[u8], round: i32) -> Option<&[u8]> {
+pub(super) fn codes(spec: &[u8], round: i32) -> Option<&[u8]> {
     let at = round_at(spec, round)? + HEADER;
     let ties = usize::from(*spec.get(at - HEADER)?);
     spec.get(at..at + 2 * ties)
@@ -165,7 +165,7 @@ impl PlayoffState {
     }
 
     /// Entrant `index`'s team word, 0 past the entrants.
-    fn team_of(&self, index: u8) -> u16 {
+    pub(super) fn team_of(&self, index: u8) -> u16 {
         self.team(index).unwrap_or(0)
     }
 
