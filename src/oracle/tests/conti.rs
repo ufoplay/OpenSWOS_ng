@@ -12,6 +12,8 @@
 //! not built and these tests are not either.
 #![cfg(not(oracle_unavailable))]
 
+#[path = "conti/conti_season.rs"]
+mod conti_season;
 #[path = "conti/season_end.rs"]
 mod season_end;
 

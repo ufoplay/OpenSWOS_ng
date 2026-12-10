@@ -339,13 +339,15 @@ pub(crate) extern "C-unwind" fn SeasonExtra_Add(_season: i32, _name: *const u8, 
 }
 
 /// A contest's line kept as a season's extra row (src/season_extra.c `SeasonExtra_Freeze`): no
-/// room in the oracle's worlds.
+/// room in the oracle's worlds; its code recorded while a test runs upstream's other
+/// confederations' glue ([`super::conti_season::frozen`]).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SeasonExtra_Freeze(
     _season: i32,
     _name: *const u8,
-    _code: i8,
+    code: i8,
 ) -> i32 {
+    super::conti_season::frozen(code);
     0
 }
 

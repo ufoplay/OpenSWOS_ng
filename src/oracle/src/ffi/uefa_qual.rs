@@ -67,6 +67,12 @@ unsafe extern "C" {
 /// The contests the European cups' slot was asked to take since the last call's.
 static SELECTED: Mutex<Vec<(QualSelected, u16)>> = Mutex::new(Vec::new());
 
+/// The contests the European cups' slot was asked to take since the last call's, taken
+/// (another unit's test's).
+pub(super) fn take_selected() -> Vec<(QualSelected, u16)> {
+    std::mem::take(&mut *SELECTED.lock().expect("the selections"))
+}
+
 /// The European cups' copies, in their order.
 fn cup_copies() -> [*mut u8; TIES] {
     [

@@ -6,6 +6,7 @@ pub mod b_team;
 pub mod career;
 #[cfg(not(oracle_unavailable))]
 pub mod conti;
+pub mod conti_season;
 #[cfg(not(oracle_unavailable))]
 pub mod cup;
 #[cfg(not(oracle_unavailable))]

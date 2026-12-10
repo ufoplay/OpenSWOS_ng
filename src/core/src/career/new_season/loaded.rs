@@ -443,6 +443,7 @@ mod tests {
                 continental: true,
             },
             substitutes: 0x35,
+            away_goals: false,
         })
     }
 

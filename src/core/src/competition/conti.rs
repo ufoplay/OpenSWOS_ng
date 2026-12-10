@@ -34,6 +34,8 @@ mod round;
 mod season_end;
 
 pub use contest::ContestGroups;
+pub use edition::main_round;
+pub use round::{game_month, game_round_byte};
 pub use season_end::{TOP_RECORDS, contest_id, record_strength};
 
 use openswos_world_rules_resource::{Club, ContinentalCups, ContinentalRound, RoundKind, TieLevel};
@@ -376,6 +378,9 @@ pub struct Conti {
     pub lists: [Option<[u16; LIST_ROOM]>; CUPS],
     /// The UEFA Champions League holder's team word (`g_uefa`).
     pub uefa_holder: u16,
+    /// The last segment's cup and round, kept when none follows (`CT_SEG.cup`, `.round` while
+    /// its kind is `0xFF`).
+    pub last_segment: (u8, u8),
     /// The statics.
     work: Work,
 }
@@ -461,7 +466,7 @@ fn round_spec(cups: &ContinentalCups, cup: usize, round: usize) -> &ContinentalR
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use openswos_world_rules_resource::{
         AccessClub, AccessEntrant, AccessPlace, Association, AssociationRule, Confederation,
         ContinentalClub, ContinentalCup, Draw, HolderOf, HolderPlace, RankedClub, Route,
@@ -471,12 +476,7 @@ pub(super) mod tests {
 
     /// A knockout round of month `month`, drawn `draw`, of `field` places, its winners
     /// `winners`.
-    pub(in crate::competition::conti) fn knockout(
-        month: u8,
-        draw: Draw,
-        field: u8,
-        winners: Route,
-    ) -> ContinentalRound {
+    pub(crate) fn knockout(month: u8, draw: Draw, field: u8, winners: Route) -> ContinentalRound {
         ContinentalRound {
             kind: RoundKind::Knockout,
             legs: 2,
@@ -504,7 +504,7 @@ pub(super) mod tests {
 
     /// A group stage of month `month`, `groups` groups of `size`, its first place's route
     /// `first`.
-    pub(in crate::competition::conti) fn group_stage(
+    pub(crate) fn group_stage(
         month: u8,
         (groups, size): (u8, u8),
         first: Route,
@@ -524,14 +524,14 @@ pub(super) mod tests {
     }
 
     /// A club of file `file`.
-    pub(in crate::competition::conti) const fn club(file: u8, ordinal: u8) -> Club {
+    pub(crate) const fn club(file: u8, ordinal: u8) -> Club {
         Club { file, ordinal }
     }
 
     /// Two cups: A (a two-legged round of 8 in September, its final in October, the main
     /// round) of associations 0 and 1, B (a group stage of 2 groups of 2 in September, its
     /// final in November) of association 2, a guest and association 1's next club.
-    pub(in crate::competition::conti) fn cups() -> ContinentalCups {
+    pub(crate) fn cups() -> ContinentalCups {
         let cup = |name: &str, rounds| ContinentalCup {
             names: [name.to_owned(), name.to_owned()],
             confederation: Confederation::Conmebol,
@@ -632,7 +632,7 @@ pub(super) mod tests {
 
     /// An engine of the fixture's tables: each association's 4 clubs, its league in their
     /// order, association 1's cup won by its third.
-    pub(in crate::competition::conti) fn engine() -> Conti {
+    pub(crate) fn engine() -> Conti {
         let mut conti = Conti::new();
         for association in 0..3u8 {
             for ordinal in 0..4u8 {

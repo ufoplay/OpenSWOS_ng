@@ -59,4 +59,7 @@ pub struct BuiltCup {
     pub cup: SlotCup,
     /// Its substitutes and a win's points (`subsAndPointsForWin`).
     pub substitutes: u8,
+    /// Whether its ties are decided on away goals (`awayGoalsMode`: a world's other
+    /// confederation's tie, upstream src/conti_season.c `make_tie`).
+    pub away_goals: bool,
 }

@@ -9,7 +9,7 @@
 use openswos_common::TeamFileNumber;
 
 use super::{CUP_ROUND_RULES, CupRecord, CupStart, RecordError};
-use crate::competition::slot_cup::SlotCup;
+use crate::competition::slot_cup::{BuiltCup, SlotCup};
 use crate::competition::start::Pitch;
 use crate::world::{CompetitionRef, Source, World};
 
@@ -91,17 +91,26 @@ impl WorldKnockout {
     pub fn slot_cup(world: &World, cup: &SlotCup) -> Result<Self, RecordError> {
         let header = world.slot_header().ok_or(RecordError::NoSlotHeader)?;
         let header = CupRecord::from_playoff(&world.playoff(header).record)?;
-        Self::built(world, cup, header.substitutes)
+        Self::of(world, cup, (header.substitutes, false))
     }
 
-    /// A cup `cup` a world's component builds from nothing, of `substitutes` (upstream
-    /// src/uefa_coef.c `make_tie`'s `subsAndPointsForWin`), as [`Self::slot_cup`] builds it
-    /// otherwise.
+    /// A cup `built` a world's component builds from nothing, of its own substitutes (upstream
+    /// src/uefa_coef.c `make_tie`'s `subsAndPointsForWin`) and away goals' rule (src/conti_season.c
+    /// `make_tie`'s `awayGoalsMode`), as [`Self::slot_cup`] builds it otherwise.
     ///
     /// # Errors
     ///
     /// [`RecordError::TooManyRules`] for more round rules than a cup's record holds.
-    pub fn built(world: &World, cup: &SlotCup, substitutes: u8) -> Result<Self, RecordError> {
+    pub fn built(world: &World, built: &BuiltCup) -> Result<Self, RecordError> {
+        Self::of(world, &built.cup, (built.substitutes, built.away_goals))
+    }
+
+    /// A cup `cup` of `substitutes`, decided on away goals or not.
+    fn of(
+        world: &World,
+        cup: &SlotCup,
+        (substitutes, away_goals): (u8, bool),
+    ) -> Result<Self, RecordError> {
         let [name, _] = &cup.names;
         if cup.round_rules.len() > CUP_ROUND_RULES {
             return Err(RecordError::TooManyRules {
@@ -120,7 +129,7 @@ impl WorldKnockout {
             seed_reorder: SEEDS_KEPT,
             num_rounds_override: 0,
             teams: i8::try_from(cup.teams.len()).unwrap_or(i8::MAX),
-            away_goals_mode: 0,
+            away_goals_mode: i8::from(away_goals),
             substitutes,
             round_string_base: ROUND_NAMES_FROM,
             round_rules,
@@ -314,11 +323,17 @@ mod tests {
             teams: vec![0x0800, 0x0F01],
             continental: true,
         };
-        let resolved = WorldKnockout::built(&world, &cup, 0x35).expect("built");
+        let built = BuiltCup {
+            cup,
+            substitutes: 0x35,
+            away_goals: true,
+        };
+        let resolved = WorldKnockout::built(&world, &built).expect("built");
         let start = resolved.start(Pitch::Seasonal);
         assert_eq!(start.record.substitutes, 0x35);
         assert_eq!(start.record.teams, 2);
         assert_eq!(start.record.seed_reorder, 1);
+        assert_eq!(start.record.away_goals_mode, 1);
         assert_eq!(start.name, b"QUAL. CL");
         assert_eq!(start.prefix, None);
         assert!(start.continental);

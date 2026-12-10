@@ -9,6 +9,7 @@ pub(crate) mod b_team;
 pub(crate) mod calendar;
 pub(crate) mod career;
 pub(crate) mod conti;
+pub(crate) mod conti_season;
 pub(crate) mod cup;
 pub(crate) mod cup_play;
 pub(crate) mod draw;
@@ -629,6 +630,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/world_conti_c.rs"));
     }
 
+    /// src/conti_season.c.
+    pub(crate) mod conti_season_c {
+        include!(concat!(env!("OUT_DIR"), "/conti_season_c.rs"));
+    }
+
     /// src/swos_globals.c (data): the career's European candidates' grids.
     pub(crate) mod swos_globals_c {
         include!(concat!(env!("OUT_DIR"), "/swos_globals_c.rs"));
@@ -674,6 +680,9 @@ pub(crate) fn reset() {
     black_box(stubs::TacticsData_SelectRelease as extern "C-unwind" fn(_));
     black_box(stubs::Tweaks_On as extern "C-unwind" fn(_) -> _);
     black_box(stubs::World_Current as extern "C-unwind" fn() -> _);
+    black_box(conti_season::World_ContiSpec as extern "C-unwind" fn() -> _);
+    black_box(conti_season::World_ContiCups as unsafe extern "C-unwind" fn(_) -> _);
+    black_box(conti_season::Ic2026_Winner as extern "C-unwind" fn() -> _);
     black_box(world_finance::Int2Pounds as unsafe extern "C-unwind" fn(_, _));
     black_box(
         squad_extras::DataJson_LoadTeamExtras as unsafe extern "C-unwind" fn(_, _, _, _) -> _,

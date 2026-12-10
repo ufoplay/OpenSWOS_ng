@@ -330,7 +330,8 @@ impl Conti {
 }
 
 /// Cup `cup`'s main round, its last (`mainr`), none.
-pub(super) fn main_round(cups: &ContinentalCups, cup: usize) -> Option<usize> {
+#[must_use]
+pub fn main_round(cups: &ContinentalCups, cup: usize) -> Option<usize> {
     (0..rounds_of(cups, cup))
         .rev()
         .find(|&round| round_spec(cups, cup, round).main)

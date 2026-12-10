@@ -130,6 +130,7 @@ fn tie_of(index: usize) -> (BuiltContest, u16) {
             continental: true,
         },
         substitutes: TIE_SUBSTITUTES,
+        away_goals: false,
     });
     let index = FIRST_TIE_INDEX + u16::try_from(cup).expect("a cup");
     (built, index)

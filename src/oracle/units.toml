@@ -1199,6 +1199,40 @@ functions = [
 variables = ["CT_SPEC", "CT_LP", "CT_IN", "CT_ST", "CT_OUT", "CT_ED", "CT_SEG"]
 statics = ["rng", "E", "EV", "EK", "EN", "taken", "D", "DV", "DK", "g_uefa", "TAB", "ntab"]
 
+# The season end's glue of the other confederations' cups (M8 #6h4a), renamed `upstream_*`, its
+# state too (the oracle's stubs of their names answer the other units). A test runs upstream's
+# (`ffi::conti_season::run`) over the engine above: `World_ContiSpec` the test's spec,
+# `World_ContiCups` World 2026-27's baked table, `Ic2026_Winner` the test's; the season end's top
+# table the Super Cups' stub's (`LeaguePlayoffs_TopTable`), the slot's calls recorded as the
+# level cup's and the UEFA ties' (`Career_RetireSlotCalendarEntries`,
+# `Career_SelectEuroCupSlotIfTeamParticipates`), the season's record a scratch one
+# (`GetCurrentSeasonPointer`) whose line the leaving contest's code is frozen over
+# (`SeasonExtra_Freeze`, the oracle's stub, recorded).
+[[unit]]
+path = "src/conti_season.c"
+functions = [
+    "Conti_Reset", "Conti_Country", "Conti_SeasonEnd", "Conti_SeasonTie", "Conti_RestoreTie",
+    "Conti_TieDecided", "Conti_GroupsEnd", "Conti_Daily", "Conti_RoundStringIndex",
+    "Conti_TieIsFinal", "Conti_TrophyTier", "Conti_TrophyBit",
+]
+renamed = [
+    "Conti_Reset", "Conti_Country", "Conti_SeasonEnd", "Conti_SeasonTie", "Conti_RestoreTie",
+    "Conti_TieDecided", "Conti_GroupsEnd", "Conti_Daily", "Conti_RoundStringIndex",
+    "Conti_ReplacesCopa", "Conti_TieIsFinal", "Conti_TrophyTier", "Conti_TrophyBit",
+    "Conti_WeekNow", "LeaguePlayoffs_TopTable", "Career_RetireSlotCalendarEntries",
+    "Career_SelectEuroCupSlotIfTeamParticipates", "GetCurrentSeasonPointer", "SeasonExtra_Index",
+    "g_contiMainCup",
+]
+variables = [
+    "upstream_g_contiMainCup", "_euroCupSlotIndex", "_primaryQualifiedTeamGrids",
+    "_euroCupTitleHolderTeamId", "_teamSelectionKeyCacheOffset", "_careerCompetitionSlotPtrTable",
+    "_euroCup", "_cupWinnersCup",
+]
+statics = [
+    "s_on", "s_tie", "s_tieWinner", "s_mainTie", "s_final", "s_tieRank", "s_tieFifa", "s_gplace",
+    "s_list", "s_listOk", "s_lp", "s_groups", "s_knockout", "s_rank", "s_outCode",
+]
+
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the
 # next loaded); its other functions are the career's (M7).
 [[unit]]

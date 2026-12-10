@@ -25,7 +25,6 @@ use crate::competition::cup::WorldKnockout;
 use crate::competition::league::WorldDivision;
 use crate::competition::running::RunningCompetition;
 use crate::competition::running::TeamBytes;
-use crate::competition::slot_cup::BuiltCup;
 use crate::competition::start::Pitch;
 use crate::competition::states::ContestSlot;
 use crate::competition::tournament::{TournamentState, WorldTournament};
@@ -453,13 +452,14 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     (built, index): (&BuiltContest, u16),
     rng: &mut Rng,
 ) -> Result<bool, NewSeasonError> {
-    let BuiltContest::Cup(BuiltCup { cup, substitutes }) = built;
+    let BuiltContest::Cup(built) = built;
+    let cup = &built.cup;
     let club = state.scalars.sel_team_number;
     if !cup.teams.contains(&club) {
         return Ok(false);
     }
-    let resolved = WorldKnockout::built(placing.world, cup, *substitutes)
-        .map_err(|_| NewSeasonError::Record)?;
+    let resolved =
+        WorldKnockout::built(placing.world, built).map_err(|_| NewSeasonError::Record)?;
     let start_of = resolved.start(placing.pitch);
     let slot = CareerSlot::EuroCups;
     let states = slot.buffer(state)?.tournament();

@@ -10,6 +10,7 @@ pub mod calendar;
 pub mod career_start;
 pub mod chairman;
 pub mod contest;
+pub mod conti_season;
 pub mod continue_career;
 pub mod euro_slot;
 pub mod europe;

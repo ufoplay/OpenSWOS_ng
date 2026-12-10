@@ -298,6 +298,7 @@ mod tests {
                 continental: false,
             },
             substitutes: 0x35,
+            away_goals: false,
         });
         let selected = placed(&world, |placing| {
             into_euro_slot(

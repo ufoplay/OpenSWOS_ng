@@ -135,11 +135,48 @@ fn club_of(club: &ContiClub, slot: &mut conti::ct_in__bindgen_ty_1) {
 
 /// See [`crate::Oracle::conti`].
 pub(crate) fn run(spec: &[u8], state: &ContiState, calls: &[ContiCall]) -> Vec<ContiState> {
-    reset();
     let mut lists: Vec<Option<Box<[u16; LIST_ROOM]>>> =
         state.lists.iter().map(|list| list.map(Box::new)).collect();
-    // SAFETY: plain writes of globals and statics the lock's holder owns; the spec's and the
-    // lists' bytes outlive the calls (their pointers nulled after them).
+    let pointers: Vec<*mut u16> = lists
+        .iter_mut()
+        .map(|list| {
+            list.as_mut()
+                .map_or(std::ptr::null_mut(), |list| list.as_mut_ptr())
+        })
+        .collect();
+    // SAFETY: the spec's and the lists' bytes outlive the calls (their pointers nulled after
+    // them).
+    unsafe { write(spec, state, &pointers) };
+    let mut states = Vec::with_capacity(calls.len());
+    for call in calls {
+        let reply = make(call);
+        let mut state = read();
+        state.reply = reply;
+        states.push(state);
+    }
+    clear();
+    states
+}
+
+/// The spec and the lists' pointers nulled after a run.
+pub(super) fn clear() {
+    // SAFETY: plain writes of globals the lock's holder owns.
+    unsafe {
+        conti::CT_SPEC = std::ptr::null();
+        conti::CT_LP = [std::ptr::null_mut(); CUPS];
+    }
+}
+
+/// The engine's globals and statics as a process starts, then `state` written over them (no
+/// segment), `spec` its spec, `lists` its lists (`CT_LP`).
+///
+/// # Safety
+///
+/// The lock's holder owns the globals; `spec` and each non-null list (32 words) outlive their
+/// use, until [`clear`].
+pub(super) unsafe fn write(spec: &[u8], state: &ContiState, lists: &[*mut u16]) {
+    reset();
+    // SAFETY: plain writes of globals and statics the lock's holder owns; the caller's.
     unsafe {
         let input = (&raw mut conti::CT_IN).as_mut().expect("a global");
         input.seed = state.seed;
@@ -173,30 +210,15 @@ pub(crate) fn run(spec: &[u8], state: &ContiState, calls: &[ContiCall]) -> Vec<C
             .cast::<u8>()
             .write(u8::try_from(state.table.len()).expect("32 places"));
         let pointers = (&raw mut conti::CT_LP).as_mut().expect("a global");
-        for (pointer, list) in pointers.iter_mut().zip(lists.iter_mut()) {
-            *pointer = list
-                .as_mut()
-                .map_or(std::ptr::null_mut(), |list| list.as_mut_ptr());
+        for (pointer, &list) in pointers.iter_mut().zip(lists) {
+            *pointer = list;
         }
         conti::CT_SPEC = spec.as_ptr();
     }
-    let mut states = Vec::with_capacity(calls.len());
-    for call in calls {
-        let reply = make(call);
-        let mut state = read(&lists);
-        state.reply = reply;
-        states.push(state);
-    }
-    // SAFETY: plain writes of globals the lock's holder owns.
-    unsafe {
-        conti::CT_SPEC = std::ptr::null();
-        conti::CT_LP = [std::ptr::null_mut(); CUPS];
-    }
-    states
 }
 
 /// The call `call` made, its answer.
-fn make(call: &ContiCall) -> ContiReply {
+pub(super) fn make(call: &ContiCall) -> ContiReply {
     let mut reply = ContiReply::default();
     // SAFETY: upstream's calls over the globals the lock's holder set; each buffer is of the
     // size the call reads or writes.
@@ -294,10 +316,11 @@ unsafe fn write_edition(edition: &ContiEdition) {
     }
 }
 
-/// The engine's state read back, `lists` the lists `CT_LP` points at.
-fn read(lists: &[Option<Box<[u16; LIST_ROOM]>>]) -> ContiState {
-    // SAFETY: plain reads of globals and statics the lock's holder owns.
-    let (input, holders, out, edition, segment, generator, uefa_holder, (words, count)) = unsafe {
+/// The engine's state read back, its lists those `CT_LP` points at.
+pub(super) fn read() -> ContiState {
+    // SAFETY: plain reads of globals and statics the lock's holder owns; each list pointer is
+    // null or a list of 32 words (`write`'s).
+    let (input, holders, out, edition, segment, generator, uefa_holder, (words, count), lists) = unsafe {
         (
             (&raw const conti::CT_IN).as_ref().expect("a global"),
             (&raw const conti::CT_ST).as_ref().expect("a global"),
@@ -310,6 +333,9 @@ fn read(lists: &[Option<Box<[u16; LIST_ROOM]>>]) -> ContiState {
                 table().cast::<[u16; LEAGUE_PLACES]>().read(),
                 table_count().cast::<u8>().read(),
             ),
+            conti::CT_LP.map(|list| {
+                (!list.is_null()).then(|| list.cast::<[u16; LIST_ROOM]>().read_unaligned())
+            }),
         )
     };
     let club = |id, assoc, strength, points| ContiClub {
@@ -381,7 +407,7 @@ fn read(lists: &[Option<Box<[u16; LIST_ROOM]>>]) -> ContiState {
             pos: segment.pos,
             clubs: segment.club[..usize::from(segment.n).min(segment.club.len())].to_vec(),
         }),
-        lists: lists.iter().map(|list| list.as_deref().copied()).collect(),
+        lists: lists.to_vec(),
         uefa: uefa_holder,
         rng: generator,
         table: words[..usize::from(count).min(LEAGUE_PLACES)].to_vec(),

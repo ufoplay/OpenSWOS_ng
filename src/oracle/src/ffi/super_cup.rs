@@ -112,6 +112,11 @@ pub(super) fn begin() {
     };
 }
 
+/// The top division's final table `LeaguePlayoffs_TopTable` answers (another unit's test's).
+pub(super) fn set_top_table(table: Vec<u16>) {
+    playing().top_table = table;
+}
+
 /// The test over.
 pub(super) fn end() {
     *playing() = Playing::default();

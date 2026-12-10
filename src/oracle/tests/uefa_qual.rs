@@ -326,7 +326,7 @@ fn calls(case: &Case, files: &[u8]) -> Vec<QualCall> {
 /// A tie contest's record as the oracle reads upstream's, and its substitutes, of `built` in
 /// `world`.
 fn tie_record(world: &World, built: &BuiltCup) -> (CupDRecord, u8) {
-    let knockout = WorldKnockout::built(world, &built.cup, built.substitutes).expect("built");
+    let knockout = WorldKnockout::built(world, built).expect("built");
     let start = knockout.start(Pitch::Seasonal);
     assert_eq!(start.prefix, None, "a contest of no country");
     let record = start.record;

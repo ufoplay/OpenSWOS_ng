@@ -363,7 +363,9 @@ impl Conti {
             {
                 // (a group stage before the main round: simulated. While the club is alive in a
                 // cup's game contest, another cup's round is simulated here, not its next game)
-                self.segment = Some(self.segment(spec, (cup, round), (position, count), live));
+                let segment = self.segment(spec, (cup, round), (position, count), live);
+                self.last_segment = (segment.cup, segment.round);
+                self.segment = Some(segment);
                 return true;
             }
         }
@@ -411,24 +413,8 @@ impl Conti {
         (position, count): (usize, usize),
         live: Option<usize>,
     ) -> Segment {
-        let legs = if spec.legs == TWO_LEGS {
-            if matches!(
-                spec.level,
-                TieLevel::ExtraTime | TieLevel::AwayGoalsExtraTime
-            ) {
-                LEGS_TWO_EXTRA_TIME
-            } else {
-                LEGS_TWO
-            }
-        } else {
-            LEGS_ONE
-        };
-        let carried = if spec.month < AUGUST { MONTHS } else { 0 };
-        let month = spec
-            .month
-            .wrapping_sub(1)
-            .wrapping_add(carried)
-            .wrapping_mul(MONTH_STEPS);
+        let legs = game_round_byte(spec);
+        let month = game_month(spec.month);
         let id = |club: u16| record(&self.input, club).id;
         let (clubs, position) = match spec.kind {
             RoundKind::Knockout => {
@@ -608,6 +594,36 @@ impl Conti {
             }
         }
     }
+}
+
+/// The game's round byte of round `spec` (`CT_SEG.legs`, conti_season.c `round_byte`): two legs,
+/// extra time after the second when its level has it ([`LEGS_TWO_EXTRA_TIME`]) or not
+/// ([`LEGS_TWO`]), else one game ([`LEGS_ONE`]).
+#[must_use]
+pub fn game_round_byte(spec: &ContinentalRound) -> u8 {
+    if spec.legs == TWO_LEGS {
+        if matches!(
+            spec.level,
+            TieLevel::ExtraTime | TieLevel::AwayGoalsExtraTime
+        ) {
+            LEGS_TWO_EXTRA_TIME
+        } else {
+            LEGS_TWO
+        }
+    } else {
+        LEGS_ONE
+    }
+}
+
+/// Month `month` (1 January) as a contest's weeks: eighths of a month from January, a season's
+/// January to July the next year's (`CT_SEG.month`, conti_season.c `month`).
+#[must_use]
+pub const fn game_month(month: u8) -> u8 {
+    let carried = if month < AUGUST { MONTHS } else { 0 };
+    month
+        .wrapping_sub(1)
+        .wrapping_add(carried)
+        .wrapping_mul(MONTH_STEPS)
 }
 
 /// The byte of round `round` of cup `cup` (`cup << 4 | round`).

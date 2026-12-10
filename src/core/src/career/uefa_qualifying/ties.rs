@@ -129,6 +129,7 @@ impl SeasonTie {
                 continental: true,
             },
             substitutes: TIE_SUBSTITUTES,
+            away_goals: false,
         }
     }
 }
@@ -360,6 +361,7 @@ mod tests {
                     continental: true,
                 },
                 substitutes: 0x35,
+                away_goals: false,
             }
         );
         let week = |round| {
