@@ -344,59 +344,18 @@ pub(crate) fn slot_cup(record: &CupDRecord, slot: u16) -> Result<Advanced, u16> 
     use super::bindings::career_status_flags_c as flags;
     use super::bindings::competition_data_c as data;
     use super::bindings::statistics_c as statistics;
-    use super::bindings::world_data_c::{Competition, CompetitionCup};
     assert!(
         slot == PLAY_OFFS_SLOT || slot == LEAGUE_CUP_SLOT,
         "slot {slot}"
     );
-    assert!(
-        record.clubs.len() <= SLOT_CUP_CLUBS,
-        "{} clubs",
-        record.clubs.len()
-    );
-    let clubs_at = std::mem::offset_of!(CompetitionCup, teamSeedList);
     let mut kept = SLOT_CUP_RECORD.lock().expect("the record");
-    let names = record.names.clone().map(|mut name| {
-        name.push(0);
-        name
-    });
-    kept.1 = names;
-    kept.0 = vec![0; clubs_at + SLOT_CUP_CLUBS * CLUB_LEN];
-    let comp = kept.0.as_mut_ptr();
-    // SAFETY: the record's bytes are the kept buffer's, a `CompetitionCup` and 32 more clubs;
-    // `_div1Playoffs` is upstream's, its header a `Competition` as the record's; the names'
-    // pointers at the kept names, NUL-ended.
-    unsafe {
-        comp.copy_from_nonoverlapping(
-            (&raw const data::_div1Playoffs).cast::<u8>(),
-            size_of::<Competition>(),
-        );
-        let mut cup = comp.cast::<CompetitionCup>().read_unaligned();
-        let playoff = (&raw const data::_div1Playoffs).read_unaligned();
-        cup.header.comp.compId = record.comp_id;
-        cup.header.comp.teamNumber = record.team_number;
-        [cup.header.comp.beginMonth, cup.header.comp.endMonth] = record.weeks;
-        [
-            cup.header.comp.isPlayoff,
-            cup.header.comp.reserved1,
-            cup.header.comp.reserved2,
-            cup.header.comp.seedReorderFlag,
-        ] = record.flags;
-        [
-            cup.header.teams,
-            cup.header.awayGoalsMode,
-            cup.header.roundStringBase,
-        ] = record.header;
-        cup.header.subsAndPointsForWin = playoff.subsAndMaxSubs;
-        cup.roundRuleFlags = record.round_rules;
-        cup.name = [kept.1[0].as_mut_ptr().cast(), kept.1[1].as_mut_ptr().cast()];
-        comp.cast::<CompetitionCup>().write_unaligned(cup);
-        for (at, club) in record.clubs.iter().enumerate() {
-            comp.add(clubs_at + at * CLUB_LEN)
-                .cast::<[u8; CLUB_LEN]>()
-                .write(club.to_be_bytes());
-        }
-    }
+    // SAFETY: a plain read of upstream's record, its header a `Competition` as the record's.
+    let playoff = unsafe { (&raw const data::_div1Playoffs).read_unaligned() };
+    let comp = keep_record(
+        &mut kept,
+        record,
+        (playoff.comp.type_, playoff.subsAndMaxSubs),
+    );
     set_up();
     let buffers = slot_buffers();
     let outcome = super::halting(|| {
@@ -454,6 +413,109 @@ pub(crate) fn slot_cup(record: &CupDRecord, slot: u16) -> Result<Advanced, u16> 
     clear_pointers();
     // SAFETY: a plain write of a global the lock's holder owns.
     unsafe { typed::_diyCompetitionTablePtr = std::ptr::null_mut() };
+    tear_down();
+    outcome.map(|()| (image(), read(), Vec::new()))
+}
+
+/// `record` into the kept buffer `kept` as a world's cup's record (a `CompetitionCup` and 32
+/// more clubs, zeroed first): its competition's type `kind`, then `record`'s fields, its
+/// substitutes `substitutes`, its names the kept ones. Its address.
+///
+/// # Panics
+///
+/// For more clubs than `s_cup64` holds.
+fn keep_record(
+    kept: &mut (Vec<u8>, [Vec<u8>; 2]),
+    record: &CupDRecord,
+    (kind, substitutes): (i8, i8),
+) -> *mut u8 {
+    use super::bindings::world_data_c::CompetitionCup;
+    assert!(
+        record.clubs.len() <= SLOT_CUP_CLUBS,
+        "{} clubs",
+        record.clubs.len()
+    );
+    let clubs_at = std::mem::offset_of!(CompetitionCup, teamSeedList);
+    kept.1 = record.names.clone().map(|mut name| {
+        name.push(0);
+        name
+    });
+    kept.0 = vec![0; clubs_at + SLOT_CUP_CLUBS * CLUB_LEN];
+    let at = kept.0.as_mut_ptr();
+    // SAFETY: the record's bytes are the kept buffer's, a `CompetitionCup` and 32 more clubs;
+    // the names' pointers at the kept names, NUL-ended.
+    unsafe {
+        let mut cup = at.cast::<CompetitionCup>().read_unaligned();
+        cup.header.comp.type_ = kind;
+        cup.header.comp.compId = record.comp_id;
+        cup.header.comp.teamNumber = record.team_number;
+        [cup.header.comp.beginMonth, cup.header.comp.endMonth] = record.weeks;
+        [
+            cup.header.comp.isPlayoff,
+            cup.header.comp.reserved1,
+            cup.header.comp.reserved2,
+            cup.header.comp.seedReorderFlag,
+        ] = record.flags;
+        [
+            cup.header.teams,
+            cup.header.awayGoalsMode,
+            cup.header.roundStringBase,
+        ] = record.header;
+        cup.header.subsAndPointsForWin = substitutes;
+        cup.roundRuleFlags = record.round_rules;
+        cup.name = [kept.1[0].as_mut_ptr().cast(), kept.1[1].as_mut_ptr().cast()];
+        at.cast::<CompetitionCup>().write_unaligned(cup);
+        for (place, club) in record.clubs.iter().enumerate() {
+            at.add(clubs_at + place * CLUB_LEN)
+                .cast::<[u8; CLUB_LEN]>()
+                .write(club.to_be_bytes());
+        }
+    }
+    at
+}
+
+/// The European cups' slot's index in the slots' table (`_careerCompetitionSlotPtrTable`'s).
+const EURO_CUPS_SLOT: u8 = 3;
+
+/// A world's built cup's record `record` (src/uefa_coef.c `make_tie`'s: zeroed, a cup's type
+/// `kind`, `record`'s fields, its substitutes `substitutes`) into the European cups' slot
+/// mid-season as src/uefa_coef.c `slot3` sets it: the slot's entries retired, the record selected
+/// when the career club is among its clubs (`Career_SelectEuroCupSlotIfTeamParticipates`, its
+/// index `index`), the calendar's position kept, the slots marked updated. The competition, the
+/// tournament's state and no menus after; or its halt.
+///
+/// # Panics
+///
+/// For more clubs than `s_cup64` holds.
+pub(crate) fn euro_slot(
+    record: &CupDRecord,
+    (kind, substitutes): (i8, i8),
+    index: u16,
+) -> Result<Advanced, u16> {
+    use super::bindings::career_init_c as init;
+    use super::bindings::career_key_cache_c as cache;
+    use super::bindings::career_status_flags_c as flags;
+    let mut kept = SLOT_CUP_RECORD.lock().expect("the record");
+    let rec = keep_record(&mut kept, record, (kind, substitutes));
+    set_up();
+    let outcome = super::halting(|| {
+        // SAFETY: upstream's functions on the globals set, the record the kept one; plain
+        // writes of globals the lock's holder owns.
+        unsafe {
+            teams::Career_RetireSlotCalendarEntries(EURO_CUPS_SLOT);
+            let position = (
+                cache::_teamSelectionKeyCacheIndex,
+                cache::_teamSelectionKeyCacheOffset,
+            );
+            init::Career_SelectEuroCupSlotIfTeamParticipates(rec, index);
+            (
+                cache::_teamSelectionKeyCacheIndex,
+                cache::_teamSelectionKeyCacheOffset,
+            ) = position;
+            flags::_competitionSlotUpdatedFlag = 1;
+        }
+    });
+    clear_pointers();
     tear_down();
     outcome.map(|()| (image(), read(), Vec::new()))
 }

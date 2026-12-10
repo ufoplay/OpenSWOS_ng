@@ -23,7 +23,7 @@ pub use country::{
 };
 pub use europe::{EuropeanSlot, update_european_cup};
 pub use national::{Finals, NationalEnd, Qualifier, update_championship, update_world_cup};
-pub use update::{InPlay, SeasonUpdate, UpdateRecords, update_season};
+pub use update::{InPlay, Quaternary, SeasonUpdate, UpdateRecords, update_season};
 
 use crate::world::{LeagueBlock, LeagueLink, LeagueRef, PlayoffRef, World};
 

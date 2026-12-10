@@ -16,16 +16,18 @@ use crate::phase_host::Quiet;
 use crate::sim_setup::core_tactics;
 use crate::simulated::{england, variant};
 use crate::squad_names;
-use openswos_career_save_resource::CareerScalars;
+use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 use openswos_common::TeamFileNumber;
 use openswos_core::career::auto_advance::{Running, Shown};
-use openswos_core::career::european_entries::{Entrants, GRIDS};
+use openswos_core::career::european_entries::{Entrants, GRIDS, TMD_POOL};
 use openswos_core::career::from_record::{
     FromRecord, Loads, RecordPlay, RecordStart, advance_from_record,
 };
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::season_scratch::GLOBAL_TEAM_NUMBERS;
+use openswos_core::career::season_start::{SlotStart, StartPlay, set_slot};
 use openswos_core::career::selection::{SELECTED_TEAMS, SelectionWorld, Spec};
+use openswos_core::career::slots::CareerSlot;
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, TeamFile, Teams};
 use openswos_core::career::team_file::{TeamFiles, TeamReader};
 use openswos_core::competition::cup::NoComponents;
@@ -48,6 +50,15 @@ use openswos_world_package_resource::{PackageFiles, WorldPackage};
 
 /// World 1996-97's package's `WORLD.ini`, its fingerprint none.
 const WORLD_INI: &str = "tag = 9697\nname = World 1996-97\nfingerprint = 0000000000000000\n";
+
+/// The rows of the manager's record upstream holds (`CAREER_MAX_SEASONS`).
+const ROWS: usize = 40;
+
+/// England's team file.
+const ENGLAND: u8 = 8;
+
+/// An offer accepted (none to come).
+const ACCEPTED: u16 = 0;
 
 /// World 1996-97, from its committed package.
 pub static WORLD: LazyLock<World> = LazyLock::new(|| {
@@ -189,6 +200,82 @@ pub fn competitions(
             .map(|&cup| CompetitionRef::Cup(world.advanced_from(cup)))
             .collect(),
     )
+}
+
+/// The career of case `index` prepared on ours: the season shown (its index), the records
+/// upstream holds, no offer to come, its slots empty, no team selected or team file loaded, no
+/// calendar; then England's league set into the league's slot.
+pub fn english_career(ours: &mut Ours<'_, '_>, index: usize) {
+    let showing = u16::try_from(index).expect("a season");
+    ours.simulation.session.day.season = showing;
+    ours.preparation.session.day.season = showing;
+    ours.state.seasons = vec![SeasonInformation::default(); ROWS];
+    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
+    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
+    ours.state.teams.file = None;
+    let scalars = &mut ours.state.scalars;
+    scalars.current_season_showing = showing;
+    scalars.current_division_index = 0;
+    scalars.team_no_offer_accepted = ACCEPTED;
+    scalars.num_selected_teams_inner = 0;
+    scalars.team_selection_key_cache_count = 0;
+    for slot in [
+        CareerSlot::Primary,
+        CareerSlot::Secondary,
+        CareerSlot::Tertiary,
+        CareerSlot::EuroCups,
+        CareerSlot::Diy,
+    ] {
+        slot.store(&mut ours.state, &SlotBuffer::from_image(&[0; SLOT_LEN]));
+    }
+    let league = english_league();
+    let league_record = &WORLD.league(league).record;
+    let resolved =
+        WorldDivision::resolve(&WORLD, CompetitionRef::League(league), Source::Record, 0)
+            .expect("the division");
+    let start = resolved.start(Pitch::Seasonal);
+    let from = FromRecord {
+        start: RecordStart::Division(&start),
+        spec: Spec::Division {
+            file: league_record.comp.team_number.byte(),
+            division: 0,
+            teams: i16::from(league_record.divisions[0].teams.byte().cast_signed()),
+        },
+        comp_id: league_record.comp.comp_id.byte(),
+    };
+    let none = |_: &RunningCompetition| false;
+    let mut play = StartPlay {
+        play: &mut *ours.play,
+        cups: &[],
+        friendly: &none,
+    };
+    set_slot(
+        &mut ours.state,
+        (&mut ours.competition, &mut ours.tournament),
+        &SlotStart {
+            slot: CareerSlot::Primary,
+            record: &from,
+            division: 0,
+            selected: false,
+            state_contest: false,
+        },
+        (&mut play, Game::Career),
+        &mut ours.rng,
+    )
+    .expect("England's league set");
+}
+
+/// England's league.
+pub fn english_league() -> openswos_core::world::LeagueRef {
+    let table = WORLD
+        .country_tables()
+        .iter()
+        .find(|table| table.number == TeamFileNumber(ENGLAND))
+        .expect("England's table");
+    let TableContent::Own { leagues, .. } = &table.content else {
+        panic!("a country's table");
+    };
+    leagues[0]
 }
 
 /// `competition`'s image in a slot (a fresh one's, its type the competition's).

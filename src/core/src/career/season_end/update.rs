@@ -59,16 +59,25 @@ const PHASES_ENTRANTS: u16 = 108;
 
 /// The career's competitions in play this season, played in its slots (upstream's
 /// `_currentCompetitionPtr`… its slots' competitions): a club coach's own country's ([`Own`]),
-/// the career contest a national coach's primary slot plays (a qualifier's copy), the career
-/// contest the European cups' slot plays (a European cup's copy, the Copa's).
+/// the career contest a national coach's primary slot plays (a qualifier's copy), the contest
+/// the European cups' slot plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct InPlay {
     /// A club coach's own country's competitions in play.
     pub country: Own,
     /// The career contest the primary slot plays, a national coach's.
     pub primary: Option<usize>,
-    /// The career contest the European cups' slot plays.
-    pub quaternary: Option<usize>,
+    /// The contest the European cups' slot plays (`_quaternaryCompetitionPtr`).
+    pub quaternary: Option<Quaternary>,
+}
+
+/// The contest the European cups' slot plays (`_quaternaryCompetitionPtr`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Quaternary {
+    /// A career contest's copy (a European cup's, the Copa's).
+    Contest(usize),
+    /// A contest a world's component built (a qualifying tie): none of the career's copies.
+    Built,
 }
 
 /// What the season update reads: the world, which team files are national teams' (upstream
@@ -286,7 +295,7 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
             contest,
             cup,
             pitch: update.pitch,
-            own: in_play.quaternary == Some(contest),
+            own: in_play.quaternary == Some(Quaternary::Contest(contest)),
         };
         update_european_cup(
             state,
@@ -309,7 +318,9 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
         }
     }
     components.holders_ended(entrants.holders);
-    let own_copa = copa.contest.is_some() && in_play.quaternary == copa.contest;
+    let own_copa = copa
+        .contest
+        .is_some_and(|contest| in_play.quaternary == Some(Quaternary::Contest(contest)));
     update_copa(
         state,
         (&mut *competition, &mut *tournament),

@@ -419,10 +419,11 @@ functions = [
 statics = ["s_copaEligibleWork", "s_copaTeamListWritePtr", "s_copaQualifiedTeamCount"]
 variables = []
 
-# A national coach's season's invitation tournament, now and then a tour (M7 #8d).
+# A national coach's season's invitation tournament, now and then a tour (M7 #8d). A contest into
+# the European cups' slot mid-season (M8 #6g2b2: `Career_SelectEuroCupSlotIfTeamParticipates`).
 [[unit]]
 path = "src/career_init.c"
-functions = ["Career_RandomizeInvitationTournamentCup", "Career_InitTransferMarketState", "Career_InitSeasonTransferMarketState", "InitializeNewSeason", "Career_InitializeSelectedTeamAndStartingBalance", "Career_ContinueToNextSeasonInitTeamAndFunds", "InitCareer", "InitNewSeason", "ContinueCareerNextSeason", "ContinueCareer", "RebuildPointersAfterLoad"]
+functions = ["Career_RandomizeInvitationTournamentCup", "Career_InitTransferMarketState", "Career_InitSeasonTransferMarketState", "InitializeNewSeason", "Career_InitializeSelectedTeamAndStartingBalance", "Career_ContinueToNextSeasonInitTeamAndFunds", "InitCareer", "InitNewSeason", "ContinueCareerNextSeason", "ContinueCareer", "RebuildPointersAfterLoad", "Career_SelectEuroCupSlotIfTeamParticipates"]
 # A loaded career's rebuild renamed `upstream_*` (M8 #4b): the save's loader calls the oracle's
 # stub, which leaves it to `after_load`'s own check.
 renamed = ["RebuildPointersAfterLoad"]
@@ -2234,10 +2235,15 @@ variables = ["_newBalance"]
 [[data]]
 path = "src/career_index_tables.c"
 
-# The career's calendar's buffer, whole (M7 #8j: the save keeps its first 1870 bytes).
+# The career's calendar's buffer, whole (M7 #8j: the save keeps its first 1870 bytes); its
+# position, which the European cups' slot's mid-season writes keep (M8 #6g2b2).
 [[data]]
 path = "src/career_key_cache.c"
-variables = ["_teamSelectionKeyCache"]
+variables = [
+    "_teamSelectionKeyCache",
+    "_teamSelectionKeyCacheIndex",
+    "_teamSelectionKeyCacheOffset",
+]
 
 [[data]]
 path = "src/career_match_state.c"

@@ -712,6 +712,7 @@ mod tests {
     use crate::career::national_data::tests::{package_1996_97, world_1996_97};
     use crate::career::roster::tests::career;
     use crate::career::season_end::InPlay;
+    use crate::career::season_end::Quaternary;
     use crate::competition::running::IMAGE_LEN;
     use crate::competition::team_pool::TeamPools;
     use crate::competition::tournament::STATE_LEN;
@@ -747,7 +748,7 @@ mod tests {
             in_play: InPlay {
                 country: Default::default(),
                 primary: None,
-                quaternary: Some(EUROPEAN),
+                quaternary: Some(Quaternary::Contest(EUROPEAN)),
             },
             cups: [true, false],
             message: ChairmanMessage::ImproveLeaguePosition,

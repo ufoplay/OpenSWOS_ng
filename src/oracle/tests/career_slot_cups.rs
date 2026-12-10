@@ -19,25 +19,17 @@ mod squad_names;
 
 use std::sync::LazyLock;
 
-use openswos_career_save_resource::SeasonInformation;
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::SymbolId;
-use openswos_core::career::european_entries::TMD_POOL;
-use openswos_core::career::from_record::{FromRecord, RecordStart};
 use openswos_core::career::match_stats::Game;
-use openswos_core::career::season_start::{SlotStart, StartPlay, set_slot};
-use openswos_core::career::selection::{SELECTED_TEAMS, Spec};
+use openswos_core::career::season_start::StartPlay;
 use openswos_core::career::slot_cups::{SlotCupError, write_slot_cup};
-use openswos_core::career::slots::CareerSlot;
 use openswos_core::career::state::Contests;
-use openswos_core::competition::league::WorldDivision;
 use openswos_core::competition::running::RunningCompetition;
-use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_core::competition::slot_cup::{ONE_MATCH_PENALTIES, SlotCup, TWO_LEGS_PENALTIES};
 use openswos_core::competition::slot_cups::SlotBuild;
 use openswos_core::competition::start::Pitch;
-use openswos_core::sim::RECORD_LEN;
-use openswos_core::world::{CompetitionRef, Source, TableContent, World};
+use openswos_core::world::World;
 use openswos_oracle::Oracle;
 use openswos_oracle::level_cup::CupDRecord;
 use openswos_oracle::rng::RandState;
@@ -46,11 +38,9 @@ use openswos_test_utils::world_1996_97_path;
 use openswos_world_package_resource::{PackageFiles, WorldPackage};
 use openswos_world_rules_resource::SimulatedCups;
 use season_harness::{
-    ORDINAL_OFFSET, Ours, Setting, WORLD, compare, files_of, no_adjust, play_prepared,
+    ORDINAL_OFFSET, Ours, Setting, WORLD, compare, english_career, files_of, no_adjust,
+    play_prepared,
 };
-
-/// The rows of the manager's record upstream holds (`CAREER_MAX_SEASONS`).
-const ROWS: usize = 40;
 
 /// England's team file.
 const ENGLAND: u8 = 8;
@@ -69,9 +59,6 @@ const CUP_OF_64: usize = 64;
 
 /// A cup of 64's rounds (64 to the final).
 const CUP_OF_64_ROUNDS: usize = 6;
-
-/// An offer accepted (none to come).
-const ACCEPTED: u16 = 0;
 
 /// The first case whose slot holds its build already.
 const REWRITTEN: usize = 4;
@@ -138,19 +125,6 @@ fn club_of(index: usize) -> u16 {
 fn english(place: usize) -> u16 {
     let ordinal = u8::try_from(place).expect("a club") + ORDINAL_OFFSET;
     u16::from_be_bytes([ENGLAND, ordinal])
-}
-
-/// England's league.
-fn english_league() -> openswos_core::world::LeagueRef {
-    let table = WORLD
-        .country_tables()
-        .iter()
-        .find(|table| table.number == TeamFileNumber(ENGLAND))
-        .expect("England's table");
-    let TableContent::Own { leagues, .. } = &table.content else {
-        panic!("a country's table");
-    };
-    leagues[0]
 }
 
 /// The build of case `index`: a tie into the play-offs' slot (its clubs the career club and
@@ -234,68 +208,11 @@ fn record(cup: &SlotCup) -> CupDRecord {
     }
 }
 
-/// The career of case `index` prepared on ours: the season shown, the records upstream holds,
-/// no offer to come, its slots empty, no team selected or team file loaded, no calendar; then
-/// England's league set into the league's slot; from case [`REWRITTEN`] on, `build` written once
-/// already, the calendar's current entry its last (the slot's earlier entries retired again).
+/// The career of case `index` prepared on ours ([`english_career`]); from case [`REWRITTEN`] on,
+/// `build` written once already, the calendar's current entry its last (the slot's earlier
+/// entries retired again).
 fn prepare(ours: &mut Ours<'_, '_>, index: usize, build: &SlotBuild) {
-    let showing = u16::try_from(index).expect("a season");
-    ours.simulation.session.day.season = showing;
-    ours.preparation.session.day.season = showing;
-    ours.state.seasons = vec![SeasonInformation::default(); ROWS];
-    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
-    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
-    ours.state.teams.file = None;
-    let scalars = &mut ours.state.scalars;
-    scalars.current_season_showing = showing;
-    scalars.current_division_index = 0;
-    scalars.team_no_offer_accepted = ACCEPTED;
-    scalars.num_selected_teams_inner = 0;
-    scalars.team_selection_key_cache_count = 0;
-    for slot in [
-        CareerSlot::Primary,
-        CareerSlot::Secondary,
-        CareerSlot::Tertiary,
-        CareerSlot::EuroCups,
-        CareerSlot::Diy,
-    ] {
-        slot.store(&mut ours.state, &SlotBuffer::from_image(&[0; SLOT_LEN]));
-    }
-    let league = english_league();
-    let league_record = &WORLD.league(league).record;
-    let resolved =
-        WorldDivision::resolve(&WORLD, CompetitionRef::League(league), Source::Record, 0)
-            .expect("the division");
-    let start = resolved.start(Pitch::Seasonal);
-    let from = FromRecord {
-        start: RecordStart::Division(&start),
-        spec: Spec::Division {
-            file: league_record.comp.team_number.byte(),
-            division: 0,
-            teams: i16::from(league_record.divisions[0].teams.byte().cast_signed()),
-        },
-        comp_id: league_record.comp.comp_id.byte(),
-    };
-    let none = |_: &RunningCompetition| false;
-    let mut play = StartPlay {
-        play: &mut *ours.play,
-        cups: &[],
-        friendly: &none,
-    };
-    set_slot(
-        &mut ours.state,
-        (&mut ours.competition, &mut ours.tournament),
-        &SlotStart {
-            slot: CareerSlot::Primary,
-            record: &from,
-            division: 0,
-            selected: false,
-            state_contest: false,
-        },
-        (&mut play, Game::Career),
-        &mut ours.rng,
-    )
-    .expect("England's league set");
+    english_career(ours, index);
     if index >= REWRITTEN {
         write_on_ours(ours, build).expect("written once");
         let scalars = &mut ours.state.scalars;

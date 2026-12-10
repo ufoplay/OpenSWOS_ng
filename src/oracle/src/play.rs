@@ -513,6 +513,27 @@ impl Oracle {
         ffi::match_day::slot_cup(record, slot)
     }
 
+    /// Upstream's world's built cup's record `record` (src/uefa_coef.c `make_tie`'s: zeroed, a
+    /// cup's type `kind`, its substitutes `substitutes`) into the European cups' slot mid-season
+    /// as src/uefa_coef.c `slot3` sets it, its index `index`: the competition, the tournament's
+    /// state and the menus after.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    ///
+    /// # Panics
+    ///
+    /// For more clubs than upstream's league cup's record holds.
+    pub fn career_euro_slot(
+        &mut self,
+        record: &crate::level_cup::CupDRecord,
+        (kind, substitutes): (i8, i8),
+        index: u16,
+    ) -> Result<Advanced, u16> {
+        ffi::match_day::euro_slot(record, (kind, substitutes), index)
+    }
+
     /// Upstream's new season (`InitializeNewSeason`) on the career's globals, the divisions'
     /// scratch `scratch` (the season update's): the competition, the tournament's state and no
     /// menus after, the chairman's messages shown (each its code and name).

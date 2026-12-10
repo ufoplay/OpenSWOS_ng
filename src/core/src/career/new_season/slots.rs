@@ -3,17 +3,19 @@
 //! `Career_SelectEuroCupSlotIfTeamParticipates`, `Career_SelectCopaLibertadoresSlotIfTeamParticipates`,
 //! `DIY_SelectCompetitionSlot4FromCurrentDivision`): the league's slot's, the cups' and the
 //! league cup's from the club's country's table (a national coach's pick list), a world's state
-//! championship; the first European cup that holds the club, else the Copa; the division's
-//! play-off. Each slot's header states kept about its set-up, its name the season's row's.
+//! championship; a world's tie of the club's, else the first European cup that holds the club,
+//! else the Copa; the division's play-off. Each slot's header states kept about its set-up, its
+//! name the season's row's.
 
 use openswos_rng::Rng;
 use openswos_save_json_resource::SaveString;
 
 use super::{NewSeasonComponents, NewSeasonError, NewSeasonWorld};
+use crate::career::euro_slot::BuiltContest;
 use crate::career::from_record::{FromRecord, RecordStart};
 use crate::career::match_stats::Game;
 use crate::career::play_offs::slot4_link;
-use crate::career::season_end::InPlay;
+use crate::career::season_end::{InPlay, Quaternary};
 use crate::career::season_start::{SlotStart, StartPlay, set_slot};
 use crate::career::selection::Spec;
 use crate::career::slots::CareerSlot;
@@ -23,9 +25,11 @@ use crate::competition::cup::WorldKnockout;
 use crate::competition::league::WorldDivision;
 use crate::competition::running::RunningCompetition;
 use crate::competition::running::TeamBytes;
+use crate::competition::slot_cup::BuiltCup;
+use crate::competition::start::Pitch;
 use crate::competition::states::ContestSlot;
 use crate::competition::tournament::{TournamentState, WorldTournament};
-use crate::world::{CompetitionRef, Source, TableContent};
+use crate::world::{CompetitionRef, Source, TableContent, World};
 use openswos_competitions_json_resource::CompetitionType;
 
 /// The Copa Libertadores' European slot's index (`_euroCupSlotIndex` 3: the European cups' 0
@@ -77,6 +81,31 @@ pub(super) struct Slotting<'w, 'a, 'p, F, S, N> {
     pub(super) components: &'w mut dyn NewSeasonComponents,
     /// The game.
     pub(super) game: Game,
+}
+
+impl<'a, 'p, F, S, N> Slotting<'_, 'a, 'p, F, S, N> {
+    /// What a slot's record is set with.
+    fn placing(&mut self) -> Placing<'_, 'a, 'p, F, S> {
+        Placing {
+            world: self.world.world,
+            pitch: self.world.pitch,
+            play: &mut *self.play,
+            game: self.game,
+        }
+    }
+}
+
+/// What a slot's record is set with: the world, the session's pitch, the records' play, the
+/// game.
+pub struct Placing<'w, 'a, 'p, F, S> {
+    /// The world.
+    pub world: &'w World,
+    /// The session's pitch.
+    pub pitch: Pitch,
+    /// The records' play.
+    pub play: &'w mut StartPlay<'a, 'p, F, S>,
+    /// The game.
+    pub game: Game,
 }
 
 /// The season's table: a club coach's country's (its league, the division's mark, its cups, the
@@ -150,7 +179,7 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
     let name = into_slot(
         state,
         (&mut *competition, &mut *tournament),
-        slotting,
+        &mut slotting.placing(),
         (
             CareerSlot::Primary,
             Placed {
@@ -184,7 +213,7 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
         let name = into_slot(
             state,
             (&mut *competition, &mut *tournament),
-            slotting,
+            &mut slotting.placing(),
             (
                 slot,
                 Placed {
@@ -213,7 +242,7 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
         let name = contest_into_slot(
             state,
             (&mut *competition, &mut *tournament),
-            slotting,
+            &mut slotting.placing(),
             &contest,
             rng,
         )?;
@@ -227,7 +256,7 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
         into_slot(
             state,
             (competition, tournament),
-            slotting,
+            &mut slotting.placing(),
             (
                 CareerSlot::Diy,
                 Placed {
@@ -267,7 +296,7 @@ pub(super) fn set_season_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) 
     into_slot(
         state,
         (&mut *competition, &mut *tournament),
-        slotting,
+        &mut slotting.placing(),
         (
             CareerSlot::Primary,
             Placed {
@@ -296,7 +325,7 @@ pub(super) fn set_season_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) 
         into_slot(
             state,
             (&mut *competition, &mut *tournament),
-            slotting,
+            &mut slotting.placing(),
             (
                 slot,
                 Placed {
@@ -343,71 +372,138 @@ pub(super) fn placed_of(
 }
 
 /// The European cups' slot (`InitializeNewSeason`'s): a world's tie of the club's first (its
-/// qualifying tie, another confederation's), else the first European cup that holds the club, of
-/// index 0 to 2, else the Copa's (index 3) ([`select_european`]); the contest it plays.
+/// qualifying tie, another confederation's: [`select_built`]), else the first European cup that
+/// holds the club, of index 0 to 2, else the Copa's (index 3) ([`select_european`]); the contest
+/// it plays.
 fn european<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
     state: &mut CareerState,
     playing: (&mut RunningCompetition, &mut TournamentState),
     slotting: &mut Slotting<'_, '_, '_, F, S, N>,
     rng: &mut Rng,
-) -> Result<Option<usize>, NewSeasonError> {
+) -> Result<Option<Quaternary>, NewSeasonError> {
     let (competition, tournament) = playing;
-    if let Some((contest, index)) = slotting.components.season_tie(state)
-        && select_european(
+    if let Some((built, index)) = slotting.components.season_tie(state)
+        && select_built(
             state,
             (&mut *competition, &mut *tournament),
-            slotting,
-            (contest, index),
+            &mut slotting.placing(),
+            (&built, index),
             rng,
         )?
     {
-        return Ok(Some(contest));
+        return Ok(Some(Quaternary::Built));
     }
     let world = slotting.world.world;
-    let cups: Vec<usize> = world
-        .season_end()
-        .european
-        .iter()
-        .flat_map(|european| european.cups.iter())
-        .map(|id| world.career_contest(id).ok_or(NewSeasonError::Record))
-        .collect::<Result<_, _>>()?;
+    let cups = european_contests(world)?;
     for (index, &contest) in cups.iter().enumerate() {
         let index = u16::try_from(index).expect("three cups");
         if select_european(
             state,
             (&mut *competition, &mut *tournament),
-            slotting,
+            &mut slotting.placing(),
             (contest, index),
             rng,
         )? {
-            return Ok(Some(contest));
+            return Ok(Some(Quaternary::Contest(contest)));
         }
     }
     if let Some((copa, _)) = world.copa()
         && select_european(
             state,
             (competition, tournament),
-            slotting,
+            &mut slotting.placing(),
             (copa, COPA_INDEX),
             rng,
         )?
     {
-        return Ok(Some(copa));
+        return Ok(Some(Quaternary::Contest(copa)));
     }
     Ok(None)
+}
+
+/// The career contests of the world's European cups, in their order (the slot's indices 0 to 2:
+/// `_euroCupCopy`, `_cupWinnersCupCopy`, `_uefaCupCopy`).
+///
+/// # Errors
+///
+/// [`NewSeasonError::Record`] for a cup of no career contest.
+pub(crate) fn european_contests(world: &World) -> Result<Vec<usize>, NewSeasonError> {
+    world
+        .season_end()
+        .european
+        .iter()
+        .flat_map(|european| european.cups.iter())
+        .map(|id| world.career_contest(id).ok_or(NewSeasonError::Record))
+        .collect()
+}
+
+/// A contest a world's component built into the European cups' slot when the club is among its
+/// clubs (`Career_SelectEuroCupSlotIfTeamParticipates` over a record of the component's, a
+/// qualifying tie's: its clubs as many as its record counts, as listed): its states kept about
+/// it, its name the season's row's third, the slot's index `index`. Whether it was.
+///
+/// # Errors
+///
+/// [`NewSeasonError`]'s: [`NewSeasonError::Record`] for a record of more round rules than a
+/// cup's holds.
+pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
+    state: &mut CareerState,
+    playing: (&mut RunningCompetition, &mut TournamentState),
+    placing: &mut Placing<'_, '_, '_, F, S>,
+    (built, index): (&BuiltContest, u16),
+    rng: &mut Rng,
+) -> Result<bool, NewSeasonError> {
+    let BuiltContest::Cup(BuiltCup { cup, substitutes }) = built;
+    let club = state.scalars.sel_team_number;
+    if !cup.teams.contains(&club) {
+        return Ok(false);
+    }
+    let resolved = WorldKnockout::built(placing.world, cup, *substitutes)
+        .map_err(|_| NewSeasonError::Record)?;
+    let start_of = resolved.start(placing.pitch);
+    let slot = CareerSlot::EuroCups;
+    let states = slot.buffer(state)?.tournament();
+    let kept = [
+        states.slot_state_a(),
+        states.slot_state_b(),
+        states.slot_state_c(),
+    ];
+    set_slot(
+        state,
+        playing,
+        &SlotStart {
+            slot,
+            record: &FromRecord {
+                start: RecordStart::Cup(&start_of),
+                spec: Spec::Listed(&cup.teams),
+                comp_id: cup.comp_id,
+            },
+            division: 0,
+            selected: false,
+            state_contest: false,
+        },
+        (&mut *placing.play, placing.game),
+        rng,
+    )?;
+    let mut buffer = slot.buffer(state)?;
+    buffer.set_slot_states(kept);
+    slot.store(state, &buffer);
+    state.current_season_mut()?.cup_3 = SaveString(start_of.name.to_vec());
+    state.scalars.euro_cup_slot_index = index;
+    Ok(true)
 }
 
 /// A European contest's copy into the European cups' slot when the club is among its teams
 /// (`Career_SelectEuroCupSlotIfTeamParticipates`, [`holds_club`]): its states kept about it, its
 /// name the season's row's third, the slot's index `index`. Whether it was.
-fn select_european<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
+pub(crate) fn select_european<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     state: &mut CareerState,
     playing: (&mut RunningCompetition, &mut TournamentState),
-    slotting: &mut Slotting<'_, '_, '_, F, S, N>,
+    placing: &mut Placing<'_, '_, '_, F, S>,
     (contest, index): (usize, u16),
     rng: &mut Rng,
 ) -> Result<bool, NewSeasonError> {
-    let world = slotting.world.world;
+    let world = placing.world;
     let competition = world
         .career()
         .get(contest)
@@ -419,7 +515,7 @@ fn select_european<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
     let name = into_slot(
         state,
         playing,
-        slotting,
+        placing,
         (
             CareerSlot::EuroCups,
             Placed {
@@ -480,10 +576,10 @@ fn holds_club(
 /// The career club's state contest `contest` set into the league cup's slot (upstream
 /// `States_SlotContest`'s record through `Career_SetCurrentCompetitionSlot(st, 2, 0, 0)`): its
 /// clubs as listed, the slot's header states kept about it. Its name.
-fn contest_into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
+fn contest_into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     state: &mut CareerState,
     playing: (&mut RunningCompetition, &mut TournamentState),
-    slotting: &mut Slotting<'_, '_, '_, F, S, N>,
+    placing: &mut Placing<'_, '_, '_, F, S>,
     contest: &ContestSlot,
     rng: &mut Rng,
 ) -> Result<SaveString, NewSeasonError> {
@@ -494,7 +590,7 @@ fn contest_into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
         states.slot_state_b(),
         states.slot_state_c(),
     ];
-    let start_of = contest.tournament.start(slotting.world.pitch);
+    let start_of = contest.tournament.start(placing.pitch);
     let record = contest.tournament.record();
     let [teams, ..] = record.stages;
     let teams = i16::from(teams.cast_signed());
@@ -526,7 +622,7 @@ fn contest_into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
             selected: false,
             state_contest: true,
         },
-        (&mut *slotting.play, slotting.game),
+        (&mut *placing.play, placing.game),
         rng,
     )?;
     let mut buffer = slot.buffer(state)?;
@@ -535,15 +631,15 @@ fn contest_into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
     Ok(SaveString(start_of.name.to_vec()))
 }
 
-fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
+fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     state: &mut CareerState,
     playing: (&mut RunningCompetition, &mut TournamentState),
-    slotting: &mut Slotting<'_, '_, '_, F, S, N>,
+    placing: &mut Placing<'_, '_, '_, F, S>,
     (slot, placed): (CareerSlot, Placed),
     rng: &mut Rng,
 ) -> Result<SaveString, NewSeasonError> {
-    let world = slotting.world.world;
-    let pitch = slotting.world.pitch;
+    let world = placing.world;
+    let pitch = placing.pitch;
     let header = world.header(placed.competition);
     let source = if placed.contest.is_some() {
         Source::CareerCopy
@@ -582,7 +678,7 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
                 selected: placed.selected,
                 state_contest: false,
             },
-            (&mut *slotting.play, slotting.game),
+            (&mut *placing.play, placing.game),
             rng,
         )?;
         Ok(())

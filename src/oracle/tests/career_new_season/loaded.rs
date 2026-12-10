@@ -5,6 +5,7 @@
 //! holds none) then again; the competition, the tournament's state and the career after alike.
 
 use openswos_core::career::new_season::loaded::{Loaded, NoLoadComponents, after_load};
+use openswos_core::career::season_end::Quaternary;
 use openswos_core::competition::running::IMAGE_LEN;
 use openswos_core::competition::slot::SlotBuffer;
 use openswos_core::competition::tournament::STATE_LEN;
@@ -66,7 +67,10 @@ fn addresses_of(oracle: &mut Oracle, loaded: &Loaded) -> [usize; 5] {
         current,
         secondary,
         tertiary,
-        copy(in_play.quaternary),
+        copy(in_play.quaternary.map(|quaternary| match quaternary {
+            Quaternary::Contest(contest) => contest,
+            Quaternary::Built => panic!("no world's built contest here"),
+        })),
         playoff,
     ]
 }

@@ -11,6 +11,7 @@ pub mod career_start;
 pub mod chairman;
 pub mod contest;
 pub mod continue_career;
+pub mod euro_slot;
 pub mod europe;
 pub mod european_entries;
 pub mod finances;

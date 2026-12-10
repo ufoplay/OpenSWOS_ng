@@ -9,6 +9,9 @@
 pub mod loaded;
 mod slots;
 
+pub use slots::Placing;
+pub(crate) use slots::{european_contests, select_built, select_european};
+
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
@@ -18,6 +21,7 @@ use openswos_save_json_resource::SaveString;
 use super::calendar::{CalendarError, season_keys};
 use super::chairman::ChairmanMessage;
 use super::contest::PickError;
+use super::euro_slot::BuiltContest;
 use super::finances::WorldMoney;
 use super::from_record::init_teams;
 use super::market::MarketError;
@@ -167,9 +171,9 @@ pub trait NewSeasonComponents {
     /// The career club's state contest for the league cup's slot, a world's state
     /// championship's (`States_SlotContest`), none.
     fn state_contest(&mut self, state: &CareerState) -> Option<ContestSlot>;
-    /// The club's continental tie of the season, its contest and slot index
-    /// (`UefaQual_SeasonTie`, else `Conti_SeasonTie`), none.
-    fn season_tie(&mut self, state: &CareerState) -> Option<(usize, u16)>;
+    /// The club's continental tie of the season, its contest (a world's component's own) and
+    /// slot index (`UefaQual_SeasonTie`, else `Conti_SeasonTie`), none.
+    fn season_tie(&mut self, state: &CareerState) -> Option<(BuiltContest, u16)>;
     /// The season's financial fair play before the money (`Ffp_SeasonStartBefore`) and after
     /// it (`after`: `Ffp_SeasonStartAfter`).
     fn financial_start(&mut self, state: &mut CareerState, after: bool);
@@ -201,7 +205,7 @@ impl NewSeasonComponents for NoNewSeasonComponents {
         None
     }
 
-    fn season_tie(&mut self, _: &CareerState) -> Option<(usize, u16)> {
+    fn season_tie(&mut self, _: &CareerState) -> Option<(BuiltContest, u16)> {
         None
     }
 
