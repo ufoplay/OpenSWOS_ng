@@ -12,7 +12,7 @@
 mod states_harness;
 
 use openswos_core::competition::states::{
-    ENTRIES, FILES, POOLS, PoolsState, QUEUE, RANKING_BYTES, SeasonEnd, StatesState,
+    ContestLists, ENTRIES, FILES, POOLS, PoolsState, QUEUE, RANKING_BYTES, SeasonEnd, StatesState,
 };
 use openswos_core::competition::team_pool::{PoolState, TeamPools};
 use openswos_oracle::Oracle;
@@ -331,6 +331,7 @@ fn started(start: &Start, states: &StateCountry) -> StatesState {
         seasons: start.seasons,
         played: None,
         played_ranking: [0; RANKING_BYTES],
+        lists: ContestLists::default(),
     }
 }
 

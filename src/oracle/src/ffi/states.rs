@@ -1,16 +1,17 @@
-//! src/states.c's season end (`upstream_States_SeasonEnd`) under the states a test writes,
-//! World 2026-27's tables answering (`World_States`, `World_TeamPools`).
+//! src/states.c's season end (`upstream_States_SeasonEnd`), its contest and the contest's hooks
+//! under the states a test writes, World 2026-27's tables answering (`World_States`,
+//! `World_TeamPools`).
 
 use super::bindings::competition_data_c as record;
 use super::bindings::diy_competition_c as diy;
 use super::bindings::state_pool_c as pools;
 use super::bindings::states_c;
 use super::bindings::team_pool_c as pool;
-use super::{stubs, tables};
+use super::{league, play, stubs, tables, tournament};
 use crate::season_end::PoolSetup;
 use crate::states::{
-    ContestRead, ContestRecord, ContestSetup, SeasonEndSetup, SeasonEnded, StatePoolsSetup,
-    StatesSetup,
+    ContestHook, ContestLists, ContestRead, ContestRecord, ContestSetup, HookRead, HookSetup,
+    MERIT_LEN, ROUND_LEN, SeasonEndSetup, SeasonEnded, StatePoolsSetup, StatesSetup,
 };
 use crate::tables::BakedStates;
 
@@ -21,6 +22,82 @@ unsafe extern "C" {
     /// Its size in bytes.
     #[link_name = "oracle_static_size_states_s_rank"]
     fn rankings_size() -> usize;
+    /// The address of `s_merit` (`uint8_t[64]`).
+    #[link_name = "oracle_static_states_s_merit"]
+    fn merit() -> *mut [u8; MERIT_LEN];
+    /// The address of `s_meritN` (`uint8_t`).
+    #[link_name = "oracle_static_states_s_meritN"]
+    fn merit_count() -> *mut u8;
+    /// The address of `s_sb` (`uint8_t[48]`).
+    #[link_name = "oracle_static_states_s_sb"]
+    fn round() -> *mut [u8; ROUND_LEN];
+}
+
+/// See [`crate::Oracle::states_hook`].
+pub(crate) fn hook(setup: &HookSetup) -> HookRead {
+    // SAFETY: plain writes to globals and statics the lock's holder owns (each static its
+    // declared size), then the hook over them; `States_Pair`'s rows are records of
+    // `_diyCompetitionStart`.
+    unsafe {
+        let state = (&raw mut pools::upstream_RI_STATE)
+            .as_mut()
+            .expect("a global");
+        state.ovr = setup.overrides;
+        states_c::upstream_g_stateCup = setup.played;
+        states_c::upstream_g_stateRank0 = setup.lists.ranking;
+        *merit() = setup.lists.merit;
+        *merit_count() = setup.lists.merit_count;
+        *round() = setup.lists.round;
+        stubs::set_second_files(&[]);
+        stubs::_selTeamNumber = setup.career_team;
+        stubs::_isNationalSelector = u16::from(setup.national);
+        tournament::write(&setup.tournament);
+        play::write_competition(&setup.competition);
+        stubs::WORLD_2627_TABLES = true;
+        let (answer, rows) = match setup.hook {
+            ContestHook::StageDays { groups, per_group } => {
+                let id = diy::_diyFileBufferCopy.header.field_2E;
+                (
+                    states_c::upstream_States_StageDays(id, groups, per_group),
+                    None,
+                )
+            }
+            ContestHook::StageStart => {
+                states_c::upstream_States_StageStart();
+                (0, None)
+            }
+            ContestHook::Pair => {
+                let (mut home, mut away) = (std::ptr::null_mut(), std::ptr::null_mut());
+                let answer = states_c::upstream_States_Pair(&raw mut home, &raw mut away);
+                let rows = (answer != 0).then(|| (play::row_of(home), play::row_of(away)));
+                (answer, rows)
+            }
+            ContestHook::GroupsEnd => {
+                states_c::upstream_States_GroupsEnd((&raw mut diy::_diyFileBufferCopy).cast(), 1);
+                (0, None)
+            }
+            ContestHook::KnockoutStart => {
+                states_c::upstream_States_KnockoutStart();
+                (0, None)
+            }
+            ContestHook::KnockoutEnd => {
+                states_c::upstream_States_KnockoutEnd();
+                (0, None)
+            }
+        };
+        stubs::WORLD_2627_TABLES = false;
+        HookRead {
+            answer,
+            rows,
+            lists: ContestLists {
+                ranking: states_c::upstream_g_stateRank0,
+                merit: *merit(),
+                merit_count: *merit_count(),
+                round: *round(),
+            },
+            competition: league::image(),
+        }
+    }
 }
 
 /// See [`crate::Oracle::world_2627_states`].

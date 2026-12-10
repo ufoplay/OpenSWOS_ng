@@ -2366,4 +2366,4 @@ variables = [
     "upstream_g_stateCup",
     "upstream_g_stateRank0",
 ]
-statics = ["s_rank"]
+statics = ["s_rank", "s_merit", "s_meritN", "s_sb"]

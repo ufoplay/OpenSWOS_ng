@@ -542,7 +542,11 @@ pub enum StateLimit {
     /// A contest of no clubs or more than a record's 32.
     #[error("a contest of {0} clubs: 1 to 32")]
     ContestClubs(usize),
-    /// A fixed draw of more than 32 clubs, or a code past what its draw reads.
+    /// A contest's calendar of more matches than a league phase's rows keep (144).
+    #[error("a calendar of {0} matches: 144 at most")]
+    Calendar(usize),
+    /// A fixed draw of more than 32 clubs, a code past what its draw reads, or labels of 0 or
+    /// 255 groups (the bytes of its other kinds).
     #[error("a fixed draw past what it reads")]
     Draw,
     /// A country of states and no pool file.

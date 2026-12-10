@@ -10,8 +10,10 @@
 mod contest;
 mod pools;
 mod simulation;
+mod stages;
 
 pub use contest::ContestSlot;
+pub use stages::{ContestError, ContestLists, ContestWorld, MERIT, ROUND_LIST};
 
 use openswos_world_rules_resource::{StateCountry, TeamPool};
 
@@ -84,6 +86,8 @@ pub struct StatesState {
     pub played: Option<u8>,
     /// Its played ranking, its block of the season end's rankings (0 clubs: none).
     pub played_ranking: [u8; RANKING_BYTES],
+    /// Its contest's knockout lists, the session's: not saved.
+    pub lists: ContestLists,
 }
 
 impl Default for StatesState {
@@ -94,6 +98,7 @@ impl Default for StatesState {
             seasons: 0,
             played: None,
             played_ranking: [0; RANKING_BYTES],
+            lists: ContestLists::default(),
         }
     }
 }
@@ -198,6 +203,17 @@ fn ours(states: &StateCountry, word: u16) -> u16 {
         ordinal
     };
     u16::from(states.country) << ORDINAL_SHIFT | ordinal
+}
+
+/// Our team word as the tables have it (`mod_word`, [`ours`]' inverse): a state-only club's the
+/// states' file then its ordinal past the first state's, any other's its file then its ordinal.
+fn mod_word(states: &StateCountry, team: u16) -> u16 {
+    let [file, ordinal] = team.to_be_bytes();
+    let (file, ordinal) = match ordinal.checked_sub(states.first_state) {
+        Some(state_only) => (states.states_file, state_only),
+        None => (file, ordinal),
+    };
+    u16::from(file) | u16::from(ordinal) << ORDINAL_SHIFT
 }
 
 #[cfg(test)]
@@ -348,12 +364,26 @@ mod tests {
     }
 
     #[test]
+    fn our_word_is_the_tables_again() {
+        let country = country();
+        assert_eq!(mod_word(&country, u16::from(COUNTRY) << 8 | 103), word(3));
+        assert_eq!(mod_word(&country, u16::from(COUNTRY) << 8 | 100), word(0));
+        assert_eq!(mod_word(&country, u16::from(COUNTRY) << 8 | 99), 0x631E);
+        assert_eq!(mod_word(&country, 0x0533), 0x3305);
+        for table in [word(0), word(7), 0x051E, 0x631E] {
+            assert_eq!(mod_word(&country, ours(&country, table)), table);
+        }
+    }
+
+    #[test]
     fn a_new_careers_states_are_none() {
         let state = StatesState::default();
         assert_eq!(state.seasons, 0);
         assert_eq!(state.played, None);
         assert_eq!(state.champions, [0; STATES]);
         assert_eq!(state.pools, PoolsState::default());
+        assert_eq!(state.lists.round, [0xFF; ROUND_LIST]);
+        assert_eq!(state.lists.merit_count, 0);
     }
 
     #[test]

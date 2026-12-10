@@ -44,6 +44,11 @@ const PAIRS_ROOM: usize = 48;
 /// See [`PAIRS_ROOM`]: where its ties' winners start.
 const PAIRS_WINNERS: usize = 16;
 
+/// A contest's calendar's matches at most (`LEAGUE_PHASE_MATCHES`: the rows of a league
+/// phase's matches it is written in; upstream's `States_StageStart` leaves a longer one
+/// unwritten, which `States_Pair` then reads past).
+const MATCHES: usize = 144;
+
 /// The merit order's places a merit draw reads (`s_merit[64]`).
 const MERIT_ROOM: usize = 64;
 
@@ -237,14 +242,21 @@ fn contest(field: &Field, contest: &StateContest) -> Checked {
     if !(1..=CONTEST_CLUBS).contains(&clubs) {
         return Err((field.then("teams"), StateLimit::ContestClubs(clubs)));
     }
-    if contest.calendar.as_ref().is_some_and(|calendar| {
-        calendar
+    if let Some(calendar) = &contest.calendar {
+        if calendar.matches.len() > MATCHES {
+            return Err((
+                field.then("calendar"),
+                StateLimit::Calendar(calendar.matches.len()),
+            ));
+        }
+        if calendar
             .matches
             .iter()
             .flatten()
             .any(|&club| usize::from(club) >= clubs)
-    }) {
-        return Err((field.then("calendar"), StateLimit::Match));
+        {
+            return Err((field.then("calendar"), StateLimit::Match));
+        }
     }
     for (index, draw) in contest.draws.iter().enumerate() {
         if !fixed_draw(draw) {
@@ -264,7 +276,7 @@ fn fixed_draw(draw: &ContestDraw) -> bool {
                 DrawKind::Pairs if code < byes => PAIRS_WINNERS + code < PAIRS_ROOM,
                 DrawKind::Pairs => code + byes < PAIRS_ROOM,
                 DrawKind::Merit => code < MERIT_ROOM,
-                DrawKind::Labels(_) => true,
+                DrawKind::Labels(groups) => groups != 0 && groups != u8::MAX,
             }
         })
 }
@@ -308,7 +320,7 @@ fn simulation_bytes(simulation: &StateSimulation) -> usize {
 mod tests {
     use openswos_competitions_json_resource::SymbolId;
     use openswos_world_rules_resource::{
-        ContestStage, PoolClub, RoundSides, SimulatedClub, StatePool,
+        ContestCalendar, ContestStage, PoolClub, RoundSides, SimulatedClub, StatePool,
     };
 
     use super::*;
@@ -502,6 +514,42 @@ mod tests {
                 }];
             }),
             [Problem::StateChampionship(StateLimit::Draw)]
+        );
+        let labels = |groups: u8| {
+            problems(&changed(|state| {
+                state.contest.draws = vec![ContestDraw {
+                    byes: 0,
+                    kind: DrawKind::Labels(groups),
+                    size: 1,
+                    host: false,
+                    two_legs: false,
+                    codes: vec![0, 1],
+                }];
+            }))
+        };
+        assert_eq!(labels(2), []);
+        assert_eq!(labels(0), [Problem::StateChampionship(StateLimit::Draw)]);
+        assert_eq!(
+            labels(u8::MAX),
+            [Problem::StateChampionship(StateLimit::Draw)]
+        );
+    }
+
+    #[test]
+    fn a_contest_s_calendar_is_within_a_league_phase_s_matches() {
+        let calendar = |matches: Vec<[u8; 2]>| {
+            problems(&changed(|state| {
+                state.contest.calendar = Some(ContestCalendar { days: 1, matches });
+            }))
+        };
+        assert_eq!(calendar(vec![[0, 1]; 144]), []);
+        assert_eq!(
+            calendar(vec![[0, 1]; 145]),
+            [Problem::StateChampionship(StateLimit::Calendar(145))]
+        );
+        assert_eq!(
+            calendar(vec![[0, 4]]),
+            [Problem::StateChampionship(StateLimit::Match)]
         );
     }
 

@@ -174,7 +174,7 @@ impl StatesState {
 
 /// The contest of state `state`'s club `entry` now (`entry_team`): the override of a spare that
 /// came in for it (ours), else its own.
-fn entry_team(
+pub(super) fn entry_team(
     states: &StateCountry,
     overrides: &[[u16; ENTRIES]; POOLS],
     state: usize,

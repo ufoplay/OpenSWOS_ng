@@ -46,7 +46,7 @@ fn record_of(row: usize) -> *mut u8 {
 }
 
 /// The row of the team record at `address`.
-fn row_of(address: *const u8) -> usize {
+pub(super) fn row_of(address: *const u8) -> usize {
     let base = (&raw const diy::_diyCompetitionStart).cast::<u8>();
     (address.addr() - base.addr()) / ROW_BYTES
 }

@@ -113,7 +113,93 @@ pub struct ContestRead {
     pub played: u8,
 }
 
+/// One of the state contest's hooks in the engine (src/states.c's S2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContestHook {
+    /// `States_StageDays` of a stage of `groups` groups of `per_group`, the tournament's id
+    /// its competition's.
+    StageDays {
+        /// `groups`.
+        groups: u16,
+        /// `perGroup`.
+        per_group: u16,
+    },
+    /// `States_StageStart`.
+    StageStart,
+    /// `States_Pair`.
+    Pair,
+    /// `States_GroupsEnd` of the tournament (`after` 1).
+    GroupsEnd,
+    /// `States_KnockoutStart`.
+    KnockoutStart,
+    /// `States_KnockoutEnd`.
+    KnockoutEnd,
+}
+
+/// The bytes of the played ranking (`g_stateRank0`).
+pub const RANKING_LEN: usize = 36;
+
+/// The merit order's rows (`s_merit`).
+pub const MERIT_LEN: usize = 64;
+
+/// The round's list (`s_sb`).
+pub const ROUND_LEN: usize = 48;
+
+/// The contest's state around a hook: src/states.c's globals and statics.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContestLists {
+    /// `g_stateRank0`.
+    pub ranking: [u8; RANKING_LEN],
+    /// `s_merit`.
+    pub merit: [u8; MERIT_LEN],
+    /// `s_meritN`.
+    pub merit_count: u8,
+    /// `s_sb`.
+    pub round: [u8; ROUND_LEN],
+}
+
+/// What a hook runs over.
+#[derive(Debug, Clone)]
+pub struct HookSetup {
+    /// `RI_STATE.ovr`.
+    pub overrides: [[u16; 16]; 20],
+    /// `g_stateCup`.
+    pub played: u8,
+    /// The lists.
+    pub lists: ContestLists,
+    /// `_selTeamNumber`.
+    pub career_team: u16,
+    /// `_isNationalSelector`.
+    pub national: bool,
+    /// `_diyFileBufferCopy`'s image.
+    pub tournament: Box<[u8; crate::tournament::STATE_LEN]>,
+    /// `_diyCompetitionStart`'s image.
+    pub competition: Box<[u8; crate::running::IMAGE_LEN]>,
+    /// The hook.
+    pub hook: ContestHook,
+}
+
+/// What a hook leaves: its answer (`States_StageDays`' days, `States_Pair`'s 1 or 0; 0 of the
+/// others), `States_Pair`'s rows when it answered, the lists, `_diyCompetitionStart`'s image.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HookRead {
+    /// The answer.
+    pub answer: i32,
+    /// The pair's rows.
+    pub rows: Option<(usize, usize)>,
+    /// The lists.
+    pub lists: ContestLists,
+    /// `_diyCompetitionStart`'s image.
+    pub competition: Box<[u8; crate::running::IMAGE_LEN]>,
+}
+
 impl Oracle {
+    /// `setup`'s hook of the state contest, World 2026-27's tables answering.
+    #[must_use]
+    pub fn states_hook(&mut self, setup: &HookSetup) -> HookRead {
+        ffi::states::hook(setup)
+    }
+
     /// `setup`'s state contest (`States_SlotContest` or `States_RestoreContest`), World
     /// 2026-27's tables answering, upstream's `_euroCup` its template.
     #[must_use]
