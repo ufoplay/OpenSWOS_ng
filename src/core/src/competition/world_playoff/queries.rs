@@ -257,7 +257,7 @@ impl PlayoffState {
         &self,
         division: u16,
         competition: &mut RunningCompetition,
-        teams: &impl TableTeams,
+        teams: &(impl TableTeams + ?Sized),
     ) -> Result<(), PlayError> {
         let tables = usize::from(self.early).min(EARLY_DIVISIONS);
         for (index, table) in self.early_tables[..tables].iter().enumerate() {

@@ -23,6 +23,7 @@ pub mod game_files;
 pub mod gate;
 pub mod init_career;
 pub mod job_offers;
+pub mod league_playoffs;
 pub mod market;
 pub mod match_day;
 pub mod match_form;

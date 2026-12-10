@@ -199,7 +199,7 @@ impl StageBanks {
     pub fn stage_table(
         &mut self,
         competition: &RunningCompetition,
-        teams: &impl TableTeams,
+        teams: &(impl TableTeams + ?Sized),
         country: u8,
         stage: usize,
         annual: bool,
@@ -268,7 +268,7 @@ impl StageBanks {
     pub fn keep_stage(
         &mut self,
         competition: &RunningCompetition,
-        teams: &impl TableTeams,
+        teams: &(impl TableTeams + ?Sized),
         country: u8,
         division: u8,
     ) -> Result<(), PlayError> {
@@ -318,7 +318,7 @@ fn above(row: &Row, before: &Row) -> bool {
 /// numbers in `teams`.
 pub(in crate::competition) fn table_rows(
     competition: &RunningCompetition,
-    teams: &impl TableTeams,
+    teams: &(impl TableTeams + ?Sized),
     count: usize,
 ) -> Result<Vec<Row>, PlayError> {
     (0..count)

@@ -55,7 +55,7 @@ pub struct StageKnockout {
 /// numbers in `teams`.
 pub fn stage_ended(
     competition: &RunningCompetition,
-    teams: &impl TableTeams,
+    teams: &(impl TableTeams + ?Sized),
     country: u8,
     division: u8,
     play_off: u8,

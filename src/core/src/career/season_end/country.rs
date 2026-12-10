@@ -28,6 +28,7 @@ use crate::career::uefa_qualifying::{Filled, UefaQualifyingError};
 use crate::competition::cup::{CupPlayError, WorldKnockout};
 use crate::competition::league::PlayError;
 use crate::competition::league::WorldDivision;
+use crate::competition::league_playoffs::season_end::DecideError;
 use crate::competition::national_cups::league_cup_europe;
 use crate::competition::running::RunningCompetition;
 use crate::competition::slot::{SLOT_LEN, SlotBuffer};
@@ -100,15 +101,36 @@ pub trait SeasonEndComponents {
     /// A competition finished (`ModHooks_CompetitionFinished`).
     fn competition_finished(&mut self, finished: Finished);
     /// Division `division` of the career's league advanced, not the career's: its early
-    /// table put back (`WorldPlayoff_RestoreEarlyTable`).
-    fn restore_early_table(&mut self, competition: &mut RunningCompetition, division: u16);
+    /// table put back (`WorldPlayoff_RestoreEarlyTable`), its teams' numbers from `teams`.
+    ///
+    /// # Errors
+    ///
+    /// A row of a team of no numbers.
+    fn restore_early_table(
+        &mut self,
+        competition: &mut RunningCompetition,
+        teams: &dyn TableTeams,
+        division: u16,
+    ) -> Result<(), PlayError>;
     /// The country's top division's table ended (`SuperCup_TableEnded`).
     fn table_ended(&mut self, country: TeamFileNumber);
     /// Its national cup ended: its winner and finalist (`SuperCup_CupEnded`).
     fn cup_ended(&mut self, country: TeamFileNumber, winner: u16, finalist: u16);
-    /// The country's moves decided (`LeaguePlayoffs_Decide` on the career's divisions' table
-    /// and the scratch, `WorldWinners_SeasonDecided`, `States_SeasonEnd`).
-    fn decide(&mut self, country: TeamFileNumber, table: &[u8], scratch: &mut [u8]);
+    /// The country's moves decided (`LeaguePlayoffs_Decide` on the career's season offsets and
+    /// the scratch's moves `scratch`, the title champions first in the qualifiers' grid of
+    /// `entrants`, `auto_advance` whether the career's automatic advance runs;
+    /// `WorldWinners_SeasonDecided`, `States_SeasonEnd`).
+    ///
+    /// # Errors
+    ///
+    /// The decision's.
+    fn decide(
+        &mut self,
+        country: TeamFileNumber,
+        records: (&mut CareerState, &mut Entrants),
+        scratch: &mut [u8],
+        auto_advance: bool,
+    ) -> Result<(), DecideError>;
     /// The European cups' holders before their next draw (`SuperCup_HoldersEnded`: the
     /// champions' cup's, the cup winners' cup's, the UEFA Cup's, none for none).
     fn holders_ended(&mut self, holders: [u16; 3]);
@@ -169,13 +191,28 @@ impl SeasonEndComponents for NoSeasonEndComponents {
 
     fn competition_finished(&mut self, _: Finished) {}
 
-    fn restore_early_table(&mut self, _: &mut RunningCompetition, _: u16) {}
+    fn restore_early_table(
+        &mut self,
+        _: &mut RunningCompetition,
+        _: &dyn TableTeams,
+        _: u16,
+    ) -> Result<(), PlayError> {
+        Ok(())
+    }
 
     fn table_ended(&mut self, _: TeamFileNumber) {}
 
     fn cup_ended(&mut self, _: TeamFileNumber, _: u16, _: u16) {}
 
-    fn decide(&mut self, _: TeamFileNumber, _: &[u8], _: &mut [u8]) {}
+    fn decide(
+        &mut self,
+        _: TeamFileNumber,
+        _: (&mut CareerState, &mut Entrants),
+        _: &mut [u8],
+        _: bool,
+    ) -> Result<(), DecideError> {
+        Ok(())
+    }
 
     fn holders_ended(&mut self, _: [u16; 3]) {}
 
@@ -282,6 +319,9 @@ pub enum SeasonEndError {
     /// A table kept.
     #[error(transparent)]
     Table(#[from] PlayError),
+    /// A world's league play-offs' decision.
+    #[error(transparent)]
+    Decide(#[from] DecideError),
     /// A tournament's stage ended.
     #[error(transparent)]
     Stage(#[from] NextStageError),
@@ -649,7 +689,12 @@ pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
                 },
             )?;
             if end.own.league {
-                components.restore_early_table(advancing.competition, u16::from(division));
+                let held = Held::new(state, auto_advance);
+                components.restore_early_table(
+                    advancing.competition,
+                    &held,
+                    u16::from(division),
+                )?;
             }
             if division == 0 {
                 entrants.cache_primary(state, advancing.competition, auto_advance)?;
@@ -723,9 +768,10 @@ pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     scratch.validate(state, world.team_numbering())?;
     components.decide(
         end.country,
-        &state.scalars.diy_league_season_state_table,
+        (state, entrants),
         &mut scratch.moves,
-    );
+        auto_advance,
+    )?;
     Ok(())
 }
 
@@ -753,8 +799,11 @@ fn finished<F, S, R>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::career::state::{Contests, Markets, SeasonTotals, Teams};
     use crate::competition::running::IMAGE_LEN;
     use crate::competition::tournament::STATE_LEN;
+    use crate::sim::CAREER_RECORD_LEN;
+    use openswos_career_save_resource::CareerScalars;
 
     /// A team's word.
     const TEAM: u16 = 0x0E05;
@@ -782,9 +831,33 @@ mod tests {
         let held = competition.clone();
         none.begin();
         assert_eq!(none.keep_table(&competition, &NoTeams, 0), Ok(()));
-        none.restore_early_table(&mut competition, 0);
+        assert_eq!(
+            none.restore_early_table(&mut competition, &NoTeams, 0),
+            Ok(())
+        );
         let mut scratch = [OTHER.to_be_bytes()[0]; 2];
-        none.decide(TeamFileNumber(0), &[], &mut scratch);
+        let mut state = CareerState {
+            scalars: CareerScalars::default(),
+            club: Box::new([0; CAREER_RECORD_LEN]),
+            season: SeasonTotals::default(),
+            markets: Markets::default(),
+            teams: Teams::default(),
+            contests: Contests::default(),
+            seasons: Vec::new(),
+            world: Default::default(),
+        };
+        let mut entrants = Entrants::fresh();
+        let before = entrants.clone();
+        assert_eq!(
+            none.decide(
+                TeamFileNumber(0),
+                (&mut state, &mut entrants),
+                &mut scratch,
+                false
+            ),
+            Ok(())
+        );
+        assert_eq!(entrants, before);
         assert_eq!(competition, held);
         assert_eq!(scratch, [OTHER.to_be_bytes()[0]; 2]);
     }

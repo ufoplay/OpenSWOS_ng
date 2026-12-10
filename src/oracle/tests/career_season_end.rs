@@ -73,13 +73,31 @@ impl SeasonEndComponents for Recorded {
         self.finished.push(finished);
     }
 
-    fn restore_early_table(&mut self, _: &mut RunningCompetition, _: u16) {}
+    fn restore_early_table(
+        &mut self,
+        _: &mut RunningCompetition,
+        _: &dyn TableTeams,
+        _: u16,
+    ) -> Result<(), PlayError> {
+        Ok(())
+    }
 
     fn table_ended(&mut self, _: TeamFileNumber) {}
 
     fn cup_ended(&mut self, _: TeamFileNumber, _: u16, _: u16) {}
 
-    fn decide(&mut self, _: TeamFileNumber, _: &[u8], _: &mut [u8]) {}
+    fn decide(
+        &mut self,
+        _: TeamFileNumber,
+        _: (
+            &mut openswos_core::career::state::CareerState,
+            &mut openswos_core::career::european_entries::Entrants,
+        ),
+        _: &mut [u8],
+        _: bool,
+    ) -> Result<(), openswos_core::competition::league_playoffs::season_end::DecideError> {
+        Ok(())
+    }
 
     fn holders_ended(&mut self, _: [u16; 3]) {}
 

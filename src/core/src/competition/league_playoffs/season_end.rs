@@ -88,7 +88,7 @@ impl FinalTables {
     pub fn keep_table(
         &mut self,
         competition: &RunningCompetition,
-        teams: &impl TableTeams,
+        teams: &(impl TableTeams + ?Sized),
         division: u16,
     ) -> Result<(), PlayError> {
         let index = usize::from(division);
@@ -216,7 +216,7 @@ pub struct Decision {
 }
 
 /// Why a season end cannot be decided.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum DecideError {
     /// A club's global number past the season's tables (upstream reads past them).
     #[error("global number {0} is past the season's tables")]

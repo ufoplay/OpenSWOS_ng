@@ -12,6 +12,12 @@
 //! (`tests/available.rs` says so).
 #![cfg(not(oracle_unavailable))]
 
+use openswos_career_save_resource::CareerScalars;
+use openswos_core::career::european_entries::Entrants;
+use openswos_core::career::league_playoffs::champions_first;
+use openswos_core::career::state::{
+    CareerState, Contests, Markets, SeasonTotals, Teams as CareerTeams,
+};
 use openswos_core::competition::league_groups::{Entering, apply};
 use openswos_core::competition::league_playoffs::season_end::{
     FinalTables, PlayedContests, SeasonEnd, SeasonEndState, decide,
@@ -21,6 +27,7 @@ use openswos_core::competition::rules_library::PlayedTie;
 use openswos_core::competition::running::{RunningCompetition, StandingsRow};
 use openswos_core::competition::table::{Line, TableTeams, TeamNumbers};
 use openswos_core::competition::team_pool::TeamPools;
+use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::knockouts::{PromedioSetup, WinnersSetup};
 use openswos_oracle::play::Teams;
@@ -214,16 +221,40 @@ fn league_image(clubs: &[Club]) -> RunningCompetition {
     competition
 }
 
-/// `grid` after the title champions `champions`, as upstream's `gp_champ` moves them: each in
-/// the grid moved first, the others down one (outside it, the career's cache has none here).
-fn grid_after(mut grid: [u16; GRID], champions: &[u16]) -> [u16; GRID] {
-    for &champion in champions {
-        let Some(at) = grid.iter().position(|&team| team == champion) else {
-            continue;
-        };
-        grid[..=at].rotate_right(1);
+/// `grid` after the title champions `champions` (`champions_first`: the career's cache empty,
+/// as upstream's finds none of a champion outside the grid here).
+fn grid_after(grid: [u16; GRID], champions: &[u16]) -> [u16; GRID] {
+    let mut entrants = Entrants::fresh();
+    for ((record, number), &team) in entrants
+        .records
+        .iter_mut()
+        .zip(entrants.primary.iter_mut())
+        .zip(&grid)
+    {
+        record[..2].copy_from_slice(&team.to_be_bytes());
+        *number = team;
     }
-    grid
+    let state = CareerState {
+        scalars: CareerScalars::default(),
+        club: Box::new([0; CAREER_RECORD_LEN]),
+        season: SeasonTotals::default(),
+        markets: Markets::default(),
+        teams: CareerTeams::default(),
+        contests: Contests::default(),
+        seasons: Vec::new(),
+        world: Default::default(),
+    };
+    champions_first(&mut entrants, champions, &state, false);
+    let mut after = [0u16; GRID];
+    for (to, record) in after.iter_mut().zip(&entrants.records) {
+        *to = u16::from_be_bytes([record[0], record[1]]);
+    }
+    assert_eq!(
+        after[..],
+        entrants.primary[..GRID],
+        "the numbers moved with the records"
+    );
+    after
 }
 
 /// A case: the league, each division's clubs and lines, the season's offsets, the career club,
