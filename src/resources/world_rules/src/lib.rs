@@ -5,6 +5,7 @@
 pub mod benches;
 pub mod calendar;
 pub mod competition_classes;
+pub mod continental_cups;
 pub mod country_details;
 pub mod draws;
 pub mod europe;
@@ -31,6 +32,12 @@ pub mod uefa_seeds;
 pub use benches::{Benches, DivisionBench, TitleBench};
 pub use calendar::Calendar;
 pub use competition_classes::{AdvancedFrom, CompetitionClasses};
+pub use continental_cups::{
+    AccessClub, AccessEntrant, AccessPlace, Association, AssociationRule, Confederation,
+    ContinentalClub, ContinentalCup, ContinentalCups, ContinentalRound, Draw, ForcedEntry,
+    ForcedPlaces, ForcedRound, GuestClub, HolderOf, HolderPlace, RankedClub, RoundKind, Route,
+    TieLevel,
+};
 pub use country_details::{CountryDetail, CountryDetails};
 pub use draws::{
     BestPlaced, Draws, OwnDraw, Pattern, REGION_WEIGHTS, Ranking, RegionWeights, StageDraw,

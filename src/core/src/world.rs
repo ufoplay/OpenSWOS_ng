@@ -12,6 +12,7 @@
 
 mod classes;
 mod competitions;
+pub mod continental_cups;
 mod countries;
 mod draws;
 mod files;
@@ -39,9 +40,9 @@ use openswos_national_teams_json_resource::NationalTeams;
 use openswos_tmd_resource::TmdFileFormat;
 use openswos_world_package_resource::{BTeams, WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
-    Benches, CopaQualifying, Finance, FinanceSettings, FirstSeasonFile, NationalSeasons,
-    RegionWeights, RuleSettings, SeasonEnd, SimulatedCups, StateChampionships, StateCountry,
-    SuperCups, TieContest,
+    Benches, ContinentalCups, CopaQualifying, Finance, FinanceSettings, FirstSeasonFile,
+    NationalSeasons, RegionWeights, RuleSettings, SeasonEnd, SimulatedCups, StateChampionships,
+    StateCountry, SuperCups, TieContest,
 };
 
 pub use classes::Source;
@@ -171,6 +172,8 @@ pub struct World {
     simulated_cups: Option<SimulatedCups>,
     /// Its Super Cups (`rules/super_cups.json`), none for none.
     super_cups: Option<SuperCups>,
+    /// Its other confederations' club cups (`rules/continental_cups.json`), none for none.
+    continental_cups: Option<ContinentalCups>,
     /// Its state championships (`rules/state_championships.json`), none for none.
     state_championships: Option<StateChampionships>,
     /// Its state contests' record, none for a world of no state championships.
@@ -648,6 +651,14 @@ impl World {
         self.super_cups.as_ref()
     }
 
+    /// Its other confederations' club cups (`rules/continental_cups.json`; upstream
+    /// src/world_conti.c and src/conti_season.c, World 2026-27's), none for a world without
+    /// them.
+    #[must_use]
+    pub fn continental_cups(&self) -> Option<&ContinentalCups> {
+        self.continental_cups.as_ref()
+    }
+
     /// A country's state championships, its states' contests, simulations and pools
     /// (`rules/state_championships.json`; upstream src/world_baked.c `World_States`, World
     /// 2026-27's Brazil's), none for a country of none.
@@ -919,6 +930,8 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     let simulated_cups =
         simulated_cups::simulated_cups(package.rules.simulated_cups.as_ref(), problems);
     let super_cups = super_cups::super_cups(package.rules.super_cups.as_ref(), problems);
+    let continental_cups =
+        continental_cups::continental_cups(package.rules.continental_cups.as_ref(), problems);
     let state_championships = state_championships::state_championships(
         package.rules.state_championships.as_ref(),
         &mut Resolver {
@@ -1009,6 +1022,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         benches: package.rules.benches.clone(),
         simulated_cups: simulated_cups?,
         super_cups: super_cups?,
+        continental_cups: continental_cups?,
         state_championships: state_championships
             .clone()?
             .map(|(championships, _)| championships),
@@ -1233,6 +1247,46 @@ mod tests {
             invalid.0[0].problem,
             crate::validation::Problem::WrongKind { .. }
         ));
+    }
+
+    #[test]
+    fn a_world_s_continental_cups_are_its_package_s_when_valid() {
+        let mut package = package();
+        assert_eq!(
+            World::from_package(&package)
+                .expect("a valid world")
+                .continental_cups(),
+            None
+        );
+        let cups = rules_file::ContinentalCups {
+            tie_comp_id: 242,
+            main_comp_id: 243,
+            associations: Vec::new(),
+            cups: Vec::new(),
+            access: Vec::new(),
+            holders: Vec::new(),
+            ranking: Vec::new(),
+            guests: Vec::new(),
+            world_files: Vec::new(),
+            forced: None,
+        };
+        package.rules.continental_cups = Some(cups.clone());
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.continental_cups(), Some(&cups));
+        let mut of_no_cup = cups;
+        of_no_cup.access.push(rules_file::AccessPlace {
+            cup: 0,
+            round: 0,
+            entrant: rules_file::AccessEntrant::Guest(0),
+        });
+        package.rules.continental_cups = Some(of_no_cup);
+        let invalid = World::from_package(&package).expect_err("an access place of no cup");
+        assert_eq!(
+            invalid.0[0].problem,
+            crate::validation::Problem::ContinentalCups(
+                crate::validation::ContinentalLimit::Access(0)
+            )
+        );
     }
 
     #[test]

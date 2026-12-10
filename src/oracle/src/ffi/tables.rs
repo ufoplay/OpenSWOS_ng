@@ -12,10 +12,11 @@ use super::bindings::{
 };
 use super::stubs::{self, LIST_END};
 use crate::tables::{
-    BakedBenches, BakedGroups, BakedLevelCup, BakedPlayoffs, BakedPool, BakedPromedio, BakedSplit,
-    BakedStateContest, BakedStates, BakedSuperCup, BakedUefaSeeds, BakedWorld, CompetitionBase,
-    CompetitionLists, CompiledNational, CompiledString, CountryEntry, CupRecord, DefaultNames,
-    DrawTables, FixtureSchedule, ListedRecord, TournamentRecord, WorldCupEntry,
+    BakedBenches, BakedConti, BakedContiCup, BakedGroups, BakedLevelCup, BakedPlayoffs, BakedPool,
+    BakedPromedio, BakedSplit, BakedStateContest, BakedStates, BakedSuperCup, BakedUefaSeeds,
+    BakedWorld, CompetitionBase, CompetitionLists, CompiledNational, CompiledString, CountryEntry,
+    CupRecord, DefaultNames, DrawTables, FixtureSchedule, ListedRecord, TournamentRecord,
+    WorldCupEntry,
 };
 
 /// The entries of `_countriesTable` (src/strings_data.c).
@@ -408,6 +409,7 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
         level_cup: level_cup(),
         super_cups: super_cups(),
         states: states(),
+        conti: conti(),
     })
 }
 
@@ -578,6 +580,46 @@ pub(crate) fn level_cup() -> Option<BakedLevelCup> {
                 text(short.cast_const()).unwrap_or_default(),
             ],
         })
+    }
+}
+
+unsafe extern "C" {
+    /// The size in bytes of `kWorld2627ContiSpec`.
+    #[link_name = "oracle_static_size_world_data_kWorld2627ContiSpec"]
+    fn conti_spec_size() -> usize;
+}
+
+/// World 2026-27's other confederations' cups as compiled (the spec's bytes, as many as the
+/// array holds; the cups), none outside a world.
+pub(crate) fn conti() -> Option<BakedConti> {
+    let mut count = 0;
+    // SAFETY: the accessors return the static spec (or null), of the array's size, and the
+    // static table (or null) of as many cups as they state, each one's names compiled strings.
+    unsafe {
+        let spec = world_data_c::WorldData2627_ContiSpec();
+        if spec.is_null() {
+            return None;
+        }
+        let spec = std::slice::from_raw_parts(spec, conti_spec_size()).to_vec();
+        let cups = world_data_c::WorldData2627_ContiCups(&raw mut count);
+        let cups = if cups.is_null() {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(cups, usize::try_from(count).unwrap_or_default())
+                .iter()
+                .map(|cup| BakedContiCup {
+                    names: [
+                        text(cup.name).unwrap_or_default(),
+                        text(cup.shortName).unwrap_or_default(),
+                    ],
+                    round_names: cup.round,
+                    rank: cup.rank,
+                    contest: cup.contest,
+                    confederation: cup.conf,
+                })
+                .collect()
+        };
+        Some(BakedConti { spec, cups })
     }
 }
 

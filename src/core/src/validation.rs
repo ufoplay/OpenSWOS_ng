@@ -510,6 +510,40 @@ pub enum Problem {
     /// club's contest read.
     #[error("{0}")]
     StateChampionship(StateLimit),
+    /// The other confederations' cups past the tables upstream's engine keeps.
+    #[error("{0}")]
+    ContinentalCups(ContinentalLimit),
+}
+
+/// What of the other confederations' cups is past upstream's engine's tables
+/// (src/world_conti.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum ContinentalLimit {
+    /// More cups than it keeps (16).
+    #[error("{0} continental cups: 16 at most")]
+    Cups(usize),
+    /// More associations than it keeps (128).
+    #[error("{0} associations: 128 at most")]
+    Associations(usize),
+    /// A cup of more rounds than it keeps (8).
+    #[error("continental cup {0} of {1} rounds: 8 at most")]
+    Rounds(usize, usize),
+    /// A cup's round of more groups or clubs a group than its tables hold (16 each, 64 in
+    /// all).
+    #[error("continental cup {0}'s round {1}: more groups or clubs than 16 each, 64 in all")]
+    Groups(usize, usize),
+    /// A cup's round routing its clubs to a round past a cup's table (8).
+    #[error("continental cup {0}'s round {1}: a route to a round past the 8th")]
+    Route(usize, usize),
+    /// An access place of an association past the table or of no cup.
+    #[error("access place {0}: of an association past the 128th, or of no cup")]
+    Access(usize),
+    /// A holder's place of no cup's holder, or into no cup's round.
+    #[error("holder's place {0}: of no cup's holder, or into no cup's round")]
+    Holder(usize),
+    /// A forced place of no cup.
+    #[error("a forced place of no cup")]
+    Forced,
 }
 
 /// What of a country's state championships is past upstream's tables (src/states.c,

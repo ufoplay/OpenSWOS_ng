@@ -232,10 +232,15 @@ functions = [
     "WorldData2627_CupD",
     "WorldData2627_SuperCups",
     "WorldData2627_States",
+    "WorldData2627_ContiSpec",
+    "WorldData2627_ContiCups",
 ]
 variables = []
 # A world cup's record, behind `WorldCup.record` (a `void *`).
 types = ["CompetitionCup"]
+# The other confederations' cups' spec, its size (M8 #6h1: its bytes as `WorldData2627_ContiSpec`
+# gives them).
+statics = ["kWorld2627ContiSpec"]
 
 # The real match days of a world's odd-sized leagues (MIT, the SWOS 96/97 Mod's): World 2026-27's
 # install rewrites the odd round robins with it, and `world_extract` reads the result

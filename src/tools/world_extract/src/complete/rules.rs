@@ -25,6 +25,7 @@ use openswos_world_rules_resource::{
 };
 
 use super::GLOBAL_TEAM_NUMBERS;
+use super::continental_cups::continental_cups;
 use super::simulated_cups::simulated_cups;
 use super::state_championships::state_championships;
 use super::super_cups::super_cups;
@@ -322,6 +323,7 @@ pub(super) fn world_2627(
         simulated_cups: simulated_cups(baked.level_cup.as_ref())?,
         super_cups: super_cups(&baked.super_cups)?,
         state_championships: state_championships(&baked.states)?,
+        continental_cups: continental_cups(baked.conti.as_ref())?,
     })
 }
 
@@ -781,6 +783,7 @@ mod tests {
             level_cup: None,
             super_cups: Vec::new(),
             states: Vec::new(),
+            conti: None,
             promedio: vec![(
                 47,
                 vec![BakedPromedio {
@@ -930,6 +933,7 @@ mod tests {
             simulated_cups: None,
             super_cups: None,
             state_championships: None,
+            continental_cups: None,
         }
     }
 

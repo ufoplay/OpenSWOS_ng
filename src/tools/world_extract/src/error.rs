@@ -95,6 +95,10 @@ pub enum ExtractError {
     /// A baked Super Cup holds a code its file has no name for.
     #[error("the Super Cups: {0}")]
     SuperCup(String),
+    /// A baked other confederations' cups' spec does not read as the Mod's, or holds a code its
+    /// file has no name for.
+    #[error("the continental cups: {0}")]
+    ContinentalCup(String),
     /// A baked state championships' table does not read as the Mod's statespec and ripool.
     #[error("the state championships: {0}")]
     StateChampionship(String),

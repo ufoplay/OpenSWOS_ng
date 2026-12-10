@@ -5,6 +5,7 @@ use thiserror::Error;
 use crate::benches::Benches;
 use crate::calendar::Calendar;
 use crate::competition_classes::CompetitionClasses;
+use crate::continental_cups::ContinentalCups;
 use crate::country_details::CountryDetails;
 use crate::draws::Draws;
 use crate::europe::Europe;
@@ -76,11 +77,13 @@ pub enum RulesFileKind {
     SuperCups,
     /// `state_championships.json`.
     StateChampionships,
+    /// `continental_cups.json`.
+    ContinentalCups,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -104,6 +107,7 @@ impl RulesFileKind {
         Self::SimulatedCups,
         Self::SuperCups,
         Self::StateChampionships,
+        Self::ContinentalCups,
     ];
 
     /// Its file name in `rules/`.
@@ -133,6 +137,7 @@ impl RulesFileKind {
             Self::SimulatedCups => SimulatedCups::FILE_NAME,
             Self::SuperCups => SuperCups::FILE_NAME,
             Self::StateChampionships => StateChampionships::FILE_NAME,
+            Self::ContinentalCups => ContinentalCups::FILE_NAME,
         }
     }
 
@@ -202,6 +207,8 @@ pub struct Rules {
     pub super_cups: Option<SuperCups>,
     /// `state_championships.json` (optional: none, no state championship).
     pub state_championships: Option<StateChampionships>,
+    /// `continental_cups.json` (optional: none, no other confederation's club cup).
+    pub continental_cups: Option<ContinentalCups>,
 }
 
 impl Rules {
@@ -261,6 +268,9 @@ impl Rules {
             RulesFileKind::StateChampionships => {
                 self.state_championships = Some(read(bytes).map_err(error)?);
             }
+            RulesFileKind::ContinentalCups => {
+                self.continental_cups = Some(read(bytes).map_err(error)?);
+            }
         }
         Ok(())
     }
@@ -300,6 +310,7 @@ impl Rules {
             RulesFileKind::SimulatedCups => self.simulated_cups.as_ref().map(write),
             RulesFileKind::SuperCups => self.super_cups.as_ref().map(write),
             RulesFileKind::StateChampionships => self.state_championships.as_ref().map(write),
+            RulesFileKind::ContinentalCups => self.continental_cups.as_ref().map(write),
         }
     }
 }

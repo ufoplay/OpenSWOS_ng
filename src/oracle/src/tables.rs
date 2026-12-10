@@ -69,6 +69,33 @@ pub struct BakedWorld {
     pub super_cups: Vec<BakedSuperCup>,
     /// Its countries' state championships (`WorldData2627_States`), by country.
     pub states: Vec<BakedStates>,
+    /// The other confederations' club cups, none for none.
+    pub conti: Option<BakedConti>,
+}
+
+/// The other confederations' club cups as upstream compiles them (src/world_data.c
+/// `kWorld2627ContiSpec`, `kWorld2627ContiCups`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedConti {
+    /// The spec's bytes (`WorldData2627_ContiSpec`: the SWOS 96/97 Mod's `CT_SPEC`).
+    pub spec: Vec<u8>,
+    /// The cups (`WorldData2627_ContiCups`), in their order.
+    pub cups: Vec<BakedContiCup>,
+}
+
+/// A cup of another confederation as upstream compiles it (include/world.h `WorldContiCup`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedContiCup {
+    /// `name`, `shortName`.
+    pub names: [String; 2],
+    /// `round`: each round's name's index.
+    pub round_names: [u8; 8],
+    /// `rank`.
+    pub rank: u8,
+    /// `contest`.
+    pub contest: u8,
+    /// `conf`.
+    pub confederation: u8,
 }
 
 /// A country's state championships as upstream compiles them (include/world.h `WorldStates`).

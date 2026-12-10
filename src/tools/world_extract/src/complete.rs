@@ -18,6 +18,7 @@
 //! M5).
 
 mod competitions;
+mod continental_cups;
 mod european_cups;
 mod national_cups;
 mod records;

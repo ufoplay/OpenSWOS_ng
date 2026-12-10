@@ -29,9 +29,16 @@ use openswos_test_utils::tactics_path;
 use openswos_world_extract::check::{builtin_tactics, game_data};
 use openswos_world_package_resource::WorldPackage;
 use openswos_world_rules_resource::league_splits::table;
+use openswos_world_rules_resource::{Confederation, RoundKind};
 
 mod common;
 use common::completed;
+
+/// World 2026-27's other confederations' cups.
+const CONTINENTAL_CUPS: usize = 12;
+
+/// The Copa Libertadores' rounds.
+const LIBERTADORES_ROUNDS: usize = 8;
 
 /// Its countries: 96/97's 71 and the 26 its leagues bring.
 const COUNTRIES: usize = 97;
@@ -347,6 +354,7 @@ fn world_2627_completes_into_a_valid_world() {
     state_championships(world, &baked);
     national_cups(world, &baked);
     uefa_seeds(world, &baked);
+    continental_cups(world, &baked);
 }
 
 /// World 2026-27's UEFA coefficients' seeds: its install's 54 associations and 376 clubs, each
@@ -442,6 +450,42 @@ fn groups_and_pools(world: &World, baked: &BakedWorld) {
 /// World 2026-27's state championships: its install's, Brazil's 13 states, each contest's
 /// names, clubs and draws upstream's, each simulated state's clubs at upstream's words in its
 /// table (`wordsAt`) and its strengths after them.
+/// The other confederations' cups: the spec's twelve, the Libertadores' eight rounds its main
+/// one a group stage of 8 groups of 4, the Intercontinental FIFA's with no contest of its own;
+/// their names the table's.
+fn continental_cups(world: &World, baked: &BakedWorld) {
+    let cups = world.continental_cups().expect("its continental cups");
+    let table = &baked.conti.as_ref().expect("the baked spec").cups;
+    assert_eq!(cups.cups.len(), CONTINENTAL_CUPS);
+    assert_eq!(
+        cups.cups
+            .iter()
+            .map(|cup| cup.names.clone())
+            .collect::<Vec<_>>(),
+        table
+            .iter()
+            .map(|cup| cup.names.clone())
+            .collect::<Vec<_>>()
+    );
+    let libertadores = &cups.cups[0];
+    assert_eq!(libertadores.confederation, Confederation::Conmebol);
+    assert_eq!(libertadores.rounds.len(), LIBERTADORES_ROUNDS);
+    let main = libertadores
+        .rounds
+        .iter()
+        .find(|round| round.main)
+        .expect("its main round");
+    assert_eq!(
+        (main.kind, main.groups, main.group_size),
+        (RoundKind::Groups, 8, 4)
+    );
+    let intercontinental = cups.cups.last().expect("the Intercontinental");
+    assert_eq!(intercontinental.confederation, Confederation::Fifa);
+    assert!(!intercontinental.contest);
+    assert_eq!((cups.tie_comp_id, cups.main_comp_id), (242, 243));
+    assert_eq!(cups.forced, None);
+}
+
 fn state_championships(world: &World, baked: &BakedWorld) {
     assert_eq!(
         baked
