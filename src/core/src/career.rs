@@ -40,6 +40,7 @@ pub mod options;
 pub mod params;
 pub mod play_offs;
 pub mod pool;
+pub mod record_lines;
 pub mod roster;
 pub mod save;
 pub mod season_end;

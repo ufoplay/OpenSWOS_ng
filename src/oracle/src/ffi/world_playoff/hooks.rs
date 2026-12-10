@@ -12,6 +12,7 @@ use super::super::bindings::world_playoff_c::{
 };
 use super::super::{calendar, league, play, stubs};
 use super::{KEPT_ROWS, PENDING_COUNT, PENDING_ON, PENDING_PLAY_OFF, pending_stage, titles, zero};
+use crate::world_playoff::TitleAfter;
 use crate::world_playoff_hooks::{PlayAfter, PlayOp, PlaySetup, PlayState};
 
 unsafe extern "C" {
@@ -24,7 +25,7 @@ unsafe extern "C" {
 }
 
 /// `state` written into `kept` (its early tables left).
-fn write_state(kept: &mut WorldPlayoffState, state: &PlayState) {
+pub(super) fn write_state(kept: &mut WorldPlayoffState, state: &PlayState) {
     let PlayState {
         kind,
         count,
@@ -89,6 +90,24 @@ fn write_state(kept: &mut WorldPlayoffState, state: &PlayState) {
     kept.gend = part_end;
     kept.more = more;
     kept.sw = series;
+}
+
+/// `titles` written into `g_worldStageTitle`.
+pub(super) fn write_titles(titles: &[TitleAfter; 3]) {
+    // SAFETY: plain writes of a global the lock's holder owns.
+    let now = unsafe { (&raw mut playoff::upstream_g_worldStageTitle).as_mut() }.expect("a global");
+    for (title, &(season, done, teams, globals, club_result, play_off)) in
+        now.iter_mut().zip(titles)
+    {
+        *title = WorldStageTitle {
+            season,
+            done,
+            team: teams,
+            glob: globals,
+            clubResult: club_result,
+            pidx1: play_off,
+        };
+    }
 }
 
 /// `kept` read (its early tables left).
@@ -164,21 +183,7 @@ pub(crate) fn play(setup: &PlaySetup, op: PlayOp) -> PlayAfter {
                 .expect("a global"),
             &setup.state,
         );
-        let titles_now = (&raw mut playoff::upstream_g_worldStageTitle)
-            .as_mut()
-            .expect("a global");
-        for (title, &(season, done, teams, globals, club_result, play_off)) in
-            titles_now.iter_mut().zip(&setup.titles)
-        {
-            *title = WorldStageTitle {
-                season,
-                done,
-                team: teams,
-                glob: globals,
-                clubResult: club_result,
-                pidx1: play_off,
-            };
-        }
+        write_titles(&setup.titles);
         let pending = pending_stage().cast::<u8>();
         let held_pending = (
             pending.add(PENDING_ON).read(),

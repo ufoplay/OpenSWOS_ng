@@ -25,6 +25,7 @@ use crate::world_playoff::{
 use std::ffi::c_void;
 
 pub(crate) mod hooks;
+pub(crate) mod record;
 
 unsafe extern "C" {
     /// The address of `group_tie` (`static int32_t group_tie(const LeaguePlayoffs *, int32_t,

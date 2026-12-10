@@ -55,19 +55,34 @@ pub(crate) fn with_league_phases<T>(phases: bool, call: impl FnOnce() -> T) -> T
     }
 }
 
-/// A Super Cup's record line's name: any, the record reads whether there is one.
-static SUPER_CUP_LINE: &[u8] = b"SUPER CUP\0";
+/// A Super Cup's record line's name, the national one's and the UEFA one's: any, the record
+/// reads whether there is one (the titles' lines its name).
+static SUPER_CUP_LINES: [&[u8]; 2] = [b"SUPER CUP\0", b"UEFA SUPER CUP\0"];
 
 /// A world's Super Cup's record line this season (src/world_supercup.c `SuperCup_RecordLine`):
 /// one when the test's says the club won it, else none.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SuperCup_RecordLine(uefa: c_int) -> *const c_char {
+    let cup = usize::from(uefa != 0);
     // SAFETY: a plain read of a global the lock's holder owns.
-    let won = unsafe { HOOKS.super_cups[usize::from(uefa != 0)] };
+    let won = unsafe { HOOKS.super_cups[cup] };
     if won {
-        SUPER_CUP_LINE.as_ptr().cast()
+        SUPER_CUP_LINES[cup].as_ptr().cast()
     } else {
         std::ptr::null()
+    }
+}
+
+/// `call` with the Super Cups won `won` (the national one, the UEFA one), the answer put back
+/// after.
+pub(crate) fn with_super_cups<T>(won: [bool; 2], call: impl FnOnce() -> T) -> T {
+    // SAFETY: plain writes of a global the lock's holder owns, put back after.
+    unsafe {
+        let held = HOOKS.super_cups;
+        HOOKS.super_cups = won;
+        let answer = call();
+        HOOKS.super_cups = held;
+        answer
     }
 }
 

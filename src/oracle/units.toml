@@ -1262,6 +1262,8 @@ functions = [
     "WorldPlayoff_PlayedTie", "WorldPlayoff_PlayedTitle", "WorldPlayoff_RestoreEarlyTable",
     "WorldPlayoff_LevelWinner", "WorldPlayoff_TieDecided", "WorldPlayoff_RoundStringIndex",
     "WorldPlayoff_ArrangeNextRound", "WorldPlayoff_RoundName", "WorldPlayoff_RoundSize",
+    "WorldPlayoff_StageWins", "WorldPlayoff_RecordLines", "WorldPlayoff_TitleWon",
+    "WorldPlayoff_IsTitleLine",
 ]
 renamed = [
     "WorldPlayoff_Reset", "WorldPlayoff_WinnerOf", "WorldPlayoff_ItalianResult",
@@ -1273,6 +1275,7 @@ renamed = [
     "WorldPlayoff_ArrangeNextRound", "WorldPlayoff_RoundName", "WorldPlayoff_RoundSize",
     "WorldPlayoff_RestoreEarlyTable", "WorldPlayoff_RestoreSlot", "g_worldPlayoff",
     "g_worldStageTitle", "Career_AutoAdvanceInternationalCompetitionFixtures",
+    "SeasonExtra_Index", "SeasonExtra_Clear", "SeasonExtra_Add",
 ]
 variables = ["upstream_g_worldPlayoff", "upstream_g_worldStageTitle"]
 # The contests built at the league's end (M8 #6i4: `group_tie`, `group_placement`, `c_playoff`,
@@ -1282,7 +1285,8 @@ variables = ["upstream_g_worldPlayoff", "upstream_g_worldStageTitle"]
 # The pack's knockouts (M8 #6i5a: `k_games`, `k_members`, `k_build`, `k_waiting`, `k_club_res`,
 # `k_done`; the stage knockout kept, `s_pendStage`) and their build (M8 #6i5b: `k_make_ex`,
 # `spec_playoff`; the contest's names, `s_kName`, `s_kShort`). The contest's play's hooks (M8
-# #6i6a: the contest's first round, `first_round`; the round's places, `s_pairs`).
+# #6i6a: the contest's first round, `first_round`; the round's places, `s_pairs`). Its titles in
+# the season record (M8 #6i7): their extra lines reach upstream's season_extra.c, renamed.
 statics = [
     "group_tie", "group_placement", "c_playoff", "s_tieName", "s_pName", "k_games", "k_members",
     "k_build", "k_waiting", "k_club_res", "k_done", "s_pendStage", "k_make_ex", "spec_playoff",

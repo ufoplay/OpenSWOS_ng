@@ -16,6 +16,7 @@ mod group_contests;
 mod knockout;
 mod play;
 mod queries;
+mod record;
 mod spec;
 mod state;
 
@@ -31,6 +32,7 @@ pub use self::knockout::{
 };
 pub use self::play::{EntriesChanged, EntryLabel, PlayOff, TitleDecided};
 pub use self::queries::{ContestWinner, ItalianContest, NO_TEAM, PlayedHost, spec_of, stage_title};
+pub use self::record::{RecordLine, TitlesRead, is_title_line};
 pub use self::spec::{first_tie, round_at, round_ties, rounds};
 pub use self::state::{
     ContestKind, EARLY_DIVISIONS, EARLY_ROWS, ENTRANTS, EarlyRow, EarlyTable, Entrant, NO_ENTRANT,

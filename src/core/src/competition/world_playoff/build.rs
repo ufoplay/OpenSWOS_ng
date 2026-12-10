@@ -37,10 +37,10 @@ const PART_GAMES: i32 = 6;
 const GRID_TIES: usize = 32;
 
 /// A play-off header's byte of its stage title's stage (`s[3]`).
-const STAGE_AT: usize = 3;
+pub(super) const STAGE_AT: usize = 3;
 
 /// The stage's bits in it.
-const STAGE_MASK: u8 = 3;
+pub(super) const STAGE_MASK: u8 = 3;
 
 /// Play-off `play_off`'s names (`k_names`: `s_kName`, `s_kShort`) in the league's file `data`:
 /// its own when it has a name, else the world's `default` (PLAY-OFF); [`NAME_BYTES`] and
