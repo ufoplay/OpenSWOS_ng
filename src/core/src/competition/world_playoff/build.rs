@@ -3,7 +3,7 @@
 //! of its league's spec made the contest the club plays in the career's slot 4, at its league's
 //! end or as a stage ends, and a contest's next part.
 
-use openswos_world_rules_resource::PlayoffLeague;
+use openswos_world_rules_resource::{ContestNames, PlayoffLeague};
 
 use super::fixed_tiers::EarlySeasons;
 use super::group_contests::NAME_BYTES;
@@ -22,9 +22,6 @@ use crate::competition::rules_library::{
 
 /// A contest's short name's bytes at most (`s_kShort`: 16 with its closing 0).
 pub const SHORT_BYTES: usize = 15;
-
-/// A contest's names when its play-off has none (`k_names`).
-const DEFAULT_NAME: &str = "PLAY-OFF";
 
 /// The fewest entrants of a contest (`k_make_ex`).
 const FEWEST_ENTRANTS: usize = 2;
@@ -45,24 +42,20 @@ const STAGE_AT: usize = 3;
 /// The stage's bits in it.
 const STAGE_MASK: u8 = 3;
 
-/// A contest's names (`s_kName`, `s_kShort`).
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ContestNames {
-    /// Its name.
-    pub name: String,
-    /// Its short name.
-    pub short: String,
-}
-
-/// Play-off `play_off`'s names in the league's file `data` (`k_names`): its own, [`NAME_BYTES`]
-/// and [`SHORT_BYTES`] at most, when it has a name; else PLAY-OFF.
+/// Play-off `play_off`'s names (`k_names`: `s_kName`, `s_kShort`) in the league's file `data`:
+/// its own when it has a name, else the world's `default` (PLAY-OFF); [`NAME_BYTES`] and
+/// [`SHORT_BYTES`] at most.
 #[must_use]
-pub fn contest_names(data: Option<&PlayoffLeague>, play_off: u8) -> ContestNames {
+pub fn contest_names(
+    data: Option<&PlayoffLeague>,
+    play_off: u8,
+    default: &ContestNames,
+) -> ContestNames {
     let own = data
         .and_then(|data| data.play_offs.get(usize::from(play_off)))
         .filter(|texts| !texts.name.is_empty());
-    let (name, short) = own.map_or((DEFAULT_NAME, DEFAULT_NAME), |texts| {
-        (texts.name.as_str(), texts.short.as_str())
+    let (name, short) = own.map_or((&default.name, &default.short), |texts| {
+        (&texts.name, &texts.short)
     });
     ContestNames {
         name: clip(name, NAME_BYTES),
@@ -122,6 +115,9 @@ pub trait ContestCareer: EarlySeasons {
 
     /// Country `country`'s league's play-off rules, none for none (`playoffs_of`).
     fn rules(&self, country: u8) -> Option<&PlayoffRules>;
+
+    /// A play-off's names when its league names none (the world's contests' default names).
+    fn default_names(&self) -> &ContestNames;
 
     /// `f` over the rules library's state (`s_rules`), country `country`'s rules and their
     /// season as upstream's `season_of` makes it ([`career_season`]), its host reading `state`
@@ -190,6 +186,7 @@ impl PlayoffState {
         let reset = Self::default();
         let club = career.club();
         let season = career.seasons().wrapping_add(1);
+        let default = career.default_names().clone();
         // Faithful to the original: the play-off's index kept as a byte.
         let index = play_off.to_le_bytes()[0];
         let built = career.with_season(country, &reset, |knockouts, rules, knockout_season| {
@@ -205,7 +202,7 @@ impl PlayoffState {
             {
                 return Ok((None, false));
             }
-            let names = contest_names(Some(rules.data()), index);
+            let names = contest_names(Some(rules.data()), index, &default);
             self.kind = Some(ContestKind::Spec);
             self.count = u8::try_from(count).expect("32 entrants");
             self.country = country;
@@ -560,6 +557,17 @@ mod tests {
     /// A title play-off (`TITLE`).
     const TITLE: u8 = 5;
 
+    /// The world's default names.
+    const DEFAULT_NAME: &str = "PLAY-OFF";
+
+    /// The world's default names (the world's contests').
+    fn default_names() -> ContestNames {
+        ContestNames {
+            name: DEFAULT_NAME.to_owned(),
+            short: DEFAULT_NAME.to_owned(),
+        }
+    }
+
     /// The team word of division `division`'s club at place `place` (0 the top).
     fn team(division: u8, place: u8) -> u16 {
         u16::from_be_bytes([COUNTRY + division, place])
@@ -638,6 +646,7 @@ mod tests {
         early: Vec<(u8, Vec<TableRow>)>,
         simulated: Vec<u8>,
         names: Option<ContestNames>,
+        defaults: ContestNames,
     }
 
     impl Career {
@@ -679,6 +688,7 @@ mod tests {
                 early: Vec::new(),
                 simulated: Vec::new(),
                 names: None,
+                defaults: default_names(),
             }
         }
     }
@@ -712,6 +722,10 @@ mod tests {
 
         fn rules(&self, country: u8) -> Option<&PlayoffRules> {
             (country == COUNTRY).then_some(&self.rules)
+        }
+
+        fn default_names(&self) -> &ContestNames {
+            &self.defaults
         }
 
         fn with_season<R>(
@@ -754,7 +768,7 @@ mod tests {
         let career = Career::new(&[four()], &["SEMI-FINALS", ""], 0);
         let data = career.rules.data();
         assert_eq!(
-            contest_names(Some(data), 0),
+            contest_names(Some(data), 0, &default_names()),
             ContestNames {
                 name: "SEMI-FINALS".to_owned(),
                 short: "SHORT".to_owned()
@@ -764,13 +778,21 @@ mod tests {
             name: DEFAULT_NAME.to_owned(),
             short: DEFAULT_NAME.to_owned(),
         };
-        assert_eq!(contest_names(Some(data), 1), default, "an empty name");
-        assert_eq!(contest_names(Some(data), 2), default, "past the names");
-        assert_eq!(contest_names(None, 0), default);
+        assert_eq!(
+            contest_names(Some(data), 1, &default_names()),
+            default,
+            "an empty name"
+        );
+        assert_eq!(
+            contest_names(Some(data), 2, &default_names()),
+            default,
+            "past the names"
+        );
+        assert_eq!(contest_names(None, 0, &default_names()), default);
         let long = Career::new(&[four()], &["A PLAY-OFF OF A VERY LONG NAME"], 0);
         let mut texts = long.rules.data().clone();
         texts.play_offs[0].short = "SHORT NAME TOO LONG".to_owned();
-        let names = contest_names(Some(&texts), 0);
+        let names = contest_names(Some(&texts), 0, &default_names());
         assert_eq!(names.name, "A PLAY-OFF OF A VERY LO");
         assert_eq!(names.short.len(), SHORT_BYTES);
     }

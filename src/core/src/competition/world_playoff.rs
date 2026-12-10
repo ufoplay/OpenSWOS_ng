@@ -15,9 +15,7 @@ mod queries;
 mod spec;
 mod state;
 
-pub use self::build::{
-    ClubContest, ContestCareer, ContestNames, SHORT_BYTES, career_season, contest_names,
-};
+pub use self::build::{ClubContest, ContestCareer, SHORT_BYTES, career_season, contest_names};
 pub use self::fixed_tiers::{EarlySeasons, lower_play_off, upper_play_off, upper_play_out};
 pub use self::group_contests::{
     FinalPlaces, NAME_BYTES, group_placement, group_tie, level_name, round_flags,

@@ -11,8 +11,8 @@ use openswos_core::competition::rules_library::{
 use openswos_core::competition::running::{RunningCompetition, StandingsRow};
 use openswos_core::competition::table::Line;
 use openswos_core::competition::world_playoff::{
-    ClubContest, ContestCareer, ContestKind, ContestNames, EarlyRow, EarlySeasons, PlayedHost,
-    PlayoffState, SEASON_END, StageTitles, TableRow, career_season,
+    ClubContest, ContestCareer, ContestKind, EarlyRow, EarlySeasons, PlayedHost, PlayoffState,
+    SEASON_END, StageTitles, TableRow, career_season,
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::play::Teams;
@@ -21,7 +21,7 @@ use openswos_oracle::world_playoff::{
     EarlySeason, EarlySetup, Made, MakeOp, MakeSetup, TableRowSetup,
 };
 use openswos_world_rules_resource::{
-    FixedTiers, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, WinnersLine,
+    ContestNames, FixedTiers, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, WinnersLine,
 };
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -35,6 +35,9 @@ const DIVISION_PLACES: u16 = 24;
 
 /// The bytes of a standings row in a competition image.
 const ROW_BYTES: u16 = 18;
+
+/// The contests' default names (World 2026-27's, upstream's `s_kName`, `s_kShort`).
+const DEFAULT_NAME: &str = "PLAY-OFF";
 
 /// The stages a contest is made as: a stage title's, a play-off of the league's end.
 const STAGES: [u8; 4] = [0, 1, 2, SEASON_END];
@@ -266,7 +269,7 @@ fn early_season(division: u16, table: &[TableRow]) -> EarlySeason {
 
 /// The career as a case has it: the league's rules, first global number and levels, the
 /// library's state reset, the club, the world's seasons, the other divisions' tables; the names
-/// set.
+/// set, the default ones.
 struct Career {
     rules: PlayoffRules,
     base: u16,
@@ -279,6 +282,7 @@ struct Career {
     seasons: u8,
     early: Vec<(u8, Vec<TableRow>)>,
     names: Option<ContestNames>,
+    defaults: ContestNames,
 }
 
 impl EarlySeasons for Career {
@@ -309,6 +313,10 @@ impl ContestCareer for Career {
 
     fn rules(&self, country: u8) -> Option<&PlayoffRules> {
         (country == self.rules.country().0).then_some(&self.rules)
+    }
+
+    fn default_names(&self) -> &ContestNames {
+        &self.defaults
     }
 
     fn with_season<R>(
@@ -464,6 +472,10 @@ fn made_alike(case: &Case) -> Result<(bool, bool), TestCaseError> {
         seasons: case.seasons,
         early: others.clone(),
         names: None,
+        defaults: ContestNames {
+            name: DEFAULT_NAME.to_owned(),
+            short: DEFAULT_NAME.to_owned(),
+        },
     };
     let own_rows = contest_rows(&own);
     let other_rows: Vec<(u8, Vec<Row>)> = others
