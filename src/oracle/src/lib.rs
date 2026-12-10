@@ -72,6 +72,8 @@ pub mod tables;
 #[cfg(not(oracle_unavailable))]
 pub mod tournament;
 #[cfg(not(oracle_unavailable))]
+pub mod uefa_access;
+#[cfg(not(oracle_unavailable))]
 pub mod uefa_coef;
 pub mod unpack;
 #[cfg(not(oracle_unavailable))]

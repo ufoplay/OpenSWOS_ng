@@ -47,6 +47,7 @@ pub(crate) mod table;
 pub(crate) mod tables;
 pub(crate) mod team_pool;
 pub(crate) mod tournament;
+pub(crate) mod uefa_access;
 pub(crate) mod uefa_coef;
 pub(crate) mod unpack;
 pub(crate) mod world_finance;

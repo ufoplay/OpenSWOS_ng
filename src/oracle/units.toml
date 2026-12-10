@@ -1139,14 +1139,15 @@ variables = [
 ]
 statics = ["close_season", "s_rankC", "s_rankN"]
 
-# The SWOS 96/97 Mod's qualifying rounds (MIT): `uefa_coef.c`'s season close reads their
-# points (`uq_coef`, the career's qualifying: M7), which the oracle's stub gives as a test sets
-# them; the rest is the career's (M7).
+# The SWOS 96/97 Mod's qualifying rounds (MIT, M8 #6g1): a season, the career club's next tie,
+# the ties' points, a league table's places' colours over the input and state a test sets.
+# `uefa_coef.c`'s season close reads the points through `uq_coef`, which the oracle's stub gives
+# as a test sets them (the Mod's own is `upstream_uq_coef`).
 [[unit]]
 path = "src/uefa_access.c"
-functions = []
+functions = ["uq_season", "uq_resolve", "uq_coef", "UefaAccess_PlaceColours"]
 renamed = ["uq_coef"]
-variables = ["UQ_CP", "UQ_NCP"]
+variables = ["UQ_IN", "UQ_OUT", "UQ_S", "UQ_R", "UQ_CP", "UQ_NCP", "UQ_CUPONLY_FILE"]
 
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the
 # next loaded); its other functions are the career's (M7).

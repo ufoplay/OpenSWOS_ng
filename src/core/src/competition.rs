@@ -26,6 +26,7 @@ pub mod super_cup;
 pub mod table;
 pub mod team_pool;
 pub mod tournament;
+pub mod uefa_access;
 pub mod uefa_coef;
 pub mod value;
 pub mod world_playoff;
