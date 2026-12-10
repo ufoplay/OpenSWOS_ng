@@ -1108,7 +1108,9 @@ statics = ["s_places", "s_et", "s_kickoff", "league_match", "s_fr", "s_frNext", 
 # accessor). The functions the oracle's stubs answer the other units with are renamed
 # `upstream_*`. The qualifying's season end (M8 #6g2a: `UefaQual_Country`, `_Fill`, `_Post`)
 # over the statics it keeps; its appends to the cups' lists and the pool renamed too, the
-# oracle's recording them (`ffi::uefa_qual`).
+# oracle's recording them (`ffi::uefa_qual`). The career club's ties (#6g2b: `UefaQual_SeasonTie`,
+# `_RestoreTie`, `_TieDecided`, `_Daily`, `_RoundStringIndex`); the European cups' slot's calls
+# renamed and recorded (`Career_RetireSlotCalendarEntries` as the level cup's).
 [[unit]]
 path = "src/uefa_coef.c"
 functions = [
@@ -1126,6 +1128,11 @@ functions = [
     "UefaQual_Post",
     "UefaQual_Listed",
     "UefaQual_KeepsUeclHolder",
+    "UefaQual_SeasonTie",
+    "UefaQual_RestoreTie",
+    "UefaQual_TieDecided",
+    "UefaQual_Daily",
+    "UefaQual_RoundStringIndex",
 ]
 renamed = [
     "UefaCoef_On",
@@ -1139,6 +1146,8 @@ renamed = [
     "UefaQual_RoundStringIndex",
     "Career_AppendTeamToEuroCupListN",
     "Career_AppendTeamToTmdTeamPool",
+    "Career_RetireSlotCalendarEntries",
+    "Career_SelectEuroCupSlotIfTeamParticipates",
 ]
 variables = [
     "g_uefaCoef",
@@ -1147,7 +1156,7 @@ variables = [
     "_cupWinnersCupTitleHolderTeamId",
     "_uefaCupTitleHolderTeamId",
 ]
-types = ["CompetitionCup"]
+types = ["CompetitionCup", "CompetitionLeaguePhase"]
 statics = [
     "close_season",
     "s_rankC",
@@ -1158,6 +1167,7 @@ statics = [
     "s_pend",
     "s_listed",
     "s_tie",
+    "s_tieWinner",
 ]
 
 # The SWOS 96/97 Mod's qualifying rounds (MIT, M8 #6g1): a season, the career club's next tie,
@@ -1725,8 +1735,16 @@ variables = [
 [[data]]
 path = "src/career_comp_copies.c"
 # The career's contests' copies the season changes (M7 #8b): the two whose team counts it sets;
-# the tour's, whose name a national coach's season points at its region's (#8d).
-variables = ["_worldCupQualifyingGroup8Copy", "_oceaniaWorldCupQualificationCopy", "_tourCopy"]
+# the tour's, whose name a national coach's season points at its region's (#8d); the European
+# cups', whose league phases' lists a world's qualifying ties rewrite (M8 #6g2b).
+variables = [
+    "_worldCupQualifyingGroup8Copy",
+    "_oceaniaWorldCupQualificationCopy",
+    "_tourCopy",
+    "_euroCupCopy",
+    "_cupWinnersCupCopy",
+    "_uefaCupCopy",
+]
 
 [[data]]
 path = "src/simulation_data.c"

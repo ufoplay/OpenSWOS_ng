@@ -91,6 +91,17 @@ impl WorldKnockout {
     pub fn slot_cup(world: &World, cup: &SlotCup) -> Result<Self, RecordError> {
         let header = world.slot_header().ok_or(RecordError::NoSlotHeader)?;
         let header = CupRecord::from_playoff(&world.playoff(header).record)?;
+        Self::built(world, cup, header.substitutes)
+    }
+
+    /// A cup `cup` a world's component builds from nothing, of `substitutes` (upstream
+    /// src/uefa_coef.c `make_tie`'s `subsAndPointsForWin`), as [`Self::slot_cup`] builds it
+    /// otherwise.
+    ///
+    /// # Errors
+    ///
+    /// [`RecordError::TooManyRules`] for more round rules than a cup's record holds.
+    pub fn built(world: &World, cup: &SlotCup, substitutes: u8) -> Result<Self, RecordError> {
         let [name, _] = &cup.names;
         if cup.round_rules.len() > CUP_ROUND_RULES {
             return Err(RecordError::TooManyRules {
@@ -110,7 +121,7 @@ impl WorldKnockout {
             num_rounds_override: 0,
             teams: i8::try_from(cup.teams.len()).unwrap_or(i8::MAX),
             away_goals_mode: 0,
-            substitutes: header.substitutes,
+            substitutes,
             round_string_base: ROUND_NAMES_FROM,
             round_rules,
         };
@@ -289,6 +300,28 @@ mod tests {
                 room: CUP_ROUND_RULES,
             })
         );
+    }
+
+    #[test]
+    fn a_built_cup_takes_its_own_substitutes_and_needs_no_header() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let cup = SlotCup {
+            comp_id: 239,
+            team_number: -1,
+            weeks: [0x31, 0x33],
+            round_rules: vec![0x94],
+            names: ["QUAL. CL".to_owned(), "Q CL".to_owned()],
+            teams: vec![0x0800, 0x0F01],
+            continental: true,
+        };
+        let resolved = WorldKnockout::built(&world, &cup, 0x35).expect("built");
+        let start = resolved.start(Pitch::Seasonal);
+        assert_eq!(start.record.substitutes, 0x35);
+        assert_eq!(start.record.teams, 2);
+        assert_eq!(start.record.seed_reorder, 1);
+        assert_eq!(start.name, b"QUAL. CL");
+        assert_eq!(start.prefix, None);
+        assert!(start.continental);
     }
 
     #[test]

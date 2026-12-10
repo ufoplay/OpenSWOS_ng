@@ -145,8 +145,10 @@ impl QualifyingState {
         self.resolve_with(self.ties_played, self.results)
     }
 
-    /// [`Self::resolve`] after `played` ties of `results`.
-    pub(super) fn resolve_with(&self, played: u8, results: u8) -> Resolution {
+    /// [`Self::resolve`] after `played` ties of `results` (upstream's `k` and `res` set before
+    /// `uq_resolve`).
+    #[must_use]
+    pub fn resolve_with(&self, played: u8, results: u8) -> Resolution {
         let manager = self.manager;
         let mut swaps = Swaps::default();
         let mut index = 0usize;

@@ -47,6 +47,16 @@ pub struct SlotCup {
     pub teams: Vec<u16>,
     /// Whether its suspensions are the continental track's (upstream src/diy_competition.c
     /// `continental_record`'s ids: the UEFA Super Cup's tie, `SuperCup_UefaTie`; the first
-    /// season's cup's, `COMPID_ic2026`).
+    /// season's cup's, `COMPID_ic2026`; a UEFA qualifying tie's).
     pub continental: bool,
+}
+
+/// A world's contest a component builds from nothing (upstream src/uefa_coef.c `make_tie`): a
+/// [`SlotCup`] of its own substitutes, no play-off's header under it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BuiltCup {
+    /// The cup.
+    pub cup: SlotCup,
+    /// Its substitutes and a win's points (`subsAndPointsForWin`).
+    pub substitutes: u8,
 }

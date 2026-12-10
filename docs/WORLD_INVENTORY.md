@@ -160,7 +160,7 @@ default. The sources are upstream files. The
 | `league_groups.json` | leagues with parallel groups: levels, clubs and their areas | absent | `kWorld2627Groups` (4 countries) | absent |
 | `team_pools.json` | clubs off the team files, below the lowest division | absent | `kWorld2627Pools` (6; rosters `teams/<X>_POOL.json`) | absent |
 | `national_cups.json` | each world cup's draw: its clubs, round 1's ties, its European place, the first season's real bracket, the quotas from the second season, its rounds' names (M5 #9b7a) | absent | `kWorld2627Cups`' fields (101) | absent |
-| `league_phases.json` | the contests played as 36-club league phases: each competition id and its pots (4 or 6) (M5 #9b6b) | absent | the European cups as installed (`LeaguePhase_InstallCups`): ids 0, 1 of 4 pots, 2 of 6 | absent |
+| `league_phases.json` | the contests played as 36-club league phases: each competition id and its pots (4 or 6) (M5 #9b6b); the career club's qualifying ties' contests, none or one a cup's: each competition id and names (M8 #6g2b) | absent | the European cups as installed (`LeaguePhase_InstallCups`): ids 0, 1 of 4 pots, 2 of 6; the ties 239 to 241 (`COMPID_uefaTie*`, `kTieName`) | absent |
 | `state_championships.json` | state tables, pools, contests (calendars, draws) | absent | `kWorld2627States46` (Brazil) | absent |
 
 **Cups**

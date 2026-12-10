@@ -1,19 +1,29 @@
 //! src/uefa_coef.c's qualifying season end (`UefaQual_Country`, `UefaQual_Fill`,
-//! `UefaQual_Post`) over the world and the process a test sets: the coefficients' stubs
-//! (`ffi::uefa_coef`, `uq_coef` the Mod's own), the leagues' play-off specs
-//! (`stubs::set_league_playoffs`), the statics written through the unit's accessors. Its appends
-//! to the cups' lists and the pool (`Career_AppendTeamToEuroCupListN`,
-//! `Career_AppendTeamToTmdTeamPool`, renamed `upstream_*` in the unit) are recorded here.
+//! `UefaQual_Post`) and the career club's ties (`UefaQual_SeasonTie`, `UefaQual_RestoreTie`,
+//! `UefaQual_TieDecided`, `UefaQual_Daily`, `UefaQual_RoundStringIndex`) over the world and the
+//! process a test sets: the coefficients' stubs (`ffi::uefa_coef`, `uq_coef` the Mod's own), the
+//! leagues' play-off specs (`stubs::set_league_playoffs`), the statics written through the
+//! unit's accessors. Its appends to the cups' lists and the pool
+//! (`Career_AppendTeamToEuroCupListN`, `Career_AppendTeamToTmdTeamPool`) and the European cups'
+//! slot's calls (`Career_SelectEuroCupSlotIfTeamParticipates`; `Career_RetireSlotCalendarEntries`
+//! the level cup's recorder's), renamed `upstream_*` in the unit, are recorded.
 
 use std::ffi::c_void;
 use std::sync::Mutex;
 
+use super::bindings::career_comp_copies_c as copies;
+use super::bindings::diy_competition_c as diy;
 use super::bindings::swos_globals_c as globals;
 use super::bindings::uefa_access_c as access;
 use super::bindings::uefa_coef_c as coef;
-use super::stubs;
+use super::{level_cup, stubs};
 use crate::uefa_access::{LEAGUE_PLACES, QualClub, QualSetup, RANK_SLOTS};
-use crate::uefa_qual::{QualAfter, QualCall, QualProcess, QualWorld, RECORD_LEN};
+use crate::uefa_qual::{
+    QualAfter, QualAnswer, QualCall, QualProcess, QualSelected, QualWorld, RECORD_LEN,
+};
+
+/// The tie contests (`s_tie[3]`).
+const TIES: usize = 3;
 
 /// The clubs of the input (`nclub` after a fill: the 550 seen, a slot for each holder).
 const CLUBS: usize = 553;
@@ -49,6 +59,66 @@ unsafe extern "C" {
     /// The address of `s_tie` (`CompetitionCup[3]`).
     #[link_name = "oracle_static_uefa_coef_s_tie"]
     fn ties() -> *mut c_void;
+    /// The address of `s_tieWinner` (`uint16_t`).
+    #[link_name = "oracle_static_uefa_coef_s_tieWinner"]
+    fn tie_winner() -> *mut c_void;
+}
+
+/// The contests the European cups' slot was asked to take since the last call's.
+static SELECTED: Mutex<Vec<(QualSelected, u16)>> = Mutex::new(Vec::new());
+
+/// The European cups' copies, in their order.
+fn cup_copies() -> [*mut u8; TIES] {
+    [
+        (&raw mut copies::_euroCupCopy).cast(),
+        (&raw mut copies::_cupWinnersCupCopy).cast(),
+        (&raw mut copies::_uefaCupCopy).cast(),
+    ]
+}
+
+/// The tie contest `record` is, none for another record.
+fn tie_of(record: *const u8) -> Option<usize> {
+    // SAFETY: the accessor gives the static's address.
+    let first = unsafe { ties() }.cast::<coef::CompetitionCup>();
+    (0..TIES).find(|&at| std::ptr::eq(first.wrapping_add(at).cast::<u8>(), record))
+}
+
+/// A contest set into the European cups' slot when the career club is among its clubs
+/// (src/career_init.c `Career_SelectEuroCupSlotIfTeamParticipates`, the ties' call): recorded,
+/// the club taken as among them.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn upstream_Career_SelectEuroCupSlotIfTeamParticipates(
+    record: *mut u8,
+    index: u16,
+) -> u16 {
+    let selected = match tie_of(record) {
+        Some(tie) => QualSelected::Tie(tie),
+        None => cup_copies()
+            .iter()
+            .position(|&copy| std::ptr::eq(copy, record))
+            .map_or(QualSelected::Other, QualSelected::Copy),
+    };
+    SELECTED
+        .lock()
+        .expect("the selections")
+        .push((selected, index));
+    0
+}
+
+/// The bytes of the array at `_array`.
+const fn len<const N: usize>(_array: *const [u8; N]) -> usize {
+    N
+}
+
+/// The European cups' copies' lists, read as their league phases' (`CompetitionLeaguePhase`).
+fn copies_lists() -> [[u16; 36]; TIES] {
+    cup_copies().map(|copy| {
+        // SAFETY: each copy holds a league phase's record (`SWOS_WORLDS`' size, checked by the
+        // run).
+        let phase = unsafe { copy.cast::<coef::CompetitionLeaguePhase>().read_unaligned() };
+        let seeds = phase.teamSeedList;
+        seeds.map(|seed| u16::from_be_bytes([seed.countryNumber, seed.teamOrdinal]))
+    })
 }
 
 /// The appends a call made: to the cups' lists (each its cup and record), to the pool.
@@ -167,14 +237,16 @@ fn ranking() -> Vec<u8> {
     }
 }
 
-/// What upstream holds after a call.
-fn after(world: &QualWorld) -> QualAfter {
+/// What upstream holds after a call that answered `answer`.
+fn after(world: &QualWorld, answer: QualAnswer) -> QualAfter {
     let (listed_records, pooled) = std::mem::take(&mut *APPENDED.lock().expect("the appends"));
+    let selected = std::mem::take(&mut *SELECTED.lock().expect("the selections"));
+    let (_, retired) = level_cup::take_calls();
     // SAFETY: the accessors give the statics' addresses; `g_uqState` is the uefa_access unit's
     // `uq_state`; upstream's functions read their statics.
     unsafe {
         let state = (&raw const coef::g_uqState).cast::<access::uq_state>();
-        let ties = ties().cast::<[coef::CompetitionCup; 3]>().read();
+        let first = ties().cast::<coef::CompetitionCup>().cast_const();
         QualAfter {
             coef: super::uefa_coef::read_state(),
             state: super::uefa_access::read_state(&*state),
@@ -185,17 +257,16 @@ fn after(world: &QualWorld) -> QualAfter {
             on_pending: (on().cast::<u8>().read(), pending().cast::<u8>().read()),
             listed_records,
             pooled,
-            ties: ties.map(|tie| {
-                let seeds = tie.teamSeedList;
-                let header = tie.header;
-                let comp = header.comp;
-                (
-                    header.teams,
-                    comp.compId,
-                    comp.beginMonth,
-                    u16::from_be_bytes([seeds[1].countryNumber, seeds[1].teamOrdinal]),
-                )
+            ties: std::array::from_fn(|at| level_cup::read_record(first.add(at).cast())),
+            tie_substitutes: std::array::from_fn(|at| {
+                let header = first.add(at).read_unaligned().header;
+                header.subsAndPointsForWin.cast_unsigned()
             }),
+            answer,
+            tie_winner: tie_winner().cast::<u16>().read(),
+            retired,
+            selected,
+            copies: copies_lists(),
         }
     }
 }
@@ -210,6 +281,23 @@ pub(crate) fn run(world: &QualWorld, process: &QualProcess, calls: &[QualCall]) 
     assert!(process.ranking.len() <= RANKED, "64 associations ranked");
     APPENDED.lock().expect("the appends").0.clear();
     APPENDED.lock().expect("the appends").1.clear();
+    SELECTED.lock().expect("the selections").clear();
+    let _ = level_cup::take_calls();
+    let phase_size = std::mem::size_of::<coef::CompetitionLeaguePhase>();
+    assert!(
+        len(&raw const copies::_euroCupCopy) >= phase_size
+            && len(&raw const copies::_cupWinnersCupCopy) >= phase_size
+            && len(&raw const copies::_uefaCupCopy) >= phase_size,
+        "the European cups' copies hold a league phase"
+    );
+    // SAFETY: plain reads of globals the lock's holder owns, each its size.
+    let saved_copies = unsafe {
+        (
+            copies::_euroCupCopy,
+            copies::_cupWinnersCupCopy,
+            copies::_uefaCupCopy,
+        )
+    };
     // SAFETY: plain writes of globals the lock's holder owns and of the statics through their
     // accessors, each within its size; the structs are plain integers and null pointers.
     unsafe {
@@ -229,8 +317,12 @@ pub(crate) fn run(world: &QualWorld, process: &QualProcess, calls: &[QualCall]) 
         pending().cast::<u8>().write(0);
         listed().cast::<u16>().write(0);
         ties()
-            .cast::<[coef::CompetitionCup; 3]>()
+            .cast::<[coef::CompetitionCup; TIES]>()
             .write(std::mem::zeroed());
+        tie_winner().cast::<u16>().write(0);
+        for copy in cup_copies() {
+            copy.write_bytes(0, phase_size);
+        }
         access::UQ_IN = std::mem::zeroed();
         access::UQ_OUT = std::mem::zeroed();
         access::UQ_R = std::mem::zeroed();
@@ -243,7 +335,7 @@ pub(crate) fn run(world: &QualWorld, process: &QualProcess, calls: &[QualCall]) 
         .map(|call| {
             // SAFETY: the globals upstream reads written first; the grids' run holds a country's
             // records.
-            unsafe {
+            let answer = unsafe {
                 match call {
                     QualCall::Country(records, [champions, winners, uefa]) => {
                         coef::_euroCupTitleHolderTeamId = *champions;
@@ -256,6 +348,7 @@ pub(crate) fn run(world: &QualWorld, process: &QualProcess, calls: &[QualCall]) 
                                 .copy_from_nonoverlapping(record.as_ptr(), RECORD_LEN);
                         }
                         coef::UefaQual_Country();
+                        QualAnswer::None
                     }
                     &QualCall::Fill([champions, winners, uefa], club, national) => {
                         coef::_euroCupTitleHolderTeamId = champions;
@@ -264,20 +357,60 @@ pub(crate) fn run(world: &QualWorld, process: &QualProcess, calls: &[QualCall]) 
                         stubs::_selTeamNumber = club;
                         stubs::_isNationalSelector = u16::from(national);
                         coef::UefaQual_Fill();
+                        QualAnswer::None
                     }
-                    QualCall::Post => coef::UefaQual_Post(),
+                    QualCall::Post => {
+                        coef::UefaQual_Post();
+                        QualAnswer::None
+                    }
                     &QualCall::Season(played, results, drawn) => {
                         coef::g_uqState.k = played;
                         coef::g_uqState.res = results;
                         if drawn {
                             coef::g_uefaCoef.done = 0;
                         }
+                        QualAnswer::None
+                    }
+                    &QualCall::SeasonTie(club) => {
+                        stubs::_selTeamNumber = club;
+                        let mut index = 0;
+                        let record = coef::UefaQual_SeasonTie(&raw mut index);
+                        QualAnswer::Tie(tie_of(record), index)
+                    }
+                    &QualCall::RestoreTie(index, club) => {
+                        stubs::_selTeamNumber = club;
+                        let record = coef::UefaQual_RestoreTie(index);
+                        QualAnswer::Tie(tie_of(record), 0)
+                    }
+                    &QualCall::TieDecided(comp_id, (first, second, second_won), club) => {
+                        stubs::_selTeamNumber = club;
+                        diy::_diyCompetitionStart.base.field_2E = comp_id;
+                        coef::upstream_UefaQual_TieDecided(first, second, i32::from(second_won));
+                        QualAnswer::None
+                    }
+                    &QualCall::Daily(club, national) => {
+                        stubs::_selTeamNumber = club;
+                        stubs::_isNationalSelector = u16::from(national);
+                        coef::UefaQual_Daily();
+                        QualAnswer::None
+                    }
+                    &QualCall::RoundName(comp_id) => {
+                        QualAnswer::Number(coef::upstream_UefaQual_RoundStringIndex(comp_id))
                     }
                 }
-            }
-            after(world)
+            };
+            after(world, answer)
         })
         .collect();
+    // SAFETY: plain writes of globals the lock's holder owns, as they were.
+    unsafe {
+        (
+            copies::_euroCupCopy,
+            copies::_cupWinnersCupCopy,
+            copies::_uefaCupCopy,
+        ) = saved_copies;
+    }
+    let _ = level_cup::take_calls();
     super::uefa_coef::reset();
     stubs::set_league_playoffs(None);
     // SAFETY: a plain write of a global the lock's holder owns.

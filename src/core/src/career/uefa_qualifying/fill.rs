@@ -105,10 +105,15 @@ impl UefaQualifying {
             cup_only_file: coefficient_world.seeds.map_or(0, |seeds| seeds.cup_only.0),
         };
         let played = season(&input, &mut self.state)?;
-        self.tie = played.manager_ties.first().map(|tie| SeasonTie {
-            round: tie.round,
-            opponent: swapped(self.clubs[tie.opponent.index()].id),
-        });
+        self.tie = played
+            .manager_ties
+            .first()
+            .zip(club)
+            .map(|(tie, club)| SeasonTie {
+                club,
+                round: tie.round,
+                opponent: swapped(self.clubs[tie.opponent.index()].id),
+            });
         self.pending = self.tie.is_some();
         let [champions, europa, conference] = holders;
         let keeps_conference_holder = played.keeps[Cup::Conference.index()];

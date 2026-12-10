@@ -41,7 +41,7 @@ use openswos_world_package_resource::{BTeams, WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
     Benches, CopaQualifying, Finance, FinanceSettings, FirstSeasonFile, NationalSeasons,
     RegionWeights, RuleSettings, SeasonEnd, SimulatedCups, StateChampionships, StateCountry,
-    SuperCups,
+    SuperCups, TieContest,
 };
 
 pub use classes::Source;
@@ -69,6 +69,7 @@ use crate::competition::league_playoffs::PlayoffRules;
 use crate::competition::national_cups::NationalCup;
 use crate::competition::schedule::Schedules;
 use crate::competition::tournament::OwnDraw;
+use crate::competition::uefa_access::CUPS;
 use crate::competition::uefa_coef::UefaSeeds;
 use crate::match_engine::rules::StoppageEra;
 use crate::sim::{GameType, ModRules};
@@ -178,6 +179,8 @@ pub struct World {
     slot_header: Option<PlayoffRef>,
     /// The contests it plays as league phases (`rules/league_phases.json`).
     league_phases: PhaseContests,
+    /// The contests of the career club's qualifying ties, a cup's each (`rules/league_phases.json`).
+    qualifying_ties: Option<[TieContest; CUPS]>,
     /// Its national and league cups' draws (`rules/national_cups.json`), in their order.
     national_cups: Vec<NationalCup>,
     /// Its UEFA coefficients' seeds, none for none.
@@ -586,6 +589,14 @@ impl World {
         &self.league_phases
     }
 
+    /// The contests of the career club's qualifying ties, the Champions League's, the Europa
+    /// League's, the Conference League's (`rules/league_phases.json`; upstream src/uefa_coef.c
+    /// `make_tie`'s ids and `kTieName`); none, it plays none.
+    #[must_use]
+    pub fn qualifying_ties(&self) -> Option<&[TieContest; CUPS]> {
+        self.qualifying_ties.as_ref()
+    }
+
     /// Its national and league cups' draws (`rules/national_cups.json`; upstream
     /// `World_Cups`), in their order.
     #[must_use]
@@ -932,6 +943,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     );
     let team_pools = groups::team_pools(rules.team_pools, &package.teams, problems);
     let league_phases = phases::league_phases(rules.league_phases, problems);
+    let qualifying_ties = phases::qualifying_ties(rules.league_phases, problems);
     let national_cups = cups
         .as_deref()
         .map(|cups| national_cups::national_cups(rules.national_cups, (&ids, cups), problems));
@@ -1003,6 +1015,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         state_contests: state_championships?.map(|(_, contests)| contests),
         slot_header: slot_header?,
         league_phases: league_phases?,
+        qualifying_ties: qualifying_ties?,
         national_cups: national_cups??,
         uefa_seeds: uefa_seeds?,
         national_seasons: package.rules.national_seasons.clone(),
@@ -2120,6 +2133,7 @@ mod tests {
         let contest = |competition, pots| rules_file::PhaseContest { competition, pots };
         package.rules.league_phases = Some(rules_file::LeaguePhases {
             contests: vec![contest(0, 4), contest(2, 6), contest(0, 6)],
+            qualifying_ties: Vec::new(),
         });
         let world = World::from_package(&package).expect("valid");
         let phases = world.league_phases();
@@ -2132,10 +2146,51 @@ mod tests {
         assert_eq!(phases.format(1), None);
         package.rules.league_phases = Some(rules_file::LeaguePhases {
             contests: vec![contest(0, 5)],
+            qualifying_ties: Vec::new(),
         });
         assert_eq!(
             problems(&package),
             ["rules/league_phases.json: contests[0].pots: 5 pots: 4 or 6"]
+        );
+    }
+
+    #[test]
+    fn a_world_s_qualifying_ties_are_one_a_cup_s_or_none() {
+        let mut package = package();
+        let tie = |competition: u8| rules_file::TieContest {
+            competition,
+            names: [format!("QUAL. {competition}"), format!("Q{competition}")],
+        };
+        let phases = |ties: Vec<rules_file::TieContest>| rules_file::LeaguePhases {
+            contests: vec![rules_file::PhaseContest {
+                competition: 0,
+                pots: 4,
+            }],
+            qualifying_ties: ties,
+        };
+        assert_eq!(
+            World::from_package(&package)
+                .expect("valid")
+                .qualifying_ties(),
+            None,
+            "none without the file"
+        );
+        package.rules.league_phases = Some(phases(Vec::new()));
+        assert_eq!(
+            World::from_package(&package)
+                .expect("valid")
+                .qualifying_ties(),
+            None,
+            "none of none"
+        );
+        package.rules.league_phases = Some(phases(vec![tie(239), tie(240), tie(241)]));
+        let world = World::from_package(&package).expect("valid");
+        let ties = world.qualifying_ties().expect("the ties");
+        assert_eq!(ties.each_ref().map(|tie| tie.competition), [239, 240, 241]);
+        package.rules.league_phases = Some(phases(vec![tie(239), tie(240)]));
+        assert_eq!(
+            problems(&package),
+            ["rules/league_phases.json: qualifying_ties: 2 contests: one a cup's, 3"]
         );
     }
 

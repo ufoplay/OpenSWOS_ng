@@ -5,7 +5,9 @@
 //! ties' points with them), then the qualifying rounds played over them (`fill`: the holders,
 //! the European Performance Spots, the seed, the career club; the lists' entrants, in order),
 //! then the records of the clubs the career club may meet in its ties that no list has, for the
-//! transfer market's pool (`post`).
+//! transfer market's pool (`post`). Then the career club's ties, one by one ([`ties`]: upstream
+//! `make_tie`, `UefaQual_SeasonTie`, `UefaQual_RestoreTie`, `UefaQual_TieDecided`,
+//! `UefaQual_Daily`, `UefaQual_RoundStringIndex`).
 //!
 //! What the season end sees lives as long as the process does in upstream's statics (the clubs'
 //! records, the input, the ranking): [`UefaQualifying`] holds it beside the career's saved
@@ -15,6 +17,7 @@
 //! as upstream's uefa_coef.c ports it).
 
 mod fill;
+mod ties;
 
 use openswos_common::TeamFileNumber;
 use thiserror::Error;
@@ -28,6 +31,7 @@ use crate::competition::uefa_coef::{CloseError, CoefWorld, Coefficients, Holders
 use crate::sim::{MatchTeam, RECORD_LEN};
 
 pub use fill::Filled;
+pub use ties::TieStep;
 
 /// The clubs of the input (`nclub`): those seen, then a slot for each title holder not seen.
 const CLUBS: usize = RECORDED + CUPS;
@@ -76,10 +80,12 @@ pub struct QualifyingWorld<'a> {
     pub play_offs: &'a [(TeamFileNumber, &'a [u8])],
 }
 
-/// The career club's first tie of the season (upstream `make_tie`'s round and opponent, the
-/// tie contest the season starts with).
+/// A tie of the career club's (upstream `make_tie`'s club, round and opponent, its contest's
+/// record kept in `s_tie`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SeasonTie {
+    /// The career club's team number when the tie was made (ours, `_selTeamNumber`).
+    pub club: u16,
     /// Its round.
     pub round: Round,
     /// The opponent's team number (ours: `{file, ordinal}`).
@@ -136,8 +142,10 @@ pub struct UefaQualifying {
     opponents: Vec<u16>,
     /// Whether the possible opponents' records are still due to the pool (`s_pend`).
     pending: bool,
-    /// The career club's first tie of the season (`s_tie`), none.
+    /// The tie kept (`s_tie`: the one its record is made of), none.
     tie: Option<SeasonTie>,
+    /// The career club's tie decided today: its winner, 0 none (`s_tieWinner`).
+    tie_winner: u16,
 }
 
 impl Default for UefaQualifying {
@@ -161,6 +169,7 @@ impl UefaQualifying {
             opponents: Vec::new(),
             pending: false,
             tie: None,
+            tie_winner: 0,
         }
     }
 
@@ -168,12 +177,6 @@ impl UefaQualifying {
     #[must_use]
     pub fn ranking(&self) -> &[TeamFileNumber] {
         &self.ranking
-    }
-
-    /// The career club's first tie of the season, none (`UefaQual_SeasonTie`'s).
-    #[must_use]
-    pub fn season_tie(&self) -> Option<SeasonTie> {
-        self.tie
     }
 
     /// A European country's season end seen (`UefaQual_Country`), while the world keeps
@@ -662,7 +665,7 @@ mod tests {
                 let club = slot.map(club_at).expect("a club seen");
                 assert!(qualifying.lists[cup.index()].contains(&club));
             }
-            assert_eq!(qualifying.season_tie(), None, "no career club");
+            assert_eq!(qualifying.tie, None, "no career club");
             assert!(!qualifying.pending);
             let mut again = qualifying.clone();
             assert!(again.post().is_empty(), "no tie: nothing due");
@@ -683,12 +686,13 @@ mod tests {
                 .find_map(|club| {
                     let (qualifying, _) = season_end(world, NO_HOLDERS, Some(club));
                     qualifying
-                        .season_tie()
+                        .season_tie(club)
                         .is_some()
                         .then_some((qualifying, club))
                 })
                 .expect("a club with a tie");
-            let tie = qualifying.season_tie().expect("a tie");
+            let tie = qualifying.season_tie(club).expect("a tie");
+            assert_eq!(tie.club, club);
             assert_eq!(qualifying.state.manager, club.swap_bytes());
             assert!(qualifying.pending);
             let opponents = qualifying.opponents.clone();

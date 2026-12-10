@@ -21,7 +21,7 @@ use openswos_world_rules_resource::{DivisionBench, TitleBench};
 use openswos_world_rules_resource::{
     FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePhases, LeaguePlayoffs,
     PhaseContest, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, TeamPool, TeamPools,
-    UefaAssociation, UefaClub, UefaSeeds, WinnersLine,
+    TieContest, UefaAssociation, UefaClub, UefaSeeds, WinnersLine,
 };
 
 use super::GLOBAL_TEAM_NUMBERS;
@@ -396,9 +396,20 @@ const FOUR_POTS: u8 = 4;
 /// See [`FOUR_POTS`].
 const SIX_POTS: u8 = 6;
 
+/// The contests of the career club's qualifying ties, a cup's each, in the cups' order: their
+/// competition ids (upstream include/comp_identity.h `COMPID_uefaTieChampionsLeague`,
+/// `COMPID_uefaTieEuropaLeague`, `COMPID_uefaTieConferenceLeague`; src/uefa_coef.c
+/// `UEFA_TIE_ID0 + c`) and names, long and short (src/uefa_coef.c `kTieName`).
+const QUALIFYING_TIES: [(u8, [&str; 2]); 3] = [
+    (239, ["QUAL. CHAMPIONS LEAGUE", "QUAL. CL"]),
+    (240, ["QUAL. EUROPA LEAGUE", "QUAL. EL"]),
+    (241, ["QUAL. CONFERENCE LEAGUE", "QUAL. UECL"]),
+];
+
 /// The world's league phases (`rules/league_phases.json`): its European cups, the Conference
 /// League's of 6 pots, the others' of 4 (upstream src/league_phase.c `LeaguePhase_StageDays`,
-/// `LeaguePhase_StageStart`).
+/// `LeaguePhase_StageStart`); the contests of the career club's qualifying ties
+/// ([`QUALIFYING_TIES`]).
 fn league_phases() -> LeaguePhases {
     LeaguePhases {
         contests: PHASE_CONTESTS
@@ -410,6 +421,13 @@ fn league_phases() -> LeaguePhases {
                 } else {
                     FOUR_POTS
                 },
+            })
+            .collect(),
+        qualifying_ties: QUALIFYING_TIES
+            .into_iter()
+            .map(|(competition, names)| TieContest {
+                competition,
+                names: names.map(str::to_owned),
             })
             .collect(),
     }
@@ -1279,6 +1297,24 @@ mod tests {
         .expect("rules");
         let details = rules.country_details.expect("details");
         assert_eq!(details.countries[0].adjective, "XAN");
+    }
+
+    #[test]
+    fn the_league_phases_name_each_cup_s_qualifying_ties() {
+        let phases = league_phases();
+        let ties: Vec<(u8, &str)> = phases
+            .qualifying_ties
+            .iter()
+            .map(|tie| (tie.competition, tie.names[1].as_str()))
+            .collect();
+        assert_eq!(
+            ties,
+            [(239, "QUAL. CL"), (240, "QUAL. EL"), (241, "QUAL. UECL")]
+        );
+        assert_eq!(
+            phases.qualifying_ties[2].names[0], "QUAL. CONFERENCE LEAGUE",
+            "its long name"
+        );
     }
 
     #[test]

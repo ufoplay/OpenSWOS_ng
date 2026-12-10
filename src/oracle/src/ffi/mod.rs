@@ -788,6 +788,10 @@ pub(crate) fn reset() {
     );
     black_box(uefa_qual::upstream_Career_AppendTeamToTmdTeamPool as unsafe extern "C-unwind" fn(_));
     black_box(
+        uefa_qual::upstream_Career_SelectEuroCupSlotIfTeamParticipates
+            as extern "C-unwind" fn(_, _) -> _,
+    );
+    black_box(
         level_cup::upstream_Career_SetCurrentCompetitionSlot
             as unsafe extern "C-unwind" fn(_, _, _, _),
     );

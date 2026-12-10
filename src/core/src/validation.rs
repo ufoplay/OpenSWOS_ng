@@ -263,6 +263,9 @@ pub enum Problem {
     /// A league phase of pots other than 4 or 6.
     #[error("{0} pots: 4 or 6")]
     PhasePots(u8),
+    /// Qualifying ties' contests other than one a cup's.
+    #[error("{0} contests: one a cup's, 3")]
+    QualifyingTies(usize),
     /// A national cup's slot other than 1 (the national cup) or 2 (the league cup).
     #[error("slot {0}: 1 or 2")]
     CupSlot(u8),

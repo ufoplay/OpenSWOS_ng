@@ -40,7 +40,7 @@ pub use file::{RulesFile, read, write};
 pub use finance::{CupPrizes, Finance, FinanceSettings};
 pub use fixtures::{CompetitionSchedule, Fixtures, Schedule};
 pub use league_groups::{GroupClub, GroupLeague, GroupLevel, LeagueGroups};
-pub use league_phases::{LeaguePhases, PhaseContest};
+pub use league_phases::{LeaguePhases, PhaseContest, TieContest};
 pub use league_playoffs::{
     FixedTiers, LeaguePlayoffs, PlayOffTexts, PlayoffLeague, PromedioClub, SecondTeam, WinnersLine,
 };

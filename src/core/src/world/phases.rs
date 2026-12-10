@@ -1,11 +1,13 @@
 //! The contests a world plays as league phases (`rules/league_phases.json`, docs/PLAN.md M5
 //! #9b6b): each its competition id and its pots, 4 or 6. Optional: a world without the file
-//! plays none.
+//! plays none. With them, the contests of the career club's qualifying ties (M8 #6g2b): none,
+//! or one a cup's.
 
-use openswos_world_rules_resource::LeaguePhases;
+use openswos_world_rules_resource::{LeaguePhases, TieContest};
 
 use super::rules::at;
 use crate::competition::league_phase::{Format, PhaseContests};
+use crate::competition::uefa_access::CUPS;
 use crate::validation::{Field, Problem, Problems};
 
 /// The pots of the four-pot format.
@@ -39,4 +41,29 @@ pub(crate) fn league_phases(
         contests.push((contest.competition, format));
     }
     valid.then(|| PhaseContests::new(contests))
+}
+
+/// The contests of the career club's qualifying ties of `file` (none without one, or of none):
+/// `None` (the fault reported) when they are not one a cup's.
+pub(crate) fn qualifying_ties(
+    file: Option<&LeaguePhases>,
+    problems: &mut Problems,
+) -> Option<Option<[TieContest; CUPS]>> {
+    let Some(file) = file else {
+        return Some(None);
+    };
+    if file.qualifying_ties.is_empty() {
+        return Some(None);
+    }
+    match <[TieContest; CUPS]>::try_from(file.qualifying_ties.clone()) {
+        Ok(ties) => Some(Some(ties)),
+        Err(ties) => {
+            let field = Field::key("qualifying_ties");
+            problems.push(
+                at::<LeaguePhases>(&field),
+                Problem::QualifyingTies(ties.len()),
+            );
+            None
+        }
+    }
 }
