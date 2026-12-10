@@ -1186,6 +1186,16 @@ functions = ["uq_season", "uq_resolve", "uq_coef", "UefaAccess_PlaceColours"]
 renamed = ["uq_coef"]
 variables = ["UQ_IN", "UQ_OUT", "UQ_S", "UQ_R", "UQ_CP", "UQ_NCP", "UQ_CUPONLY_FILE"]
 
+# The SWOS 96/97 Mod's other confederations' cups (MIT, M8 #6h2): an edition built, played up to
+# the career club's next game, its results, finished, over the spec, tables and state a test sets.
+# Its statics are the ones its calls leave for the next (the generator, the rounds' entrants, the
+# last draw, the clubs placed), zeroed before a test's first call.
+[[unit]]
+path = "src/world_conti.c"
+functions = ["ct_season", "ct_finish", "ct_result", "ct_resume"]
+variables = ["CT_SPEC", "CT_LP", "CT_IN", "CT_ST", "CT_OUT", "CT_ED", "CT_SEG"]
+statics = ["rng", "E", "EV", "EK", "EN", "taken", "D", "DV", "DK", "g_uefa"]
+
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the
 # next loaded); its other functions are the career's (M7).
 [[unit]]

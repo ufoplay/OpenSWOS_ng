@@ -3,6 +3,7 @@
 //! tables, the teams' values, the draws, a competition under way's state, a league and a cup
 //! started, and a tournament's state.
 
+pub mod conti;
 pub mod cup;
 pub mod draw;
 pub mod first_season_cup;

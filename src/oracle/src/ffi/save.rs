@@ -199,8 +199,6 @@ zero_states!(
     g_cupRecord,
     g_contiMainCup,
     RI_STATE,
-    CT_ST,
-    CT_ED,
 );
 
 /// No state the career club plays (src/states.c's reset value).

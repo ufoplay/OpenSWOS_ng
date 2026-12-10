@@ -1,12 +1,13 @@
 //! A world's other confederations' club cups (`rules/continental_cups.json`, optional), checked
 //! as upstream's engine reads them (src/world_conti.c, its tables' sizes `CT_NCUP`, `CT_NRD`,
 //! `CT_NA`, `CT_NE`): no more cups, rounds or associations than it keeps, a group stage of no
-//! more groups, clubs a group or places than its tables hold, no route to a round past a cup's
-//! table, no access place of an association past the table or of no cup, no holder's place of
-//! no cup's holder, into no cup's round, no forced place of no cup.
+//! more groups, clubs a group or places than its tables hold and none of no group or no clubs,
+//! no route to a round past a cup's table, no access place of an association past the table or
+//! of no cup, no holder's place of no cup's holder, into no cup's round, no forced place of no
+//! cup or past its table.
 
 use openswos_world_rules_resource::{
-    AccessEntrant, ContinentalCups, ContinentalRound, HolderOf, Route,
+    AccessEntrant, ContinentalCups, ContinentalRound, HolderOf, RoundKind, Route,
 };
 
 use super::rules::at;
@@ -99,12 +100,12 @@ pub(crate) fn continental_cups(
         }
     }
     if let Some(forced) = &file.forced {
-        let entry = forced
-            .entry
-            .is_none_or(|entry| rounds(entry.at.cup).is_some());
-        let second = forced
-            .second
-            .is_none_or(|second| rounds(second.cup).is_some());
+        let entry = forced.entry.is_none_or(|entry| {
+            rounds(entry.at.cup).is_some() && usize::from(entry.at.round) < ROUNDS
+        });
+        let second = forced.second.is_none_or(|second| {
+            rounds(second.cup).is_some() && usize::from(second.round) < ROUNDS
+        });
         if !entry || !second {
             push(Field::key("forced"), ContinentalLimit::Forced);
             valid = false;
@@ -118,7 +119,8 @@ pub(crate) fn continental_cups(
 fn round_limit(cup: usize, round: usize, spec: &ContinentalRound) -> Option<ContinentalLimit> {
     let groups = usize::from(spec.groups);
     let size = usize::from(spec.group_size);
-    if groups > GROUP_TABLE || size > GROUP_TABLE || groups * size > ENTRANTS {
+    let empty = spec.kind == RoundKind::Groups && (groups == 0 || size == 0);
+    if empty || groups > GROUP_TABLE || size > GROUP_TABLE || groups * size > ENTRANTS {
         return Some(ContinentalLimit::Groups(cup, round));
     }
     let routes = [spec.winners, spec.losers, spec.league_stage_to]
@@ -281,5 +283,24 @@ mod tests {
             group_place: None,
         });
         assert_eq!(problems_of(&forced), limit(ContinentalLimit::Forced));
+        forced.forced = Some(ForcedPlaces {
+            entry: None,
+            second: Some(ForcedRound { cup: 0, round: 8 }),
+            group_place: None,
+        });
+        assert_eq!(
+            problems_of(&forced),
+            limit(ContinentalLimit::Forced),
+            "a round past the table"
+        );
+        let mut empty = cups();
+        empty.cups[0].rounds[0].kind = RoundKind::Groups;
+        empty.cups[0].rounds[0].groups = 0;
+        empty.cups[0].rounds[0].group_size = 4;
+        assert_eq!(
+            problems_of(&empty),
+            limit(ContinentalLimit::Groups(0, 0)),
+            "a group stage of no groups"
+        );
     }
 }

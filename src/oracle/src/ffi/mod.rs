@@ -8,6 +8,7 @@ mod appended;
 pub(crate) mod b_team;
 pub(crate) mod calendar;
 pub(crate) mod career;
+pub(crate) mod conti;
 pub(crate) mod cup;
 pub(crate) mod cup_play;
 pub(crate) mod draw;
@@ -623,6 +624,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/uefa_access_c.rs"));
     }
 
+    /// src/world_conti.c.
+    pub(crate) mod world_conti_c {
+        include!(concat!(env!("OUT_DIR"), "/world_conti_c.rs"));
+    }
+
     /// src/swos_globals.c (data): the career's European candidates' grids.
     pub(crate) mod swos_globals_c {
         include!(concat!(env!("OUT_DIR"), "/swos_globals_c.rs"));
@@ -643,6 +649,7 @@ fn halting(call: impl FnOnce()) -> Result<(), u16> {
 pub(crate) fn reset() {
     appended::install();
     stubs::reset();
+    conti::reset();
     league_split::reset();
     league_playoffs::reset();
     league_phase::reset();
