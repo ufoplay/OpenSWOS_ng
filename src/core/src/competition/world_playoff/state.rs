@@ -157,6 +157,16 @@ pub struct EarlyRow {
     pub points: u16,
 }
 
+/// A row of a division's final table as the contests read it (`TableRow`): its club's global
+/// number and its figures, its team word among them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct TableRow {
+    /// Its club's global number (`glob`).
+    pub global: u16,
+    /// Its figures (`r`; `team` its team word).
+    pub row: EarlyRow,
+}
+
 /// A division's final table simulated early, kept for the season end (`earlyDiv`, `earlyN`,
 /// `earlyRow` at its index).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]

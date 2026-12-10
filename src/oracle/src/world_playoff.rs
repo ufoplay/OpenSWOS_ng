@@ -2,7 +2,9 @@
 //! `WorldPlayoff_WinnerOf`, `WorldPlayoff_ItalianResult`, `WorldPlayoff_StageTitle`,
 //! `WorldPlayoff_PlayedTie`, `WorldPlayoff_PlayedTitle`, `WorldPlayoff_RestoreEarlyTable`): the
 //! questions asked of a state the test writes, World 2026-27's tables answering the play-offs'
-//! specs; an early table restored into a competition the test writes.
+//! specs; an early table restored into a competition the test writes. And the contests built at
+//! the league's end (M8 #6i4: `group_tie`, `group_placement`, `c_playoff`) of a league's rules
+//! the test sets, the other groups' seasons simulated early its tables.
 
 use crate::Oracle;
 use crate::ffi;
@@ -113,6 +115,97 @@ pub struct EarlySetup {
     pub rows: Box<[[EarlyRowSetup; EARLY_ROWS]; EARLY_DIVISIONS]>,
 }
 
+/// A row of a final table (`TableRow`): its club's global number, its figures (team, played,
+/// won, drawn, lost, gf, ga, pts).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TableRowSetup {
+    /// `glob`.
+    pub global: u16,
+    /// `r` (`team` its team word).
+    pub row: EarlyRowSetup,
+}
+
+/// A division's season simulated early (`simulate_early`): the competition the stub of
+/// `Career_AutoAdvanceInternationalCompetitionFixtures` writes, its teams and their team words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlySeason {
+    /// The division simulated.
+    pub division: u16,
+    /// The competition after.
+    pub image: Box<[u8; IMAGE_LEN]>,
+    /// Its teams (their global numbers).
+    pub teams: Teams,
+    /// Their team words.
+    pub words: Vec<u16>,
+}
+
+/// The contest built (`world_playoff.c`'s static builders).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Builder {
+    /// `group_tie`.
+    GroupTie,
+    /// `group_placement`.
+    Placement,
+    /// `c_playoff`.
+    LowerPlayOff,
+}
+
+/// What a builder is given: the league's rules (`LeaguePlayoffs`' `country`, `italy` 1,
+/// `serieB`, `groupFirst`, `groups`, `spec`; the rest none), the division
+/// (`_currentDivisionIndex`, the builders' `d`), its final table, the career club's place, the
+/// test's hold (`LeaguePlayoffs_TestHeld`), the other divisions' seasons, the league cup's
+/// winner before and after it is played early.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildSetup {
+    /// `country`.
+    pub country: u8,
+    /// `serieB`, `groupFirst`, `groups`.
+    pub tiers: [u8; 3],
+    /// `spec`, its closing 0 included.
+    pub spec: Vec<u8>,
+    /// The division.
+    pub division: u16,
+    /// Its final table, by place (`team`, `pts`; `c_playoff`'s `own`).
+    pub table: Vec<TableRowSetup>,
+    /// `mine`.
+    pub mine: i32,
+    /// `LeaguePlayoffs_TestHeld`.
+    pub test_held: bool,
+    /// The other divisions' seasons.
+    pub seasons: Vec<EarlySeason>,
+    /// `WorldCups_LeagueCupWinner` before the cup is played early.
+    pub cup_winner: u16,
+    /// After (`WorldCups_PlayLeagueCupEarly`, the stub's: when none before).
+    pub early_cup_winner: u16,
+}
+
+/// The state a builder leaves (`g_worldPlayoff`'s fields the builders write) and the names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Built {
+    /// The builder's return.
+    pub result: i32,
+    /// `kind`.
+    pub kind: u8,
+    /// `n`.
+    pub count: u8,
+    /// `etp`.
+    pub penalties: u8,
+    /// `rules`.
+    pub rules: u8,
+    /// `rules2`.
+    pub final_rules: u8,
+    /// `cup`.
+    pub cup: u8,
+    /// Each entrant's `team`, `prio`, `pts`, `won`, `gf`, `place`, `group`.
+    pub entrants: Vec<(u16, u8, u16, u16, u16, u8, u8)>,
+    /// `early`, `earlyDiv`, `earlyN`, `earlyRow`.
+    pub early: EarlySetup,
+    /// `s_tieName` after, to its 0.
+    pub tie_name: Vec<u8>,
+    /// `s_pName` after, to its 0.
+    pub placement_name: Vec<u8>,
+}
+
 impl Oracle {
     /// `queries` asked of `state`, in a row: upstream's answers.
     #[must_use]
@@ -132,5 +225,11 @@ impl Oracle {
         division: u16,
     ) -> Box<[u8; IMAGE_LEN]> {
         ffi::world_playoff::restore(early, image, teams, words, division)
+    }
+
+    /// `builder` of `setup` over a reset state: the state after and the names.
+    #[must_use]
+    pub fn world_playoff_build(&mut self, builder: Builder, setup: &BuildSetup) -> Built {
+        ffi::world_playoff::build(builder, setup)
     }
 }

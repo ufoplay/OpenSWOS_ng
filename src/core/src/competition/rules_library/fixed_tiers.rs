@@ -146,6 +146,25 @@ pub fn play_off_held(third: u16, fourth: u16) -> bool {
     u32::from(third) <= u32::from(fourth) + u32::from(DIRECT_LEAD)
 }
 
+/// Whether place `at` (from 0) of a lower tier's group of `clubs` is relegated directly or a
+/// play-out place, `points` each place's (upstream `cup_out`: the Mod 4.1): the play-out places
+/// n-5 v n-2 and n-4 v n-3, each not played when 8 points or more apart.
+pub fn cup_out(clubs: usize, at: usize, points: impl Fn(usize) -> u16) -> bool {
+    if clubs < PLAY_OUT_GROUP || at < clubs - PLAY_OUT_FIRST {
+        return false;
+    }
+    let gap = |place: usize, opponent: usize| {
+        i32::from(points(clubs - place)) - i32::from(points(clubs - opponent)) < PLAY_OUT_GAP
+    };
+    if at == clubs - PLAY_OUT_FIRST {
+        return gap(PLAY_OUT_FIRST, PLAY_OUT_OPPONENT_FIRST);
+    }
+    if at == clubs - PLAY_OUT_SECOND {
+        return gap(PLAY_OUT_SECOND, PLAY_OUT_OPPONENT_SECOND);
+    }
+    true
+}
+
 /// A club of the brackets: its tier times 24 plus its place.
 type Club = usize;
 
@@ -345,24 +364,10 @@ impl Brackets<'_> {
         }
     }
 
-    /// Whether place `at` of group `group` is relegated directly or a play-out place (upstream
-    /// `cup_out`: the Mod 4.1): the play-out places n-5 v n-2 and n-4 v n-3, each not played
-    /// when 8 points or more apart.
+    /// Whether place `at` of group `group` is relegated directly or a play-out place
+    /// ([`cup_out`]).
     fn cup_out(&self, group: usize, at: usize) -> bool {
-        let clubs = self.counts[group];
-        if clubs < PLAY_OUT_GROUP || at < clubs - PLAY_OUT_FIRST {
-            return false;
-        }
-        let points = |at: usize| i32::from(self.rows[group][at].points);
-        if at == clubs - PLAY_OUT_FIRST {
-            return points(clubs - PLAY_OUT_FIRST) - points(clubs - PLAY_OUT_OPPONENT_FIRST)
-                < PLAY_OUT_GAP;
-        }
-        if at == clubs - PLAY_OUT_SECOND {
-            return points(clubs - PLAY_OUT_SECOND) - points(clubs - PLAY_OUT_OPPONENT_SECOND)
-                < PLAY_OUT_GAP;
-        }
-        true
+        cup_out(self.counts[group], at, |at| self.rows[group][at].points)
     }
 
     /// The cup winner's place in the lower tier's play-off (upstream `cup_place`): the winner
