@@ -22,7 +22,7 @@ use crate::level_cup::PlayOffsSlot;
 unsafe extern "C" {
     /// The address of `s_rec` (`CompetitionCup`).
     #[link_name = "oracle_static_ic2026_s_rec"]
-    fn tie_record() -> *mut c_void;
+    pub(super) fn tie_record() -> *mut c_void;
     /// The address of `s_extra` (`SeasonExtraLine[CAREER_MAX_SEASONS][SEASON_EXTRA_LINES]`).
     #[link_name = "oracle_static_season_extra_s_extra"]
     fn season_lines() -> *mut c_void;
@@ -41,7 +41,7 @@ const NAME_LEN: usize = 32;
 const LINE_LEN: usize = NAME_LEN + 2;
 
 /// The seasons' lines read.
-fn read_lines() -> Vec<[ExtraLineRaw; EXTRA_LINES]> {
+pub(super) fn read_lines() -> Vec<[ExtraLineRaw; EXTRA_LINES]> {
     // SAFETY: the accessors give the static's address and size, checked; plain reads of a
     // global the lock's holder owns.
     unsafe {
@@ -80,7 +80,7 @@ fn line_of(bytes: &[u8; LINE_LEN]) -> ExtraLineRaw {
 }
 
 /// The cup's state read.
-fn read_state() -> Ic2026Raw {
+pub(super) fn read_state() -> Ic2026Raw {
     // SAFETY: a plain read of a global the lock's holder owns.
     let state = unsafe { ic::upstream_g_ic2026 };
     Ic2026Raw {
@@ -95,7 +95,7 @@ fn read_state() -> Ic2026Raw {
 }
 
 /// The cup's state written.
-fn write_state(raw: &Ic2026Raw) {
+pub(super) fn write_state(raw: &Ic2026Raw) {
     // SAFETY: a plain write of a global the lock's holder owns.
     unsafe {
         let state = &raw mut ic::upstream_g_ic2026;

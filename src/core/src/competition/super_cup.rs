@@ -319,7 +319,7 @@ impl SuperCups<'_> {
 /// final four (file 35), Mexico's of its stage titles (file 60, play-offs 3 and 5), the UEFA
 /// Super Cup.
 #[cfg(test)]
-fn test_cups() -> SuperCupsData {
+pub(crate) fn test_cups() -> SuperCupsData {
     use openswos_world_rules_resource::{EntrantRule, SuperCupEntrant};
     let entrant = |rule, fallback, file, ordinal| SuperCupEntrant {
         rule,

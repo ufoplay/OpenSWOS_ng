@@ -26,7 +26,7 @@ use crate::super_cup::{
 unsafe extern "C" {
     /// The address of `s_rec` (`CompetitionCup`).
     #[link_name = "oracle_static_world_supercup_s_rec"]
-    fn tie_record() -> *mut c_void;
+    pub(super) fn tie_record() -> *mut c_void;
 }
 
 /// A club's career game (`_gameType` 4).
@@ -104,6 +104,19 @@ pub(super) unsafe fn world_super_cups(count: *mut i32) -> *const c_void {
     table
 }
 
+/// A test of the world's cups together begins: `World_SuperCups` the baked table, no top table.
+pub(super) fn begin() {
+    *playing() = Playing {
+        on: true,
+        ..Playing::default()
+    };
+}
+
+/// The test over.
+pub(super) fn end() {
+    *playing() = Playing::default();
+}
+
 /// `CupD_InSlot4`'s answer while a test runs upstream's Super Cups, else none (0).
 pub(super) fn level_cup_in_slot() -> i32 {
     playing().level_cup
@@ -141,7 +154,7 @@ pub(crate) unsafe extern "C-unwind" fn upstream_LeaguePlayoffs_TopTable(
 }
 
 /// The state read.
-fn read_state() -> SuperCupRaw {
+pub(super) fn read_state() -> SuperCupRaw {
     // SAFETY: a plain read of a global the lock's holder owns.
     let state = unsafe { sc::upstream_g_worldSuperCup };
     SuperCupRaw {
@@ -177,7 +190,7 @@ fn read_state() -> SuperCupRaw {
 }
 
 /// The state written.
-fn write_state(raw: &SuperCupRaw) {
+pub(super) fn write_state(raw: &SuperCupRaw) {
     assert_eq!(raw.kept.len(), SUPER_CUPS, "the kept clubs");
     // SAFETY: a plain write of a global the lock's holder owns.
     unsafe {

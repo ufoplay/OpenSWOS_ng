@@ -2126,33 +2126,51 @@ pub(crate) extern "C-unwind" fn WorldPlayoff_CareerLeagueEnded() -> i32 {
 
 /// Whether a world's Serie D cup's tie holds the play-offs' slot (src/world_cupd.c
 /// `CupD_InSlot4`): no world here, but its tie while a test of upstream's Super Cups sets it
-/// ([`super::super_cup`]).
+/// ([`super::super_cup`]), upstream's own while the world's cups play together
+/// ([`super::slot_cups`]).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn CupD_InSlot4() -> i32 {
+    if super::slot_cups::together() {
+        // SAFETY: the world's cups' test holds the lock, the cup's state set.
+        return unsafe { super::bindings::world_cupd_c::upstream_CupD_InSlot4() };
+    }
     super::super_cup::level_cup_in_slot()
 }
 
 /// The week of a world's Serie D cup's tie decided this season (src/world_cupd.c
 /// `CupD_DecidedWeek`): none, but the week a test of upstream's Super Cups sets
-/// ([`super::super_cup`]).
+/// ([`super::super_cup`]), upstream's own while the world's cups play together.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn CupD_DecidedWeek() -> i32 {
+    if super::slot_cups::together() {
+        // SAFETY: the world's cups' test holds the lock, the cup's state set.
+        return unsafe { super::bindings::world_cupd_c::upstream_CupD_DecidedWeek() };
+    }
     super::super_cup::level_cup_decided_week()
 }
 
 /// Whether a world's Super Cup's tie holds the play-offs' slot (src/world_supercup.c
 /// `SuperCup_InSlot4`): no world here, but a decided one giving way while a test of upstream's
-/// level cup sets it ([`super::level_cup`]).
+/// level cup sets it ([`super::level_cup`]), upstream's own while the world's cups play
+/// together.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SuperCup_InSlot4() -> i32 {
+    if super::slot_cups::together() {
+        // SAFETY: the world's cups' test holds the lock, the cups' state set.
+        return unsafe { super::bindings::world_supercup_c::upstream_SuperCup_InSlot4() };
+    }
     i32::from(super::level_cup::giving_way())
 }
 
 /// Whether the 2026 Intercontinental Cup's tie holds the play-offs' slot (src/ic2026.c
 /// `Ic2026_InSlot4`): no world here, but its tie while a test of upstream's Super Cups sets it
-/// ([`super::super_cup`]).
+/// ([`super::super_cup`]), upstream's own while the world's cups play together.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Ic2026_InSlot4() -> i32 {
+    if super::slot_cups::together() {
+        // SAFETY: the world's cups' test holds the lock, the cup's state set.
+        return unsafe { super::bindings::ic2026_c::upstream_Ic2026_InSlot4() };
+    }
     super::super_cup::first_season_cup_in_slot()
 }
 

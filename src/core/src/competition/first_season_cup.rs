@@ -299,17 +299,17 @@ impl FirstSeasonCupState {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use openswos_rng::Generator;
     use openswos_world_rules_resource::{BeforeLine, ClubStrength, FirstSeasonRound};
 
     use super::*;
 
     /// The cup's competition id in the tests.
-    const COMP_ID: u8 = 250;
+    pub(crate) const COMP_ID: u8 = 250;
 
     /// A club of the tests: file 40, its ordinal.
-    fn club(ordinal: u8) -> Club {
+    pub(crate) fn club(ordinal: u8) -> Club {
         Club { file: 40, ordinal }
     }
 
@@ -325,7 +325,7 @@ mod tests {
     }
 
     /// The tests' cup: clubs 1 v 2 at week 10, the winner v 3 at 11, the winner v 4 at 12.
-    fn data() -> FirstSeasonCupData {
+    pub(crate) fn data() -> FirstSeasonCupData {
         FirstSeasonCupData {
             comp_id: COMP_ID,
             names: ["LONG CUP".to_owned(), "CUP".to_owned()],

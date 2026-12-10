@@ -36,6 +36,7 @@ pub(crate) mod sim;
 pub(crate) mod sim_play;
 pub(crate) mod sim_result;
 pub(crate) mod sim_state;
+pub(crate) mod slot_cups;
 pub(crate) mod squad_extras;
 pub(crate) mod stage;
 pub(crate) mod stubs;

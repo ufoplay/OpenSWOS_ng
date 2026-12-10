@@ -53,6 +53,8 @@ pub mod sim_play;
 #[cfg(not(oracle_unavailable))]
 pub mod sim_result;
 #[cfg(not(oracle_unavailable))]
+pub mod slot_cups;
+#[cfg(not(oracle_unavailable))]
 pub mod split;
 #[cfg(not(oracle_unavailable))]
 pub mod squad_extras;

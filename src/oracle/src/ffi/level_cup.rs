@@ -25,10 +25,10 @@ use crate::level_cup::{
 unsafe extern "C" {
     /// The address of `s_rec` (`CompetitionCup`).
     #[link_name = "oracle_static_world_cupd_s_rec"]
-    fn tie_record() -> *mut c_void;
+    pub(super) fn tie_record() -> *mut c_void;
     /// The address of `s_cup64` (`CompetitionCup`, then 32 more clubs).
     #[link_name = "oracle_static_world_cupd_s_cup64"]
-    fn round_of_64_record() -> *mut c_void;
+    pub(super) fn round_of_64_record() -> *mut c_void;
     /// The address of `s_end` (`sr_cupd_end`).
     #[link_name = "oracle_static_world_cupd_s_end"]
     fn season_end() -> *mut c_void;
@@ -127,6 +127,20 @@ pub(super) fn start(giving_way: bool, season_row: i32) {
     };
 }
 
+/// The season's record the career's row `season_row` while a test plays.
+pub(super) fn set_season_row(season_row: i32) {
+    playing().season_row = Some(season_row);
+}
+
+/// The slots set and retired so far, in turn, taken.
+pub(super) fn take_calls() -> (Vec<(u16, CupDRecord)>, Vec<u8>) {
+    let mut playing = playing();
+    (
+        std::mem::take(&mut playing.set),
+        std::mem::take(&mut playing.retired),
+    )
+}
+
 /// The test over: the slots set and retired, in turn.
 pub(super) fn finish() -> (Vec<(u16, CupDRecord)>, Vec<u8>) {
     let mut playing = playing();
@@ -213,6 +227,10 @@ pub(crate) unsafe extern "C-unwind" fn upstream_Career_SetCurrentCompetitionSlot
     // SAFETY: the caller's.
     let record = unsafe { read_record(comp) };
     playing().set.push((slot, record));
+    if super::slot_cups::together() {
+        // SAFETY: plain writes of globals the lock's holder owns, as upstream's setter's.
+        unsafe { super::slot_cups::set_slot(comp, slot) };
+    }
 }
 
 /// A slot's state loaded from its buffer (src/career_teams.c, the cup's call): none here.
@@ -266,7 +284,7 @@ pub(crate) extern "C-unwind" fn upstream_Career_SlotInCalendar(slot: u8) -> i32 
 }
 
 /// `state` and `session` written as upstream's.
-fn write_state(state: &CupDRaw, session: &CupDSession) {
+pub(super) fn write_state(state: &CupDRaw, session: &CupDSession) {
     assert_eq!(state.results.len(), TIES, "the ties' results");
     assert_eq!(state.hosts.len(), TIES, "the ties' hosts");
     assert_eq!(state.sides.len(), SIDES, "the drawn rounds' sides");
@@ -306,7 +324,7 @@ fn write_state(state: &CupDRaw, session: &CupDSession) {
 }
 
 /// Upstream's state and session read.
-fn read_state() -> (CupDRaw, CupDSession) {
+pub(super) fn read_state() -> (CupDRaw, CupDSession) {
     // SAFETY: plain reads of globals the lock's holder owns; the accessors give the statics'
     // addresses, `s_end` its three arrays in turn.
     unsafe {
@@ -345,7 +363,7 @@ fn read_state() -> (CupDRaw, CupDSession) {
 /// # Safety
 ///
 /// The lock is held.
-unsafe fn write_setup(setup: &CupDSetup) {
+pub(super) unsafe fn write_setup(setup: &CupDSetup) {
     stubs::set_second_files(&setup.second_files);
     let mut playing = playing();
     playing.on = true;
@@ -422,7 +440,7 @@ unsafe fn write_setup(setup: &CupDSetup) {
 /// # Safety
 ///
 /// The lock is held.
-unsafe fn clear_setup() {
+pub(super) unsafe fn clear_setup() {
     stubs::set_second_files(&[]);
     *playing() = Playing::default();
     // SAFETY: the caller's: plain writes to globals the lock's holder owns.

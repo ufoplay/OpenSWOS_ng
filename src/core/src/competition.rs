@@ -19,6 +19,7 @@ pub mod running;
 pub mod schedule;
 pub mod slot;
 pub mod slot_cup;
+pub mod slot_cups;
 pub mod start;
 pub mod super_cup;
 pub mod table;
