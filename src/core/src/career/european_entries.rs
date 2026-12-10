@@ -20,6 +20,7 @@ use super::europe::{CUPS, Qualification};
 use super::state::CareerState;
 use crate::competition::cup::{CupPlayError, winners_first};
 use crate::competition::running::RunningCompetition;
+use crate::competition::uefa_access::{ALL_CUPS, Cup, HOLDER_LISTS};
 use crate::sim::RECORD_LEN;
 use crate::world::TeamNumbering;
 
@@ -415,6 +416,53 @@ pub fn draw_holders<E>(
     Ok(())
 }
 
+/// A world's qualifying rounds' entrants (`UefaQual_Fill`'s `Career_AppendTeamToEuroCupListN`):
+/// each, in order, into its cup's list (`cups`: the cups' contests) and the pool.
+///
+/// # Errors
+///
+/// The pool's halts, a list too short: the state is left part changed, as upstream's halts
+/// leave it.
+pub fn enter_qualified(
+    state: &mut CareerState,
+    qualification: &mut Qualification,
+    cups: [u8; CUPS],
+    entrants: &[(Cup, [u8; RECORD_LEN])],
+) -> Result<(), EntrantsError> {
+    for (cup, record) in entrants {
+        let at = cup.index();
+        enter(state, (qualification, cups[at], at), record)?;
+    }
+    Ok(())
+}
+
+/// The title holders joining a world's league phases (`Career_DrawEuropeanCupTeamsAndCopyGrids`'
+/// league-phase branch): none swapped, each holder's record into its list (the Champions
+/// League's and the Europa League's the Champions League's, the Conference League's the Europa
+/// League's: [`HOLDER_LISTS`]) and the pool; the Conference League's not when a list has it
+/// already (`keeps_conference_holder`).
+///
+/// # Errors
+///
+/// The pool's halts, a list too short: the state is left part changed, as upstream's halts
+/// leave it.
+pub fn enter_holders(
+    state: &mut CareerState,
+    (qualification, entrants): (&mut Qualification, &Entrants),
+    cups: [u8; CUPS],
+    keeps_conference_holder: bool,
+) -> Result<(), EntrantsError> {
+    for ((cup, &holder), list) in ALL_CUPS.iter().zip(&entrants.holders).zip(HOLDER_LISTS) {
+        if holder == NONE || (*cup == Cup::Conference && keeps_conference_holder) {
+            continue;
+        }
+        let record = *entrants.record(HOLDERS + cup.index())?;
+        let at = list.index();
+        enter(state, (qualification, cups[at], at), &record)?;
+    }
+    Ok(())
+}
+
 /// The league's places cached (`DIY_CachePrimaryQualifiedTeamsGrid`: nine, fewer when the league
 /// has fewer teams).
 const PRIMARY_PLACES: u16 = 9;
@@ -684,6 +732,59 @@ mod tests {
         remove_from_pool(&mut state, of(ITALY, 2));
         remove_from_pool(&mut state, of(ITALY, 2));
         assert_eq!(state.scalars.tmd_team_count, 1);
+    }
+
+    #[test]
+    fn the_qualifying_rounds_entrants_join_their_lists_in_order() {
+        let mut state = pool_state();
+        let mut qualification = places_of([0; CUPS]);
+        let entrants = [
+            (Cup::Europa, record(of(ITALY, 1), 1)),
+            (Cup::Champions, record(of(SPAIN, 2), 1)),
+            (Cup::Europa, record(of(HOME, 3), 1)),
+        ];
+        enter_qualified(&mut state, &mut qualification, [2, 0, 1], &entrants).expect("entered");
+        assert_eq!(qualification.qualified, [1, 2, 0]);
+        assert_eq!(list(&state, 2, 1), [of(SPAIN, 2)]);
+        assert_eq!(list(&state, 0, 2), [of(ITALY, 1), of(HOME, 3)]);
+        assert_eq!(state.scalars.tmd_team_count, 3);
+        assert_eq!(
+            enter_qualified(&mut state, &mut qualification, [2, 0, 1], &entrants[..1]),
+            Err(EntrantsError::Halt(IN_POOL))
+        );
+    }
+
+    #[test]
+    fn the_holders_join_the_league_phases_none_swapped() {
+        let mut entrants = italy();
+        entrants.holders = [of(SPAIN, 1), NONE, of(HOME, 2)];
+        entrants.records[HOLDERS] = record(of(SPAIN, 1), 2);
+        entrants.records[HOLDERS + 2] = record(of(HOME, 2), 2);
+        let mut state = pool_state();
+        let mut qualification = places_of([0; CUPS]);
+        enter_holders(
+            &mut state,
+            (&mut qualification, &entrants),
+            [0, 1, 2],
+            false,
+        )
+        .expect("entered");
+        assert_eq!(
+            qualification.qualified,
+            [1, 1, 0],
+            "the Conference's the Europa's"
+        );
+        assert_eq!(list(&state, 0, 1), [of(SPAIN, 1)]);
+        assert_eq!(list(&state, 1, 1), [of(HOME, 2)]);
+        assert_eq!(state.teams.tmd[1], entrants.records[HOLDERS + 2]);
+        let mut state = pool_state();
+        let mut qualification = places_of([0; CUPS]);
+        entrants.holders[1] = of(ITALY, 4);
+        entrants.records[HOLDERS + 1] = record(of(ITALY, 4), 3);
+        enter_holders(&mut state, (&mut qualification, &entrants), [0, 1, 2], true)
+            .expect("entered");
+        assert_eq!(qualification.qualified, [2, 0, 0], "the Conference's kept");
+        assert_eq!(list(&state, 0, 2), [of(SPAIN, 1), of(ITALY, 4)]);
     }
 
     #[test]

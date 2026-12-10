@@ -9,8 +9,8 @@ use super::places::{CODES, Coefficients, Entry, list, rebalance};
 use super::rounds::{Lcg, Rounds, seeded_before};
 use super::state::{MARK, QualifyingState, Resolution};
 use super::{
-    ALL_CUPS, CUPS, Club, Cup, HolderStatus, Input, LEAGUE_PHASE_CLUBS, MANAGER_TIES,
-    QualifyingError, RANK_SLOTS, Round, Season,
+    ALL_CUPS, CUPS, Club, Cup, HOLDER_LISTS, HolderStatus, Input, LEAGUE_PHASE_CLUBS, MANAGER_TIES,
+    QualifyingError, RANK_SLOTS, RECORDED, Round, Season,
 };
 
 /// The rounds in their playing order (`SCHED`): its weeks' rounds, the first round's first.
@@ -44,12 +44,6 @@ const SCHEDULE: [&[Round]; 4] = [
 /// League's and the Europa League's the Champions League's, the Conference League's the Europa
 /// League's.
 const HOLDER_PHASES: [Round; CUPS] = [Round::ClLs, Round::ClLs, Round::ElLs];
-
-/// The list each title holder is appended to at the season's end (`ROUTE`).
-const HOLDER_LISTS: [Cup; CUPS] = [Cup::Champions, Cup::Champions, Cup::Europa];
-
-/// The clubs with a record (`s_rec[550]`): a stand-in or a list's fill-in is one of them.
-const RECORDED: usize = 550;
 
 /// The career club's results' sequences walked for its possible opponents (2⁶).
 const SEQUENCES: u32 = 64;

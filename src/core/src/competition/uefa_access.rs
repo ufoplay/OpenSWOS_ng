@@ -269,6 +269,16 @@ pub enum Cup {
 /// The cups, in upstream's order.
 pub const ALL_CUPS: [Cup; CUPS] = [Cup::Champions, Cup::Europa, Cup::Conference];
 
+/// The list each title holder is appended to at the season's end (`ROUTE`): the Champions
+/// League's and the Europa League's the Champions League's, the Conference League's the Europa
+/// League's.
+pub const HOLDER_LISTS: [Cup; CUPS] = [Cup::Champions, Cup::Champions, Cup::Europa];
+
+/// The clubs seen with a record (`s_rec[550]`, `UQREC`): an association's 10 slots by rank, its
+/// top 9 then its cup winner; a stand-in or a list's fill-in is one of them, a title holder past
+/// them none.
+pub const RECORDED: usize = 550;
+
 impl Cup {
     /// Its index (0 to 2).
     #[must_use]

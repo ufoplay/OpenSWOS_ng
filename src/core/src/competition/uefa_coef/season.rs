@@ -179,7 +179,8 @@ impl Coefficients {
 
     /// The season closed at its end (upstream `close_season`, the first European country's
     /// `UefaQual_Country`), once a season: each final's winner (its holder now, `holders`) 2
-    /// points; the qualifying ties' points (`qualifying`, the career's: M7); the ranking taken
+    /// points; the qualifying ties' points (`qualifying`: `uq_coef`, asked only when the season
+    /// closes, as it clears the bracket it counts); the ranking taken
     /// (returned: the access list's, before this season enters the ring); each association's
     /// season its units over its clubs, into the ring; each club's season's units into the
     /// ring, a club with none left in it dropped; the ring moved on. None when the world keeps no
@@ -193,7 +194,7 @@ impl Coefficients {
         &mut self,
         world: &CoefWorld<'_>,
         holders: Holders,
-        qualifying: &[QualifyingPoints],
+        qualifying: impl FnOnce() -> Vec<QualifyingPoints>,
     ) -> Result<Option<Vec<TeamFileNumber>>, CloseError> {
         if !self.ok(world, CHAMPIONS_LEAGUE) || self.done != 0 {
             return Ok(None);
@@ -210,7 +211,7 @@ impl Coefficients {
             }
             self.finals[cup] = [0; FINALISTS];
         }
-        for points in qualifying {
+        for points in qualifying() {
             self.add(world, points.team, u32::from(points.units));
             if points.counted {
                 let association = world.association(points.team);
@@ -373,7 +374,7 @@ mod tests {
             },
         ];
         let ranking = state
-            .close_season(&world, [holder, 0, 0], &qualifying)
+            .close_season(&world, [holder, 0, 0], || qualifying.to_vec())
             .expect("the ring within its 5");
         assert_eq!(
             ranking,
@@ -397,7 +398,7 @@ mod tests {
             Some((0, [20, 20, 20, 20, 76]))
         );
         assert_eq!(
-            state.close_season(&world, [holder, 0, 0], &qualifying),
+            state.close_season(&world, [holder, 0, 0], || unreachable!("closed")),
             Ok(None),
             "once a season"
         );
@@ -422,7 +423,7 @@ mod tests {
         });
         state.ring = 2;
         assert!(matches!(
-            state.close_season(&world, [0; CUPS], &[]),
+            state.close_season(&world, [0; CUPS], Vec::new),
             Ok(Some(_))
         ));
         let kept: Vec<u16> = state.clubs.iter().map(|club| club.team).collect();
@@ -443,11 +444,14 @@ mod tests {
             phases: false,
             ..world
         };
-        assert_eq!(state.close_season(&off, [0; CUPS], &[]), Ok(None));
+        assert_eq!(
+            state.close_season(&off, [0; CUPS], || unreachable!("no coefficients")),
+            Ok(None)
+        );
         assert!(state.ok(&world, 0));
         state.ring = 5;
         assert_eq!(
-            state.close_season(&world, [0; CUPS], &[]),
+            state.close_season(&world, [0; CUPS], || unreachable!("past the ring")),
             Err(CloseError::RingPastSeasons(5))
         );
         assert_eq!(state.done, 0);

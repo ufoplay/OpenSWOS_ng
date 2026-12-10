@@ -59,5 +59,6 @@ pub mod training;
 pub mod transfer;
 pub mod trialist;
 pub mod trophies;
+pub mod uefa_qualifying;
 pub mod wages;
 pub mod world_money;

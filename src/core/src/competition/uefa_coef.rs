@@ -314,6 +314,13 @@ impl Coefficients {
         (self.club_coefficient(world, team) << KEY_SHIFT).wrapping_add(value.min(KEY_VALUE_MAX))
     }
 
+    /// The associations ranked now, best first (upstream `rank`: the seeds' first 64 by their
+    /// 5 seasons, the pack's order on a tie), as the state stands.
+    #[must_use]
+    pub fn ranking(&self, world: &CoefWorld<'_>) -> Vec<TeamFileNumber> {
+        world.ranking(&self.seasons)
+    }
+
     /// The rank of association `country` now, from 1, 0 none (upstream
     /// `UefaCoef_AssociationRank`, a league table's European places). Faithful to the original:
     /// read as the state stands, not made from the seeds.
@@ -322,8 +329,7 @@ impl Coefficients {
         if !world.on() {
             return 0;
         }
-        world
-            .ranking(&self.seasons)
+        self.ranking(world)
             .iter()
             .position(|&ranked| ranked == country)
             .map_or(0, |at| i32::try_from(at).expect("64 associations") + 1)

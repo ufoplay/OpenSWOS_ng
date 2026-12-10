@@ -11,7 +11,7 @@ use crate::uefa_access::{
 };
 
 /// `state` as upstream's.
-fn write_state(state: &QualState) -> Box<access::uq_state> {
+pub(super) fn write_state(state: &QualState) -> Box<access::uq_state> {
     // SAFETY: `uq_state` is plain integers: all zeros is a value of it.
     let mut s: Box<access::uq_state> = Box::new(unsafe { std::mem::zeroed() });
     s.mark = state.mark;
@@ -33,7 +33,7 @@ fn write_state(state: &QualState) -> Box<access::uq_state> {
 }
 
 /// Upstream's state read.
-fn read_state(s: &access::uq_state) -> QualState {
+pub(super) fn read_state(s: &access::uq_state) -> QualState {
     QualState {
         mark: s.mark,
         m: s.m,

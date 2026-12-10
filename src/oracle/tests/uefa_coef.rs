@@ -326,7 +326,7 @@ fn port(world: &CoefWorld<'_>, state: &mut Coefficients, op: &CoefOp) -> CoefAns
                 })
                 .collect();
             let closed = state
-                .close_season(world, *holders, &points)
+                .close_season(world, *holders, || points)
                 .expect("the ring within its 5");
             CoefAnswer::Closed(
                 closed.map(|ranking| ranking.iter().map(|country| country.0).collect()),

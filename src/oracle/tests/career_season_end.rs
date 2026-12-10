@@ -28,10 +28,12 @@ use openswos_core::career::season_end::{
 use openswos_core::career::season_scratch::{GLOBAL_TEAM_NUMBERS, Scratch, ScratchError};
 use openswos_core::career::selection::SelectionError;
 use openswos_core::career::state::Contests;
+use openswos_core::career::uefa_qualifying::{Filled, UefaQualifyingError};
 use openswos_core::competition::league::PlayError;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::start::Pitch;
 use openswos_core::competition::table::TableTeams;
+use openswos_core::sim::RECORD_LEN;
 use openswos_oracle::Oracle;
 use season_harness::{
     CLUB, FileClubs, ORDINAL_OFFSET, SEASONAL, Setting, WORLD, compare, files_of, no_adjust,
@@ -80,6 +82,22 @@ impl SeasonEndComponents for Recorded {
     fn decide(&mut self, _: TeamFileNumber, _: &[u8], _: &mut [u8]) {}
 
     fn holders_ended(&mut self, _: [u16; 3]) {}
+
+    fn uefa_country(
+        &mut self,
+        _: &[[u8; RECORD_LEN]],
+        _: [u16; 3],
+    ) -> Result<(), UefaQualifyingError> {
+        Ok(())
+    }
+
+    fn uefa_fill(&mut self, _: [u16; 3], _: Option<u16>) -> Result<Filled, UefaQualifyingError> {
+        Ok(Filled::default())
+    }
+
+    fn uefa_post(&mut self) -> Vec<[u8; RECORD_LEN]> {
+        Vec::new()
+    }
 
     fn continental_season_end(&mut self) {}
 

@@ -222,7 +222,39 @@ fn world_2627<T>(call: impl FnOnce() -> T, none: T) -> T {
     }
 }
 
-/// The world's leagues' play-off rules (src/world_baked.c `World_LeaguePlayoffs`).
+/// The leagues' play-off rules a test sets (`set_league_playoffs`): their specs' bytes and the
+/// rules over them; none, the world's.
+static mut LEAGUE_PLAYOFFS: Option<(
+    Vec<Vec<u8>>,
+    Vec<super::bindings::world_data_c::LeaguePlayoffs>,
+)> = None;
+
+/// The leagues' play-off rules `World_LeaguePlayoffs` answers: each league's file and spec, the
+/// rest of its rules none; none, the world's again.
+pub(crate) fn set_league_playoffs(leagues: Option<&[(u8, Vec<u8>)]>) {
+    let set = leagues.map(|leagues| {
+        let specs: Vec<Vec<u8>> = leagues.iter().map(|(_, spec)| spec.clone()).collect();
+        let rules = leagues
+            .iter()
+            .zip(&specs)
+            .map(|(&(country, _), spec)| {
+                // SAFETY: the rules are integers and pointers: all zeros is a value of them
+                // (none of the pointers read past the spec's).
+                let mut rules: super::bindings::world_data_c::LeaguePlayoffs =
+                    unsafe { std::mem::zeroed() };
+                rules.country = country;
+                rules.spec = spec.as_ptr();
+                rules
+            })
+            .collect();
+        (specs, rules)
+    });
+    // SAFETY: a plain write of a global the lock's holder owns, read by upstream's calls only.
+    unsafe { LEAGUE_PLAYOFFS = set };
+}
+
+/// The world's leagues' play-off rules (src/world_baked.c `World_LeaguePlayoffs`): a test's,
+/// else World 2026-27's while its tables answer.
 ///
 /// # Safety
 ///
@@ -231,8 +263,13 @@ fn world_2627<T>(call: impl FnOnce() -> T, none: T) -> T {
 pub(crate) unsafe extern "C-unwind" fn World_LeaguePlayoffs(
     count: *mut i32,
 ) -> *const super::bindings::world_data_c::LeaguePlayoffs {
-    // SAFETY: the caller's; the accessor writes the count it answers with.
+    // SAFETY: the caller's; the accessor writes the count it answers with; a plain read of a
+    // global the lock's holder owns.
     unsafe {
+        if let Some((_, rules)) = (&raw const LEAGUE_PLAYOFFS).as_ref().expect("a global") {
+            *count = i32::try_from(rules.len()).expect("a few leagues");
+            return rules.as_ptr();
+        }
         *count = 0;
         world_2627(
             || super::bindings::world_data_c::WorldData2627_LeaguePlayoffs(count),

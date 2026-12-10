@@ -49,6 +49,7 @@ pub(crate) mod team_pool;
 pub(crate) mod tournament;
 pub(crate) mod uefa_access;
 pub(crate) mod uefa_coef;
+pub(crate) mod uefa_qual;
 pub(crate) mod unpack;
 pub(crate) mod world_finance;
 pub(crate) mod world_rules;
@@ -782,6 +783,10 @@ pub(crate) fn reset() {
     black_box(stubs::WorldRules_CpuDay as extern "C-unwind" fn());
     black_box(stubs::WorldRules_GkAfterMatch as extern "C-unwind" fn(_, _));
     black_box(level_cup::upstream_Career_RetireSlotCalendarEntries as extern "C-unwind" fn(_));
+    black_box(
+        uefa_qual::upstream_Career_AppendTeamToEuroCupListN as unsafe extern "C-unwind" fn(_, _),
+    );
+    black_box(uefa_qual::upstream_Career_AppendTeamToTmdTeamPool as unsafe extern "C-unwind" fn(_));
     black_box(
         level_cup::upstream_Career_SetCurrentCompetitionSlot
             as unsafe extern "C-unwind" fn(_, _, _, _),

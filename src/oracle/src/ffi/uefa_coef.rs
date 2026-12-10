@@ -52,6 +52,16 @@ static mut QUALIFYING_POINTS: Vec<(u16, u8, bool)> = Vec::new();
 /// A byte `World_LeaguePhaseCups` points at: its callers here only test the pointer.
 static mut PHASE_CUPS: u8 = 0;
 
+/// Whether `uq_coef` is the Mod's own over `UQ_S` (a test of the qualifying's season end), not
+/// the test's points.
+static mut REAL_QUALIFYING_POINTS: bool = false;
+
+/// Whether `uq_coef` is the Mod's own (`upstream_uq_coef`) until [`reset`].
+pub(super) fn set_real_qualifying_points(real: bool) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    unsafe { REAL_QUALIFYING_POINTS = real };
+}
+
 /// The world's coefficients' seeds (src/world_baked.c `World_UefaSeeds`): the test's, none
 /// for none.
 #[unsafe(no_mangle)]
@@ -94,8 +104,13 @@ pub(crate) unsafe extern "C-unwind" fn World_LeaguePhaseCups(
 /// team word the Mod's (its bytes swapped).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn uq_coef() {
-    // SAFETY: plain writes of globals the lock's holder owns; the points fit `UQ_CP`.
+    // SAFETY: plain writes of globals the lock's holder owns; the points fit `UQ_CP`. The Mod's
+    // own reads `UQ_S`, which its caller set.
     unsafe {
+        if REAL_QUALIFYING_POINTS {
+            access::upstream_uq_coef();
+            return;
+        }
         let points = (&raw const QUALIFYING_POINTS).as_ref().expect("a global");
         let all = (&raw mut access::UQ_CP).as_mut().expect("a global");
         for (slot, &(team, units, counted)) in all.iter_mut().zip(points.iter().take(QUALIFYING)) {
@@ -107,12 +122,13 @@ pub(crate) extern "C-unwind" fn uq_coef() {
     }
 }
 
-/// Nothing set: no seeds, no league phases, no qualifying points.
+/// Nothing set: no seeds, no league phases, no qualifying points (the test's).
 pub(crate) fn reset() {
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe {
         SEEDS = None;
         PHASES = false;
+        REAL_QUALIFYING_POINTS = false;
         (&raw mut QUALIFYING_POINTS)
             .as_mut()
             .expect("a global")
@@ -187,7 +203,7 @@ pub(super) fn write_state(state: &CoefState) {
 }
 
 /// `g_uefaCoef` read.
-fn read_state() -> CoefState {
+pub(super) fn read_state() -> CoefState {
     // SAFETY: a plain read of a global the lock's holder owns.
     let c = unsafe { (&raw const coef::g_uefaCoef).as_ref() }.expect("a global");
     CoefState {

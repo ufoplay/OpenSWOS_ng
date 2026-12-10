@@ -1106,7 +1106,9 @@ statics = ["s_places", "s_et", "s_kickoff", "league_match", "s_fr", "s_frNext", 
 # A world's UEFA coefficients (M5 #9b8b): the league phases' points, a club's coefficient, the
 # pot key, the associations' ranking, the season's close (`close_season` through the oracle's
 # accessor). The functions the oracle's stubs answer the other units with are renamed
-# `upstream_*`; the qualifying (`UefaQual_*`) is the career's (M7).
+# `upstream_*`. The qualifying's season end (M8 #6g2a: `UefaQual_Country`, `_Fill`, `_Post`)
+# over the statics it keeps; its appends to the cups' lists and the pool renamed too, the
+# oracle's recording them (`ffi::uefa_qual`).
 [[unit]]
 path = "src/uefa_coef.c"
 functions = [
@@ -1119,6 +1121,11 @@ functions = [
     "UefaCoef_Result",
     "UefaCoef_PhaseEnd",
     "UefaCoef_Draw",
+    "UefaQual_Country",
+    "UefaQual_Fill",
+    "UefaQual_Post",
+    "UefaQual_Listed",
+    "UefaQual_KeepsUeclHolder",
 ]
 renamed = [
     "UefaCoef_On",
@@ -1130,14 +1137,28 @@ renamed = [
     "UefaCoef_Draw",
     "UefaQual_TieDecided",
     "UefaQual_RoundStringIndex",
+    "Career_AppendTeamToEuroCupListN",
+    "Career_AppendTeamToTmdTeamPool",
 ]
 variables = [
     "g_uefaCoef",
+    "g_uqState",
     "_euroCupTitleHolderTeamId",
     "_cupWinnersCupTitleHolderTeamId",
     "_uefaCupTitleHolderTeamId",
 ]
-statics = ["close_season", "s_rankC", "s_rankN"]
+types = ["CompetitionCup"]
+statics = [
+    "close_season",
+    "s_rankC",
+    "s_rankN",
+    "s_rec",
+    "s_on",
+    "s_keepUecl",
+    "s_pend",
+    "s_listed",
+    "s_tie",
+]
 
 # The SWOS 96/97 Mod's qualifying rounds (MIT, M8 #6g1): a season, the career club's next tie,
 # the ties' points, a league table's places' colours over the input and state a test sets.

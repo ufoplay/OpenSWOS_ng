@@ -6,9 +6,11 @@
 use openswos_common::TeamFileNumber;
 use openswos_core::career::europe::EuropeanSeeds;
 use openswos_core::career::season_end::{Finished, FinishedKind, SeasonEndComponents};
+use openswos_core::career::uefa_qualifying::{Filled, UefaQualifyingError};
 use openswos_core::competition::league::PlayError;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::table::TableTeams;
+use openswos_core::sim::RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::play::FinishedCall;
 
@@ -44,6 +46,22 @@ impl SeasonEndComponents for Recorded {
     fn decide(&mut self, _: TeamFileNumber, _: &[u8], _: &mut [u8]) {}
 
     fn holders_ended(&mut self, _: [u16; 3]) {}
+
+    fn uefa_country(
+        &mut self,
+        _: &[[u8; RECORD_LEN]],
+        _: [u16; 3],
+    ) -> Result<(), UefaQualifyingError> {
+        Ok(())
+    }
+
+    fn uefa_fill(&mut self, _: [u16; 3], _: Option<u16>) -> Result<Filled, UefaQualifyingError> {
+        Ok(Filled::default())
+    }
+
+    fn uefa_post(&mut self) -> Vec<[u8; RECORD_LEN]> {
+        Vec::new()
+    }
 
     fn continental_season_end(&mut self) {}
 

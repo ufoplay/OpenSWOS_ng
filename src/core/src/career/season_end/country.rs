@@ -24,6 +24,7 @@ use crate::career::season_scratch::{Scratch, ScratchError, gather_qualified};
 use crate::career::selection::Spec;
 use crate::career::state::{CareerState, CareerStateError};
 use crate::career::team_file::TeamFiles;
+use crate::career::uefa_qualifying::{Filled, UefaQualifyingError};
 use crate::competition::cup::{CupPlayError, WorldKnockout};
 use crate::competition::league::PlayError;
 use crate::competition::league::WorldDivision;
@@ -33,6 +34,7 @@ use crate::competition::slot::{SLOT_LEN, SlotBuffer};
 use crate::competition::start::Pitch;
 use crate::competition::table::TableTeams;
 use crate::competition::tournament::{NextStageError, TournamentState};
+use crate::sim::RECORD_LEN;
 use crate::world::{
     CompetitionRef, Cup, CupRef, LeagueRef, PlayoffRef, Source, TableContent, World,
 };
@@ -110,6 +112,33 @@ pub trait SeasonEndComponents {
     /// The European cups' holders before their next draw (`SuperCup_HoldersEnded`: the
     /// champions' cup's, the cup winners' cup's, the UEFA Cup's, none for none).
     fn holders_ended(&mut self, holders: [u16; 3]);
+    /// A European country's season ended in a world with league phases (`UefaQual_Country`):
+    /// the season end's qualified teams' records (its top 9, then its cup winner's), the cups'
+    /// title holders.
+    ///
+    /// # Errors
+    ///
+    /// The qualifying's.
+    fn uefa_country(
+        &mut self,
+        records: &[[u8; RECORD_LEN]],
+        holders: [u16; 3],
+    ) -> Result<(), UefaQualifyingError>;
+    /// The countries' seasons ended in a world with league phases (`UefaQual_Fill`): the
+    /// qualifying rounds played, the cups' title holders `holders`, the career club `club` (none
+    /// for a national coach's career); the lists' entrants.
+    ///
+    /// # Errors
+    ///
+    /// The qualifying's.
+    fn uefa_fill(
+        &mut self,
+        holders: [u16; 3],
+        club: Option<u16>,
+    ) -> Result<Filled, UefaQualifyingError>;
+    /// The season's update done in a world with league phases (`UefaQual_Post`): the records
+    /// of the career club's possible opponents no list has, for the transfer market's pool.
+    fn uefa_post(&mut self) -> Vec<[u8; RECORD_LEN]>;
     /// The countries' seasons ended, the European cups not yet drawn (`Conti_SeasonEnd`: a
     /// world's other confederations' cups' next editions).
     fn continental_season_end(&mut self);
@@ -145,6 +174,22 @@ impl SeasonEndComponents for NoSeasonEndComponents {
     fn decide(&mut self, _: TeamFileNumber, _: &[u8], _: &mut [u8]) {}
 
     fn holders_ended(&mut self, _: [u16; 3]) {}
+
+    fn uefa_country(
+        &mut self,
+        _: &[[u8; RECORD_LEN]],
+        _: [u16; 3],
+    ) -> Result<(), UefaQualifyingError> {
+        Ok(())
+    }
+
+    fn uefa_fill(&mut self, _: [u16; 3], _: Option<u16>) -> Result<Filled, UefaQualifyingError> {
+        Ok(Filled::default())
+    }
+
+    fn uefa_post(&mut self) -> Vec<[u8; RECORD_LEN]> {
+        Vec::new()
+    }
 
     fn continental_season_end(&mut self) {}
 
@@ -240,6 +285,9 @@ pub enum SeasonEndError {
     /// The manager's record of the season.
     #[error(transparent)]
     SeasonRecord(#[from] SeasonRecordError),
+    /// A world's qualifying rounds.
+    #[error(transparent)]
+    Qualifying(#[from] UefaQualifyingError),
 }
 
 /// A country's competitions advanced from their records: the competition under way and the
