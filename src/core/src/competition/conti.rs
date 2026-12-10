@@ -1,4 +1,4 @@
-//! A world's other confederations' club cups (docs/PLAN.md M8 #6h2; upstream src/world_conti.c,
+//! A world's other confederations' club cups (docs/PLAN.md M8 #6h2-#6h3; upstream src/world_conti.c,
 //! include/world_conti.h, ported from the SWOS 96/97 Mod's tools/conti.c, Copyright (c) 2026
 //! Davide Lorigliola, MIT licence: "Permission is hereby granted, free of charge, to any person
 //! obtaining a copy of this software and associated documentation files (the "Software"), to deal
@@ -11,22 +11,30 @@
 //!
 //! The cups are the world's data ([`ContinentalCups`]): their rounds (knockouts, group stages),
 //! draws, routes (winners, losers, group places into another round, possibly of another cup),
-//! the access places per association and the holders' places. [`Conti::season`] builds the next
-//! edition of every cup from the world's tables ([`Input`], filled per country at the season
-//! end): its entrants (the access), kept with the career ([`Edition`]), then every round in
+//! the access places per association and the holders' places. The season end fills the world's
+//! tables ([`Input`]) country by country ([`Conti::begin`], [`Conti::table_words`],
+//! [`Conti::country`]), then [`Conti::go`] ([`Conti::season`]) builds the next edition of every
+//! cup from them: its entrants (the access), kept with the career ([`Edition`]), then every round in
 //! calendar order, draws seeded by the confederation's ranking, matches simulated by strength, up
 //! to the career club's next game ([`Segment`]). Each of its results ([`Conti::result`]) plays
-//! the edition again from the start, the club's games as it played them; the season end's
-//! [`Conti::finish`] plays it to its end, its winners the next edition's holders ([`Holders`]).
+//! the edition again from the start, the club's games as it played them; in its cup's game
+//! contest its rounds ([`Conti::game_in`]) and its group's place ([`Conti::group_place`],
+//! [`Conti::group_end`]). The season end's [`Conti::finish`] plays it to its end, its winners
+//! the next edition's holders ([`Holders`]).
 //!
 //! [`Conti`] holds upstream's globals (`CT_IN`, `CT_ST`, `CT_OUT`, `CT_ED`, `CT_SEG`, `CT_LP`)
 //! and the statics its calls leave for the next (the generator, the rounds' entrants, the last
-//! draw, the clubs placed): a session keeps one.
+//! draw, the clubs placed, the last table): a session keeps one.
 
 mod access;
+mod contest;
 mod draw;
 mod edition;
 mod round;
+mod season_end;
+
+pub use contest::ContestGroups;
+pub use season_end::{TOP_RECORDS, contest_id, record_strength};
 
 use openswos_world_rules_resource::{Club, ContinentalCups, ContinentalRound, RoundKind, TieLevel};
 
@@ -330,6 +338,10 @@ struct Work {
     taken: Box<[bool; CLUBS + 1]>,
     /// The last draw (`D`, `DV`, `DK`): its places past a draw's own are an earlier one's.
     drawn: [Slot; ENTRANTS],
+    /// The last top division's final table, team words (`TAB`).
+    table: [u16; LEAGUE_PLACES],
+    /// Its clubs (`ntab`).
+    table_count: usize,
 }
 
 impl Default for Work {
@@ -340,6 +352,8 @@ impl Default for Work {
             counts: [[0; ROUNDS]; CUPS],
             taken: Box::new([false; CLUBS + 1]),
             drawn: [Slot::default(); ENTRANTS],
+            table: [0; LEAGUE_PLACES],
+            table_count: 0,
         }
     }
 }
@@ -377,6 +391,12 @@ impl Conti {
     #[must_use]
     pub const fn rng(&self) -> u32 {
         self.work.rng
+    }
+
+    /// The last top division's final table caught, team words (`TAB`, `ntab`).
+    #[must_use]
+    pub fn table(&self) -> &[u16] {
+        &self.work.table[..self.work.table_count]
     }
 }
 

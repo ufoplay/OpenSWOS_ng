@@ -6,20 +6,26 @@
 //! (none, a champion, any club), the contests' lists, now and then a forced place. A run of
 //! calls: the first season end's finish now and then, an edition built, the career club's
 //! results, a resume, the edition finished, the next built. The state after each call alike:
-//! the tables, holders, edition played, edition kept, segment, lists and generator. Without the
-//! completed package (`just world_complete_2627`) the check is skipped; without upstream's
-//! checkout the oracle is not built and these tests are not either.
+//! the tables, holders, edition played, edition kept, segment, lists and generator. The season
+//! end's calls and the game contest's hooks: [`season_end`]. Without the completed package
+//! (`just world_complete_2627`) the check is skipped; without upstream's checkout the oracle is
+//! not built and these tests are not either.
 #![cfg(not(oracle_unavailable))]
+
+#[path = "conti/season_end.rs"]
+mod season_end;
 
 use std::sync::LazyLock;
 
 use openswos_core::World;
 use openswos_core::competition::conti::{
-    Conti, EditionResult, HOLDERS_MARK, SeenClub, Segment, team_word,
+    ContestGroups, Conti, EditionResult, HOLDERS_MARK, SeenClub, Segment, TOP_RECORDS, contest_id,
+    team_word,
 };
+use openswos_core::sim::RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::conti::{
-    ContiCall, ContiClub, ContiEdition, ContiOut, ContiSegment, ContiState,
+    ContiCall, ContiClub, ContiEdition, ContiOut, ContiReply, ContiSegment, ContiState, GROUP_LIST,
 };
 use openswos_test_utils::world_2026_27_completed_path;
 use openswos_world_package_resource::{PackageFiles, WorldPackage};
@@ -58,8 +64,11 @@ const REPLACING: u8 = 0x80;
 /// The trailing bytes of a spec: the forced group place, the second cup and its round.
 const FORCED_TAIL: usize = 3;
 
-/// No team word.
+/// No team word; no next round (`ct_gamein`'s `nx`).
 const NO_WORD: u16 = 0xFFFF;
+
+/// A group end's list's empty place.
+const NO_ROW: u8 = 0xFF;
 
 /// A scaled strength's bits (an edition's entrant's).
 const SLOT_SHIFT: u32 = 12;
@@ -72,6 +81,9 @@ const LIVE_BIT: u8 = 0x40;
 
 /// A club record's strength at most (16 players' values).
 const STRENGTH: u32 = 4100;
+
+/// A forced group place at most.
+const GROUP_PLACES: u8 = 4;
 
 /// A case's random tables' generator (xorshift), from proptest's seed.
 struct Tables(u64);
@@ -111,7 +123,8 @@ struct Case {
     results: Vec<u32>,
     /// The next edition built after the finish.
     next: bool,
-    /// The forced places: none, an entry (replacing or not), a second cup's round.
+    /// The forced places: none, an entry (replacing or not), a second cup's round, a group
+    /// place.
     forced: (u8, u8, u8, bool),
 }
 
@@ -169,6 +182,15 @@ fn force(case: &Case, cups: &mut ContinentalCups, spec: &mut [u8]) {
                 entry: None,
                 second: Some(ForcedRound { cup, round }),
                 group_place: None,
+            })
+        }
+        2 => {
+            let place = round % GROUP_PLACES + 1;
+            spec[tail] = place;
+            Some(ForcedPlaces {
+                entry: None,
+                second: None,
+                group_place: Some(place),
             })
         }
         _ => None,
@@ -411,7 +433,95 @@ fn state(conti: &Conti) -> ContiState {
         lists: conti.lists.to_vec(),
         uefa: conti.uefa_holder,
         rng: conti.rng(),
+        table: conti.table().to_vec(),
+        reply: ContiReply::default(),
     }
+}
+
+/// A count of a call's as ours.
+fn index(value: i32) -> usize {
+    usize::try_from(value).expect("a count")
+}
+
+/// `call` made on our engine, its answer as the oracle's.
+fn apply(ours: &mut Conti, world: &World, cups: &ContinentalCups, call: &ContiCall) -> ContiReply {
+    let mut reply = ContiReply::default();
+    match call {
+        ContiCall::Season => ours.season(cups, world.first_year()),
+        ContiCall::Finish => ours.finish(cups),
+        ContiCall::Result(value) => ours.result(cups, *value),
+        ContiCall::Resume => ours.resume(cups),
+        ContiCall::Begin => ours.begin(cups),
+        ContiCall::TableWords(words) => ours.table_words(words),
+        ContiCall::Country {
+            standing,
+            cup_winner,
+        } => {
+            let records: [[u8; RECORD_LEN]; TOP_RECORDS] = std::array::from_fn(|place| {
+                standing[place * RECORD_LEN..][..RECORD_LEN]
+                    .try_into()
+                    .expect("a record")
+            });
+            let winner: [u8; RECORD_LEN] = cup_winner.as_slice().try_into().expect("a record");
+            ours.country(cups, &records, &winner);
+        }
+        ContiCall::Go {
+            manager,
+            seed,
+            uefa,
+        } => {
+            let word = |value: u32| u16::try_from(value).expect("a team word");
+            ours.go(
+                cups,
+                world.first_year(),
+                (word(*manager), *seed, word(*uefa)),
+            );
+        }
+        ContiCall::GameIn { id, next, won } => {
+            let next = (*next != u32::from(NO_WORD)).then(|| u8::try_from(*next).expect("a round"));
+            let id = u8::try_from(*id).expect("an id");
+            reply.value = u32::from(ours.game_in(cups, id, (next, *won != 0)));
+        }
+        ContiCall::GroupPlace {
+            cup,
+            shape: (groups, size),
+            words,
+            played,
+        } => {
+            let contest = ContestGroups {
+                groups: index(*groups),
+                size: index(*size),
+                words,
+                counts: played,
+            };
+            reply.value = u32::from(ours.group_place(cups, index(*cup), contest));
+        }
+        ContiCall::GroupEnd {
+            cup,
+            shape: (groups, size),
+            rows,
+            words,
+            points,
+        } => {
+            let contest = ContestGroups {
+                groups: index(*groups),
+                size: index(*size),
+                words,
+                counts: points,
+            };
+            reply.rows.clone_from(rows);
+            reply.list = vec![NO_ROW; GROUP_LIST];
+            reply.value = u32::from(ours.group_end(
+                cups,
+                index(*cup),
+                contest,
+                &mut reply.rows,
+                &mut reply.list,
+            ));
+        }
+        ContiCall::ContestId(cup) => reply.value = u32::from(contest_id(cups, index(*cup))),
+    }
+    reply
 }
 
 /// The case's calls.
@@ -439,13 +549,9 @@ fn check(world: &World, case: &Case) -> Result<(), TestCaseError> {
     let calls = calls(case);
     let theirs = Oracle::lock().conti(&spec, &state(&ours), &calls);
     for (index, (call, theirs)) in calls.iter().zip(&theirs).enumerate() {
-        match *call {
-            ContiCall::Season => ours.season(&cups, world.first_year()),
-            ContiCall::Finish => ours.finish(&cups),
-            ContiCall::Result(value) => ours.result(&cups, value),
-            ContiCall::Resume => ours.resume(&cups),
-        }
-        let ours = state(&ours);
+        let reply = apply(&mut ours, world, &cups, call);
+        let mut ours = state(&ours);
+        ours.reply = reply;
         let context = format!("call {index} ({call:?})");
         prop_assert_eq!(&ours.segment, &theirs.segment, "segment, {}", context);
         prop_assert_eq!(&ours.edition, &theirs.edition, "edition, {}", context);

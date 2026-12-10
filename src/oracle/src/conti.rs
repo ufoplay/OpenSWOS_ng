@@ -1,7 +1,9 @@
 //! A world's other confederations' club cups (upstream src/world_conti.c, the SWOS 96/97 Mod's
-//! conti.c): an edition built and played up to the career club's next game (`ct_season`), its
-//! results (`ct_result`), the segment again (`ct_resume`), the edition finished (`ct_finish`),
-//! over the spec, tables and state a test sets; the state after each call read back.
+//! conti.c): the season end's tables (`ct_begin`, `ct_table_words`, `ct_country`, `ct_go`), an
+//! edition built and played up to the career club's next game (`ct_season`), its results
+//! (`ct_result`, `ct_gamein`, `ct_gplace`, `ct_gend`), the segment again (`ct_resume`), the
+//! edition finished (`ct_finish`), over the spec, tables and state a test sets; the state after
+//! each call read back.
 
 use crate::Oracle;
 use crate::ffi;
@@ -35,6 +37,15 @@ pub const LIST_ROOM: usize = 32;
 
 /// A segment's clubs (`CT_SEG.club`).
 pub const SEGMENT_CLUBS: usize = 32;
+
+/// A club record's bytes (`REC`, `sizeof(TeamFileEx)`).
+pub const RECORD: usize = 0x2AC;
+
+/// The records of a country's top division `ct_country` reads (`9`).
+pub const TOP_RECORDS: usize = 9;
+
+/// The room of a group end's list (`s_list[64]`).
+pub const GROUP_LIST: usize = 64;
 
 /// A club seen, or a holder (`CT_IN.club`, `CT_ST.hold`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -147,6 +158,21 @@ pub struct ContiState {
     pub uefa: u16,
     /// `rng`.
     pub rng: u32,
+    /// `TAB`, `ntab` of it.
+    pub table: Vec<u16>,
+    /// The last call's answer.
+    pub reply: ContiReply,
+}
+
+/// A call's answer: its value, and the buffers it wrote.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ContiReply {
+    /// Its return value (0 for a call of none).
+    pub value: u32,
+    /// `ct_gend`'s rows after it.
+    pub rows: Vec<u8>,
+    /// `ct_gend`'s list after it (64 bytes, `0xFF` first).
+    pub list: Vec<u8>,
 }
 
 impl Default for ContiState {
@@ -169,12 +195,14 @@ impl Default for ContiState {
             lists: vec![None; CUPS],
             uefa: 0,
             rng: 0,
+            table: Vec::new(),
+            reply: ContiReply::default(),
         }
     }
 }
 
 /// An engine call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ContiCall {
     /// `ct_season`.
     Season,
@@ -184,6 +212,61 @@ pub enum ContiCall {
     Result(u32),
     /// `ct_resume`.
     Resume,
+    /// `ct_begin`.
+    Begin,
+    /// `ct_table_words(w, n)`.
+    TableWords(Vec<u16>),
+    /// `ct_country(stand, cuprec)`: [`TOP_RECORDS`] records, then one.
+    Country {
+        /// `stand`.
+        standing: Vec<u8>,
+        /// `cuprec`.
+        cup_winner: Vec<u8>,
+    },
+    /// `ct_go(manager, seed, uefa)`.
+    Go {
+        /// `manager`.
+        manager: u32,
+        /// `seed`.
+        seed: u32,
+        /// `uefa`.
+        uefa: u32,
+    },
+    /// `ct_gamein(id, nx, won)`.
+    GameIn {
+        /// `id`.
+        id: u32,
+        /// `nx`.
+        next: u32,
+        /// `won`.
+        won: u32,
+    },
+    /// `ct_gplace(c, ng, gs, word, played)`.
+    GroupPlace {
+        /// `c`.
+        cup: i32,
+        /// `ng`, `gs`.
+        shape: (i32, i32),
+        /// `word`.
+        words: Vec<u16>,
+        /// `played`.
+        played: Vec<u16>,
+    },
+    /// `ct_gend(c, ng, gs, row, word, pts, list)`, its list 64 bytes of `0xFF` first.
+    GroupEnd {
+        /// `c`.
+        cup: i32,
+        /// `ng`, `gs`.
+        shape: (i32, i32),
+        /// `row`.
+        rows: Vec<u8>,
+        /// `word`.
+        words: Vec<u16>,
+        /// `pts`.
+        points: Vec<u16>,
+    },
+    /// `ct_contest_id(c)`.
+    ContestId(i32),
 }
 
 impl Oracle {

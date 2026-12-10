@@ -1192,9 +1192,12 @@ variables = ["UQ_IN", "UQ_OUT", "UQ_S", "UQ_R", "UQ_CP", "UQ_NCP", "UQ_CUPONLY_F
 # last draw, the clubs placed), zeroed before a test's first call.
 [[unit]]
 path = "src/world_conti.c"
-functions = ["ct_season", "ct_finish", "ct_result", "ct_resume"]
+functions = [
+    "ct_season", "ct_finish", "ct_result", "ct_resume", "ct_begin", "ct_table_words", "ct_country",
+    "ct_go", "ct_gamein", "ct_gplace", "ct_gend", "ct_contest_id",
+]
 variables = ["CT_SPEC", "CT_LP", "CT_IN", "CT_ST", "CT_OUT", "CT_ED", "CT_SEG"]
-statics = ["rng", "E", "EV", "EK", "EN", "taken", "D", "DV", "DK", "g_uefa"]
+statics = ["rng", "E", "EV", "EK", "EN", "taken", "D", "DV", "DK", "g_uefa", "TAB", "ntab"]
 
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the
 # next loaded); its other functions are the career's (M7).

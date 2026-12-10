@@ -161,7 +161,7 @@ impl Conti {
 
     /// The edition played from its entrants, the career club's results as it played them
     /// (`run`): `stop`, up to its next unplayed game (the segment), whether it stopped there.
-    fn run(&mut self, cups: &ContinentalCups, stop: bool) -> bool {
+    pub(super) fn run(&mut self, cups: &ContinentalCups, stop: bool) -> bool {
         self.input.clubs_count = 0;
         self.input.manager = 0;
         let entrants = std::mem::take(&mut self.edition.entrants);
@@ -330,7 +330,7 @@ impl Conti {
 }
 
 /// Cup `cup`'s main round, its last (`mainr`), none.
-fn main_round(cups: &ContinentalCups, cup: usize) -> Option<usize> {
+pub(super) fn main_round(cups: &ContinentalCups, cup: usize) -> Option<usize> {
     (0..rounds_of(cups, cup))
         .rev()
         .find(|&round| round_spec(cups, cup, round).main)
@@ -364,7 +364,7 @@ fn association_of(cups: &ContinentalCups, id: u16) -> u8 {
 }
 
 /// A team word's ranking points (`rpts`), 0 unranked.
-fn ranking_points(cups: &ContinentalCups, id: u16) -> u32 {
+pub(super) fn ranking_points(cups: &ContinentalCups, id: u16) -> u32 {
     cups.ranking
         .iter()
         .find(|ranked| team_word(ranked.club) == id)

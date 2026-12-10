@@ -7,7 +7,8 @@ use std::ffi::c_void;
 
 use super::bindings::world_conti_c as conti;
 use crate::conti::{
-    CUPS, ContiCall, ContiClub, ContiEdition, ContiOut, ContiSegment, ContiState, LIST_ROOM,
+    CUPS, ContiCall, ContiClub, ContiEdition, ContiOut, ContiReply, ContiSegment, ContiState,
+    GROUP_LIST, LEAGUE_PLACES, LIST_ROOM, RECORD, TOP_RECORDS,
 };
 
 unsafe extern "C" {
@@ -65,6 +66,12 @@ unsafe extern "C" {
     /// The address of `g_uefa` (`u16`).
     #[link_name = "oracle_static_world_conti_g_uefa"]
     fn uefa() -> *mut c_void;
+    /// The address of `TAB` (`u16[32]`).
+    #[link_name = "oracle_static_world_conti_TAB"]
+    fn table() -> *mut c_void;
+    /// The address of `ntab` (`u8`).
+    #[link_name = "oracle_static_world_conti_ntab"]
+    fn table_count() -> *mut c_void;
     /// The address of `kWorld2627ContiSpec`.
     #[link_name = "oracle_static_world_data_kWorld2627ContiSpec"]
     fn baked_spec() -> *mut c_void;
@@ -75,6 +82,9 @@ unsafe extern "C" {
 
 /// No segment (`CT_SEG.kind`).
 const NO_SEGMENT: u8 = 0xFF;
+
+/// A group end's list's empty place (`s_list`'s `0xFF`).
+const NO_ROW: u8 = 0xFF;
 
 /// The engine's globals and statics as a process starts: zero, no spec, no lists.
 pub(crate) fn reset() {
@@ -90,6 +100,10 @@ pub(crate) fn reset() {
         conti::CT_SEG = std::mem::zeroed();
         rng().cast::<u32>().write(0);
         uefa().cast::<u16>().write(0);
+        table()
+            .cast::<[u16; LEAGUE_PLACES]>()
+            .write([0; LEAGUE_PLACES]);
+        table_count().cast::<u8>().write(0);
         for (address, size) in [
             (entrants(), entrants_size()),
             (vias(), vias_size()),
@@ -152,6 +166,12 @@ pub(crate) fn run(spec: &[u8], state: &ContiState, calls: &[ContiCall]) -> Vec<C
         write_edition(&state.edition);
         conti::CT_SEG.kind = NO_SEGMENT;
         uefa().cast::<u16>().write(state.uefa);
+        let mut words = [0; LEAGUE_PLACES];
+        words[..state.table.len()].copy_from_slice(&state.table);
+        table().cast::<[u16; LEAGUE_PLACES]>().write(words);
+        table_count()
+            .cast::<u8>()
+            .write(u8::try_from(state.table.len()).expect("32 places"));
         let pointers = (&raw mut conti::CT_LP).as_mut().expect("a global");
         for (pointer, list) in pointers.iter_mut().zip(lists.iter_mut()) {
             *pointer = list
@@ -162,16 +182,10 @@ pub(crate) fn run(spec: &[u8], state: &ContiState, calls: &[ContiCall]) -> Vec<C
     }
     let mut states = Vec::with_capacity(calls.len());
     for call in calls {
-        // SAFETY: upstream's calls over the globals set above.
-        unsafe {
-            match *call {
-                ContiCall::Season => conti::ct_season(),
-                ContiCall::Finish => conti::ct_finish(),
-                ContiCall::Result(value) => conti::ct_result(value),
-                ContiCall::Resume => conti::ct_resume(),
-            }
-        }
-        states.push(read(&lists));
+        let reply = make(call);
+        let mut state = read(&lists);
+        state.reply = reply;
+        states.push(state);
     }
     // SAFETY: plain writes of globals the lock's holder owns.
     unsafe {
@@ -179,6 +193,79 @@ pub(crate) fn run(spec: &[u8], state: &ContiState, calls: &[ContiCall]) -> Vec<C
         conti::CT_LP = [std::ptr::null_mut(); CUPS];
     }
     states
+}
+
+/// The call `call` made, its answer.
+fn make(call: &ContiCall) -> ContiReply {
+    let mut reply = ContiReply::default();
+    // SAFETY: upstream's calls over the globals the lock's holder set; each buffer is of the
+    // size the call reads or writes.
+    unsafe {
+        match call {
+            ContiCall::Season => conti::ct_season(),
+            ContiCall::Finish => conti::ct_finish(),
+            ContiCall::Result(value) => conti::ct_result(*value),
+            ContiCall::Resume => conti::ct_resume(),
+            ContiCall::Begin => conti::ct_begin(),
+            ContiCall::TableWords(words) => {
+                conti::ct_table_words(words.as_ptr(), i32::try_from(words.len()).expect("a table"))
+            }
+            ContiCall::Country {
+                standing,
+                cup_winner,
+            } => {
+                assert_eq!(standing.len(), TOP_RECORDS * RECORD, "the top records");
+                assert_eq!(cup_winner.len(), RECORD, "a record");
+                conti::ct_country(standing.as_ptr(), cup_winner.as_ptr());
+            }
+            ContiCall::Go {
+                manager,
+                seed,
+                uefa,
+            } => conti::ct_go(*manager, *seed, *uefa),
+            ContiCall::GameIn { id, next, won } => reply.value = conti::ct_gamein(*id, *next, *won),
+            ContiCall::GroupPlace {
+                cup,
+                shape: (groups, size),
+                words,
+                played,
+            } => {
+                assert!(
+                    words.len() >= GROUP_LIST && played.len() >= GROUP_LIST,
+                    "64 rows"
+                );
+                reply.value =
+                    conti::ct_gplace(*cup, *groups, *size, words.as_ptr(), played.as_ptr());
+            }
+            ContiCall::GroupEnd {
+                cup,
+                shape: (groups, size),
+                rows,
+                words,
+                points,
+            } => {
+                assert!(
+                    rows.len() >= GROUP_LIST
+                        && words.len() >= GROUP_LIST
+                        && points.len() >= GROUP_LIST,
+                    "64 rows"
+                );
+                reply.rows.clone_from(rows);
+                reply.list = vec![NO_ROW; GROUP_LIST];
+                reply.value = conti::ct_gend(
+                    *cup,
+                    *groups,
+                    *size,
+                    reply.rows.as_mut_ptr(),
+                    words.as_ptr(),
+                    points.as_ptr(),
+                    reply.list.as_mut_ptr(),
+                );
+            }
+            ContiCall::ContestId(cup) => reply.value = conti::ct_contest_id(*cup),
+        }
+    }
+    reply
 }
 
 /// `edition` as upstream's `CT_ED`.
@@ -210,7 +297,7 @@ unsafe fn write_edition(edition: &ContiEdition) {
 /// The engine's state read back, `lists` the lists `CT_LP` points at.
 fn read(lists: &[Option<Box<[u16; LIST_ROOM]>>]) -> ContiState {
     // SAFETY: plain reads of globals and statics the lock's holder owns.
-    let (input, holders, out, edition, segment, generator, uefa_holder) = unsafe {
+    let (input, holders, out, edition, segment, generator, uefa_holder, (words, count)) = unsafe {
         (
             (&raw const conti::CT_IN).as_ref().expect("a global"),
             (&raw const conti::CT_ST).as_ref().expect("a global"),
@@ -219,6 +306,10 @@ fn read(lists: &[Option<Box<[u16; LIST_ROOM]>>]) -> ContiState {
             (&raw const conti::CT_SEG).as_ref().expect("a global"),
             rng().cast::<u32>().read(),
             uefa().cast::<u16>().read(),
+            (
+                table().cast::<[u16; LEAGUE_PLACES]>().read(),
+                table_count().cast::<u8>().read(),
+            ),
         )
     };
     let club = |id, assoc, strength, points| ContiClub {
@@ -293,5 +384,7 @@ fn read(lists: &[Option<Box<[u16; LIST_ROOM]>>]) -> ContiState {
         lists: lists.iter().map(|list| list.as_deref().copied()).collect(),
         uefa: uefa_holder,
         rng: generator,
+        table: words[..usize::from(count).min(LEAGUE_PLACES)].to_vec(),
+        reply: ContiReply::default(),
     }
 }
