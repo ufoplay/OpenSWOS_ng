@@ -11,11 +11,12 @@
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::calendar::change_later;
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
+use openswos_core::competition::cup::TieSide;
 use openswos_core::competition::league_playoffs::PlayoffRules;
 use openswos_core::competition::rules_library::spec_at;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::world_playoff::{
-    ContestKind, Entrant, LevelSide, NO_ENTRANT, PlayOff, PlayoffState, StageKnockout, StageTitles,
+    ContestKind, Entrant, NO_ENTRANT, PlayOff, PlayoffState, StageKnockout, StageTitles,
     TitleDecided, games,
 };
 use openswos_core::sim::CAREER_RECORD_LEN;
@@ -305,8 +306,8 @@ fn ours(
         PlayOp::LevelWinner(team1, team2) => (
             match state.level_winner(competition, &play_off, (team1, team2)) {
                 None => 0,
-                Some(LevelSide::First) => 1,
-                Some(LevelSide::Second) => 2,
+                Some(TieSide::First) => 1,
+                Some(TieSide::Second) => 2,
             },
             None,
         ),

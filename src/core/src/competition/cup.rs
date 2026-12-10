@@ -14,7 +14,7 @@ mod play;
 mod rounds;
 mod world_knockout;
 
-pub use hooks::{CupHooks, DecidedTie, NoComponents};
+pub use hooks::{CupHooks, DecidedTie, NoComponents, TieSide};
 #[cfg(test)]
 pub(crate) use play::tests as play_tests;
 pub(crate) use play::winners_first;

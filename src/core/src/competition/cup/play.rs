@@ -16,7 +16,7 @@
 //! `Conti_TieDecided`, `UefaPrize_CupWon`): they join with World 2026-27's components (M5 #9),
 //! and a classic world's European cups (`WorldEurope_RoundPlayed`) with Europe 1984-85 (D10).
 
-use super::hooks::{CupHooks, DecidedTie};
+use super::hooks::{CupHooks, DecidedTie, TieSide};
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 use thiserror::Error;
@@ -243,7 +243,7 @@ impl Rules {
 }
 
 /// A tie's match as its source is asked for it: in the competition, between its sides, by the
-/// generator.
+/// generator; a level tie's winner asked of the world's components, its sides' team words.
 struct Tie<'a, R> {
     /// The competition under way.
     competition: &'a RunningCompetition,
@@ -253,6 +253,10 @@ struct Tie<'a, R> {
     results: &'a mut R,
     /// The generator the source draws by.
     rng: &'a mut Rng,
+    /// The world's components.
+    hooks: &'a mut dyn CupHooks,
+    /// The sides' team words, the home side's first.
+    words: (u16, u16),
 }
 
 impl<R: MatchResults> Tie<'_, R> {
@@ -277,14 +281,34 @@ impl<R: MatchResults> Tie<'_, R> {
     fn penalties(&mut self) -> Result<Score, SimError> {
         self.results.penalties(self.sides, self.rng)
     }
+
+    /// The side the world's components let win the level tie, none for none.
+    fn level_winner(&mut self) -> Option<TieSide> {
+        self.hooks.level_winner(self.competition, self.words)
+    }
 }
 
-/// The shoot-out when the round's rules play one (into the penalties), else a draw.
+/// The shoot-out when the round's rules play one (into the penalties); with no penalties at
+/// all, the side the world's components let win the level tie (a return leg's aggregate the
+/// first leg's goals then, `first_leg`), else a draw.
 fn shoot_out<R: MatchResults>(
     state: &mut Deciding,
     rules: Rules,
     tie: &mut Tie<'_, R>,
+    first_leg: Option<(u16, u16)>,
 ) -> Result<Next, SimError> {
+    if rules.penalties == 0 {
+        let Some(side) = tie.level_winner() else {
+            return Ok(Next::Draw);
+        };
+        if let Some(first_leg) = first_leg {
+            state.aggregate = first_leg;
+        }
+        return Ok(match side {
+            TieSide::First => Next::HomeWins,
+            TieSide::Second => Next::AwayWins,
+        });
+    }
     if !rules.on(rules.penalties) {
         return Ok(Next::Draw);
     }
@@ -299,8 +323,9 @@ fn shoot_out<R: MatchResults>(
 /// side's, away side's: a return leg's): a first leg played; a return leg on aggregate, then
 /// away goals, extra time, away goals again, penalties; a single leg or a replay on its goals,
 /// then extra time and penalties where the round's rules say so (a code of 2 on in a replay
-/// only); else a draw. Each part is asked of `results` (drawn by `rng`) as the tie needs it.
-/// Faithful to the original: a side wins on the low bytes of its goals.
+/// only); a round of no penalties at all asks `hooks` the level tie's winner (a world's
+/// play-off's rule); else a draw. Each part is asked of `results` (drawn by `rng`) as the tie
+/// needs it. Faithful to the original: a side wins on the low bytes of its goals.
 ///
 /// # Errors
 ///
@@ -310,7 +335,7 @@ pub fn decide(
     competition: &RunningCompetition,
     fixture: CupFixture,
     first_leg: (u16, u16),
-    results: &mut impl MatchResults,
+    (results, hooks): (&mut impl MatchResults, &mut dyn CupHooks),
     rng: &mut Rng,
 ) -> Result<Decision, CupPlayError> {
     let round = round_index(competition)?;
@@ -333,6 +358,11 @@ pub fn decide(
         },
         results,
         rng,
+        hooks,
+        words: (
+            team_word(competition, fixture.home_slot),
+            team_word(competition, fixture.away_slot),
+        ),
     };
     let next = if two_legs && competition.competition_format() == 0 {
         first_of_two(&mut state, &mut tie)
@@ -417,7 +447,7 @@ fn return_leg<R: MatchResults>(
         return Ok(decided(state, next));
     }
     if rules.extra_time != ON {
-        return shoot_out(state, rules, tie);
+        return shoot_out(state, rules, tie, Some(first_leg));
     }
     state.flags |= ResultFlags::EXTRA_TIME;
     let extra = tie.extra_time()?;
@@ -434,7 +464,7 @@ fn return_leg<R: MatchResults>(
         return Ok(decided(state, next));
     }
     state.aggregate = first_leg;
-    shoot_out(state, rules, tie)
+    shoot_out(state, rules, tie, Some(first_leg))
 }
 
 /// A single leg or a replay: its goals, then extra time and penalties where the rules play
@@ -471,7 +501,7 @@ fn single_leg<R: MatchResults>(
             return Ok(by_goals(state.goals));
         }
     }
-    shoot_out(state, rules, tie)
+    shoot_out(state, rules, tie, None)
 }
 
 /// The side whose goals' low byte is the greater: the home side on a level one.
@@ -484,7 +514,8 @@ fn by_goals((home, away): (u16, u16)) -> Next {
 }
 
 /// The cup's next match played (the bookkeeping of upstream `DIY_PlayCupMatchAndAdvance`
-/// around its match): the match begun, its tie decided ([`decide`], from `results`), the
+/// around its match): the match begun, its tie decided ([`decide`], from `results`; a level
+/// tie's winner asked of `hooks`), the
 /// result kept in the bracket, the career club's part noted (both kept in the tournament's
 /// state for a stage), the match counted; at the round's end its next month, the eliminated
 /// teams no computer controls counted off (by `teams`), the undecided ties counted, the next
@@ -503,7 +534,7 @@ pub fn play_cup_match(
     hooks: &mut dyn CupHooks,
     rng: &mut Rng,
 ) -> Result<CupFixture, CupPlayError> {
-    let played = decide_cup_match(competition, tournament, results, rng)?;
+    let played = decide_cup_match(competition, tournament, (results, &mut *hooks), rng)?;
     record_cup_match(competition, tournament, &played, hooks)?;
     end_cup_round(competition, tournament, teams, rng)?;
     Ok(played.fixture)
@@ -522,7 +553,8 @@ pub struct CupResult {
 
 /// The cup's next match's result ([`play_cup_match`]'s first part, upstream's up to
 /// `ProcessDIYKnockoutMatchResultAndCareerUpdates`'s result, which the career's records follow):
-/// the match begun and kept, its tie decided ([`decide`], from `results`).
+/// the match begun and kept, its tie decided ([`decide`], from `results`; a level tie's winner
+/// asked of `hooks`).
 ///
 /// # Errors
 ///
@@ -530,7 +562,7 @@ pub struct CupResult {
 pub fn decide_cup_match(
     competition: &mut RunningCompetition,
     tournament: &mut TournamentState,
-    results: &mut impl MatchResults,
+    (results, hooks): (&mut impl MatchResults, &mut dyn CupHooks),
     rng: &mut Rng,
 ) -> Result<CupResult, CupPlayError> {
     let fixture = begin_cup_match(competition, tournament)?;
@@ -541,7 +573,7 @@ pub fn decide_cup_match(
         let [low, high] = competition.cup_aggregate_score(tie).to_le_bytes();
         (u16::from(high), u16::from(low))
     };
-    let decision = decide(competition, fixture, first_leg, results, rng)?;
+    let decision = decide(competition, fixture, first_leg, (results, hooks), rng)?;
     Ok(CupResult {
         fixture,
         tie,
@@ -1140,7 +1172,7 @@ pub(crate) mod tests {
             &competition,
             fixture(),
             (0, 0),
-            &mut script,
+            (&mut script, &mut NoComponents),
             &mut Rng::default(),
         )
         .expect("decided");
@@ -1164,7 +1196,7 @@ pub(crate) mod tests {
             &competition,
             fixture(),
             (0, 0),
-            &mut script,
+            (&mut script, &mut NoComponents),
             &mut Rng::default(),
         )
         .expect("decided");
@@ -1173,6 +1205,124 @@ pub(crate) mod tests {
             decision.flags,
             ResultFlags(ResultFlags::PLAYED),
             "not decided"
+        );
+    }
+
+    /// A world's components answering every level tie `answer`, the sides asked kept.
+    struct Level {
+        answer: Option<TieSide>,
+        asked: Vec<(u16, u16)>,
+    }
+
+    impl CupHooks for Level {
+        fn level_winner(
+            &mut self,
+            _competition: &RunningCompetition,
+            sides: (u16, u16),
+        ) -> Option<TieSide> {
+            self.asked.push(sides);
+            self.answer
+        }
+    }
+
+    #[test]
+    fn a_level_tie_of_no_penalties_goes_to_the_side_the_world_lets_win() {
+        let mut competition = started(4, [REPLAYED, REPLAYED, 0, 0, 0, 0]);
+        competition.set_cup_team(0, [0x14, 0x02]);
+        competition.set_cup_team(1, [0x14, 0x07]);
+        for (answer, flags) in [
+            (None, ResultFlags::PLAYED),
+            (
+                Some(TieSide::First),
+                ResultFlags::PLAYED | ResultFlags::DECIDED,
+            ),
+            (
+                Some(TieSide::Second),
+                ResultFlags::PLAYED | ResultFlags::DECIDED | ResultFlags::AWAY_WON,
+            ),
+        ] {
+            let mut script = Script::of(&[((2, 2), (0, 0), (0, 0))]);
+            let mut level = Level {
+                answer,
+                asked: Vec::new(),
+            };
+            let decision = decide(
+                &competition,
+                fixture(),
+                (0, 0),
+                (&mut script, &mut level),
+                &mut Rng::default(),
+            )
+            .expect("decided");
+            assert_eq!(script.asked, "n");
+            assert_eq!(decision.flags, ResultFlags(flags), "{answer:?}");
+            assert_eq!(level.asked, [(0x1402, 0x1407)]);
+        }
+        // Penalties only in a replay, this round's first match: a draw, none asked.
+        let round = usize::try_from(competition.current_round_index()).expect("a round");
+        competition.set_cup_round_penalties(round, 2);
+        let mut script = Script::of(&[((2, 2), (0, 0), (0, 0))]);
+        let mut level = Level {
+            answer: Some(TieSide::First),
+            asked: Vec::new(),
+        };
+        let decision = decide(
+            &competition,
+            fixture(),
+            (0, 0),
+            (&mut script, &mut level),
+            &mut Rng::default(),
+        )
+        .expect("decided");
+        assert_eq!(decision.flags, ResultFlags(ResultFlags::PLAYED));
+        assert!(level.asked.is_empty());
+    }
+
+    #[test]
+    fn a_return_leg_won_level_keeps_the_first_legs_goals() {
+        let mut competition = started(4, [0x80, ONE_LEG, 0, 0, 0, 0]);
+        competition.set_competition_format(1);
+        competition.set_play_each_team(0);
+        // 1-0 here after 0-1 there: level, no extra time, no penalties.
+        let mut script = Script::of(&[((1, 0), (0, 0), (0, 0))]);
+        let mut level = Level {
+            answer: Some(TieSide::Second),
+            asked: Vec::new(),
+        };
+        let decision = decide(
+            &competition,
+            fixture(),
+            (0, 1),
+            (&mut script, &mut level),
+            &mut Rng::default(),
+        )
+        .expect("decided");
+        assert_eq!(script.asked, "n");
+        assert_eq!(
+            decision.flags,
+            ResultFlags(
+                ResultFlags::PLAYED
+                    | ResultFlags::DECIDED
+                    | ResultFlags::RETURN_LEG
+                    | ResultFlags::AWAY_WON
+            )
+        );
+        assert_eq!(decision.aggregate, 0x0001, "the first leg's goals");
+        assert_eq!(level.asked.len(), 1);
+        // A draw keeps the aggregate.
+        let mut script = Script::of(&[((1, 0), (0, 0), (0, 0))]);
+        let decision = decide(
+            &competition,
+            fixture(),
+            (0, 1),
+            (&mut script, &mut NoComponents),
+            &mut Rng::default(),
+        )
+        .expect("decided");
+        assert_eq!(decision.aggregate, 0x0101);
+        assert_eq!(
+            decision.flags,
+            ResultFlags(ResultFlags::PLAYED | ResultFlags::RETURN_LEG)
         );
     }
 
@@ -1187,7 +1337,7 @@ pub(crate) mod tests {
             &competition,
             fixture(),
             (0, 1),
-            &mut script,
+            (&mut script, &mut NoComponents),
             &mut Rng::default(),
         )
         .expect("decided");
@@ -1213,7 +1363,7 @@ pub(crate) mod tests {
             &no_away_goals,
             fixture(),
             (0, 1),
-            &mut script,
+            (&mut script, &mut NoComponents),
             &mut Rng::default(),
         )
         .expect("decided");
@@ -1368,7 +1518,7 @@ pub(crate) mod tests {
                 &competition,
                 fixture(),
                 (0, 0),
-                &mut script,
+                (&mut script, &mut NoComponents),
                 &mut Rng::default()
             ),
             Err(CupPlayError::RoundPastRules(-1))

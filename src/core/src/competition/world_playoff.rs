@@ -10,6 +10,7 @@
 //! names).
 
 mod build;
+mod cup_hooks;
 mod fixed_tiers;
 mod group_contests;
 mod knockout;
@@ -19,6 +20,7 @@ mod spec;
 mod state;
 
 pub use self::build::{ClubContest, ContestCareer, SHORT_BYTES, career_season, contest_names};
+pub use self::cup_hooks::ContestHooks;
 pub use self::fixed_tiers::{EarlySeasons, lower_play_off, upper_play_off, upper_play_out};
 pub use self::group_contests::{
     FinalPlaces, NAME_BYTES, group_placement, group_tie, level_name, round_flags,
@@ -27,7 +29,7 @@ pub use self::knockout::{
     GAMES, GameRound, RESULT_FINALIST, RESULT_KNOCKED_OUT, RESULT_QUARTER_FINAL, RESULT_SEMI_FINAL,
     RESULT_WINNERS, game_rule, games, round_rule,
 };
-pub use self::play::{EntriesChanged, EntryLabel, LevelSide, PlayOff, TitleDecided};
+pub use self::play::{EntriesChanged, EntryLabel, PlayOff, TitleDecided};
 pub use self::queries::{ContestWinner, ItalianContest, NO_TEAM, PlayedHost, spec_of, stage_title};
 pub use self::spec::{first_tie, round_at, round_ties, rounds};
 pub use self::state::{

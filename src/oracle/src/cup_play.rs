@@ -99,6 +99,20 @@ impl Oracle {
         ffi::cup_play::decide(setup, first_leg)
     }
 
+    /// [`Self::decide_tie`], the two teams' records numbered `teams` (`{country, ordinal}`) and
+    /// a world's play-off answering a level tie `answer` (`WorldPlayoff_LevelWinner`: 1 the
+    /// first side, 2 the second, 0 none): the decision and the sides it was asked of.
+    #[must_use]
+    pub fn decide_level_tie(
+        &mut self,
+        setup: &CupMatchSetup,
+        first_leg: (u16, u16),
+        teams: [[u8; 2]; 2],
+        answer: i32,
+    ) -> (Decided, Vec<(u16, u16)>) {
+        ffi::cup_play::decide_level(setup, first_leg, teams, answer)
+    }
+
     /// `DIY_PlayCupMatchAndAdvance` of `setup`, simulated: the competition and the tournament's
     /// state after, and the results' parts it took.
     #[must_use]

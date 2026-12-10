@@ -5,9 +5,10 @@
 //! upstream starts its compiled records with its own tables. A cup played (`decide`,
 //! `play_cup_match`, `next_round`: upstream's `ProcessDIYKnockoutMatchResultAndCareerUpdates`,
 //! `DIY_PlayCupMatchAndAdvance`, `DIY_UpdateCompetitionProgress`, its results cached): any tie
-//! decided alike, the same parts of its results asked; any next round alike; any cup's record
-//! and every knockout of World 1996-97 played through to its winner alike, match by match; the
-//! round names alike. Without upstream's checkout the oracle is not built and these tests are
+//! decided alike, the same parts of its results asked, a level tie of no penalties the same
+//! world's answer's (`WorldPlayoff_LevelWinner`, the same sides asked), a return leg left level
+//! among them; any next round alike; any cup's record and every knockout of World 1996-97
+//! played through to its winner alike, match by match; the round names alike. Without upstream's checkout the oracle is not built and these tests are
 //! not either (`tests/available.rs` says so).
 #![cfg(not(oracle_unavailable))]
 
@@ -26,8 +27,8 @@ use openswos_competitions_json_resource::{
     CompetitionHeader, CompetitionType, Cup, CupKind, Playoff, RoundRules, SymbolId,
 };
 use openswos_core::competition::cup::{
-    CupFixture, CupPlayError, CupRecord, CupStart, StartError, WorldKnockout, decide, next_round,
-    play_cup_match, round_name, stage_name, start_cup,
+    CupFixture, CupHooks, CupPlayError, CupRecord, CupStart, StartError, TieSide, WorldKnockout,
+    decide, next_round, play_cup_match, round_name, stage_name, start_cup,
 };
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::start::{LoadedTeam, Pitch};
@@ -789,17 +790,18 @@ fn play_through_played(
 }
 
 /// A cup's state for a tie: any image, its round's rules and its tie's formats any of upstream's
-/// codes.
+/// codes; often a round of two legs (code 2, no replays) or of no penalties, so a return leg
+/// left level for a world's play-off to decide is common.
 fn tie_state() -> impl Strategy<Value = [u8; IMAGE_LEN]> {
     (
         vec(any::<u8>(), IMAGE_LEN),
         (
             0..=5i16,
             0..=3u16,
-            0..=3u16,
-            0..=3u16,
+            prop_oneof![Just(0u16), 0..=3u16],
+            prop_oneof![Just(2u16), 0..=3u16],
             0..=2u16,
-            0..=2u16,
+            prop_oneof![Just(0u16), 0..=2u16],
             0..=3i16,
         ),
     )
@@ -820,6 +822,23 @@ fn tie_state() -> impl Strategy<Value = [u8; IMAGE_LEN]> {
         )
 }
 
+/// A world's play-off answering every level tie `answer`, the sides asked kept.
+struct Level {
+    answer: Option<TieSide>,
+    asked: Vec<(u16, u16)>,
+}
+
+impl CupHooks for Level {
+    fn level_winner(
+        &mut self,
+        _competition: &RunningCompetition,
+        sides: (u16, u16),
+    ) -> Option<TieSide> {
+        self.asked.push(sides);
+        self.answer
+    }
+}
+
 /// A pair of goals or penalties: mostly small, sometimes past a byte (the tie is decided on
 /// their low bytes).
 fn pair() -> impl Strategy<Value = (u16, u16)> {
@@ -835,33 +854,133 @@ fn cached() -> impl Strategy<Value = CachedResults> {
     })
 }
 
+/// A return leg left level by normal time in a round of no penalties: any image, its round's
+/// two legs played home and away (no replays), the first leg's goals small, the return leg's
+/// normal time levelling the aggregate.
+fn level_return_leg() -> impl Strategy<Value = ([u8; IMAGE_LEN], (u16, u16), CachedResults)> {
+    (
+        tie_state(),
+        1..=2u16,
+        (0..5u16, 0..5u16),
+        0..5u16,
+        pair(),
+        pair(),
+    )
+        .prop_map(|(image, legs, first_leg, more, extra, penalties)| {
+            let mut competition = RunningCompetition::from_image(&image);
+            let round = usize::try_from(competition.current_round_index()).expect("0 to 5");
+            competition.set_cup_round_penalties(round, 0);
+            competition.set_round_format(2);
+            competition.set_competition_format(legs);
+            competition.set_group_section_flag(0);
+            let total = first_leg.0.max(first_leg.1) + more;
+            let normal = (total - first_leg.0, total - first_leg.1);
+            let results = CachedResults {
+                normal,
+                extra,
+                penalties,
+            };
+            (*competition.image(), first_leg, results)
+        })
+}
+
+/// A world's play-off's answer to a level tie: the first side, the second, none.
+fn answer() -> impl Strategy<Value = Option<TieSide>> {
+    prop::option::of(prop_oneof![Just(TieSide::First), Just(TieSide::Second)])
+}
+
+/// The tie of `image`'s first two slots decided alike by ours and upstream's, the first leg's
+/// goals `first_leg`, its match's `results`, a world's play-off answering a level tie `answer`:
+/// the decision, the parts of its results asked, the level ties asked.
+fn decided_alike(
+    image: [u8; IMAGE_LEN],
+    first_leg: (u16, u16),
+    results: CachedResults,
+    answer: Option<TieSide>,
+) -> Result<(), TestCaseError> {
+    let competition = RunningCompetition::from_image(&image);
+    let fixture = CupFixture {
+        home_slot: 0,
+        away_slot: 1,
+        home: 0,
+        away: 1,
+    };
+    let mut given = Given::new(results);
+    // A world's play-off answering a level tie (1 the first side, 2 the second, 0 none).
+    let mut level = Level {
+        answer,
+        asked: Vec::new(),
+    };
+    let ours = decide(
+        &competition,
+        fixture,
+        first_leg,
+        (&mut given, &mut level),
+        &mut Rng::default(),
+    )
+    .expect("decided");
+    let teams: Vec<SelectedTeam> = (0..2)
+        .map(|_| SelectedTeam {
+            prices: [0; 16],
+            controls: 1,
+        })
+        .collect();
+    let code = match answer {
+        None => 0,
+        Some(TieSide::First) => 1,
+        Some(TieSide::Second) => 2,
+    };
+    let (theirs, asked) = Oracle::lock().decide_level_tie(
+        &CupMatchSetup {
+            competition: Box::new(image),
+            state: Box::new([0; STATE_LEN]),
+            teams,
+            career_team: SelectedTeam {
+                prices: [0; 16],
+                controls: 1,
+            },
+            results: Some(results),
+        },
+        first_leg,
+        [competition.cup_team(0), competition.cup_team(1)],
+        code,
+    );
+    prop_assert_eq!(
+        (
+            ours.goals,
+            ours.aggregate,
+            ours.penalties,
+            u16::from(ours.flags.0)
+        ),
+        (
+            theirs.goals,
+            theirs.aggregate,
+            theirs.penalties,
+            theirs.flags
+        )
+    );
+    prop_assert_eq!(given.taken, theirs.taken, "the same parts asked");
+    prop_assert_eq!(level.asked, asked, "the same level ties asked");
+    Ok(())
+}
+
 proptest! {
     #[test]
     fn a_tie_is_decided_as_upstream_decides_it(
         image in tie_state(),
         first_leg in (0..5u16, 0..5u16),
         results in cached(),
+        answer in answer(),
     ) {
-        let competition = RunningCompetition::from_image(&image);
-        let fixture = CupFixture { home_slot: 0, away_slot: 1, home: 0, away: 1 };
-        let mut given = Given::new(results);
-        let ours = decide(&competition, fixture, first_leg, &mut given, &mut Rng::default()).expect("decided");
-        let teams: Vec<SelectedTeam> = (0..2).map(|_| SelectedTeam { prices: [0; 16], controls: 1 }).collect();
-        let theirs = Oracle::lock().decide_tie(
-            &CupMatchSetup {
-                competition: Box::new(image),
-                state: Box::new([0; STATE_LEN]),
-                teams,
-                career_team: SelectedTeam { prices: [0; 16], controls: 1 },
-                results: Some(results),
-            },
-            first_leg,
-        );
-        prop_assert_eq!(
-            (ours.goals, ours.aggregate, ours.penalties, u16::from(ours.flags.0)),
-            (theirs.goals, theirs.aggregate, theirs.penalties, theirs.flags)
-        );
-        prop_assert_eq!(given.taken, theirs.taken, "the same parts asked");
+        decided_alike(image, first_leg, results, answer)?;
+    }
+
+    #[test]
+    fn a_level_return_leg_is_decided_as_upstream_decides_it(
+        (image, first_leg, results) in level_return_leg(),
+        answer in answer(),
+    ) {
+        decided_alike(image, first_leg, results, answer)?;
     }
 
     #[test]

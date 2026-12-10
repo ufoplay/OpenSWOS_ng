@@ -59,6 +59,37 @@ pub(crate) fn taken() -> Taken {
 pub(crate) fn decide(setup: &CupMatchSetup, first_leg: (u16, u16)) -> Decided {
     set(setup);
     cache(Some(setup.results.as_ref().expect("a tie's results given")));
+    process(first_leg)
+}
+
+/// See [`crate::Oracle::decide_level_tie`].
+pub(crate) fn decide_level(
+    setup: &CupMatchSetup,
+    first_leg: (u16, u16),
+    teams: [[u8; 2]; 2],
+    answer: i32,
+) -> (Decided, Vec<(u16, u16)>) {
+    set(setup);
+    cache(Some(setup.results.as_ref().expect("a tie's results given")));
+    // SAFETY: plain writes to the two selected teams' records and a global the lock's holder
+    // owns, the answer put back after.
+    unsafe {
+        for (ordinal, [country, number]) in teams.into_iter().enumerate() {
+            (*loaded(ordinal)).team.countryNumber = country;
+            (*loaded(ordinal)).team.teamOrdinal = number;
+        }
+        stubs::LEVEL_WINNER = (answer, Some(Vec::new()));
+    }
+    let decided = process(first_leg);
+    // SAFETY: as above.
+    let level = unsafe { (&raw mut stubs::LEVEL_WINNER).as_mut() }.expect("a global");
+    let (_, asked) = std::mem::take(level);
+    (decided, asked.unwrap_or_default())
+}
+
+/// `ProcessDIYKnockoutMatchResultAndCareerUpdates` of the two selected teams over the session
+/// set, the first leg's goals `first_leg`.
+fn process(first_leg: (u16, u16)) -> Decided {
     let (mut goals, mut aggregate, mut penalties, mut flags) = (0, 0, 0, 0);
     // SAFETY: the function reads the globals just set and the two selected teams' records; it
     // writes its four outputs.

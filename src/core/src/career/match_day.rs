@@ -623,7 +623,12 @@ impl<R: CareerSquads> Day<'_, '_, R> {
                 normal_time_alone(played)
             });
         }
-        let played = decide_cup_match(competition, tournament, &mut *self.results, self.rng)?;
+        let played = decide_cup_match(
+            competition,
+            tournament,
+            (&mut *self.results, &mut *self.play.hooks),
+            self.rng,
+        )?;
         let sides = [played.fixture.home, played.fixture.away];
         let decision = played.decision;
         let [home, away] = decision.goals.to_be_bytes();

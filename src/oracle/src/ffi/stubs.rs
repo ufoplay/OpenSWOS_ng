@@ -2117,10 +2117,21 @@ pub(crate) unsafe extern "C-unwind" fn PenaltyShootoutScorerPair(home: *mut i16,
     }
 }
 
-/// A world's play-off decides a level tie by its rule's club (src/world_playoff.c): none here.
+/// A world's play-off's answer to a level tie, as a test sets it (`WorldPlayoff_LevelWinner`: 1
+/// the first side, 2 the second, 0 none), and the sides it was asked of while the test keeps
+/// them.
+pub(crate) static mut LEVEL_WINNER: (i32, Option<Vec<(u16, u16)>>) = (0, None);
+
+/// A world's play-off decides a level tie by its rule's club (src/world_playoff.c): a test's
+/// answer ([`LEVEL_WINNER`], none else), the sides asked kept.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldPlayoff_LevelWinner(_team1: u16, _team2: u16) -> i32 {
-    0
+pub(crate) extern "C-unwind" fn WorldPlayoff_LevelWinner(team1: u16, team2: u16) -> i32 {
+    // SAFETY: a plain read and write of a global the lock's holder owns.
+    let (answer, asked) = unsafe { (&raw mut LEVEL_WINNER).as_mut() }.expect("a global");
+    if let Some(asked) = asked {
+        asked.push((team1, team2));
+    }
+    *answer
 }
 
 /// A world's components told a tie's decision (src/world_playoff.c, src/world_cups.c,

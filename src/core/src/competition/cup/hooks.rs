@@ -18,11 +18,32 @@ pub struct DecidedTie {
     pub second_won: bool,
 }
 
+/// A tie's side: its first (its match's home side) or its second.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TieSide {
+    /// The first side.
+    First,
+    /// The second.
+    Second,
+}
+
 /// The world's knockout components, as a cup's play reaches them.
 pub trait CupHooks {
     /// A cup just started from its record (upstream `InitDIYCupFromRecord`'s end:
     /// `WorldCups_CupMade`, `WorldEurope_DrawMade`).
     fn cup_made(&mut self, _competition: &mut RunningCompetition, _rng: &mut Rng) {}
+
+    /// The side that wins a tie still level after all the round plays, its rules playing no
+    /// penalties (upstream `ProcessDIYKnockoutMatchResultAndCareerUpdates`' `roundPenalties` 0:
+    /// `WorldPlayoff_LevelWinner`), of its sides' team words (`sides`, the first's first); none
+    /// a draw, to be replayed.
+    fn level_winner(
+        &mut self,
+        _competition: &RunningCompetition,
+        _sides: (u16, u16),
+    ) -> Option<TieSide> {
+        None
+    }
 
     /// A tie decided, a two-legged one by its return leg (upstream
     /// `ProcessDIYKnockoutMatchResultAndCareerUpdates`: `WorldPlayoff_TieDecided`,

@@ -371,7 +371,7 @@ fn play_cup<N, R: CareerSquads>(
     game: Game,
     rng: &mut Rng,
 ) -> Result<(), AdvanceError> {
-    let played = decide_cup_match(competition, tournament, results, rng)?;
+    let played = decide_cup_match(competition, tournament, (results, &mut *play.hooks), rng)?;
     let sides = [played.fixture.home, played.fixture.away];
     let decision = played.decision;
     record_cup_match(competition, tournament, &played, &mut *play.hooks)?;

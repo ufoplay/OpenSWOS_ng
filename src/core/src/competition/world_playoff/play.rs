@@ -12,7 +12,7 @@ use super::StageKnockout;
 use super::knockout::{SERIES, game_rule, games, header};
 use super::spec::{first_tie, round_ties, rounds};
 use super::state::{ContestKind, ENTRANTS, Entrant, NO_ENTRANT, PlayoffState, StageTitles};
-use crate::competition::cup::round_name;
+use crate::competition::cup::{TieSide, round_name};
 use crate::competition::league_playoffs::PlayoffRules;
 use crate::competition::rules_library::{RulesError, spec_at};
 use crate::competition::running::RunningCompetition;
@@ -31,7 +31,7 @@ const BETTER_THROUGH: [u8; 3] = [0, 2, 5];
 const NO_SPEC_LEVEL: u8 = 1;
 
 /// A game round's name past the pack's (`nm[g]`, 12 of them).
-const ROUND_NAMES: usize = 12;
+pub(super) const ROUND_NAMES: usize = 12;
 
 /// A series' wins of the better placed (low nibble) and the worse (high): one each.
 const BETTER_WIN: u8 = 0x01;
@@ -131,15 +131,6 @@ const UPPER_FIRST_TIES: i16 = 2;
 
 /// The engine's round a group's placement play-off's final is (its second).
 const PLACEMENT_TWO_LEGS: u8 = 2;
-
-/// A tie's side that wins it level (`WorldPlayoff_LevelWinner`'s 1 and 2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum LevelSide {
-    /// The first side (`team1`).
-    First,
-    /// The second (`team2`).
-    Second,
-}
 
 /// What the contest's play reads besides its state: the world's contests' competition ids and
 /// the upper tier's first round's name, the contest's play-off (its bytes `k_spec`, its game
@@ -274,7 +265,7 @@ impl PlayoffState {
         competition: &RunningCompetition,
         play_off: &PlayOff<'_>,
         (team1, team2): (u16, u16),
-    ) -> Option<LevelSide> {
+    ) -> Option<TieSide> {
         if !self.our_tie(competition, play_off, (team1, team2)) {
             return None;
         }
@@ -298,9 +289,9 @@ impl PlayoffState {
         // stays: dplay.c `dp_draw`).
         Some(
             if self.priority_or_none(team1) <= self.priority_or_none(team2) {
-                LevelSide::First
+                TieSide::First
             } else {
-                LevelSide::Second
+                TieSide::Second
             },
         )
     }
@@ -1042,30 +1033,33 @@ fn set_round_rules(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::knockout::tests::{contest, spec};
     use super::*;
     use crate::competition::world_playoff::{RoundTie, StageTitle, TieResult};
 
     /// The knockout's competition id, the groups' (World 2026-27's).
-    const KNOCKOUT: u8 = 200;
+    pub(in crate::competition::world_playoff) const KNOCKOUT: u8 = 200;
 
     /// See [`KNOCKOUT`].
     const GROUPS: u8 = 248;
 
     /// The contest's slot.
-    const SLOT: u8 = 4;
+    pub(in crate::competition::world_playoff) const SLOT: u8 = 4;
 
     /// The upper tier's play-off's first round's name.
     const PRELIMINARY: &str = "PRELIMINARY ROUND";
 
     /// Entrant `n`'s team word in the tests' contests.
-    fn team(n: u16) -> u16 {
+    pub(in crate::competition::world_playoff) fn team(n: u16) -> u16 {
         0x0100 + n
     }
 
     /// The play-off of `spec` (none for none), its game rounds' names `names`.
-    fn play_off<'a>(spec: Option<&'a [u8]>, names: Option<&'a [Option<u8>]>) -> PlayOff<'a> {
+    pub(in crate::competition::world_playoff) fn play_off<'a>(
+        spec: Option<&'a [u8]>,
+        names: Option<&'a [Option<u8>]>,
+    ) -> PlayOff<'a> {
         PlayOff {
             knockout_id: KNOCKOUT,
             groups_id: GROUPS,
@@ -1077,7 +1071,11 @@ mod tests {
     }
 
     /// A competition of id `id`, its rounds and the one under way.
-    fn running(id: u8, rounds: i16, current: i16) -> RunningCompetition {
+    pub(in crate::competition::world_playoff) fn running(
+        id: u8,
+        rounds: i16,
+        current: i16,
+    ) -> RunningCompetition {
         let mut competition = RunningCompetition::default();
         competition.set_comp_id(id);
         competition.set_comp_slot(SLOT);
@@ -1094,27 +1092,33 @@ mod tests {
     }
 
     /// The competition's first `places` grid ties.
-    fn grid(competition: &RunningCompetition, places: usize) -> Vec<u8> {
+    pub(in crate::competition::world_playoff) fn grid(
+        competition: &RunningCompetition,
+        places: usize,
+    ) -> Vec<u8> {
         (0..2 * places)
             .map(|at| competition.grid_pairing(at))
             .collect()
     }
 
     /// The competition's grid starting with `places`.
-    fn gathered(competition: &mut RunningCompetition, places: &[u8]) {
+    pub(in crate::competition::world_playoff) fn gathered(
+        competition: &mut RunningCompetition,
+        places: &[u8],
+    ) {
         for (at, &place) in places.iter().enumerate() {
             competition.set_grid_pairing(at, place);
         }
     }
 
     /// No stage title decided, none kept.
-    fn titles() -> StageTitles {
+    pub(in crate::competition::world_playoff) fn titles() -> StageTitles {
         StageTitles::default()
     }
 
     /// A semi-final round (0 v 3, 1 v 2: ties 0 and 1) and a final (tie 2) of single matches
     /// at the better placed's, level `level`.
-    fn semi_finals(level: u8) -> Vec<u8> {
+    pub(in crate::competition::world_playoff) fn semi_finals(level: u8) -> Vec<u8> {
         spec(
             4,
             &[
@@ -1145,12 +1149,12 @@ mod tests {
             let through = BETTER_THROUGH.contains(&level);
             assert_eq!(
                 state.level_winner(&competition, &play_off, (team(0), team(3))),
-                through.then_some(LevelSide::First),
+                through.then_some(TieSide::First),
                 "level {level}"
             );
             assert_eq!(
                 state.level_winner(&competition, &play_off, (team(2), team(1))),
-                through.then_some(LevelSide::Second),
+                through.then_some(TieSide::Second),
                 "level {level}"
             );
         }
@@ -1177,7 +1181,7 @@ mod tests {
         level.entrants[3].priority = 0;
         assert_eq!(
             level.level_winner(&competition, &play_off, (team(3), team(0))),
-            Some(LevelSide::First)
+            Some(TieSide::First)
         );
     }
 
@@ -1188,7 +1192,7 @@ mod tests {
         let mut state = of_kind(ContestKind::UpperPlayOff, 8);
         assert_eq!(
             state.level_winner(&competition, &play_off, (team(5), team(2))),
-            Some(LevelSide::Second)
+            Some(TieSide::Second)
         );
         state.penalties = 1;
         assert_eq!(
@@ -1758,7 +1762,7 @@ mod tests {
     }
 
     /// A best of three (1 v 2), its winner then at 0's.
-    fn series() -> Vec<u8> {
+    pub(in crate::competition::world_playoff) fn series() -> Vec<u8> {
         spec(3, &[(&[1, 2], 3, 1, 0, 0, 0), (&[0, 0x80], 1, 1, 0, 0, 0)])
     }
 

@@ -282,7 +282,7 @@ pub fn play_cup_fixture<R: MatchResults + CachePlayed>(
             normal_time_alone(played)
         });
     }
-    let played = decide_cup_match(competition, tournament, results, rng)?;
+    let played = decide_cup_match(competition, tournament, (results, &mut *hooks), rng)?;
     record_cup_match(competition, tournament, &played, hooks)?;
     end_cup_round(competition, tournament, teams, rng)?;
     Ok(Outcome::Played(played.fixture))
