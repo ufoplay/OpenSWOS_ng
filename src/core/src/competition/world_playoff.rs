@@ -7,6 +7,7 @@
 
 mod fixed_tiers;
 mod group_contests;
+mod knockout;
 mod queries;
 mod spec;
 mod state;
@@ -14,6 +15,10 @@ mod state;
 pub use self::fixed_tiers::{EarlySeasons, lower_play_off, upper_play_off, upper_play_out};
 pub use self::group_contests::{
     FinalPlaces, NAME_BYTES, group_placement, group_tie, level_name, round_flags,
+};
+pub use self::knockout::{
+    GAMES, GameRound, RESULT_FINALIST, RESULT_KNOCKED_OUT, RESULT_QUARTER_FINAL, RESULT_SEMI_FINAL,
+    RESULT_WINNERS, game_rule, games, round_rule,
 };
 pub use self::queries::{ContestWinner, ItalianContest, NO_TEAM, PlayedHost, spec_of, stage_title};
 pub use self::spec::{first_tie, round_at, round_ties, rounds};
@@ -35,10 +40,13 @@ const STAGE_CLUBS: usize = 32;
 /// The clubs a stage's table holds for its knockout at least.
 const FEWEST_CLUBS: usize = 2;
 
-/// A stage's knockout due (`s_pendStage`): its league's country and division, its play-off (by
-/// its number among the league's), the week of the stage's last day, the stage's table.
+/// A stage's knockout (`s_pendStage`): due or built, its league's country and division, its
+/// play-off (by its number among the league's), the week of the stage's last day, the stage's
+/// table (kept once built: a decided title's `then_build` due from it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StageKnockout {
+    /// Due, to build at the calendar's advance (`on`).
+    pub due: bool,
     /// The league's country.
     pub country: u8,
     /// Its division.
@@ -74,6 +82,7 @@ pub fn stage_ended(
         return Ok(None);
     }
     Ok(Some(StageKnockout {
+        due: true,
         country,
         division,
         play_off,

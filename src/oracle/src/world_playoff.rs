@@ -206,6 +206,90 @@ pub struct Built {
     pub placement_name: Vec<u8>,
 }
 
+/// A play-off of the spec's contest as its knockout's functions read it (`g_worldPlayoff`'s
+/// fields, the rest zero; `_selTeamNumber`; `s_pendStage`: its table kept or not, its play-off;
+/// a test league's spec or World 2026-27's).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnockoutSetup {
+    /// `country`.
+    pub country: u8,
+    /// A test league's spec, its closing 0 included (`World_LeaguePlayoffs` answering it alone,
+    /// the country's); none, World 2026-27's.
+    pub spec: Option<Vec<u8>>,
+    /// `pidx`.
+    pub play_off: u8,
+    /// `n`.
+    pub count: u8,
+    /// `stage`.
+    pub stage: u8,
+    /// `season`.
+    pub season: u8,
+    /// `team`.
+    pub teams: [u16; ENTRANTS],
+    /// `glob`.
+    pub globals: [u16; ENTRANTS],
+    /// `prio`.
+    pub priorities: [u8; ENTRANTS],
+    /// `pts`.
+    pub points: [u16; ENTRANTS],
+    /// `tw`.
+    pub winners: [u8; ENTRANTS],
+    /// `tl`.
+    pub losers: [u8; ENTRANTS],
+    /// `ties`.
+    pub ties: u8,
+    /// `tieA`, `tieB`, `tieT`.
+    pub round: [[u8; 3]; 16],
+    /// `_selTeamNumber`.
+    pub club: u16,
+    /// `s_pendStage`'s play-off when its table is kept (`n` not 0), none else.
+    pub kept: Option<u8>,
+}
+
+/// A knockout function called.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KnockoutOp {
+    /// `k_games(k_spec(), ...)`.
+    Games,
+    /// `k_members(k_spec(), r, ...)`.
+    Members(i32),
+    /// `k_build(k_spec(), g, 0)`.
+    Build(i32),
+    /// `k_waiting(k_spec(), sr, ...)`.
+    Waiting(i32),
+    /// `k_club_res()`.
+    ClubResult,
+    /// `k_done()`.
+    Done,
+}
+
+/// A stage title after (`WorldStageTitle`): season, done, teams, globals, club result, play-off
+/// + 1.
+pub type TitleAfter = (u8, u8, [u16; 2], [u16; 2], i8, u8);
+
+/// What a knockout function left: its return, the list it wrote (`k_games`' rounds then games;
+/// `k_members`' members; `k_waiting`'s byes), the ties' results and the round under way, the
+/// stage titles, `s_pendStage`'s `on` and play-off.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnockoutAfter {
+    /// The return.
+    pub result: i32,
+    /// The list written.
+    pub list: Vec<i32>,
+    /// `tw`.
+    pub winners: [u8; ENTRANTS],
+    /// `tl`.
+    pub losers: [u8; ENTRANTS],
+    /// `ties`.
+    pub ties: u8,
+    /// `tieA`, `tieB`, `tieT`.
+    pub round: [[u8; 3]; 16],
+    /// `g_worldStageTitle`.
+    pub titles: [TitleAfter; 3],
+    /// `s_pendStage.on`, `.pidx`.
+    pub pending: (u8, u8),
+}
+
 impl Oracle {
     /// `queries` asked of `state`, in a row: upstream's answers.
     #[must_use]
@@ -231,5 +315,15 @@ impl Oracle {
     #[must_use]
     pub fn world_playoff_build(&mut self, builder: Builder, setup: &BuildSetup) -> Built {
         ffi::world_playoff::build(builder, setup)
+    }
+
+    /// `op` over `setup`, World 2026-27's tables answering the play-offs' specs: what it left.
+    #[must_use]
+    pub fn world_playoff_knockout(
+        &mut self,
+        setup: &KnockoutSetup,
+        op: KnockoutOp,
+    ) -> KnockoutAfter {
+        ffi::world_playoff::knockout(setup, op)
     }
 }

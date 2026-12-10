@@ -380,6 +380,7 @@ functions = [
     "LeaguePlayoffs_KeepTable",
     "LeaguePlayoffs_Decide",
     "LeaguePlayoffs_TopTable",
+    "LeaguePlayoffs_SpecAt",
 ]
 variables = ["g_leagueStages", "g_promedio", "g_leagueWinners", "LeaguePlayoffs_TestHeld"]
 # The career club's own play-off's state its season end reads (`g_worldPlayoff`: world_playoff.c's,
@@ -1276,7 +1277,12 @@ variables = ["upstream_g_worldPlayoff", "upstream_g_worldStageTitle"]
 # their names `s_tieName`, `s_pName`), called through the oracle's accessors; an early season's
 # simulation (`Career_AutoAdvanceInternationalCompetitionFixtures`, renamed above for this unit
 # alone) the oracle's stub writing the table a test sets.
-statics = ["group_tie", "group_placement", "c_playoff", "s_tieName", "s_pName"]
+# The pack's knockouts (M8 #6i5a: `k_games`, `k_members`, `k_build`, `k_waiting`, `k_club_res`,
+# `k_done`; the stage knockout kept, `s_pendStage`).
+statics = [
+    "group_tie", "group_placement", "c_playoff", "s_tieName", "s_pName", "k_games", "k_members",
+    "k_build", "k_waiting", "k_club_res", "k_done", "s_pendStage",
+]
 
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the
 # next loaded); its other functions are the career's (M7).

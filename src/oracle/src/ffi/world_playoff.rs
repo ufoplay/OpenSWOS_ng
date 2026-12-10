@@ -17,7 +17,7 @@ use crate::play::Teams;
 use crate::running::IMAGE_LEN;
 use crate::world_playoff::{
     Answer, BuildSetup, Builder, Built, EARLY_DIVISIONS, EARLY_ROWS, EarlySeason, EarlySetup,
-    Query, QueryState,
+    KnockoutAfter, KnockoutOp, KnockoutSetup, Query, QueryState, TitleAfter,
 };
 use std::ffi::c_void;
 
@@ -39,7 +39,59 @@ unsafe extern "C" {
     /// The address of `s_pName` (`char[24]`).
     #[link_name = "oracle_static_world_playoff_s_pName"]
     fn placement_name() -> *mut c_void;
+    /// The address of `k_games` (`static int32_t k_games(const uint8_t *, uint8_t *, uint8_t
+    /// *)`).
+    #[link_name = "oracle_static_world_playoff_k_games"]
+    fn k_games_address() -> *mut c_void;
+    /// The address of `k_members` (`static int32_t k_members(const uint8_t *, int32_t, int32_t
+    /// *)`).
+    #[link_name = "oracle_static_world_playoff_k_members"]
+    fn k_members_address() -> *mut c_void;
+    /// The address of `k_build` (`static int32_t k_build(const uint8_t *, int32_t, int32_t)`).
+    #[link_name = "oracle_static_world_playoff_k_build"]
+    fn k_build_address() -> *mut c_void;
+    /// The address of `k_waiting` (`static int32_t k_waiting(const uint8_t *, int32_t, uint8_t
+    /// *)`).
+    #[link_name = "oracle_static_world_playoff_k_waiting"]
+    fn k_waiting_address() -> *mut c_void;
+    /// The address of `k_club_res` (`static int32_t k_club_res(void)`).
+    #[link_name = "oracle_static_world_playoff_k_club_res"]
+    fn k_club_res_address() -> *mut c_void;
+    /// The address of `k_done` (`static void k_done(void)`).
+    #[link_name = "oracle_static_world_playoff_k_done"]
+    fn k_done_address() -> *mut c_void;
+    /// The address of `s_pendStage` (its `on`, `country`, `division`, `pidx`, `week`, `n`
+    /// bytes first).
+    #[link_name = "oracle_static_world_playoff_s_pendStage"]
+    fn pending_stage() -> *mut c_void;
 }
+
+/// `s_pendStage`'s `on` byte.
+const PENDING_ON: usize = 0;
+
+/// Its `pidx` byte.
+const PENDING_PLAY_OFF: usize = 3;
+
+/// Its `n` byte.
+const PENDING_COUNT: usize = 5;
+
+/// The table rows a kept stage knockout's `n` claims (any not 0).
+const KEPT_ROWS: u8 = 2;
+
+/// A spec contest's kind (`WORLD_PLAYOFF_SPEC`).
+const SPEC_KIND: u8 = 6;
+
+/// The game rounds `k_games` writes at most (`K_GAMES`).
+const GAMES: usize = 12;
+
+/// The members `k_members` writes at most (two of 32 ties).
+const MEMBERS: usize = 64;
+
+/// The byes `k_waiting` writes at most.
+const BYES: usize = 16;
+
+/// No spec: the op not called.
+const NO_SPEC: i32 = i32::MIN;
 
 /// A builder of a group's contest (`group_tie`, `group_placement`).
 type GroupBuilder =
@@ -414,5 +466,174 @@ unsafe fn read_built(result: i32) -> Built {
         },
         tie_name: Vec::new(),
         placement_name: Vec::new(),
+    }
+}
+
+/// See [`crate::Oracle::world_playoff_knockout`].
+pub(crate) fn knockout(setup: &KnockoutSetup, op: KnockoutOp) -> KnockoutAfter {
+    // SAFETY: plain writes and reads of globals the lock's holder owns, put back after;
+    // upstream's functions through their addresses, with their signatures, on the state just
+    // written and the spec its accessor answers (a static table), their outputs within the
+    // buffers' room; `s_pendStage`'s bytes within its struct.
+    unsafe {
+        let held = (
+            stubs::WORLD,
+            stubs::WORLD_2627_TABLES,
+            stubs::_selTeamNumber,
+        );
+        stubs::WORLD = stubs::WORLD_2627;
+        stubs::WORLD_2627_TABLES = true;
+        stubs::_selTeamNumber = setup.club;
+        zero();
+        let kept = (&raw mut playoff::upstream_g_worldPlayoff)
+            .as_mut()
+            .expect("a global");
+        kept.kind = SPEC_KIND;
+        kept.n = setup.count;
+        kept.country = setup.country;
+        kept.pidx = setup.play_off;
+        kept.stage = setup.stage;
+        kept.season = setup.season;
+        kept.team = setup.teams;
+        kept.glob = setup.globals;
+        kept.prio = setup.priorities;
+        kept.pts = setup.points;
+        kept.tw = setup.winners;
+        kept.tl = setup.losers;
+        kept.ties = setup.ties;
+        for (index, [first, second, tie]) in setup.round.iter().copied().enumerate() {
+            kept.tieA[index] = first;
+            kept.tieB[index] = second;
+            kept.tieT[index] = tie;
+        }
+        let pending = pending_stage().cast::<u8>();
+        let held_pending = (
+            pending.add(PENDING_ON).read(),
+            pending.add(PENDING_PLAY_OFF).read(),
+            pending.add(PENDING_COUNT).read(),
+        );
+        pending.add(PENDING_ON).write(0);
+        pending.add(PENDING_PLAY_OFF).write(setup.kept.unwrap_or(0));
+        pending
+            .add(PENDING_COUNT)
+            .write(if setup.kept.is_some() { KEPT_ROWS } else { 0 });
+        if let Some(spec) = &setup.spec {
+            stubs::set_league_playoffs(Some(&[(setup.country, spec.clone())]));
+        }
+        let spec = playoffs::LeaguePlayoffs_SpecAt(setup.country, i32::from(setup.play_off));
+        let (result, list) = if spec.is_null() {
+            (NO_SPEC, Vec::new())
+        } else {
+            call(spec, op)
+        };
+        let state = (&raw const playoff::upstream_g_worldPlayoff)
+            .as_ref()
+            .expect("a global");
+        let mut round = [[0u8; 3]; 16];
+        for (index, slot) in round.iter_mut().enumerate() {
+            *slot = [state.tieA[index], state.tieB[index], state.tieT[index]];
+        }
+        let titles = (&raw const playoff::upstream_g_worldStageTitle)
+            .as_ref()
+            .expect("a global")
+            .map(|title| -> TitleAfter {
+                (
+                    title.season,
+                    title.done,
+                    title.team,
+                    title.glob,
+                    title.clubResult,
+                    title.pidx1,
+                )
+            });
+        let after = KnockoutAfter {
+            result,
+            list,
+            winners: state.tw,
+            losers: state.tl,
+            ties: state.ties,
+            round,
+            titles,
+            pending: (
+                pending.add(PENDING_ON).read(),
+                pending.add(PENDING_PLAY_OFF).read(),
+            ),
+        };
+        pending.add(PENDING_ON).write(held_pending.0);
+        pending.add(PENDING_PLAY_OFF).write(held_pending.1);
+        pending.add(PENDING_COUNT).write(held_pending.2);
+        stubs::set_league_playoffs(None);
+        zero();
+        (
+            stubs::WORLD,
+            stubs::WORLD_2627_TABLES,
+            stubs::_selTeamNumber,
+        ) = held;
+        after
+    }
+}
+
+/// `op` called over the state written, `spec` the contest's: its return and the list it wrote.
+///
+/// # Safety
+///
+/// The lock's holder owns the renamed globals; `spec` is a play-off's bytes.
+unsafe fn call(spec: *const u8, op: KnockoutOp) -> (i32, Vec<i32>) {
+    // SAFETY: the caller's; each function through its address with its signature, its outputs
+    // within the buffers' room.
+    unsafe {
+        match op {
+            KnockoutOp::Games => {
+                let games: unsafe extern "C" fn(*const u8, *mut u8, *mut u8) -> i32 =
+                    std::mem::transmute(k_games_address());
+                let (mut rounds, mut numbers) = ([0u8; GAMES], [0u8; GAMES]);
+                let count = games(spec, rounds.as_mut_ptr(), numbers.as_mut_ptr());
+                let written = usize::try_from(count).unwrap_or(0).min(GAMES);
+                let list = rounds[..written]
+                    .iter()
+                    .chain(&numbers[..written])
+                    .map(|&byte| i32::from(byte))
+                    .collect();
+                (count, list)
+            }
+            KnockoutOp::Members(round) => {
+                let members: unsafe extern "C" fn(*const u8, i32, *mut i32) -> i32 =
+                    std::mem::transmute(k_members_address());
+                let mut written = [NO_SPEC; MEMBERS];
+                let result = members(spec, round, written.as_mut_ptr());
+                let list = written
+                    .iter()
+                    .copied()
+                    .take_while(|&member| member != NO_SPEC)
+                    .collect();
+                (result, list)
+            }
+            KnockoutOp::Build(game) => {
+                let build: unsafe extern "C" fn(*const u8, i32, i32) -> i32 =
+                    std::mem::transmute(k_build_address());
+                (build(spec, game, 0), Vec::new())
+            }
+            KnockoutOp::Waiting(round) => {
+                let waiting: unsafe extern "C" fn(*const u8, i32, *mut u8) -> i32 =
+                    std::mem::transmute(k_waiting_address());
+                let mut byes = [0u8; BYES];
+                let count = waiting(spec, round, byes.as_mut_ptr());
+                let written = usize::try_from(count).unwrap_or(0).min(BYES);
+                (
+                    count,
+                    byes[..written].iter().map(|&bye| i32::from(bye)).collect(),
+                )
+            }
+            KnockoutOp::ClubResult => {
+                let result: unsafe extern "C" fn() -> i32 =
+                    std::mem::transmute(k_club_res_address());
+                (result(), Vec::new())
+            }
+            KnockoutOp::Done => {
+                let done: unsafe extern "C" fn() = std::mem::transmute(k_done_address());
+                done();
+                (0, Vec::new())
+            }
+        }
     }
 }
