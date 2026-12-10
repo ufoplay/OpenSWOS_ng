@@ -534,7 +534,7 @@ fn spec_of<C: ContestCareer>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use openswos_world_rules_resource::PlayOffTexts;
 
     use super::*;
@@ -543,10 +543,10 @@ mod tests {
     };
 
     /// The league's country (its team file).
-    const COUNTRY: u8 = 31;
+    pub(in crate::competition::world_playoff) const COUNTRY: u8 = 31;
 
     /// Its first global number.
-    const BASE: u16 = 500;
+    pub(in crate::competition::world_playoff) const BASE: u16 = 500;
 
     /// The world's seasons ended.
     const SEASONS: u8 = 4;
@@ -561,7 +561,7 @@ mod tests {
     const DEFAULT_NAME: &str = "PLAY-OFF";
 
     /// The world's default names (the world's contests').
-    fn default_names() -> ContestNames {
+    pub(in crate::competition::world_playoff) fn default_names() -> ContestNames {
         ContestNames {
             name: DEFAULT_NAME.to_owned(),
             short: DEFAULT_NAME.to_owned(),
@@ -569,12 +569,12 @@ mod tests {
     }
 
     /// The team word of division `division`'s club at place `place` (0 the top).
-    fn team(division: u8, place: u8) -> u16 {
+    pub(in crate::competition::world_playoff) fn team(division: u8, place: u8) -> u16 {
         u16::from_be_bytes([COUNTRY + division, place])
     }
 
     /// Division `division`'s final table of `clubs`, points falling a place.
-    fn table(division: u8, clubs: u8) -> Vec<TableRow> {
+    pub(in crate::competition::world_playoff) fn table(division: u8, clubs: u8) -> Vec<TableRow> {
         (0..clubs)
             .map(|place| TableRow {
                 global: BASE + u16::from(division) * 32 + u16::from(place),
@@ -594,7 +594,7 @@ mod tests {
 
     /// A play-off of `kind` whose header's stage byte is `stage`, its entrants by place
     /// `(division, place)` (1 the top), its single-leg rounds of `members`.
-    fn play_off(kind: u8, stage: u8, entrants: &[(u8, u8)], rounds: &[&[u8]]) -> Vec<u8> {
+    pub(in crate::competition::world_playoff) fn play_off(kind: u8, stage: u8, entrants: &[(u8, u8)], rounds: &[&[u8]]) -> Vec<u8> {
         let count = |len: usize| u8::try_from(len).expect("a few");
         let mut bytes = vec![
             kind,
@@ -615,7 +615,7 @@ mod tests {
     }
 
     /// Division 1's places 3 to 6 in two semi-finals, then the final.
-    fn four() -> Vec<u8> {
+    pub(in crate::competition::world_playoff) fn four() -> Vec<u8> {
         play_off(
             PROMOTION,
             0,
@@ -636,21 +636,21 @@ mod tests {
 
     /// A career of a league of three divisions and `play_offs` (named `names`): its club
     /// `club`, the other divisions' tables `early`.
-    struct Career {
-        rules: PlayoffRules,
+    pub(in crate::competition::world_playoff) struct Career {
+        pub(in crate::competition::world_playoff) rules: PlayoffRules,
         knockouts: Knockouts,
         titles: StageTitles,
         promedio: Promedio,
         winners: Winners,
         club: u16,
-        early: Vec<(u8, Vec<TableRow>)>,
-        simulated: Vec<u8>,
-        names: Option<ContestNames>,
+        pub(in crate::competition::world_playoff) early: Vec<(u8, Vec<TableRow>)>,
+        pub(in crate::competition::world_playoff) simulated: Vec<u8>,
+        pub(in crate::competition::world_playoff) names: Option<ContestNames>,
         defaults: ContestNames,
     }
 
     impl Career {
-        fn new(play_offs: &[Vec<u8>], names: &[&str], club: u16) -> Self {
+        pub(in crate::competition::world_playoff) fn new(play_offs: &[Vec<u8>], names: &[&str], club: u16) -> Self {
             let mut spec: Vec<u8> = play_offs.iter().flatten().copied().collect();
             spec.push(0);
             let data = PlayoffLeague {
@@ -693,10 +693,31 @@ mod tests {
         }
     }
 
-    impl EarlySeasons for Career {
-        type Error = RulesError;
+    /// A test career's error: the library's, or a table's.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(in crate::competition::world_playoff) enum CareerError {
+        /// The library's.
+        Rules(RulesError),
+        /// A table's.
+        Play(crate::competition::league::PlayError),
+    }
 
-        fn season(&mut self, division: u8) -> Result<Vec<TableRow>, RulesError> {
+    impl From<RulesError> for CareerError {
+        fn from(error: RulesError) -> Self {
+            Self::Rules(error)
+        }
+    }
+
+    impl From<crate::competition::league::PlayError> for CareerError {
+        fn from(error: crate::competition::league::PlayError) -> Self {
+            Self::Play(error)
+        }
+    }
+
+    impl EarlySeasons for Career {
+        type Error = CareerError;
+
+        fn season(&mut self, division: u8) -> Result<Vec<TableRow>, CareerError> {
             self.simulated.push(division);
             Ok(self
                 .early
@@ -706,7 +727,7 @@ mod tests {
                 .unwrap_or_default())
         }
 
-        fn league_cup_winner(&mut self) -> Result<Option<u16>, RulesError> {
+        fn league_cup_winner(&mut self) -> Result<Option<u16>, CareerError> {
             Ok(None)
         }
     }

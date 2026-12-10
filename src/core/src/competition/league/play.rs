@@ -31,7 +31,7 @@ pub(super) const ROW_BYTES: u16 = 18;
 const PLACES: usize = 64;
 
 /// The identity of the career club in a standings row.
-pub(super) const CAREER_CLUB: i32 = -1;
+pub(in crate::competition) const CAREER_CLUB: i32 = -1;
 
 /// The league's rounds (`playEachTeam`) whose matches are played on neutral ground: once each
 /// way round.

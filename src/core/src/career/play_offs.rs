@@ -230,14 +230,17 @@ pub fn rebuild_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         (&mut *world.play, world.friendly),
         (running, game),
         rng,
+        |_| {},
     )
 }
 
 /// The play-offs' slot's cup's teams `teams` (`{file, ordinal}` words, the file high) selected
 /// into its buffer `buffer` (`AppendTeamsToSelectionFromTmdOrTeamFile` over its `cupTeamIds`),
-/// the slot loaded, its teams' identities (`DIY_BuildTeamSelectionPointerCache`), its matches to
+/// the slot loaded and `made` over it (the career club's contest's first round:
+/// `first_round`), its teams' identities (`DIY_BuildTeamSelectionPointerCache`), its matches to
 /// come in the calendar ([`progress`]), the slot stored, marked updated, its menu states the
-/// league's: the rebuild's at the league's end, a world's cup's tie's built into the slot.
+/// league's: the rebuild's at the league's end, a world's cup's tie's or the career club's
+/// contest's built into the slot.
 ///
 /// # Errors
 ///
@@ -249,6 +252,7 @@ pub(crate) fn fill_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     (play, friendly): (&mut RecordPlay<'_, F, S>, Friendly<'_>),
     (running, game): (Running, Game),
     rng: &mut Rng,
+    made: impl FnOnce(&mut RunningCompetition),
 ) -> Result<(), PlayOffsError> {
     let selecting = Selecting {
         game,
@@ -266,6 +270,7 @@ pub(crate) fn fill_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         buffer.set_cup_team(place, number.to_be_bytes());
     }
     buffer.load(competition, tournament);
+    made(competition);
     let held = Held::new(state, running.career);
     identities(competition, &|bytes| held.loaded(bytes))?;
     let kind = competition.competition_type();

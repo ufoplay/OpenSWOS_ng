@@ -111,7 +111,7 @@ pub(super) fn write_titles(titles: &[TitleAfter; 3]) {
 }
 
 /// `kept` read (its early tables left).
-fn read_state(kept: &WorldPlayoffState) -> PlayState {
+pub(super) fn read_state(kept: &WorldPlayoffState) -> PlayState {
     let mut round = [[0; 3]; crate::world_playoff_hooks::ROUND_TIES];
     for (index, slot) in round.iter_mut().enumerate() {
         *slot = [kept.tieA[index], kept.tieB[index], kept.tieT[index]];

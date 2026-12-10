@@ -7,16 +7,19 @@
 //! knockouts, round by round, and their build (a play-off made the club's contest, at the
 //! league's end or as a stage ends, and its next part); #6i6: the contest played as the game's
 //! cup (a level tie's winner, its decided ties, its next round arranged and sized, its rounds'
-//! names).
+//! names); #7: its titles in the season record; #8: the contest at the league's end, its record
+//! for slot 4 (and a loaded career's).
 
 mod build;
 mod cup_hooks;
 mod fixed_tiers;
 mod group_contests;
 mod knockout;
+mod league_end;
 mod play;
 mod queries;
 mod record;
+mod slot_record;
 mod spec;
 mod state;
 
@@ -30,9 +33,11 @@ pub use self::knockout::{
     GAMES, GameRound, RESULT_FINALIST, RESULT_KNOCKED_OUT, RESULT_QUARTER_FINAL, RESULT_SEMI_FINAL,
     RESULT_WINNERS, game_rule, games, round_rule,
 };
+pub use self::league_end::{LeagueEnd, LeagueEnded, LevelNames, final_table};
 pub use self::play::{EntriesChanged, EntryLabel, PlayOff, TitleDecided};
 pub use self::queries::{ContestWinner, ItalianContest, NO_TEAM, PlayedHost, spec_of, stage_title};
 pub use self::record::{RecordLine, TitlesRead, is_title_line};
+pub use self::slot_record::{ContestRecord, RecordFacts};
 pub use self::spec::{first_tie, round_at, round_ties, rounds};
 pub use self::state::{
     ContestKind, EARLY_DIVISIONS, EARLY_ROWS, ENTRANTS, EarlyRow, EarlyTable, Entrant, NO_ENTRANT,

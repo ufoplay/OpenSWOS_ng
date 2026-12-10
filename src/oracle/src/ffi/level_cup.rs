@@ -46,6 +46,9 @@ const CLUBS_AT: usize = std::mem::offset_of!(CompetitionCup, teamSeedList);
 /// A club's bytes in a record's list (`TeamId`).
 const CLUB_LEN: usize = 2;
 
+/// The clubs of a cup's list (`CompetitionCup.teamSeedList[32]`).
+const CONTEST_CLUBS: usize = 32;
+
 /// The play-offs' slot (`Career_SlotInCalendar`'s slot).
 const PLAY_OFFS_SLOT: u8 = 4;
 
@@ -163,6 +166,26 @@ pub(super) fn scratch() -> *mut u8 {
 ///
 /// `comp` is a cup's record, its list holding as many clubs as its header states.
 pub(super) unsafe fn read_record(comp: *const u8) -> CupDRecord {
+    // SAFETY: the caller's.
+    unsafe { read_record_within(comp, usize::MAX) }
+}
+
+/// The clubs a record at `comp` holds at most: a cup's list's for the career club's contest's
+/// record, else as many as any record states.
+fn contest_room(comp: *mut u8) -> usize {
+    if comp == super::world_playoff::slot::contest_record() {
+        CONTEST_CLUBS
+    } else {
+        usize::MAX
+    }
+}
+
+/// [`read_record`], its clubs `room` at most.
+///
+/// # Safety
+///
+/// `comp` is a cup's record, its list holding as many clubs as its header states, or `room`.
+unsafe fn read_record_within(comp: *const u8, room: usize) -> CupDRecord {
     // SAFETY: the caller's; the names are compiled strings.
     unsafe {
         let record = comp.cast::<CompetitionCup>().read_unaligned();
@@ -176,7 +199,7 @@ pub(super) unsafe fn read_record(comp: *const u8) -> CupDRecord {
                 CStr::from_ptr(text).to_bytes().to_vec()
             }
         };
-        let teams = usize::try_from(header.teams).unwrap_or(0);
+        let teams = usize::try_from(header.teams).unwrap_or(0).min(room);
         let clubs = (0..teams)
             .map(|at| {
                 let club = comp
@@ -224,8 +247,9 @@ pub(crate) unsafe extern "C-unwind" fn upstream_Career_SetCurrentCompetitionSlot
     _division: u16,
     _selected: u16,
 ) {
-    // SAFETY: the caller's.
-    let record = unsafe { read_record(comp) };
+    // SAFETY: the caller's; the career club's contest's record (src/world_playoff.c's `s_rec`)
+    // holds the 32 clubs of a cup's list, its places a bracket's (64 at most): its list read.
+    let record = unsafe { read_record_within(comp, contest_room(comp)) };
     playing().set.push((slot, record));
     if super::slot_cups::together() {
         // SAFETY: plain writes of globals the lock's holder owns, as upstream's setter's.

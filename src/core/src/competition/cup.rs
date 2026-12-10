@@ -23,7 +23,7 @@ pub use play::{
     decide, decide_cup_match, end_cup_round, next_round, play_cup_match, record_cup_match,
 };
 pub use rounds::{round_name, stage_name};
-pub use world_knockout::WorldKnockout;
+pub use world_knockout::{WorldKnockout, slot_header};
 
 use openswos_competitions_json_resource::{CompetitionType, Cup, Playoff, RoundRules, SymbolId};
 use openswos_rng::Rng;

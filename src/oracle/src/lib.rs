@@ -90,6 +90,7 @@ pub mod world_playoff;
 #[cfg(not(oracle_unavailable))]
 pub mod world_playoff_hooks;
 pub mod world_playoff_record;
+pub mod world_playoff_slot;
 #[cfg(not(oracle_unavailable))]
 pub mod world_rules;
 

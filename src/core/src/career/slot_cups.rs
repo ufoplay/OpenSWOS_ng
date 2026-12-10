@@ -108,6 +108,7 @@ pub fn write_slot_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 (&mut *play.play, play.friendly),
                 (running, game),
                 rng,
+                |_| {},
             )?;
         }
         SlotBuild::LeagueCup(_) => league_cup_written(state, cup)?,
