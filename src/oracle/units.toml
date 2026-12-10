@@ -1250,6 +1250,29 @@ renamed = [
 ]
 variables = ["upstream_g_cupRecord"]
 
+# The career club's own play-off (M8 #6i2: the season end's questions to it, the early tables
+# restored), compiled with its functions and its state renamed `upstream_*` (the stubs of their
+# names answer the other units): a test writes the state and asks upstream's
+# (`ffi::world_playoff`), World 2026-27's tables answering the play-offs' specs.
+[[unit]]
+path = "src/world_playoff.c"
+functions = [
+    "WorldPlayoff_WinnerOf", "WorldPlayoff_ItalianResult", "WorldPlayoff_StageTitle",
+    "WorldPlayoff_PlayedTie", "WorldPlayoff_PlayedTitle", "WorldPlayoff_RestoreEarlyTable",
+]
+renamed = [
+    "WorldPlayoff_Reset", "WorldPlayoff_WinnerOf", "WorldPlayoff_ItalianResult",
+    "WorldPlayoff_StageWins", "WorldPlayoff_RecordLines", "WorldPlayoff_TitleWon",
+    "WorldPlayoff_IsTitleLine", "WorldPlayoff_ResetStageTitles", "WorldPlayoff_StageTitle",
+    "WorldPlayoff_PlayedTie", "WorldPlayoff_StageEnded", "WorldPlayoff_Advance",
+    "WorldPlayoff_GroupsRecord", "WorldPlayoff_PlayedTitle", "WorldPlayoff_CareerLeagueEnded",
+    "WorldPlayoff_LevelWinner", "WorldPlayoff_TieDecided", "WorldPlayoff_RoundStringIndex",
+    "WorldPlayoff_ArrangeNextRound", "WorldPlayoff_RoundName", "WorldPlayoff_RoundSize",
+    "WorldPlayoff_RestoreEarlyTable", "WorldPlayoff_RestoreSlot", "g_worldPlayoff",
+    "g_worldStageTitle",
+]
+variables = ["upstream_g_worldPlayoff", "upstream_g_worldStageTitle"]
+
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the
 # next loaded); its other functions are the career's (M7).
 [[unit]]

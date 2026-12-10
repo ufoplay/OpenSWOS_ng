@@ -55,6 +55,7 @@ pub(crate) mod uefa_coef;
 pub(crate) mod uefa_qual;
 pub(crate) mod unpack;
 pub(crate) mod world_finance;
+pub(crate) mod world_playoff;
 pub(crate) mod world_rules;
 
 use std::hint::black_box;
@@ -639,6 +640,11 @@ mod bindings {
     /// src/cup_record.c.
     pub(crate) mod cup_record_c {
         include!(concat!(env!("OUT_DIR"), "/cup_record_c.rs"));
+    }
+
+    /// src/world_playoff.c.
+    pub(crate) mod world_playoff_c {
+        include!(concat!(env!("OUT_DIR"), "/world_playoff_c.rs"));
     }
 
     /// src/swos_globals.c (data): the career's European candidates' grids.

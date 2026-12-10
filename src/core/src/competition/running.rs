@@ -65,7 +65,7 @@ const QUALIFIED_BY_DIVISION: usize = 438;
 pub const PHASE_MONTHS: usize = 470;
 
 /// The bytes of a standings row (`DIYTeamStats`).
-const ROW_LEN: usize = 18;
+pub const ROW_LEN: usize = 18;
 
 /// The standings rows a split league plays in (`LEAGUE_SPLIT_MAX_CLUBS`): its split's state
 /// after them.

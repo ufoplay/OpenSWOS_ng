@@ -1,7 +1,20 @@
 //! The career club's own play-off (upstream src/world_playoff.c, after the SWOS 96/97 Mod's
 //! dplay.py / dplay.c: MIT, Davide Lorigliola): docs/PLAN.md M5 #9b3 brings a stage's knockout
 //! due as a split league's stage ends (`WorldPlayoff_StageEnded`); its build into the career's
-//! slot (`WorldPlayoff_Advance`) and the play-off itself come with the career (M7).
+//! slot (`WorldPlayoff_Advance`) and the play-off itself come with the career (M7). M8 #6i2:
+//! the contest's state kept with the career and what the season end reads of it.
+
+mod queries;
+mod spec;
+mod state;
+
+pub use self::queries::{ContestWinner, ItalianContest, NO_TEAM, PlayedHost, spec_of, stage_title};
+pub use self::spec::{first_tie, round_at, round_ties, rounds};
+pub use self::state::{
+    ContestKind, EARLY_DIVISIONS, EARLY_ROWS, ENTRANTS, EarlyRow, EarlyTable, Entrant, NO_ENTRANT,
+    PlayoffState, ROUND_TIES, RoundTie, SEASON_END, STAGES, StageTitle, StageTitles, TIES,
+    TieResult, UnknownKind,
+};
 
 use super::league::PlayError;
 use super::league_playoffs::table_rows;
