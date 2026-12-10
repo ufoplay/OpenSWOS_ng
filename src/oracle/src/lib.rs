@@ -12,6 +12,8 @@ pub mod cup;
 #[cfg(not(oracle_unavailable))]
 pub mod cup_play;
 #[cfg(not(oracle_unavailable))]
+pub mod cup_record;
+#[cfg(not(oracle_unavailable))]
 pub mod draw;
 #[cfg(not(oracle_unavailable))]
 mod ffi;

@@ -12,6 +12,7 @@ pub(crate) mod conti;
 pub(crate) mod conti_season;
 pub(crate) mod cup;
 pub(crate) mod cup_play;
+pub(crate) mod cup_record;
 pub(crate) mod draw;
 pub(crate) mod engine;
 pub(crate) mod first_season_cup;
@@ -633,6 +634,11 @@ mod bindings {
     /// src/conti_season.c.
     pub(crate) mod conti_season_c {
         include!(concat!(env!("OUT_DIR"), "/conti_season_c.rs"));
+    }
+
+    /// src/cup_record.c.
+    pub(crate) mod cup_record_c {
+        include!(concat!(env!("OUT_DIR"), "/cup_record_c.rs"));
     }
 
     /// src/swos_globals.c (data): the career's European candidates' grids.

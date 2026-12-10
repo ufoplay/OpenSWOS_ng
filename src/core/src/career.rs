@@ -12,6 +12,7 @@ pub mod chairman;
 pub mod contest;
 pub mod conti_season;
 pub mod continue_career;
+pub mod cup_record;
 pub mod euro_slot;
 pub mod europe;
 pub mod european_entries;

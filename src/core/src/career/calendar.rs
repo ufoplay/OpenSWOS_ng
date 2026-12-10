@@ -938,7 +938,11 @@ mod tests {
     fn the_current_week_is_the_current_entry_s_key_and_the_last_the_latest() {
         let mut empty = state();
         empty.scalars.team_selection_key_cache[SORT_KEY] = 5;
-        assert_eq!(week_now(&empty.scalars), Ok(0), "no entries: a stale key unread");
+        assert_eq!(
+            week_now(&empty.scalars),
+            Ok(0),
+            "no entries: a stale key unread"
+        );
         assert_eq!(last_week(&empty.scalars), Ok(0));
         let mut state = three();
         let one = usize::from(ONE);

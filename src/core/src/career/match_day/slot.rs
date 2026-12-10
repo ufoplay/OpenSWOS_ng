@@ -701,12 +701,13 @@ pub fn play_after_match<R: CareerLoads>(
 pub(super) mod tests {
     use openswos_team_resource::TeamControls;
 
-    use super::super::{DECIDED, PLAYED};
+    use super::super::{DECIDED, DayMatch, PLAYED};
     use super::*;
     use crate::career::auto_advance::tests::{
         HomeWins, NO_PHASES, Quiet, TWO_KNOCKOUTS_TEAMS, schedules, started, two_knockouts,
     };
     use crate::career::calendar::{KEY_CACHE_LEN, build};
+    use crate::career::cup_record::HeardMatch;
     use crate::career::from_record::Loads;
     use crate::career::match_form::Score as FormScore;
     use crate::career::roster::tests::career;
@@ -821,10 +822,25 @@ pub(super) mod tests {
         assert_eq!(results.set, [Some(PHASE), None]);
     }
 
-    /// The club's records counted, none kept.
-    pub(in crate::career::match_day) struct Counted(pub(in crate::career::match_day) usize);
+    /// The club's records counted, none kept; the matches heard before them counted.
+    pub(in crate::career::match_day) struct Counted(
+        pub(in crate::career::match_day) usize,
+        pub(in crate::career::match_day) usize,
+    );
 
     impl ClubRecords for Counted {
+        fn match_heard(
+            &mut self,
+            state: &CareerState,
+            _: &RunningCompetition,
+            game: &DayMatch,
+        ) -> Result<(), MatchDayError> {
+            game.heard(state)?;
+            assert_eq!(self.1, self.0, "each match heard before its records");
+            self.1 += 1;
+            Ok(())
+        }
+
         fn after_result(
             &mut self,
             _: &mut CareerState,
@@ -962,8 +978,9 @@ pub(super) mod tests {
             tour: &none,
             components: &mut components,
         };
-        let mut counted = Counted(0);
+        let mut counted = Counted(0, 0);
         let outcome = call(&mut play, &mut counted, results);
+        assert_eq!(counted.1, counted.0);
         (outcome, counted.0)
     }
 
@@ -1003,6 +1020,39 @@ pub(super) mod tests {
             current_slot(&state),
             Err(MatchDayError::Calendar(CalendarError::Past))
         );
+    }
+
+    #[test]
+    fn a_heard_match_s_sides_are_the_club_s_and_the_selected_teams_words() {
+        let mut competition = started();
+        let mut state = career_of(
+            (&mut competition, None),
+            CareerSlot::Primary,
+            (LEAGUE_SELECTED, None, TeamControls::PlayerCoach),
+        );
+        state.club[..2].copy_from_slice(&[0x0B, 0x01]);
+        let game = DayMatch {
+            sides: [-1, 2],
+            goals: [3, 1],
+            flags: 0x82,
+            penalties: [4, 5],
+            league: false,
+        };
+        assert_eq!(
+            game.heard(&state),
+            Ok(HeardMatch {
+                teams: [0x0B01, 0x0002],
+                goals: [3, 1],
+                flags: 0x82,
+                penalties: [4, 5],
+                league: false,
+            })
+        );
+        let missing = DayMatch {
+            sides: [9, -1],
+            ..game
+        };
+        assert_eq!(missing.heard(&state), Err(MatchDayError::Team(9)));
     }
 
     #[test]

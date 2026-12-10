@@ -42,6 +42,19 @@ static mut HOOKS: RecordHooks = RecordHooks {
     trophy_bit: -1,
 };
 
+/// `call` with `LeaguePhase_IsCup` answering `phases` for any contest (no league-phase world
+/// set), the answer put back after.
+pub(crate) fn with_league_phases<T>(phases: bool, call: impl FnOnce() -> T) -> T {
+    // SAFETY: plain writes of a global the lock's holder owns, put back after.
+    unsafe {
+        let held = HOOKS.league_phases;
+        HOOKS.league_phases = phases;
+        let answer = call();
+        HOOKS.league_phases = held;
+        answer
+    }
+}
+
 /// A Super Cup's record line's name: any, the record reads whether there is one.
 static SUPER_CUP_LINE: &[u8] = b"SUPER CUP\0";
 

@@ -1233,6 +1233,23 @@ statics = [
     "s_list", "s_listOk", "s_lp", "s_groups", "s_knockout", "s_rank", "s_outCode",
 ]
 
+# A world's cups' summary (M8 #6j1), renamed `upstream_*`, its state too (the oracle's stubs of
+# their names answer the other units, the save's `g_cupRecord` a zero state). A test runs
+# upstream's (`ffi::cup_record::run`) in its world: `World_Current` its world, `LeaguePhase_IsCup`
+# its answer, the career club, the world's seasons and the other confederations' engine's
+# `CT_ST`, `CT_ED`, `CT_SEG` its own.
+[[unit]]
+path = "src/cup_record.c"
+functions = [
+    "CupRecord_Reset", "CupRecord_SeasonStart", "CupRecord_LeaguePhaseEnd", "CupRecord_Match",
+    "CupRecord_Euro", "CupRecord_Conti",
+]
+renamed = [
+    "CupRecord_Reset", "CupRecord_SeasonStart", "CupRecord_LeaguePhaseEnd", "CupRecord_Match",
+    "CupRecord_Euro", "CupRecord_Conti", "g_cupRecord",
+]
+variables = ["upstream_g_cupRecord"]
+
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the
 # next loaded); its other functions are the career's (M7).
 [[unit]]
