@@ -9,6 +9,24 @@ pub const ONE_MATCH_PENALTIES: u8 = 0x04;
 /// A round's rule of two legs, level after the second straight to penalties (`0x84`).
 pub const TWO_LEGS_PENALTIES: u8 = 0x84;
 
+/// A world's cup's tie the play-offs' slot holds, the career club's (upstream `CupD_InSlot4`,
+/// `SuperCup_InSlot4`, `Ic2026_InSlot4`: 2 and 1, 0 another contest's).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotTie {
+    /// Still to play (2).
+    Live,
+    /// Decided: the slot gives way to another contest's tie (1).
+    Decided,
+}
+
+impl SlotTie {
+    /// The tie when the slot holds the cup's record (`holds_record`): live while `built`.
+    #[must_use]
+    pub fn of(holds_record: bool, built: bool) -> Option<Self> {
+        holds_record.then_some(if built { Self::Live } else { Self::Decided })
+    }
+}
+
 /// A world's contest for one of the career's slots: what its record states beyond the world's
 /// play-off's header (whose substitutes it keeps; not a play-off, its clubs paired as listed, no
 /// away goals, its rounds named from 1).

@@ -8,6 +8,7 @@
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::Mutex;
 
+use super::bindings::career_season_info_c::{_seasonInformationsArray, SeasonInformations};
 use super::bindings::diy_competition_c as diy;
 use super::bindings::swos_amiga_data_imports_c as data;
 use super::bindings::swos_data_typed_stubs_c as typed;
@@ -67,6 +68,8 @@ struct Playing {
     set: Vec<(u16, CupDRecord)>,
     /// The slots retired, in turn.
     retired: Vec<u8>,
+    /// The season's record's row (`GetCurrentSeasonPointer`), none a scratch record.
+    season_row: Option<i32>,
 }
 
 /// The test's settings and the calls recorded.
@@ -76,6 +79,7 @@ static PLAYING: Mutex<Playing> = Mutex::new(Playing {
     slot_in_calendar: false,
     set: Vec::new(),
     retired: Vec::new(),
+    season_row: None,
 });
 
 /// Another contest's record (its pointer only compared) and the season's names' record.
@@ -110,12 +114,41 @@ pub(super) fn giving_way() -> bool {
     playing.on && playing.giving_way
 }
 
+/// A test of another world's cup begins: a decided tie of another cup giving way or not, the
+/// season's record the career's row `season_row`, the career's slot calls recorded.
+pub(super) fn start(giving_way: bool, season_row: i32) {
+    *playing() = Playing {
+        on: true,
+        giving_way,
+        slot_in_calendar: false,
+        set: Vec::new(),
+        retired: Vec::new(),
+        season_row: Some(season_row),
+    };
+}
+
+/// The test over: the slots set and retired, in turn.
+pub(super) fn finish() -> (Vec<(u16, CupDRecord)>, Vec<u8>) {
+    let mut playing = playing();
+    let calls = (
+        std::mem::take(&mut playing.set),
+        std::mem::take(&mut playing.retired),
+    );
+    *playing = Playing::default();
+    calls
+}
+
+/// Another contest's record (its address only compared).
+pub(super) fn scratch() -> *mut u8 {
+    (&raw mut SCRATCH).cast()
+}
+
 /// The cup's record at `comp`, its clubs as many as it states.
 ///
 /// # Safety
 ///
 /// `comp` is a cup's record, its list holding as many clubs as its header states.
-unsafe fn read_record(comp: *const u8) -> CupDRecord {
+pub(super) unsafe fn read_record(comp: *const u8) -> CupDRecord {
     // SAFETY: the caller's; the names are compiled strings.
     unsafe {
         let record = comp.cast::<CompetitionCup>().read_unaligned();
@@ -211,11 +244,18 @@ pub(crate) extern "C-unwind" fn upstream_AppendTeamsToSelectionFromTmdOrTeamFile
 ) {
 }
 
-/// The season's record (src/statistics.c `GetCurrentSeasonPointer`, the cup's call): a scratch
-/// one, its names written and not read.
+/// The season's record (src/statistics.c `GetCurrentSeasonPointer`, a cup's call): the career's
+/// row a test sets (its address only, past the rows either way), else a scratch one, its names
+/// written and not read.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn upstream_GetCurrentSeasonPointer() -> *mut u8 {
-    (&raw mut SCRATCH).cast()
+    match playing().season_row {
+        Some(row) => (&raw mut _seasonInformationsArray)
+            .cast::<SeasonInformations>()
+            .wrapping_offset(isize::try_from(row).expect("a row"))
+            .cast(),
+        None => scratch(),
+    }
 }
 
 /// Whether a slot's game is in the season's list (src/career_teams.c `Career_SlotInCalendar`, the
@@ -348,7 +388,7 @@ unsafe fn write_setup(setup: &CupDSetup) {
         diy::_careerTeam.team.countryNumber = file;
         diy::_careerTeam.team.teamOrdinal = ordinal;
         stubs::g_worldPlayoff.kind = u8::from(setup.world_playoff);
-        let scratch = (&raw mut SCRATCH).cast::<u8>();
+        let scratch = scratch();
         typed::_diyCompetitionPtr = match setup.play_offs_slot {
             PlayOffsSlot::Empty => std::ptr::null_mut(),
             PlayOffsSlot::Own => tie_record().cast(),

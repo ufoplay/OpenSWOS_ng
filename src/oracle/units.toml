@@ -614,6 +614,73 @@ renamed = [
 variables = ["g_worldCupD"]
 statics = ["s_rec", "s_cup64", "s_end", "s_ranked"]
 
+# A season's competition lines past the record's four (M8 #6e2). Renamed `upstream_*`: the
+# oracle's stubs of their names answer the other units (none kept); a test runs upstream's, and
+# the first season's cup's (src/ic2026.c) calls reach it.
+[[unit]]
+path = "src/season_extra.c"
+functions = [
+    "SeasonExtra_Reset",
+    "SeasonExtra_Index",
+    "SeasonExtra_Clear",
+    "SeasonExtra_Has",
+    "SeasonExtra_Add",
+    "SeasonExtra_Freeze",
+    "SeasonExtra_Count",
+    "SeasonExtra_Get",
+]
+renamed = [
+    "SeasonExtra_Reset",
+    "SeasonExtra_Index",
+    "SeasonExtra_Clear",
+    "SeasonExtra_Has",
+    "SeasonExtra_Add",
+    "SeasonExtra_Freeze",
+    "SeasonExtra_Count",
+    "SeasonExtra_Get",
+]
+variables = []
+statics = ["s_extra"]
+
+# A world's first season's cup (M8 #6e2: World 2026-27's 2026 FIFA Intercontinental Cup). Renamed
+# `upstream_*`, its state too (the save's stub of `g_ic2026` answers the other units); a test
+# runs upstream's in World 2026-27 (`ffi::first_season_cup::apply`). Its calls into the career's
+# slots are renamed and recorded as the level cup's (`ffi::level_cup`), the season's record one
+# of the career's seasons' the test's; its lines reach upstream's season_extra.c, renamed.
+[[unit]]
+path = "src/ic2026.c"
+functions = [
+    "Ic2026_Reset",
+    "Ic2026_Step",
+    "Ic2026_TieDecided",
+    "Ic2026_InSlot4",
+    "Ic2026_RestoreSlot",
+    "Ic2026_RoundStringIndex",
+    "Ic2026_Winner",
+]
+renamed = [
+    "Ic2026_Reset",
+    "Ic2026_Step",
+    "Ic2026_TieDecided",
+    "Ic2026_InSlot4",
+    "Ic2026_RestoreSlot",
+    "Ic2026_RoundStringIndex",
+    "Ic2026_Winner",
+    "Career_RetireSlotCalendarEntries",
+    "Career_SetCurrentCompetitionSlot",
+    "Career_LoadCompetitionSlotStateFromBuffer",
+    "Career_StoreCompetitionSlotStateToBuffer",
+    "DIY_BuildTeamSelectionPointerCache",
+    "DIY_UpdateCompetitionProgressOrAdvanceSlot",
+    "AppendTeamsToSelectionFromTmdOrTeamFile",
+    "GetCurrentSeasonPointer",
+    "SeasonExtra_Index",
+    "SeasonExtra_Freeze",
+    "g_ic2026",
+]
+variables = ["upstream_g_ic2026"]
+statics = ["s_rec"]
+
 # A world's squads of 30 (M8 #6d1). Renamed `upstream_*`: the oracle's stubs of their names
 # answer the other units (1996-97's game: none); a test runs upstream's in World 2026-27
 # (`ffi::squad_extras::apply`: the clubs' players past their 16 the test's,

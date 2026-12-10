@@ -1,10 +1,11 @@
 //! A world's simulated cups (`rules/simulated_cups.json`, optional): its level cup checked as
 //! upstream's step reads it (src/world_cupd.c), so a step never reads past its tables nor
-//! follows a tie back without end.
+//! follows a tie back without end; its first season's cup's rounds its state's (src/ic2026.c).
 
-use openswos_world_rules_resource::{LevelCup, SimulatedCups, TieSide};
+use openswos_world_rules_resource::{FirstSeasonCup, LevelCup, SimulatedCups, TieSide};
 
 use super::rules::at;
+use crate::competition::first_season_cup::ROUNDS as FIRST_SEASON_ROUNDS;
 use crate::validation::{Field, Problem, Problems};
 
 /// A level cup's rounds: 2 to 8 (the rules library's `sr_cupd_make`).
@@ -31,11 +32,28 @@ pub(crate) fn simulated_cups(
     let Some(file) = file else {
         return Some(None);
     };
-    let valid = file
+    let level = file
         .level_cup
         .as_ref()
         .is_none_or(|cup| level_cup(cup, problems));
-    valid.then(|| Some(file.clone()))
+    let first_season = file
+        .first_season_cup
+        .as_ref()
+        .is_none_or(|cup| first_season_cup(cup, problems));
+    (level && first_season).then(|| Some(file.clone()))
+}
+
+/// Whether the first season's cup's rounds are 1 to its state's winners' 3.
+fn first_season_cup(cup: &FirstSeasonCup, problems: &mut Problems) -> bool {
+    let rounds = cup.rounds.len();
+    let valid = (1..=FIRST_SEASON_ROUNDS).contains(&rounds);
+    if !valid {
+        problems.push(
+            at::<SimulatedCups>(&Field::key("first_season_cup").then("rounds")),
+            Problem::FirstSeasonCupRounds(rounds),
+        );
+    }
+    valid
 }
 
 /// Whether the level cup is one a step reads within its tables: 2 to 8 rounds over a level
@@ -205,5 +223,41 @@ mod tests {
         ] {
             assert!(!valid(cup));
         }
+    }
+
+    #[test]
+    fn a_first_season_cup_holds_1_to_3_rounds() {
+        use openswos_world_rules_resource::{Club, FirstSeasonRound};
+        let round = FirstSeasonRound {
+            week: 89,
+            round_name: 25,
+            line: "DERBY".to_owned(),
+            first: Some(Club {
+                file: 46,
+                ordinal: 0,
+            }),
+            second: Club {
+                file: 60,
+                ordinal: 4,
+            },
+        };
+        let valid_rounds = |rounds: usize| {
+            let file = SimulatedCups {
+                level_cup: None,
+                first_season_cup: Some(FirstSeasonCup {
+                    comp_id: 250,
+                    names: ["CUP".to_owned(), "CUP".to_owned()],
+                    rounds: vec![round.clone(); rounds],
+                    strengths: Vec::new(),
+                    other_strength: 70,
+                    before: Vec::new(),
+                }),
+            };
+            let mut problems = Problems::default();
+            simulated_cups(Some(&file), &mut problems).is_some()
+        };
+        assert!(valid_rounds(1) && valid_rounds(FIRST_SEASON_ROUNDS));
+        assert!(!valid_rounds(0));
+        assert!(!valid_rounds(FIRST_SEASON_ROUNDS + 1));
     }
 }

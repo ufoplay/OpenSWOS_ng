@@ -8,7 +8,7 @@ use openswos_common::{TeamFileNumber, TeamId};
 use super::step::{ROUND_OF_64, SLOT_ROUNDS, TWO_LEGS};
 use super::{LevelCup, LevelCupSession, LevelCupState, Side, known, team_of};
 use crate::competition::rules_library::GroupedCupEnd;
-use crate::competition::slot_cup::{ONE_MATCH_PENALTIES, SlotCup, TWO_LEGS_PENALTIES};
+use crate::competition::slot_cup::{ONE_MATCH_PENALTIES, SlotCup, SlotTie, TWO_LEGS_PENALTIES};
 
 /// A round's name's index in the cup rounds' names by its ties (`_cupRoundStringTable`): the
 /// final, a semi-final, a quarter-final, the rounds of 16, 32 and 64.
@@ -32,25 +32,12 @@ pub struct LevelCupRestore {
     pub play_offs: Option<SlotCup>,
 }
 
-/// The career club's tie the play-offs' slot holds (upstream `CupD_InSlot4`'s 2 and 1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SlotTie {
-    /// Still to play (2).
-    Live,
-    /// Decided: the slot gives way to another contest's tie (1).
-    Decided,
-}
-
 impl LevelCupState {
     /// The career club's tie in the play-offs' slot (`CupD_InSlot4`), when the slot holds its
     /// record (`holds_record`), else none (0).
     #[must_use]
     pub fn slot_tie(&self, holds_record: bool) -> Option<SlotTie> {
-        holds_record.then_some(if self.built {
-            SlotTie::Live
-        } else {
-            SlotTie::Decided
-        })
+        SlotTie::of(holds_record, self.built)
     }
 }
 

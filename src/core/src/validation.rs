@@ -484,6 +484,9 @@ pub enum Problem {
     /// A tie's side drawn outside a round of drawn pairs, or the winner of a tie not before it.
     #[error("tie {0}'s side is drawn outside a drawn round, or won in a tie not before it")]
     LevelCupSide(usize),
+    /// A first season's cup of no rounds, or more than its state's 3 winners.
+    #[error("a first season's cup of {0} rounds: 1 to 3")]
+    FirstSeasonCupRounds(usize),
 }
 
 /// One problem and where it is.

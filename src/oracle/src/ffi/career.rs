@@ -298,10 +298,12 @@ pub(crate) unsafe extern "C-unwind" fn swos_data_path(
 }
 
 /// Upstream's career params loaded from `text` (`DataJson_LoadCareerParams`, over its compiled
-/// defaults), a file in `folder` the load reads: each field, in the struct's order.
+/// defaults), a file the load reads in the process's own folder under `folder` (tests run as
+/// processes at once, nextest's, never read one another's): each field, in the struct's order.
 pub(crate) fn load_params(folder: &std::path::Path, text: &[u8]) -> Vec<(&'static str, i64)> {
     /// The file the loader reads, in the data folder.
     const FILE: &str = "data_json/career_params.json";
+    let folder = folder.join(format!("process-{}", std::process::id()));
     let file = folder.join(FILE);
     std::fs::create_dir_all(file.parent().expect("a folder")).expect("the data folder made");
     std::fs::write(&file, text).expect("the params' file written");
@@ -309,7 +311,7 @@ pub(crate) fn load_params(folder: &std::path::Path, text: &[u8]) -> Vec<(&'stati
     unsafe {
         let compiled = *COMPILED_PARAMS.get_or_init(|| params::_careerParams);
         params::_careerParams = compiled;
-        *DATA_FOLDER.lock().expect("the data folder") = Some(folder.to_path_buf());
+        *DATA_FOLDER.lock().expect("the data folder") = Some(folder);
         save::DataJson_LoadCareerParams();
         *DATA_FOLDER.lock().expect("the data folder") = None;
         let loaded = params::_careerParams;

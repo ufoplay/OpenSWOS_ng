@@ -12,6 +12,7 @@ pub(crate) mod cup;
 pub(crate) mod cup_play;
 pub(crate) mod draw;
 pub(crate) mod engine;
+pub(crate) mod first_season_cup;
 pub(crate) mod league;
 pub(crate) mod league_phase;
 pub(crate) mod league_playoffs;
@@ -360,6 +361,16 @@ mod bindings {
     /// src/world_cupd.c: a world's level cup, renamed `upstream_*`.
     pub(crate) mod world_cupd_c {
         include!(concat!(env!("OUT_DIR"), "/world_cupd_c.rs"));
+    }
+
+    /// src/season_extra.c: a season's lines past the record's four, renamed `upstream_*`.
+    pub(crate) mod season_extra_c {
+        include!(concat!(env!("OUT_DIR"), "/season_extra_c.rs"));
+    }
+
+    /// src/ic2026.c: a world's first season's cup, renamed `upstream_*`.
+    pub(crate) mod ic2026_c {
+        include!(concat!(env!("OUT_DIR"), "/ic2026_c.rs"));
     }
 
     /// src/world_rules.c.

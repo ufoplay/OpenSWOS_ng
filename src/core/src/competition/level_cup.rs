@@ -27,10 +27,11 @@ use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_world_rules_resource::{LevelCup as LevelCupData, TieSide};
 use thiserror::Error;
 
-pub use self::slots::{LevelCupRestore, SlotTie};
+pub use self::slots::LevelCupRestore;
 use super::rules_library::{GroupedCup, GroupedCupEnd, RulesError, SIDES};
 use super::slot_cup::SlotCup;
 use super::team_pool::{POOL_SLOTS, TeamPools};
+pub use crate::competition::slot_cup::SlotTie;
 use crate::world::TeamNumbering;
 
 /// The ties a season's cup holds at most (`WORLD_CUPD_TIES`).
