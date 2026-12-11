@@ -23,6 +23,15 @@ const FIRST_ROUND_NAME: u8 = 0;
 /// The clubs of the league cup's slot's list a club's place is looked for in.
 const SLOT_CLUBS: usize = 2 * ROUND_OF_64;
 
+/// Which of the career club's decided ties of the play-offs' slot count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TieWeek {
+    /// Only while the cup has not gone on in the league cup's slot (upstream `cup64` 0).
+    BeforeCupOf64,
+    /// Also once it has: the tie's game is still in the season's list (`cup64` 1).
+    Ever,
+}
+
 /// The contests a loaded career's slots hold back (upstream `CupD_RestoreSlot`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LevelCupRestore {
@@ -198,9 +207,16 @@ impl LevelCup<'_> {
     /// play-offs' slot (`CupD_DecidedWeek`), none (a week of 0 none as upstream's).
     #[must_use]
     pub fn decided_week(&self, state: &LevelCupState) -> Option<u8> {
+        self.tie_week(state, TieWeek::BeforeCupOf64)
+    }
+
+    /// The week of the career club's last tie of the play-offs' slot decided this season
+    /// (upstream `decided_week`), none: before the cup went on in the league cup's slot, or
+    /// (`TieWeek::Ever`) after it too.
+    fn tie_week(&self, state: &LevelCupState, when: TieWeek) -> Option<u8> {
         let [home, away] = state.teams;
         if state.built
-            || state.slot2 != 0
+            || (state.slot2 != 0 && when == TieWeek::BeforeCupOf64)
             || home == 0
             || away == 0
             || state.season != self.this_season()
@@ -217,7 +233,8 @@ impl LevelCup<'_> {
 
     /// The contests a loaded career's slots hold back (upstream `CupD_RestoreSlot`): the rest of
     /// the cup in the league cup's slot when it plays there; the career club's tie in the
-    /// play-offs' slot when it is under way, or decided this season with the slot free
+    /// play-offs' slot when it is under way, or decided this season (before the cup went on in
+    /// the league cup's slot or after) with the slot free
     /// (`play_offs_slot_taken` false: no world play-off took it) and its game in the season's
     /// list (`tie_in_calendar`).
     #[must_use]
@@ -230,8 +247,11 @@ impl LevelCup<'_> {
         let league_cup = (state.slot2 != 0)
             .then(|| self.round_of_64_record(state, usize::from(state.slot2) - 1))
             .flatten();
-        let decided =
-            !play_offs_slot_taken && self.decided_week(state).is_some() && tie_in_calendar;
+        // Also once the cup has gone on in the league cup's slot: the tie before it is still
+        // in the season's list.
+        let decided = !play_offs_slot_taken
+            && self.tie_week(state, TieWeek::Ever).is_some()
+            && tie_in_calendar;
         let play_offs = (state.built || decided).then(|| self.tie_record(state));
         LevelCupRestore {
             league_cup,
@@ -564,6 +584,15 @@ mod tests {
         let restored = cup.restore_slots(&in_slot, false, true);
         assert_eq!(restored.league_cup, cup.round_of_64_record(&in_slot, 0));
         assert!(restored.league_cup.is_some() && restored.play_offs.is_none());
+        // Decided before the cup went on in the league cup's slot: its tie still listed.
+        let gone_on = LevelCupState {
+            slot2: 1,
+            ..decided.clone()
+        };
+        assert_eq!(cup.decided_week(&gone_on), None, "the Super Cup's: none");
+        let restored = cup.restore_slots(&gone_on, false, true);
+        assert_eq!(restored.play_offs, Some(cup.tie_record(&gone_on)));
+        assert!(restored.league_cup.is_some());
     }
 
     #[test]
