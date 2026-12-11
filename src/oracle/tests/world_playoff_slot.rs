@@ -16,8 +16,8 @@ use openswos_core::competition::running::{RunningCompetition, StandingsRow};
 use openswos_core::competition::table::{Line, TableTeams, TeamNumbers};
 use openswos_core::competition::world_playoff::{
     ContestCareer, ContestKind, ContestRecord, EarlyRow, EarlySeasons, Entrant, LeagueEnd,
-    LeagueEnded, LevelNames, PlayOff, PlayedHost, PlayoffState, RecordFacts, StageTitles,
-    TableRow, career_season,
+    LeagueEnded, LevelNames, PlayOff, PlayedHost, PlayoffState, RecordFacts, StageTitles, TableRow,
+    career_season, games,
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::play::Teams;
@@ -33,6 +33,7 @@ use openswos_world_rules_resource::{
 };
 use proptest::collection::vec;
 use proptest::prelude::*;
+use proptest::strategy::ValueTree;
 
 /// A byte of the tables' meaning none.
 const NONE_BYTE: u8 = 0xFF;
@@ -282,8 +283,11 @@ fn held(level: &LevelNames, knockout: &ContestNames) -> HeldNames {
 
 /// A name of a few letters.
 fn name(room: usize) -> impl Strategy<Value = String> {
-    vec(prop::sample::select(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ -".to_vec()), 1..=room)
-        .prop_map(|bytes| String::from_utf8(bytes).expect("letters"))
+    vec(
+        prop::sample::select(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ -".to_vec()),
+        1..=room,
+    )
+    .prop_map(|bytes| String::from_utf8(bytes).expect("letters"))
 }
 
 /// A record's case: the kind (an index of `KINDS`), the entrants, the rules, the spec's league
@@ -334,7 +338,13 @@ fn record_case() -> impl Strategy<Value = RecordCase> {
         (name(23), name(23), name(23), name(15)),
     )
         .prop_map(
-            |((kind, count, teams, rules), (league, play_off, part, week), header, club_file, names)| {
+            |(
+                (kind, count, teams, rules),
+                (league, play_off, part, week),
+                header,
+                club_file,
+                names,
+            )| {
                 RecordCase {
                     kind,
                     count,
@@ -381,6 +391,12 @@ fn record_alike(case: &RecordCase) -> Result<(), TestCaseError> {
     }
     let spec = spec_at(rules.league(), i32::from(case.play_off))
         .map_err(|error| TestCaseError::fail(format!("{error}")))?;
+    // A part starts at its end at the latest, as every build makes it: past it, upstream's
+    // bracket shifts by a negative count and doubles forever.
+    let all = spec.and_then(games).map_or(0, |games| {
+        u8::try_from(games.len()).expect("12 game rounds")
+    });
+    state.first_game = state.first_game.min(state.part_end_of(all));
     let play_off = PlayOff {
         knockout_id: KNOCKOUT,
         groups_id: GROUPS,
@@ -643,6 +659,9 @@ impl ContestCareer for Career {
     }
 }
 
+/// A lower group (from the lower tier's first) and a place in it.
+type GroupPlace = (u8, usize);
+
 /// A league end's case: the league (a fixed tiers' one first), the division, its clubs and
 /// lines, the career club's place (none: a stranger), the other divisions' clubs, the league
 /// cup's winners (a place of a lower group, none), slot 4 taken, the key, the header, the
@@ -655,7 +674,7 @@ struct EndCase {
     lines: Vec<(u16, u16, u16, u16)>,
     mine: Option<usize>,
     others: Vec<u8>,
-    cup_winners: (Option<(u8, usize)>, Option<(u8, usize)>),
+    cup_winners: (Option<GroupPlace>, Option<GroupPlace>),
     slot_taken: bool,
     key: u8,
     header: (i8, i8, i8),
@@ -712,9 +731,9 @@ fn end_case() -> impl Strategy<Value = EndCase> {
         )
 }
 
-/// `case`'s league end on both sides, alike; false when ours builds a group contest or the
-/// library refuses (upstream's quiet refusals: not compared).
-fn end_alike(case: &EndCase) -> Result<bool, TestCaseError> {
+/// `case`'s league end on both sides, alike: ours, and the contest's kind after; none when ours
+/// builds a group contest or the library refuses (upstream's quiet refusals: not compared).
+fn end_alike(case: &EndCase) -> Result<Option<(LeagueEnded, u8)>, TestCaseError> {
     let mut oracle = Oracle::lock();
     let tables = oracle.world_2627_season_tables();
     let tiered: Vec<usize> = (0..tables.playoffs.len())
@@ -862,7 +881,7 @@ fn end_alike(case: &EndCase) -> Result<bool, TestCaseError> {
     let ended = match state.career_league_ended(&mut career, &end, &mut level_names) {
         Ok(LeagueEnded::Groups(_))
         | Err(CareerError::Rules(RulesError::Check(_) | RulesError::ContestTables)) => {
-            return Ok(false);
+            return Ok(None);
         }
         Ok(ended) => ended,
         Err(error) => return Err(TestCaseError::fail(format!("{error:?}"))),
@@ -871,8 +890,6 @@ fn end_alike(case: &EndCase) -> Result<bool, TestCaseError> {
     drop(oracle);
     let result = i32::from(ended != LeagueEnded::None);
     prop_assert_eq!(after.result, result, "{:?}", ended);
-    prop_assert_eq!(&after.state, &play_state(&state), "the state");
-    prop_assert_eq!(&after.early, &early_setup(&state), "its early tables");
     let knockout = career.names.clone().unwrap_or(knockout_before);
     prop_assert_eq!(&after.names, &held(&level_names, &knockout), "the names");
     if ended == LeagueEnded::Slot4 {
@@ -897,10 +914,14 @@ fn end_alike(case: &EndCase) -> Result<bool, TestCaseError> {
         let ours = state.record(&facts, &knockout);
         prop_assert_eq!(after.record.as_ref(), Some(&as_slot(&ours)), "the record");
         prop_assert_eq!((&after.retired[..], &after.set[..]), (&[4][..], &[4][..]));
+        // `put_in_slot4` lays its first round out (the competition's side: world_playoff_play).
+        state.first_round(&mut RunningCompetition::default(), &play_off, &mut 0);
     } else {
         prop_assert_eq!(after.record, None);
     }
-    Ok(true)
+    prop_assert_eq!(&after.state, &play_state(&state), "the state");
+    prop_assert_eq!(&after.early, &early_setup(&state), "its early tables");
+    Ok(Some((ended, ContestKind::byte(state.kind))))
 }
 
 proptest! {
@@ -910,4 +931,28 @@ proptest! {
     fn the_league_s_end_builds_upstreams_contest(case in end_case()) {
         end_alike(&case)?;
     }
+}
+
+#[test]
+fn some_ends_fill_slot_4_with_each_kind() {
+    let mut runner = proptest::test_runner::TestRunner::deterministic();
+    let mut ends = [0; 3];
+    let mut kinds = [0; 8];
+    for _ in 0..512 {
+        let case = end_case().new_tree(&mut runner).expect("a case").current();
+        match end_alike(&case).expect("alike") {
+            Some((LeagueEnded::None, _)) => ends[0] += 1,
+            Some((LeagueEnded::Kept, _)) => ends[1] += 1,
+            Some((LeagueEnded::Slot4, kind)) => {
+                ends[2] += 1;
+                kinds[usize::from(kind) % kinds.len()] += 1;
+            }
+            Some((LeagueEnded::Groups(_), _)) | None => {}
+        }
+    }
+    let filled = kinds.iter().filter(|&&count| count > 0).count();
+    assert!(
+        ends.iter().all(|&count| count > 0) && filled >= 4,
+        "none, kept, slot 4: {ends:?}; slot 4's kinds: {kinds:?}"
+    );
 }

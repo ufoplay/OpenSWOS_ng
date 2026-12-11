@@ -594,7 +594,12 @@ pub(super) mod tests {
 
     /// A play-off of `kind` whose header's stage byte is `stage`, its entrants by place
     /// `(division, place)` (1 the top), its single-leg rounds of `members`.
-    pub(in crate::competition::world_playoff) fn play_off(kind: u8, stage: u8, entrants: &[(u8, u8)], rounds: &[&[u8]]) -> Vec<u8> {
+    pub(in crate::competition::world_playoff) fn play_off(
+        kind: u8,
+        stage: u8,
+        entrants: &[(u8, u8)],
+        rounds: &[&[u8]],
+    ) -> Vec<u8> {
         let count = |len: usize| u8::try_from(len).expect("a few");
         let mut bytes = vec![
             kind,
@@ -650,7 +655,11 @@ pub(super) mod tests {
     }
 
     impl Career {
-        pub(in crate::competition::world_playoff) fn new(play_offs: &[Vec<u8>], names: &[&str], club: u16) -> Self {
+        pub(in crate::competition::world_playoff) fn new(
+            play_offs: &[Vec<u8>],
+            names: &[&str],
+            club: u16,
+        ) -> Self {
             let mut spec: Vec<u8> = play_offs.iter().flatten().copied().collect();
             spec.push(0);
             let data = PlayoffLeague {

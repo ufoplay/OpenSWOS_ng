@@ -18,8 +18,8 @@ use super::super::bindings::world_playoff_c as playoff;
 use super::super::{league_playoffs, level_cup, play, stubs};
 use super::hooks::{read_state, write_state};
 use super::{
-    EARLY_CUP_WINNER, EARLY_SEASONS, NAME_ROOM, SHORT_ROOM, contest_name, contest_short,
-    early_of, placement_name, text_at, tie_name, write_text, zero,
+    EARLY_CUP_WINNER, EARLY_SEASONS, NAME_ROOM, SHORT_ROOM, contest_name, contest_short, early_of,
+    placement_name, text_at, tie_name, write_text, zero,
 };
 use crate::world_playoff_slot::{
     CLUBS, HeldNames, LeagueEndAfter, LeagueEndSetup, SlotAfter, SlotRecord, SlotSetup,

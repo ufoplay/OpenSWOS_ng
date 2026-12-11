@@ -223,9 +223,8 @@ impl PlayoffState {
             mine,
         };
         let division = end.division;
-        let upper = tiers.is_some_and(|tiers| {
-            division == u16::from(tiers.upper) && clubs >= UPPER_CLUBS
-        });
+        let upper =
+            tiers.is_some_and(|tiers| division == u16::from(tiers.upper) && clubs >= UPPER_CLUBS);
         *self = Self::default();
         let lower = tiers.filter(|tiers| {
             let first = u16::from(tiers.lower_first);
@@ -241,13 +240,15 @@ impl PlayoffState {
                 if early == 0 || !group_tie(self, &spec, division, &places, false) {
                     return Ok(LeagueEnded::None);
                 }
-                names.play_out = level_name(end.groups, division, &end.contests.group_play_out.name);
+                names.play_out =
+                    level_name(end.groups, division, &end.contests.group_play_out.name);
                 self.early = early;
                 self.early_tables = early_tables;
             }
         } else if !upper {
             if group_tie(self, &spec, division, &places, false) {
-                names.play_out = level_name(end.groups, division, &end.contests.group_play_out.name);
+                names.play_out =
+                    level_name(end.groups, division, &end.contests.group_play_out.name);
             } else if group_placement(self, &spec, division, &places) {
                 names.placement =
                     level_name(end.groups, division, &end.contests.group_placement.name);
@@ -447,10 +448,8 @@ pub(super) mod tests {
         let before = under_way.clone();
         let (built, _) = ended(&mut career, (1, 8, Some(3)), |_| {}, &mut under_way);
         assert_eq!((built, under_way), (Ok(LeagueEnded::Kept), before));
-        let cases: [fn(&mut LeagueEnd<'_>); 2] = [
-            |end| end.slot_taken = true,
-            |end| end.country = COUNTRY + 1,
-        ];
+        let cases: [fn(&mut LeagueEnd<'_>); 2] =
+            [|end| end.slot_taken = true, |end| end.country = COUNTRY + 1];
         for tweak in cases {
             let mut state = PlayoffState::default();
             let (built, _) = ended(&mut career, (1, 8, Some(3)), tweak, &mut state);
@@ -529,14 +528,20 @@ pub(super) mod tests {
             (built, state.kind),
             (Ok(LeagueEnded::Slot4), Some(ContestKind::GroupTie))
         );
-        assert_eq!((names.play_out.as_str(), names.placement.as_str()), ("PLAY-OUT ", "PLAY-OFF"));
+        assert_eq!(
+            (names.play_out.as_str(), names.placement.as_str()),
+            ("PLAY-OUT ", "PLAY-OFF")
+        );
         let mut state = PlayoffState::default();
         let (built, names) = ended(&mut career, (1, 8, Some(2)), |_| {}, &mut state);
         assert_eq!(
             (built, state.kind),
             (Ok(LeagueEnded::Slot4), Some(ContestKind::Placement))
         );
-        assert_eq!((names.play_out.as_str(), names.placement.as_str()), ("PLAY-OUT", "PLAY-OFF "));
+        assert_eq!(
+            (names.play_out.as_str(), names.placement.as_str()),
+            ("PLAY-OUT", "PLAY-OFF ")
+        );
     }
 
     #[test]
@@ -554,7 +559,10 @@ pub(super) mod tests {
         assert_eq!(career.simulated, [2, 4], "the other groups simulated");
         assert_eq!(state.early, 2);
         assert_eq!(
-            [state.early_tables[0].division, state.early_tables[1].division],
+            [
+                state.early_tables[0].division,
+                state.early_tables[1].division
+            ],
             [2, 4]
         );
         assert_eq!(state.early_tables[1].count, 10);
@@ -564,7 +572,11 @@ pub(super) mod tests {
         assert_eq!(state, PlayoffState::default(), "its seasons not kept");
         let mut state = PlayoffState::default();
         let (built, _) = ended(&mut career, (3, 12, Some(11)), |_| {}, &mut state);
-        assert_eq!(built, Ok(LeagueEnded::None), "the 12th, not the cup's winner");
+        assert_eq!(
+            built,
+            Ok(LeagueEnded::None),
+            "the 12th, not the cup's winner"
+        );
         let simulated = career.simulated.len();
         let mut state = PlayoffState::default();
         let cup_winner = team(3, 11);
@@ -575,7 +587,11 @@ pub(super) mod tests {
             &mut state,
         );
         assert_eq!(built, Ok(LeagueEnded::None));
-        assert_eq!(career.simulated.len(), simulated + 2, "the cup's winner tried");
+        assert_eq!(
+            career.simulated.len(),
+            simulated + 2,
+            "the cup's winner tried"
+        );
     }
 
     #[test]
@@ -600,7 +616,11 @@ pub(super) mod tests {
             |end| end.key = HEADER_BEGIN - 1,
             &mut state,
         );
-        assert_eq!((built, state.week), (Ok(LeagueEnded::Slot4), 0), "before it");
+        assert_eq!(
+            (built, state.week),
+            (Ok(LeagueEnded::Slot4), 0),
+            "before it"
+        );
         let mut state = PlayoffState::default();
         let (built, _) = ended(
             &mut career,
@@ -633,7 +653,10 @@ pub(super) mod tests {
             ..decided.clone()
         };
         let (built, _) = ended(&mut career, (1, 8, Some(3)), |_| {}, &mut state);
-        assert_eq!((built, state), (Ok(LeagueEnded::None), PlayoffState::default()));
+        assert_eq!(
+            (built, state),
+            (Ok(LeagueEnded::None), PlayoffState::default())
+        );
         let mut career = Career::new(&[four()], &[], team(1, 3));
         let mut state = decided;
         let (built, _) = ended(&mut career, (1, 8, Some(3)), |_| {}, &mut state);

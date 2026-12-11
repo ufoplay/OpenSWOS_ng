@@ -88,8 +88,8 @@ mod tests {
     use super::*;
     use crate::career::play_offs::tests::{LINKS, with_world};
     use crate::career::roster::tests::career;
-    use crate::career::season_start::SeasonStartError;
     use crate::career::season_end::tests::world;
+    use crate::career::season_start::SeasonStartError;
     use crate::career::slots::SlotError;
     use crate::competition::cup::CupRecord;
     use crate::competition::world_playoff::ContestKind;
@@ -154,7 +154,9 @@ mod tests {
         });
         assert_eq!(
             written,
-            Err(SlotCupError::Start(SeasonStartError::Slot(SlotError::Len(0))))
+            Err(SlotCupError::Start(SeasonStartError::Slot(SlotError::Len(
+                0
+            ))))
         );
         assert_eq!(state, before);
         assert_eq!(contest.ties, 0, "no first round laid out");

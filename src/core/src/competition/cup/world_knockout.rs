@@ -10,8 +10,8 @@ use openswos_common::TeamFileNumber;
 
 use super::{CUP_ROUND_RULES, CupRecord, CupStart, RecordError};
 use crate::competition::slot_cup::{BuiltCup, SlotCup};
-use crate::competition::world_playoff::ContestRecord;
 use crate::competition::start::Pitch;
+use crate::competition::world_playoff::ContestRecord;
 use crate::world::{CompetitionRef, CupRef, Source, World};
 
 /// A slot's cup's draw: its clubs paired as listed (`seedReorderFlag` 1).

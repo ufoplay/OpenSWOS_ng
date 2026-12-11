@@ -143,11 +143,17 @@ impl PlayoffState {
         let (rules, [name, short]) = match self.kind {
             Some(ContestKind::UpperPlayOff) => (
                 UPPER_PLAY_OFF_RULES.to_vec(),
-                [&contests.upper_play_off.name, &contests.upper_play_off.short],
+                [
+                    &contests.upper_play_off.name,
+                    &contests.upper_play_off.short,
+                ],
             ),
             Some(ContestKind::LowerPlayOff) => (
                 LOWER_PLAY_OFF_RULES.to_vec(),
-                [&contests.lower_play_off.name, &contests.lower_play_off.short],
+                [
+                    &contests.lower_play_off.name,
+                    &contests.lower_play_off.short,
+                ],
             ),
             Some(ContestKind::Placement) => (
                 vec![self.rules, self.final_rules],
@@ -193,7 +199,10 @@ impl PlayoffState {
                 } else {
                     PLAY_OUT_LEGS
                 }],
-                [&contests.upper_play_out.name, &contests.upper_play_out.short],
+                [
+                    &contests.upper_play_out.name,
+                    &contests.upper_play_out.short,
+                ],
             ),
         };
         record.round_rules = rules;
@@ -368,7 +377,10 @@ mod tests {
         state.penalties = 1;
         assert_eq!(recorded(&state, None).record.round_rules, rules(&[0x94]));
         state.kind = None;
-        assert_eq!(recorded(&state, None).names, ["PLAY-OUT SERIE B", "PLAY-OUT"]);
+        assert_eq!(
+            recorded(&state, None).names,
+            ["PLAY-OUT SERIE B", "PLAY-OUT"]
+        );
     }
 
     #[test]
@@ -401,10 +413,7 @@ mod tests {
             (32, 0),
             "five game rounds: 32 places"
         );
-        assert_eq!(
-            [record.record.begin_month, record.record.end_month],
-            WEEKS
-        );
+        assert_eq!([record.record.begin_month, record.record.end_month], WEEKS);
         assert_eq!(record.names, ["SEMI-FINALS", "SEMIS"]);
         state.week = 80;
         let record = recorded(&state, Some(&eight));
@@ -422,7 +431,10 @@ mod tests {
             (8, 2),
             "two rounds in a bracket of its eight"
         );
-        assert_eq!([record.record.begin_month, record.record.end_month], [80, 81]);
+        assert_eq!(
+            [record.record.begin_month, record.record.end_month],
+            [80, 81]
+        );
         state.week = 250;
         state.first_game = 0;
         state.part_end = 0;
@@ -469,17 +481,18 @@ mod tests {
         let record = state
             .restore_slot(&facts, Some(career.rules.data()), &mut names)
             .expect("a knockout");
-        assert_eq!(record.names, ["PLAY-OFF", "PLAY-OFF"], "no name: the default");
+        assert_eq!(
+            record.names,
+            ["PLAY-OFF", "PLAY-OFF"],
+            "no name: the default"
+        );
         let mut names = knockout();
         let fixed = of(ContestKind::UpperPlayOff, 8);
         let record = fixed.restore_slot(&facts, None, &mut names);
         assert_eq!(record, Some(fixed.record(&facts, &names)));
         assert_eq!(names, knockout(), "the names kept");
         for kind in [None, Some(ContestKind::Groups)] {
-            let state = PlayoffState {
-                kind,
-                ..contest(8)
-            };
+            let state = PlayoffState { kind, ..contest(8) };
             assert_eq!(state.restore_slot(&facts, None, &mut names), None);
         }
     }
