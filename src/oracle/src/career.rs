@@ -907,6 +907,17 @@ impl Oracle {
         ffi::national_job::switch()
     }
 
+    /// Upstream's golden careers' autopilot's national call-ups (src/career_autopilot.c
+    /// `national_callups`) on the career's globals, a career's game, its teams upstream's
+    /// `GetTeamPointer`'s and the test's world files: whether it called some up.
+    ///
+    /// # Errors
+    ///
+    /// Upstream's halt's reason.
+    pub fn national_call_ups(&mut self) -> Result<bool, u16> {
+        ffi::call_up::national_call_ups()
+    }
+
     /// Upstream's `AcceptJobOffer` on the career's globals: the menu's choice the new offer of
     /// its place `new` (below 0x8000), or with none the old one of place `old`.
     ///

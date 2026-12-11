@@ -7,6 +7,7 @@ pub mod autopilot;
 pub mod bid;
 pub mod board;
 pub mod calendar;
+pub mod call_up;
 pub mod career_start;
 pub mod chairman;
 pub mod contest;

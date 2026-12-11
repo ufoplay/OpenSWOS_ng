@@ -133,6 +133,20 @@ fn load<F: TeamFiles>(
     {
         return Ok(());
     }
+    let mut pools = state.world.pools.clone();
+    let records = file_records(state, (reader, &mut pools), number, moved)?;
+    state.world.pools = pools;
+    state.teams.file = Some(TeamFile { number, records });
+    Ok(())
+}
+
+/// Team file `number`'s records as [`load`] loads them, the world's amends on `pools`.
+fn file_records<F: TeamFiles>(
+    state: &CareerState,
+    (reader, pools): (&TeamReader<'_, F>, &mut TeamPools),
+    number: u8,
+    moved: bool,
+) -> Result<Vec<[u8; RECORD_LEN]>, TeamFileError> {
     let mut records = reader
         .files
         .records(number)
@@ -146,14 +160,11 @@ fn load<F: TeamFiles>(
         team.set_global_number(reader.numbering.global_number(id).cast_signed());
         *record = team.image().try_into().expect("a record");
     }
-    reader
-        .files
-        .amend(number, &mut records, reader.game, &mut state.world.pools);
+    reader.files.amend(number, &mut records, reader.game, pools);
     if moved {
         league_numbers(state, &mut records)?;
     }
-    state.teams.file = Some(TeamFile { number, records });
-    Ok(())
+    Ok(records)
 }
 
 /// A career's file's clubs on their divisions this season (`setLeagueNumbers`): each's division
@@ -210,6 +221,84 @@ pub fn team_pointer<F: TeamFiles>(
     next.teams.file.as_mut().expect("loaded").records[at] = record;
     *state = next;
     Ok(HeldTeam::File(at))
+}
+
+/// A copy of the team of number `team` as the career has it (`Career_PeekTeam`): a held one's
+/// record, else its file's first of its number as [`team_pointer`] reads it (the file loaded, or
+/// loaded aside as [`load_team_file`] loads it), the career pool's players put on the copy; the
+/// state left as it was. None when the world has no file of it or its file none of it.
+///
+/// # Errors
+///
+/// A pool's, a file's global number past the season's table ([`TeamFileError::Global`]).
+pub fn peek_team<F: TeamFiles>(
+    state: &CareerState,
+    reader: &TeamReader<'_, F>,
+    team: u16,
+) -> Result<Option<[u8; RECORD_LEN]>, TeamFileError> {
+    if let Some(held) = state.held_team(team, reader.auto_advance) {
+        return Ok(state.held_record(held).copied());
+    }
+    let [country, _] = team.to_be_bytes();
+    let Some(records) = peek_file(state, reader, country)? else {
+        return Ok(None);
+    };
+    peek_in(state, reader, &records, team)
+}
+
+/// Team file `number`'s records as [`peek_team`] reads its teams: the file loaded's, else loaded
+/// aside; none when the world has no such file.
+///
+/// # Errors
+///
+/// As [`peek_team`]'s.
+pub fn peek_file<F: TeamFiles>(
+    state: &CareerState,
+    reader: &TeamReader<'_, F>,
+    number: u8,
+) -> Result<Option<Vec<[u8; RECORD_LEN]>>, TeamFileError> {
+    if let Some(file) = state
+        .teams
+        .file
+        .as_ref()
+        .filter(|file| file.number == number)
+    {
+        return Ok(Some(file.records.clone()));
+    }
+    let mut pools = state.world.pools.clone();
+    let moved = reader.game == Game::Career;
+    match file_records(state, (reader, &mut pools), number, moved) {
+        Ok(records) => Ok(Some(records)),
+        Err(TeamFileError::NoFile(_)) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// A copy of the team of number `team` as [`peek_team`] gives it, its file's records `records`
+/// ([`peek_file`]'s): a held one's, else the records' first of its number, the career pool's
+/// players put on it; none when they hold none.
+///
+/// # Errors
+///
+/// A pool's.
+pub fn peek_in<F>(
+    state: &CareerState,
+    reader: &TeamReader<'_, F>,
+    records: &[[u8; RECORD_LEN]],
+    team: u16,
+) -> Result<Option<[u8; RECORD_LEN]>, TeamFileError> {
+    if let Some(held) = state.held_team(team, reader.auto_advance) {
+        return Ok(state.held_record(held).copied());
+    }
+    let Some(mut record) = records
+        .iter()
+        .find(|record| u16::from_be_bytes([record[0], record[1]]) == team)
+        .copied()
+    else {
+        return Ok(None);
+    };
+    patch_team(state, &mut record, reader.game)?;
+    Ok(Some(record))
 }
 
 /// A player's record where upstream's `GetPlayer` reaches it: its team, his record in it.
@@ -419,6 +508,47 @@ mod tests {
         let abroad = with_reader(&files(), |reader| team_pointer(&mut state, reader, 0x0B01));
         assert_eq!(abroad, Err(TeamFileError::NoFile(0x0B)));
         assert_eq!(state, before);
+    }
+
+    #[test]
+    fn a_peeked_team_is_read_as_the_career_reads_it_the_state_left() {
+        let mut state = career();
+        let before = state.clone();
+        // Its file not loaded: loaded aside, its global number set.
+        let peeked = with_reader(&files(), |reader| peek_team(&state, reader, OTHER))
+            .expect("peeked")
+            .expect("a team");
+        assert_eq!(MatchTeam::selected(&peeked).global_number(), 7);
+        assert_eq!(peeked[FIRST_PLAYER], 1, "its file's first of its number");
+        assert_eq!(state, before);
+        // Its file loaded and changed: the loaded one's, the pool's players on the copy only.
+        with_reader(&files(), |reader| team_pointer(&mut state, reader, OTHER)).expect("read");
+        state.held_record_mut(HeldTeam::File(0)).expect("the team")[FIRST_PLAYER] = 9;
+        let loaded = state.clone();
+        let peeked = with_reader(&files(), |reader| peek_team(&state, reader, OTHER))
+            .expect("peeked")
+            .expect("a team");
+        assert_eq!(peeked[FIRST_PLAYER], 9);
+        assert_eq!(state, loaded);
+        // A held team's copy.
+        let club = state.scalars.sel_team_number;
+        let peeked = with_reader(&files(), |reader| peek_team(&state, reader, club));
+        assert_eq!(
+            peeked,
+            Ok(state.club.first_chunk::<RECORD_LEN>().copied()),
+            "the club's"
+        );
+    }
+
+    #[test]
+    fn a_team_the_world_has_none_of_peeks_as_none() {
+        let state = career();
+        let missing = with_reader(&files(), |reader| peek_team(&state, reader, MISSING));
+        assert_eq!(missing, Ok(None));
+        let abroad = with_reader(&files(), |reader| peek_team(&state, reader, 0x0B01));
+        assert_eq!(abroad, Ok(None));
+        let file = with_reader(&files(), |reader| peek_file(&state, reader, 0x0B));
+        assert_eq!(file, Ok(None));
     }
 
     #[test]

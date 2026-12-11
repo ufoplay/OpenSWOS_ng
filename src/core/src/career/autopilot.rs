@@ -6,19 +6,24 @@
 //! [`Show`](super::auto_advance::Show) none). The calls each action makes, and their world,
 //! are the caller's (#10c).
 //!
-//! Upstream's test switches (a national team's job taken, the screenshots, a save in the middle
-//! of a season) and a national coach's call-ups (the mods' `ModApi_CallUpPlayer`) are not the
-//! autopilot's.
+//! A national coach's squad short of its 20 is called up by value ([`national_call_ups`]).
+//! Upstream's other test switches (a national team's job taken, the screenshots, a save in the
+//! middle of a season) are not the autopilot's: the caller's.
 
 use super::match_day::{CupCommand, CupMenu, LeagueCommand, LeagueMenu, MenuDriver};
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_tac_resource::TeamTactics;
 
+use super::call_up::{CallUpError, Picked, add_picked, may_call_up};
 use super::params::CareerParams;
 use super::state::CareerState;
+use super::team_file::{TeamFiles, TeamReader, peek_file, peek_in};
 use crate::competition::results::Played;
 use crate::competition::running::RunningCompetition;
 use crate::played::selector::{MatchAsked, MatchPlayer};
 use crate::sim::Squads;
+use crate::sim::{MatchTeam, PLAYERS};
+use crate::world::{TableContent, World};
 
 /// A team record's controls' offset (`teamControls`), the computer's.
 const CONTROLS_AT: usize = 4;
@@ -34,6 +39,22 @@ const CUP_END: i16 = 6;
 
 /// See [`CUP_END`].
 const MATCHES: i16 = 0;
+
+/// A national squad's places (`_careerNumPlayers < 20`).
+const SQUAD: u16 = 20;
+
+/// The team files the call-ups look through (`f < 100`: upstream's autopilot's; 100 is
+/// CUSTOMS.EDT, never a career's).
+const CALL_UP_FILES: u8 = 100;
+
+/// A file's teams the call-ups look through at most (`o < 256`).
+const FILE_TEAMS: u16 = 256;
+
+/// The players the call-ups take in turn at most (`kMax`, 400).
+const CANDIDATES: usize = 400;
+
+/// A player's name's first byte when his place is empty (`0xFF`).
+const NO_PLAYER: u8 = 0xFF;
 
 /// What the autopilot does next at the career's hubs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +105,119 @@ pub fn hub_action(state: &CareerState, params: &CareerParams) -> HubAction {
 /// record's controls the computer's.
 pub fn club_simulated(state: &mut CareerState) {
     state.club[CONTROLS_AT] = COMPUTER;
+}
+
+/// A player the call-ups may take: his team, his place in it, his price.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Candidate {
+    /// His team.
+    team: u16,
+    /// His place in it.
+    slot: usize,
+    /// His price, by its step.
+    price: u8,
+}
+
+/// A national coach's squad short of its 20 called up as a coach would (upstream's autopilot's
+/// `national_callups`: the job's first season, a retirement): the players of the coach's
+/// nationality of the clubs (by their teams as the career has them, each file's in turn to its
+/// first number of none), its home league's file first, then every other's below 100 but the
+/// world's regions' (the national teams', the custom teams'), at most 400 of each pass, by value
+/// (dearest first, then team and place); each one the call-up allows ([`may_call_up`]) added
+/// ([`add_picked`], the session's `tactics`) until the squad is full. How many it added. (The
+/// hub drawn again after, `ContestMenuOnReturn`, is the view's.)
+///
+/// # Errors
+///
+/// A [`CallUpError`]; the state is left part changed, as upstream's halts leave it.
+pub fn national_call_ups<F: TeamFiles>(
+    state: &mut CareerState,
+    (reader, world): (&TeamReader<'_, F>, &World),
+    tactics: &[TeamTactics],
+) -> Result<u16, CallUpError> {
+    if state.scalars.is_national_selector == 0 || state.scalars.career_num_players >= SQUAD {
+        return Ok(0);
+    }
+    let home = state.scalars.national_team_file_id;
+    let mut added = 0;
+    for home_pass in [true, false] {
+        if state.scalars.career_num_players >= SQUAD {
+            break;
+        }
+        let candidates = candidates(state, (reader, world), |file| (file == home) == home_pass)?;
+        for candidate in candidates {
+            if state.scalars.career_num_players >= SQUAD {
+                break;
+            }
+            let picked = (candidate.team, candidate.slot);
+            if !may_call_up(state, reader, picked)? {
+                continue;
+            }
+            if add_picked(state, (reader, tactics), picked)? == Picked::InSquad {
+                added += 1;
+            }
+        }
+    }
+    Ok(added)
+}
+
+/// The call-ups' players of a pass (the files `taken` takes, but the world's regions'), at most
+/// [`CANDIDATES`], dearest first, then by team and place.
+fn candidates<F: TeamFiles>(
+    state: &CareerState,
+    (reader, world): (&TeamReader<'_, F>, &World),
+    taken: impl Fn(u8) -> bool,
+) -> Result<Vec<Candidate>, CallUpError> {
+    let nationality = state.scalars.national_team_nationality;
+    let mut found = Vec::new();
+    for file in (0..CALL_UP_FILES).filter(|&file| taken(file) && !regional(world, file)) {
+        if found.len() >= CANDIDATES {
+            break;
+        }
+        let Some(records) = peek_file(state, reader, file)? else {
+            continue;
+        };
+        for ordinal in 0..FILE_TEAMS {
+            if found.len() >= CANDIDATES {
+                break;
+            }
+            let team = u16::from(file) << u8::BITS | ordinal;
+            let Some(record) = peek_in(state, reader, &records, team)? else {
+                break;
+            };
+            let players = MatchTeam::selected(&record);
+            for slot in 0..PLAYERS {
+                if found.len() >= CANDIDATES {
+                    break;
+                }
+                if players.name_byte(slot, 0) != NO_PLAYER
+                    && players.nationality(slot).cast_unsigned() == nationality
+                {
+                    found.push(Candidate {
+                        team,
+                        slot,
+                        price: players.price(slot).cast_unsigned(),
+                    });
+                }
+            }
+        }
+    }
+    found.sort_by(|a, b| {
+        b.price
+            .cmp(&a.price)
+            .then(a.team.cmp(&b.team))
+            .then(a.slot.cmp(&b.slot))
+    });
+    Ok(found)
+}
+
+/// Whether team file `file` is a region's of `world` (its table a qualifying group's: the
+/// national teams', the custom teams'), which the call-ups pass over.
+fn regional(world: &World, file: u8) -> bool {
+    world
+        .country_tables()
+        .iter()
+        .any(|table| table.number.0 == file && matches!(table.content, TableContent::Region(_)))
 }
 
 /// The slots' menus' entries as the autopilot fires them: each menu's focus
@@ -340,5 +474,113 @@ mod tests {
         let (menu, competition) = opened_cup(&mut state, (finished, matches));
         assert_eq!(menu.copy(), 0);
         assert_eq!(Autopilot.cup(&menu, &competition), CupCommand::Next);
+    }
+
+    /// A world of the test's files, amending none.
+    struct Files(Vec<(u8, Vec<[u8; crate::sim::RECORD_LEN]>)>);
+
+    impl TeamFiles for Files {
+        fn records(&self, number: u8) -> Option<Vec<[u8; crate::sim::RECORD_LEN]>> {
+            self.0
+                .iter()
+                .find(|(file, _)| *file == number)
+                .map(|(_, records)| records.clone())
+        }
+
+        fn amend(
+            &self,
+            _: u8,
+            _: &mut [[u8; crate::sim::RECORD_LEN]],
+            _: crate::career::match_stats::Game,
+            _: &mut crate::competition::team_pool::TeamPools,
+        ) {
+        }
+    }
+
+    /// A club `team` of the call-ups' tests: its players of no nationality but `called`'s
+    /// (each's place and price), strikers all.
+    fn club(team: u16, called: &[(usize, i8)]) -> [u8; crate::sim::RECORD_LEN] {
+        let mut record = [0; crate::sim::RECORD_LEN];
+        record[..2].copy_from_slice(&team.to_be_bytes());
+        record[5..10].copy_from_slice(b"CLUB\0");
+        let mut players = MatchTeam::selected(&record);
+        for slot in 0..PLAYERS {
+            players.set_name_byte(slot, 0, b'A');
+            players.set_position_and_face(slot, 7 << 5);
+        }
+        for &(slot, price) in called {
+            players.set_nationality(slot, 7);
+            players.set_price(slot, price);
+        }
+        players.image().try_into().expect("a record")
+    }
+
+    #[test]
+    fn a_national_squad_is_called_up_dearest_first_its_home_file_first() {
+        use crate::career::national_data::tests::world_1996_97;
+        use crate::career::roster::tests::numbering;
+        use openswos_common::{FixedName, Tactics};
+        use openswos_tac_resource::{OUTFIELD_PLAYERS, PlayerSpots, Spot};
+
+        let world = world_1996_97();
+        // Home file 0x0B: two clubs; another file 0x14, its player dearer than the home's;
+        // Europe's region (0x50), its dearest none's.
+        let files = Files(vec![
+            (
+                0x0B,
+                vec![club(0x0B00, &[(2, 30), (6, 10)]), club(0x0B01, &[(0, 20)])],
+            ),
+            (0x14, vec![club(0x1400, &[(1, 45)])]),
+            (0x50, vec![club(0x5000, &[(4, 49)])]),
+        ]);
+        let numbering = numbering(false);
+        let reader = TeamReader {
+            files: &files,
+            numbering: &numbering,
+            game: crate::career::match_stats::Game::Career,
+            auto_advance: false,
+        };
+        let tactics = [TeamTactics {
+            name: FixedName::from_bytes([0; 9]),
+            players: std::array::from_fn(|_| PlayerSpots([[Spot::from(0); 5]; 7])),
+            pairs: [None; OUTFIELD_PLAYERS],
+            ball_out_of_play: Tactics::FourFourTwo,
+        }];
+        let mut state = career();
+        let scalars = &mut state.scalars;
+        scalars.is_national_selector = 1;
+        scalars.national_team_nationality = 7;
+        scalars.national_team_file_id = 0x0B;
+        scalars.career_num_players = 16;
+        scalars.career_unavailable_player_lookup_table = vec![0xFF; 80];
+        scalars.career_unavailable_player_list = vec![0xFF; 16];
+        scalars.career_unavailable_player_names = vec![0; 340];
+        // Four outfield places empty (records 3, 5, 6, 7; 8 a goalkeeper's, kept).
+        let mut team = state.club_team().expect("the club");
+        for record in [3, 5, 6, 7] {
+            team.set_name_byte(record, 0, NO_PLAYER);
+        }
+        state.set_club(&team).expect("set");
+        let mut club_only = state.clone();
+        club_only.scalars.is_national_selector = 0;
+        let before = club_only.clone();
+        let none = national_call_ups(&mut club_only, (&reader, &world), &tactics);
+        assert_eq!(none.expect("none"), 0, "a club's manager calls none up");
+        assert_eq!(club_only, before);
+        let added = national_call_ups(&mut state, (&reader, &world), &tactics).expect("called");
+        assert_eq!(added, 4);
+        let lookup = &state.scalars.career_unavailable_player_lookup_table;
+        let called: Vec<(u16, u16)> = [3, 5, 6, 7]
+            .map(|record: usize| {
+                let entry = &lookup[record * 4..record * 4 + 4];
+                (
+                    u16::from_le_bytes([entry[0], entry[1]]),
+                    u16::from_le_bytes([entry[2], entry[3]]),
+                )
+            })
+            .to_vec();
+        // The home file's by value, then the others': the region's never.
+        assert_eq!(called, [(0x0B00, 2), (0x0B01, 0), (0x0B00, 6), (0x1400, 1)]);
+        assert_eq!(state.scalars.career_num_players, 20);
     }
 }

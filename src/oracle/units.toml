@@ -47,7 +47,8 @@ include_dirs = ["src", "include"]
 # `WorldRules_World`, `WorldRules_On`: the settings the test's), a career's copies of them and its
 # keepers' generator's reset are the stubs' (M8 #6b). A world's clubs' players past their 16
 # (src/save_format_json.c `DataJson_LoadTeamExtras`) are the test's (M8 #6d1), as are their
-# years of birth (`DataJson_LoadTeamBorn`, M8 #6d3).
+# years of birth (`DataJson_LoadTeamBorn`, M8 #6d3), and which countries have a team file
+# (`DataJson_CountryHasTeamFile`: the test's world files).
 replaced = [
     "VerifyTeamLoaded",
     "DrawMenu",
@@ -83,6 +84,7 @@ replaced = [
     "Stadium_LongBenchPages",
     "DataJson_LoadWorldTeamFile",
     "DataJson_LoadTeamFileForCountry",
+    "DataJson_CountryHasTeamFile",
     "DataJson_LoadTeamExtras",
     "DataJson_LoadTeamBorn",
     "_allPlayerTeamsEqual",
@@ -540,6 +542,24 @@ functions = [
 variables = []
 # The golden careers' national coach's offer made (`SWOS_TEST_NATIONAL_JOB`'s).
 statics = ["s_testNationalOffered"]
+
+# The golden careers' autopilot's national call-ups (`national_callups`, static: a national
+# coach's squad called up by value through the mods' `ModApi_CallUpPlayer` and the game's add,
+# src/menus.c `Career_ShowAddInternationalPlayerDialog`); the hub drawn again after it the view's
+# (renamed: the oracle's stubs do nothing), its `CareerAutopilot_Active` the stubs' (renamed).
+[[unit]]
+path = "src/career_autopilot.c"
+functions = []
+variables = []
+renamed = ["CareerAutopilot_Active", "ContestMenuOnReturn", "SetNationalSelectorButtons"]
+statics = ["national_callups"]
+
+# What a career mod may ask of and do to the career: a national coach's call-up checked
+# (`ModApi_CallUpPlayer`, the golden careers' autopilot's).
+[[unit]]
+path = "src/mod_career.c"
+functions = ["ModApi_CallUpPlayer"]
+variables = []
 
 # A world's off-file pools (M5 #9b5c): the identities' map and queue at the season end; the
 # identities' records as a career loads a team file (M8 #6a: the records' loaders the test's).

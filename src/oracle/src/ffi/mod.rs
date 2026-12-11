@@ -7,6 +7,7 @@
 mod appended;
 pub(crate) mod b_team;
 pub(crate) mod calendar;
+pub(crate) mod call_up;
 pub(crate) mod career;
 pub(crate) mod classic_world;
 pub(crate) mod conti;
@@ -706,6 +707,10 @@ pub(crate) fn reset() {
     squad_extras::reset();
     national_job::reset();
     black_box(stubs::PanicHaltLoop as extern "C-unwind" fn() -> !);
+    black_box(call_up::upstream_ContestMenuOnReturn as extern "C-unwind" fn());
+    black_box(call_up::upstream_SetNationalSelectorButtons as extern "C-unwind" fn());
+    black_box(call_up::DataJson_CountryHasTeamFile as extern "C-unwind" fn(_) -> _);
+    call_up::keep_unreached();
     black_box(
         bindings::league_playoffs_c::LeaguePlayoffs_Decide as unsafe extern "C-unwind" fn(_, _, _),
     );
