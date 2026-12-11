@@ -273,37 +273,12 @@ pub(crate) extern "C-unwind" fn States_Reset() {}
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SuperCup_Reset() {}
 
-/// World 2026-27's 2026 Intercontinental Cup's state (include/ic2026.h `Ic2026State`, its
-/// layout): none running in the oracle's worlds (its season 0: the save writes none of it).
-#[repr(C)]
-pub(crate) struct Ic2026State {
-    /// The next round to decide.
-    stage: u8,
-    /// The career club's tie built in slot 4.
-    built: u8,
-    /// The career club's lines of the rounds before the season written.
-    lines_done: u8,
-    /// Running (World 2026-27's first season).
-    season: u8,
-    /// The built tie's first team, its second.
-    teams: [u16; 2],
-    /// Each round's winner.
-    winner: [u16; 3],
-    /// The built tie's week.
-    week: u8,
-}
-
-/// src/ic2026.c `g_ic2026`.
+/// src/ic2026.c `g_ic2026` (World 2026-27's 2026 Intercontinental Cup's state): none running in
+/// the oracle's worlds (its season 0: the save writes none of it) but as a test sets it.
 #[unsafe(no_mangle)]
-pub(crate) static mut g_ic2026: Ic2026State = Ic2026State {
-    stage: 0,
-    built: 0,
-    lines_done: 0,
-    season: 0,
-    teams: [0; 2],
-    winner: [0; 3],
-    week: 0,
-};
+pub(crate) static mut g_ic2026: super::bindings::ic2026_c::Ic2026State =
+    // SAFETY: an integers-only record: all 0 is its none.
+    unsafe { std::mem::zeroed() };
 
 /// A new career's reset (src/ic2026.c `Ic2026_Reset`: the 2026 Intercontinental Cup begun
 /// again): none in the oracle's worlds.

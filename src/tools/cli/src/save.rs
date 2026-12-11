@@ -20,11 +20,16 @@ use crate::game::Game;
 ///
 /// [`CliError::Save`] or [`CliError::SaveFormat`].
 pub fn save_bytes(career: &mut Career, game: &Game) -> Result<Vec<u8>, CliError> {
+    let world = game.data.world();
     let world = SaveWorld {
-        tag: game.data.world().tag().0.as_bytes(),
+        tag: world.tag().0.as_bytes(),
         national_files: None,
         country: career.country,
         seasons: game.params.unsigned(UnsignedKnob::NumSeasons),
+        super_cups: world.super_cups().map_or(0, |cups| cups.cups.len()),
+        level_cup: world
+            .simulated_cups()
+            .is_some_and(|cups| cups.level_cup.is_some()),
     };
     let save = to_save(&mut career.state, &world)?;
     Ok(CareerSaveFormat::export(&save)?)

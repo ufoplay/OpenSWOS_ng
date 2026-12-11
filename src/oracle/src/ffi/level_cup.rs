@@ -307,34 +307,62 @@ pub(crate) extern "C-unwind" fn upstream_Career_SlotInCalendar(slot: u8) -> i32 
     i32::from(slot == PLAY_OFFS_SLOT && playing().slot_in_calendar)
 }
 
-/// `state` and `session` written as upstream's.
-pub(super) fn write_state(state: &CupDRaw, session: &CupDSession) {
+/// `state` written as upstream's `g_worldCupD`.
+pub(super) fn write_cup(state: &CupDRaw) {
     assert_eq!(state.results.len(), TIES, "the ties' results");
     assert_eq!(state.hosts.len(), TIES, "the ties' hosts");
     assert_eq!(state.sides.len(), SIDES, "the drawn rounds' sides");
+    // SAFETY: plain writes to a global the lock's holder owns.
+    let cup = unsafe { (&raw mut cupd::g_worldCupD).as_mut() }.expect("a global");
+    cup.season = state.season;
+    cup.round = state.round;
+    cup.drawn = state.drawn;
+    cup.res.copy_from_slice(&state.results);
+    cup.home.copy_from_slice(&state.hosts);
+    cup.sd = state.drawn_ties;
+    cup.built = state.built;
+    cup.bt = state.built_tie;
+    [cup.d1, cup.d2] = state.weeks;
+    cup.legs = state.legs;
+    [cup.teamA, cup.teamB] = state.teams;
+    cup.gen_ = state.generated;
+    cup.np = state.preliminary;
+    cup.side.copy_from_slice(&state.sides);
+    cup.slot2 = state.slot2;
+}
+
+/// Upstream's `g_worldCupD` read.
+pub(super) fn read_cup() -> CupDRaw {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    let cup = unsafe { (&raw const cupd::g_worldCupD).read() };
+    CupDRaw {
+        season: cup.season,
+        round: cup.round,
+        drawn: cup.drawn,
+        results: cup.res.to_vec(),
+        hosts: cup.home.to_vec(),
+        drawn_ties: cup.sd,
+        built: cup.built,
+        built_tie: cup.bt,
+        weeks: [cup.d1, cup.d2],
+        legs: cup.legs,
+        teams: [cup.teamA, cup.teamB],
+        generated: cup.gen_,
+        preliminary: cup.np,
+        sides: cup.side.to_vec(),
+        slot2: cup.slot2,
+    }
+}
+
+/// `state` and `session` written as upstream's.
+pub(super) fn write_state(state: &CupDRaw, session: &CupDSession) {
     assert_eq!(session.last_division.len(), SLOTS, "the slots' divisions");
     assert_eq!(session.place.len(), SLOTS, "the slots' places");
     assert_eq!(session.arrival.len(), ARRIVAL_BYTES, "the arrivals");
+    write_cup(state);
     // SAFETY: plain writes to globals the lock's holder owns; the accessors give the statics'
     // addresses, `s_end` its three arrays in turn (its size checked).
     unsafe {
-        let cup = &raw mut cupd::g_worldCupD;
-        let cup = &mut *cup;
-        cup.season = state.season;
-        cup.round = state.round;
-        cup.drawn = state.drawn;
-        cup.res.copy_from_slice(&state.results);
-        cup.home.copy_from_slice(&state.hosts);
-        cup.sd = state.drawn_ties;
-        cup.built = state.built;
-        cup.bt = state.built_tie;
-        [cup.d1, cup.d2] = state.weeks;
-        cup.legs = state.legs;
-        [cup.teamA, cup.teamB] = state.teams;
-        cup.gen_ = state.generated;
-        cup.np = state.preliminary;
-        cup.side.copy_from_slice(&state.sides);
-        cup.slot2 = state.slot2;
         assert_eq!(season_end_size(), 2 * SLOTS + ARRIVAL_BYTES, "sr_cupd_end");
         let end = season_end().cast::<u8>();
         let bytes = [&session.last_division, &session.place, &session.arrival];
@@ -351,35 +379,16 @@ pub(super) fn write_state(state: &CupDRaw, session: &CupDSession) {
 pub(super) fn read_state() -> (CupDRaw, CupDSession) {
     // SAFETY: plain reads of globals the lock's holder owns; the accessors give the statics'
     // addresses, `s_end` its three arrays in turn.
-    unsafe {
-        let cup = (&raw const cupd::g_worldCupD).read();
+    let session = unsafe {
         let end = std::slice::from_raw_parts(season_end().cast::<u8>(), 2 * SLOTS + ARRIVAL_BYTES);
-        (
-            CupDRaw {
-                season: cup.season,
-                round: cup.round,
-                drawn: cup.drawn,
-                results: cup.res.to_vec(),
-                hosts: cup.home.to_vec(),
-                drawn_ties: cup.sd,
-                built: cup.built,
-                built_tie: cup.bt,
-                weeks: [cup.d1, cup.d2],
-                legs: cup.legs,
-                teams: [cup.teamA, cup.teamB],
-                generated: cup.gen_,
-                preliminary: cup.np,
-                sides: cup.side.to_vec(),
-                slot2: cup.slot2,
-            },
-            CupDSession {
-                last_division: end[..SLOTS].to_vec(),
-                place: end[SLOTS..2 * SLOTS].to_vec(),
-                arrival: end[2 * SLOTS..].to_vec(),
-                ranked: ranked().cast::<u8>().read(),
-            },
-        )
-    }
+        CupDSession {
+            last_division: end[..SLOTS].to_vec(),
+            place: end[SLOTS..2 * SLOTS].to_vec(),
+            arrival: end[2 * SLOTS..].to_vec(),
+            ranked: ranked().cast::<u8>().read(),
+        }
+    };
+    (read_cup(), session)
 }
 
 /// The career around the cup written as `setup` states.

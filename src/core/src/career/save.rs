@@ -4,6 +4,7 @@
 //! map them.
 
 pub mod competition;
+pub mod cups;
 pub mod play_offs;
 pub mod records;
 pub mod slots;
@@ -245,6 +246,10 @@ pub struct SaveWorld<'a> {
     pub country: Option<u8>,
     /// The career's seasons.
     pub seasons: u16,
+    /// The world's Super Cups (its data's; none writes no `world_supercup`).
+    pub super_cups: usize,
+    /// The world has a level's cup (its data's; it writes `world_cupd`).
+    pub level_cup: bool,
 }
 
 /// Why a career's state is no save.
@@ -351,6 +356,9 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
     written(state);
     let state = &*state;
     let scalars = &state.scalars;
+    // A world other than the original's: upstream writes its national files, its cups'
+    // seasons and its European title holders alike (`World_Current() != WORLD_9697`).
+    let own = world.national_files.is_some();
     let rows = usize::from(world.seasons).clamp(SEASON_ROWS, usize::from(SEASONS.1));
     let season_informations = state
         .seasons
@@ -486,15 +494,17 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
             "tmd_teams",
         )?,
         team_pools: None,
-        world_cups: None,
-        world_cupd: None,
-        world_supercup: None,
-        cup_record: None,
+        world_cups: own.then(|| cups::cups(&state.world.cups)),
+        world_cupd: world
+            .level_cup
+            .then(|| cups::level_cup(&state.world.level_cup)),
+        world_supercup: cups::super_cups(&state.world.super_cups, world.super_cups),
+        cup_record: cups::cup_record(&state.world.summary),
         world_playoff: play_offs::play_off(&state.world.play_off),
         stage_titles: play_offs::stage_titles(&state.world.stage_titles),
-        euro_title_holders: None,
+        euro_title_holders: own.then(|| cups::title_holders(&state.world.title_holders)),
         season_winners: play_offs::season_winners(&state.world.season_end.winners),
-        ic2026: None,
+        ic2026: cups::first_season_cup(&state.world.first_season_cup),
         retired_rows: None,
         season_extra_lines: None,
         uefa_coef: None,
@@ -548,6 +558,14 @@ pub enum LoadError {
     /// The career club's play-off's kind.
     #[error(transparent)]
     PlayOff(#[from] UnknownKind),
+    /// A byte of no code of its field.
+    #[error("{what}: {code} is none of its codes")]
+    Code {
+        /// The field.
+        what: &'static str,
+        /// The byte.
+        code: u8,
+    },
 }
 
 /// `list` grown with defaults to `len` (a list a save writes shorter than its storage: the
@@ -720,6 +738,12 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
                 promedio: play_offs::load_promedio(save.promedio.as_ref()),
                 winners: play_offs::load_season_winners(save.season_winners.as_ref()),
             },
+            cups: cups::load_cups(save.world_cups.as_ref()),
+            level_cup: cups::load_level_cup(save.world_cupd.as_ref())?,
+            super_cups: cups::load_super_cups(save.world_supercup.as_ref())?,
+            summary: cups::load_cup_record(save.cup_record.as_ref()),
+            title_holders: cups::load_title_holders(save.euro_title_holders.as_ref()),
+            first_season_cup: cups::load_first_season_cup(save.ic2026.as_ref())?,
             pools: Default::default(),
             keepers: Default::default(),
             money: Default::default(),
@@ -868,6 +892,8 @@ mod tests {
             national_files: None,
             country: Some(COUNTRY),
             seasons: ORIGINAL_SEASONS,
+            super_cups: 0,
+            level_cup: false,
         }
     }
 

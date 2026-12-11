@@ -47,7 +47,7 @@ fn count(len: usize) -> u8 {
 /// # Safety
 ///
 /// The lock's holder owns `upstream_g_cupRecord`.
-unsafe fn write(state: &CupRecordState) {
+pub(super) unsafe fn write(state: &CupRecordState) {
     // SAFETY: the caller's; the struct is plain integers.
     let kept = unsafe { (&raw mut record::upstream_g_cupRecord).as_mut() }.expect("a global");
     // SAFETY: plain integers, zero a valid value of each.
@@ -75,7 +75,7 @@ unsafe fn write(state: &CupRecordState) {
 /// # Safety
 ///
 /// The lock's holder owns `upstream_g_cupRecord`.
-unsafe fn read() -> CupRecordState {
+pub(super) unsafe fn read() -> CupRecordState {
     // SAFETY: the caller's.
     let kept = unsafe { (&raw const record::upstream_g_cupRecord).as_ref() }.expect("a global");
     let table = usize::from(kept.nTable).min(kept.table.len());

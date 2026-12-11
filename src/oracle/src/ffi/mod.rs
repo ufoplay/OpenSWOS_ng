@@ -13,6 +13,7 @@ pub(crate) mod conti_season;
 pub(crate) mod cup;
 pub(crate) mod cup_play;
 pub(crate) mod cup_record;
+pub(crate) mod cups_save;
 pub(crate) mod draw;
 pub(crate) mod engine;
 pub(crate) mod first_season_cup;

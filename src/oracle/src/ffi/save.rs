@@ -191,11 +191,9 @@ macro_rules! zero_states {
 }
 
 zero_states!(
-    g_worldSuperCup,
     g_stateSeasons,
     g_stateRank0,
     g_stateChampions,
-    g_cupRecord,
     g_contiMainCup,
     RI_STATE,
 );
@@ -207,6 +205,32 @@ pub(crate) static mut g_worldStageTitle: [super::bindings::world_playoff_c::Worl
     STAGE_TITLES] =
     // SAFETY: an integers-only record: all 0 is its none.
     unsafe { std::mem::zeroed() };
+
+/// A world's Super Cups' state (src/world_supercup.c `g_worldSuperCup`, which the save writes and
+/// loads), as a test sets it: none by default.
+#[unsafe(no_mangle)]
+pub(crate) static mut g_worldSuperCup: super::bindings::world_supercup_c::WorldSuperCupState =
+    // SAFETY: an integers-only record: all 0 is its none.
+    unsafe { std::mem::zeroed() };
+
+/// A world's cups' summary (src/cup_record.c `g_cupRecord`, which the save writes and loads), as
+/// a test sets it: none by default.
+#[unsafe(no_mangle)]
+pub(crate) static mut g_cupRecord: super::bindings::cup_record_c::CupRecordState =
+    // SAFETY: an integers-only record: all 0 is its none.
+    unsafe { std::mem::zeroed() };
+
+/// The world's Super Cups' count and whether it has a level's cup while a test writes a save's
+/// cups ([`super::cups_save`]: `World_SuperCups`, `World_CupD` answering them, their tables
+/// unread), else none (the components' tests' answers).
+pub(crate) static SAVED_CUPS: Mutex<Option<(i32, bool)>> = Mutex::new(None);
+
+/// [`SAVED_CUPS`] now.
+fn saved_cups() -> Option<(i32, bool)> {
+    *SAVED_CUPS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// The stage titles a league holds (`g_worldStageTitle[3]`).
 const STAGE_TITLES: usize = 3;
@@ -227,6 +251,17 @@ pub(crate) static mut g_stateCup: u8 = NO_STATE;
 /// `count` is null or the caller's count.
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C-unwind" fn World_SuperCups(count: *mut i32) -> *const c_void {
+    if let Some((cups, _)) = saved_cups() {
+        if !count.is_null() {
+            // SAFETY: the caller's count.
+            unsafe { count.write(cups) };
+        }
+        return if cups > 0 {
+            (&raw const SAVED_CUPS).cast()
+        } else {
+            std::ptr::null()
+        };
+    }
     // SAFETY: the caller's.
     unsafe { super::super_cup::world_super_cups(count) }
 }
@@ -235,7 +270,11 @@ pub(crate) unsafe extern "C-unwind" fn World_SuperCups(count: *mut i32) -> *cons
 /// runs upstream's level cup ([`super::level_cup`]), else none.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn World_CupD() -> *const c_void {
-    super::level_cup::world_cupd()
+    match saved_cups() {
+        Some((_, true)) => (&raw const SAVED_CUPS).cast(),
+        Some((_, false)) => std::ptr::null(),
+        None => super::level_cup::world_cupd(),
+    }
 }
 
 /// A world's id by its tag (src/world.c `World_FromTag`): World 1996-97's (0) for its tag,

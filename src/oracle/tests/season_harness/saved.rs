@@ -256,6 +256,8 @@ pub fn assert_saved(oracle: &mut Oracle, id: &str, state: &CareerState) {
         national_files: None,
         country: Some(theirs.primary_country_code),
         seasons: CareerParams::default().unsigned(UnsignedKnob::NumSeasons),
+        super_cups: 0,
+        level_cup: false,
     };
     // A case of fewer seasons' rows than the save's (the harness's): upstream's past them.
     let mut padded = state.clone();
@@ -277,6 +279,8 @@ pub fn assert_saved(oracle: &mut Oracle, id: &str, state: &CareerState) {
         from_save(&ours, templates()).unwrap_or_else(|error| panic!("{id}: ours' load: {error}"));
     let world = SaveWorld {
         seasons: career_years(&ours),
+        super_cups: 0,
+        level_cup: false,
         ..world
     };
     let again = to_save(&mut loaded, &world).unwrap_or_else(|error| panic!("{id}: again: {error}"));

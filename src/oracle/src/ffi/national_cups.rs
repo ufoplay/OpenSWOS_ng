@@ -132,7 +132,7 @@ fn with_setup<T>(
 }
 
 /// `state` written as `g_worldCups`.
-fn write_state(state: &CupsStateBytes) {
+pub(super) fn write_state(state: &CupsStateBytes) {
     // SAFETY: a plain write to a global the lock's holder owns.
     unsafe {
         let cups = (&raw mut cups::g_worldCups).as_mut().expect("a global");
@@ -149,7 +149,7 @@ fn write_state(state: &CupsStateBytes) {
 }
 
 /// `g_worldCups` read.
-fn read_state() -> CupsStateBytes {
+pub(super) fn read_state() -> CupsStateBytes {
     // SAFETY: a plain read of a global the lock's holder owns.
     let cups = unsafe { (&raw const cups::g_worldCups).as_ref() }.expect("a global");
     CupsStateBytes {

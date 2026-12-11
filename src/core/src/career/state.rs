@@ -12,13 +12,19 @@ use thiserror::Error;
 
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 
+use super::cup_record::CupSummary;
 use super::selection::SELECTED_TEAMS;
 use super::squads::SquadsState;
 use super::world_money::MoneyState;
+use crate::competition::first_season_cup::FirstSeasonCupState;
 use crate::competition::league_playoffs::StageBanks;
 use crate::competition::league_playoffs::season_end::SeasonEndState;
+use crate::competition::level_cup::LevelCupState;
+use crate::competition::national_cups::CupsState;
 use crate::competition::states::StatesState;
+use crate::competition::super_cup::SuperCupState;
 use crate::competition::team_pool::TeamPools;
+use crate::competition::uefa_coef::Holders;
 use crate::competition::value::Prices;
 use crate::competition::world_playoff::{PlayoffState, StageTitles};
 use crate::sim::{
@@ -53,7 +59,8 @@ pub struct CareerState {
 /// members): each pooled country's identities (`g_teamPool`), the keepers' injuries' generator
 /// (`g_gkInjurySeed`), the club money, the squads past the 16, the state championships; the
 /// career club's play-off and its stage titles, the leagues' stage tables, the season end's
-/// state.
+/// state; the world's cups (its seasons, national cups, level's cup, Super Cups, summary, title
+/// holders, first season's cup).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WorldParts {
     /// The pools' identities.
@@ -75,6 +82,19 @@ pub struct WorldParts {
     /// The season end's knockouts, the promedio's history and the SEASON WINNERS page's
     /// record (`s_rules`, `g_promedio`, `g_leagueWinners`).
     pub season_end: SeasonEndState,
+    /// The world's seasons and its national cups' state (`g_worldCups`).
+    pub cups: CupsState,
+    /// Its level's cup (`g_worldCupD`).
+    pub level_cup: LevelCupState,
+    /// Its Super Cups (`g_worldSuperCup`).
+    pub super_cups: SuperCupState,
+    /// The cups' summary (`g_cupRecord`).
+    pub summary: CupSummary,
+    /// The European cups' title holders (`_euroCupTitleHolderTeamId`,
+    /// `_cupWinnersCupTitleHolderTeamId`, `_uefaCupTitleHolderTeamId`).
+    pub title_holders: Holders,
+    /// Its first season's cup (`g_ic2026`).
+    pub first_season_cup: FirstSeasonCupState,
 }
 
 /// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,
