@@ -7,6 +7,7 @@ use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_career_save_resource::CareerSaveFormat;
 use openswos_common::Exporter;
 use openswos_core::career::save::{SaveWorld, to_save};
+use openswos_core::sim::ModRules;
 
 use crate::career::Career;
 use crate::error::CliError;
@@ -14,7 +15,8 @@ use crate::game::Game;
 
 /// Career `career`'s save, of `game`'s world, as bytes. Faithful to the original: writing it
 /// clears the career's strings' tails ([`to_save`]). A world's national teams' files' sizes
-/// (upstream writes them in a world other than the original's) are World 2026-27's (M8 #6).
+/// (upstream writes them in a world other than the original's) are World 2026-27's (M8 #6),
+/// its match rules none yet (the session's, M8 #6l).
 ///
 /// # Errors
 ///
@@ -30,6 +32,7 @@ pub fn save_bytes(career: &mut Career, game: &Game) -> Result<Vec<u8>, CliError>
         level_cup: world
             .simulated_cups()
             .is_some_and(|cups| cups.level_cup.is_some()),
+        rules: ModRules::NONE,
     };
     let save = to_save(&mut career.state, &world)?;
     Ok(CareerSaveFormat::export(&save)?)

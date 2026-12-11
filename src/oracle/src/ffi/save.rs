@@ -8,6 +8,7 @@
 
 use std::ffi::{c_char, c_int, c_void};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use openswos_competition_save_resource::CompetitionKind;
 
@@ -335,16 +336,29 @@ pub(crate) extern "C-unwind" fn WorldPacks_UseAt(
     0
 }
 
-/// A world's match rules' bits a career keeps (src/world_rules.c `WorldRules_CareerBits`):
-/// none.
+/// The match rules' bits a career keeps as a test sets them ([`WorldRules_CareerBits`]'s
+/// answer): none by default.
+pub(crate) static RULE_BITS: AtomicU32 = AtomicU32::new(0);
+
+/// The last loaded career's match rules (`WorldRules_CareerLoaded`'s `have` and `bits`), none
+/// since taken.
+pub(crate) static LOADED_RULES: Mutex<Option<(i32, u32)>> = Mutex::new(None);
+
+/// A world's match rules' bits a career keeps (src/world_rules.c `WorldRules_CareerBits`): the
+/// test's ([`RULE_BITS`]).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldRules_CareerBits() -> u32 {
-    0
+    RULE_BITS.load(Ordering::Relaxed)
 }
 
-/// A loaded career's match rules (src/world_rules.c `WorldRules_CareerLoaded`): none kept.
+/// A loaded career's match rules (src/world_rules.c `WorldRules_CareerLoaded`): kept for the
+/// test ([`LOADED_RULES`]), no setting changed.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldRules_CareerLoaded(_have: i32, _bits: u32) {}
+pub(crate) extern "C-unwind" fn WorldRules_CareerLoaded(have: i32, bits: u32) {
+    *LOADED_RULES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((have, bits));
+}
 
 /// A loaded career's finances (src/world_finance.c `WorldFinance_Loaded`): none kept.
 #[unsafe(no_mangle)]

@@ -328,7 +328,7 @@ fn read_career() -> SquadCareer {
 }
 
 /// The departed list set (its first 256).
-fn write_departed(departed: &DepartedRaw) {
+pub(super) fn write_departed(departed: &DepartedRaw) {
     // SAFETY: a plain read of a global the lock's holder owns.
     let mut sqx = unsafe { squads::g_sqx };
     sqx.ring = departed.ring;
@@ -344,7 +344,7 @@ fn write_departed(departed: &DepartedRaw) {
 }
 
 /// The departed list.
-fn read_departed() -> DepartedRaw {
+pub(super) fn read_departed() -> DepartedRaw {
     // SAFETY: a plain read of a global the lock's holder owns.
     let sqx = unsafe { squads::g_sqx };
     DepartedRaw {
@@ -360,7 +360,7 @@ fn read_departed() -> DepartedRaw {
 
 /// The computer clubs' replacements set: FROM SQUAD or not, the players used (the first
 /// `CPU_REPL_CLUBS`).
-fn write_used(from_squad: bool, used: &[(u16, u16)]) {
+pub(super) fn write_used(from_squad: bool, used: &[(u16, u16)]) {
     // SAFETY: a plain read of a global the lock's holder owns.
     let mut state = unsafe { replacements::g_cpuRepl };
     state.fromSquad = u8::from(from_squad);
@@ -377,7 +377,7 @@ fn write_used(from_squad: bool, used: &[(u16, u16)]) {
 }
 
 /// The computer clubs' replacements' players used.
-fn read_used() -> Vec<(u16, u16)> {
+pub(super) fn read_used() -> Vec<(u16, u16)> {
     // SAFETY: a plain read of a global the lock's holder owns.
     let state = unsafe { replacements::g_cpuRepl };
     state

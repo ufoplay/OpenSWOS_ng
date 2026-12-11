@@ -75,7 +75,7 @@ pub(crate) unsafe extern "C-unwind" fn DataJson_LoadTeamBorn(
 }
 
 /// The call-ups set (their first `BTEAM_MAX`), the rest of the list 0.
-fn write_calls(calls: &[CallRaw]) {
+pub(super) fn write_calls(calls: &[CallRaw]) {
     // SAFETY: a plain read of a global the lock's holder owns.
     let mut state = unsafe { b_team::g_bteam };
     state.n = 0;
@@ -94,7 +94,7 @@ fn write_calls(calls: &[CallRaw]) {
 }
 
 /// The call-ups.
-fn read_calls() -> Vec<CallRaw> {
+pub(super) fn read_calls() -> Vec<CallRaw> {
     // SAFETY: a plain read of a global the lock's holder owns.
     let state = unsafe { b_team::g_bteam };
     state

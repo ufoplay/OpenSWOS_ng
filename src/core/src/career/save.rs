@@ -11,6 +11,7 @@ pub mod pools;
 pub mod records;
 pub mod slots;
 pub mod uefa;
+pub mod world_career;
 
 use thiserror::Error;
 
@@ -47,7 +48,7 @@ use crate::competition::rules_library::Knockouts;
 use crate::competition::running::{NAME_LEN, NAME_POINTER, NAMED};
 use crate::competition::tournament::STATE_LEN;
 use crate::competition::world_playoff::UnknownKind;
-use crate::sim::{CAREER_RECORD_LEN, RECORD_LEN};
+use crate::sim::{CAREER_RECORD_LEN, ModRules, RECORD_LEN};
 
 /// The seasons' rows a save writes at least (`SAVE_SI_ENTRY_COUNT`; at most a career's most
 /// seasons, `CAREER_MAX_SEASONS`).
@@ -254,6 +255,9 @@ pub struct SaveWorld<'a> {
     pub super_cups: usize,
     /// The world has a level's cup (its data's; it writes `world_cupd`).
     pub level_cup: bool,
+    /// The match rules the world plays now (each while the world plays it and its setting is
+    /// on: `world_rules`'s).
+    pub rules: ModRules,
 }
 
 /// Why a career's state is no save.
@@ -513,12 +517,13 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
         retired_rows: None,
         season_extra_lines: None,
         uefa_coef: uefa::uefa_coef(&state.world.coefficients),
-        uefa_prizes: None,
-        ffp: None,
-        cpu_replacements: None,
-        squad_extras: None,
-        b_team: None,
-        world_rules: None,
+        uefa_prizes: own.then(|| world_career::uefa_prizes(&state.world.money.prizes)),
+        ffp: own.then(|| world_career::ffp(&state.world.money.fair_play)),
+        cpu_replacements: own
+            .then(|| world_career::cpu_replacements(&state.world.squads.replacements)),
+        squad_extras: own.then(|| world_career::squad_extras(&state.world.squads.departed)),
+        b_team: own.then(|| world_career::b_team(&state.world.squads.b_team)),
+        world_rules: own.then(|| world_career::world_rules(&world.rules, &state.world.keepers)),
         exact_continuation: None,
         cup_pick_list,
         uefa_qualifying: uefa::uefa_qualifying(
@@ -776,9 +781,13 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
                 qualifying
             },
             pools: pools::load_team_pools(save.team_pools.as_deref())?,
-            keepers: Default::default(),
-            money: Default::default(),
-            squads: Default::default(),
+            keepers: world_career::load_keepers(save.world_rules.as_ref()),
+            money: world_career::load_money(save.uefa_prizes.as_ref(), save.ffp.as_ref()),
+            squads: world_career::load_squads(
+                save.cpu_replacements.as_ref(),
+                save.squad_extras.as_ref(),
+                save.b_team.as_ref(),
+            ),
             states: pools::load_state_pools(save.state_pools.as_ref()),
         },
     };
@@ -925,6 +934,7 @@ mod tests {
             seasons: ORIGINAL_SEASONS,
             super_cups: 0,
             level_cup: false,
+            rules: ModRules::NONE,
         }
     }
 

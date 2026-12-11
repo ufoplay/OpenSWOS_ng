@@ -94,6 +94,8 @@ pub mod uefa_qual;
 pub mod uefa_save;
 pub mod unpack;
 #[cfg(not(oracle_unavailable))]
+pub mod world_career_save;
+#[cfg(not(oracle_unavailable))]
 pub mod world_finance;
 #[cfg(not(oracle_unavailable))]
 pub mod world_playoff;

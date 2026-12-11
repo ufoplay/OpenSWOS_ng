@@ -12,7 +12,7 @@ use openswos_core::career::params::CareerParams;
 use openswos_core::career::save::competition::{from_competition_save, to_competition_save};
 use openswos_core::career::save::{SaveWorld, career_years, from_save, to_save};
 use openswos_core::career::state::{CareerState, Contests};
-use openswos_core::sim::RECORD_LEN;
+use openswos_core::sim::{ModRules, RECORD_LEN};
 use openswos_oracle::Oracle;
 
 use super::{WORLD, load, mask_slot_pointers, read};
@@ -258,6 +258,7 @@ pub fn assert_saved(oracle: &mut Oracle, id: &str, state: &CareerState) {
         seasons: CareerParams::default().unsigned(UnsignedKnob::NumSeasons),
         super_cups: 0,
         level_cup: false,
+        rules: ModRules::NONE,
     };
     // A case of fewer seasons' rows than the save's (the harness's): upstream's past them.
     let mut padded = state.clone();

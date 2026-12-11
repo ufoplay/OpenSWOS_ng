@@ -58,6 +58,7 @@ pub(crate) mod uefa_coef;
 pub(crate) mod uefa_qual;
 pub(crate) mod uefa_save;
 pub(crate) mod unpack;
+pub(crate) mod world_career_save;
 pub(crate) mod world_finance;
 pub(crate) mod world_playoff;
 pub(crate) mod world_rules;
