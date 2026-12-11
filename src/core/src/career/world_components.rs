@@ -12,12 +12,20 @@ use openswos_world_rules_resource::FinanceSettings;
 
 use super::init_career::CareerComponents;
 use super::params::CareerParams;
+use super::record_lines::write_record_lines;
+use super::season_flow::FlowComponents;
+use super::season_record::RecordComponents;
 use super::squads::extras::TeamExtras;
 use super::squads::{BTeamError, ExtrasCache, Replacements, WorldSquads};
-use super::state::CareerState;
+use super::state::{CareerState, CareerStateError};
 use super::world_money::{FairPlay, PrizeState};
-use crate::competition::world_playoff::TitlesRead;
+use crate::competition::super_cup::SuperCups;
+use crate::competition::world_playoff::{StageTitles, TitlesRead};
 use crate::world::World;
+
+/// A club's career (upstream `_gameType` 4, `GAME_TYPE_CAREER`): the play-off's titles go into
+/// its season's record only.
+const CAREER_GAME: u16 = 4;
 
 /// What a world's components keep between a session's calls, never saved: the squads of 30's
 /// copies of the team files' players past their 16.
@@ -63,15 +71,102 @@ impl<X: TeamExtras> WorldComponents<'_, X> {
 
 /// The career club's stage titles' reading in `world` (`WorldPlayoff_StageWins`' globals): its
 /// team word (`_selTeamNumber`), its team file's country
-/// (`World_FileCountry(_careerTeam.team.countryNumber)`), the world's seasons ended.
-fn titles_read<'a>(state: &'a CareerState, world: &'a World) -> TitlesRead<'a> {
+/// (`World_FileCountry(_careerTeam.team.countryNumber)`), the world's seasons ended, the stage
+/// titles `titles`.
+fn read_with<'a>(state: &CareerState, world: &'a World, titles: &'a StageTitles) -> TitlesRead<'a> {
     let file = TeamFileNumber(state.club[0]);
     TitlesRead {
         world,
         club: state.scalars.sel_team_number,
         country: world.team_numbering().file_country(file).0,
         seasons: state.world.cups.seasons,
-        titles: &state.world.stage_titles,
+        titles,
+    }
+}
+
+/// [`read_with`] the career's own stage titles.
+fn titles_read<'a>(state: &'a CareerState, world: &'a World) -> TitlesRead<'a> {
+    read_with(state, world, &state.world.stage_titles)
+}
+
+/// What the season's record asks of a world's components (upstream `SuperCup_RecordLine`,
+/// `WorldPlayoff_TitleWon`, `LeaguePhase_IsCup(0)`, `Conti_TrophyBit`), read before the record is
+/// filled: their globals are none the record changes ([`WorldComponents::record_facts`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RecordFacts {
+    /// The club won its league's Super Cup this season, the UEFA one.
+    pub super_cups_won: [bool; 2],
+    /// It won a title of its league after the league.
+    pub title_won: bool,
+    /// The European cups play league phases.
+    pub league_phases: bool,
+    /// The trophy's bit another confederation's cup won in the European cups' slot gives.
+    pub conti_trophy_bit: Option<u8>,
+}
+
+impl RecordComponents for RecordFacts {
+    fn super_cup_won(&self, uefa: bool) -> bool {
+        self.super_cups_won[usize::from(uefa)]
+    }
+
+    fn title_won(&self) -> bool {
+        self.title_won
+    }
+
+    fn league_phases(&self) -> bool {
+        self.league_phases
+    }
+
+    fn conti_trophy_bit(&self) -> Option<u8> {
+        self.conti_trophy_bit
+    }
+}
+
+/// The season record's line of the Super Cup the career club won this season in `world`, the
+/// UEFA one (`uefa`) or its league's, none (`SuperCup_RecordLine`).
+fn super_cup_line<'a>(world: &'a World, state: &CareerState, uefa: bool) -> Option<&'a str> {
+    let cups = SuperCups {
+        data: world.super_cups()?,
+    };
+    cups.record_line(&state.world.super_cups, state.world.cups.seasons, uefa)
+}
+
+impl<X> WorldComponents<'_, X> {
+    /// What the season's record asks of the world's components now ([`RecordFacts`]).
+    #[must_use]
+    pub fn record_facts(&self, state: &CareerState) -> RecordFacts {
+        let world = self.world;
+        RecordFacts {
+            super_cups_won: [false, true].map(|uefa| super_cup_line(world, state, uefa).is_some()),
+            title_won: state.world.play_off.title_won(&titles_read(state, world)),
+            league_phases: world.league_phases().format(0).is_some(),
+            conti_trophy_bit: world.continental_cups().and_then(|cups| {
+                state
+                    .world
+                    .conti
+                    .trophy_bit(cups, state.scalars.euro_cup_slot_index)
+            }),
+        }
+    }
+}
+
+impl<X> FlowComponents for WorldComponents<'_, X> {
+    /// The play-off's lines of the career club's titles and the Super Cups won
+    /// (`WorldPlayoff_RecordLines`) written into the season shown's record
+    /// ([`write_record_lines`]), in a club's career only.
+    fn record_lines(&mut self, state: &mut CareerState) -> Result<(), CareerStateError> {
+        if state.scalars.game_type != CAREER_GAME {
+            return Ok(());
+        }
+        let world = self.world;
+        let super_cups = [false, true].map(|uefa| super_cup_line(world, state, uefa));
+        let (play_off, titles) = (state.world.play_off.clone(), state.world.stage_titles);
+        let read = read_with(state, world, &titles);
+        let lines = play_off.record_lines(&read, super_cups);
+        let mut extras = std::mem::take(&mut state.world.season_extras);
+        let written = write_record_lines(state, &mut extras, &lines);
+        state.world.season_extras = extras;
+        written
     }
 }
 
@@ -255,5 +350,57 @@ mod tests {
         components
             .season_ended(&mut state, &mut Rng::default())
             .expect("nobody called up");
+    }
+
+    #[test]
+    fn a_world_without_its_trophies_adds_none_to_the_record() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let params = CareerParams::default();
+        let mut session = WorldSession::default();
+        let state = career();
+        let components = WorldComponents {
+            world: &world,
+            params: &params,
+            settings: settings(None),
+            extras: &NoExtras,
+            session: &mut session,
+        };
+        assert_eq!(components.record_facts(&state), RecordFacts::default());
+        let facts = RecordFacts {
+            super_cups_won: [false, true],
+            title_won: true,
+            league_phases: true,
+            conti_trophy_bit: Some(3),
+        };
+        assert!(!facts.super_cup_won(false) && facts.super_cup_won(true));
+        assert!(facts.title_won() && facts.league_phases());
+        assert_eq!(facts.conti_trophy_bit(), Some(3));
+    }
+
+    #[test]
+    fn the_titles_lines_are_a_club_career_s_only() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let params = CareerParams::default();
+        let mut session = WorldSession::default();
+        let mut state = career();
+        let season = usize::from(state.scalars.current_season_showing);
+        state.world.season_extras.add(season, b"CUP", 1);
+        let mut components = WorldComponents {
+            world: &world,
+            params: &params,
+            settings: settings(None),
+            extras: &NoExtras,
+            session: &mut session,
+        };
+        state.scalars.game_type = CAREER_GAME + 1;
+        components.record_lines(&mut state).expect("written");
+        assert_eq!(state.world.season_extras.count(season), 1);
+        state.scalars.game_type = CAREER_GAME;
+        components.record_lines(&mut state).expect("written");
+        assert_eq!(
+            state.world.season_extras.count(season),
+            0,
+            "cleared, no titles"
+        );
     }
 }

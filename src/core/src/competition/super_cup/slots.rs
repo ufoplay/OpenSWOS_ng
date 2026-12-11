@@ -42,7 +42,7 @@ impl SuperCupState {
     }
 }
 
-impl SuperCups<'_> {
+impl<'a> SuperCups<'a> {
     /// The tie's round's name's index in the cup rounds' names for the contest `comp_id`
     /// (`SuperCup_RoundStringIndex`): the final's or a semi-final's, none for another contest.
     #[must_use]
@@ -148,13 +148,14 @@ impl SuperCups<'_> {
     /// The season record's line of the Super Cup the career club won this season, the UEFA one
     /// (`uefa`) or its league's, none (`SuperCup_RecordLine`).
     #[must_use]
-    pub fn record_line(&self, state: &SuperCupState, seasons: u8, uefa: bool) -> Option<&str> {
+    pub fn record_line(&self, state: &SuperCupState, seasons: u8, uefa: bool) -> Option<&'a str> {
         let entry = if uefa {
             self.uefa_done(state, seasons).filter(|_| state.uefa_won)?
         } else {
             self.national_here(state, seasons).filter(|_| state.won)?
         };
-        Some(&self.data.cups[entry].record)
+        let data = self.data;
+        Some(&data.cups[entry].record)
     }
 
     /// Which Super Cup a season record's line `line` (its bytes up to the first zero) is the

@@ -27,7 +27,7 @@ use super::params::CareerParams;
 use super::season_record::{RecordComponents, SeasonRecordError, fill_current_season};
 use super::season_review::{ReviewError, season_review};
 use super::slots::CareerSlot;
-use super::state::CareerState;
+use super::state::{CareerState, CareerStateError};
 use super::team_file::{TeamFiles, TeamReader};
 use super::trophies::{Played, TrophyError, update_modifiers, update_reputation};
 use crate::competition::place::{PlaceError, Zones};
@@ -99,7 +99,11 @@ pub enum FlowError {
 /// ([`NoFlowComponents`]).
 pub trait FlowComponents {
     /// The world's play-off titles into the season's record (`WorldPlayoff_RecordLines`).
-    fn record_lines(&mut self, state: &mut CareerState);
+    ///
+    /// # Errors
+    ///
+    /// [`CareerStateError`] of the season shown past the seasons' rows.
+    fn record_lines(&mut self, state: &mut CareerState) -> Result<(), CareerStateError>;
 }
 
 /// A world without components of the season's flow (World 1996-97).
@@ -107,7 +111,9 @@ pub trait FlowComponents {
 pub struct NoFlowComponents;
 
 impl FlowComponents for NoFlowComponents {
-    fn record_lines(&mut self, _: &mut CareerState) {}
+    fn record_lines(&mut self, _: &mut CareerState) -> Result<(), CareerStateError> {
+        Ok(())
+    }
 }
 
 /// What the season's flow reads of the world: the career's params, the team files, the job
@@ -179,7 +185,9 @@ where
             return Ok(Finished::Sacked(message));
         }
     }
-    components.record_lines(state);
+    components
+        .record_lines(state)
+        .map_err(SeasonRecordError::from)?;
     handle_retirement(state, world, play, rng)?;
     Ok(Finished::Season)
 }
