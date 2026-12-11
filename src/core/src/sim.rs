@@ -11,6 +11,7 @@
 mod countdown;
 mod formation;
 mod mod_rules;
+mod pair;
 mod play;
 mod result;
 mod stand_ins;
@@ -26,6 +27,7 @@ pub use mod_rules::{
     HeldOrder, KeeperDraws, KeeperRoll, ModRules, computer_day, field_available, keeper_after_sim,
     keeper_injury, restore_order,
 };
+pub use pair::{MatchSide, Pair};
 pub use play::{Simulation, Squads};
 pub use result::{MatchSquads, Session, Simulated, extra_time, penalties, simulate};
 pub use stand_ins::{NONE, StandIns, stand_ins};

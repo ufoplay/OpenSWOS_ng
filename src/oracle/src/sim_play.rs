@@ -50,6 +50,14 @@ impl Oracle {
         ffi::sim_play::set_statuses_apply(statuses);
     }
 
+    /// Whether a simulated match's random statuses apply as upstream's own
+    /// `ShouldApplyRandomPlayerStatusAfterSim` answers each time it is asked (a national coach's
+    /// career: only in a major tournament letting them), over [`Oracle::set_statuses_apply`]'s,
+    /// until the next lock.
+    pub fn set_statuses_live(&mut self, live: bool) {
+        ffi::sim_play::set_statuses_live(live);
+    }
+
     /// `teams` assigned to the selected teams in turn, so the stubbed loader gives a team of
     /// such a number that selected team (and the others by their numbers' ordinals) until the
     /// next lock.

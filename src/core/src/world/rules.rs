@@ -484,6 +484,7 @@ mod tests {
     use openswos_world_rules_resource::{CountryDetail, REGION_WEIGHTS, RegionWeights};
 
     use super::*;
+    use openswos_world_rules_resource::TrophyClasses;
 
     /// Albania (0), England (8), listed in a `countries.json`.
     fn countries() -> Countries {
@@ -765,6 +766,7 @@ mod tests {
                 promotion_play_offs: Vec::new(),
                 advanced_from: Vec::new(),
                 appended_contests: Vec::new(),
+                trophies: TrophyClasses::default(),
             }),
             draws: Some(Draws {
                 own_draws: Vec::new(),

@@ -47,7 +47,7 @@ use openswos_world_rules_resource::{
     TieContest,
 };
 
-pub use classes::Source;
+pub use classes::{Class, Source};
 pub use competitions::{
     CompetitionRef, Cup, CupRef, League, LeagueLink, LeagueRef, Playoff, PlayoffRef, Tournament,
     TournamentRef,
@@ -445,6 +445,18 @@ impl World {
     #[must_use]
     pub fn texts(&self) -> &Texts {
         &self.texts
+    }
+
+    /// The class of the competition of id `comp_id` (a record's `compId`, which its career copy
+    /// shares: `rules/competition_classes.json`'s `trophies`), [`Class::Other`] when it is in
+    /// none.
+    #[must_use]
+    pub fn class_of(&self, comp_id: u8) -> Class {
+        self.classes
+            .trophies
+            .iter()
+            .find(|&&(competition, _)| self.header(competition).comp_id.byte() == comp_id)
+            .map_or(Class::Other, |&(_, class)| class)
     }
 
     /// Whether `competition`, played from `source`, is a national teams' competition: its

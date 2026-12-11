@@ -13,6 +13,7 @@ use openswos_rng::Rng;
 
 use super::countdown::countdown;
 use super::mod_rules::KeeperDraws;
+use super::pair::{MatchSide, Pair};
 use super::result::{MatchSquads, Session, Simulated, extra_time, penalties, simulate};
 use super::team::{CAREER_LINE_UP, MatchTeam};
 use super::value::SimError;
@@ -46,33 +47,48 @@ impl Squads {
 
     /// The two sides' squads, the home side's first; the career club's when it plays in neither
     /// (a side may be the copy of it a competition plays with: upstream `CareerTeam_Is`).
+    /// Faithful to the original: sides that name one team are its one squad ([`Pair::One`]).
     fn pair(&mut self, sides: Sides) -> Result<MatchSquads<'_>, SimError> {
         let Self { selected, career } = self;
         match (usize::try_from(sides.home), usize::try_from(sides.away)) {
             (Ok(home), Ok(away)) => {
-                if home == away {
-                    return Err(SimError::SameSquad(sides.home));
-                }
                 for (index, identity) in [(home, sides.home), (away, sides.away)] {
                     if index >= selected.len() {
                         return Err(SimError::NoSquad(identity));
                     }
                 }
+                if home == away {
+                    let squad = selected
+                        .get_mut(home)
+                        .expect("a squad within the selected teams");
+                    return Ok((Pair::One(squad), career.as_mut()));
+                }
                 let [home, away] = selected
                     .get_disjoint_mut([home, away])
                     .expect("two squads within the selected teams");
-                Ok(([home, away], career.as_mut()))
+                Ok((Pair::Two([home, away]), career.as_mut()))
             }
             (Err(_), Ok(_)) => {
                 let (career, away) = with_career(career, sides.home, selected, sides.away)?;
-                Ok(([career, away], None))
+                Ok((Pair::Two([career, away]), None))
             }
             (Ok(_), Err(_)) => {
                 let (career, home) = with_career(career, sides.away, selected, sides.home)?;
-                Ok(([home, career], None))
+                Ok((Pair::Two([home, career]), None))
             }
-            (Err(_), Err(_)) => Err(SimError::SameSquad(sides.home)),
+            (Err(_), Err(_)) => {
+                let career = career.as_mut().ok_or(SimError::NoSquad(sides.home))?;
+                Ok((Pair::One(career), None))
+            }
         }
+    }
+}
+
+/// The sides' simulated flags cleared (a match played or about to be simulated).
+fn unsimulated(pair: &mut Pair<'_>) {
+    for side in [MatchSide::Home, MatchSide::Away] {
+        let team = pair.side(side);
+        team.set_match_flags(team.match_flags() & !SIMULATED_FLAG);
     }
 }
 
@@ -205,10 +221,8 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> MatchResults for Simulation<'_, L> 
         rng: &mut Rng,
     ) -> Result<Score, SimError> {
         if let Some(score) = self.cached.normal_time.take() {
-            let (pair, _) = self.squads.pair(sides)?;
-            for team in pair {
-                team.set_match_flags(team.match_flags() & !SIMULATED_FLAG);
-            }
+            let (mut pair, _) = self.squads.pair(sides)?;
+            unsimulated(&mut pair);
             return Ok(score);
         }
         let mut session = self.session;
@@ -216,15 +230,13 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> MatchResults for Simulation<'_, L> 
         session.day.phase = self
             .view_phase
             .unwrap_or_else(|| competition.view_random_phase());
-        let ([home, away], career) = self.squads.pair(sides)?;
-        countdown([&mut *home, &mut *away], &session.rules, rng)?;
-        for team in [&mut *home, &mut *away] {
-            team.set_match_flags(team.match_flags() & !SIMULATED_FLAG);
-        }
+        let (mut pair, career) = self.squads.pair(sides)?;
+        countdown(&mut pair, &session.rules, rng)?;
+        unsimulated(&mut pair);
         let (score, simulated) = simulate(
             competition,
             setup,
-            ([home, away], career),
+            (pair, career),
             &self.teams,
             &session,
             &mut self.keepers,
@@ -239,8 +251,8 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> MatchResults for Simulation<'_, L> 
             return Ok(score);
         }
         let simulated = self.last.as_mut().ok_or(SimError::NoNormalTime)?;
-        let ([home, away], _) = self.squads.pair(sides)?;
-        extra_time(simulated, [home, away], self.session.tactics, rng)
+        let (pair, _) = self.squads.pair(sides)?;
+        extra_time(simulated, pair, self.session.tactics, rng)
     }
 
     fn penalties(&mut self, _sides: Sides, rng: &mut Rng) -> Result<Score, SimError> {
@@ -353,7 +365,8 @@ mod tests {
         // The same by hand: the countdown, the flags, the simulation on the competition's day.
         let (mut home, mut away) = (squads.selected[1].clone(), squads.selected[0].clone());
         let mut by_hand = Rng::default();
-        countdown([&mut home, &mut away], &rules, &mut by_hand).expect("counted down");
+        countdown(&mut Pair::Two([&mut home, &mut away]), &rules, &mut by_hand)
+            .expect("counted down");
         assert_eq!(home.cards_injuries(5), 0x0C, "a step healed");
         home.set_match_flags(0xFE);
         away.set_match_flags(0xFE);
@@ -367,7 +380,7 @@ mod tests {
         let simulated = simulate(
             &competition,
             &SETUP,
-            ([&mut home, &mut away], None),
+            (Pair::Two([&mut home, &mut away]), None),
             no_teams,
             &day,
             &mut KeeperDraws::default(),
@@ -384,7 +397,8 @@ mod tests {
         let on_phase = |phase: u8| {
             let (mut home, mut away) = (squads.selected[1].clone(), squads.selected[0].clone());
             let mut by_hand = Rng::default();
-            countdown([&mut home, &mut away], &rules, &mut by_hand).expect("counted down");
+            countdown(&mut Pair::Two([&mut home, &mut away]), &rules, &mut by_hand)
+                .expect("counted down");
             home.set_match_flags(0xFE);
             away.set_match_flags(0xFE);
             let day = Session {
@@ -397,7 +411,7 @@ mod tests {
             simulate(
                 &competition,
                 &SETUP,
-                ([&mut home, &mut away], None),
+                (Pair::Two([&mut home, &mut away]), None),
                 no_teams,
                 &day,
                 &mut KeeperDraws::default(),
@@ -479,7 +493,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sides_must_name_two_squads() {
+    fn the_sides_must_name_squads_one_maybe_both() {
         let tactics = [rows()];
         let orders = formation_orders(&tactics);
         let session = Session {
@@ -518,8 +532,7 @@ mod tests {
             simulation.normal_time(&competition, Sides { home, away }, &SETUP, &mut rng)
         };
         assert_eq!(asked(0, 2), Err(SimError::NoSquad(2)));
-        assert_eq!(asked(1, 1), Err(SimError::SameSquad(1)));
-        assert_eq!(asked(-1, -1), Err(SimError::SameSquad(-1)));
+        assert_eq!(asked(-1, -1), Err(SimError::NoSquad(-1)), "no career club");
         assert_eq!(asked(0, -1), Err(SimError::NoSquad(-1)));
         assert_eq!(
             simulation.extra_time(Sides { home: 0, away: 1 }, &mut Rng::default()),
@@ -530,6 +543,30 @@ mod tests {
             simulation.squad(-1).map(|team| team.ordinal()),
             Err(SimError::NoSquad(-1))
         );
+        // One team both sides: its one squad, each side's step on it in turn.
+        let mut alone = simulation.squads.selected[1].clone();
+        let mut by_hand = rng.clone();
+        let one =
+            simulation.normal_time(&competition, Sides { home: 1, away: 1 }, &SETUP, &mut rng);
+        let mut day = session;
+        day.rules.status.mode = competition.substitutes_count();
+        day.day.phase = competition.view_random_phase();
+        let mut pair = Pair::One(&mut alone);
+        countdown(&mut pair, &day.rules, &mut by_hand).expect("counted down");
+        unsimulated(&mut pair);
+        let (expected, _) = simulate(
+            &competition,
+            &SETUP,
+            (pair, None),
+            no_teams,
+            &day,
+            &mut KeeperDraws::default(),
+            &mut by_hand,
+        )
+        .expect("simulated");
+        assert_eq!(one, Ok(expected));
+        assert_eq!(simulation.squads.selected[1], alone);
+        assert_eq!(rng, by_hand);
     }
 
     #[test]

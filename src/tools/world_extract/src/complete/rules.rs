@@ -937,7 +937,7 @@ mod tests {
     };
     use openswos_world_rules_resource::{
         CompetitionSchedule, EuropeanEnd, FinalsQualifier, FinalsQualifying, LeagueSplit, OwnDraw,
-        REGION_WEIGHTS, Ranking, RegionWeights, Schedule, StageDraw,
+        REGION_WEIGHTS, Ranking, RegionWeights, Schedule, StageDraw, TrophyClasses,
     };
 
     use super::*;
@@ -1202,6 +1202,7 @@ mod tests {
                 promotion_play_offs: Vec::new(),
                 advanced_from: Vec::new(),
                 appended_contests: Vec::new(),
+                trophies: TrophyClasses::default(),
             }),
             draws: None,
             league_splits: None,

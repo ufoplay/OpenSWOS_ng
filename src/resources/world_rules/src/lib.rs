@@ -34,7 +34,7 @@ pub mod uefa_seeds;
 
 pub use benches::{Benches, DivisionBench, TitleBench};
 pub use calendar::Calendar;
-pub use competition_classes::{AdvancedFrom, CompetitionClasses};
+pub use competition_classes::{AdvancedFrom, CompetitionClasses, JudgedQualifier, TrophyClasses};
 pub use continental_cups::{
     AccessClub, AccessEntrant, AccessPlace, Association, AssociationRule, Confederation,
     ContinentalClub, ContinentalCup, ContinentalCups, ContinentalRound, Draw, ForcedEntry,

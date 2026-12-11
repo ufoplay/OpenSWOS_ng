@@ -23,8 +23,8 @@ use openswos_core::competition::results::{MatchSetup, Venue};
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::sim::{
     CAREER_RECORD_LEN, CareerLineUp, ComputerStatuses, Day, GameType, KeeperDraws, MatchTeam,
-    PLAYER_LEN, PLAYERS as PLAYERS_HELD, RECORD_LEN, Session, SimError, SimRules, StatusRules,
-    countdown, extra_time, formation_orders, penalties, simulate,
+    PLAYER_LEN, PLAYERS as PLAYERS_HELD, Pair, RECORD_LEN, Session, SimError, SimRules,
+    StatusRules, countdown, extra_time, formation_orders, penalties, simulate,
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::cup::SelectedTeam;
@@ -165,6 +165,16 @@ fn core_side(side: &Side) -> MatchTeam {
     }
 }
 
+/// The sides' records: the home side's both sides' when `one` (upstream's sides resolved to one
+/// team).
+fn pair<'s>(one: bool, home: &'s mut MatchTeam, away: &'s mut MatchTeam) -> Pair<'s> {
+    if one {
+        Pair::One(home)
+    } else {
+        Pair::Two([home, away])
+    }
+}
+
 /// The port's outcome of `setup`, its generators set as `fixed` and `rand` (the first's state,
 /// the second's) say, or its refusal.
 fn ours(
@@ -221,7 +231,7 @@ fn ours(
     let (score, mut simulated) = simulate(
         &competition,
         &match_setup,
-        ([&mut home, &mut away], None),
+        (pair(setup.one_record, &mut home, &mut away), None),
         loader(&setup.teams, &setup.career_team),
         &session,
         &mut keepers,
@@ -229,7 +239,12 @@ fn ours(
     )?;
     let (with_extra_time, with_penalties) = setup.then;
     let extra = if with_extra_time {
-        let extra = extra_time(&mut simulated, [&mut home, &mut away], &records, &mut rng)?;
+        let extra = extra_time(
+            &mut simulated,
+            pair(setup.one_record, &mut home, &mut away),
+            &records,
+            &mut rng,
+        )?;
         Some((extra.home, extra.away))
     } else {
         None
@@ -243,7 +258,15 @@ fn ours(
             goals: (score.home, score.away),
             extra_time: extra,
             penalties: shoot_out,
-            records: [home.image().to_vec(), away.image().to_vec()],
+            records: [
+                home.image().to_vec(),
+                if setup.one_record {
+                    home.image()
+                } else {
+                    away.image()
+                }
+                .to_vec(),
+            ],
             scorers: simulated.scorers,
             keepers_seed: keepers.seed,
         },
@@ -329,6 +352,7 @@ proptest! {
         computer in any::<(bool, bool)>(),
         rand in any::<(u8, u8, u8)>(),
         fixed in prop_oneof![3 => Just(None), 1 => proptest::sample::select(&PINNED[..]).prop_map(Some)],
+        one_record in prop_oneof![7 => Just(false), 1 => Just(true)],
     ) {
         let mut sides = [
             Side { record: home, career: home_career },
@@ -352,16 +376,19 @@ proptest! {
         let mut rng = Rng::default();
         rng.secondary = Generator { seed, xor_index, xor_key };
         rng.fixed = fixed;
-        let ours = countdown([&mut home, &mut away], &rules, &mut rng);
+        // One record both sides': upstream's sides resolved to one team.
+        let mut pair = if one_record { Pair::One(&mut home) } else { Pair::Two([&mut home, &mut away]) };
+        let ours = countdown(&mut pair, &rules, &mut rng);
         // Refused where upstream reads past its records: not run.
         prop_assume!(ours.is_ok(), "{:?}", ours);
         let mut oracle = Oracle::lock();
         oracle.set_rand2_state(RandState { seed, xor_index, xor_key });
         oracle.set_fixed_random(fixed);
-        let setup = CountdownSetup { mode, training, game_type: game_type_code(game), computer };
+        let setup = CountdownSetup { mode, training, game_type: game_type_code(game), computer, one_record };
         let after = oracle.countdown(&sides, &setup);
         oracle.set_fixed_random(None);
         prop_assert_eq!(home.image(), &after[0][..], "the home side");
+        let away = if one_record { &home } else { &away };
         prop_assert_eq!(away.image(), &after[1][..], "the away side");
         let state = oracle.rand2_state();
         prop_assert_eq!(
@@ -384,7 +411,13 @@ proptest! {
         teams in vec(selected(), SELECTED_TEAMS),
         career_team in selected(),
         status in status(),
-        flags in (game_type(), any::<(bool, bool)>(), any::<bool>(), any::<bool>()),
+        flags in (
+            game_type(),
+            any::<(bool, bool)>(),
+            any::<bool>(),
+            any::<bool>(),
+            prop_oneof![7 => Just(false), 1 => Just(true)],
+        ),
         day in any::<(u16, u8, u8)>(),
         then in any::<(bool, bool)>(),
         rand in any::<[(u8, u8, u8); 2]>(),
@@ -393,7 +426,7 @@ proptest! {
             prop::option::weighted(0.5, world()),
         ),
     ) {
-        let (game, computer, statuses_apply, national_selector) = flags;
+        let (game, computer, statuses_apply, national_selector, one_record) = flags;
         // In a world, its rules say what a computer club's records keep.
         let computer = if world.is_some() {
             let kept = mod_rules(world).computer();
@@ -424,6 +457,7 @@ proptest! {
             substitutes,
             column,
             sides,
+            one_record,
             tactics: records,
             teams,
             career_team,
@@ -506,6 +540,7 @@ fn a_real_team_file_s_teams_play_their_simulated_matches_as_upstream_s() {
                         career: None,
                     },
                 ],
+                one_record: false,
                 tactics: records.clone(),
                 teams: teams.clone(),
                 career_team: SelectedTeam {

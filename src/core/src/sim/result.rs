@@ -16,6 +16,8 @@ use openswos_tac_resource::TeamTactics;
 use super::mod_rules::{
     KeeperDraws, KeeperRoll, ModRules, field_available, keeper_after_sim, restore_order,
 };
+use super::pair::MatchSide::{Away, Home};
+use super::pair::Pair;
 use super::stand_ins::{StandIns, stand_ins};
 use super::standing::{Day, Form, form, price_rank};
 use super::status::{SimRules, after_match, status_buckets};
@@ -259,12 +261,13 @@ fn clamped(value: i16) -> i16 {
     value.clamp(0, MAX_STRENGTH)
 }
 
-/// A match's two sides' squads, the home side's first, and the career team when it plays in
-/// neither (a side may be the copy of it a competition plays with: upstream `CareerTeam_Is`).
-pub type MatchSquads<'s> = ([&'s mut MatchTeam; 2], Option<&'s mut MatchTeam>);
+/// A match's sides' squads ([`Pair`]), and the career team when it plays in neither (a side may
+/// be the copy of it a competition plays with: upstream `CareerTeam_Is`).
+pub type MatchSquads<'s> = (Pair<'s>, Option<&'s mut MatchTeam>);
 
-/// The simulated result of `setup` between `home` and `away` in `competition` (upstream
-/// `CalculateViewResult`), drawn by `rng`: a computer club's unavailable starters out for the
+/// The simulated result of `setup` between the sides in `competition` (upstream
+/// `CalculateViewResult`; one record both sides', each side's step on it in turn), drawn by
+/// `rng`: a computer club's unavailable starters out for the
 /// match ([`field_available`], its order back after it), each side's stand-ins ([`stand_ins`]),
 /// its players' status buckets ([`status_buckets`]), cards and injuries ([`after_match`]), its
 /// first-choice keeper's injury ([`keeper_after_sim`], drawn by `keepers`); each side's
@@ -282,7 +285,7 @@ pub type MatchSquads<'s> = ([&'s mut MatchTeam; 2], Option<&'s mut MatchTeam>);
 pub fn simulate(
     competition: &RunningCompetition,
     setup: &MatchSetup,
-    ([home, away], mut career): MatchSquads<'_>,
+    (mut pair, mut career): MatchSquads<'_>,
     teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
     session: &Session<'_>,
     keepers: &mut KeeperDraws,
@@ -292,22 +295,34 @@ pub fn simulate(
     rules.status.mode = competition.substitutes_count();
     let mode = rules.status.mode;
     let held = [
-        field_available(home, mode, &session.mod_rules),
-        field_available(away, mode, &session.mod_rules),
+        field_available(pair.side(Home), mode, &session.mod_rules),
+        field_available(pair.side(Away), mode, &session.mod_rules),
     ];
-    let home_stand_ins = stand_ins(home, setup.substitutes, session.orders, mode, rng)?;
-    let away_stand_ins = stand_ins(away, setup.substitutes, session.orders, mode, rng)?;
-    status_buckets(home, Some(&home_stand_ins.table), &rules, rng)?;
-    status_buckets(away, Some(&away_stand_ins.table), &rules, rng)?;
+    let home_stand_ins = stand_ins(
+        pair.side(Home),
+        setup.substitutes,
+        session.orders,
+        mode,
+        rng,
+    )?;
+    let away_stand_ins = stand_ins(
+        pair.side(Away),
+        setup.substitutes,
+        session.orders,
+        mode,
+        rng,
+    )?;
+    status_buckets(pair.side(Home), Some(&home_stand_ins.table), &rules, rng)?;
+    status_buckets(pair.side(Away), Some(&away_stand_ins.table), &rules, rng)?;
     after_match(
-        home,
+        pair.side(Home),
         &home_stand_ins.table,
         &rules,
         session.statuses_apply,
         rng,
     )?;
     after_match(
-        away,
+        pair.side(Away),
         &away_stand_ins.table,
         &rules,
         session.statuses_apply,
@@ -319,34 +334,47 @@ pub fn simulate(
         draws: keepers,
         rng,
     };
-    keeper_after_sim(home, rules.status.training, &mut roll);
-    keeper_after_sim(away, rules.status.training, &mut roll);
+    keeper_after_sim(pair.side(Home), rules.status.training, &mut roll);
+    keeper_after_sim(pair.side(Away), rules.status.training, &mut roll);
     let (_, bench) = setup.substitutes;
     let copies = [
-        home.plays_as_career(session.career_copy),
-        away.plays_as_career(session.career_copy),
+        pair.side(Home).plays_as_career(session.career_copy),
+        pair.side(Away).plays_as_career(session.career_copy),
     ];
     let mut home_strength = strength(
-        home,
+        pair.side(Home),
         career.as_deref_mut().filter(|_| copies[0]),
         bench,
         session.tactics,
         &rules.status,
     )?;
     let mut away_strength = strength(
-        away,
+        pair.side(Away),
         career.filter(|_| copies[1]),
         bench,
         session.tactics,
         &rules.status,
     )?;
-    if !(home.controls() == COMPUTER && away.controls() == COMPUTER) {
-        let home_rank = price_rank(competition, home, &teams, session.national_selector)?;
+    if !(pair.side(Home).controls() == COMPUTER && pair.side(Away).controls() == COMPUTER) {
+        let home_rank = price_rank(
+            competition,
+            pair.side(Home),
+            &teams,
+            session.national_selector,
+        )?;
         home_strength = scaled(home_strength, home_rank);
-        let away_rank = price_rank(competition, away, &teams, session.national_selector)?;
+        let away_rank = price_rank(
+            competition,
+            pair.side(Away),
+            &teams,
+            session.national_selector,
+        )?;
         away_strength = scaled(away_strength, away_rank);
     }
-    let forms = [form(home, &session.day), form(away, &session.day)];
+    let forms = [
+        form(pair.side(Home), &session.day),
+        form(pair.side(Away), &session.day),
+    ];
     let strengths = [home_strength.cast_signed(), away_strength.cast_signed()];
     // Faithful to the original: signed words, wrapping.
     let home_view = strengths[0].wrapping_add(forms[0].first);
@@ -365,7 +393,7 @@ pub fn simulate(
     let [home_scorers, away_scorers] = &mut scorers;
     let column = setup.column;
     assign_scorers(
-        home,
+        pair.side(Home),
         &home_stand_ins.table,
         home_scorers,
         (goals[0], column),
@@ -373,7 +401,7 @@ pub fn simulate(
         rng,
     )?;
     assign_scorers(
-        away,
+        pair.side(Away),
         &away_stand_ins.table,
         away_scorers,
         (goals[1], column),
@@ -382,10 +410,10 @@ pub fn simulate(
     )?;
     let [home_held, away_held] = held;
     if let Some(order) = home_held {
-        restore_order(home, order);
+        restore_order(pair.side(Home), order);
     }
     if let Some(order) = away_held {
-        restore_order(away, order);
+        restore_order(pair.side(Away), order);
     }
     Ok((
         Score {
@@ -403,7 +431,7 @@ pub fn simulate(
     ))
 }
 
-/// Extra time's goals after `simulated` between `home` and `away` (upstream
+/// Extra time's goals after `simulated` between the sides `pair` (upstream
 /// `ExtraTimeSecondPhaseScoring`), drawn by `rng`: the second half's forms on the strengths,
 /// their difference's row draws the stronger side's goals, more by their odds; each goal a
 /// scorer, the goals so far raised.
@@ -413,7 +441,7 @@ pub fn simulate(
 /// [`SimError`] when a scorer cannot be drawn.
 pub fn extra_time(
     simulated: &mut Simulated,
-    [home, away]: [&mut MatchTeam; 2],
+    mut pair: Pair<'_>,
     tactics: &[TeamTactics],
     rng: &mut Rng,
 ) -> Result<Score, SimError> {
@@ -440,7 +468,7 @@ pub fn extra_time(
     let [home_scorers, away_scorers] = &mut simulated.scorers;
     let [home_stand_ins, away_stand_ins] = &simulated.stand_ins;
     assign_scorers(
-        home,
+        pair.side(Home),
         &home_stand_ins.table,
         home_scorers,
         (goals[0], column),
@@ -448,7 +476,7 @@ pub fn extra_time(
         rng,
     )?;
     assign_scorers(
-        away,
+        pair.side(Away),
         &away_stand_ins.table,
         away_scorers,
         (goals[1], column),

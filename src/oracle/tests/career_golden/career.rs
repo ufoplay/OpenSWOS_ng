@@ -1,6 +1,6 @@
 //! A golden career played on both sides in lockstep, step by step from the hubs: each day, the
-//! career after its match, a sacked manager's season, the season's end, the next season,
-//! compared.
+//! career after its match, a sacked manager's season, the season's end, the next season (and a
+//! national coach's steps at the hubs, [`national`]), compared.
 
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_core::career::continue_career::retire;
@@ -11,11 +11,17 @@ use openswos_oracle::play::SeasonOwn;
 use season_harness::finishes;
 
 use super::day::{Recorded, career_world, day_on_ours, flow_on_ours, next_season_on_ours};
+use super::national;
 use super::*;
+
+/// A national squad's places (upstream's autopilot calls up while `_careerNumPlayers < 20`).
+const SQUAD: u16 = 20;
 
 /// A golden career's run: its manager sacked after the match of its first season's day
 /// `sack`, when given (as the chairman sacks him: `_youreSacked` set); its seasons played; its
-/// first season the career's last when `retiring` (the manager retired at its end).
+/// first season the career's last when `retiring` (the manager retired at its end); its manager
+/// his nation's coach when `national` (`SWOS_TEST_NATIONAL_JOB`: its offer considered at the
+/// first season's hub that has offers, accepted at the first season's end).
 pub(super) struct Run {
     /// The first season's day its manager is sacked after.
     pub(super) sack: Option<usize>,
@@ -23,9 +29,12 @@ pub(super) struct Run {
     pub(super) seasons: usize,
     /// Its first season the career's last.
     pub(super) retiring: bool,
+    /// Its manager his nation's coach.
+    pub(super) national: bool,
 }
 
-/// How far a golden career went: its seasons ended, its sackings, its manager retired.
+/// How far a golden career went: its seasons ended, its sackings, its manager retired, its
+/// manager a national coach at its end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Went {
     /// Its seasons ended.
@@ -34,6 +43,8 @@ pub(super) struct Went {
     pub(super) sackings: usize,
     /// Its manager retired.
     pub(super) retired: bool,
+    /// Its manager a national coach at its end.
+    pub(super) national: bool,
 }
 
 /// Golden club `club`'s career, case `index`, the contests' empty lists `empty`, as `run` says:
@@ -52,6 +63,10 @@ pub(super) fn golden_career(
     let club = club_of(&golden.files, club_label);
     let setting = golden.setting(club, index, empty);
     let name = format!("{} {}", club_label.0, String::from_utf8_lossy(club_label.1));
+    // Upstream's stub answers whether a simulated match's statuses apply as upstream's own rule
+    // each time it is asked (a club's career's always; a national coach's only in a major
+    // tournament letting them), for ours' answer at each step's start to be checked.
+    oracle.set_statuses_live(true);
     let (mut carried, mut begun) = begin(oracle, golden, (&setting, &name));
     assert_primary_country(oracle, golden, (&carried, club, &name));
     let mut seeds = EuropeanSeeds::of_world(&golden.world).expect("the seed groups");
@@ -62,10 +77,47 @@ pub(super) fn golden_career(
             .map(|groups| groups.into_iter().map(|group| group.countries).collect()),
     );
     let (mut season, mut day, mut sackings) = (0, 0, 0);
+    let (mut considered, mut taken) = (false, false);
     for _ in 0..MOST_DAYS * run.seasons {
-        let classes = session::played_of(&begun.competitions());
+        let classes = session::played_of(&carried.state, &golden.world, &begun.competitions())
+            .expect("the season's slots");
         let at = format!("{name}, season {season}");
-        match hub_action(&carried.state, &params) {
+        let action = hub_action(&carried.state, &params);
+        // Upstream's autopilot's national coach's steps at the hubs (`national_offer`,
+        // `national_callups` at the season's, before its action; `at_hub`'s offer taken at the
+        // season's end's, before CONTINUE CAREER).
+        let scalars = &carried.state.scalars;
+        let offers = scalars.num_new_job_offers != 0 || scalars.num_job_offers != 0;
+        let club_coach = scalars.is_national_selector == 0;
+        let short = !club_coach && scalars.career_num_players < SQUAD;
+        let last_season = scalars.current_season_showing == last;
+        let season_hub = matches!(action, HubAction::NextMatch | HubAction::FinishSeason);
+        if season_hub && run.national && club_coach && offers && !considered {
+            considered = true;
+            let id = format!("{at}, day {day}, considered");
+            carried = national::considered(oracle, &setting, (&carried, &id));
+            continue;
+        }
+        if season_hub && short {
+            let id = format!("{at}, day {day}, called up");
+            let added;
+            (carried, added) = national::called_up(oracle, (golden, &setting), (&carried, &id));
+            if added {
+                continue;
+            }
+        }
+        if action == HubAction::ContinueCareer
+            && run.national
+            && club_coach
+            && offers
+            && !taken
+            && !last_season
+        {
+            taken = true;
+            let id = format!("{at}, accepted");
+            carried = national::accepted(oracle, &setting, (&carried, &id));
+        }
+        match action {
             HubAction::NextMatch => {
                 let id = format!("{at}, day {day}");
                 let mut played = match_day(
@@ -74,6 +126,13 @@ pub(super) fn golden_career(
                     (&classes, &begun),
                     (&carried, &id),
                 );
+                if let Some(test) = &golden.national_job {
+                    assert_eq!(
+                        oracle.national_switch() == NationalSwitch::Offered,
+                        test.offered(),
+                        "{id}: the national job's offer made"
+                    );
+                }
                 if season == 0 && run.sack == Some(day) {
                     played.state.scalars.youre_sacked = 1;
                 }
@@ -120,6 +179,7 @@ pub(super) fn golden_career(
                         seasons: season,
                         sackings,
                         retired: true,
+                        national: carried.state.scalars.is_national_selector != 0,
                     };
                 }
                 if season == run.seasons {
@@ -127,6 +187,7 @@ pub(super) fn golden_career(
                         seasons: season,
                         sackings,
                         retired: false,
+                        national: carried.state.scalars.is_national_selector != 0,
                     };
                 }
                 let id = format!("{at}, continued");
@@ -145,6 +206,7 @@ pub(super) fn golden_career(
                     seasons: season,
                     sackings,
                     retired: false,
+                    national: carried.state.scalars.is_national_selector != 0,
                 };
             }
         }
@@ -183,8 +245,6 @@ fn match_day(
     });
     outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
     played.shown.extend(recorded.shown);
-    // A club's career: a simulated match's statuses apply (upstream's stub answers so).
-    oracle.set_statuses_apply(true);
     let (advanced, left) = oracle
         .career_day_sequence(session, DaySequence::NextMatch, recorded.script)
         .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
@@ -199,8 +259,8 @@ fn match_day(
 
 /// The career `ours` as upstream's autopilot plays it: the club's matches simulated, the
 /// session's day the career's (upstream's simulation reads its globals), a simulated match's
-/// statuses applying (a club's career's).
-fn autopiloted(ours: &mut Ours<'_, '_>) {
+/// statuses applying (a club's career's; the session's steps ask the career's own rule).
+pub(super) fn autopiloted(ours: &mut Ours<'_, '_>) {
     club_simulated(&mut ours.state);
     let scalars = &ours.state.scalars;
     let (season, seed) = (scalars.current_season_showing, scalars.new_random_seed_copy);
@@ -231,7 +291,6 @@ fn flow(
         flow_on_ours(ours, (golden, classes, begun), session_call)
     });
     outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
-    oracle.set_statuses_apply(true);
     let session = ((false, false, false, false), season_harness::SEASONAL);
     let advanced = oracle
         .career_season_flow(session, call)
@@ -256,7 +315,6 @@ fn continued(
         next_season_on_ours(ours, (golden, classes, begun), (&mut *seeds, &mut recorded))
     });
     let next = outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
-    oracle.set_statuses_apply(true);
     let session = ((false, false, false, false), season_harness::SEASONAL);
     let [country, _] = setting.club.to_be_bytes();
     oracle.set_loaded_files(golden.loaded.clone());

@@ -5,6 +5,7 @@
 //! the menus' states, the primary's flags, counts and team lists). Upstream holds one buffer,
 //! so a slot stored refreshes its fields.
 
+use openswos_career_save_resource::CareerScalars;
 use openswos_save_json_resource::SaveString;
 use thiserror::Error;
 
@@ -78,6 +79,19 @@ const CUP_TEAM_IDS: (usize, usize) = (598, 2310);
 
 /// See [`LEAGUE_TEAM_IDS`].
 const TOURNAMENT_TEAM_IDS: (usize, usize) = (154, 148);
+
+/// The primary slot's image and its team lists (`diy_team_id_list_type_0`, `…_1`, `…_2`),
+/// views of it in upstream's memory: each list its offset in the image.
+pub(crate) fn primary_lists(scalars: &mut CareerScalars) -> (&[u8], [(usize, &mut Vec<u8>); 3]) {
+    (
+        &scalars.primary_competition_context,
+        [
+            (LEAGUE_TEAM_IDS.0, &mut scalars.diy_team_id_list_type_0),
+            (CUP_TEAM_IDS.0, &mut scalars.diy_team_id_list_type_1),
+            (TOURNAMENT_TEAM_IDS.0, &mut scalars.diy_team_id_list_type_2),
+        ],
+    )
+}
 
 /// The career's competition slots (`_careerCompetitionSlotPtrTable`), as a calendar entry's
 /// first byte names them.

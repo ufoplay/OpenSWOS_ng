@@ -154,7 +154,7 @@ pub(crate) fn countdown(sides: &[Side; 2], setup: &CountdownSetup) -> [Vec<u8>; 
         "one career club at most"
     );
     let homes = write_side(&sides[0], 0);
-    let aways = write_side(&sides[1], 1);
+    let aways = away_of(sides, homes, setup.one_record);
     // SAFETY: plain writes to globals the lock's holder owns; the function reads them and the
     // two records, the caller checking every line-up place names a record within them.
     unsafe {
@@ -167,7 +167,25 @@ pub(crate) fn countdown(sides: &[Side; 2], setup: &CountdownSetup) -> [Vec<u8>; 
         stubs::COMPUTER_STATUSES = setup.computer;
         status::upstream_InitInGameTeams_WithMatchParam(homes.cast(), aways.cast());
     }
-    read_sides(sides, [homes, aways])
+    sides_after(sides, [homes, aways], setup.one_record)
+}
+
+/// The away side's record written, or the home side's `homes` when both sides are its one
+/// record (`one`).
+fn away_of(sides: &[Side; 2], homes: *mut u8, one: bool) -> *mut u8 {
+    if one { homes } else { write_side(&sides[1], 1) }
+}
+
+/// The sides' records as a call left them at `addresses`, both the home side's when they are
+/// its one record (`one`).
+fn sides_after(sides: &[Side; 2], addresses: [*mut u8; 2], one: bool) -> [Vec<u8>; 2] {
+    if one {
+        let [home, _] = addresses;
+        let both = [sides[0].clone(), sides[0].clone()];
+        read_sides(&both, [home, home])
+    } else {
+        read_sides(sides, addresses)
+    }
 }
 
 /// A simulated match of `setup`, then its extra time and its shoot-out as it asks.
@@ -184,7 +202,7 @@ pub(crate) fn simulate(setup: &ResultSetup) -> Result<Outcome, u16> {
     set_cup_session(&setup.competition, 0, &setup.teams, &setup.career_team);
     let compiled = point_tactics(&setup.tactics);
     let homes = write_side(&setup.sides[0], 0);
-    let aways = write_side(&setup.sides[1], 1);
+    let aways = away_of(&setup.sides, homes, setup.one_record);
     // SAFETY: plain writes to globals the lock's holder owns.
     unsafe {
         menus::InitializeTacticsPositions();
@@ -236,7 +254,7 @@ pub(crate) fn simulate(setup: &ResultSetup) -> Result<Outcome, u16> {
         unsafe { sim::upstream_PenaltyShootoutScorerPair(&raw mut home, &raw mut away) };
         (home, away)
     });
-    let records = read_sides(&setup.sides, [homes, aways]);
+    let records = sides_after(&setup.sides, [homes, aways], setup.one_record);
     // SAFETY: plain reads of upstream's counters, of their lengths (the first 32 of the
     // second's 64); the tactics table put back.
     let scorers = unsafe {

@@ -56,7 +56,7 @@ use super::season_flow::{
 use super::season_record::{SeasonRecordError, fill_current_season};
 use super::season_start::StartPlay;
 use super::selection::SelectionWorld;
-use super::slots::CareerSlot;
+use super::slots::{CareerSlot, SlotError};
 use super::squad::{SquadError, applies_random_status};
 use super::squads::extras::TeamExtras;
 use super::state::{CareerState, POOL_RECORD_LEN};
@@ -162,6 +162,9 @@ pub enum SessionError {
     /// A loaded career's slots.
     #[error(transparent)]
     Load(#[from] LoadError),
+    /// A slot of the state's.
+    #[error(transparent)]
+    Slot(#[from] SlotError),
     /// A world's component in the engine, whose hooks answered nothing from then on.
     #[error(transparent)]
     World(#[from] WorldHookError),
@@ -195,18 +198,26 @@ type Place<'a> = Box<dyn Fn(&CareerState, u16) -> Result<u16, PlaceError> + 'a>;
 /// The job offers' world of a career.
 type CareerJobs<'a> = JobWorld<'a, Outside<'a>, Confidence<'a>, Place<'a>>;
 
-/// The classes of a career's season's competitions in play, `season`: each club competition's
-/// none of a national team's (the World Cup's, a qualifier's).
-#[must_use]
-pub fn played_of(season: &Loaded) -> Played {
-    let in_play = |playing: bool| playing.then_some(Class::Other);
-    Played {
-        current: Class::Other,
-        secondary: in_play(season.cups[0]),
-        tertiary: in_play(season.cups[1]),
-        european: season.in_play.quaternary.map(|_| Class::Other),
+/// The classes of a career's season's competitions in play, `season`, as its start set them in
+/// the state's slots (upstream's `_currentCompetitionPtr`, `_secondaryCompetitionPtr`, … that
+/// `Career_SetCurrentCompetitionSlot` sets): each slot's competition's by its record's id in
+/// `world` ([`World::class_of`]), the primary's always, the others' when in play.
+///
+/// # Errors
+///
+/// [`SlotError`] for a slot of the state's not a slot's.
+pub fn played_of(state: &CareerState, world: &World, season: &Loaded) -> Result<Played, SlotError> {
+    let class = |slot: CareerSlot| -> Result<Class, SlotError> {
+        Ok(world.class_of(slot.buffer(state)?.competition().comp_id()))
+    };
+    let in_play = |playing: bool, slot: CareerSlot| playing.then(|| class(slot)).transpose();
+    Ok(Played {
+        current: class(CareerSlot::Primary)?,
+        secondary: in_play(season.cups[0], CareerSlot::Secondary)?,
+        tertiary: in_play(season.cups[1], CareerSlot::Tertiary)?,
+        european: in_play(season.in_play.quaternary.is_some(), CareerSlot::EuroCups)?,
         conti_tier: None,
-    }
+    })
 }
 
 /// The career begun at club and tick `opening`'s (`InitCareer`), the session's tactics `table`'s
@@ -224,11 +235,11 @@ pub fn begin<F: TeamFiles + TeamExtras>(
     let components = world.components();
     let mut money = world.money();
     let outcome = with_record_play(world, |play| {
-        let none = |_: &RunningCompetition| false;
+        let friendly = |competition: &RunningCompetition| world.national.is_friendly(competition);
         let mut start = StartPlay {
             play,
             cups: world.world.national_cups(),
-            friendly: &none,
+            friendly: &friendly,
         };
         let (mut season, mut career) = (components, components);
         components.with_squads(parts.state, |squad, state| {
@@ -553,11 +564,12 @@ pub fn next_season<F: TeamFiles + TeamExtras>(
     let components = world.components();
     let mut money = world.money();
     let outcome = with_record_play(world, |play| {
-        let none = |_: &RunningCompetition| false;
+        // A national coach's season starts its friendly, whose fixtures mark his side.
+        let friendly = |competition: &RunningCompetition| world.national.is_friendly(competition);
         let mut start = StartPlay {
             play,
             cups: world.world.national_cups(),
-            friendly: &none,
+            friendly: &friendly,
         };
         let records = UpdateRecords {
             seeds,
@@ -829,6 +841,7 @@ mod tests {
     use crate::career::season_end::InPlay;
     use crate::career::season_end::Quaternary;
     use crate::competition::running::IMAGE_LEN;
+    use crate::competition::slot::SLOT_LEN;
     use crate::competition::team_pool::TeamPools;
     use crate::competition::tournament::STATE_LEN;
     use crate::sim::{
@@ -903,31 +916,60 @@ mod tests {
         Simulation::new(squads, session, Box::new(|_| None))
     }
 
+    /// A slot's competition's id's offset (`field_2E`, the competition's `compId`).
+    const COMP_ID_AT: usize = 50;
+
+    /// The shared career, its five slots of a slot's bytes (each competition of id 0).
+    fn slotted() -> CareerState {
+        let mut state = career();
+        let scalars = &mut state.scalars;
+        for context in [
+            &mut scalars.primary_competition_context,
+            &mut scalars.competition_context,
+            &mut scalars.tertiary_competition_context,
+            &mut scalars.euro_cups_competition_context,
+            &mut scalars.diy_competition_context,
+        ] {
+            *context = vec![0; SLOT_LEN];
+        }
+        state
+    }
+
     #[test]
-    fn a_season_s_classes_are_its_club_competitions_in_play() {
-        let played = played_of(&begun());
+    fn a_season_s_classes_are_its_slots_competitions_in_play() {
+        let world = world_1996_97();
+        let mut state = slotted();
+        // A club's league: no class of the world's.
+        let played = played_of(&state, &world, &begun()).expect("its slots");
         assert_eq!(played.current, Class::Other);
         assert_eq!(played.secondary, Some(Class::Other));
         assert_eq!(played.tertiary, None);
         assert_eq!(played.european, Some(Class::Other));
         assert_eq!(played.conti_tier, None);
+        // A national coach's: a championship's last qualifying group, the friendly.
+        state.scalars.primary_competition_context[COMP_ID_AT] = 30;
+        state.scalars.competition_context[COMP_ID_AT] = 20;
         let mut none = begun();
-        none.cups = [false, true];
+        none.cups = [true, false];
         none.in_play.quaternary = None;
-        let played = played_of(&none);
-        assert_eq!(played.secondary, None);
-        assert_eq!(played.tertiary, Some(Class::Other));
+        let played = played_of(&state, &world, &none).expect("its slots");
+        assert_eq!(played.current, Class::ChampionshipQualifier(1));
+        assert_eq!(played.secondary, Some(Class::Friendly));
+        assert_eq!(played.tertiary, None);
         assert_eq!(played.european, None);
+        state.scalars.tertiary_competition_context.clear();
+        none.cups = [true, true];
+        assert!(played_of(&state, &world, &none).is_err(), "no slot");
     }
 
     #[test]
     fn the_results_are_ready_for_the_career_s_day() {
-        let mut state = career();
+        let mut state = slotted();
         state.scalars.current_season_showing = SEASON;
         state.scalars.new_random_seed_copy = SEED;
         state.scalars.is_national_selector = 0;
         let mut simulation = results();
-        let played = played_of(&begun());
+        let played = played_of(&state, &world_1996_97(), &begun()).expect("its slots");
         ready_results(&state, &mut simulation, &played).expect("ready");
         let session = simulation.session;
         assert_eq!((session.day.season, session.day.seed), (SEASON, SEED));

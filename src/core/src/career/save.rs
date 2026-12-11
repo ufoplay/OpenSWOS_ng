@@ -40,7 +40,7 @@ use super::european_entries::TMD_POOL;
 use super::params::{FOREIGN_LISTING, SEASONS, TRANSFER_LIST};
 use super::season_scratch::GLOBAL_TEAM_NUMBERS;
 use super::selection::SELECTED_TEAMS;
-use super::slots::{CareerSlot, SlotError};
+use super::slots::{CareerSlot, SlotError, primary_lists};
 use super::state::{
     CareerState, Contests, CupPick, JOB_OFFER_LEN, Markets, ORIGINAL_JOB_OFFERS, PICK_LIST_LEN,
     Parked, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams, WorldParts,
@@ -133,6 +133,7 @@ fn saved_scalars(scalars: &CareerScalars) -> CareerScalars {
     ] {
         marked(context);
     }
+    marked_lists(&mut saved);
     trimmed(&mut saved.diy_league_season_state_table, LEAGUE_OFFSETS);
     trimmed(
         &mut saved.foreign_market_players,
@@ -144,10 +145,13 @@ fn saved_scalars(scalars: &CareerScalars) -> CareerScalars {
     saved
 }
 
+/// A slot's name pointers' offsets, its header's and its stage's (`namePtr`, `stageSnapshot`'s).
+const NAME_POINTERS: [usize; 2] = [NAME_POINTER.start, STATE_LEN + NAME_POINTER.start];
+
 /// A slot's name pointers, its header's and its stage's (`namePtr`, `stageSnapshot`'s), as the
 /// save writes them: 1 when set, 0 when not.
 fn marked(context: &mut [u8]) {
-    for start in [NAME_POINTER.start, STATE_LEN + NAME_POINTER.start] {
+    for start in NAME_POINTERS {
         let Some(pointer) = context.get_mut(start..start + NAME_POINTER.len()) else {
             continue;
         };
@@ -157,6 +161,24 @@ fn marked(context: &mut [u8]) {
             0
         };
         pointer.copy_from_slice(&mark.to_le_bytes());
+    }
+}
+
+/// The primary slot's team lists as the save writes them, its marked image's bytes where they
+/// cover its name pointers: upstream marks the pointers in memory (`SaveJson_WriteCareer`,
+/// before `emit_scalar_table`) and the lists are views of the same buffer.
+fn marked_lists(scalars: &mut CareerScalars) {
+    let (primary, lists) = primary_lists(scalars);
+    for (at, list) in lists {
+        for byte in NAME_POINTERS
+            .into_iter()
+            .flat_map(|start| start..start + NAME_POINTER.len())
+        {
+            let in_list = byte.checked_sub(at).and_then(|index| list.get_mut(index));
+            if let (Some(listed), Some(&mark)) = (in_list, primary.get(byte)) {
+                *listed = mark;
+            }
+        }
     }
 }
 
@@ -835,7 +857,7 @@ mod tests {
     use super::*;
     use crate::career::calendar::KEY_CACHE_LEN;
     use crate::career::roster::tests::career;
-    use crate::competition::slot::SLOT_LEN;
+    use crate::competition::slot::{SLOT_LEN, SlotBuffer};
 
     /// The fixtures' world: World 1996-97's tag, a country, the original's seasons.
     const TAG: &[u8] = b"9697";
@@ -930,6 +952,34 @@ mod tests {
         let mut full = *b"ABCDE";
         cleared(&mut full);
         assert_eq!(&full, b"ABCDE", "no NUL, nothing past it");
+    }
+
+    #[test]
+    fn the_primary_s_team_lists_carry_its_marks_where_they_view_its_pointers() {
+        let mut state = career();
+        let mut image = [0; SLOT_LEN];
+        let stage = STATE_LEN + NAME_POINTER.start;
+        image[stage..stage + NAME_POINTER.len()].fill(0x7F);
+        image[NAME_POINTER].fill(0x7F);
+        CareerSlot::Primary.store(&mut state, &SlotBuffer::from_image(&image));
+        let saved = saved_scalars(&state.scalars);
+        let cup = 598;
+        let list = &saved.diy_team_id_list_type_1;
+        assert_eq!(
+            &list[stage - cup..stage - cup + NAME_POINTER.len()],
+            &NAMED.to_le_bytes(),
+            "the cup's list views the stage's pointer"
+        );
+        assert!(
+            list.iter().filter(|&&byte| byte != 0).count() == 1,
+            "nothing else"
+        );
+        for untouched in [
+            &saved.diy_team_id_list_type_0,
+            &saved.diy_team_id_list_type_2,
+        ] {
+            assert!(untouched.iter().all(|&byte| byte == 0), "no pointer viewed");
+        }
     }
 
     /// A career a save holds whole: the shared career, its seasons' rows the most, its slots of

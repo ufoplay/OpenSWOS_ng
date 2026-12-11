@@ -15,43 +15,7 @@ use crate::competition::place::{PlaceError, Searched, Zones, find_team};
 use crate::competition::running::RunningCompetition;
 use crate::competition::slot::{SLOT_LEN, SlotBuffer};
 use crate::competition::value::{Prices, average_price};
-
-/// What a competition in play is, as the world's classes say.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Class {
-    /// A friendly (`COMPID_friendly`).
-    Friendly,
-    /// A tour (`COMPID_tour`).
-    Tour,
-    /// The invitation tournament (`COMPID_invitationTournament`).
-    Invitation,
-    /// The World Cup's finals (`COMPID_worldCup2`).
-    WorldCup,
-    /// A continental national teams' cup (`comp_is_continental_cup`).
-    ContinentalCup,
-    /// A World Cup qualifier (`comp_is_wc_qualifier`), qualifying its first so many.
-    WorldCupQualifier(u16),
-    /// A European Championship qualifier (`comp_is_ec_qualifier`), qualifying its first so many.
-    ChampionshipQualifier(u16),
-    /// Any other (none: `_currentCompetitionPtr` empty).
-    Other,
-}
-
-impl Class {
-    /// Whether it is a qualifier (`comp_is_wc_qualifier`, `comp_is_ec_qualifier`).
-    #[must_use]
-    pub fn qualifier(self) -> bool {
-        match self {
-            Self::WorldCupQualifier(_) | Self::ChampionshipQualifier(_) => true,
-            Self::Friendly
-            | Self::Tour
-            | Self::Invitation
-            | Self::WorldCup
-            | Self::ContinentalCup
-            | Self::Other => false,
-        }
-    }
-}
+pub use crate::world::Class;
 
 /// The competitions in play: the current one's class (`_currentCompetitionPtr`, the league's
 /// slot's), the secondary's, the tertiary's and the European cups' when in play, and

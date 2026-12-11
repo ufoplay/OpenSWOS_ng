@@ -23,7 +23,7 @@ use openswos_world_package_resource::{WorldIdentity, WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
     Calendar, CompetitionClasses, CompetitionSchedule, CountryDetail, CountryDetails, Draws,
     Fixtures, NationalCup as RulesNationalCup, NationalCups, REGION_WEIGHTS, RegionWeights, Rules,
-    Schedule, Season, SeasonEnd, Strings, TeamFiles,
+    Schedule, Season, SeasonEnd, Strings, TeamFiles, TrophyClasses,
 };
 
 use crate::competition::national_cups::{CupSlot, NationalCup};
@@ -290,6 +290,7 @@ pub(crate) fn competition_classes() -> CompetitionClasses {
         promotion_play_offs: Vec::new(),
         advanced_from: Vec::new(),
         appended_contests: Vec::new(),
+        trophies: TrophyClasses::default(),
     }
 }
 

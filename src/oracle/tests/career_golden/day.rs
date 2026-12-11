@@ -71,8 +71,8 @@ impl MenuDriver for Recorded {
     }
 }
 
-/// The session's world of the golden careers' world `golden`, its params `params`, the team
-/// files `files`.
+/// The session's world of the golden careers' world `golden` (its national coach's test switch
+/// with it), its params `params`, the team files `files`.
 pub(super) fn career_world<'a, F>(
     golden: &'a Golden,
     params: &'a CareerParams,
@@ -87,7 +87,7 @@ pub(super) fn career_world<'a, F>(
         files,
         pitch: Pitch::Seasonal,
         several: SEVERAL,
-        test_national: None,
+        test_national: golden.national_job.as_ref(),
     }
 }
 

@@ -103,5 +103,107 @@
   ],
   "appended_contests": [
     "_copaLibertadores"
-  ]
+  ],
+  "trophies": {
+    "friendly": "_friendly",
+    "tour": "_tour",
+    "invitation": "_invitationTournament",
+    "world_cup": "_worldCup2",
+    "continental_cups": [
+      "_europeanChampionships2",
+      "_copaAmerica",
+      "_africanNationsCup",
+      "_northAmericanCup",
+      "_asianCup",
+      "_oceaniaCup"
+    ],
+    "world_cup_qualifiers": [
+      {
+        "competition": "_worldCupQualifyingGroup1",
+        "places": 2
+      },
+      {
+        "competition": "_worldCupQualifyingGroup2",
+        "places": 2
+      },
+      {
+        "competition": "_worldCupQualifyingGroup3",
+        "places": 2
+      },
+      {
+        "competition": "_worldCupQualifyingGroup4",
+        "places": 2
+      },
+      {
+        "competition": "_worldCupQualifyingGroup5",
+        "places": 2
+      },
+      {
+        "competition": "_worldCupQualifyingGroup6",
+        "places": 2
+      },
+      {
+        "competition": "_worldCupQualifyingGroup7",
+        "places": 2
+      },
+      {
+        "competition": "_worldCupQualifyingGroup8",
+        "places": 1
+      },
+      {
+        "competition": "_northAmericaWorldCupQualification",
+        "places": 3
+      },
+      {
+        "competition": "_southAmericaWorldCupQualification",
+        "places": 4
+      },
+      {
+        "competition": "_africaWorldCupQualification",
+        "places": 5
+      },
+      {
+        "competition": "_asiaWorldCupQualification",
+        "places": 2
+      },
+      {
+        "competition": "_oceaniaWorldCupQualification",
+        "places": 1
+      }
+    ],
+    "championship_qualifiers": [
+      {
+        "competition": "_ecQualifyingGroup1",
+        "places": 2
+      },
+      {
+        "competition": "_ecQualifyingGroup2",
+        "places": 2
+      },
+      {
+        "competition": "_ecQualifyingGroup3",
+        "places": 2
+      },
+      {
+        "competition": "_ecQualifyingGroup4",
+        "places": 2
+      },
+      {
+        "competition": "_ecQualifyingGroup5",
+        "places": 2
+      },
+      {
+        "competition": "_ecQualifyingGroup6",
+        "places": 2
+      },
+      {
+        "competition": "_ecQualifyingGroup7",
+        "places": 2
+      },
+      {
+        "competition": "_ecQualifyingGroup8",
+        "places": 1
+      }
+    ]
+  }
 }

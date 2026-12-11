@@ -12,6 +12,8 @@ mod career;
 mod career_harness;
 #[path = "career_golden/day.rs"]
 mod day;
+#[path = "career_golden/national.rs"]
+mod national;
 mod phase_host;
 mod season_harness;
 mod sim_setup;
@@ -27,6 +29,7 @@ use openswos_common::TeamFileNumber;
 use openswos_core::career::auto_advance::Shown;
 use openswos_core::career::autopilot::{Autopilot, HubAction, club_simulated, hub_action};
 use openswos_core::career::career_start::user_tactics;
+use openswos_core::career::job_offers::generate::TestNationalJob;
 use openswos_core::career::match_day::{
     CupCommand, CupMenu, LeagueCommand, LeagueMenu, MenuDriver,
 };
@@ -45,7 +48,7 @@ use openswos_core::sim::RECORD_LEN;
 use openswos_core::world::{TableContent, World};
 use openswos_game_style::Release;
 use openswos_oracle::Oracle;
-use openswos_oracle::career::RosterOutcome;
+use openswos_oracle::career::{NationalSwitch, RosterOutcome};
 use openswos_oracle::play::{DaySequence, MenuCommand, SeasonFlowCall};
 use openswos_oracle::rng::RandState;
 use openswos_rng::Generator;
@@ -84,6 +87,10 @@ const DATA: &str = "DATA";
 
 /// The foreign players' pool's file: the game's, and as upstream loads it (`LoadPoolplyrDat`).
 const POOL: (&str, &str) = ("POOLPLYR.DAT", "data/poolplyr.dat");
+
+/// Upstream's golden national coach's career (tests/career_golden_careers.txt `ENG-NATIONAL`,
+/// `SWOS_TEST_NATIONAL_JOB`): the club whose manager his nation's job is offered.
+const NATIONAL: (&str, &[u8]) = ("ENGLAND", b"ARSENAL");
 
 /// The national teams' files (upstream 0x50 to 0x55).
 const NATIONAL_FILES: std::ops::RangeInclusive<u8> = 0x50..=0x55;
@@ -338,7 +345,7 @@ const SACKED_DAY: usize = 10;
 
 /// What a golden career plays with: the game's team files, the world with its first season's
 /// files and those files as upstream loads them (and the pool's), the pool's records, the
-/// career's opening, the national teams' data.
+/// career's opening, the national teams' data, the national coach's test switch if on.
 struct Golden {
     /// The game's team files.
     files: BTreeMap<u8, Vec<[u8; RECORD_LEN]>>,
@@ -352,6 +359,8 @@ struct Golden {
     opening: OpeningData,
     /// The national teams' data.
     national: NationalData,
+    /// The national coach's test switch (`SWOS_TEST_NATIONAL_JOB`), if on.
+    national_job: Option<TestNationalJob>,
 }
 
 impl Golden {
@@ -374,6 +383,7 @@ impl Golden {
             pool,
             opening,
             national,
+            national_job: None,
         }
     }
 
@@ -487,6 +497,7 @@ fn a_golden_career_s_seasons_are_upstream_s() {
         sack: None,
         seasons: SEASONS,
         retiring: false,
+        national: false,
     };
     for (index, golden_club) in GOLDEN.into_iter().enumerate() {
         let went = golden_career(&mut oracle, &golden, (golden_club, index), (&empty, &run));
@@ -505,6 +516,7 @@ fn a_sacked_golden_manager_s_season_is_upstream_s() {
         sack: Some(SACKED_DAY),
         seasons: 1,
         retiring: false,
+        national: false,
     };
     for (index, golden_club) in GOLDEN.into_iter().enumerate() {
         let went = golden_career(&mut oracle, &golden, (golden_club, index), (&empty, &run));
@@ -513,7 +525,8 @@ fn a_sacked_golden_manager_s_season_is_upstream_s() {
             Went {
                 seasons: 1,
                 sackings: 1,
-                retired: false
+                retired: false,
+                national: false,
             },
             "{golden_club:?}: sacked on day {SACKED_DAY}, the season ended"
         );
@@ -531,10 +544,39 @@ fn a_golden_manager_retires_after_the_career_s_last_season_as_upstream_s() {
         sack: None,
         seasons: 1,
         retiring: true,
+        national: false,
     };
     // Two clubs: a league's and a league of play-offs'.
     for (index, golden_club) in GOLDEN.into_iter().enumerate().take(RETIRING) {
         let went = golden_career(&mut oracle, &golden, (golden_club, index), (&empty, &run));
         assert!(went.retired, "{golden_club:?}: retired");
     }
+}
+
+#[test]
+fn the_golden_national_coach_s_career_is_upstream_s() {
+    let game = require!(game_dir());
+    let mut golden = Golden::of(&game);
+    golden.national_job = Some(TestNationalJob::default());
+    let mut oracle = Oracle::lock();
+    let mut oracle = Lockstep::of(&mut oracle);
+    oracle.set_national_switch(NationalSwitch::Waiting);
+    let empty = empty_lists(&mut oracle);
+    let run = Run {
+        sack: None,
+        seasons: SEASONS,
+        retiring: false,
+        national: true,
+    };
+    let went = golden_career(&mut oracle, &golden, (NATIONAL, 0), (&empty, &run));
+    assert_eq!(
+        went,
+        Went {
+            seasons: SEASONS,
+            sackings: 0,
+            retired: false,
+            national: true,
+        },
+        "{NATIONAL:?}: his nation's coach from the second season, its seasons ended"
+    );
 }

@@ -44,6 +44,9 @@ pub struct ResultSetup {
     pub column: u16,
     /// The home side and the away side.
     pub sides: [Side; 2],
+    /// Both sides the home side's one record (a fixture whose sides name one team), the away
+    /// side's unused.
+    pub one_record: bool,
     /// The session's tactics, each slot's record.
     pub tactics: Vec<[u8; TACTICS_LEN]>,
     /// The selected teams' prices and controls, by ordinal.
@@ -79,6 +82,8 @@ pub struct CountdownSetup {
     pub game_type: u16,
     /// Whether a world opens a computer club's cards, its injuries (`WorldRules_CpuOpen`).
     pub computer: (bool, bool),
+    /// Both sides the home side's one record, the away side's unused.
+    pub one_record: bool,
 }
 
 /// What a simulated match leaves.

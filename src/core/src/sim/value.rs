@@ -181,9 +181,6 @@ pub enum SimError {
     /// A side whose identity names no squad (upstream reads past its loaded teams).
     #[error("side {0} names no squad")]
     NoSquad(i32),
-    /// Both sides the same squad (upstream plays one record as both).
-    #[error("both sides are squad {0}")]
-    SameSquad(i32),
     /// Extra time asked of a simulation before any normal time.
     #[error("extra time before a normal time")]
     NoNormalTime,

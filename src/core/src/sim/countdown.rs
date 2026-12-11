@@ -13,6 +13,8 @@
 
 use openswos_rng::Rng;
 
+use super::pair::MatchSide::{Away, Home};
+use super::pair::Pair;
 use super::status::{
     CARD_BITS, CARDS_AND_INJURIES, COMPUTER, GameType, INJURED, INJURY_BITS, MINOR_BUCKET,
     MODERATE_INJURY, RED_CARD, SERIOUS_INJURY, STATUS_BUCKET, SimRules, place_slot, squad, walked,
@@ -141,22 +143,19 @@ fn cycle_all(team: &mut MatchTeam, cards: bool) -> Result<(), SimError> {
     Ok(())
 }
 
-/// `home`'s and `away`'s statuses counted down before their simulated match (upstream
+/// The sides' statuses (`pair`) counted down before their simulated match (upstream
 /// `InitInGameTeams_WithMatchParam`), drawn by `rng`: each side's status buckets fallen, then
-/// each side's cards (`rules.status.mode`, the competition's track, not 0) or injuries.
+/// each side's cards (`rules.status.mode`, the competition's track, not 0) or injuries; one
+/// record both sides' counted down twice.
 ///
 /// # Errors
 ///
 /// [`SimError`] when a line-up place is past the line-up or names no record of the team.
-pub fn countdown(
-    [home, away]: [&mut MatchTeam; 2],
-    rules: &SimRules,
-    rng: &mut Rng,
-) -> Result<(), SimError> {
-    decay_buckets(home, rules, rng)?;
-    decay_buckets(away, rules, rng)?;
-    cycle_statuses(home, rules)?;
-    cycle_statuses(away, rules)
+pub fn countdown(pair: &mut Pair<'_>, rules: &SimRules, rng: &mut Rng) -> Result<(), SimError> {
+    decay_buckets(pair.side(Home), rules, rng)?;
+    decay_buckets(pair.side(Away), rules, rng)?;
+    cycle_statuses(pair.side(Home), rules)?;
+    cycle_statuses(pair.side(Away), rules)
 }
 
 /// `team`'s statuses counted down once, whoever plays it (upstream `CareerStatus_CountdownTeam`
@@ -264,7 +263,12 @@ mod tests {
         let (mut home, mut away) = (team(0), team(2));
         home.set_cards_injuries(0, 0x40 | 0x10);
         away.set_cards_injuries(15, 0x60 | 0x0C);
-        countdown([&mut home, &mut away], &RULES, &mut fixed(1)).expect("counted down");
+        countdown(
+            &mut Pair::Two([&mut home, &mut away]),
+            &RULES,
+            &mut fixed(1),
+        )
+        .expect("counted down");
         assert_eq!(home.cards_injuries(0), 0x20 | 0x0C);
         assert_eq!(away.cards_injuries(15), 0x40 | 0x08);
         let cards = SimRules {
@@ -275,7 +279,12 @@ mod tests {
             ..RULES
         };
         home.set_cards_injuries(1, 0x02);
-        countdown([&mut home, &mut away], &cards, &mut fixed(1)).expect("counted down");
+        countdown(
+            &mut Pair::Two([&mut home, &mut away]),
+            &cards,
+            &mut fixed(1),
+        )
+        .expect("counted down");
         assert_eq!(home.cards_injuries(1), 0x01);
         assert_eq!(home.cards_injuries(0), 0x20 | 0x0C);
     }
@@ -291,7 +300,12 @@ mod tests {
             },
             ..RULES
         };
-        countdown([&mut home, &mut away], &training, &mut fixed(1)).expect("counted down");
+        countdown(
+            &mut Pair::Two([&mut home, &mut away]),
+            &training,
+            &mut fixed(1),
+        )
+        .expect("counted down");
         assert_eq!(home.cards_injuries(0), 0x20 | 0x10);
     }
 
@@ -306,7 +320,12 @@ mod tests {
                 game,
                 ..RULES
             };
-            countdown([&mut home, &mut away], &rules, &mut fixed(1)).expect("counted down");
+            countdown(
+                &mut Pair::Two([&mut home, &mut away]),
+                &rules,
+                &mut fixed(1),
+            )
+            .expect("counted down");
             home.cards_injuries(0)
         };
         let none = ComputerStatuses {
@@ -337,7 +356,12 @@ mod tests {
             MatchTeam::career(&[0; CAREER_RECORD_LEN], CareerLineUp { order, players: 2 });
         career.set_cards_injuries(20, 0x60 | 0x10);
         let mut away = team(0);
-        countdown([&mut career, &mut away], &RULES, &mut fixed(1)).expect("counted down");
+        countdown(
+            &mut Pair::Two([&mut career, &mut away]),
+            &RULES,
+            &mut fixed(1),
+        )
+        .expect("counted down");
         // Its place twice in the line-up: twice a step.
         assert_eq!(career.cards_injuries(20), 0x20 | 0x08);
         // A place naming no record: refused.
@@ -346,7 +370,11 @@ mod tests {
         let mut career =
             MatchTeam::career(&[0; CAREER_RECORD_LEN], CareerLineUp { order, players: 1 });
         assert_eq!(
-            countdown([&mut career, &mut away], &RULES, &mut fixed(1)),
+            countdown(
+                &mut Pair::Two([&mut career, &mut away]),
+                &RULES,
+                &mut fixed(1)
+            ),
             Err(SimError::PlayerPastTeam(-128))
         );
     }

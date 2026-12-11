@@ -29,8 +29,8 @@ use super::portable::TeamSide;
 use super::rules::{BenchPlaces, MatchRules};
 use super::state::MatchState;
 use crate::sim::{
-    ComputerStatuses, GameType, KeeperDraws, KeeperRoll, MatchTeam, ModRules, SimError, SimRules,
-    StatusRules, countdown, keeper_injury,
+    ComputerStatuses, GameType, KeeperDraws, KeeperRoll, MatchTeam, ModRules, Pair, SimError,
+    SimRules, StatusRules, countdown, keeper_injury,
 };
 
 /// The places a team's record holds (`LB_GAME_PLACES`).
@@ -259,7 +259,7 @@ pub fn count_down(
     let mut rng = Rng::default();
     rng.secondary = state.generators.secondary;
     rng.fixed = rules.fixed_random;
-    countdown(files, &sim_rules, &mut rng).map_err(EndError::Countdown)?;
+    countdown(&mut Pair::Two(files), &sim_rules, &mut rng).map_err(EndError::Countdown)?;
     state.generators.secondary = rng.secondary;
     Ok(())
 }

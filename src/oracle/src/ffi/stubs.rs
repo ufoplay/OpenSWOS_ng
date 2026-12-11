@@ -2074,11 +2074,23 @@ pub(crate) extern "C-unwind" fn WorldRules_GkAfterSim(team: *mut u8, stand_ins: 
 /// `ShouldApplyRandomPlayerStatusAfterSim`: the career's competitions, M7), as the test sets it.
 pub(crate) static mut STATUSES_APPLY: bool = true;
 
-/// See [`STATUSES_APPLY`].
+/// Whether [`ShouldApplyRandomPlayerStatusAfterSim`] answers as upstream's own does each time it
+/// is asked (a career's game's national coach's only in a major tournament letting them), not
+/// as the test sets it ([`STATUSES_APPLY`]).
+pub(crate) static mut STATUSES_LIVE: bool = false;
+
+/// See [`STATUSES_APPLY`] and [`STATUSES_LIVE`].
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn ShouldApplyRandomPlayerStatusAfterSim() -> u16 {
-    // SAFETY: a plain read of a global the lock's holder owns.
-    u16::from(unsafe { STATUSES_APPLY })
+    use super::bindings::career_status_c as status;
+    // SAFETY: plain reads of globals the lock's holder owns; upstream's test on them.
+    unsafe {
+        if !STATUSES_LIVE {
+            return u16::from(STATUSES_APPLY);
+        }
+        let national = _gameType == super::career::CAREER_GAME && _isNationalSelector != 0;
+        u16::from(!national || status::IsMajorTournamentAllowingRandomStatus() != 0)
+    }
 }
 
 /// Whether the career's post-match form changes are upstream's (a career test's), not none.
@@ -2419,6 +2431,7 @@ pub(crate) fn reset() {
     // SAFETY: plain writes to globals the lock's holder owns.
     unsafe {
         WORLD_2627_TABLES = false;
+        STATUSES_LIVE = false;
         g_worldPlayoff = std::mem::zeroed();
         _currentTeamNumber = 0;
         _careerFileBuffer = 0;

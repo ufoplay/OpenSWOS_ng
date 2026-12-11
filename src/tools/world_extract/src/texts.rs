@@ -12,7 +12,9 @@ use openswos_competitions_json_resource::{
     CareerFile, CompetitionsDocument, CompetitionsFile, Names, SymbolId,
 };
 use openswos_oracle::tables::{CompetitionLists, CompiledString, DefaultNames, ListedRecord};
-use openswos_world_rules_resource::{AdvancedFrom, CompetitionClasses, CopaQualifying, Strings};
+use openswos_world_rules_resource::{
+    AdvancedFrom, CompetitionClasses, CopaQualifying, JudgedQualifier, Strings, TrophyClasses,
+};
 
 use crate::error::ExtractError;
 
@@ -38,6 +40,57 @@ const ADVANCED_FROM_COMP_IDS: [(u8, u8); 2] = [(118, 120), (119, 121)];
 /// career index (save_format_json.c `DataJson_InstallCompetitionGraph`; the Amiga's
 /// competition_data_copa_baked.c: include/comp_identity.h `COMPID_copaLibertadores`).
 const APPENDED_COMP_IDS: [u8; 1] = [162];
+
+/// The national teams' competitions upstream tells apart by id (include/comp_identity.h):
+/// `COMPID_friendly`, `COMPID_tour`, `COMPID_invitationTournament`, `COMPID_worldCup2`.
+const FRIENDLY_COMP_ID: u8 = 20;
+
+/// See [`FRIENDLY_COMP_ID`].
+const TOUR_COMP_ID: u8 = 19;
+
+/// See [`FRIENDLY_COMP_ID`].
+const INVITATION_COMP_ID: u8 = 18;
+
+/// See [`FRIENDLY_COMP_ID`].
+const WORLD_CUP_COMP_ID: u8 = 3;
+
+/// The continental national teams' cups (include/comp_identity.h `comp_is_continental_cup`:
+/// the European Championship's finals, the Copa America, the African Nations, North American
+/// and Asian Cups, the Oceania Cup).
+const CONTINENTAL_CUP_COMP_IDS: [u8; 6] = [21, 31, 32, 33, 34, 35];
+
+/// The World Cup's qualifiers (`comp_is_wc_qualifier`: its eight groups, then the North and
+/// South American, African, Asian and Oceanian qualifications), each with the places a national
+/// coach's board counts as qualifying (career_status.c `UpdateBoardConfidenceModifiers`'s
+/// `qualSlots`: the eighth group's one, though the World Cup takes its first two).
+const WORLD_CUP_QUALIFIER_PLACES: [(u8, u16); 13] = [
+    (5, 2),
+    (6, 2),
+    (7, 2),
+    (8, 2),
+    (9, 2),
+    (10, 2),
+    (11, 2),
+    (12, 1),
+    (13, 3),
+    (14, 4),
+    (15, 5),
+    (16, 2),
+    (17, 1),
+];
+
+/// The European Championship's qualifiers (`comp_is_ec_qualifier`: its eight groups), each with
+/// its qualifying places as [`WORLD_CUP_QUALIFIER_PLACES`]'.
+const CHAMPIONSHIP_QUALIFIER_PLACES: [(u8, u16); 8] = [
+    (23, 2),
+    (24, 2),
+    (25, 2),
+    (26, 2),
+    (27, 2),
+    (28, 2),
+    (29, 2),
+    (30, 1),
+];
 
 /// What a career's copy of a contest is named after its record's id (upstream's `*Copy`, the
 /// world's appended contests' copies' names).
@@ -232,12 +285,36 @@ pub(crate) fn classes(
             continental.push(SymbolId(format!("{}{COPY_SUFFIX}", id.as_str())));
         }
     }
+    let judged = |places: &[(u8, u16)]| {
+        places
+            .iter()
+            .filter_map(|&(comp_id, places)| {
+                Some(JudgedQualifier {
+                    competition: id_of(comp_id)?,
+                    places,
+                })
+            })
+            .collect()
+    };
+    let trophies = TrophyClasses {
+        friendly: id_of(FRIENDLY_COMP_ID),
+        tour: id_of(TOUR_COMP_ID),
+        invitation: id_of(INVITATION_COMP_ID),
+        world_cup: id_of(WORLD_CUP_COMP_ID),
+        continental_cups: CONTINENTAL_CUP_COMP_IDS
+            .iter()
+            .filter_map(|&comp_id| id_of(comp_id))
+            .collect(),
+        world_cup_qualifiers: judged(&WORLD_CUP_QUALIFIER_PLACES),
+        championship_qualifiers: judged(&CHAMPIONSHIP_QUALIFIER_PLACES),
+    };
     Ok(CompetitionClasses {
         national_teams,
         continental,
         promotion_play_offs,
         advanced_from,
         appended_contests,
+        trophies,
     })
 }
 
@@ -445,6 +522,20 @@ mod tests {
         // No English league or cups: none of their season end's classes; the Copa appended.
         assert!(classes.promotion_play_offs.is_empty() && classes.advanced_from.is_empty());
         assert_eq!(ids(&classes.appended_contests), ["_copaLibertadores"]);
+        // Of the national teams' classes, its friendly alone.
+        let trophies = &classes.trophies;
+        assert_eq!(
+            trophies.friendly.as_ref().map(SymbolId::as_str),
+            Some("_friendly")
+        );
+        assert_eq!(
+            (&trophies.tour, &trophies.invitation, &trophies.world_cup),
+            (&None, &None, &None)
+        );
+        assert!(trophies.continental_cups.is_empty());
+        assert!(
+            trophies.world_cup_qualifiers.is_empty() && trophies.championship_qualifiers.is_empty()
+        );
     }
 
     #[test]

@@ -23,7 +23,7 @@ use openswos_core::career::save::continuation::{
     continue_exactly, exact_continuation, keep_random_state, loaded_rng,
 };
 use openswos_core::career::save::from_save;
-use openswos_core::career::session::{self, CareerParts, CareerWorld, FlowCall};
+use openswos_core::career::session::{self, CareerParts, CareerWorld, FlowCall, SessionError};
 use openswos_core::career::squads::extras::TeamExtras;
 use openswos_core::career::state::CareerState;
 use openswos_core::career::team_file::TeamFiles;
@@ -309,7 +309,8 @@ impl Hubs {
         let days = MOST_DAYS * options.seasons.max(1);
         for _ in 0..days {
             club_simulated(parts.state);
-            let played = session::played_of(&self.season);
+            let played = session::played_of(parts.state, world.world, &self.season)
+                .map_err(SessionError::from)?;
             match hub_action(parts.state, world.params) {
                 HubAction::NextMatch => {
                     session::next_match(parts, world, (&played, &mut Autopilot))?;

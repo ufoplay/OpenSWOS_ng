@@ -149,6 +149,18 @@ pub fn holds(state: &CareerState, queue: Queue, team: u16) -> Result<bool, JobOf
         .any(|offer| team_of(offer) == team))
 }
 
+/// `queue`'s offers in their order, each its club's number and its funds (none: withdrawn).
+///
+/// # Errors
+///
+/// [`JobOfferError::Count`] when the queue counts past its records.
+pub fn listed(state: &CareerState, queue: Queue) -> Result<Vec<(u16, u32)>, JobOfferError> {
+    Ok(offers(state, queue)?
+        .iter()
+        .map(|offer| (team_of(offer), amount_of(offer)))
+        .collect())
+}
+
 /// A new offer of club `team` with `funds` first in the new queue (`AddJobOffer`), none past the
 /// params' capacity: the others moved on, its name unset (its record's other bytes the first's
 /// before).
@@ -349,7 +361,7 @@ pub fn show(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use openswos_career_save_resource::SeasonInformation;
 
     use super::*;
@@ -379,7 +391,7 @@ mod tests {
     }
 
     /// An offer of club `team` named `name` with `funds`.
-    fn offer(team: u16, name: &[u8], funds: u32) -> [u8; JOB_OFFER_LEN] {
+    pub(crate) fn offer(team: u16, name: &[u8], funds: u32) -> [u8; JOB_OFFER_LEN] {
         let mut offer = [0; JOB_OFFER_LEN];
         offer[..NAME_AT].copy_from_slice(&team.to_le_bytes());
         offer[NAME_AT..NAME_AT + name.len()].copy_from_slice(name);
@@ -388,7 +400,10 @@ mod tests {
     }
 
     /// The shared career with `new` and `shown` offers.
-    fn with_offers(new: &[[u8; JOB_OFFER_LEN]], shown: &[[u8; JOB_OFFER_LEN]]) -> CareerState {
+    pub(crate) fn with_offers(
+        new: &[[u8; JOB_OFFER_LEN]],
+        shown: &[[u8; JOB_OFFER_LEN]],
+    ) -> CareerState {
         let mut state = career();
         state.markets.new_job_offers[..new.len()].copy_from_slice(new);
         state.markets.job_offers[..shown.len()].copy_from_slice(shown);
@@ -420,6 +435,20 @@ mod tests {
             add_new(&mut state, &params, (SELECTED, 1)),
             Err(JobOfferError::Count(4))
         );
+    }
+
+    #[test]
+    fn the_offers_are_listed_in_their_order_none_past_the_count() {
+        let state = with_offers(
+            &[offer(OTHER, b"A\0", 7), offer(THIRD, b"B\0", 0)],
+            &[offer(SELECTED, b"C\0", u32::MAX)],
+        );
+        assert_eq!(listed(&state, Queue::New), Ok(vec![(OTHER, 7), (THIRD, 0)]));
+        assert_eq!(listed(&state, Queue::Shown), Ok(vec![(SELECTED, u32::MAX)]));
+        let mut past = state;
+        past.scalars.num_job_offers = 9;
+        past.markets.job_offers.truncate(5);
+        assert_eq!(listed(&past, Queue::Shown), Err(JobOfferError::Count(9)));
     }
 
     #[test]

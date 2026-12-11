@@ -15,6 +15,7 @@ use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_tac_resource::TeamTactics;
 
 use super::call_up::{CallUpError, Picked, add_picked, may_call_up};
+use super::job_offers::{JobOfferError, Queue, listed};
 use super::params::CareerParams;
 use super::state::CareerState;
 use super::team_file::{TeamFiles, TeamReader, peek_file, peek_in};
@@ -55,6 +56,10 @@ const CANDIDATES: usize = 400;
 
 /// A player's name's first byte when his place is empty (`0xFF`).
 const NO_PLAYER: u8 = 0xFF;
+
+/// The offers' rows a page of the JOB OFFERS screen shows (`JOB_OFFER_ROWS`, the original's
+/// five).
+const OFFER_ROWS: usize = 5;
 
 /// What the autopilot does next at the career's hubs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +110,52 @@ pub fn hub_action(state: &CareerState, params: &CareerParams) -> HubAction {
 /// record's controls the computer's.
 pub fn club_simulated(state: &mut CareerState) {
     state.club[CONTROLS_AT] = COMPUTER;
+}
+
+/// A job offer the autopilot takes up: its queue, its place in it, its club, its funds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OfferRow {
+    /// Its queue.
+    pub queue: Queue,
+    /// Its place in it.
+    pub ordinal: usize,
+    /// Its club's number.
+    pub team: u16,
+    /// Its funds.
+    pub funds: u32,
+}
+
+/// The job offer the autopilot opens on the JOB OFFERS screen (upstream's autopilot at
+/// `JobOffersInit`: `select_first` of `JobOffersCommon`, then on the season's end's screen of
+/// `OldJobOffersCommon`): of the screen's first page (`jobOfferPageRange`: five rows, the new
+/// offers', then the shown ones'), the first row a player could fire, a new offer's, else on the
+/// season's end's screen (`season_end`, `_jobOffersFromRetired`) a shown one's; a withdrawn
+/// offer's row (of no funds) is disabled. None when it can fire none (the screen's EXIT fired).
+///
+/// # Errors
+///
+/// [`JobOfferError::Count`] when a queue counts past its records.
+pub fn offer_row(state: &CareerState, season_end: bool) -> Result<Option<OfferRow>, JobOfferError> {
+    let new = listed(state, Queue::New)?;
+    let shown = listed(state, Queue::Shown)?;
+    let new_rows = new.len().min(OFFER_ROWS);
+    let shown_rows = shown.len().min(OFFER_ROWS - new_rows);
+    let pages = [
+        (Queue::New, &new[..new_rows]),
+        (Queue::Shown, &shown[..shown_rows]),
+    ];
+    let fired = if season_end { &pages[..] } else { &pages[..1] };
+    Ok(fired.iter().find_map(|&(queue, rows)| {
+        rows.iter()
+            .enumerate()
+            .find(|(_, (_, funds))| *funds != 0)
+            .map(|(ordinal, &(team, funds))| OfferRow {
+                queue,
+                ordinal,
+                team,
+                funds,
+            })
+    }))
 }
 
 /// A player the call-ups may take: his team, his place in it, his price.
@@ -272,6 +323,7 @@ mod tests {
     use openswos_rng::Rng;
 
     use super::*;
+    use crate::career::job_offers::tests::{offer, with_offers};
     use crate::career::match_day::fixtures::{
         cup_career, flags, games, league_career, opened_cup, opened_league, with_driver,
     };
@@ -314,6 +366,47 @@ mod tests {
             self.cup.push(command);
             command
         }
+    }
+
+    #[test]
+    fn the_autopilot_opens_the_first_offer_it_can_fire_a_new_one_first() {
+        const FIRST: u16 = 0x0A05;
+        const SECOND: u16 = 0x0A06;
+        const THIRD: u16 = 0x0A07;
+        let withdrawn = |team| offer(team, b"W\0", 0);
+        let row = |queue, ordinal, team, funds| {
+            Some(OfferRow {
+                queue,
+                ordinal,
+                team,
+                funds,
+            })
+        };
+        let state = with_offers(
+            &[withdrawn(FIRST), offer(SECOND, b"B\0", 9)],
+            &[offer(THIRD, b"C\0", 5)],
+        );
+        assert_eq!(offer_row(&state, false), Ok(row(Queue::New, 1, SECOND, 9)));
+        assert_eq!(offer_row(&state, true), Ok(row(Queue::New, 1, SECOND, 9)));
+        let shown_only = with_offers(
+            &[withdrawn(FIRST)],
+            &[withdrawn(SECOND), offer(THIRD, b"C\0", 5)],
+        );
+        assert_eq!(
+            offer_row(&shown_only, false),
+            Ok(None),
+            "in the season, new ones only"
+        );
+        assert_eq!(
+            offer_row(&shown_only, true),
+            Ok(row(Queue::Shown, 1, THIRD, 5))
+        );
+        let paged = with_offers(&[withdrawn(FIRST); 5], &[offer(THIRD, b"C\0", 5)]);
+        assert_eq!(
+            offer_row(&paged, true),
+            Ok(None),
+            "the shown one on the next page"
+        );
     }
 
     #[test]
