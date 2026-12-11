@@ -62,6 +62,8 @@ pub struct CareerOptions {
     pub game: GameOptions,
     /// The SWOS 96/97 Mod's rules the world plays.
     pub mod_rules: ModRules,
+    /// The player's settings the career begins with.
+    pub settings: CareerSettings,
 }
 
 /// What the chairman told the manager, in turn: each message and the season it came in.
@@ -115,7 +117,7 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
     let world = CareerWorld {
         world: game.data.world(),
         params: &game.params,
-        settings: CareerSettings::of_world(game.data.world()),
+        settings: options.settings,
         national: &game.national,
         pool: &game.pool,
         files: &files,

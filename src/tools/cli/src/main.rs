@@ -19,7 +19,9 @@ use openswos_cli::report::report;
 use openswos_cli::save::write_save;
 use openswos_cli::season::{SeasonOptions, play_season, season_report};
 use openswos_core::career::options::GameOptions;
+use openswos_core::career::world_components::CareerSettings;
 use openswos_core::match_engine::rules::PitchSurface;
+use openswos_core::world::REPLACEMENTS_SETTING;
 use openswos_game_style::GameStyle;
 
 /// The longest manager's name the game holds (`_managerNameBuffer[9]`, its last byte the
@@ -106,7 +108,8 @@ struct CareerArgs {
     #[arg(long)]
     save: Option<PathBuf>,
     /// A world's setting changed from its default: KEY=on or KEY=off (stoppage_time,
-    /// cpu_red_cards, cpu_injuries, goalkeeper_injuries); repeated for more.
+    /// cpu_red_cards, cpu_injuries, goalkeeper_injuries, uefa_prizes, financial_fair_play),
+    /// or cpu_replacements=invented or cpu_replacements=from_squad; repeated for more.
     #[arg(long = "setting", value_parser = setting)]
     settings: Vec<(String, bool)>,
 }
@@ -232,6 +235,8 @@ fn career(args: &CareerArgs) -> Result<(), ArgsError> {
             .world()
             .mod_rules(&args.settings)
             .map_err(CliError::from)?,
+        settings: CareerSettings::changed(game.data.world(), &args.settings)
+            .map_err(CliError::from)?,
     };
     let mut career = play(&game, &options)?;
     print!("{}", report(&career, game.data.world().first_year()));
@@ -318,15 +323,20 @@ fn pitch(text: &str) -> Result<FriendlyPitch, String> {
 }
 
 /// The world's setting `text` names: its key, `=`, then `on` or `off` (case ignored, as
-/// upstream's `ModApi_SettingInt` reads them).
+/// upstream's `ModApi_SettingInt` reads them); the computer clubs' replacements'
+/// ([`REPLACEMENTS_SETTING`]) `from_squad` (on) or `invented` (off).
 fn setting(text: &str) -> Result<(String, bool), String> {
     let (key, value) = text
         .split_once('=')
         .ok_or_else(|| format!("{text}: not KEY=on or KEY=off"))?;
-    let on = match value.to_ascii_lowercase().as_str() {
-        "on" => true,
-        "off" => false,
-        _ => return Err(format!("{text}: not on or off")),
+    let on = match (
+        key == REPLACEMENTS_SETTING,
+        value.to_ascii_lowercase().as_str(),
+    ) {
+        (false, "on") | (true, "from_squad") => true,
+        (false, "off") | (true, "invented") => false,
+        (false, _) => return Err(format!("{text}: not on or off")),
+        (true, _) => return Err(format!("{text}: not from_squad or invented")),
     };
     Ok((key.to_owned(), on))
 }
@@ -373,6 +383,19 @@ mod tests {
         );
         assert!(setting("cpu_injuries").is_err(), "no value");
         assert!(setting("cpu_injuries=yes").is_err(), "neither on nor off");
+        assert_eq!(
+            setting("cpu_replacements=FROM_SQUAD"),
+            Ok((REPLACEMENTS_SETTING.to_owned(), true))
+        );
+        assert_eq!(
+            setting("cpu_replacements=invented"),
+            Ok((REPLACEMENTS_SETTING.to_owned(), false))
+        );
+        assert!(
+            setting("cpu_replacements=on").is_err(),
+            "a choice of its own"
+        );
+        assert!(setting("cpu_injuries=from_squad").is_err(), "on or off");
     }
 
     #[test]

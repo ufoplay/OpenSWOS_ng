@@ -83,18 +83,23 @@ use openswos_world_rules_resource::{
     GroupLeague, MatchRules, PlayoffContests, TeamPool, TodaysNames,
 };
 
-/// A world's setting of no rule (a key not one of [`RuleSettings::KEYS`] or
-/// [`FinanceSettings::KEYS`]).
+/// The setting of a new career's computer clubs' replacements (upstream src/cpu_repl.c
+/// `CpuRepl_NewCareer`: `cpu_replacements`, read in every world): on FROM SQUAD, off INVENTED.
+pub const REPLACEMENTS_SETTING: &str = "cpu_replacements";
+
+/// A world's setting of no rule (a key not one of [`RuleSettings::KEYS`],
+/// [`FinanceSettings::KEYS`] or [`REPLACEMENTS_SETTING`]).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("no world setting {0}")]
 pub struct NoSetting(pub String);
 
 /// `changed`'s keys checked: each a world's setting's ([`RuleSettings::KEYS`],
-/// [`FinanceSettings::KEYS`]).
+/// [`FinanceSettings::KEYS`], [`REPLACEMENTS_SETTING`]).
 fn check_settings(changed: &[(String, bool)]) -> Result<(), NoSetting> {
     match changed.iter().find(|(key, _)| {
         !RuleSettings::KEYS.contains(&key.as_str())
             && !FinanceSettings::KEYS.contains(&key.as_str())
+            && key != REPLACEMENTS_SETTING
     }) {
         Some((key, _)) => Err(NoSetting(key.clone())),
         None => Ok(()),

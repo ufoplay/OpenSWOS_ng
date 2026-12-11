@@ -27,7 +27,7 @@ use crate::competition::level_cup::LevelCupSession;
 use crate::competition::slot_cups::SlotHolders;
 use crate::competition::super_cup::SuperCups;
 use crate::competition::world_playoff::{LevelNames, StageTitles, TitlesRead};
-use crate::world::World;
+use crate::world::{NoSetting, REPLACEMENTS_SETTING, World};
 
 /// A club's career (upstream `_gameType` 4, `GAME_TYPE_CAREER`): the play-off's titles go into
 /// its season's record only.
@@ -93,6 +93,24 @@ impl CareerSettings {
             finance: world.finance().map(|finance| finance.defaults),
             replacements_from_squad: false,
         }
+    }
+
+    /// The settings a career of `world` begins with when the player's settings `changed` turn
+    /// some on or off: its money's switches ([`World::finance_settings`]), the computer clubs'
+    /// replacements FROM SQUAD as the last [`REPLACEMENTS_SETTING`] says (else INVENTED).
+    ///
+    /// # Errors
+    ///
+    /// [`NoSetting`] for a setting of no rule.
+    pub fn changed(world: &World, changed: &[(String, bool)]) -> Result<Self, NoSetting> {
+        Ok(Self {
+            finance: world.finance_settings(changed)?,
+            replacements_from_squad: changed
+                .iter()
+                .rev()
+                .find(|(key, _)| key == REPLACEMENTS_SETTING)
+                .is_some_and(|&(_, on)| on),
+        })
     }
 }
 
@@ -370,6 +388,41 @@ mod tests {
             world.finance_settings(&[]).expect("no setting changed")
         );
         assert!(!settings.replacements_from_squad);
+        assert_eq!(CareerSettings::changed(&world, &[]), Ok(settings));
+    }
+
+    #[test]
+    fn a_career_s_settings_changed_are_the_player_s() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let changed = |key: &str, on| (key.to_owned(), on);
+        let settings = CareerSettings::changed(
+            &world,
+            &[
+                changed(REPLACEMENTS_SETTING, true),
+                changed("uefa_prizes", false),
+            ],
+        )
+        .expect("settings of rules");
+        assert!(settings.replacements_from_squad);
+        assert_eq!(
+            settings.finance,
+            world
+                .finance_settings(&[changed("uefa_prizes", false)])
+                .expect("a money's setting")
+        );
+        let last = CareerSettings::changed(
+            &world,
+            &[
+                changed(REPLACEMENTS_SETTING, true),
+                changed(REPLACEMENTS_SETTING, false),
+            ],
+        )
+        .expect("settings of rules");
+        assert!(!last.replacements_from_squad, "the last one");
+        assert_eq!(
+            CareerSettings::changed(&world, &[changed("radar", true)]),
+            Err(NoSetting("radar".to_owned()))
+        );
     }
 
     #[test]

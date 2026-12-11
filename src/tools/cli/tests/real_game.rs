@@ -21,6 +21,7 @@ use openswos_core::career::options::GameOptions;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::save::from_save;
 use openswos_core::career::session::ThroughError;
+use openswos_core::career::world_components::CareerSettings;
 use openswos_core::match_engine::rules::PitchSurface;
 use openswos_game_style::{Amiga50Hz, Release};
 use openswos_hil_resource::{JSON_GAME_NAME_LEN, JsonHilFormat};
@@ -86,6 +87,7 @@ fn a_club_s_season_is_played_reported_and_saved() {
             .world()
             .mod_rules(&[])
             .expect("no setting changed"),
+        settings: CareerSettings::of_world(game.data.world()),
     };
     let mut career = play(&game, &options).expect("a season played");
     assert_eq!(career.ending, Ending::Seasons);
@@ -166,6 +168,7 @@ fn a_career_s_last_season_retires_its_manager() {
             .world()
             .mod_rules(&[])
             .expect("no setting changed"),
+        settings: CareerSettings::of_world(game.data.world()),
     };
     let career = play(&game, &options).expect("a career played");
     assert_eq!(career.ending, Ending::Retired);
