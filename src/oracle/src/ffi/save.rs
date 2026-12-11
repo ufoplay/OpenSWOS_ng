@@ -287,8 +287,11 @@ pub(crate) extern "C-unwind" fn World_CupD() -> *const c_void {
     }
 }
 
-/// A world's id by its tag (src/world.c `World_FromTag`): World 1996-97's (0) for its tag,
-/// none (-1) for another.
+/// Upstream's worlds' tags, by their numbers (src/world.c `kTags`).
+const WORLD_TAGS: [&[u8]; 3] = [b"9697", b"2627", b"8485"];
+
+/// A world's id by its tag (src/world.c `World_FromTag`): its number among upstream's worlds'
+/// tags, none (-1) for another.
 ///
 /// # Safety
 ///
@@ -300,7 +303,11 @@ pub(crate) unsafe extern "C-unwind" fn World_FromTag(tag: *const c_char) -> i32 
     }
     // SAFETY: the caller's C string.
     let tag = unsafe { std::ffi::CStr::from_ptr(tag) };
-    if tag.to_bytes() == b"9697" { 0 } else { -1 }
+    WORLD_TAGS
+        .iter()
+        .position(|&known| known == tag.to_bytes())
+        .and_then(|world| i32::try_from(world).ok())
+        .unwrap_or(-1)
 }
 
 /// A world's tag by its id (src/world.c `World_TagOf`): World 1996-97's (0) tag, none for

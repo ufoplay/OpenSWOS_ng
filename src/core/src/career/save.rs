@@ -13,6 +13,7 @@ pub mod rows;
 pub mod slots;
 pub mod uefa;
 pub mod world_career;
+pub mod world_check;
 
 use thiserror::Error;
 
@@ -583,6 +584,19 @@ pub enum LoadError {
     /// A pooled country's state saved twice.
     #[error("the team pools: a country's state twice")]
     PoolTwice,
+    /// Made in another world (upstream's `save_world_ok`).
+    #[error("the save was made in another world")]
+    OtherWorld,
+    /// Made with other national teams' files' sizes (upstream's `save_national_ok`).
+    #[error("national teams' file {file}: {saved} teams saved, {now} in the game")]
+    NationalFiles {
+        /// The file.
+        file: u8,
+        /// Its size in the save.
+        saved: i32,
+        /// Its size in the game.
+        now: i32,
+    },
 }
 
 /// A flag's byte: 0 or 1, `what`'s.

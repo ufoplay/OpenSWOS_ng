@@ -2346,7 +2346,9 @@ functions = [
 variables = []
 constants = ["FLD_.*"]
 types = ["FieldDesc", "CompetitionTournament"]
-statics = ["s_career_scalars"]
+# The career loader's checks of a save's world and national teams' files (M8 #6k4), static
+# functions called through their addresses.
+statics = ["s_career_scalars", "save_world_ok", "save_national_ok"]
 
 # The JSON reader the params' loader reads a file with (M7 #2a).
 [[unit]]
