@@ -3,6 +3,7 @@
 
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::roster::{ExtraPlayer, NoWorldSquad, WorldSquad};
+use openswos_core::career::squads::{BTeamError, ReturnContext};
 use openswos_core::career::state::CareerState;
 use openswos_core::career::team_file::{TeamFiles, TeamReader};
 use openswos_core::career::transfer::TransferError;
@@ -63,5 +64,18 @@ impl WorldSquad for Told {
 
     fn job_change(&mut self, state: &mut CareerState) {
         NoWorldSquad.job_change(state);
+    }
+
+    fn career_started(&mut self, state: &mut CareerState) {
+        NoWorldSquad.career_started(state);
+    }
+
+    fn season_ended(
+        &mut self,
+        state: &mut CareerState,
+        context: ReturnContext<'_>,
+        rng: &mut Rng,
+    ) -> Result<(), BTeamError> {
+        NoWorldSquad.season_ended(state, context, rng)
     }
 }

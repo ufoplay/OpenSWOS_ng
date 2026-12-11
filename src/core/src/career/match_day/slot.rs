@@ -67,25 +67,6 @@ pub fn current_slot(state: &CareerState) -> Result<CareerSlot, MatchDayError> {
     Ok(CareerSlot::try_from(byte)?)
 }
 
-/// A world's own components of a match day (World 2026-27's; World 1996-97's none).
-pub trait MatchDayComponents {
-    /// The career's league ended: whether a world's own competition holds the play-offs' slot,
-    /// their caches not rebuilt (a play-off the club plays, its stage kept or begun; a Serie D
-    /// tie's slot, a Super Cup tie's: `WorldPlayoff_CareerLeagueEnded`, `CupD_InSlot4`,
-    /// `SuperCup_InSlot4`).
-    fn league_ended(&mut self) -> bool;
-}
-
-/// World 1996-97's match day: none of a world's own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct NoMatchDayComponents;
-
-impl MatchDayComponents for NoMatchDayComponents {
-    fn league_ended(&mut self) -> bool {
-        false
-    }
-}
-
 /// The day's other fixtures' player: they are simulated (RESULT), none asked to play.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Simulated;
@@ -99,8 +80,9 @@ impl MatchPlayer for Simulated {
 /// What a match day plays with: the round robin of a league's groups of a size, the world's
 /// splits and league phases, a split's state, the phases' host, the cups' hooks, the
 /// tournaments' stages' rules, whether a competition's name is the friendly's or a tour's
-/// (upstream compares its name's pointer: `_aFriendly`, `Career_IsTourName`), the world's
-/// components.
+/// (upstream compares its name's pointer: `_aFriendly`, `Career_IsTourName`). A world's own
+/// say at the league's end (`WorldPlayoff_CareerLeagueEnded`, `CupD_InSlot4`, `SuperCup_InSlot4`)
+/// is its play-offs' rebuild's ([`PlayOffs::rebuild`](super::PlayOffs::rebuild)).
 pub struct DayPlay<'a> {
     /// The round robin of a league's groups of a size (the world's, or the competition's own).
     pub schedule: &'a dyn Fn(u8) -> Option<Schedule>,
@@ -118,8 +100,6 @@ pub struct DayPlay<'a> {
     pub friendly: &'a dyn Fn(&RunningCompetition) -> bool,
     /// Whether a competition's name is a tour's.
     pub tour: &'a dyn Fn(&RunningCompetition) -> bool,
-    /// The world's components.
-    pub components: &'a mut dyn MatchDayComponents,
 }
 
 /// What a match day runs: what runs meanwhile, the game.
@@ -686,7 +666,6 @@ pub fn play_after_match<R: CareerLoads>(
         Kind::League => {
             u16::from_le_bytes([competition.comp_slot(), competition.slot_id()]) == 0
                 && competition.min_substitutes() == 0
-                && !play.components.league_ended()
         }
     };
     Ok(if ended {
@@ -854,15 +833,6 @@ pub(super) mod tests {
         }
     }
 
-    /// A world whose own competition holds the play-offs' slot, or none.
-    pub(in crate::career::match_day) struct Holds(bool);
-
-    impl MatchDayComponents for Holds {
-        fn league_ended(&mut self) -> bool {
-            self.0
-        }
-    }
-
     /// Selected team `[0, ordinal]` of `controls`.
     pub(in crate::career::match_day) fn record(
         ordinal: u8,
@@ -931,22 +901,19 @@ pub(super) mod tests {
         }
     }
 
-    /// `call` on a day's play of the league of four's round robin (a world's components
-    /// holding the play-offs' slot when `holds`), the club's records counted.
+    /// `call` on a day's play of the league of four's round robin, the club's records counted.
     pub(in crate::career::match_day) fn on_day<T>(
-        holds: bool,
         call: impl FnOnce(&mut DayPlay<'_>, &mut Counted, &mut HomeWins) -> T,
     ) -> (T, usize) {
         let mut results = HomeWins(Squads {
             selected: Vec::new(),
             career: None,
         });
-        on_day_with(holds, &mut results, call)
+        on_day_with(&mut results, call)
     }
 
     /// [`on_day`] of results `results`.
     pub(in crate::career::match_day) fn on_day_with<R, T>(
-        holds: bool,
         results: &mut R,
         call: impl FnOnce(&mut DayPlay<'_>, &mut Counted, &mut R) -> T,
     ) -> (T, usize) {
@@ -955,7 +922,6 @@ pub(super) mod tests {
         let mut host = Quiet;
         let mut hooks = NoComponents;
         let none = |_: &RunningCompetition| false;
-        let mut components = Holds(holds);
         let mut play = DayPlay {
             schedule: &schedule,
             splits: &[],
@@ -974,7 +940,6 @@ pub(super) mod tests {
             },
             friendly: &none,
             tour: &none,
-            components: &mut components,
         };
         let mut counted = Counted(0, 0);
         let outcome = call(&mut play, &mut counted, results);
@@ -1063,7 +1028,7 @@ pub(super) mod tests {
         );
         let (mut playing, mut tournament) =
             (RunningCompetition::default(), TournamentState::default());
-        let (outcome, records) = on_day(false, |play, counted, results| {
+        let (outcome, records) = on_day(|play, counted, results| {
             simulate_until_club(
                 &mut state,
                 (&mut playing, &mut tournament),
@@ -1116,7 +1081,7 @@ pub(super) mod tests {
         );
         let (mut playing, mut tournament) =
             (RunningCompetition::default(), TournamentState::default());
-        let (outcome, records) = on_day(false, |play, counted, results| {
+        let (outcome, records) = on_day(|play, counted, results| {
             simulate_until_club(
                 &mut state,
                 (&mut playing, &mut tournament),
@@ -1143,35 +1108,28 @@ pub(super) mod tests {
         let (mut playing, mut tournament) =
             (RunningCompetition::default(), TournamentState::default());
         for day in 0..LEAGUE_DAYS {
-            for holds in [false, true] {
-                let mut after = state.clone();
-                let (outcome, records) = on_day(holds, |play, counted, results| {
-                    play_after_match(
-                        &mut after,
-                        (&mut playing, &mut tournament),
-                        (play, counted),
-                        (results, flags()),
-                        &mut Rng::default(),
-                    )
-                });
-                let last = day + 1 == LEAGUE_DAYS && !holds;
-                let expected = if last {
-                    AfterMatch::LeagueEnded
-                } else {
-                    AfterMatch::Played
-                };
-                assert_eq!(outcome, Ok(expected), "day {day}");
-                assert_eq!(records, 2, "the day's two matches");
-                assert!(
-                    games(&playing)
-                        .iter()
-                        .all(|&games| usize::from(games) == day + 1),
-                    "day {day}: each club's match"
-                );
-                if holds {
-                    state = after;
-                }
-            }
+            let (outcome, records) = on_day(|play, counted, results| {
+                play_after_match(
+                    &mut state,
+                    (&mut playing, &mut tournament),
+                    (play, counted),
+                    (results, flags()),
+                    &mut Rng::default(),
+                )
+            });
+            let expected = if day + 1 == LEAGUE_DAYS {
+                AfterMatch::LeagueEnded
+            } else {
+                AfterMatch::Played
+            };
+            assert_eq!(outcome, Ok(expected), "day {day}");
+            assert_eq!(records, 2, "the day's two matches");
+            assert!(
+                games(&playing)
+                    .iter()
+                    .all(|&games| usize::from(games) == day + 1),
+                "day {day}: each club's match"
+            );
             // The calendar's next day: none processing.
             state.scalars.career_slot_processing_in_progress = 0;
         }
@@ -1189,7 +1147,7 @@ pub(super) mod tests {
         let before = state.clone();
         let (mut playing, mut tournament) =
             (RunningCompetition::default(), TournamentState::default());
-        let (outcome, _) = on_day(false, |play, counted, results| {
+        let (outcome, _) = on_day(|play, counted, results| {
             play_after_match(
                 &mut state,
                 (&mut playing, &mut tournament),
@@ -1217,7 +1175,7 @@ pub(super) mod tests {
         let mut state = cup_career();
         let (mut playing, mut tournament) =
             (RunningCompetition::default(), TournamentState::default());
-        let (outcome, records) = on_day(false, |play, counted, results| {
+        let (outcome, records) = on_day(|play, counted, results| {
             simulate_until_club(
                 &mut state,
                 (&mut playing, &mut tournament),
@@ -1245,7 +1203,7 @@ pub(super) mod tests {
         );
         let (mut playing, mut tournament) =
             (RunningCompetition::default(), TournamentState::default());
-        let (outcome, records) = on_day(false, |play, counted, results| {
+        let (outcome, records) = on_day(|play, counted, results| {
             simulate_until_club(
                 &mut state,
                 (&mut playing, &mut tournament),
@@ -1277,7 +1235,7 @@ pub(super) mod tests {
             }
             let before = state.scalars.team_selection_key_cache.clone();
             let held = Held::new(&state, false);
-            let ((), _) = on_day(false, |play, counted, results| {
+            let ((), _) = on_day(|play, counted, results| {
                 let mut day = Day {
                     play,
                     records: counted,
@@ -1300,7 +1258,7 @@ pub(super) mod tests {
         let mut state = cup_career();
         let (mut playing, mut tournament) =
             (RunningCompetition::default(), TournamentState::default());
-        let (outcome, records) = on_day(false, |play, counted, results| {
+        let (outcome, records) = on_day(|play, counted, results| {
             play_after_match(
                 &mut state,
                 (&mut playing, &mut tournament),
@@ -1331,7 +1289,7 @@ pub(super) mod tests {
             (CUP_TEAMS, Some(PLAYER), TeamControls::PlayerCoach),
         );
         let (mut playing, mut stage) = (RunningCompetition::default(), TournamentState::default());
-        let (outcome, _) = on_day(false, |play, counted, results| {
+        let (outcome, _) = on_day(|play, counted, results| {
             simulate_until_club(
                 &mut state,
                 (&mut playing, &mut stage),
@@ -1357,7 +1315,7 @@ pub(super) mod tests {
             (2, Some(PLAYER), TeamControls::PlayerCoach),
         );
         let (mut playing, mut stage) = (RunningCompetition::default(), TournamentState::default());
-        let (outcome, records) = on_day(false, |play, counted, results| {
+        let (outcome, records) = on_day(|play, counted, results| {
             play_after_match(
                 &mut state,
                 (&mut playing, &mut stage),
@@ -1420,7 +1378,7 @@ pub(super) mod tests {
         state.scalars.team_selection_key_cache_count = 2;
         state.scalars.view_random_phase = STALE_PHASE;
         let (mut playing, mut stage) = (RunningCompetition::default(), TournamentState::default());
-        let (outcome, _) = on_day(false, |play, counted, results| {
+        let (outcome, _) = on_day(|play, counted, results| {
             play_after_match(
                 &mut state,
                 (&mut playing, &mut stage),
@@ -1448,7 +1406,7 @@ pub(super) mod tests {
             (CUP_TEAMS, Some(PLAYER), TeamControls::PlayerCoach),
         );
         let (mut playing, mut stage) = (RunningCompetition::default(), TournamentState::default());
-        let (outcome, records) = on_day(false, |play, counted, results| {
+        let (outcome, records) = on_day(|play, counted, results| {
             simulate_until_club(
                 &mut state,
                 (&mut playing, &mut stage),

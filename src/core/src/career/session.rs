@@ -9,9 +9,16 @@
 //! numbering's, its divisions' weights, round robins, splits and league phases, its national
 //! teams' data (whose regions' files are the national teams', upstream's 0x50 to 0x55), the
 //! foreign pool, the career's params, the pitch, the text of several best scorers. A world's own
-//! components are none ([`NoComponents`], [`NoPhaseHost`], [`NoWorldSquad`], [`NoWorldMoney`],
-//! …): World 2026-27's come with M8 #6. A split league's state is the career's
-//! ([`WorldParts::split`](super::state::WorldParts::split)), lent to each call.
+//! components are its data's ([`WorldComponents`], M8 #6l13; none in a world without them, as
+//! World 1996-97): the engine's knockout hooks and league phases' host, the new season's, the
+//! career's, the season's flow's and record's, the calendar's ([`WorldCalendar`]), the club money
+//! ([`WorldFinance`]), the squads of 30 ([`WorldSquads`], over the session's copies); the
+//! season's end's are the caller's ([`WorldSeasonEnd`](super::world_season_end::WorldSeasonEnd)).
+//! A component's failure in the engine, whose hooks answer nothing, ends the step
+//! ([`SessionError::World`]). The cards of a match played rather than simulated are its
+//! player's to tell ([`WorldSession::played_cards`](super::world_components::WorldSession)). A
+//! split league's state is the career's ([`WorldParts::split`](super::state::WorldParts::split)),
+//! lent to each call.
 
 mod through;
 
@@ -23,43 +30,43 @@ use thiserror::Error;
 use super::after_match::{AfterMatch, AfterMatchError, after_match as update_after_match};
 use super::auto_advance::{Playing, Running, Show};
 use super::board::{BoardError, confidence_score};
-use super::calendar::NoCalendarComponents;
 use super::chairman::Others;
 use super::continue_career::{NextSeason, NextSeasonError, NextSeasonWorld, next_season as next};
 use super::europe::EuropeanSeeds;
 use super::european_entries::Entrants;
-use super::finances::NoWorldMoney;
 use super::from_record::{CareerLoads, Loads, RecordPlay};
-use super::init_career::{CareerOpening, InitCareerError, NoCareerComponents, init_career};
+use super::init_career::{CareerOpening, InitCareerError, init_career};
 use super::job_offers::generate::JobWorld;
 use super::match_day::{
-    Calendar, DayCalls, DayFlags, DayPlay, MatchDayError, MenuDriver, NoMatchDayComponents,
-    PlayOffs, ResultWorld, next_match as day,
+    Calendar, DayCalls, DayFlags, DayPlay, MatchDayError, MenuDriver, PlayOffs, ResultWorld,
+    next_match as day,
 };
 use super::match_stats::Game;
 use super::national_data::NationalData;
 use super::new_season::loaded::Loaded;
-use super::new_season::{NewSeason, NewSeasonWorld, NoNewSeasonComponents, held_prices};
+use super::new_season::{NewSeason, NewSeasonWorld, held_prices};
 use super::offers::OfferWorld;
 use super::params::CareerParams;
 use super::play_offs::{PlayOffsError, PlayOffsWorld};
-use super::roster::{NoWorldSquad, Roster, WorldSquad};
+use super::roster::{Roster, WorldSquad};
 use super::season_end::{SeasonEndComponents, SeasonUpdate, UpdateRecords};
 use super::season_flow::{
-    Finished, FlowError, FlowWorld, NoFlowComponents, handle_retirement, post_match_update,
-    season_finished,
+    Finished, FlowError, FlowWorld, handle_retirement, post_match_update, season_finished,
 };
-use super::season_record::{NoRecordComponents, SeasonRecordError, fill_current_season};
+use super::season_record::{SeasonRecordError, fill_current_season};
 use super::season_start::StartPlay;
 use super::selection::SelectionWorld;
 use super::slots::CareerSlot;
 use super::squad::{SquadError, applies_random_status};
+use super::squads::extras::TeamExtras;
 use super::state::{CareerState, POOL_RECORD_LEN};
 use super::team_file::{TeamFiles, TeamReader};
 use super::trophies::{Class, Played};
+use super::world_calendar::WorldCalendar;
+use super::world_components::{CareerSettings, WorldComponents};
+use super::world_hooks::WorldHookError;
+use super::world_money::WorldFinance;
 use crate::career::state_hooks::with_split;
-use crate::competition::cup::NoComponents;
-use crate::competition::league_phase::NoPhaseHost;
 use crate::competition::place::{PlaceError, Searched, Zones, find_team};
 use crate::competition::running::RunningCompetition;
 use crate::competition::start::Pitch;
@@ -69,14 +76,17 @@ use crate::world::{LeagueRef, TableContent, World};
 
 pub use through::{ThroughError, play_through};
 
-/// What a career plays with of its world: the world, the career's params, its national teams'
-/// data, the foreign pool's records, its team files, the pitch its competitions play on, the
-/// text a tie of three or more best scorers gives (upstream `_aSeveral`, the game's).
+/// What a career plays with of its world: the world, the career's params, the player's settings,
+/// its national teams' data, the foreign pool's records, its team files (their players past
+/// their 16 too), the pitch its competitions play on, the text a tie of three or more best
+/// scorers gives (upstream `_aSeveral`, the game's).
 pub struct CareerWorld<'a, F> {
     /// The world.
     pub world: &'a World,
     /// The career's params.
     pub params: &'a CareerParams,
+    /// The player's settings.
+    pub settings: CareerSettings,
     /// The national teams' data.
     pub national: &'a NationalData,
     /// The foreign pool's records.
@@ -87,6 +97,26 @@ pub struct CareerWorld<'a, F> {
     pub pitch: Pitch,
     /// The text of several best scorers.
     pub several: &'a [u8],
+}
+
+impl<'a, F> CareerWorld<'a, F> {
+    /// The world's components of the career, the team files' players past their 16 its files'.
+    #[must_use]
+    pub fn components(&self) -> WorldComponents<'a, F> {
+        WorldComponents {
+            world: self.world,
+            params: self.params,
+            settings: self.settings,
+            extras: self.files,
+        }
+    }
+
+    /// The world's club money in the session's game, a career (upstream `_gameType`
+    /// `GAME_TYPE_CAREER` throughout): none in a world without it.
+    #[must_use]
+    pub fn money(&self) -> Option<WorldFinance<'a>> {
+        WorldFinance::of(self.world, true)
+    }
 }
 
 /// A career as it is played: its state, the competition under way and the tournament's state,
@@ -127,6 +157,22 @@ pub enum SessionError {
     /// The next season.
     #[error(transparent)]
     NextSeason(#[from] NextSeasonError),
+    /// A world's component in the engine, whose hooks answered nothing from then on.
+    #[error(transparent)]
+    World(#[from] WorldHookError),
+}
+
+/// A step's `outcome`, unless a world's component failed in the engine meanwhile: its first
+/// failure, taken from the session (the step's own error then its consequence).
+fn checked<T, E: Into<SessionError>>(
+    state: &mut CareerState,
+    outcome: Result<T, E>,
+) -> Result<T, SessionError> {
+    match (outcome, state.world.session.failed.take()) {
+        (_, Some(failure)) => Err(SessionError::World(failure)),
+        (Ok(value), None) => Ok(value),
+        (Err(error), None) => Err(error.into()),
+    }
 }
 
 /// A country's second team file, as the selection reads it.
@@ -164,29 +210,34 @@ pub fn played_of(begun: &NewSeason) -> Played {
 /// # Errors
 ///
 /// [`SessionError::Begin`]; the state is left part changed, as upstream's halts leave it.
-pub fn begin<F: TeamFiles>(
+pub fn begin<F: TeamFiles + TeamExtras>(
     parts: &mut CareerParts<'_, '_>,
     world: &CareerWorld<'_, F>,
     (opening, table): (&CareerOpening<'_>, &mut [TeamTactics]),
 ) -> Result<NewSeason, SessionError> {
     let new_season = new_season_world(world, national_of(world.national));
-    with_record_play(world, |play| {
+    let components = world.components();
+    let mut money = world.money();
+    let outcome = with_record_play(world, |play| {
         let none = |_: &RunningCompetition| false;
         let mut start = StartPlay {
             play,
             cups: world.world.national_cups(),
             friendly: &none,
         };
-        init_career(
-            parts.state,
-            (parts.competition, parts.tournament),
-            (&new_season, opening, table),
-            (&mut start, &mut NoWorldSquad, &mut NoWorldMoney),
-            (&mut NoNewSeasonComponents, &mut NoCareerComponents),
-            parts.rng,
-        )
-    })
-    .map_err(SessionError::from)
+        let (mut season, mut career) = (components, components);
+        components.with_squads(parts.state, |squad, state| {
+            init_career(
+                state,
+                (parts.competition, parts.tournament),
+                (&new_season, opening, table),
+                (&mut start, squad, &mut money),
+                (&mut season, &mut career),
+                parts.rng,
+            )
+        })
+    });
+    checked(parts.state, outcome)
 }
 
 /// The results ready for a day of the career: the session's day and national selector the
@@ -220,7 +271,7 @@ pub fn ready_results(
 ///
 /// [`ready_results`]' and [`next_match`](day)'s, the state left part changed, as upstream's halts
 /// leave it.
-pub fn next_match<F: TeamFiles>(
+pub fn next_match<F: TeamFiles + TeamExtras>(
     parts: &mut CareerParts<'_, '_>,
     world: &CareerWorld<'_, F>,
     (played, driver): (&Played, &mut dyn MenuDriver),
@@ -228,6 +279,7 @@ pub fn next_match<F: TeamFiles>(
     ready_results(parts.state, parts.results, played)?;
     let (params, national) = (world.params, world.national);
     let rules = parts.results.session.rules.status;
+    let mod_rules = parts.results.session.mod_rules;
     let offers = OfferWorld {
         params,
         outside_league: outside_of(world.world),
@@ -235,7 +287,7 @@ pub fn next_match<F: TeamFiles>(
         rules,
     };
     let jobs = jobs_of(world.world, national);
-    let mut money = NoWorldMoney;
+    let mut money = world.money();
     let reader = reader_of(world);
     let mut records = ResultWorld {
         params,
@@ -247,12 +299,6 @@ pub fn next_match<F: TeamFiles>(
     };
     let friendly = |competition: &RunningCompetition| national.is_friendly(competition);
     let mut fill = |state: &mut CareerState| fill_record(state, world, played);
-    let (mut calendar_money, mut calendar_components) = (NoWorldMoney, NoCalendarComponents);
-    let mut calendar = Calendar {
-        money: &mut calendar_money,
-        components: &mut calendar_components,
-        fill: &mut fill,
-    };
     let flags = DayFlags {
         running: Running::default(),
         game: Game::Career,
@@ -260,7 +306,8 @@ pub fn next_match<F: TeamFiles>(
     let second = second_file_of(world.world);
     let selection = selection_of(world.world, &second);
     let schedule = |size: u8| world.world.schedules().of_size(size).cloned();
-    let (mut host, mut hooks) = (NoPhaseHost, NoComponents);
+    let components = world.components();
+    let (mut host, mut hooks) = (components, components);
     let mut offs_play = RecordPlay {
         reader: &reader,
         selection: &selection,
@@ -270,6 +317,30 @@ pub fn next_match<F: TeamFiles>(
         phases: world.world.league_phases(),
         host: &mut host,
         hooks: &mut hooks,
+    };
+    let (mut start_host, mut start_hooks) = (components, components);
+    let mut calendar_play = RecordPlay {
+        host: &mut start_host,
+        hooks: &mut start_hooks,
+        ..offs_play
+    };
+    let mut start = StartPlay {
+        play: &mut calendar_play,
+        cups: world.world.national_cups(),
+        friendly: &friendly,
+    };
+    let mut calendar_components = WorldCalendar {
+        components,
+        rules: (&mod_rules, &rules),
+        start: &mut start,
+        pitch: world.pitch,
+        flags: (flags.running, flags.game),
+    };
+    let mut calendar_money = world.money();
+    let mut calendar = Calendar {
+        money: &mut calendar_money,
+        components: &mut calendar_components,
+        fill: &mut fill,
     };
     let mut play_offs = match league_of(world.world, parts.state.scalars.sel_team_number) {
         Some(league) => DayPlayOffs::League(PlayOffsWorld {
@@ -299,7 +370,7 @@ pub fn next_match<F: TeamFiles>(
         )
     });
     keep_draws(parts);
-    Ok(outcome?)
+    checked(parts.state, outcome)
 }
 
 /// The career `state` after its match (`UpdateCareerAfterMatch`) at tick `tick`, its season's
@@ -379,13 +450,16 @@ pub fn season_flow<F: TeamFiles>(
         cups: begun.cups,
     };
     let reader = reader_of(world);
+    let mut components = world.components();
+    // Its record's facts before it is filled: the record changes none of them.
+    let facts = components.record_facts(parts.state);
     let flow = FlowWorld {
         params: world.params,
         reader: &reader,
         jobs: &jobs,
         played,
         loaded: &loaded,
-        records: &NoRecordComponents,
+        records: &facts,
         several: world.several,
     };
     let outcome = with_day_play(world, |play| {
@@ -404,7 +478,7 @@ pub fn season_flow<F: TeamFiles>(
                 parts.state,
                 playing,
                 &flow,
-                (play, &mut *parts.results, &mut NoFlowComponents),
+                (play, &mut *parts.results, &mut components),
                 (Game::Career, show),
                 parts.rng,
             )
@@ -415,7 +489,7 @@ pub fn season_flow<F: TeamFiles>(
         }
     });
     keep_draws(parts);
-    Ok(outcome?)
+    checked(parts.state, outcome)
 }
 
 /// The career's next season (`ContinueCareerNextSeason`), its season's competitions' classes
@@ -427,7 +501,7 @@ pub fn season_flow<F: TeamFiles>(
 ///
 /// [`ready_results`]' and [`SessionError::NextSeason`]; the state is left part changed, as
 /// upstream's halts leave it.
-pub fn next_season<F: TeamFiles>(
+pub fn next_season<F: TeamFiles + TeamExtras>(
     parts: &mut CareerParts<'_, '_>,
     world: &CareerWorld<'_, F>,
     (played, begun): (&Played, &NewSeason),
@@ -448,6 +522,8 @@ pub fn next_season<F: TeamFiles>(
         season: &season,
         played,
     };
+    let components = world.components();
+    let mut money = world.money();
     let outcome = with_record_play(world, |play| {
         let none = |_: &RunningCompetition| false;
         let mut start = StartPlay {
@@ -459,27 +535,21 @@ pub fn next_season<F: TeamFiles>(
             seeds,
             entrants: &mut *parts.entrants,
         };
-        next(
-            parts.state,
-            (parts.competition, parts.tournament),
-            (&next_world, records),
-            (
-                &mut start,
-                &mut *parts.results,
-                &mut NoWorldSquad,
-                &mut NoWorldMoney,
-            ),
-            (
-                season_end,
-                &mut NoNewSeasonComponents,
-                &mut NoCareerComponents,
-            ),
-            (Running::default(), show),
-            parts.rng,
-        )
+        let (mut season, mut career) = (components, components);
+        components.with_squads(parts.state, |squad, state| {
+            next(
+                state,
+                (parts.competition, parts.tournament),
+                (&next_world, records),
+                (&mut start, &mut *parts.results, squad, &mut money),
+                (season_end, &mut season, &mut career),
+                (Running::default(), show),
+                parts.rng,
+            )
+        })
     });
     keep_draws(parts);
-    Ok(outcome?)
+    checked(parts.state, outcome)
 }
 
 /// The keepers' injuries' generator, as the step's matches left it, kept with the career.
@@ -541,8 +611,8 @@ fn selection_of<'a>(
 }
 
 /// `run` with the records' play of `world` (its reader, its selection, its round robins, its
-/// splits and league phases; no league phase's host, no knockout
-/// components).
+/// splits and league phases; its components the league phases' host and the knockouts'
+/// hooks).
 fn with_record_play<F: TeamFiles, T>(
     world: &CareerWorld<'_, F>,
     run: impl FnOnce(&mut RecordPlay<'_, F, SecondFile<'_>>) -> T,
@@ -551,7 +621,8 @@ fn with_record_play<F: TeamFiles, T>(
     let second = second_file_of(world.world);
     let selection = selection_of(world.world, &second);
     let schedule = |size: u8| world.world.schedules().of_size(size).cloned();
-    let (mut host, mut hooks) = (NoPhaseHost, NoComponents);
+    let components = world.components();
+    let (mut host, mut hooks) = (components, components);
     let mut play = RecordPlay {
         reader: &reader,
         selection: &selection,
@@ -566,14 +637,14 @@ fn with_record_play<F: TeamFiles, T>(
 }
 
 /// `run` with a day's play of `world` (its round robins, its splits and league phases, its
-/// texts' reset names, its national teams' friendly and tour; no league
-/// phase's host, no knockout or match day components).
+/// texts' reset names, its national teams' friendly and tour; its components the league phases'
+/// host and the knockouts' hooks).
 fn with_day_play<F, T>(world: &CareerWorld<'_, F>, run: impl FnOnce(&mut DayPlay<'_>) -> T) -> T {
     let schedule = |size: u8| world.world.schedules().of_size(size).cloned();
     let friendly = |competition: &RunningCompetition| world.national.is_friendly(competition);
     let tour = |competition: &RunningCompetition| world.national.is_tour(competition);
-    let (mut host, mut hooks) = (NoPhaseHost, NoComponents);
-    let mut components = NoMatchDayComponents;
+    let components = world.components();
+    let (mut host, mut hooks) = (components, components);
     let texts = world.world.texts();
     let mut play = DayPlay {
         schedule: &schedule,
@@ -593,19 +664,20 @@ fn with_day_play<F, T>(world: &CareerWorld<'_, F>, run: impl FnOnce(&mut DayPlay
         },
         friendly: &friendly,
         tour: &tour,
-        components: &mut components,
     };
     run(&mut play)
 }
 
 /// The season's record at its end (`Career_FillCurrentSeasonInformation`), its competitions'
-/// classes `played`, a team's prices the career's cache's.
+/// classes `played`, a team's prices the career's cache's, the world's components' facts read
+/// first.
 fn fill_record<F>(
     state: &mut CareerState,
     world: &CareerWorld<'_, F>,
     played: &Played,
 ) -> Result<(), SeasonRecordError> {
     let held = state.clone();
+    let facts = world.components().record_facts(state);
     with_split(state, |split, state| {
         let zones = Zones {
             splits: world.world.splits(),
@@ -614,7 +686,7 @@ fn fill_record<F>(
         fill_current_season(
             state,
             (Game::Career, world.params, played),
-            (&NoRecordComponents, world.several),
+            (&facts, world.several),
             zones,
             &|number| held_prices(&held, number),
         )
@@ -942,6 +1014,7 @@ mod tests {
         run(&CareerWorld {
             world: &world,
             params: &params,
+            settings: CareerSettings::of_world(&world),
             national: &national,
             pool: &[],
             files,

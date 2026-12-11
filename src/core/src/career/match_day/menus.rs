@@ -601,7 +601,7 @@ pub(super) mod tests {
         buffer.load(&mut competition, &mut tournament);
         let held = Held::new(state, false);
         let mut rng = Rng::default();
-        let (outcome, _) = on_day_with(false, results, |play, counted, results| {
+        let (outcome, _) = on_day_with(results, |play, counted, results| {
             let mut day = Day {
                 play,
                 records: counted,

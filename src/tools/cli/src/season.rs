@@ -11,6 +11,7 @@ use openswos_core::career::european_entries::Entrants;
 use openswos_core::career::options::GameOptions;
 use openswos_core::career::session::{self, CareerParts, CareerWorld};
 use openswos_core::career::state::CareerState;
+use openswos_core::career::world_components::CareerSettings;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::table::Line;
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
@@ -82,6 +83,7 @@ pub fn play_season(game: &Game, options: &SeasonOptions) -> Result<Outcome, CliE
     let world = CareerWorld {
         world: game.data.world(),
         params: &game.params,
+        settings: CareerSettings::of_world(game.data.world()),
         national: &game.national,
         pool: &game.pool,
         files: &files,

@@ -24,7 +24,6 @@ use super::roster::WorldSquad;
 use super::season_scratch::{GLOBAL_TEAM_NUMBERS, Scratch};
 use super::season_start::StartPlay;
 use super::slots::{CareerSlot, SlotError};
-use super::squads::BTeamError;
 use super::state::{CareerState, Contests};
 use super::team_file::TeamFiles;
 use crate::competition::running::RunningCompetition;
@@ -59,13 +58,14 @@ const BEFORE_FIRST: u16 = u16::MAX;
 
 /// A world's components of a career's start and seasons (src/world_nationals.c,
 /// src/team_pool.c, src/world_cups.c and the rest `InitCareer` resets; src/world_playoff.c's
-/// stage titles, src/bteam.c's call-ups): none in a world without them ([`NoCareerComponents`]).
+/// stage titles): none in a world without them ([`NoCareerComponents`]). Its squads' are the
+/// world's squad's ([`WorldSquad::career_started`]).
 pub trait CareerComponents {
     /// The world's career begun (`WorldNationals_CareerStart`, `TeamPool_Reset`,
     /// `WorldCups_Reset`, `CupD_Reset`, `SuperCup_Reset`, `CupRecord_Reset`, `UefaCoef_Reset`,
-    /// `UefaPrize_NewCareer`, `Ffp_NewCareer`, `CpuRepl_NewCareer`, `SquadExtras_Reset`,
-    /// `BTeam_Reset`, `LeaguePlayoffs_ResetStages`, `WorldPlayoff_ResetStageTitles`,
-    /// `WorldWinners_Reset`, `Conti_Reset`, `WorldRules_NewCareer`, `States_Reset`).
+    /// `UefaPrize_NewCareer`, `Ffp_NewCareer`, `CpuRepl_NewCareer`,
+    /// `LeaguePlayoffs_ResetStages`, `WorldPlayoff_ResetStageTitles`, `WorldWinners_Reset`,
+    /// `Conti_Reset`, `WorldRules_NewCareer`, `States_Reset`).
     fn career_started(&mut self, state: &mut CareerState);
     /// A world's own first season's foreign clubs in the transfer market's pool
     /// (`Career_LoadWorldEuropeTmd`): whether it holds any (then the European cups' are not
@@ -74,14 +74,6 @@ pub trait CareerComponents {
     /// The stage titles the career's club won this season in a league in zones
     /// (`WorldPlayoff_StageWins`: the Apertura's, the Clausura's), the chairman's opinion's.
     fn stage_titles(&self, state: &CareerState) -> i16;
-    /// The world's season ended before its update (`BTeam_ReturnAll`: a world's B team's
-    /// call-ups back, [`WorldSquads::return_all`](super::squads::WorldSquads::return_all)),
-    /// drawn by `rng`.
-    ///
-    /// # Errors
-    ///
-    /// The call-ups' [`BTeamError`].
-    fn season_ended(&mut self, state: &mut CareerState, rng: &mut Rng) -> Result<(), BTeamError>;
 }
 
 /// A world without components of a career's start and seasons (World 1996-97).
@@ -97,10 +89,6 @@ impl CareerComponents for NoCareerComponents {
 
     fn stage_titles(&self, _: &CareerState) -> i16 {
         0
-    }
-
-    fn season_ended(&mut self, _: &mut CareerState, _: &mut Rng) -> Result<(), BTeamError> {
-        Ok(())
     }
 }
 
@@ -140,7 +128,8 @@ pub enum InitCareerError {
 }
 
 /// A new career (`InitCareer`), in upstream's order: the World Cup's host the career's first,
-/// the world's career begun ([`CareerComponents::career_started`]); the divisions' moves none,
+/// the world's career begun ([`CareerComponents::career_started`], its squads'
+/// [`WorldSquad::career_started`]); the divisions' moves none,
 /// their scratch so; the career's records cleared ([`clear_records`]); the markets begun
 /// ([`start_markets`]); a career's game's variables (the session's tactics `table`'s user slots
 /// the career's: [`start_variables`]); the club's starting balance ([`starting_balance`]), the
@@ -174,6 +163,7 @@ where
 {
     state.scalars.world_cup_host_team = WORLD_CUP_HOST;
     career.career_started(state);
+    squad.career_started(state);
     state.scalars.diy_league_season_state_table = vec![0; GLOBAL_TEAM_NUMBERS];
     let mut scratch = Scratch::load(state);
     clear_records(state);

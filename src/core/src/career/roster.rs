@@ -23,6 +23,7 @@ use openswos_rng::Rng;
 use super::chairman::ChairmanMessage;
 use super::market::MarketError;
 use super::params::CareerParams;
+use super::squads::{BTeamError, ReturnContext};
 use super::state::{CareerState, CareerStateError};
 use super::tables::TRIAL_POSITIONS;
 use super::team_file::{TeamFiles, TeamReader};
@@ -150,6 +151,23 @@ pub trait WorldSquad {
     /// The manager leaving his club (`SquadExtras_JobChange`): a world club's players past its
     /// 16 never back as such.
     fn job_change(&mut self, state: &mut CareerState);
+
+    /// The world's career begun (`SquadExtras_Reset`, `BTeam_Reset`): nobody gone, nobody called
+    /// up.
+    fn career_started(&mut self, state: &mut CareerState);
+
+    /// The world's season ended before its update (`BTeam_ReturnAll`: a world's B team's call-ups
+    /// back), the career's params and the world's numbering `context`, drawn by `rng`.
+    ///
+    /// # Errors
+    ///
+    /// The call-ups' [`BTeamError`].
+    fn season_ended(
+        &mut self,
+        state: &mut CareerState,
+        context: ReturnContext<'_>,
+        rng: &mut Rng,
+    ) -> Result<(), BTeamError>;
 }
 
 /// What the career contest's pick reads of a world club's own player past its 16.
@@ -206,6 +224,17 @@ impl WorldSquad for NoWorldSquad {
     fn club_loaded(&mut self, _: &mut CareerState) {}
 
     fn job_change(&mut self, _: &mut CareerState) {}
+
+    fn career_started(&mut self, _: &mut CareerState) {}
+
+    fn season_ended(
+        &mut self,
+        _: &mut CareerState,
+        _: ReturnContext<'_>,
+        _: &mut Rng,
+    ) -> Result<(), BTeamError> {
+        Ok(())
+    }
 }
 
 /// What the roster's units take: the career's params (the wages, the offers' limits), the

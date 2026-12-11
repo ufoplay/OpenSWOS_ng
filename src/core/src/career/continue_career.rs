@@ -125,7 +125,7 @@ pub fn retire(
 /// A career's next season (`ContinueCareerNextSeason`), in upstream's order: an offer accepted,
 /// the chairman's farewell (none when sacked); else his opinion of the season
 /// ([`chairman_opinion`], the world's stage titles [`CareerComponents::stage_titles`]). The
-/// world's season ended ([`CareerComponents::season_ended`]), the season's update
+/// world's season ended (its squad's [`WorldSquad::season_ended`]), the season's update
 /// ([`update_season`], its menus shown by `show`); the offer's club taken on with its funds
 /// ([`next_club`]), else the club's starting balance ([`starting_balance`]); the new season
 /// begun on the update's scratch ([`new_season`]).
@@ -171,7 +171,8 @@ where
     } else {
         (state.scalars.youre_sacked == 0).then_some(ChairmanMessage::Leaving { national })
     };
-    career.season_ended(state, rng)?;
+    let context = (world.season.params, play.play.reader.numbering);
+    squad.season_ended(state, context, rng)?;
     let mut scratch = update_season(
         state,
         (&mut *competition, &mut *tournament),

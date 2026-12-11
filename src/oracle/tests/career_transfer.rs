@@ -32,6 +32,7 @@ use openswos_core::career::match_stats::Game;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::pool::PoolError;
 use openswos_core::career::roster::{ExtraPlayer, Roster, RosterError, WorldSquad};
+use openswos_core::career::squads::{BTeamError, ReturnContext};
 use openswos_core::career::state::{
     CareerState, Contests, MARKET_PLAYER_LEN, Markets, SeasonTotals, TRANSFER_OFFER_LEN,
     TRANSFER_OFFERS, Teams,
@@ -158,6 +159,17 @@ impl WorldSquad for Told {
     fn club_loaded(&mut self, _: &mut CareerState) {}
 
     fn job_change(&mut self, _: &mut CareerState) {}
+
+    fn career_started(&mut self, _: &mut CareerState) {}
+
+    fn season_ended(
+        &mut self,
+        _: &mut CareerState,
+        _: ReturnContext<'_>,
+        _: &mut Rng,
+    ) -> Result<(), BTeamError> {
+        Ok(())
+    }
 }
 
 /// A world's period start crediting a fixed amount (wrapping); no weekly income, gate or fair

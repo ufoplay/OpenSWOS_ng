@@ -596,6 +596,22 @@ impl<X: TeamExtras> WorldSquad for WorldSquads<'_, X> {
             }
         }
     }
+
+    /// `SquadExtras_Reset`, `BTeam_Reset`: nobody gone, nobody called up.
+    fn career_started(&mut self, state: &mut CareerState) {
+        self.reset(&mut state.world.squads);
+        self.reset_call_ups(&mut state.world.squads);
+    }
+
+    /// `BTeam_ReturnAll` ([`WorldSquads::return_all`]).
+    fn season_ended(
+        &mut self,
+        state: &mut CareerState,
+        context: ReturnContext<'_>,
+        rng: &mut Rng,
+    ) -> Result<(), BTeamError> {
+        self.return_all(state, context, rng)
+    }
 }
 
 #[cfg(test)]

@@ -531,6 +531,7 @@ mod tests {
     use crate::career::roster::tests::{
         CLUB, COUNTRY, PLAYERS as CLUB_PLAYERS, career, fixed, numbering,
     };
+    use crate::career::squads::{BTeamError, ReturnContext};
     use crate::career::wages::WageFacts;
     use crate::competition::team_pool::TeamPools;
     use crate::sim::PLAYER_LEN;
@@ -603,6 +604,17 @@ mod tests {
         fn club_loaded(&mut self, _: &mut CareerState) {}
 
         fn job_change(&mut self, _: &mut CareerState) {}
+
+        fn career_started(&mut self, _: &mut CareerState) {}
+
+        fn season_ended(
+            &mut self,
+            _: &mut CareerState,
+            _: ReturnContext<'_>,
+            _: &mut Rng,
+        ) -> Result<(), BTeamError> {
+            Ok(())
+        }
     }
 
     /// `f` with a market of the default params, no second files, no files, `world`.

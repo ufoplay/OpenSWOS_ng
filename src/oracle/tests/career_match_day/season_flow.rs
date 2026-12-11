@@ -6,7 +6,7 @@
 //! competition, the tournament's state, the menus shown, the career and both generators after
 //! alike.
 
-use openswos_core::career::match_day::{DayPlay, NoMatchDayComponents};
+use openswos_core::career::match_day::DayPlay;
 use openswos_core::career::new_season::loaded::Loaded;
 use openswos_core::career::season_end::InPlay;
 use openswos_core::career::season_flow::{
@@ -131,7 +131,6 @@ fn flow_on_ours(ours: &mut Ours<'_, '_>, call: SeasonFlowCall) -> Result<(), Flo
     };
     let schedule = |size: u8| WORLD.schedules().of_size(size).cloned();
     let none = |_: &RunningCompetition| false;
-    let mut components = NoMatchDayComponents;
     let mut play = DayPlay {
         schedule: &schedule,
         splits: WORLD.splits(),
@@ -150,7 +149,6 @@ fn flow_on_ours(ours: &mut Ours<'_, '_>, call: SeasonFlowCall) -> Result<(), Flo
         },
         friendly: &none,
         tour: &none,
-        components: &mut components,
     };
     let shown = &mut ours.shown;
     let mut show = |_: &mut RunningCompetition, menu| shown.push(menu);

@@ -28,6 +28,7 @@ use openswos_core::career::season_scratch::GLOBAL_TEAM_NUMBERS;
 use openswos_core::career::season_start::{SlotStart, StartPlay, set_slot};
 use openswos_core::career::selection::{SELECTED_TEAMS, SelectionWorld, Spec};
 use openswos_core::career::slots::CareerSlot;
+use openswos_core::career::squads::extras::TeamExtras;
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, TeamFile, Teams};
 use openswos_core::career::team_file::{TeamFiles, TeamReader};
 use openswos_core::competition::cup::NoComponents;
@@ -38,7 +39,7 @@ use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_core::competition::start::Pitch;
 use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
-use openswos_core::sim::{RECORD_LEN, Simulation, Squads, formation_orders};
+use openswos_core::sim::{PLAYER_LEN, RECORD_LEN, Simulation, Squads, formation_orders};
 use openswos_core::world::{CompetitionRef, Source, TEAM_FILES, TableContent, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::play::Advanced;
@@ -117,6 +118,17 @@ impl TeamFiles for Files {
     }
 
     fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
+}
+
+/// Its teams' records hold their 16 players only: none past them.
+impl TeamExtras for Files {
+    fn extras(&self, _: u8, _: u8) -> Vec<[u8; PLAYER_LEN]> {
+        Vec::new()
+    }
+
+    fn born(&self, _: u8, _: u8) -> Vec<u16> {
+        Vec::new()
+    }
 }
 
 /// A synthetic team file's clubs: a league's, each division's count; or a listed
@@ -861,11 +873,10 @@ pub fn compare_career(
     // The career's scalars of the second generator ours' (the save writes them from it).
     let mut state = state;
     mask_slot_pointers(&mut theirs_career.scalars, &state.scalars);
-    // The slots' holders and the European cups' slot's contest the session keeps (upstream's
-    // pointers, never saved, not read here: the season's competitions in play are compared).
-    let session = &mut theirs_career.world.session;
-    session.holders = state.world.session.holders;
-    session.quaternary = state.world.session.quaternary;
+    // What the world's components keep in the session, never saved (upstream's pointers and
+    // statics, none read here: the slots' holders, the squads' copies, …): the season's
+    // competitions in play are compared.
+    theirs_career.world.session = state.world.session.clone();
     state.scalars.seed_2 = seed;
     state.scalars.rand_xor_index_2 = xor_index;
     state.scalars.rand_xor_key_2 = xor_key;

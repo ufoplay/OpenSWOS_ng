@@ -56,6 +56,31 @@ impl WorldMoney for NoWorldMoney {
     fn count_gate(&mut self, _state: &mut CareerState, _credited: i32) {}
 }
 
+/// A world's money when it has one, else the original's (as [`NoWorldMoney`]).
+impl<M: WorldMoney> WorldMoney for Option<M> {
+    fn charge_week(&mut self, state: &mut CareerState) {
+        if let Some(money) = self {
+            money.charge_week(state);
+        }
+    }
+
+    fn start_period(&mut self, state: &mut CareerState) {
+        if let Some(money) = self {
+            money.start_period(state);
+        }
+    }
+
+    fn gate_saturates(&self) -> bool {
+        self.as_ref().is_some_and(WorldMoney::gate_saturates)
+    }
+
+    fn count_gate(&mut self, state: &mut CareerState, credited: i32) {
+        if let Some(money) = self {
+            money.count_gate(state, credited);
+        }
+    }
+}
+
 /// Why the career's money cannot move on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum FinanceError {
@@ -243,6 +268,22 @@ mod tests {
         world.count_gate(&mut state, 7);
         assert_eq!(state, self::state(5, 2));
         assert!(!world.gate_saturates());
+    }
+
+    #[test]
+    fn a_world_s_money_is_its_own_when_it_has_one() {
+        let mut state = state(5, 2);
+        let mut none: Option<Weekly> = None;
+        none.charge_week(&mut state);
+        none.start_period(&mut state);
+        none.count_gate(&mut state, 7);
+        assert_eq!(state, self::state(5, 2));
+        assert!(!none.gate_saturates());
+        let mut weekly = Some(Weekly::default());
+        weekly.charge_week(&mut state);
+        weekly.start_period(&mut state);
+        assert_eq!(state.scalars.new_balance, 1002);
+        assert_eq!(weekly.map(|world| world.0), Some(2));
     }
 
     #[test]

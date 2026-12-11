@@ -34,8 +34,8 @@ use openswos_core::career::gate::GateError;
 use openswos_core::career::job_offers::generate::JobWorld;
 use openswos_core::career::match_day::{
     AfterMatch, Calendar, CupCommand, CupMenu, DayCalls, DayFlags, DayPlay, LeagueCommand,
-    LeagueMenu, MatchDayError, MenuDriver, NoMatchDayComponents, PlayOffs, ResultWorld, next_match,
-    play_after_match, play_match_menu_loop, simulate_until_club,
+    LeagueMenu, MatchDayError, MenuDriver, PlayOffs, ResultWorld, next_match, play_after_match,
+    play_match_menu_loop, simulate_until_club,
 };
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::offers::OfferWorld;
@@ -319,7 +319,6 @@ fn day_on_ours(
     };
     let schedule = |size: u8| WORLD.schedules().of_size(size).cloned();
     let none = |_: &RunningCompetition| false;
-    let mut components = NoMatchDayComponents;
     let mut play = DayPlay {
         schedule: &schedule,
         splits: WORLD.splits(),
@@ -338,7 +337,6 @@ fn day_on_ours(
         },
         friendly: &none,
         tour: &none,
-        components: &mut components,
     };
     let flags = DayFlags {
         running: Running::default(),
@@ -684,7 +682,6 @@ fn play_match_on_ours(
     };
     let schedule = |size: u8| WORLD.schedules().of_size(size).cloned();
     let none = |_: &RunningCompetition| false;
-    let mut components = NoMatchDayComponents;
     let mut play = DayPlay {
         schedule: &schedule,
         splits: WORLD.splits(),
@@ -703,7 +700,6 @@ fn play_match_on_ours(
         },
         friendly: &none,
         tour: &none,
-        components: &mut components,
     };
     let flags = DayFlags {
         running: Running::default(),

@@ -15,12 +15,14 @@ use openswos_core::career::european_entries::Entrants;
 use openswos_core::career::from_record::Loads;
 use openswos_core::career::new_season::{NewSeason, primary_country};
 use openswos_core::career::options::GameOptions;
-use openswos_core::career::roster::NoWorldSquad;
-use openswos_core::career::season_end::NoSeasonEndComponents;
 use openswos_core::career::session::{self, CareerParts, CareerWorld, FlowCall};
+use openswos_core::career::squads::extras::TeamExtras;
 use openswos_core::career::state::CareerState;
 use openswos_core::career::team_file::TeamFiles;
+use openswos_core::career::world_components::CareerSettings;
+use openswos_core::career::world_season_end::WorldSeasonEnd;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
+use openswos_core::competition::team_pool::PoolSources;
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::sim::tables::ELEVEN;
 use openswos_core::sim::{
@@ -113,6 +115,7 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
     let world = CareerWorld {
         world: game.data.world(),
         params: &game.params,
+        settings: CareerSettings::of_world(game.data.world()),
         national: &game.national,
         pool: &game.pool,
         files: &files,
@@ -217,7 +220,7 @@ struct Hubs {
 impl Hubs {
     /// The hubs' actions in turn, to the seasons `options` asks for or the career's end (the
     /// manager's retirement the caller's: it needs the session's tactics).
-    fn play<F: TeamFiles>(
+    fn play<F: TeamFiles + TeamExtras + PoolSources>(
         &mut self,
         parts: &mut CareerParts<'_, '_>,
         world: &CareerWorld<'_, F>,
@@ -235,12 +238,17 @@ impl Hubs {
             match hub_action(parts.state, world.params) {
                 HubAction::NextMatch => {
                     session::next_match(parts, world, (&played, &mut Autopilot))?;
-                    let after = session::after_match(
-                        (&mut *parts.state, &mut *parts.rng),
-                        world,
-                        (&self.begun, options.tick),
-                        &mut NoWorldSquad,
-                    )?;
+                    let rng = &mut *parts.rng;
+                    let after = world
+                        .components()
+                        .with_squads(parts.state, |squads, state| {
+                            session::after_match(
+                                (state, rng),
+                                world,
+                                (&self.begun, options.tick),
+                                squads,
+                            )
+                        })?;
                     self.tell(parts.state, after.warning);
                     if parts.state.scalars.youre_sacked != 0 {
                         self.sackings += 1;
@@ -260,7 +268,10 @@ impl Hubs {
                     if self.seasons >= options.seasons {
                         return Ok(Ending::Seasons);
                     }
-                    let mut season_end = NoSeasonEndComponents;
+                    let mut season_end = WorldSeasonEnd {
+                        components: world.components(),
+                        sources: world.files,
+                    };
                     let next = session::next_season(
                         parts,
                         world,

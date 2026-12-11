@@ -44,6 +44,7 @@ use openswos_core::career::roster::{
     add_trial_player, add_trial_player_at, adjust_for_trialists, leaving_coming, new_player_place,
     remove_player, try_add_trial_player_at, use_match_team,
 };
+use openswos_core::career::squads::{BTeamError, ReturnContext};
 use openswos_core::career::state::{
     CareerState, Contests, HeldTeam, Markets, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS,
     Teams,
@@ -168,6 +169,17 @@ impl WorldSquad for Told {
     fn club_loaded(&mut self, _: &mut CareerState) {}
 
     fn job_change(&mut self, _: &mut CareerState) {}
+
+    fn career_started(&mut self, _: &mut CareerState) {}
+
+    fn season_ended(
+        &mut self,
+        _: &mut CareerState,
+        _: ReturnContext<'_>,
+        _: &mut Rng,
+    ) -> Result<(), BTeamError> {
+        Ok(())
+    }
 }
 
 /// A B team's call-up's kind for a match (`BTeam_CalledKind` 1), the kinds at most.

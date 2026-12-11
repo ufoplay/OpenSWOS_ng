@@ -446,8 +446,7 @@ pub fn open_slot_menu<R: CareerLoads>(
     let stored = slot.buffer(state)?.competition();
     let ended = u16::from_le_bytes([stored.comp_slot(), stored.slot_id()]) == 0
         && stored.competition_type() == 0
-        && stored.min_substitutes() == 0
-        && !calls.play.components.league_ended();
+        && stored.min_substitutes() == 0;
     if ended {
         calls
             .play_offs
@@ -854,7 +853,7 @@ pub(super) mod tests {
             fill: &mut fill,
         };
         let mut rebuilds = Rebuilds(0);
-        let (outcome, _) = on_day(false, |play, counted: &mut Counted, results| {
+        let (outcome, _) = on_day(|play, counted: &mut Counted, results| {
             let mut calls = DayCalls {
                 play,
                 records: counted,

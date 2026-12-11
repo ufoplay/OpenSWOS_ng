@@ -7,7 +7,6 @@
 //! player's ([`CareerSettings`]).
 
 use openswos_common::TeamFileNumber;
-use openswos_rng::Rng;
 use openswos_world_rules_resource::{ContestNames, FinanceSettings};
 
 use super::init_career::CareerComponents;
@@ -17,7 +16,7 @@ use super::season_end::Quaternary;
 use super::season_flow::FlowComponents;
 use super::season_record::RecordComponents;
 use super::squads::extras::TeamExtras;
-use super::squads::{BTeamError, ExtrasCache, Replacements, WorldSquads};
+use super::squads::{ExtrasCache, Replacements, WorldSquads};
 use super::state::{CareerState, CareerStateError};
 use super::world_hooks::WorldHookError;
 use super::world_money::{FairPlay, PrizeState};
@@ -84,6 +83,19 @@ pub struct CareerSettings {
     pub replacements_from_squad: bool,
 }
 
+impl CareerSettings {
+    /// The settings a career of `world` begins with when the player changes none: its money's
+    /// switches by their defaults ([`World::finance_settings`] of none changed), the computer
+    /// clubs' replacements INVENTED (a save's default, [`Replacements`]).
+    #[must_use]
+    pub fn of_world(world: &World) -> Self {
+        Self {
+            finance: world.finance().map(|finance| finance.defaults),
+            replacements_from_squad: false,
+        }
+    }
+}
+
 /// A world's components in a career's session: the world, the career's params, the player's
 /// settings, the world's team files' players past their 16.
 pub struct WorldComponents<'a, X> {
@@ -107,7 +119,7 @@ impl<X> Copy for WorldComponents<'_, X> {}
 
 impl<X: TeamExtras> WorldComponents<'_, X> {
     /// `run` with the world's squads of 30 over the session's copies, out of `state` meanwhile.
-    pub(crate) fn with_squads<T>(
+    pub fn with_squads<T>(
         &self,
         state: &mut CareerState,
         run: impl FnOnce(&mut WorldSquads<'_, X>, &mut CareerState) -> T,
@@ -224,12 +236,13 @@ impl<X> FlowComponents for WorldComponents<'_, X> {
     }
 }
 
-impl<X: TeamExtras> CareerComponents for WorldComponents<'_, X> {
+impl<X> CareerComponents for WorldComponents<'_, X> {
     /// Upstream's resets in its order (`InitCareer`): the pools, the cups' (the national ones,
     /// the level's, the Super Cups, the first season's, the summary), the UEFA coefficients and
     /// qualifying rounds' marks, the seasons' extra lines, the retired rows, the money (each
-    /// switch as the settings say; a world without it keeps its own), the squads (the replacements as the settings say, nobody
-    /// gone, nobody called up), the league stages and the promedio, the stage titles, the SEASON
+    /// switch as the settings say; a world without it keeps its own), the computer clubs'
+    /// replacements as the settings say (nobody gone, nobody called up: the world's squad's), the
+    /// league stages and the promedio, the stage titles, the SEASON
     /// WINNERS page, the other confederations' cups, the keepers' generator, the state
     /// championships. A classic world's World Cup holder (`WorldNationals_CareerStart`) is
     /// Europe 1984-85's (M8 #7).
@@ -250,11 +263,6 @@ impl<X: TeamExtras> CareerComponents for WorldComponents<'_, X> {
             parts.money.fair_play = FairPlay::new_career(finance.financial_fair_play);
         }
         parts.squads.replacements = Replacements::new_career(settings.replacements_from_squad);
-        self.with_squads(state, |squads, state| {
-            squads.reset(&mut state.world.squads);
-            squads.reset_call_ups(&mut state.world.squads);
-        });
-        let parts = &mut state.world;
         parts.split.stages = Default::default();
         parts.season_end.promedio = Default::default();
         parts.stage_titles = Default::default();
@@ -279,18 +287,12 @@ impl<X: TeamExtras> CareerComponents for WorldComponents<'_, X> {
             .stage_wins(&titles_read(state, self.world));
         i16::try_from(wins).unwrap_or(i16::MAX)
     }
-
-    fn season_ended(&mut self, state: &mut CareerState, rng: &mut Rng) -> Result<(), BTeamError> {
-        let (params, numbering) = (self.params, self.world.team_numbering());
-        self.with_squads(state, |squads, state| {
-            squads.return_all(state, (params, numbering), rng)
-        })
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::career::roster::WorldSquad;
     use crate::career::roster::tests::career;
     use crate::career::season_extra::SeasonExtras;
     use crate::career::squads::{BTeamCall, BTeamCalls, Departed, DepartedPlayer, UsedSquad};
@@ -354,6 +356,7 @@ mod tests {
             extras: &NoExtras,
         };
         components.career_started(&mut state);
+        components.with_squads(&mut state, |squads, state| squads.career_started(state));
         let parts = &state.world;
         assert_eq!(parts.keepers, KeeperDraws::default());
         assert_eq!(parts.season_extras, SeasonExtras::default());
@@ -364,6 +367,17 @@ mod tests {
         assert!(parts.squads.b_team.called().is_empty());
         assert_eq!(parts.money.prizes, PrizeState::new_career(false));
         assert_eq!(parts.money.fair_play.on, Switch(1));
+    }
+
+    #[test]
+    fn a_career_s_default_settings_are_its_world_s() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let settings = CareerSettings::of_world(&world);
+        assert_eq!(
+            settings.finance,
+            world.finance_settings(&[]).expect("no setting changed")
+        );
+        assert!(!settings.replacements_from_squad);
     }
 
     #[test]
@@ -396,9 +410,6 @@ mod tests {
         };
         assert_eq!(components.stage_titles(&state), 0);
         assert!(!components.own_first_season(&mut state));
-        components
-            .season_ended(&mut state, &mut Rng::default())
-            .expect("nobody called up");
     }
 
     #[test]

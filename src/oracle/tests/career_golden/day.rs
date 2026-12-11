@@ -6,6 +6,7 @@
 use openswos_core::career::continue_career::NextSeason;
 use openswos_core::career::europe::EuropeanSeeds;
 use openswos_core::career::session::{self, CareerParts, CareerWorld, FlowCall, SessionError};
+use openswos_core::career::world_components::CareerSettings;
 use season_harness::{Files, finishes};
 
 use super::*;
@@ -80,6 +81,7 @@ pub(super) fn career_world<'a, F>(
     CareerWorld {
         world: &golden.world,
         params,
+        settings: CareerSettings::of_world(&golden.world),
         national: &golden.national,
         pool: &golden.pool,
         files,

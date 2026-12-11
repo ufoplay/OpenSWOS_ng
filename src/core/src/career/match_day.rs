@@ -32,8 +32,8 @@ pub use sequence::{
     play_career_match, play_match_menu_loop,
 };
 pub use slot::{
-    AfterMatch, DayFlags, DayPlay, MatchDayComponents, NoMatchDayComponents, advance_slot,
-    current_slot, play_after_match, simulate_until_club,
+    AfterMatch, DayFlags, DayPlay, advance_slot, current_slot, play_after_match,
+    simulate_until_club,
 };
 
 use super::auto_advance::{AdvanceError, CareerSquads, Running, follow_competition_phase};
