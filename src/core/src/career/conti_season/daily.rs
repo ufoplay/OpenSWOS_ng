@@ -549,7 +549,11 @@ mod tests {
             season.daily(&plain, (Some(CLUB), Some(read_zero)), (0, 0), templates),
             None
         );
-        assert_eq!(results(&season), vec![(1, 0, 1)], "its result reaches the cup");
+        assert_eq!(
+            results(&season),
+            vec![(1, 0, 1)],
+            "its result reaches the cup"
+        );
     }
 
     #[test]

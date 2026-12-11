@@ -99,7 +99,8 @@ fn legitimate(error: EntrantsError) -> bool {
         | EntrantsError::Pool
         | EntrantsError::NotHeld(_)
         | EntrantsError::PastLeague
-        | EntrantsError::Cup(_) => false,
+        | EntrantsError::Cup(_)
+        | EntrantsError::Market(_) => false,
     }
 }
 

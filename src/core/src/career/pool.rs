@@ -1,11 +1,12 @@
 //! The career pool (docs/PLAN.md M7 #6h; upstream src/transfer_market.c `AddCareerPoolPlayer`,
 //! `Career_PatchTeamWithForeignMarketPlayers`, `Career_ApplyForeignMarketPlayersToSelectedTeams`,
+//! src/career_teams.c `lacksCareerChanges`, `sameName`,
 //! `Career_ApplyPendingForeignMarketPlayersToSelectedTeams`, `DIY_AdvanceFixtureIndex`): the
 //! other clubs' players the career changed (bought, sold, replaced: the foreign pool's records,
 //! `_careerForeignMarketPlayers`), each kept with his team's number, his place in it and the
 //! view's phase he was changed in, and put back on his team's record whenever it is read: a team
 //! file's, or the selected teams' (all of them, those settled, or those still pending of a range
-//! of phases).
+//! of phases), or one entering the transfer market's pool that lacks one of them.
 //!
 //! A player added marks the team file loaded stale (`_lastLoadedExtNumber = 255`): the next team
 //! read from a file loads it again, the pool's players on it (`career::team_file`).
@@ -17,6 +18,7 @@ use openswos_career_params_json_resource::UnsignedKnob;
 use super::match_stats::Game;
 use super::params::CareerParams;
 use super::state::{CareerState, MARKET_PLAYER_LEN};
+use super::world_components::CAREER_GAME;
 use crate::sim::{PLAYER_LEN, PLAYERS, RECORD_LEN};
 
 /// A pool record's offsets: his team's number (its country first), his place in it, the view's
@@ -31,6 +33,12 @@ const PLAYER_AT: usize = 4;
 
 /// The offset of a team record's first player (`sizeof(TeamFile)`).
 const FIRST_PLAYER: usize = RECORD_LEN - PLAYER_LEN * PLAYERS;
+
+/// A player record's name's offset (`playerName`).
+const NAME_AT: usize = 3;
+
+/// A player record's name's bytes (`playerName[23]`).
+const NAME_LEN: usize = 23;
 
 /// Why the career pool cannot change a team as upstream's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -192,6 +200,68 @@ pub fn patch_team(
     }
     *record = patched;
     Ok(())
+}
+
+/// The bytes of a name up to its first NUL, spaces at either end aside (upstream `sameName`,
+/// SWOS United's `Name_Same`: names are not trimmed as they come in).
+fn trimmed(name: &[u8]) -> &[u8] {
+    let end = name
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(name.len());
+    let name = &name[..end];
+    let start = name
+        .iter()
+        .position(|&byte| byte != b' ')
+        .unwrap_or(name.len());
+    let stop = name
+        .iter()
+        .rposition(|&byte| byte != b' ')
+        .map_or(start, |last| last + 1);
+    &name[start..stop]
+}
+
+/// Whether `record` lacks one of the career pool's players of its team (upstream
+/// `lacksCareerChanges`): one whose name is none of its 16's, spaces at either end aside. All or
+/// none: the changes' places are the squad's order then.
+///
+/// # Errors
+///
+/// [`PoolError::Count`] when the pool's players are counted past its records.
+pub fn lacks_changes(state: &CareerState, record: &[u8; RECORD_LEN]) -> Result<bool, PoolError> {
+    let entries = entries(state, 0..state.scalars.num_foreign_market_players_2)?;
+    let name_of = |player: usize| {
+        let at = FIRST_PLAYER + player * PLAYER_LEN + NAME_AT;
+        trimmed(&record[at..at + NAME_LEN])
+    };
+    Ok(entries
+        .iter()
+        .filter(|entry| entry[..ORDINAL_AT] == record[..ORDINAL_AT])
+        .any(|entry| {
+            let at = PLAYER_AT + NAME_AT;
+            let name = trimmed(&entry[at..at + NAME_LEN]);
+            (0..PLAYERS).all(|player| name_of(player) != name)
+        }))
+}
+
+/// The career's changes put on a record entering the transfer market's pool, as a team file's
+/// record gets them ([`patch_team`], a career's game only: the state's `_gameType`), but only on
+/// one that lacks them ([`lacks_changes`]): a club the manager left has its whole squad in them,
+/// as it was that day, and its season since kept.
+///
+/// # Errors
+///
+/// As [`lacks_changes`]' and [`patch_team`]'s; the record is left.
+pub fn patch_pooled(state: &CareerState, record: &mut [u8; RECORD_LEN]) -> Result<(), PoolError> {
+    if !lacks_changes(state, record)? {
+        return Ok(());
+    }
+    let game = if state.scalars.game_type == CAREER_GAME {
+        Game::Career
+    } else {
+        Game::Season
+    };
+    patch_team(state, record, game)
 }
 
 /// Every career pool player put on the first selected team of his number
@@ -407,6 +477,57 @@ mod tests {
         let mut season = team(OTHER);
         patch_team(&state, &mut season, Game::Season).expect("none");
         assert_eq!(season, team(OTHER), "a season's game patches none");
+    }
+
+    /// `record` with player `ordinal` named `name`.
+    fn named(mut record: [u8; RECORD_LEN], ordinal: usize, name: &[u8]) -> [u8; RECORD_LEN] {
+        let at = FIRST_PLAYER + ordinal * PLAYER_LEN + NAME_AT;
+        record[at..at + NAME_LEN].fill(0);
+        record[at..at + name.len()].copy_from_slice(name);
+        record
+    }
+
+    #[test]
+    fn a_record_lacks_the_changes_when_a_pool_player_of_its_team_is_not_in_it() {
+        let mut state = career();
+        state.scalars.game_type = CAREER_GAME;
+        let mut bought = player(0);
+        bought[NAME_AT..NAME_AT + 7].copy_from_slice(b"CAMARDA");
+        add_pool_player(&mut state, (OTHER, 9), &bought).expect("added");
+        add_pool_player(&mut state, (THIRD, 2), &player(5)).expect("added");
+        assert_eq!(
+            lacks_changes(&state, &team(OTHER)),
+            Ok(true),
+            "he is none of its 16"
+        );
+        let other = named(team(OTHER), 4, b"CAMARDA");
+        assert_eq!(
+            lacks_changes(&state, &other),
+            Ok(false),
+            "anywhere among its 16"
+        );
+        let other = named(team(OTHER), 9, b"  CAMARDA ");
+        assert_eq!(lacks_changes(&state, &other), Ok(false), "spaces aside");
+        let mut kept = other;
+        patch_pooled(&state, &mut kept).expect("left");
+        assert_eq!(kept, other, "a club right already is not patched again");
+        let mut lacking = team(OTHER);
+        patch_pooled(&state, &mut lacking).expect("patched");
+        assert_eq!(at(&lacking, 9), bought);
+        assert_eq!(
+            lacks_changes(&state, &team(0x0A07)),
+            Ok(false),
+            "none of its team"
+        );
+        state.scalars.game_type = CAREER_GAME + 1;
+        let mut season = team(OTHER);
+        patch_pooled(&state, &mut season).expect("none");
+        assert_eq!(season, team(OTHER), "a season's game patches none");
+        state.scalars.num_foreign_market_players_2 = u16::MAX;
+        assert_eq!(
+            lacks_changes(&state, &team(OTHER)),
+            Err(PoolError::Count(u16::MAX))
+        );
     }
 
     #[test]

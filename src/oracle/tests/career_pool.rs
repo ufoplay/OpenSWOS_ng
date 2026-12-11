@@ -1,12 +1,15 @@
 //! `openswos_core::career::pool` against upstream's src/transfer_market.c `AddCareerPoolPlayer`,
 //! `Career_PatchTeamWithForeignMarketPlayers`, `Career_ApplyForeignMarketPlayersToSelectedTeams`,
-//! `Career_ApplyPendingForeignMarketPlayersToSelectedTeams` and `DIY_AdvanceFixtureIndex`: a
+//! `Career_ApplyPendingForeignMarketPlayersToSelectedTeams`, `DIY_AdvanceFixtureIndex` and
+//! src/career_teams.c `lacksCareerChanges` (`Career_AppendTeamToTmdTeamPool`'s patch): a
 //! random career pool (its players mostly of a few teams', mostly placed within a team's, their
 //! phases mostly few; its records a few more, its count mostly its players', now and then any;
 //! those pending mostly within them), random selected teams of those few (now and then twice
 //! one), the view's phase random, a season's game now and then; a random call (a player added,
 //! a team's record patched, the selected teams given the pool's players, the settled or those
-//! pending of random phases, now and then past a byte), a team file loaded now and then (a
+//! pending of random phases, now and then past a byte; a record entering the transfer market's
+//! pool, now and then its pool players' names on it, all but one, one with a space before), a
+//! team file loaded now and then (a
 //! player added marks it stale): the career after alike, a record patched alike. Cases ours refuses (a full pool, players read past its records, more pending than in
 //! it, a place past a team's players: upstream writes or reads past them) are left out.
 #![cfg(not(oracle_unavailable))]
@@ -17,7 +20,7 @@ use career_harness::{load, read};
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::pool::{
-    PoolError, add_pool_player, apply_all, apply_pending, apply_settled, patch_team,
+    PoolError, add_pool_player, apply_all, apply_pending, apply_settled, patch_pooled, patch_team,
 };
 use openswos_core::career::state::{
     CareerState, Contests, MARKET_PLAYER_LEN, Markets, SeasonTotals, TeamFile, Teams,
@@ -38,6 +41,15 @@ const ROOM: usize = 3;
 
 /// A team file's number that marks none loaded (`_lastLoadedExtNumber`'s 255).
 const NO_FILE: u8 = 0xFF;
+
+/// The games: a season's, a career's (`_gameType`'s `GAME_TYPE_SEASON`, `GAME_TYPE_CAREER`).
+const GAMES: (u16, u16) = (3, 4);
+
+/// A player record's name's offset and bytes (`playerName[23]`).
+const NAME: (usize, usize) = (3, 23);
+
+/// A pool record's player record's offset (past its team's number, place and phase).
+const ENTRY_PLAYER: usize = 4;
 
 /// A team's number: mostly one of [`TEAMS`].
 fn number() -> impl Strategy<Value = u16> {
@@ -95,10 +107,49 @@ fn call() -> impl Strategy<Value = PoolCall> {
         (number(), ordinal(), player)
             .prop_map(|(team, ordinal, player)| PoolCall::Add(team, ordinal, player)),
         team().prop_map(|record| PoolCall::Patch(Box::new(record))),
+        team().prop_map(|record| PoolCall::Pooled(Box::new(record))),
         Just(PoolCall::ApplyAll),
         Just(PoolCall::ApplySettled),
         (call_phase(), call_phase()).prop_map(|(lo, hi)| PoolCall::ApplyPending(lo, hi)),
     ]
+}
+
+/// `call`'s record, if it enters the pool, given the names of `pool`'s first `count` players
+/// of its team (`named`: in their places, the one at its index left out, a space put before
+/// each when `spaced`; the name's last byte dropped then).
+fn name_pooled(
+    call: PoolCall,
+    pool: &[[u8; MARKET_PLAYER_LEN]],
+    count: u16,
+    (named, spaced): (Option<prop::sample::Index>, bool),
+) -> PoolCall {
+    let (PoolCall::Pooled(mut record), Some(skipped)) = (call.clone(), named) else {
+        return call;
+    };
+    let (name_at, name_len) = NAME;
+    let theirs: Vec<_> = pool
+        .iter()
+        .take(usize::from(count))
+        .filter(|entry| entry[..2] == record[..2])
+        .collect();
+    let skipped = skipped.index(theirs.len() + 1);
+    let kept = theirs
+        .into_iter()
+        .enumerate()
+        .filter(|(at, _)| *at != skipped);
+    for (_, entry) in kept {
+        let name = &entry[ENTRY_PLAYER + name_at..ENTRY_PLAYER + name_at + name_len];
+        let place = usize::from(entry[2]) % PLAYERS;
+        let start = RECORD_LEN - PLAYER_LEN * (PLAYERS - place) + name_at;
+        let field = &mut record[start..start + name_len];
+        if spaced {
+            field[0] = b' ';
+            field[1..].copy_from_slice(&name[..name_len - 1]);
+        } else {
+            field.copy_from_slice(name);
+        }
+    }
+    PoolCall::Pooled(record)
 }
 
 /// Whether ours refuses for a reason upstream writes or reads past for.
@@ -126,6 +177,11 @@ fn ours(
             patch_team(state, &mut record, game)?;
             return Ok(Some(record));
         }
+        PoolCall::Pooled(record) => {
+            let mut record = record.clone();
+            patch_pooled(state, &mut record)?;
+            return Ok(Some(record));
+        }
         PoolCall::ApplyAll => apply_all(state, game)?,
         PoolCall::ApplySettled => apply_settled(state, game)?,
         PoolCall::ApplyPending(lo, hi) => apply_pending(state, game, (*lo, *hi))?,
@@ -150,7 +206,10 @@ proptest! {
             prop::bool::weighted(0.2),
             prop::option::weighted(0.3, (any::<u8>(), prop::collection::vec(team(), 1..3))),
         ),
-        call in call(),
+        (call, named) in (
+            call(),
+            (prop::option::weighted(0.6, any::<prop::sample::Index>()), prop::bool::weighted(0.2)),
+        ),
     ) {
         let mut oracle = Oracle::lock();
         let fields = oracle.career_scalar_fields();
@@ -160,9 +219,12 @@ proptest! {
             Ok(within) => u16::try_from(within.index(usize::from(count) + 1)).expect("a word"),
             Err(any) => any,
         };
+        let call = name_pooled(call, &pool, count, named);
         let mut foreign_pool = pool;
         foreign_pool.resize(foreign_pool.len() + room, [0; MARKET_PLAYER_LEN]);
+        let (season_game, career_game) = GAMES;
         let scalars = CareerScalars {
+            game_type: if season { season_game } else { career_game },
             num_foreign_market_players_2: count,
             pending_foreign_player_count: pending,
             view_random_phase: phase,

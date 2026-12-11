@@ -249,6 +249,10 @@ pub enum PoolCall {
     Add(u16, u8, [u8; POOL_PLAYER_LEN]),
     /// `Career_PatchTeamWithForeignMarketPlayers` of this team's record.
     Patch(Box<[u8; POOL_TEAM_LEN]>),
+    /// This team's record entering the transfer market's pool (src/career_teams.c
+    /// `Career_AppendTeamToTmdTeamPool`'s tail): patched when it lacks the career's changes
+    /// (`lacksCareerChanges`).
+    Pooled(Box<[u8; POOL_TEAM_LEN]>),
     /// `Career_ApplyForeignMarketPlayersToSelectedTeams`.
     ApplyAll,
     /// `Career_ApplyPendingForeignMarketPlayersToSelectedTeams`.
@@ -1409,7 +1413,7 @@ impl Oracle {
     }
 
     /// Upstream's `call` on the career pool, on the career's globals, a season's game or a
-    /// career's: the record patched (`Patch`), else none.
+    /// career's: the record patched (`Patch`, `Pooled`), else none.
     ///
     /// # Errors
     ///

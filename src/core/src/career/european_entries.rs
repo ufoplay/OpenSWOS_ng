@@ -19,6 +19,7 @@ use openswos_common::TeamFileNumber;
 use openswos_rng::Rng;
 
 use super::europe::{CUPS, Qualification};
+use super::pool::{PoolError, patch_pooled};
 use super::state::CareerState;
 use crate::competition::cup::{CupPlayError, winners_first};
 use crate::competition::running::RunningCompetition;
@@ -132,6 +133,9 @@ pub enum EntrantsError {
     /// A cup's winners.
     #[error(transparent)]
     Cup(#[from] CupPlayError),
+    /// The career pool's changes to a club entering the transfer market's pool.
+    #[error(transparent)]
+    Market(#[from] PoolError),
 }
 
 /// The number of a team's `record` (its first two bytes).
@@ -151,11 +155,13 @@ pub(crate) fn in_pool(state: &CareerState, team: u16) -> Option<usize> {
 }
 
 /// `record` appended to the transfer market's pool (`Career_AppendTeamToTmdTeamPool`), halting
-/// when its team is in it already or the pool is full.
+/// when its team is in it already or the pool is full; the career's changes to the club put on
+/// it when it lacks them ([`patch_pooled`]: a record added here is often its team file's as it
+/// is, and a player the career club bought would be back at his old club).
 ///
 /// # Errors
 ///
-/// The halts; the pool's records fewer than its count.
+/// The halts; the pool's records fewer than its count; the career pool's ([`PoolError`]).
 pub fn append_to_pool(
     state: &mut CareerState,
     record: &[u8; RECORD_LEN],
@@ -167,10 +173,12 @@ pub fn append_to_pool(
     if count >= TMD_POOL {
         return Err(EntrantsError::Halt(POOL_FULL));
     }
+    let mut record = *record;
+    patch_pooled(state, &mut record)?;
     let tmd = &mut state.teams.tmd;
     match tmd.len().cmp(&count) {
-        std::cmp::Ordering::Greater => tmd[count] = *record,
-        std::cmp::Ordering::Equal => tmd.push(*record),
+        std::cmp::Ordering::Greater => tmd[count] = record,
+        std::cmp::Ordering::Equal => tmd.push(record),
         std::cmp::Ordering::Less => return Err(EntrantsError::Pool),
     }
     state.scalars.tmd_team_count += 1;

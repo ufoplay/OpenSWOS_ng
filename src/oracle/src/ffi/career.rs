@@ -26,6 +26,9 @@ unsafe extern "C" {
     /// The address of `findTeamInTmdBuffer` (`TeamFileEx *(uint16_t)`, static).
     #[link_name = "oracle_static_career_teams_findTeamInTmdBuffer"]
     fn tmd_lookup() -> *const c_void;
+    /// The address of `lacksCareerChanges` (`int32_t(const TeamFileEx *)`, static).
+    #[link_name = "oracle_static_career_teams_lacksCareerChanges"]
+    fn lacks_changes() -> *const c_void;
     /// The address of `kPlayerAgeToFormDivisorTable` (`uint8_t[50]`).
     #[link_name = "oracle_static_career_status_kPlayerAgeToFormDivisorTable"]
     fn form_divisors_table() -> *const u8;
@@ -1755,7 +1758,8 @@ pub(crate) fn pool(call: PoolCall, season: bool) -> Result<Option<Box<[u8; POOL_
     const HEADER: usize = 76;
     let (season_game, career_game) = GAMES;
     // SAFETY: the lock's holder's globals set, then upstream's function on them; a player's
-    // record read from its buffer past the header, a team's patched in its own.
+    // record read from its buffer past the header, a team's patched in its own; the static's
+    // address is `lacksCareerChanges`' (`int32_t(const TeamFileEx *)`).
     unsafe {
         let game = super::stubs::_gameType;
         super::stubs::_gameType = if season { season_game } else { career_game };
@@ -1769,6 +1773,15 @@ pub(crate) fn pool(call: PoolCall, season: bool) -> Result<Option<Box<[u8; POOL_
             PoolCall::Patch(record) => {
                 let mut record = record.clone();
                 market::Career_PatchTeamWithForeignMarketPlayers(record.as_mut_ptr().cast());
+                patched = Some(record);
+            }
+            PoolCall::Pooled(record) => {
+                let lacks: unsafe extern "C" fn(*const u8) -> i32 =
+                    std::mem::transmute(lacks_changes());
+                let mut record = record.clone();
+                if lacks(record.as_ptr()) != 0 {
+                    market::Career_PatchTeamWithForeignMarketPlayers(record.as_mut_ptr().cast());
+                }
                 patched = Some(record);
             }
             PoolCall::ApplyAll => market::Career_ApplyForeignMarketPlayersToSelectedTeams(),
