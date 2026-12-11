@@ -162,9 +162,23 @@ pub enum PlayError {
     Match(#[from] SimError),
 }
 
+/// The career calendar's days a split's freeze told again, written by `components`' host
+/// ([`PhaseHost::split_days`]) as upstream's freeze writes them, before anything reads them.
+///
+/// # Errors
+///
+/// [`PlayError::Phase`] for days the host cannot write.
+fn split_days(components: &mut Components<'_>) -> Result<(), PlayError> {
+    if let Some(days) = components.split.calendar.take() {
+        components.phase.split_days(&days)?;
+    }
+    Ok(())
+}
+
 /// The fixture the league plays next (upstream `getCurrentFixtureTeamPtrs`): from a split on,
 /// the split's (its stage frozen first when due, the table sorted by `teams`' names, by the
-/// team's identity; [`split`](super::split)); a league phase's its draw's; the first stage of
+/// team's identity; the career calendar's days it tells again written by `components`' host;
+/// [`split`](super::split)); a league phase's its draw's; the first stage of
 /// the state contest of `components`' host its calendar's while it is the tournament of id
 /// `tournament` (`StatesState::pair`); otherwise the current pair of `rules`' round robin in
 /// the current group, each side the row of its place, its sides the other way round in every
@@ -181,7 +195,9 @@ pub fn fixture(
     components: &mut Components<'_>,
     teams: &impl TableTeams,
 ) -> Result<Fixture, PlayError> {
-    if let Some((home, away)) = split::pair(competition, rules.splits, components.split, teams)? {
+    let paired = split::pair(competition, rules.splits, components.split, teams)?;
+    split_days(components)?;
+    if let Some((home, away)) = paired {
         return Ok(Fixture { home, away });
     }
     if let Some((home, away)) = league_phase::pair(competition, rules.phases)? {
@@ -492,8 +508,8 @@ pub fn advance_result(
 }
 
 /// A played fixture's result recorded ([`play_result`]'s last part): the match counted, the
-/// result in the table, a split's and a league phase's parts, the qualifiers once the season is
-/// played.
+/// result in the table, a split's (the career calendar's days its freeze tells again written by
+/// `components`' host) and a league phase's parts, the qualifiers once the season is played.
 ///
 /// # Errors
 ///
@@ -530,6 +546,7 @@ pub fn record_result(
         score,
         teams,
     )?;
+    split_days(components)?;
     league_phase::after_result(
         competition,
         rules.phases,
@@ -740,18 +757,42 @@ pub fn season_moves(competition: &RunningCompetition) -> Result<Moves, PlayError
 
 #[cfg(test)]
 mod tests {
-    use crate::competition::league_phase::testing::Quiet;
+    use crate::competition::league_phase::testing::{Quiet, Told};
     use std::collections::BTreeMap;
 
     use openswos_rng::Rng;
     use openswos_team_resource::TeamControls;
 
     use super::*;
+    use crate::competition::league::split::SplitDays;
     use crate::competition::league::{DivisionStart, LeagueRecord, start_division};
     use crate::competition::league_phase::NoPhaseHost;
     use crate::competition::schedule::{Pair, Schedules};
     use crate::competition::start::{LoadedTeam, Pitch};
     use crate::competition::table::Score;
+
+    #[test]
+    fn a_split_s_days_told_again_are_written_by_the_host_once() {
+        let days = SplitDays {
+            slot: 1,
+            before: 2,
+            from: 3,
+            days: vec![vec![[4, 5]]],
+        };
+        let mut split = SplitState {
+            calendar: Some(days.clone()),
+            ..SplitState::default()
+        };
+        let mut told = Told::default();
+        let mut components = Components {
+            split: &mut split,
+            phase: &mut told,
+        };
+        split_days(&mut components).expect("written");
+        split_days(&mut components).expect("none");
+        assert_eq!(told.0, [days]);
+        assert_eq!(split.calendar, None);
+    }
 
     /// The round robin of 4 clubs, in real rounds: three days of two pairs.
     fn schedules() -> Schedules {

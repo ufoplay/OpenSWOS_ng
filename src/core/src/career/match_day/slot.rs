@@ -15,7 +15,9 @@ use super::{CONTROLS_AT, ClubRecords, Day, MatchDayError};
 use crate::career::auto_advance::{
     Play, Running, Show, advance_cup, advance_league, advance_stages, follow_competition_phase,
 };
-use crate::career::calendar::{CalendarError, record_bracket, record_league, reset_progress};
+use crate::career::calendar::{
+    CalendarError, record_bracket, record_league, reset_progress, split_days,
+};
 use crate::career::from_record::{CareerLoads, Held};
 use crate::career::match_stats::Game;
 use crate::career::slots::CareerSlot;
@@ -249,7 +251,8 @@ pub(super) type Playing<'p> = (&'p mut RunningCompetition, &'p mut TournamentSta
 
 impl<R: CareerLoads> Day<'_, '_, R> {
     /// A league's fixtures of the computer's teams simulated (`Career_AutoSimulateLeagueFixturesUntilHumanTeam`):
-    /// a split's day without the career club played to its end ([`day_left`]), then stopped;
+    /// a split's day without the career club played to its end ([`day_left`]; the calendar's
+    /// days its freeze tells again written, [`split_days`]), then stopped;
     /// otherwise each next fixture ([`fixture`]) of two computer's teams, up to one of a team the
     /// player controls.
     fn league_until_club(
@@ -259,12 +262,16 @@ impl<R: CareerLoads> Day<'_, '_, R> {
     ) -> Result<(), MatchDayError> {
         let mut matches = 0;
         loop {
-            if let Some(left) = day_left(
+            let left = day_left(
                 competition,
                 self.play.splits,
                 &mut state.world.split,
                 self.held,
-            )? {
+            )?;
+            if let Some(days) = state.world.split.calendar.take() {
+                split_days(state, &days)?;
+            }
+            if let Some(left) = left {
                 let mut rest = true;
                 for &rows in &left {
                     if !computers(state, row_sides(competition, rows))? {

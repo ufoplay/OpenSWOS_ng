@@ -5,7 +5,7 @@
 //! `Career_AdvanceToNextTeamSelectionKeyCacheEntry`, `Career_RetireSlotCalendarEntries`): the
 //! season's days, each an entry of its competition slot's matches sorted by its day's key (its
 //! month), built from each slot's competition; the entries in turn, the season's end after the
-//! last.
+//! last; a split league's days told again as its stage starts ([`split_days`]).
 //!
 //! The cache is the scalars' `team_selection_key_cache` (the save's 1870 bytes), grown to
 //! upstream's buffer ([`KEY_CACHE_LEN`]) when an entry needs the room; its entries' count, the
@@ -21,9 +21,11 @@ use thiserror::Error;
 
 mod later;
 mod progress;
+mod split;
 
 pub use later::{change_later, relabel_later, retire_later};
 pub use progress::{record_bracket, record_league, reset_progress};
+pub use split::{DayTeam, rewrite_split_days, split_days};
 
 use super::finances::{FinanceError, WorldMoney, deduct_weeks};
 use super::match_stats::Game;

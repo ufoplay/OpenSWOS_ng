@@ -5,8 +5,10 @@
 //! by the port (`start_division`, the start `league.rs` checks), the split's state outside the
 //! competition any, then played through its season on both sides match by match
 //! (`DIY_PlayOrSimulateLeagueFixture`: the split's pairs, its days counted, its stages frozen,
-//! its head-to-head points, its table in its groups, the qualifiers at the end), the image and
-//! the split's statics alike after each; or walked through it as the career calendar walks a
+//! its head-to-head points, its table in its groups, the qualifiers at the end; in the career
+//! league, the career calendar's days told again as a stage starts: any calendar, any teams'
+//! controls), the image, the split's statics and the calendar alike after each; or walked
+//! through it as the career calendar walks a
 //! season (`DIY_GetCurrentFixtureTeamPtrs`, `DIY_AdvanceLeagueProgressAfterMatch` in the walk:
 //! no stage frozen, the places the rows). And World 2026-27's split divisions, upstream's own
 //! tables, each played and walked through a season alike. Without upstream's checkout the
@@ -18,8 +20,14 @@ mod splits;
 
 mod phase_host;
 
+use openswos_core::career::calendar::{CalendarError, DayTeam, rewrite_split_days};
 use openswos_core::competition::league::Components;
-use openswos_core::competition::league_phase::{NoPhaseHost, PhaseContests};
+use openswos_core::competition::league::split::SplitDays;
+use openswos_core::competition::league_phase::{
+    CLUBS, Cards, CareerResult, NoPhaseHost, PhaseContests, PhaseError, PhaseHost,
+};
+use openswos_core::competition::states::ContestHost;
+use openswos_core::competition::table::Score;
 use phase_host::Quiet;
 
 /// No league phase.
@@ -90,6 +98,37 @@ const COMP_ID: u8 = 40;
 /// The league's first month and last (`beginMonth`, `endMonth`): a season's.
 const MONTHS: (i8, i8) = (0x40, 0x20);
 
+/// A team's controls: the computer's; a player's (as a coach).
+const COMPUTER: u8 = 1;
+
+/// See [`COMPUTER`].
+const PLAYER_COACH: u8 = 2;
+
+/// A team's controls here: up to a player's as a coach.
+const CONTROLS: std::ops::RangeInclusive<u8> = 0..=PLAYER_COACH;
+
+/// A calendar entry's header's bytes (`KEYCACHE_STRIDE_MIN`) and a match's.
+const HEADER: u16 = 10;
+
+/// See [`HEADER`].
+const MATCH_LEN: u16 = 12;
+
+/// The entries of a calendar here at most, and their matches each (their stride's).
+const MOST_ENTRIES: usize = 60;
+
+/// See [`MOST_ENTRIES`].
+const ENTRY_MATCHES: std::ops::RangeInclusive<u8> = 1..=2;
+
+/// The weights of an entry of matches and of one of none (whose match the freeze writes into
+/// the next entry's header: the walk then mostly goes past upstream's buffer).
+const MATCHES_WEIGHTS: (u32, u32) = (9, 1);
+
+/// The entries a calendar's count leaves out at most here.
+const SHORT: std::ops::RangeInclusive<u16> = 0..=2;
+
+/// The share of a calendar's entries that are the league's here.
+const LEAGUE_SHARE: f64 = 0.8;
+
 /// A win's points here.
 const WIN_POINTS: std::ops::RangeInclusive<i8> = 2..=3;
 
@@ -135,6 +174,158 @@ struct Case {
     head_to_head: (Vec<u8>, Vec<u8>),
     seed: u64,
     win: i8,
+    calendar: CalendarCase,
+}
+
+/// The career calendar a case's freezes tell again: each selected team's controls, the career
+/// club's; its entries, each the league's or another slot's, its matches (its stride), its
+/// other bytes; the entries its count leaves out.
+#[derive(Debug, Clone)]
+struct CalendarCase {
+    controls: Vec<u8>,
+    career: u8,
+    entries: Vec<(bool, u8, u8)>,
+    short: u16,
+}
+
+/// Any calendar of `clubs` clubs.
+fn calendar_case(clubs: u8) -> impl Strategy<Value = CalendarCase> {
+    (
+        vec(CONTROLS, usize::from(clubs)),
+        CONTROLS,
+        vec(
+            (
+                prop::bool::weighted(LEAGUE_SHARE),
+                prop_oneof![
+                    MATCHES_WEIGHTS.0 => ENTRY_MATCHES,
+                    MATCHES_WEIGHTS.1 => Just(0),
+                ],
+                any::<u8>(),
+            ),
+            0..=MOST_ENTRIES,
+        ),
+        SHORT,
+    )
+        .prop_map(|(controls, career, entries, short)| CalendarCase {
+            controls,
+            career,
+            entries,
+            short,
+        })
+}
+
+/// The calendar of `case` for the league of key `key`: its bytes and its count.
+fn calendar_of(case: &CalendarCase, key: u8) -> (Vec<u8>, u16) {
+    let mut cache = Vec::new();
+    for &(league, matches, fill) in &case.entries {
+        let stride = HEADER + u16::from(matches) * MATCH_LEN;
+        let mut entry = vec![fill; usize::from(stride)];
+        entry[0] = if league { key } else { key.wrapping_add(1) };
+        entry[2..4].copy_from_slice(&stride.to_le_bytes());
+        cache.extend(entry);
+    }
+    let count = u16::try_from(case.entries.len()).expect("60 entries");
+    (cache, count.saturating_sub(case.short))
+}
+
+/// The quiet world around a league phase that writes the split's days it is told into the
+/// career calendar `cache` of `count` entries, each team's record its number (its team word's
+/// bytes, as the oracle's records hold it) and its controls.
+struct CalendarHost<'a> {
+    cache: Vec<u8>,
+    count: u16,
+    teams: &'a Teams,
+    controls: &'a CalendarCase,
+    refused: Option<CalendarError>,
+}
+
+impl CalendarHost<'_> {
+    /// The record of the team of `identity`.
+    fn team(&self, identity: i32) -> Result<DayTeam, CalendarError> {
+        let unknown = || CalendarError::NoTeam(identity);
+        let (number, controls) = match identity {
+            CAREER_CLUB => (self.teams.career.1, self.controls.career),
+            _ => {
+                let index = usize::try_from(identity).map_err(|_| unknown())?;
+                let number = self.teams.selected.get(index).ok_or_else(unknown)?.1;
+                (
+                    number,
+                    *self.controls.controls.get(index).ok_or_else(unknown)?,
+                )
+            }
+        };
+        Ok((team_word(number).to_be_bytes(), controls))
+    }
+}
+
+impl PhaseHost for CalendarHost<'_> {
+    fn file_country(&self, file: u8) -> u8 {
+        Quiet.file_country(file)
+    }
+
+    fn season(&self) -> u8 {
+        Quiet.season()
+    }
+
+    fn pot_key(&mut self, competition: u8, team: u16, value: u32) -> u32 {
+        Quiet.pot_key(competition, team, value)
+    }
+
+    fn stage_started(&mut self, _competition: u8, _teams: &[u16; CLUBS]) {}
+
+    fn played_cards(&mut self, home: u16, away: u16) -> Option<[Cards; 2]> {
+        Quiet.played_cards(home, away)
+    }
+
+    fn result(&mut self, _competition: u8, _home: u16, _away: u16, _score: Score) {}
+
+    fn prized_club(&self) -> Option<u16> {
+        Quiet.prized_club()
+    }
+
+    fn career_result(&mut self, _result: CareerResult<'_>) {}
+
+    fn phase_ended(&mut self, _competition: u8, _order: &[u16; CLUBS], _points: &[u16; CLUBS]) {}
+
+    fn knockout_drawn(&mut self, _competition: u8, _stage: i16, _teams: &[u16]) {}
+
+    fn state_contest(&mut self) -> Option<ContestHost<'_>> {
+        None
+    }
+
+    fn split_days(&mut self, days: &SplitDays) -> Result<(), PhaseError> {
+        let mut cache = std::mem::take(&mut self.cache);
+        let written = rewrite_split_days(&mut cache, self.count, days, &|identity| {
+            self.team(identity)
+        });
+        self.cache = cache;
+        written.map_err(|error| {
+            self.refused = Some(error);
+            PhaseError::SplitCalendar
+        })
+    }
+}
+
+/// Our calendar alike with upstream's buffer `theirs` (its bytes past ours none).
+fn calendar_alike(ours: &[u8], theirs: &[u8], what: &str) -> Result<(), TestCaseError> {
+    prop_assert!(
+        ours.len() <= theirs.len(),
+        "{}: a calendar past upstream's",
+        what
+    );
+    let (head, rest) = theirs.split_at(ours.len());
+    prop_assert_eq!(ours, head, "{}: the calendar", what);
+    prop_assert!(
+        rest.iter().all(|&byte| byte == 0),
+        "{}: the calendar's rest",
+        what
+    );
+    Ok(())
+}
+
+/// Whether the calendar's walk went past upstream's buffer (upstream reads past it).
+fn past_calendar(host: &CalendarHost<'_>) -> bool {
+    host.refused == Some(CalendarError::Past)
 }
 
 /// The division's split made one that plays: a stage at least (`stage` when it has none), its
@@ -188,9 +379,10 @@ fn case() -> impl Strategy<Value = Case> {
             ),
             any::<u64>(),
             WIN_POINTS,
+            calendar_case(clubs),
         )
             .prop_map(
-                move |(own, others, career, names, head_to_head, seed, win)| Case {
+                move |(own, others, career, names, head_to_head, seed, win, calendar)| Case {
                     country: COUNTRY,
                     division: 0,
                     clubs,
@@ -200,6 +392,7 @@ fn case() -> impl Strategy<Value = Case> {
                     head_to_head,
                     seed,
                     win,
+                    calendar,
                 },
             )
     })
@@ -466,11 +659,22 @@ fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
         stages: StageBanks::default(),
         stage_knockout: None,
         zone: None,
+        calendar: None,
+    };
+    let (cache, count) = calendar_of(&case.calendar, ours.comp_slot());
+    let mut host = CalendarHost {
+        cache,
+        count,
+        teams: &teams,
+        controls: &case.calendar,
+        refused: None,
     };
     let mut oracle = Oracle::lock();
     oracle.set_team_words(&teams);
     oracle.set_league_splits(&tables);
     oracle.set_split_statics(&statics(&state));
+    oracle.set_calendar(&host.cache);
+    oracle.set_split_calendar_reads(count, &case.calendar.controls, case.calendar.career);
     let rules = LeagueRules {
         schedule: WORLD.schedules().of_size(case.clubs),
         splits: &splits,
@@ -513,14 +717,19 @@ fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
                 &rules,
                 &mut Components {
                     split: &mut state,
-                    phase: &mut Quiet,
+                    phase: &mut host,
                 },
                 &mut Given::goals(goals),
                 &Numbered(&teams),
                 &mut Rng::default(),
             );
             if let Err(error) = &played {
-                prop_assert!(refused_past_pairs(error), "{}: {:?}", what, error);
+                prop_assert!(
+                    refused_past_pairs(error) || past_calendar(&host),
+                    "{}: {:?}",
+                    what,
+                    error
+                );
                 return Ok(());
             }
             let (theirs, _) = oracle.play_result(&ResultSetup {
@@ -532,6 +741,7 @@ fn season(case: &Case, walking: bool) -> Result<(), TestCaseError> {
             alike(ours.image(), &theirs, &what)?;
         }
         prop_assert_eq!(statics(&state), oracle.split_statics(), "{}", what);
+        calendar_alike(&host.cache, &oracle.calendar(), &what)?;
         prop_assert!(
             bank_setups(&state.stages) == oracle.stage_banks(),
             "{}: the stage tables",
@@ -598,6 +808,12 @@ fn world_2026_27s_splits_play_their_seasons_as_upstream_s() {
             head_to_head: (vec![0; HEAD_TO_HEAD], vec![0; HEAD_TO_HEAD]),
             seed: u64::try_from(index).expect("38"),
             win: *WIN_POINTS.end(),
+            calendar: CalendarCase {
+                controls: vec![COMPUTER; usize::from(split.clubs)],
+                career: PLAYER_COACH,
+                entries: vec![(true, 1, 0); usize::from(split.days_before) + split.days.len()],
+                short: 0,
+            },
         };
         let played = [false, true].map(|walking| season(&case, walking));
         match played {

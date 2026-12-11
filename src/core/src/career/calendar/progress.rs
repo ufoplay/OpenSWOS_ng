@@ -20,29 +20,29 @@ use crate::competition::tournament::TournamentState;
 const CONTROLS_AT: usize = 4;
 
 /// See [`CONTROLS_AT`].
-const COMPUTER: u8 = 1;
+pub(super) const COMPUTER: u8 = 1;
 
 /// A team record's number's bytes (its first: `{country, ordinal}`).
-const NUMBER_LEN: usize = 2;
+pub(super) const NUMBER_LEN: usize = 2;
 
 /// A recorded match's bytes from its start: its side's marker, a zero, its first team's
 /// number, its second's.
-const MARKER_AT: usize = 0;
+pub(super) const MARKER_AT: usize = 0;
 
 /// See [`MARKER_AT`].
-const ZERO_AT: usize = 1;
+pub(super) const ZERO_AT: usize = 1;
 
 /// See [`MARKER_AT`].
-const FIRST_AT: usize = 2;
+pub(super) const FIRST_AT: usize = 2;
 
 /// See [`MARKER_AT`].
-const SECOND_AT: usize = 4;
+pub(super) const SECOND_AT: usize = 4;
 
 /// A side's marker: the player's team the first side, the second; none.
-const PLAYER_FIRST: u8 = 1;
+pub(super) const PLAYER_FIRST: u8 = 1;
 
 /// See [`PLAYER_FIRST`].
-const PLAYER_SECOND: u8 = 2;
+pub(super) const PLAYER_SECOND: u8 = 2;
 
 /// See [`PLAYER_FIRST`].
 const NO_MARKER: u8 = 0;
@@ -74,7 +74,7 @@ const MOST_FIXTURES: usize = 100_000;
 
 /// The record of identity `identity` (upstream `diy_resolve_team`: below 0 the career club's,
 /// otherwise the selected team's).
-fn team_of(state: &CareerState, identity: i32) -> Result<&[u8], CalendarError> {
+pub(super) fn team_of(state: &CareerState, identity: i32) -> Result<&[u8], CalendarError> {
     match usize::try_from(identity) {
         Ok(index) => state
             .teams
@@ -87,7 +87,7 @@ fn team_of(state: &CareerState, identity: i32) -> Result<&[u8], CalendarError> {
 }
 
 /// A team's number and controls.
-fn number_and_controls(team: &[u8]) -> Result<([u8; NUMBER_LEN], u8), CalendarError> {
+pub(super) fn number_and_controls(team: &[u8]) -> Result<([u8; NUMBER_LEN], u8), CalendarError> {
     let number = team
         .first_chunk::<NUMBER_LEN>()
         .copied()
@@ -97,7 +97,7 @@ fn number_and_controls(team: &[u8]) -> Result<([u8; NUMBER_LEN], u8), CalendarEr
 }
 
 /// `bytes` written at `at` of the cache, grown to upstream's buffer for them.
-fn put(cache: &mut Vec<u8>, at: usize, bytes: &[u8]) -> Result<(), CalendarError> {
+pub(super) fn put(cache: &mut Vec<u8>, at: usize, bytes: &[u8]) -> Result<(), CalendarError> {
     let end = at + bytes.len();
     if end > KEY_CACHE_LEN {
         return Err(CalendarError::Past);

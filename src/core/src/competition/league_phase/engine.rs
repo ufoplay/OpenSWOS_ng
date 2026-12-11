@@ -12,6 +12,7 @@ use openswos_rng::Rng;
 use thiserror::Error;
 
 use super::{CLUBS, Calendar, CalendarError, Format, PhaseRow, Progress, draw, pots, rank};
+use crate::competition::league::split::SplitDays;
 use crate::competition::running::RunningCompetition;
 use crate::competition::states::ContestHost;
 use crate::competition::table::{Line, Score, TableTeams};
@@ -216,6 +217,17 @@ pub trait PhaseHost {
     /// the next stage (`Conti_GroupsEnd(diy, 1)`): the order of `state` rewritten. Nothing by
     /// default.
     fn groups_ended(&mut self, _competition: u8, _state: &mut TournamentState) {}
+
+    /// A split league's stage frozen in the career league: the career calendar's days from the
+    /// stage's first told again, `days` (upstream src/league_split.c `calendar`: the career
+    /// writes them). Nothing by default (no career's calendar).
+    ///
+    /// # Errors
+    ///
+    /// [`PhaseError::SplitCalendar`] for a calendar the days cannot be written into.
+    fn split_days(&mut self, _days: &SplitDays) -> Result<(), PhaseError> {
+        Ok(())
+    }
 }
 
 /// The world around a league phase of a world that plays none (World 1996-97): nothing of it is
@@ -275,6 +287,10 @@ pub enum PhaseError {
     /// A group's place of a row past the standings' (upstream reads past them).
     #[error("a group's place of row {0}, past the standings")]
     RowPast(u8),
+    /// The career calendar's days after a split's stage froze not written (upstream reads past
+    /// the calendar's bytes, or the record of no team).
+    #[error("the career calendar's days after a split's freeze not written")]
+    SplitCalendar,
 }
 
 /// The matchdays of a tournament's stage of `groups` groups of `per_group` in competition
@@ -708,7 +724,7 @@ pub fn knockout_drawn(
 /// the first season.
 #[cfg(test)]
 pub(crate) mod testing {
-    use super::{CLUBS, Cards, CareerResult, ContestHost, PhaseHost, Score};
+    use super::{CLUBS, Cards, CareerResult, ContestHost, PhaseError, PhaseHost, Score, SplitDays};
 
     /// The quiet world around a league phase.
     #[derive(Debug, Default)]
@@ -748,6 +764,52 @@ pub(crate) mod testing {
 
         fn state_contest(&mut self) -> Option<ContestHost<'_>> {
             None
+        }
+    }
+
+    /// The quiet world around a league phase that keeps the split's days it is told.
+    #[derive(Debug, Default)]
+    pub(crate) struct Told(pub(crate) Vec<SplitDays>);
+
+    impl PhaseHost for Told {
+        fn file_country(&self, file: u8) -> u8 {
+            Quiet.file_country(file)
+        }
+
+        fn season(&self) -> u8 {
+            Quiet.season()
+        }
+
+        fn pot_key(&mut self, competition: u8, team: u16, value: u32) -> u32 {
+            Quiet.pot_key(competition, team, value)
+        }
+
+        fn stage_started(&mut self, _competition: u8, _teams: &[u16; CLUBS]) {}
+
+        fn played_cards(&mut self, home: u16, away: u16) -> Option<[Cards; 2]> {
+            Quiet.played_cards(home, away)
+        }
+
+        fn result(&mut self, _competition: u8, _home: u16, _away: u16, _score: Score) {}
+
+        fn prized_club(&self) -> Option<u16> {
+            Quiet.prized_club()
+        }
+
+        fn career_result(&mut self, _result: CareerResult<'_>) {}
+
+        fn phase_ended(&mut self, _competition: u8, _order: &[u16; CLUBS], _points: &[u16; CLUBS]) {
+        }
+
+        fn knockout_drawn(&mut self, _competition: u8, _stage: i16, _teams: &[u16]) {}
+
+        fn state_contest(&mut self) -> Option<ContestHost<'_>> {
+            None
+        }
+
+        fn split_days(&mut self, days: &SplitDays) -> Result<(), PhaseError> {
+            self.0.push(days.clone());
+            Ok(())
         }
     }
 }

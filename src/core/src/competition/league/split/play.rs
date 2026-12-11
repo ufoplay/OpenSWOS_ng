@@ -5,13 +5,15 @@
 //! `LeagueSplit_Count`), the table frozen into a stage's groups as the stage starts (`freeze`),
 //! the head-to-head points before the split ([`after_result`], `LeagueSplit_AfterResult`), the
 //! table's order in its groups ([`sort`], `LeagueSplit_Sort`). The career calendar's days after
-//! a freeze (`calendar`) are the career's (M7); the table a stage keeps and its stage title
+//! a freeze (`calendar`) noted for the career to write ([`SplitDays`]); the table a stage keeps
+//! and its stage title
 //! (`LeaguePlayoffs_KeepStage`, `LeaguePlayoffs_StageTable`, `WorldPlayoff_StageEnded`) come
 //! with M5 #9b3.
 
 use openswos_world_rules_resource::{PointsRule, SplitPair, SplitStage};
 
 use super::super::play::{CAREER_CLUB, PlayError, ROW_BYTES, entry_row, sort_split_table, walked};
+use super::calendar::{SplitDays, days};
 use super::zones::ZonePlace;
 use super::{SPLIT_CLUBS, SPLIT_MAGIC, Split};
 use crate::competition::league::place_row;
@@ -38,7 +40,7 @@ const DAY_BEFORE_SPLIT: i32 = -1;
 /// league's; between a match's progress and its result, the stage due and the stage ended; the
 /// career calendar's walk; what its stages' ends keep: every league's stage tables
 /// (league_playoffs.c's), the career league's stage knockout due (world_playoff.c's); the career
-/// club's last zone place found.
+/// club's last zone place found; the career calendar's days a career league's freeze told again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SplitState {
     /// The career league's head-to-head points (`g_leagueSplitH2H`, saved with the career).
@@ -60,6 +62,10 @@ pub struct SplitState {
     /// The career club's place in its zone, as the last zone place found left it (`s_zone`:
     /// none when it was not in zones).
     pub zone: Option<ZonePlace>,
+    /// The career calendar's days the career league's last freeze told again, for the career to
+    /// write as soon as the call that froze it returns (upstream's freeze writes them:
+    /// `calendar`); none once written.
+    pub calendar: Option<SplitDays>,
 }
 
 impl Default for SplitState {
@@ -74,6 +80,7 @@ impl Default for SplitState {
             stages: StageBanks::default(),
             stage_knockout: None,
             zone: None,
+            calendar: None,
         }
     }
 }
@@ -157,7 +164,7 @@ fn pair_at(split: &Split, day: usize, number: usize) -> Result<SplitPair, PlayEr
 /// `rows`). Its places are the table's frozen for the day's stage (rows already in a fixture
 /// list's, and before the stage is played); its host, for a pair that says so, from the
 /// stage's matrix of the slots before the split.
-fn rows(
+pub(super) fn rows(
     competition: &RunningCompetition,
     split: &Split,
     day: usize,
@@ -199,7 +206,9 @@ fn word(points: u32) -> u16 {
 /// (in the stage's order of them); each row's group (by place, or by membership), its points
 /// before (the first tie-break) and its points by its group's rule (kept, halved up or down,
 /// from 0, half those won against the group's clubs before the split, the career league's or a
-/// simulated one's, from `state`); the stage frozen, the table sorted in its groups.
+/// simulated one's, from `state`); the stage frozen, the table sorted in its groups; in the
+/// career league, the career calendar's days from the stage's first noted in `state`
+/// ([`SplitDays`]).
 fn freeze(
     competition: &mut RunningCompetition,
     splits: &[Split],
@@ -292,7 +301,11 @@ fn freeze(
     // Faithful to the original: the stage (+ 1) a byte.
     let [frozen, ..] = (index + 1).to_le_bytes();
     competition.set_split_frozen(frozen);
-    sort_split_table(competition, splits, teams)
+    sort_split_table(competition, splits, teams)?;
+    if career {
+        state.calendar = Some(days(competition, split, stage.first_day)?);
+    }
+    Ok(())
 }
 
 /// Day `day`'s stage frozen, unless it is or the calendar walks the season (upstream
@@ -942,6 +955,42 @@ mod tests {
             "its points kept"
         );
         assert_eq!(order(&competition, 4), [1, 3, 2, 0], "its groups in turn");
+    }
+
+    #[test]
+    fn a_career_league_s_freeze_tells_the_calendar_s_days_from_the_stage_s_first_again() {
+        let mut split = four();
+        split
+            .stages
+            .push(stage_of_groups(2, vec![group(0, 4, PointsRule::Kept)]));
+        let splits = [checked(split)];
+        let mut competition = league(&four());
+        competition.set_comp_slot(9);
+        // Rows by points the other way round: the table's places by the sort, rows 3 to 0.
+        for (row, points) in [3, 7, 9, 300].into_iter().enumerate() {
+            set_points(&mut competition, row, points);
+        }
+        let mut state = SplitState::default();
+        freeze(&mut competition, &splits, &splits[0], 1, &mut state, &name).expect("frozen");
+        assert_eq!(state.calendar, None, "not the career league's: none");
+        competition.set_row(
+            3,
+            StandingsRow {
+                team: CAREER_CLUB,
+                line: competition.row(3).line,
+            },
+        );
+        freeze(&mut competition, &splits, &splits[0], 1, &mut state, &name).expect("frozen");
+        // Day 2's match of places 0 and 2: rows 3 (the career club) and 1.
+        assert_eq!(
+            state.calendar,
+            Some(SplitDays {
+                slot: 9,
+                before: 2,
+                from: 2,
+                days: vec![vec![[CAREER_CLUB, 1]]],
+            })
+        );
     }
 
     #[test]

@@ -40,6 +40,22 @@ struct ZoneStatic {
     scaled: u16,
 }
 
+/// What the freeze's `calendar` reads besides the calendar's buffer: its entries' count
+/// (`_teamSelectionKeyCacheCount`), the selected teams' controls by ordinal and the career
+/// club's (`teamControls`).
+pub(crate) fn set_calendar_reads(count: u16, selected: &[u8], career: u8) {
+    let set_controls = |team: *mut diy::TeamFileEx, controls: u8| {
+        // SAFETY: a plain write to a team record of a global the lock's holder owns.
+        unsafe { (*team).team.teamControls = controls };
+    };
+    for (ordinal, &controls) in selected.iter().enumerate() {
+        set_controls(super::draw::loaded(ordinal), controls);
+    }
+    set_controls((&raw mut diy::_careerTeam).cast(), career);
+    // SAFETY: a plain write to a global the stubs own.
+    unsafe { stubs::_teamSelectionKeyCacheCount = count };
+}
+
 /// The last zone place found: its place and its scaled place, none unless it gave one.
 pub(crate) fn zone_state() -> Option<(u16, u16)> {
     // SAFETY: a plain read of a global the lock's holder owns, of `s_zone`'s layout.

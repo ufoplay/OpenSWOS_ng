@@ -4,8 +4,9 @@
 //! takes over; a division may also carry only its own number of meetings. Its data, checked
 //! (`rules/league_splits.json`, docs/PLAN.md M5 #9b1); its start (M5 #9b2a: its cycles, its
 //! days and their weeks, its state in the competition); its days, its freeze and its order
-//! ([`play`], M5 #9b2b).
+//! ([`play`], M5 #9b2b); the career calendar's days a freeze tells again ([`SplitDays`]).
 
+mod calendar;
 mod play;
 pub mod zones;
 
@@ -13,6 +14,7 @@ use openswos_common::TeamFileNumber;
 use openswos_world_rules_resource::{LeagueSplit, PointsRule, SplitPair, SplitStage};
 use thiserror::Error;
 
+pub use self::calendar::SplitDays;
 pub use self::play::{HEAD_TO_HEAD, SplitState, day_left};
 pub(super) use self::play::{after_result, count, pair, sort};
 

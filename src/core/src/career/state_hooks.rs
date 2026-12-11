@@ -6,9 +6,10 @@
 
 use openswos_rng::Rng;
 
+use super::calendar::split_days;
 use super::state::CareerState;
 use crate::competition::cup::{CupHooks, DecidedTie, TieSide};
-use crate::competition::league::split::SplitState;
+use crate::competition::league::split::{SplitDays, SplitState};
 use crate::competition::league_phase::{CLUBS, Cards, CareerResult, PhaseError, PhaseHost};
 use crate::competition::running::RunningCompetition;
 use crate::competition::states::ContestHost;
@@ -368,6 +369,10 @@ impl PhaseHost for StateHost<'_> {
     fn groups_ended(&mut self, competition: u8, tournament: &mut TournamentState) {
         self.host.groups_ended(self.career, competition, tournament);
     }
+
+    fn split_days(&mut self, days: &SplitDays) -> Result<(), PhaseError> {
+        split_days(self.career, days).map_err(|_| PhaseError::SplitCalendar)
+    }
 }
 
 #[cfg(test)]
@@ -466,5 +471,36 @@ mod tests {
         assert!(PhaseHost::state_contest(&mut host).is_none());
         assert_eq!((career, competition), before);
         assert_eq!(rng, Rng::default());
+    }
+
+    #[test]
+    fn a_split_s_days_are_written_into_the_career_s_calendar() {
+        let mut career = CareerState::fresh();
+        // One entry of slot 3, a header and a match, the club's number `[9, 9]`.
+        career.scalars.team_selection_key_cache = vec![3, 0, 22, 0, 0, 0, 0, 0, 0, 0];
+        career.scalars.team_selection_key_cache.resize(22, 0xEE);
+        career.scalars.team_selection_key_cache_count = 1;
+        career.club[..2].copy_from_slice(&[9, 9]);
+        let mut no_host = NoPhaseHost;
+        let days = SplitDays {
+            slot: 3,
+            before: 0,
+            from: 0,
+            days: vec![vec![[-1, -1]]],
+        };
+        let mut host = StateHost::new(&mut no_host, &mut career);
+        assert_eq!(PhaseHost::split_days(&mut host, &days), Ok(()));
+        assert_eq!(
+            career.scalars.team_selection_key_cache[5..16],
+            [1, 1, 0, 0, 0, 1, 0, 9, 9, 9, 9],
+            "the club's match, its side the first"
+        );
+        career.scalars.team_selection_key_cache_count = 2;
+        let mut host = StateHost::new(&mut no_host, &mut career);
+        assert_eq!(
+            PhaseHost::split_days(&mut host, &days),
+            Err(PhaseError::SplitCalendar),
+            "a walk past the calendar"
+        );
     }
 }

@@ -63,6 +63,14 @@ impl Oracle {
         ffi::league_playoffs::stage_banks()
     }
 
+    /// What a career league's freeze reads as it tells the career calendar's days again
+    /// (`calendar`), besides the calendar's buffer ([`Oracle::set_calendar`]): its entries'
+    /// count `count`, the selected teams' controls `selected` by ordinal, the career club's
+    /// `career`.
+    pub fn set_split_calendar_reads(&mut self, count: u16, selected: &[u8], career: u8) {
+        ffi::league_split::set_calendar_reads(count, selected, career);
+    }
+
     /// The last stage knockout due (`WorldPlayoff_StageEnded`'s arguments, its stub's: the
     /// country, division, play-off and week), none after the lock.
     #[must_use]
