@@ -1,5 +1,6 @@
 //! The built-in tactics: the twelve presets, and the other releases of those that have one
-//! (upstream `bin/data_json/tactics/`).
+//! (upstream `bin/data_json/tactics/`); SWOS 2020's improved set, which the CPU tactics option
+//! plays (upstream src/tactics_expert.c).
 
 use std::collections::BTreeMap;
 
@@ -7,11 +8,25 @@ use openswos_game_style::Release as StyleRelease;
 use openswos_tac_resource::TeamTactics;
 use openswos_tactics_json_resource::{Preset, PresetFile, Release};
 
-use crate::career::career_start::{USER_TACTICS, user_tactics};
+use crate::career::career_start::{USER_TACTICS, take_spots, user_tactics};
 use crate::validation::{Invalid, Location, Problem, Problems};
 
 /// The folder of the tactics files (upstream `bin/data_json/tactics/`).
 pub const TACTICS_FOLDER: &str = "tactics";
+
+/// The built-in formations a session plays (upstream src/tactics_expert.c, SWOS.ini's
+/// `[gameplay] cpu_tactics`, off by default): the game's own, or SWOS 2020's improved set
+/// (its IMPROVED CPU TACTICS, the SWOS United Launcher's "Expert"), every team's alike, the
+/// computer's and the player's. Upstream plays the game's own in a match online or run by a
+/// test rig or the career's autopilot whatever the option says (`TacticsExpert_MatchBegin`):
+/// the caller chooses so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CpuTactics {
+    /// The game's own formations (`normal`).
+    Normal,
+    /// SWOS 2020's improved set (`expert`).
+    Expert,
+}
 
 /// The built-in tactics: every preset as OpenSWOS plays it, and the other releases given.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,9 +67,13 @@ impl PresetTactics {
     /// (`TacticsData_SelectRelease`: the Amiga's the data OpenSWOS ships, the PC's the DOS
     /// release's), then the user slots as [`user_tactics`] begins them (the 4-4-2 and the
     /// sweeper given the 5-3-2's spots, each user slot the 4-4-2's, named `USER A` to `F`).
-    /// The tactics being edited (upstream's nineteenth slot) are the menus', not the session's.
+    /// With `cpu` [`CpuTactics::Expert`], the twelve presets are SWOS 2020's improved set
+    /// (`TacticsExpert_Set`: their own names, the 4-4-2 and the sweeper given its 5-3-2's
+    /// spots; a preset of no such file the game's own), the user slots still the game's own
+    /// 4-4-2's. The tactics being edited (upstream's nineteenth slot) are the menus', not the
+    /// session's.
     #[must_use]
-    pub fn session_table(&self, formations: StyleRelease) -> Vec<TeamTactics> {
+    pub fn session_table(&self, formations: StyleRelease, cpu: CpuTactics) -> Vec<TeamTactics> {
         let release = match formations {
             StyleRelease::Amiga => Release::Shipped,
             StyleRelease::Dos => Release::Dos,
@@ -73,6 +92,25 @@ impl PresetTactics {
             .expect("the presets' first, the 4-4-2");
         table.extend(std::iter::repeat_n(four, USER_TACTICS));
         user_tactics(&mut table).expect("the presets and the user slots");
+        match cpu {
+            CpuTactics::Normal => {}
+            CpuTactics::Expert => {
+                let mut set: Vec<TeamTactics> = Preset::ALL
+                    .iter()
+                    .zip(&table)
+                    .map(|(&preset, own)| {
+                        self.get(PresetFile {
+                            preset,
+                            release: Release::Expert,
+                        })
+                        .unwrap_or(own)
+                        .clone()
+                    })
+                    .collect();
+                take_spots(&mut set);
+                table[..set.len()].clone_from_slice(&set);
+            }
+        }
         table
     }
 
@@ -140,7 +178,7 @@ mod tests {
     #[test]
     fn the_session_s_table_is_the_presets_then_the_user_slots_as_the_game_starts_them() {
         let presets = presets();
-        let table = presets.session_table(StyleRelease::Amiga);
+        let table = presets.session_table(StyleRelease::Amiga, CpuTactics::Normal);
         assert_eq!(table.len(), Preset::ALL.len() + USER_TACTICS);
         let mut started: Vec<TeamTactics> = Preset::ALL
             .iter()
@@ -158,9 +196,51 @@ mod tests {
     }
 
     #[test]
+    fn the_expert_cpu_tactics_are_swos_2020_s_set_but_the_user_slots() {
+        let presets = presets();
+        let own = presets.session_table(StyleRelease::Dos, CpuTactics::Normal);
+        let table = presets.session_table(StyleRelease::Dos, CpuTactics::Expert);
+        let expert = |preset| {
+            presets
+                .get(PresetFile {
+                    preset,
+                    release: Release::Expert,
+                })
+                .expect("SWOS 2020's")
+        };
+        assert_eq!(&table[slot(Tactics::Attack)], expert(Preset::Attack));
+        assert_eq!(table[slot(Tactics::Attack)].name.as_bytes()[..4], *b"3241");
+        let four = &table[slot(Tactics::FourFourTwo)];
+        assert_ne!(four, expert(Preset::FourFourTwo), "given the 5-3-2's spots");
+        for taker in [Tactics::FourFourTwo, Tactics::Sweep] {
+            assert_eq!(
+                table[slot(taker)].players[TAKEN_SPOTS],
+                expert(Preset::FiveThreeTwo).players[TAKEN_SPOTS],
+                "{taker:?}"
+            );
+        }
+        assert_eq!(
+            table[slot(Tactics::UserA)..],
+            own[slot(Tactics::UserA)..],
+            "the user slots the game's own 4-4-2's"
+        );
+        // A preset of no improved file: the game's own.
+        let mut files = tactics();
+        files.remove(&PresetFile {
+            preset: Preset::Attack,
+            release: Release::Expert,
+        });
+        let partial = PresetTactics::new(files).expect("every preset");
+        assert_eq!(
+            partial.session_table(StyleRelease::Dos, CpuTactics::Expert)[slot(Tactics::Attack)],
+            own[slot(Tactics::Attack)]
+        );
+    }
+
+    #[test]
     fn the_pc_s_formations_are_the_dos_release_s_where_it_has_them() {
         let presets = presets();
-        let table = presets.session_table(StyleRelease::Dos);
+        let table = presets.session_table(StyleRelease::Dos, CpuTactics::Normal);
         let dos = |preset| {
             presets
                 .get(PresetFile {
@@ -180,7 +260,8 @@ mod tests {
         );
         assert_ne!(
             table[slot(Tactics::FourThreeThree)],
-            presets.session_table(StyleRelease::Amiga)[slot(Tactics::FourThreeThree)]
+            presets.session_table(StyleRelease::Amiga, CpuTactics::Normal)
+                [slot(Tactics::FourThreeThree)]
         );
     }
 }

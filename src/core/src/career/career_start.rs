@@ -109,15 +109,11 @@ pub fn user_tactics(
     table: &mut [TeamTactics],
 ) -> Result<[TeamTactics; USER_TACTICS], CareerStartError> {
     let slot = |tactics: Tactics| usize::from(tactics as u8);
-    let sweep = slot(Tactics::Sweep);
     let first_user = slot(Tactics::UserA);
     if table.len() < first_user + USER_TACTICS {
         return Err(CareerStartError::Past(table.len()));
     }
-    let spots = table[slot(Tactics::FiveThreeTwo)].players[TAKEN_SPOTS].to_vec();
-    for taker in [slot(Tactics::FourFourTwo), sweep] {
-        table[taker].players[TAKEN_SPOTS].clone_from_slice(&spots);
-    }
+    take_spots(table);
     let four = &table[slot(Tactics::FourFourTwo)];
     let users = USER_NAMES.map(|name| {
         let mut user = four.clone();
@@ -129,6 +125,17 @@ pub fn user_tactics(
     });
     table[first_user..first_user + USER_TACTICS].clone_from_slice(&users);
     Ok(users)
+}
+
+/// The 4-4-2 and the sweeper of the presets `table` (twelve at least) given the 5-3-2's ninth
+/// and tenth outfield players' spots (`InitUserTactics`' copy, which upstream also makes on
+/// SWOS 2020's improved set: src/tactics_expert.c `TacticsExpert_Set`).
+pub(crate) fn take_spots(table: &mut [TeamTactics]) {
+    let slot = |tactics: Tactics| usize::from(tactics as u8);
+    let spots = table[slot(Tactics::FiveThreeTwo)].players[TAKEN_SPOTS].to_vec();
+    for taker in [slot(Tactics::FourFourTwo), slot(Tactics::Sweep)] {
+        table[taker].players[TAKEN_SPOTS].clone_from_slice(&spots);
+    }
 }
 
 /// The session's tactics `table`'s user slots a loaded career's own (upstream's loader reads

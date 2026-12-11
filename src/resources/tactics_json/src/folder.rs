@@ -70,11 +70,11 @@ mod tests {
     use crate::{Preset, Release};
 
     /// The built-in tactics' files: the twelve presets, the Amiga original's and the DOS
-    /// release's four re-tuned formations.
-    const BUILT_IN: usize = 20;
+    /// release's four re-tuned formations (upstream's twenty), SWOS 2020's improved twelve.
+    const BUILT_IN: usize = 32;
 
     #[test]
-    fn the_built_in_tactics_are_upstream_s_twenty_files() {
+    fn the_built_in_tactics_are_upstream_s_twenty_files_and_the_expert_set() {
         let tactics = read_folder(&tactics_path()).expect("the tactics");
         assert_eq!(tactics.len(), BUILT_IN);
         for preset in Preset::ALL {

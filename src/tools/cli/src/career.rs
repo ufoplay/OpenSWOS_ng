@@ -32,6 +32,7 @@ use openswos_core::career::world_season_end::WorldSeasonEnd;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::team_pool::PoolSources;
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
+use openswos_core::data::CpuTactics;
 use openswos_core::sim::tables::ELEVEN;
 use openswos_core::sim::{
     Day, GameType, ModRules, Session, SimRules, Simulation, Squads, StatusRules, formation_orders,
@@ -153,7 +154,12 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
         several: SEVERAL,
     };
     let mut seeds = EuropeanSeeds::of_world(world.world).ok_or(CliError::NoSeeds)?;
-    let mut table = game.data.tactics().session_table(options.formations);
+    // The game's own formations whatever upstream's CPU tactics option says: its career's
+    // autopilot plays them (`TacticsExpert_MatchBegin`).
+    let mut table = game
+        .data
+        .tactics()
+        .session_table(options.formations, CpuTactics::Normal);
     let mut state = match &options.start {
         CareerStart::New(_) => {
             let mut state = CareerState::fresh();

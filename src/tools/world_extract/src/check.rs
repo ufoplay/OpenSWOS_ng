@@ -52,9 +52,9 @@ mod tests {
     use crate::assemble::committed;
 
     #[test]
-    fn the_builtin_tactics_are_upstreams_twenty_files() {
+    fn the_builtin_tactics_are_upstreams_twenty_files_and_the_expert_set() {
         let tactics = builtin_tactics(&tactics_path()).expect("the tactics");
-        assert_eq!(tactics.len(), 20);
+        assert_eq!(tactics.len(), 20 + 12);
     }
 
     #[test]

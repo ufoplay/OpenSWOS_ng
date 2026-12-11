@@ -40,7 +40,7 @@ use openswos_core::career::state::{CareerState, Contests, CupPick, POOL_RECORD_L
 use openswos_core::career::trophies::Played as InPlay;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::start::Pitch;
-use openswos_core::data::PresetTactics;
+use openswos_core::data::{CpuTactics, PresetTactics};
 use openswos_core::sim::RECORD_LEN;
 use openswos_core::world::{TableContent, World};
 use openswos_game_style::Release;
@@ -272,7 +272,7 @@ fn the_session_s_tactics_are_upstream_s_as_the_game_starts_them() {
     let mut oracle = Oracle::lock();
     let presets = PresetTactics::new(read_folder(&tactics_path()).expect("the built-in tactics"))
         .expect("every preset");
-    let ours = presets.session_table(Release::Amiga);
+    let ours = presets.session_table(Release::Amiga, CpuTactics::Normal);
     let mut theirs = core_tactics(&oracle.compiled_tactics());
     theirs.truncate(ours.len());
     // Upstream's start's `InitUserTactics` (a retired career's tactics begin them again).

@@ -22,6 +22,7 @@ use openswos_core::career::params::CareerParams;
 use openswos_core::career::save::{LoadError, from_save};
 use openswos_core::career::session::ThroughError;
 use openswos_core::career::world_components::CareerSettings;
+use openswos_core::data::CpuTactics;
 use openswos_core::match_engine::rules::PitchSurface;
 use openswos_game_style::{Amiga50Hz, Release};
 use openswos_hil_resource::{JSON_GAME_NAME_LEN, JsonHilFormat};
@@ -354,6 +355,7 @@ fn a_friendly_is_played_reported_and_its_highlights_written() {
             .world()
             .mod_rules(&[])
             .expect("no setting changed"),
+        cpu_tactics: CpuTactics::Normal,
     };
     let played = play_match(&game, &options).expect("a friendly played");
     assert_eq!(played.names, ["ARSENAL".to_owned(), "CHELSEA".to_owned()]);
@@ -363,6 +365,13 @@ fn a_friendly_is_played_reported_and_its_highlights_written() {
         (again.result, again.frames),
         (played.result, played.frames),
         "the same seed plays alike"
+    );
+    let mut expert = options.clone();
+    expert.cpu_tactics = CpuTactics::Expert;
+    let improved = play_match(&game, &expert).expect("SWOS 2020's formations");
+    assert_ne!(
+        improved.frames, played.frames,
+        "the teams play SWOS 2020's formations"
     );
     let mut seeded = options.clone();
     seeded.seed = SEED;

@@ -21,6 +21,7 @@ use openswos_cli::season::{SeasonOptions, play_season, season_report};
 use openswos_core::career::options::GameOptions;
 use openswos_core::career::save::world_career::{career_rules, loaded_rules};
 use openswos_core::career::world_components::CareerSettings;
+use openswos_core::data::CpuTactics;
 use openswos_core::match_engine::rules::PitchSurface;
 use openswos_core::world::REPLACEMENTS_SETTING;
 use openswos_game_style::GameStyle;
@@ -192,6 +193,10 @@ struct MatchArgs {
     /// Where to write the match's highlights (upstream's JSON).
     #[arg(long)]
     highlights: Option<PathBuf>,
+    /// The built-in formations the teams play: normal (the game's own) or expert (SWOS 2020's
+    /// improved set, upstream's `[gameplay] cpu_tactics`).
+    #[arg(long, default_value = "normal", value_parser = cpu_tactics)]
+    cpu_tactics: CpuTactics,
     /// A world's setting changed from its default: KEY=on or KEY=off (stoppage_time,
     /// cpu_red_cards, cpu_injuries, goalkeeper_injuries); repeated for more.
     #[arg(long = "setting", value_parser = setting)]
@@ -315,6 +320,7 @@ fn friendly(args: &MatchArgs) -> Result<(), ArgsError> {
             .world()
             .mod_rules(&args.settings)
             .map_err(CliError::from)?,
+        cpu_tactics: args.cpu_tactics,
     };
     let played = play_match(&game, &options)?;
     print!("{}", match_report(&played.names, played.result));
@@ -344,6 +350,16 @@ fn pitch(text: &str) -> Result<FriendlyPitch, String> {
         .find(|(name, _)| *name == text)
         .map(|&(_, surface)| FriendlyPitch::Surface(surface))
         .ok_or_else(|| format!("{text}: no pitch"))
+}
+
+/// The built-in formations `text` names: `normal` or `expert` (case ignored, as upstream's
+/// SWOS.ini reads them).
+fn cpu_tactics(text: &str) -> Result<CpuTactics, String> {
+    match text.to_ascii_lowercase().as_str() {
+        "normal" => Ok(CpuTactics::Normal),
+        "expert" => Ok(CpuTactics::Expert),
+        _ => Err(format!("{text}: not normal or expert")),
+    }
 }
 
 /// The world's setting `text` names: its key, `=`, then `on` or `off` (case ignored, as
@@ -509,6 +525,13 @@ mod tests {
 
     /// A month's index.
     const MARCH: u16 = 2;
+
+    #[test]
+    fn the_cpu_tactics_are_normal_or_expert() {
+        assert_eq!(cpu_tactics("normal"), Ok(CpuTactics::Normal));
+        assert_eq!(cpu_tactics("EXPERT"), Ok(CpuTactics::Expert));
+        assert!(cpu_tactics("improved").is_err());
+    }
 
     #[test]
     fn a_pitch_is_random_a_surface_or_a_month_s_odds() {

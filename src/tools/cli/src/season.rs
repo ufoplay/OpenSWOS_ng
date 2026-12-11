@@ -15,6 +15,7 @@ use openswos_core::career::world_components::CareerSettings;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::table::Line;
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
+use openswos_core::data::CpuTactics;
 use openswos_core::sim::{ModRules, RECORD_LEN, formation_orders};
 use openswos_core::world::CompetitionRef;
 use openswos_game_style::Release;
@@ -94,7 +95,12 @@ pub fn play_season(game: &Game, options: &SeasonOptions) -> Result<Outcome, CliE
         .world
         .competition(&SymbolId(options.competition.clone()))
         .ok_or_else(|| CliError::NoCompetition(options.competition.clone()))?;
-    let table = game.data.tactics().session_table(options.formations);
+    // The game's own formations: a season played through unattended, as upstream's test rigs
+    // and autopilot play it (`TacticsExpert_MatchBegin`).
+    let table = game
+        .data
+        .tactics()
+        .session_table(options.formations, CpuTactics::Normal);
     let orders = formation_orders(&table);
     let mut results = results(&table, &orders, options.mod_rules);
     let mut state = CareerState::fresh();

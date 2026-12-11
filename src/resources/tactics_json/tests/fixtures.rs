@@ -9,8 +9,9 @@ use openswos_tactics_json_resource::{Preset, PresetFile, Release, TacticsJson, T
 use openswos_test_utils::fixtures::{assert_round_trip, list_fixtures};
 use openswos_test_utils::{assets_path, tactics_path};
 
-/// The files upstream ships: the twelve presets, and two more releases of four of them.
-const UPSTREAM_FILES: usize = 20;
+/// The files: upstream's twenty (the twelve presets, and two more releases of four of them),
+/// and the twelve of SWOS 2020's improved set (`world_extract`'s, from upstream's source).
+const FILES: usize = 32;
 
 /// Every built-in tactics file, by file.
 fn all() -> BTreeMap<PresetFile, TacticsJson> {
@@ -52,7 +53,7 @@ fn differing_positions(a: &TeamTactics, b: &TeamTactics) -> usize {
 #[test]
 fn every_file_round_trips_and_names_its_preset() {
     let files = all();
-    assert_eq!(files.len(), UPSTREAM_FILES);
+    assert_eq!(files.len(), FILES);
     for (file, json) in &files {
         assert_eq!(json.id, file.preset.id(), "{file:?}");
         assert_eq!(json.label, file.preset.label(), "{file:?}");
@@ -105,6 +106,29 @@ fn the_releases_differ_where_upstream_says() {
             .name
             .as_bytes()[5],
         b'B'
+    );
+}
+
+#[test]
+fn the_expert_set_names_its_formations_as_swos_2020_does() {
+    let files = all();
+    let names: Vec<String> = Preset::ALL
+        .into_iter()
+        .map(|preset| {
+            let name = get(&files, preset, Release::Expert).name.as_bytes();
+            let end = name
+                .iter()
+                .position(|&byte| byte == 0)
+                .unwrap_or(name.len());
+            String::from_utf8_lossy(&name[..end]).into_owned()
+        })
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "4132", "5131", "4141", "5122", "3232", "4123", "4231", "3313", "4222", "5221", "3241",
+            "4321"
+        ]
     );
 }
 

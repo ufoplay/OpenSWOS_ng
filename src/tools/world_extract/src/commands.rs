@@ -17,6 +17,7 @@ use crate::assemble::world_1996_97;
 use crate::check::{builtin_tactics, game_data};
 use crate::complete::{WORLD_2627_FACTS, WORLD_8485_FACTS, WorldFacts};
 use crate::error::ExtractError;
+use crate::expert_tactics::expert_tactics;
 use crate::extract::committed_files;
 use crate::fetch::{Fetched, WORLD_2627, WORLD_8485, WorldSource, world};
 use crate::game::GameCopy;
@@ -131,6 +132,51 @@ pub fn extract_9697(out: Option<&Path>) -> Result<Extracted, ExtractError> {
     Ok(Extracted {
         dir,
         files: files.iter().count(),
+    })
+}
+
+/// SWOS 2020's improved tactics, extracted and written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtractedTactics {
+    /// Their folder.
+    pub dir: PathBuf,
+    /// Their files.
+    pub files: usize,
+}
+
+impl fmt::Display for ExtractedTactics {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "SWOS 2020's improved tactics extracted from the upstream checkout: {} files written \
+             to {}",
+            self.files,
+            self.dir.display()
+        )
+    }
+}
+
+/// `just tactics_extract_expert`: SWOS 2020's improved tactics extracted again from the
+/// upstream checkout's source ([`expert_tactics`]) and written into `out` (created when
+/// missing), or by default into `data/tactics/` (each `<id>_expert.json` replaced).
+///
+/// # Errors
+///
+/// When the source does not read or holds no such set, or a file cannot be written.
+pub fn extract_expert_tactics(out: Option<&Path>) -> Result<ExtractedTactics, ExtractError> {
+    let files = expert_tactics(&upstream_checkout())?;
+    let dir = out.map_or_else(tactics_path, Path::to_path_buf);
+    std::fs::create_dir_all(&dir).map_err(|source| ExtractError::Write {
+        path: dir.clone(),
+        source,
+    })?;
+    for (file, bytes) in &files {
+        let path = dir.join(file.file_name());
+        std::fs::write(&path, bytes).map_err(|source| ExtractError::Write { path, source })?;
+    }
+    Ok(ExtractedTactics {
+        dir,
+        files: files.len(),
     })
 }
 

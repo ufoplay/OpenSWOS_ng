@@ -15,6 +15,12 @@ world_extract_9697_data:
   {{WORLD_TOOL}} extract-9697
 
 
+# Extracts SWOS 2020's improved tactics (data/tactics/<id>_expert.json) again from the upstream checkout's source (just upstream_fetch first)
+[group('worlds')]
+tactics_extract_expert:
+  {{WORLD_TOOL}} extract-expert-tactics
+
+
 # Downloads World 2026-27's package into target/cache/downloads and checks it against the upstream pin (just upstream_fetch first)
 [group('worlds')]
 world_fetch_2627:

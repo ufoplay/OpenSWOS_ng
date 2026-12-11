@@ -1,5 +1,6 @@
 //! The built-in tactics and their files: `tactics/<id>.json`, plus `<id>_original.json` and
-//! `<id>_dos.json` for the formations whose data has more than one release.
+//! `<id>_dos.json` for the formations whose data has more than one release, and
+//! `<id>_expert.json`, SWOS 2020's improved set of all twelve.
 
 use openswos_common::Tactics;
 use thiserror::Error;
@@ -12,6 +13,9 @@ const ORIGINAL_SUFFIX: &str = "_original";
 
 /// What follows a preset's id in the file of the DOS release's data.
 const DOS_SUFFIX: &str = "_dos";
+
+/// What follows a preset's id in the file of SWOS 2020's improved data.
+const EXPERT_SUFFIX: &str = "_expert";
 
 /// A built-in tactic: one of the twelve slots before the user's, in the engine's order
 /// (upstream `s_presets`, src/tactics_load_json.c; `IDS`, scripts/export_tactics.py).
@@ -162,6 +166,10 @@ pub enum Release {
     /// `<id>_dos.json`: the DOS release's data for those four. It re-tuned 4-4-2, 4-3-3 and
     /// Sweep; its 3-4-3 is the Amiga original's (upstream `SWOS_DOS_TACTICS`).
     Dos,
+    /// `<id>_expert.json`: SWOS 2020's improved set of all twelve, as its own names call them
+    /// (`4132`, …; its "mozq v3" set, upstream src/tactics_expert.c `k_expert`), which the
+    /// CPU tactics option plays.
+    Expert,
 }
 
 impl Release {
@@ -170,6 +178,7 @@ impl Release {
             Self::Shipped => "",
             Self::Original => ORIGINAL_SUFFIX,
             Self::Dos => DOS_SUFFIX,
+            Self::Expert => EXPERT_SUFFIX,
         }
     }
 }
@@ -203,6 +212,7 @@ impl PresetFile {
                 "" => Release::Shipped,
                 ORIGINAL_SUFFIX => Release::Original,
                 DOS_SUFFIX => Release::Dos,
+                EXPERT_SUFFIX => Release::Expert,
                 _ => return None,
             };
             Some(Self { preset, release })
@@ -231,7 +241,12 @@ mod tests {
     #[test]
     fn file_names_round_trip() {
         for preset in Preset::ALL {
-            for release in [Release::Shipped, Release::Original, Release::Dos] {
+            for release in [
+                Release::Shipped,
+                Release::Original,
+                Release::Dos,
+                Release::Expert,
+            ] {
                 let file = PresetFile { preset, release };
                 assert_eq!(PresetFile::parse(&file.file_name()), Some(file));
             }

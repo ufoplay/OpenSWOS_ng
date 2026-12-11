@@ -300,7 +300,7 @@ mod tests {
     use openswos_test_utils::assets_path;
 
     use super::*;
-    use crate::data::PresetTactics;
+    use crate::data::{CpuTactics, PresetTactics};
     use crate::fixture::tactics;
     use crate::match_engine::bench::place_player;
     use crate::match_engine::input::PlayerInput;
@@ -328,7 +328,7 @@ mod tests {
     fn session_table() -> Vec<TeamTactics> {
         PresetTactics::new(tactics())
             .expect("every preset")
-            .session_table(Release::Amiga)
+            .session_table(Release::Amiga, CpuTactics::Normal)
     }
 
     /// The records of England's clubs `CLUBS`.

@@ -16,7 +16,7 @@ use match_harness::{
     Setting, WorldSetting, alike_states, match_setup, state_extra, upstream_state,
 };
 use openswos_common::{ByteWriter, Importer};
-use openswos_core::data::PresetTactics;
+use openswos_core::data::{CpuTactics, PresetTactics};
 use openswos_core::match_engine::input::PlayerInput;
 use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::state::{Generators, MatchState, Shape, Tiers};
@@ -70,7 +70,7 @@ fn england() -> Vec<[u8; RECORD_LEN]> {
 fn session_tactics() -> (Vec<TeamTactics>, [[u8; TACTICS_RECORD]; TACTICS_SLOTS]) {
     let presets = PresetTactics::new(read_folder(&tactics_path()).expect("the built-in tactics"))
         .expect("every preset");
-    let table = presets.session_table(Release::Amiga);
+    let table = presets.session_table(Release::Amiga, CpuTactics::Normal);
     let records = std::array::from_fn(|slot| {
         let mut writer = ByteWriter::new();
         table.get(slot).expect("a slot").write(&mut writer);

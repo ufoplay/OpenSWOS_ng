@@ -17,7 +17,7 @@ use openswos_world_package_resource::RULES_FOLDER;
 use openswos_world_rules_resource::{RulesFile, TeamFiles};
 
 pub use rosters::{Roster, RosterTeam, Rosters, TeamRef};
-pub use tactics::{PresetTactics, TACTICS_FOLDER};
+pub use tactics::{CpuTactics, PresetTactics, TACTICS_FOLDER};
 
 use crate::validation::{Field, Invalid, Location, Problem, Problems};
 use crate::world::{CompetitionRef, CupRef, Slot, TournamentRef, World};

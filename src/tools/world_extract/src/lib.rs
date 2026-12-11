@@ -12,6 +12,7 @@
 //! - [`diff`]: how a package's files differ from the ones kept for it (the committed files,
 //!   the completion's committed digests), for the re-extraction tests;
 //! - [`output`]: where packages go (`target/cache/worlds/`), and writing them;
+//! - [`expert_tactics`]: SWOS 2020's improved tactics, from upstream's source (`data/tactics/`);
 //! - [`commands`]: the commands, whole.
 
 pub mod assemble;
@@ -21,6 +22,7 @@ pub mod complete;
 pub mod diff;
 pub(crate) mod draws;
 pub mod error;
+pub mod expert_tactics;
 pub mod extract;
 pub mod fetch;
 pub mod game;

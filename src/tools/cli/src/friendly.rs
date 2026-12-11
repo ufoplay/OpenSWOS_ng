@@ -9,6 +9,7 @@ use std::path::Path;
 use openswos_common::Exporter;
 use openswos_core::career::options::GameOptions;
 use openswos_core::competition::results::Played;
+use openswos_core::data::CpuTactics;
 use openswos_core::match_engine::input::PlayerInput;
 use openswos_core::match_engine::rules::PitchSurface;
 use openswos_core::match_engine::state::Generators;
@@ -83,6 +84,9 @@ pub struct MatchOptions {
     /// The SWOS 96/97 Mod's rules the world plays (the computer's line-ups and cards, the
     /// stoppage time).
     pub mod_rules: ModRules,
+    /// The built-in formations the teams play: the game's own or SWOS 2020's improved set
+    /// (upstream's `[gameplay] cpu_tactics`, a match off line).
+    pub cpu_tactics: CpuTactics,
 }
 
 /// A friendly played.
@@ -113,7 +117,7 @@ pub fn play_match(game: &Game, options: &MatchOptions) -> Result<MatchPlayed, Cl
     let tactics = game
         .data
         .tactics()
-        .session_table(options.style.formations());
+        .session_table(options.style.formations(), options.cpu_tactics);
     let fixture = friendly_game(options.pitch.globals(), options.substitutes)?;
     let [top, bottom] = &records;
     let friendly = Friendly {
