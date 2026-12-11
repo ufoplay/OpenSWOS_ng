@@ -6,7 +6,8 @@
 //! `kick_off_friendly`, then played on both sides to the match's end with no stick moved
 //! (upstream's whole-match rig on an idle script, its last frame's state kept; `play_within`):
 //! the frames played, the states at the end and the result alike. Three minutes a match (the
-//! shortest game).
+//! shortest game). A season's pitch of a month past its odds (ours refuses, upstream reads past
+//! its table) is left out.
 #![cfg(not(oracle_unavailable))]
 
 mod match_harness;
@@ -19,8 +20,9 @@ use openswos_common::{ByteWriter, Importer};
 use openswos_core::data::{CpuTactics, PresetTactics};
 use openswos_core::match_engine::input::PlayerInput;
 use openswos_core::match_engine::rules::MatchRules;
+use openswos_core::match_engine::start::StartError;
 use openswos_core::match_engine::state::{Generators, MatchState, Shape, Tiers};
-use openswos_core::played::friendly::{Friendly, kick_off_friendly};
+use openswos_core::played::friendly::{Friendly, FriendlyError, kick_off_friendly};
 use openswos_core::played::{friendly_game, play_within, played_result};
 use openswos_core::sim::{Day, ModRules, RECORD_LEN};
 use openswos_game_style::{Amiga50Hz, Dos70Hz, GameStyle, Release};
@@ -116,7 +118,12 @@ proptest! {
             stoppage: None,
             long_bench: None,
         };
-        let (mut played, _) = kick_off_friendly(&friendly).expect("kicked off");
+        let kicked = kick_off_friendly(&friendly);
+        prop_assume!(
+            !matches!(kicked, Err(FriendlyError::Start(StartError::PastMonths(_)))),
+            "a month past the season's odds"
+        );
+        let (mut played, _) = kicked.expect("kicked off");
         // Upstream's: the state and rules before the set-up as `InitAndPlayGame` leaves them.
         let mut state = MatchState::at_start(Shape::default());
         state.generators = generators;
