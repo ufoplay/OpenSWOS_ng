@@ -671,7 +671,10 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         end_cup_round(
             competition,
             tournament,
-            |bytes| held.loaded(bytes),
+            (
+                |bytes| held.loaded(bytes),
+                &mut StateHooks::new(&mut *self.play.hooks, state),
+            ),
             self.rng,
         )?;
         Ok(true)

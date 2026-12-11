@@ -408,7 +408,12 @@ fn play_cup<N, R: CareerSquads>(
         (sides, CUP_MATCH, &stats),
         game,
     )?;
-    end_cup_round(competition, tournament, play.teams, rng)?;
+    end_cup_round(
+        competition,
+        tournament,
+        (play.teams, &mut StateHooks::new(&mut *play.hooks, state)),
+        rng,
+    )?;
     Ok(())
 }
 

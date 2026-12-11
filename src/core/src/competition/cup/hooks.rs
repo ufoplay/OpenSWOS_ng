@@ -58,6 +58,10 @@ pub trait CupHooks {
 
     /// The next round's size halved (upstream `WorldPlayoff_RoundSize`).
     fn round_sized(&mut self, _competition: &mut RunningCompetition) {}
+
+    /// The cup won by the club of team word `winner`, its result code just set (upstream
+    /// `DIY_PlayCupMatchAndAdvance`'s winner: `UefaPrize_CupWon`).
+    fn cup_won(&mut self, _competition: &RunningCompetition, _winner: u16) {}
 }
 
 /// A world of no knockout components: the engine's play alone.
@@ -103,6 +107,10 @@ pub(crate) mod testing {
             self.calls
                 .push(format!("sized {}", competition.match_pairs_per_round()));
         }
+
+        fn cup_won(&mut self, _: &RunningCompetition, winner: u16) {
+            self.calls.push(format!("won {winner:04x}"));
+        }
     }
 }
 
@@ -127,6 +135,7 @@ mod tests {
         );
         hooks.round_arranged(&mut competition);
         hooks.round_sized(&mut competition);
+        hooks.cup_won(&competition, 1);
         assert_eq!(competition, before);
         assert_eq!(rng, Rng::default());
     }

@@ -19,14 +19,13 @@ use super::season_extra::SeasonExtras;
 use super::selection::SELECTED_TEAMS;
 use super::squads::SquadsState;
 use super::uefa_qualifying::UefaQualifying;
+use super::world_components::WorldSession;
 use super::world_money::MoneyState;
-use crate::competition::first_season_cup::FirstSeasonCupState;
 use crate::competition::league_playoffs::StageBanks;
 use crate::competition::league_playoffs::season_end::SeasonEndState;
-use crate::competition::level_cup::LevelCupState;
 use crate::competition::national_cups::CupsState;
+use crate::competition::slot_cups::SlotCupsState;
 use crate::competition::states::StatesState;
-use crate::competition::super_cup::SuperCupState;
 use crate::competition::team_pool::TeamPools;
 use crate::competition::uefa_coef::{Coefficients, Holders};
 use crate::competition::value::Prices;
@@ -88,17 +87,14 @@ pub struct WorldParts {
     pub season_end: SeasonEndState,
     /// The world's seasons and its national cups' state (`g_worldCups`).
     pub cups: CupsState,
-    /// Its level's cup (`g_worldCupD`).
-    pub level_cup: LevelCupState,
-    /// Its Super Cups (`g_worldSuperCup`).
-    pub super_cups: SuperCupState,
+    /// Its cups of the play-offs' slot: its level's cup, its Super Cups, its first season's cup
+    /// (`g_worldCupD`, `g_worldSuperCup`, `g_ic2026`).
+    pub slot_cups: SlotCupsState,
     /// The cups' summary (`g_cupRecord`).
     pub summary: CupSummary,
     /// The European cups' title holders (`_euroCupTitleHolderTeamId`,
     /// `_cupWinnersCupTitleHolderTeamId`, `_uefaCupTitleHolderTeamId`).
     pub title_holders: Holders,
-    /// Its first season's cup (`g_ic2026`).
-    pub first_season_cup: FirstSeasonCupState,
     /// Its other confederations' cups (`CT_ST`, `CT_ED`, `g_contiMainCup` and the engine's
     /// session state).
     pub conti: ContiSeason,
@@ -110,6 +106,9 @@ pub struct WorldParts {
     pub season_extras: SeasonExtras,
     /// Its calendar's retired rows' contest names (`s_retired`).
     pub retired_rows: RetiredRows,
+    /// What its components keep between a session's calls, never saved (upstream's statics a
+    /// load leaves).
+    pub session: WorldSession,
 }
 
 /// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,

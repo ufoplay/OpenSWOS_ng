@@ -19,6 +19,8 @@ use super::squads::extras::TeamExtras;
 use super::squads::{BTeamError, ExtrasCache, Replacements, WorldSquads};
 use super::state::{CareerState, CareerStateError};
 use super::world_money::{FairPlay, PrizeState};
+use crate::competition::level_cup::LevelCupSession;
+use crate::competition::slot_cups::SlotHolders;
 use crate::competition::super_cup::SuperCups;
 use crate::competition::world_playoff::{StageTitles, TitlesRead};
 use crate::world::World;
@@ -27,12 +29,21 @@ use crate::world::World;
 /// its season's record only.
 const CAREER_GAME: u16 = 4;
 
-/// What a world's components keep between a session's calls, never saved: the squads of 30's
-/// copies of the team files' players past their 16.
-#[derive(Debug, Default)]
+/// What a world's components keep between a session's calls, never saved (upstream's statics a
+/// load leaves; [`WorldParts::session`](super::state::WorldParts::session)): the squads of 30's
+/// copies of the team files' players past their 16, the career's slots' holders, the level
+/// cup's session, the places of the play-off's round laid out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WorldSession {
     /// The squads of 30's kept copies (`SquadExtras_Changed` works them out again).
     pub extras: ExtrasCache,
+    /// What holds the career's play-offs' and league cup's slots (`_diyCompetitionPtr`,
+    /// `_tertiaryCompetitionPtr` as the slots' cups set them).
+    pub holders: SlotHolders,
+    /// What last season's end left for the level cup's draw (`s_end`, `s_ranked`).
+    pub level_cup: LevelCupSession,
+    /// The places of the career club's play-off's round laid out (`s_pairs`).
+    pub pairs: i32,
 }
 
 /// The player's settings a world's career begins with: the Mod's money's switches (none in a
@@ -48,7 +59,7 @@ pub struct CareerSettings {
 }
 
 /// A world's components in a career's session: the world, the career's params, the player's
-/// settings, the world's team files' players past their 16, the session's kept state.
+/// settings, the world's team files' players past their 16.
 pub struct WorldComponents<'a, X> {
     /// The world.
     pub world: &'a World,
@@ -58,14 +69,27 @@ pub struct WorldComponents<'a, X> {
     pub settings: CareerSettings,
     /// The team files' players past their 16.
     pub extras: &'a X,
-    /// The session's kept state.
-    pub session: &'a mut WorldSession,
 }
 
+impl<X> Clone for WorldComponents<'_, X> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<X> Copy for WorldComponents<'_, X> {}
+
 impl<X: TeamExtras> WorldComponents<'_, X> {
-    /// The world's squads of 30 over the session's copies.
-    fn squads(&mut self) -> WorldSquads<'_, X> {
-        WorldSquads::new(self.extras, &mut self.session.extras)
+    /// `run` with the world's squads of 30 over the session's copies, out of `state` meanwhile.
+    fn with_squads<T>(
+        &self,
+        state: &mut CareerState,
+        run: impl FnOnce(&mut WorldSquads<'_, X>, &mut CareerState) -> T,
+    ) -> T {
+        let mut cache = std::mem::take(&mut state.world.session.extras);
+        let ran = run(&mut WorldSquads::new(self.extras, &mut cache), state);
+        state.world.session.extras = cache;
+        ran
     }
 }
 
@@ -128,7 +152,11 @@ fn super_cup_line<'a>(world: &'a World, state: &CareerState, uefa: bool) -> Opti
     let cups = SuperCups {
         data: world.super_cups()?,
     };
-    cups.record_line(&state.world.super_cups, state.world.cups.seasons, uefa)
+    cups.record_line(
+        &state.world.slot_cups.super_cup,
+        state.world.cups.seasons,
+        uefa,
+    )
 }
 
 impl<X> WorldComponents<'_, X> {
@@ -184,9 +212,7 @@ impl<X: TeamExtras> CareerComponents for WorldComponents<'_, X> {
         let parts = &mut state.world;
         parts.pools = Default::default();
         parts.cups = Default::default();
-        parts.level_cup = Default::default();
-        parts.super_cups = Default::default();
-        parts.first_season_cup = Default::default();
+        parts.slot_cups = Default::default();
         parts.summary = Default::default();
         parts.coefficients.reset();
         parts.qualifying.state.mark = 0;
@@ -198,9 +224,10 @@ impl<X: TeamExtras> CareerComponents for WorldComponents<'_, X> {
             parts.money.fair_play = FairPlay::new_career(finance.financial_fair_play);
         }
         parts.squads.replacements = Replacements::new_career(settings.replacements_from_squad);
-        let mut squads = self.squads();
-        squads.reset(&mut state.world.squads);
-        squads.reset_call_ups(&mut state.world.squads);
+        self.with_squads(state, |squads, state| {
+            squads.reset(&mut state.world.squads);
+            squads.reset_call_ups(&mut state.world.squads);
+        });
         let parts = &mut state.world;
         parts.stage_banks = Default::default();
         parts.season_end.promedio = Default::default();
@@ -229,7 +256,9 @@ impl<X: TeamExtras> CareerComponents for WorldComponents<'_, X> {
 
     fn season_ended(&mut self, state: &mut CareerState, rng: &mut Rng) -> Result<(), BTeamError> {
         let (params, numbering) = (self.params, self.world.team_numbering());
-        self.squads().return_all(state, (params, numbering), rng)
+        self.with_squads(state, |squads, state| {
+            squads.return_all(state, (params, numbering), rng)
+        })
     }
 }
 
@@ -267,7 +296,6 @@ mod tests {
     fn a_career_s_start_resets_the_world_s_parts_as_its_settings_say() {
         let world = World::from_package(&package()).expect("a valid world");
         let params = CareerParams::default();
-        let mut session = WorldSession::default();
         let mut state = career();
         let parts = &mut state.world;
         parts.keepers = KeeperDraws { seed: 9 };
@@ -298,7 +326,6 @@ mod tests {
                 financial_fair_play: true,
             })),
             extras: &NoExtras,
-            session: &mut session,
         };
         components.career_started(&mut state);
         let parts = &state.world;
@@ -317,7 +344,6 @@ mod tests {
     fn a_world_without_the_money_keeps_its_own() {
         let world = World::from_package(&package()).expect("a valid world");
         let params = CareerParams::default();
-        let mut session = WorldSession::default();
         let mut state = career();
         state.world.money.prizes.season = 4;
         let kept = state.world.money;
@@ -326,7 +352,6 @@ mod tests {
             params: &params,
             settings: settings(None),
             extras: &NoExtras,
-            session: &mut session,
         }
         .career_started(&mut state);
         assert_eq!(state.world.money, kept);
@@ -336,14 +361,12 @@ mod tests {
     fn no_stage_title_without_a_play_off() {
         let world = World::from_package(&package()).expect("a valid world");
         let params = CareerParams::default();
-        let mut session = WorldSession::default();
         let mut state = career();
         let mut components = WorldComponents {
             world: &world,
             params: &params,
             settings: settings(None),
             extras: &NoExtras,
-            session: &mut session,
         };
         assert_eq!(components.stage_titles(&state), 0);
         assert!(!components.own_first_season(&mut state));
@@ -356,14 +379,12 @@ mod tests {
     fn a_world_without_its_trophies_adds_none_to_the_record() {
         let world = World::from_package(&package()).expect("a valid world");
         let params = CareerParams::default();
-        let mut session = WorldSession::default();
         let state = career();
         let components = WorldComponents {
             world: &world,
             params: &params,
             settings: settings(None),
             extras: &NoExtras,
-            session: &mut session,
         };
         assert_eq!(components.record_facts(&state), RecordFacts::default());
         let facts = RecordFacts {
@@ -381,7 +402,6 @@ mod tests {
     fn the_titles_lines_are_a_club_career_s_only() {
         let world = World::from_package(&package()).expect("a valid world");
         let params = CareerParams::default();
-        let mut session = WorldSession::default();
         let mut state = career();
         let season = usize::from(state.scalars.current_season_showing);
         state.world.season_extras.add(season, b"CUP", 1);
@@ -390,7 +410,6 @@ mod tests {
             params: &params,
             settings: settings(None),
             extras: &NoExtras,
-            session: &mut session,
         };
         state.scalars.game_type = CAREER_GAME + 1;
         components.record_lines(&mut state).expect("written");

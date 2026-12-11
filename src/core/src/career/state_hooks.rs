@@ -42,6 +42,8 @@ pub trait CareerCupHooks {
     fn round_arranged(&mut self, career: &mut CareerState, competition: &mut RunningCompetition);
     /// [`CupHooks::round_sized`].
     fn round_sized(&mut self, career: &mut CareerState, competition: &mut RunningCompetition);
+    /// [`CupHooks::cup_won`].
+    fn cup_won(&mut self, career: &mut CareerState, competition: &RunningCompetition, winner: u16);
 }
 
 impl<H: CupHooks> CareerCupHooks for H {
@@ -78,6 +80,10 @@ impl<H: CupHooks> CareerCupHooks for H {
 
     fn round_sized(&mut self, _: &mut CareerState, competition: &mut RunningCompetition) {
         CupHooks::round_sized(self, competition);
+    }
+
+    fn cup_won(&mut self, _: &mut CareerState, competition: &RunningCompetition, winner: u16) {
+        CupHooks::cup_won(self, competition, winner);
     }
 }
 
@@ -119,6 +125,10 @@ impl CupHooks for StateHooks<'_> {
 
     fn round_sized(&mut self, competition: &mut RunningCompetition) {
         self.hooks.round_sized(self.career, competition);
+    }
+
+    fn cup_won(&mut self, competition: &RunningCompetition, winner: u16) {
+        self.hooks.cup_won(self.career, competition, winner);
     }
 }
 
@@ -369,6 +379,10 @@ mod tests {
         fn round_sized(&mut self, career: &mut CareerState, _: &mut RunningCompetition) {
             career.scalars.season_playing += 1;
         }
+
+        fn cup_won(&mut self, career: &mut CareerState, _: &RunningCompetition, _: u16) {
+            career.scalars.season_playing += 1;
+        }
     }
 
     #[test]
@@ -389,9 +403,10 @@ mod tests {
         CupHooks::tie_decided(&mut hooks, &competition, tie);
         CupHooks::round_arranged(&mut hooks, &mut competition);
         CupHooks::round_sized(&mut hooks, &mut competition);
+        CupHooks::cup_won(&mut hooks, &competition, 2);
         let winner = CupHooks::level_winner(&mut hooks, &competition, (1, 2));
         assert_eq!(winner, Some(TieSide::Second));
-        assert_eq!(career.scalars.season_playing, 5);
+        assert_eq!(career.scalars.season_playing, 6);
     }
 
     #[test]

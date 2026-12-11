@@ -535,8 +535,8 @@ pub fn play_cup_match(
     rng: &mut Rng,
 ) -> Result<CupFixture, CupPlayError> {
     let played = decide_cup_match(competition, tournament, (results, &mut *hooks), rng)?;
-    record_cup_match(competition, tournament, &played, hooks)?;
-    end_cup_round(competition, tournament, teams, rng)?;
+    record_cup_match(competition, tournament, &played, &mut *hooks)?;
+    end_cup_round(competition, tournament, (teams, hooks), rng)?;
     Ok(played.fixture)
 }
 
@@ -664,8 +664,8 @@ pub fn record_cup_match(
 
 /// A round's end after its last match ([`play_cup_match`]'s last part): the eliminated teams no
 /// computer controls counted off (by `teams`), the undecided ties counted, the next round's
-/// draw made by `rng`; at the cup's end (or a stage's, `tournament` telling) its winner; none
-/// while the round runs.
+/// draw made by `rng`; at the cup's end (or a stage's, `tournament` telling) its winner, told to
+/// `hooks`; none while the round runs.
 ///
 /// # Errors
 ///
@@ -673,7 +673,7 @@ pub fn record_cup_match(
 pub fn end_cup_round(
     competition: &mut RunningCompetition,
     tournament: &mut TournamentState,
-    teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
+    (teams, hooks): (impl Fn(TeamBytes) -> Option<LoadedTeam>, &mut dyn CupHooks),
     rng: &mut Rng,
 ) -> Result<(), CupPlayError> {
     if competition.round_complete() == 0 {
@@ -712,6 +712,7 @@ pub fn end_cup_round(
     };
     let (slot, _) = bracket_team(competition, winner)?;
     competition.set_result_code(i16::from_be_bytes(competition.cup_team(slot)));
+    hooks.cup_won(competition, team_word(competition, slot));
     Ok(())
 }
 
@@ -1432,6 +1433,7 @@ pub(crate) mod tests {
                 "arranged 2",
                 "sized 1",
                 "round 1: 0000 v 0002, second won false",
+                "won 0000",
             ]
         );
     }

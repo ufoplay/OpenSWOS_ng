@@ -45,9 +45,11 @@ use super::state::{
     Parked, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams, WorldParts,
 };
 use super::uefa_qualifying::UefaQualifying;
+use super::world_components::WorldSession;
 use crate::competition::league_playoffs::season_end::SeasonEndState;
 use crate::competition::rules_library::Knockouts;
 use crate::competition::running::{NAME_LEN, NAME_POINTER, NAMED};
+use crate::competition::slot_cups::SlotCupsState;
 use crate::competition::tournament::STATE_LEN;
 use crate::competition::world_playoff::UnknownKind;
 use crate::sim::{CAREER_RECORD_LEN, ModRules, RECORD_LEN};
@@ -508,14 +510,14 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
         world_cups: own.then(|| cups::cups(&state.world.cups)),
         world_cupd: world
             .level_cup
-            .then(|| cups::level_cup(&state.world.level_cup)),
-        world_supercup: cups::super_cups(&state.world.super_cups, world.super_cups),
+            .then(|| cups::level_cup(&state.world.slot_cups.level_cup)),
+        world_supercup: cups::super_cups(&state.world.slot_cups.super_cup, world.super_cups),
         cup_record: cups::cup_record(&state.world.summary),
         world_playoff: play_offs::play_off(&state.world.play_off),
         stage_titles: play_offs::stage_titles(&state.world.stage_titles),
         euro_title_holders: own.then(|| cups::title_holders(&state.world.title_holders)),
         season_winners: play_offs::season_winners(&state.world.season_end.winners),
-        ic2026: cups::first_season_cup(&state.world.first_season_cup),
+        ic2026: cups::first_season_cup(&state.world.slot_cups.first_season_cup),
         retired_rows: rows::retired_rows(&state.world.retired_rows),
         season_extra_lines: rows::season_extra_lines(&state.world.season_extras),
         uefa_coef: uefa::uefa_coef(&state.world.coefficients),
@@ -783,11 +785,13 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
                 winners: play_offs::load_season_winners(save.season_winners.as_ref()),
             },
             cups: cups::load_cups(save.world_cups.as_ref()),
-            level_cup: cups::load_level_cup(save.world_cupd.as_ref())?,
-            super_cups: cups::load_super_cups(save.world_supercup.as_ref())?,
+            slot_cups: SlotCupsState {
+                level_cup: cups::load_level_cup(save.world_cupd.as_ref())?,
+                super_cup: cups::load_super_cups(save.world_supercup.as_ref())?,
+                first_season_cup: cups::load_first_season_cup(save.ic2026.as_ref())?,
+            },
             summary: cups::load_cup_record(save.cup_record.as_ref()),
             title_holders: cups::load_title_holders(save.euro_title_holders.as_ref()),
-            first_season_cup: cups::load_first_season_cup(save.ic2026.as_ref())?,
             conti: conti::load_conti(save.conti_holders.as_ref(), save.conti_edition.as_ref()),
             coefficients: uefa::load_uefa_coef(save.uefa_coef.as_ref()),
             qualifying: {
@@ -806,6 +810,7 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
             states: pools::load_state_pools(save.state_pools.as_ref()),
             season_extras: rows::load_season_extra_lines(save.season_extra_lines.as_deref()),
             retired_rows: rows::load_retired_rows(save.retired_rows.as_deref()),
+            session: WorldSession::default(),
         },
     };
     if let Some(rows) = &save.stage_standings {
