@@ -495,6 +495,8 @@ mod tests {
             [1, 1, 0, 0, 0, 1, 0, 9, 9, 9, 9],
             "the club's match, its side the first"
         );
+        // Its stride past upstream's buffer: the next entry's walk refused.
+        career.scalars.team_selection_key_cache[2..4].copy_from_slice(&u16::MAX.to_le_bytes());
         career.scalars.team_selection_key_cache_count = 2;
         let mut host = StateHost::new(&mut no_host, &mut career);
         assert_eq!(
