@@ -208,10 +208,10 @@ const WINNER: u16 = 0x5021;
 /// The championship's qualified team, the World Cup's host.
 const QUALIFIED: [u16; 2] = [0x5030, 0x5031];
 
-/// A classic world's cases' seasons (its cycles': the first, the second, the third, past the
-/// last) and World Cup hosts (another continent's, none, the case's holder, a European), by the
-/// case's turn of [`FLAGS`].
-const CLASSIC: [(u16, u16); 4] = [(0, 0x5308), (5, 0xFFFF), (9, 0x5031), (14, 0x5017)];
+/// A classic world's cases' seasons (its cycles': the first, the second's first, its holder no
+/// longer the world's, the third, past the last) and World Cup hosts (another continent's, none,
+/// the case's holder, a European), by the case's turn of [`FLAGS`].
+const CLASSIC: [(u16, u16); 4] = [(0, 0x5308), (4, 0xFFFF), (9, 0x5031), (14, 0x5017)];
 
 /// Upstream's halt for a league of no real rounds.
 const NOT_ROUNDS: u16 = 0x1313;
