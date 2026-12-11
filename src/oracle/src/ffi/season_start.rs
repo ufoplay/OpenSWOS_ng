@@ -11,6 +11,7 @@ use super::bindings::diy_competition_c as diy;
 use super::bindings::season_extra_c as extra;
 use super::bindings::swos_data_typed_stubs_c as typed;
 use super::bindings::teams_c as teams;
+use super::bindings::world_finance_c as finance;
 use super::career::{CONTI_TIER, TEAM_LEN, set_selected};
 
 /// Whether a world's UEFA prizes pay the season's European term (`UefaPrize_SkipSeasonStartTerm`):
@@ -24,9 +25,13 @@ static mut EUROPEAN: [u8; 2] = [0; 2];
 /// Whether a world's UEFA prizes pay the season's European term of the cup of index `index`
 /// (src/world_finance.c `UefaPrize_SkipSeasonStartTerm`): the test's.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn UefaPrize_SkipSeasonStartTerm(_index: u16) -> i32 {
-    // SAFETY: a plain read of a global the lock's holder owns.
-    i32::from(unsafe { PRIZES_PAY })
+pub(crate) extern "C-unwind" fn UefaPrize_SkipSeasonStartTerm(index: u16) -> i32 {
+    // SAFETY: upstream's on its own state (Europe 1984-85's money); a plain read of a global the
+    // lock's holder owns.
+    super::stubs::world_8485(
+        || unsafe { finance::upstream_UefaPrize_SkipSeasonStartTerm(index) },
+        i32::from(unsafe { PRIZES_PAY }),
+    )
 }
 
 /// A world club's own players past its 16 taken into the squad at a season's start
@@ -127,14 +132,20 @@ pub(crate) extern "C-unwind" fn SuperCup_SeasonStart() {}
 pub(crate) extern "C-unwind" fn CupRecord_SeasonStart() {}
 
 /// A world's financial fair play before the season's money (src/world_finance.c
-/// `Ffp_SeasonStartBefore`): none in the oracle's worlds.
+/// `Ffp_SeasonStartBefore`): upstream's while Europe 1984-85 is the world played, else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn Ffp_SeasonStartBefore() {}
+pub(crate) extern "C-unwind" fn Ffp_SeasonStartBefore() {
+    // SAFETY: upstream's on the career's globals.
+    super::stubs::world_8485(|| unsafe { finance::upstream_Ffp_SeasonStartBefore() }, ());
+}
 
-/// A world's financial fair play after the season's money (`Ffp_SeasonStartAfter`): none in the
-/// oracle's worlds.
+/// A world's financial fair play after the season's money (`Ffp_SeasonStartAfter`): upstream's
+/// while Europe 1984-85 is the world played, else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn Ffp_SeasonStartAfter() {}
+pub(crate) extern "C-unwind" fn Ffp_SeasonStartAfter() {
+    // SAFETY: upstream's on the career's globals.
+    super::stubs::world_8485(|| unsafe { finance::upstream_Ffp_SeasonStartAfter() }, ());
+}
 
 /// A club taken on (src/squad_extras.c `SquadExtras_ClubLoaded`): none in the oracle's worlds.
 #[unsafe(no_mangle)]
@@ -257,9 +268,13 @@ pub(crate) extern "C-unwind" fn CupD_Reset() {}
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn CupRecord_Reset() {}
 
-/// A new career's reset (src/world_finance.c `Ffp_NewCareer`: a world's financial fair play begun again): none in the oracle's worlds.
+/// A new career's reset (src/world_finance.c `Ffp_NewCareer`: a world's financial fair play
+/// begun again): upstream's while Europe 1984-85 is the world played, else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn Ffp_NewCareer() {}
+pub(crate) extern "C-unwind" fn Ffp_NewCareer() {
+    // SAFETY: upstream's on its own state.
+    super::stubs::world_8485(|| unsafe { finance::upstream_Ffp_NewCareer() }, ());
+}
 
 /// A new career's reset (src/mod_hooks.c `ModHooks_CareerNew`: a career mod's new career (mods are out of scope)): none in the oracle's worlds.
 #[unsafe(no_mangle)]
@@ -354,9 +369,13 @@ pub(crate) extern "C-unwind" fn SeasonExtra_Freeze(season: i32, name: *const u8,
     0
 }
 
-/// A new career's reset (src/world_finance.c `UefaPrize_NewCareer`: a world's UEFA prizes none reached): none in the oracle's worlds.
+/// A new career's reset (src/world_finance.c `UefaPrize_NewCareer`: a world's UEFA prizes none
+/// reached): upstream's while Europe 1984-85 is the world played, else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn UefaPrize_NewCareer() {}
+pub(crate) extern "C-unwind" fn UefaPrize_NewCareer() {
+    // SAFETY: upstream's on its own state.
+    super::stubs::world_8485(|| unsafe { finance::upstream_UefaPrize_NewCareer() }, ());
+}
 
 /// A new career's reset (src/world_playoff.c `WorldPlayoff_ResetStageTitles`: a world's play-offs' stage titles none): none in the oracle's worlds.
 #[unsafe(no_mangle)]

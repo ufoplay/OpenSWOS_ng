@@ -2,13 +2,13 @@
 //! career after its match, a sacked manager's season, the season's end, the next season (and a
 //! national coach's steps at the hubs, [`national`]), compared.
 
+use crate::season_harness::finishes;
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_core::career::continue_career::retire;
 use openswos_core::career::europe::EuropeanSeeds;
 use openswos_core::career::new_season::primary_country;
 use openswos_core::career::session::{self, FlowCall};
 use openswos_oracle::play::SeasonOwn;
-use season_harness::finishes;
 
 use super::day::{Recorded, career_world, day_on_ours, flow_on_ours, next_season_on_ours};
 use super::national;
@@ -17,34 +17,38 @@ use super::*;
 /// A national squad's places (upstream's autopilot calls up while `_careerNumPlayers < 20`).
 const SQUAD: u16 = 20;
 
+/// Financial fair play's memo's message (src/world_finance.c `ffp_memo`: message 1's lines its
+/// own).
+const FAIR_PLAY_MEMO: u16 = 1;
+
 /// A golden career's run: its manager sacked after the match of its first season's day
 /// `sack`, when given (as the chairman sacks him: `_youreSacked` set); its seasons played; its
 /// first season the career's last when `retiring` (the manager retired at its end); its manager
 /// his nation's coach when `national` (`SWOS_TEST_NATIONAL_JOB`: its offer considered at the
 /// first season's hub that has offers, accepted at the first season's end).
-pub(super) struct Run {
+pub struct Run {
     /// The first season's day its manager is sacked after.
-    pub(super) sack: Option<usize>,
+    pub sack: Option<usize>,
     /// Its seasons played.
-    pub(super) seasons: usize,
+    pub seasons: usize,
     /// Its first season the career's last.
-    pub(super) retiring: bool,
+    pub retiring: bool,
     /// Its manager his nation's coach.
-    pub(super) national: bool,
+    pub national: bool,
 }
 
 /// How far a golden career went: its seasons ended, its sackings, its manager retired, its
 /// manager a national coach at its end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Went {
+pub struct Went {
     /// Its seasons ended.
-    pub(super) seasons: usize,
+    pub seasons: usize,
     /// Its sackings.
-    pub(super) sackings: usize,
+    pub sackings: usize,
     /// Its manager retired.
-    pub(super) retired: bool,
+    pub retired: bool,
     /// Its manager a national coach at its end.
-    pub(super) national: bool,
+    pub national: bool,
 }
 
 /// Golden club `club`'s career, case `index`, the contests' empty lists `empty`, as `run` says:
@@ -52,7 +56,7 @@ pub(super) struct Went {
 /// seasons' end (or the career's): NEXT MATCH (the day, the career after its match, a sacked
 /// manager's season played out), FINISH SEASON, CONTINUE CAREER (the next season; after the
 /// career's last, the manager retired).
-pub(super) fn golden_career(
+pub fn golden_career(
     oracle: &mut Oracle,
     golden: &Golden,
     (club_label, index): ((&str, &[u8]), usize),
@@ -60,7 +64,7 @@ pub(super) fn golden_career(
 ) -> Went {
     let params = CareerParams::default();
     let last = params.unsigned(UnsignedKnob::NumSeasons).wrapping_sub(1);
-    let club = club_of(&golden.files, club_label);
+    let club = golden.club(club_label);
     let setting = golden.setting(club, index, empty);
     let name = format!("{} {}", club_label.0, String::from_utf8_lossy(club_label.1));
     // Upstream's stub answers whether a simulated match's statuses apply as upstream's own rule
@@ -95,7 +99,7 @@ pub(super) fn golden_career(
         if season_hub && run.national && club_coach && offers && !considered {
             considered = true;
             let id = format!("{at}, day {day}, considered");
-            carried = national::considered(oracle, &setting, (&carried, &id));
+            carried = national::considered(oracle, (golden, &setting), (&carried, &id));
             continue;
         }
         if season_hub && short {
@@ -115,7 +119,7 @@ pub(super) fn golden_career(
         {
             taken = true;
             let id = format!("{at}, accepted");
-            carried = national::accepted(oracle, &setting, (&carried, &id));
+            carried = national::accepted(oracle, (golden, &setting), (&carried, &id));
         }
         match action {
             HubAction::NextMatch => {
@@ -172,7 +176,7 @@ pub(super) fn golden_career(
                 if carried.state.scalars.current_season_showing == last {
                     retired(
                         oracle,
-                        setting.club,
+                        (golden, setting.club),
                         (&setting, (&carried, &format!("{at}, retired"))),
                     );
                     return Went {
@@ -240,9 +244,13 @@ fn match_day(
 ) -> Played {
     let session = ((false, false, false, false), season_harness::SEASONAL);
     let mut recorded = Recorded::default();
-    let (outcome, mut played) = play_continued(oracle, setting, carried, autopiloted, |ours| {
-        day_on_ours(ours, (golden, classes), &mut recorded)
-    });
+    let (outcome, mut played) = play_continued_in(
+        (oracle, &golden.world),
+        setting,
+        carried,
+        autopiloted,
+        |ours| day_on_ours(ours, (golden, classes), &mut recorded),
+    );
     outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
     played.shown.extend(recorded.shown);
     let (advanced, left) = oracle
@@ -252,7 +260,7 @@ fn match_day(
         left.is_empty(),
         "{id}: upstream's menus took every choice: {left:?} left"
     );
-    compare(oracle, id, played.clone(), advanced);
+    compare_in((oracle, &golden.world), id, played.clone(), advanced);
     after_the_match(oracle, golden, (begun, id), &mut played);
     played
 }
@@ -260,7 +268,7 @@ fn match_day(
 /// The career `ours` as upstream's autopilot plays it: the club's matches simulated, the
 /// session's day the career's (upstream's simulation reads its globals), a simulated match's
 /// statuses applying (a club's career's; the session's steps ask the career's own rule).
-pub(super) fn autopiloted(ours: &mut Ours<'_, '_>) {
+pub fn autopiloted(ours: &mut Ours<'_, '_>) {
     club_simulated(&mut ours.state);
     let scalars = &ours.state.scalars;
     let (season, seed) = (scalars.current_season_showing, scalars.new_random_seed_copy);
@@ -287,15 +295,19 @@ fn flow(
         SeasonFlowCall::Finished => FlowCall::Finished,
         SeasonFlowCall::Retirement => FlowCall::Retirement,
     };
-    let (outcome, after) = play_continued(oracle, setting, played, autopiloted, |ours| {
-        flow_on_ours(ours, (golden, classes, begun), session_call)
-    });
+    let (outcome, after) = play_continued_in(
+        (oracle, &golden.world),
+        setting,
+        played,
+        autopiloted,
+        |ours| flow_on_ours(ours, (golden, classes, begun), session_call),
+    );
     outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
     let session = ((false, false, false, false), season_harness::SEASONAL);
     let advanced = oracle
         .career_season_flow(session, call)
         .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
-    compare(oracle, id, after.clone(), advanced);
+    compare_in((oracle, &golden.world), id, after.clone(), advanced);
     after
 }
 
@@ -311,9 +323,13 @@ fn continued(
     seeds: &mut EuropeanSeeds,
 ) -> (Played, NewSeason) {
     let mut recorded = finishes::Recorded::default();
-    let (outcome, after) = play_continued(oracle, setting, played, autopiloted, |ours| {
-        next_season_on_ours(ours, (golden, classes, begun), (&mut *seeds, &mut recorded))
-    });
+    let (outcome, after) = play_continued_in(
+        (oracle, &golden.world),
+        setting,
+        played,
+        autopiloted,
+        |ours| next_season_on_ours(ours, (golden, classes, begun), (&mut *seeds, &mut recorded)),
+    );
     let next = outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
     let session = ((false, false, false, false), season_harness::SEASONAL);
     let [country, _] = setting.club.to_be_bytes();
@@ -322,16 +338,23 @@ fn continued(
     oracle.set_loaded_files(Vec::new());
     let ((advanced, _, finished), shown) =
         theirs.unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
+    // The season end's messages, financial fair play's memo (its fine's digits, as the oracle
+    // writes a sum), the new season's message.
     let said: Vec<(u16, Vec<u8>)> = next
         .said
         .into_iter()
-        .chain([next.begun.message])
         .map(|message| (message.code(), Vec::new()))
+        .chain(
+            next.begun
+                .fine
+                .map(|fine| (FAIR_PLAY_MEMO, fine.to_string().into_bytes())),
+        )
+        .chain([(next.begun.message.code(), Vec::new())])
         .collect();
     assert_eq!(said, shown, "{id}: the chairman's messages");
     finishes::assert_finishes(id, &recorded, &finished);
     finishes::assert_seeds(oracle, id, seeds);
-    compare(oracle, id, after.clone(), advanced);
+    compare_in((oracle, &golden.world), id, after.clone(), advanced);
     (after, next.begun)
 }
 
@@ -373,8 +396,8 @@ fn after_the_match(
         },
         "{id}: after the match"
     );
-    compare_career(
-        oracle,
+    compare_career_in(
+        (oracle, &golden.world),
         &format!("{id}, after the match"),
         (played.state.clone(), &played.rng, played.entrants.clone()),
     );
@@ -383,17 +406,27 @@ fn after_the_match(
 /// Case `id`'s CONTINUE CAREER after the career's last season (`ContinueCareer`) on both sides
 /// (ours `played`, its setting `setting`, its club `club`): the manager retired, the chairman's
 /// message and the tactics' table alike, then the career compared.
-fn retired(oracle: &mut Oracle, club: u16, (setting, (played, id)): (&Setting, (&Played, &str))) {
+fn retired(
+    oracle: &mut Oracle,
+    (golden, club): (&Golden, u16),
+    (setting, (played, id)): (&Setting, (&Played, &str)),
+) {
     let params = CareerParams::default();
     let mut tactics = core_tactics(&oracle.compiled_tactics());
-    let (outcome, after) = play_continued(oracle, setting, played, autopiloted, |ours| {
-        retire(
-            &mut ours.state,
-            &params,
-            (TICK, &mut tactics),
-            &mut ours.rng,
-        )
-    });
+    let (outcome, after) = play_continued_in(
+        (oracle, &golden.world),
+        setting,
+        played,
+        autopiloted,
+        |ours| {
+            retire(
+                &mut ours.state,
+                &params,
+                (TICK, &mut tactics),
+                &mut ours.rng,
+            )
+        },
+    );
     let message = outcome
         .unwrap_or_else(|error| panic!("{id}: refused: {error}"))
         .unwrap_or_else(|| panic!("{id}: retired after the career's last season"));
@@ -412,5 +445,5 @@ fn retired(oracle: &mut Oracle, club: u16, (setting, (played, id)): (&Setting, (
         tactics,
         "{id}: the tactics' table"
     );
-    compare(oracle, id, after, advanced);
+    compare_in((oracle, &golden.world), id, after, advanced);
 }

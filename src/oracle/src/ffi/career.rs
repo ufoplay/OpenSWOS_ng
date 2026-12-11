@@ -12,6 +12,7 @@ use super::bindings::save_format_json_c as save;
 use super::bindings::swos_amiga_data_imports_c as imports;
 use super::bindings::swos_data_bulk_imports_c as bulk;
 use super::bindings::teams_c as teams;
+use super::bindings::world_finance_c;
 use crate::career::{
     BidOrdinals, BoardFn, CLUB_RECORD, CareerFn, FillCall, JobOfferCall, MarketFn, NationalJobs,
     OfferCall, POOL_PLAYER_LEN, POOL_TEAM_LEN, PoolCall, ReviewCall, RosterCall, RosterOutcome,
@@ -502,6 +503,11 @@ static mut CHARGES: u32 = 0;
 /// Called by upstream's deductions, while the lock's holder runs them.
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C-unwind" fn WorldFinance_Charge() {
+    if super::stubs::world_8485(|| true, false) {
+        // SAFETY: upstream's on the career's globals (Europe 1984-85's money).
+        unsafe { world_finance_c::upstream_WorldFinance_Charge() };
+        return;
+    }
     // SAFETY: plain reads and writes of globals the lock's holder owns.
     unsafe {
         finances::_newBalance = finances::_newBalance.wrapping_add(CHARGE_CREDIT);
@@ -518,6 +524,11 @@ pub(crate) unsafe extern "C-unwind" fn WorldFinance_Charge() {
 /// Called by upstream's commit of the totals, while the lock's holder runs it.
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C-unwind" fn WorldFinance_PeriodStart() {
+    if super::stubs::world_8485(|| true, false) {
+        // SAFETY: upstream's on its own state (Europe 1984-85's money).
+        unsafe { world_finance_c::upstream_WorldFinance_PeriodStart() };
+        return;
+    }
     // SAFETY: as `WorldFinance_Charge`'s.
     unsafe { WorldFinance_Charge() }
 }
@@ -811,16 +822,27 @@ static mut WORLD_MONEY: bool = false;
 /// The gates financial fair play counted (`Ffp_Gate`'s credits).
 static GATES: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new());
 
-/// Whether a world's club money is on (src/world_finance.c): the test's.
+/// Whether a world's club money is on (src/world_finance.c): upstream's while Europe 1984-85 is
+/// the world played, else the test's.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldFinance_On() -> i32 {
-    // SAFETY: a plain read of a global the lock's holder owns.
-    i32::from(unsafe { WORLD_MONEY })
+    // SAFETY: upstream's on the career's globals; a plain read of a global the lock's holder
+    // owns.
+    super::stubs::world_8485(
+        || unsafe { world_finance_c::upstream_WorldFinance_On() },
+        i32::from(unsafe { WORLD_MONEY }),
+    )
 }
 
-/// A gate counted by a world's financial fair play (src/world_finance.c): recorded.
+/// A gate counted by a world's financial fair play (src/world_finance.c): upstream's while
+/// Europe 1984-85 is the world played, else recorded.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Ffp_Gate(credited: i32) {
+    if super::stubs::world_8485(|| true, false) {
+        // SAFETY: upstream's on its own state; a plain argument.
+        unsafe { world_finance_c::upstream_Ffp_Gate(credited) };
+        return;
+    }
     GATES.lock().expect("the gates").push(credited);
 }
 
@@ -1290,17 +1312,29 @@ pub(crate) unsafe extern "C-unwind" fn LoadFileEx(
     0
 }
 
-/// Whether a data file exists (src/data_path.c `swos_data_exists`): never reached here.
+/// Whether a data file exists (src/data_path.c `swos_data_exists`: a world's own transfer pool's
+/// file, say): whether the test gives it ([`LoadFileEx`]'s files).
+///
+/// # Safety
+///
+/// `rel` is a C string: upstream's.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn swos_data_exists(_rel: *const std::ffi::c_char) -> i32 {
-    unreachable!("a world's transfer pool's file: the tests set the pool loaded")
+pub(crate) unsafe extern "C-unwind" fn swos_data_exists(rel: *const std::ffi::c_char) -> i32 {
+    // SAFETY: the caller's.
+    let rel = unsafe { CStr::from_ptr(rel) }.to_string_lossy();
+    let files = FILES.lock().expect("the files");
+    i32::from(files.iter().any(|(file, _)| *file == rel))
 }
 
-/// The current world's tag (src/world.c `World_Tag`): World 1996-97's, the oracle's career's
-/// (its save writes it; a world's transfer pool's file the tests set loaded asks it never).
+/// The current world's tag (src/world.c `World_Tag`): the world played's
+/// ([`super::stubs::World_Current`]; its save writes it, its own files' paths name it).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn World_Tag() -> *const std::ffi::c_char {
-    c"9697".as_ptr()
+    let world = usize::try_from(super::stubs::World_Current()).expect("a world's number");
+    super::save::WORLD_TAGS
+        .get(world)
+        .expect("one of upstream's worlds")
+        .as_ptr()
 }
 
 /// The records told left since the call began (`SquadExtras_OwnLeaving`).

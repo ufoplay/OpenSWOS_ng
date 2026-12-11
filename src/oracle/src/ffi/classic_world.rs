@@ -8,7 +8,7 @@ use std::ffi::CStr;
 use openswos_world_rules_resource::{CompetitionCycle, CycleGroup, NationalCompetitions};
 
 use super::bindings::{
-    competition_data_c, world_data_8485_c as world_8485, world_data_c, world_europe_c,
+    competition_data_c, world_cups_c, world_data_8485_c as world_8485, world_data_c, world_europe_c,
 };
 use super::stubs;
 use super::tables::{
@@ -32,10 +32,11 @@ const KNOCKOUT_CUPS: usize = 3;
 const CYCLE_GROUPS: usize = 8;
 
 /// Europe 1984-85's baked install over 96/97's tables (upstream src/world_data_8485.c
-/// `WorldData8485_InstallBaked`, run as `World_InstallBaked` runs it at start-up), then its
-/// national competitions' (src/world_nationals.c `WorldNationals_Install`, run at the front
-/// end's start over the compiled national teams: the world has no file of them), and what they
-/// leave: the team files' bases, the countries' table, the accessors' answers.
+/// `WorldData8485_InstallBaked`, run as `World_InstallBaked` runs it at start-up), then its cups
+/// into their countries' tables (src/world_cups.c `WorldCups_Install`) and its national
+/// competitions' (src/world_nationals.c `WorldNationals_Install`), as the front end's start runs
+/// them (over the compiled national teams: the world has no file of them), and what the baked
+/// install leaves: the team files' bases, the countries' table, the accessors' answers.
 ///
 /// # Errors
 ///
@@ -100,6 +101,12 @@ pub(crate) fn install_world_8485() -> Result<BakedWorld, InstallError> {
             nationals(world_8485::WorldData8485_Nationals().cast()),
         )
     };
+    // The front end's next steps (src/frontend.c `FrontEndPreLoopSetup`): the world's cups into
+    // their countries' tables (`WorldCups_Install`), then its national competitions'.
+    // SAFETY: the install writes upstream's tables within their sizes; `World_Cups` answers the
+    // world's static table.
+    super::halting(|| unsafe { world_cups_c::upstream_WorldCups_Install() })
+        .map_err(InstallError::Halted)?;
     let nationals = match nationals {
         Some(nationals) => {
             // SAFETY: the install writes upstream's tables within their sizes.

@@ -15,7 +15,6 @@ use crate::career_harness::{load, read};
 use crate::phase_host::Quiet;
 use crate::sim_setup::core_tactics;
 use crate::simulated::{england, variant};
-use crate::squad_names;
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 use openswos_common::TeamFileNumber;
 use openswos_core::career::auto_advance::{Running, Shown};
@@ -31,19 +30,21 @@ use openswos_core::career::slots::CareerSlot;
 use openswos_core::career::squads::extras::TeamExtras;
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, TeamFile, Teams};
 use openswos_core::career::team_file::{TeamFiles, TeamReader};
+use openswos_core::career::world_money::MoneyState;
 use openswos_core::competition::cup::NoComponents;
 use openswos_core::competition::league::WorldDivision;
 use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_core::competition::start::Pitch;
-use openswos_core::competition::team_pool::TeamPools;
+use openswos_core::competition::team_pool::{PoolSources, TeamPools};
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::sim::{PLAYER_LEN, RECORD_LEN, Simulation, Squads, formation_orders};
 use openswos_core::world::{CompetitionRef, Source, TEAM_FILES, TableContent, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::play::Advanced;
 use openswos_oracle::rng::RandState;
+use openswos_oracle::world_finance::{FairPlayRaw, FinanceState, PrizeRaw};
 use openswos_rng::{Generator, Rng};
 use openswos_test_utils::world_1996_97_path;
 use openswos_world_package_resource::{PackageFiles, WorldPackage};
@@ -118,6 +119,18 @@ impl TeamFiles for Files {
     }
 
     fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
+}
+
+/// Its team files the pools' sources: no world of the harness pools a file, none has a roster
+/// of its own.
+impl PoolSources for Files {
+    fn file(&self, number: u8) -> Option<Vec<[u8; RECORD_LEN]>> {
+        self.records(number)
+    }
+
+    fn roster(&self, _: &str) -> Option<Vec<[u8; RECORD_LEN]>> {
+        None
+    }
 }
 
 /// Its teams' records hold their 16 players only: none past them.
@@ -557,6 +570,17 @@ pub fn play_continued<T>(
     play_with((oracle, &WORLD), setting, Some(carried), prepare, ours)
 }
 
+/// [`play_continued`] in `world` (its team files' numbers, its rules).
+pub fn play_continued_in<T>(
+    (oracle, world): (&mut Oracle, &World),
+    setting: &Setting,
+    carried: &Played,
+    prepare: impl FnOnce(&mut Ours<'_, '_>),
+    ours: impl FnOnce(&mut Ours<'_, '_>) -> T,
+) -> (T, Played) {
+    play_with((oracle, world), setting, Some(carried), prepare, ours)
+}
+
 /// [`play_prepared`], of the career `carried` when given ([`play_continued`]).
 fn play_with<T>(
     (oracle, world): (&mut Oracle, &World),
@@ -569,7 +593,7 @@ fn play_with<T>(
     let fields = oracle.career_scalar_fields();
     let records = oracle.compiled_tactics();
     let weights = *world.region_weights();
-    let numbering = squad_names::WORLD.team_numbering().clone();
+    let numbering = world.team_numbering().clone();
     let bases: Vec<u16> = (0..TEAM_FILES)
         .map(|file| numbering.base(TeamFileNumber(u8::try_from(file).expect("a file"))))
         .collect();
@@ -694,6 +718,9 @@ fn play_with<T>(
         xor_key: 0,
     };
     let (records_before, primary, secondary, tertiary, holders) = entrants_before;
+    // The title holders the career's (upstream's globals), as stale as the caches.
+    let mut state = state;
+    state.world.title_holders = holders;
     let mut side = Ours {
         state,
         competition: RunningCompetition::from_image(&[0; IMAGE_LEN]),
@@ -708,10 +735,10 @@ fn play_with<T>(
             primary,
             secondary,
             tertiary,
-            holders,
         },
         shown: Vec::new(),
     };
+    let carried_on = carried.is_some();
     if let Some(carried) = carried {
         side.state = carried.state.clone();
         side.rng = carried.rng.clone();
@@ -734,8 +761,8 @@ fn play_with<T>(
             primary,
             secondary,
             tertiary,
-            holders,
         } = carried.entrants.clone();
+        let holders = carried.state.world.title_holders;
         oracle.set_european_entrants(&(records, primary, secondary, tertiary, holders));
         let [primary, secondary] = [carried.rng.primary, carried.rng.secondary].map(|generator| {
             let Generator {
@@ -756,7 +783,16 @@ fn play_with<T>(
     prepare(&mut side);
     side.rng = generators;
     load(oracle, &fields, &side.state).expect("the career prepared");
+    // The world's parts upstream's globals past the career's buffer the read reads: a carried
+    // career's as ours carried them (upstream's kept between the calls); else none but the title
+    // holders, which the entrants' caches set upstream.
+    let world = std::mem::take(&mut side.state.world);
     side.state = read(oracle, &fields).expect("the career read");
+    if carried_on {
+        side.state.world = world;
+    } else {
+        side.state.world.title_holders = world.title_holders;
+    }
     side.competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
     side.tournament = TournamentState::from_image(&[0; STATE_LEN]);
     let outcome = ours(&mut side);
@@ -780,6 +816,43 @@ fn play_with<T>(
             shown,
         },
     )
+}
+
+/// The world's money `money` as upstream's globals hold it.
+fn money_of(money: &MoneyState) -> FinanceState {
+    let MoneyState {
+        prizes,
+        fair_play,
+        tv_period,
+        tv_period_known,
+        wages_end,
+        sponsorship_end,
+    } = *money;
+    FinanceState {
+        prizes: PrizeRaw {
+            ok: prizes.ok.0,
+            cup: prizes.cup,
+            season: prizes.season,
+            flags: prizes.flags,
+            wins: prizes.wins,
+            draws: prizes.draws,
+            stage: prizes.stage,
+            off: prizes.off.0,
+        },
+        fair_play: FairPlayRaw {
+            on: fair_play.on.0,
+            block: fair_play.blocked.0,
+            valid: fair_play.valid.0,
+            income: fair_play.income,
+            last_income: fair_play.last_income,
+            fine: fair_play.fine,
+            charges: fair_play.charges,
+        },
+        tv_period,
+        tv_period_known: u8::from(tv_period_known),
+        wages_end,
+        sponsorship: sponsorship_end,
+    }
 }
 
 /// What runs, as upstream's calls take it.
@@ -835,6 +908,16 @@ fn mask_slot_pointers(theirs: &mut CareerScalars, ours: &CareerScalars) {
 /// competition, the tournament's state, the menus, the qualified teams' caches, the second
 /// generator, the career.
 pub fn compare(oracle: &mut Oracle, id: &str, played: Played, advanced: Advanced) {
+    compare_in((oracle, &WORLD), id, played, advanced);
+}
+
+/// [`compare`] in world `world` (its save's).
+pub fn compare_in(
+    (oracle, world): (&mut Oracle, &World),
+    id: &str,
+    played: Played,
+    advanced: Advanced,
+) {
     let (image, state_after, menus) = advanced;
     let Played {
         state,
@@ -862,7 +945,7 @@ pub fn compare(oracle: &mut Oracle, id: &str, played: Played, advanced: Advanced
         })
         .collect();
     assert_eq!(ours_shown, menus, "{id}: the menus");
-    compare_career(oracle, id, (state, &rng, entrants));
+    compare_career_in((oracle, world), id, (state, &rng, entrants));
 }
 
 /// Ours' career after case `id` (`state`, the generators `rng`, the qualified teams' caches
@@ -873,13 +956,22 @@ pub fn compare_career(
     id: &str,
     (state, rng, entrants): (CareerState, &Rng, Entrants),
 ) {
+    compare_career_in((oracle, &WORLD), id, (state, rng, entrants));
+}
+
+/// [`compare_career`] in world `world` (its save's).
+pub fn compare_career_in(
+    (oracle, world): (&mut Oracle, &World),
+    id: &str,
+    (state, rng, entrants): (CareerState, &Rng, Entrants),
+) {
     let Entrants {
         records,
         primary,
         secondary,
         tertiary,
-        holders,
     } = entrants;
+    let holders = state.world.title_holders;
     assert_eq!(
         oracle.european_entrants(),
         (records, primary, secondary, tertiary, holders),
@@ -918,15 +1010,22 @@ pub fn compare_career(
     // The career's scalars of the second generator ours' (the save writes them from it).
     let mut state = state;
     mask_slot_pointers(&mut theirs_career.scalars, &state.scalars);
-    // What the world's components keep in the session, never saved (upstream's pointers and
-    // statics, none read here: the slots' holders, the squads' copies, …): the season's
-    // competitions in play are compared.
-    theirs_career.world.session = state.world.session.clone();
+    // The world's money as upstream's globals hold it, its statics with it.
+    assert_eq!(
+        oracle.world_money(),
+        money_of(&state.world.money),
+        "{id}: the world's money"
+    );
+    // The world's other parts upstream's globals hold are compared through the save (each its
+    // section, upstream's written from them); what its components keep in the session, never
+    // saved (upstream's pointers and statics, none read here: the slots' holders, the squads'
+    // copies, …), is not: the season's competitions in play are compared.
+    theirs_career.world = state.world.clone();
     state.scalars.seed_2 = seed;
     state.scalars.rand_xor_index_2 = xor_index;
     state.scalars.rand_xor_key_2 = xor_key;
     assert_eq!(theirs_career, state, "{id}: the career after");
-    saved::assert_saved(oracle, id, &state);
+    saved::assert_saved((oracle, world), id, &state);
     // Upstream's writer clears its strings' tails in memory (as ours' `to_save` does): its
     // career ours' again, as compared, for a case played on.
     load(oracle, &fields, &state).expect("the career restored");

@@ -886,9 +886,10 @@ pub fn world_2627() -> Result<BakedWorld, InstallError> {
     }
 }
 
-/// Europe 1984-85's baked install (upstream src/world_data_8485.c), then its national
-/// competitions' (src/world_nationals.c `WorldNationals_Install`), run once a process and
-/// remembered, as [`world_2627`]: a process runs one world's.
+/// Europe 1984-85's baked install (upstream src/world_data_8485.c), then its cups' and its
+/// national competitions' (src/world_cups.c `WorldCups_Install`, src/world_nationals.c
+/// `WorldNationals_Install`), run once a process and remembered, as [`world_2627`]: a process
+/// runs one world's ([`crate::Oracle::lock_installed`] plays it).
 ///
 /// # Errors
 ///

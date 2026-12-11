@@ -186,7 +186,7 @@ pub trait SeasonEndComponents {
     fn continental_country(&mut self, state: &mut CareerState, records: &[[u8; RECORD_LEN]]);
     /// The countries' seasons ended, the European cups not yet drawn (`Conti_SeasonEnd`: a
     /// world's other confederations' cups' next editions, of the season's seed and the
-    /// European holder of `entrants`).
+    /// career's European holder; `entrants`' first record).
     fn continental_season_end(&mut self, state: &mut CareerState, entrants: &Entrants);
     /// The season's update done (`WorldCups_SeasonEnded`: a world's cups' next draw).
     fn cups_season_ended(&mut self, state: &mut CareerState);

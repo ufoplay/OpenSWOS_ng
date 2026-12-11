@@ -317,7 +317,8 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
             rng,
         )?;
     }
-    for (&holder, &competition) in entrants.holders.iter().zip(&competitions) {
+    let holders = state.world.title_holders;
+    for (&holder, &competition) in holders.iter().zip(&competitions) {
         if holder != NONE {
             components.competition_finished(Finished {
                 comp_id: world.header(competition).comp_id.byte(),
@@ -327,7 +328,7 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
             });
         }
     }
-    components.holders_ended(state, entrants.holders);
+    components.holders_ended(state, holders);
     let own_copa = copa
         .contest
         .is_some_and(|contest| in_play.quaternary == Some(Quaternary::Contest(contest)));
@@ -389,7 +390,8 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
         components.continental_country(state, &entrants.records);
         if phases {
             if is_european(country.0) {
-                components.uefa_country(state, &entrants.records, entrants.holders)?;
+                let holders = state.world.title_holders;
+                components.uefa_country(state, &entrants.records, holders)?;
             }
         } else if knockouts.is_some() {
             let places = world
@@ -415,7 +417,8 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
     }
     let filled = if phases {
         let club = (!national).then_some(state.scalars.sel_team_number);
-        let filled = components.uefa_fill(state, entrants.holders, club)?;
+        let holders = state.world.title_holders;
+        let filled = components.uefa_fill(state, holders, club)?;
         enter_qualified(state, &mut qualification, cup_contests, &filled.entrants)?;
         Some(filled)
     } else {
@@ -436,8 +439,9 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
                 .iter()
                 .flat_map(|entry| entry.places)
                 .fold(0_u16, |sum, places| sum.wrapping_add(u16::from(places)));
-            let holders = entrants
-                .holders
+            let holders = state
+                .world
+                .title_holders
                 .iter()
                 .fold(0_u16, |sum, &holder| sum + u16::from(holder != NONE));
             (places, due, places.wrapping_add(holders))

@@ -180,10 +180,16 @@ pub(crate) extern "C-unwind" fn upstream_Career_AutoAdvanceInternationalCompetit
     }
 }
 
-/// The league cup played early (src/world_cups.c `WorldCups_PlayLeagueCupEarly`): its winner the
-/// test's when none is known.
+/// The league cup played early (src/world_cups.c `WorldCups_PlayLeagueCupEarly`): upstream's while
+/// Europe 1984-85 is the world played (its cups upstream's), else its winner the test's when none
+/// is known.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldCups_PlayLeagueCupEarly(_country: u8) {
+pub(crate) extern "C-unwind" fn WorldCups_PlayLeagueCupEarly(country: u8) {
+    if stubs::World_Current() == stubs::WORLD_8485 {
+        // SAFETY: upstream's on the career's globals; the lock's holder calls.
+        unsafe { cups::upstream_WorldCups_PlayLeagueCupEarly(country) };
+        return;
+    }
     // SAFETY: plain reads and writes of globals the lock's holder owns.
     unsafe {
         if stubs::LEAGUE_CUP_WINNER == 0 {

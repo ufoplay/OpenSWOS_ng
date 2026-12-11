@@ -1,13 +1,16 @@
-//! A season's update's world of World 1996-97 (no components of its own) recording the
-//! competitions' finishes it is told (upstream's `ModHooks_CompetitionFinished`), and what the
+//! A season's update's world of World 1996-97 (no components of its own), or a world's own
+//! components ([`Recording`]), recording the competitions' finishes it is told (upstream's `ModHooks_CompetitionFinished`), and what the
 //! update leaves on both sides compared: the finishes told, the European cups' seed groups'
 //! orders.
 
 use openswos_common::TeamFileNumber;
 use openswos_core::career::europe::EuropeanSeeds;
+use openswos_core::career::european_entries::{Entrants, EntrantsError};
 use openswos_core::career::season_end::{Finished, FinishedKind, SeasonEndComponents};
+use openswos_core::career::state::CareerState;
 use openswos_core::career::uefa_qualifying::{Filled, UefaQualifyingError};
 use openswos_core::competition::league::PlayError;
+use openswos_core::competition::league_playoffs::season_end::DecideError;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::table::TableTeams;
 use openswos_core::sim::RECORD_LEN;
@@ -127,6 +130,115 @@ impl SeasonEndComponents for Recorded {
     }
 
     fn cups_season_ended(&mut self, _: &mut openswos_core::career::state::CareerState) {}
+}
+
+/// A world's own components `components` of the season's end, the finishes told recorded in
+/// `recorded` as well.
+pub struct Recording<'a, C> {
+    /// The world's components.
+    pub components: &'a mut C,
+    /// The finishes told.
+    pub recorded: &'a mut Recorded,
+}
+
+impl<C: SeasonEndComponents> SeasonEndComponents for Recording<'_, C> {
+    fn begin(&mut self, state: &mut CareerState) {
+        self.components.begin(state);
+    }
+
+    fn keep_table(
+        &mut self,
+        state: &mut CareerState,
+        competition: &RunningCompetition,
+        teams: &dyn TableTeams,
+        comp_id: u16,
+    ) -> Result<(), PlayError> {
+        self.components
+            .keep_table(state, competition, teams, comp_id)
+    }
+
+    fn competition_finished(&mut self, finished: Finished) {
+        self.recorded.competition_finished(finished);
+        self.components.competition_finished(finished);
+    }
+
+    fn restore_early_table(
+        &mut self,
+        state: &mut CareerState,
+        competition: &mut RunningCompetition,
+        teams: &dyn TableTeams,
+        comp_id: u16,
+    ) -> Result<(), PlayError> {
+        self.components
+            .restore_early_table(state, competition, teams, comp_id)
+    }
+
+    fn table_ended(&mut self, state: &mut CareerState, country: TeamFileNumber) {
+        self.components.table_ended(state, country);
+    }
+
+    fn cup_ended(&mut self, state: &mut CareerState, country: TeamFileNumber, final_: (u16, u16)) {
+        self.components.cup_ended(state, country, final_);
+    }
+
+    fn decide(
+        &mut self,
+        country: TeamFileNumber,
+        career: (&mut CareerState, &mut Entrants),
+        eligible: &mut [u8],
+        auto_advance: bool,
+    ) -> Result<(), DecideError> {
+        self.components
+            .decide(country, career, eligible, auto_advance)
+    }
+
+    fn holders_ended(&mut self, state: &mut CareerState, holders: [u16; 3]) {
+        self.components.holders_ended(state, holders);
+    }
+
+    fn uefa_keep_table(
+        &mut self,
+        state: &mut CareerState,
+        competition: &RunningCompetition,
+        auto_advance: bool,
+    ) -> Result<(), EntrantsError> {
+        self.components
+            .uefa_keep_table(state, competition, auto_advance)
+    }
+
+    fn uefa_country(
+        &mut self,
+        state: &mut CareerState,
+        records: &[[u8; RECORD_LEN]],
+        holders: [u16; 3],
+    ) -> Result<(), UefaQualifyingError> {
+        self.components.uefa_country(state, records, holders)
+    }
+
+    fn uefa_fill(
+        &mut self,
+        state: &mut CareerState,
+        holders: [u16; 3],
+        club: Option<u16>,
+    ) -> Result<Filled, UefaQualifyingError> {
+        self.components.uefa_fill(state, holders, club)
+    }
+
+    fn uefa_post(&mut self, state: &mut CareerState) -> Vec<[u8; RECORD_LEN]> {
+        self.components.uefa_post(state)
+    }
+
+    fn continental_country(&mut self, state: &mut CareerState, records: &[[u8; RECORD_LEN]]) {
+        self.components.continental_country(state, records);
+    }
+
+    fn continental_season_end(&mut self, state: &mut CareerState, entrants: &Entrants) {
+        self.components.continental_season_end(state, entrants);
+    }
+
+    fn cups_season_ended(&mut self, state: &mut CareerState) {
+        self.components.cups_season_ended(state);
+    }
 }
 
 /// A finish's kind as upstream tells it (`MODCOMP_*`).

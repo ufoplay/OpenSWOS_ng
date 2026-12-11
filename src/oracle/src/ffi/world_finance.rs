@@ -81,7 +81,7 @@ pub(crate) fn reset() {
 }
 
 /// `state` written as upstream's.
-pub(super) fn write_state(state: &FinanceState) {
+pub(crate) fn write_state(state: &FinanceState) {
     let FinanceState {
         prizes,
         fair_play,
@@ -120,7 +120,7 @@ pub(super) fn write_state(state: &FinanceState) {
 }
 
 /// Upstream's state read.
-pub(super) fn read_state() -> FinanceState {
+pub(crate) fn read_state() -> FinanceState {
     // SAFETY: plain reads of globals the lock's holder owns; the accessors give the statics'
     // addresses, of the types read.
     unsafe {

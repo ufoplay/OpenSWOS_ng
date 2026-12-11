@@ -140,14 +140,15 @@ proptest! {
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;
         let records: Vec<[u8; RECORD_LEN]> = records.into_iter().map(|bytes| bytes.try_into().expect("a record")).collect();
         oracle.set_european_entrants(&(records.clone(), primary, secondary, tertiary, holders));
-        let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
-        let mut entrants = Entrants { records, primary, secondary, tertiary, holders };
+        let mut state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
+        state.world.title_holders = holders;
+        let mut entrants = Entrants { records, primary, secondary, tertiary };
         let mut ours = RunningCompetition::from_image(&image);
         let outcome = match call {
             0 => entrants.cache_primary(&state, &ours, false),
             1 => entrants.cache_secondary(&state, &mut ours, false),
             2 => entrants.cache_tertiary(&state, &mut ours, false),
-            cup => entrants.copy_holder(&state, (&mut ours, usize::from(cup - 3)), false),
+            cup => entrants.copy_holder(&mut state, (&mut ours, usize::from(cup - 3)), false),
         };
         match outcome {
             Ok(()) => {
@@ -155,7 +156,8 @@ proptest! {
                 prop_assert!(theirs.is_ok(), "upstream halts: {:?}", theirs.as_ref().err());
                 let theirs = theirs.expect("cached");
                 prop_assert_eq!(ours.image(), &*theirs, "the competition after");
-                let Entrants { records, primary, secondary, tertiary, holders } = entrants;
+                let Entrants { records, primary, secondary, tertiary } = entrants;
+                let holders = state.world.title_holders;
                 prop_assert_eq!(oracle.european_entrants(), (records, primary, secondary, tertiary, holders), "the entrants");
             }
             Err(EntrantsError::NotHeld(_)) => {

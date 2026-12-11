@@ -150,14 +150,13 @@ fn the_copas_qualification_is_upstreams() {
             primary: [NONE; 9],
             secondary: [NONE; 3],
             tertiary: NONE,
-            holders: [NONE; 3],
         };
         oracle.set_european_entrants(&(
             entrants.records.clone(),
             entrants.primary,
             entrants.secondary,
             entrants.tertiary,
-            entrants.holders,
+            [NONE; 3],
         ));
         let mut qualification = CopaQualification::prepare(&copa);
         let outcome = steps.iter().try_for_each(|(country, grid)| {

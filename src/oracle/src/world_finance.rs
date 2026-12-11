@@ -1,6 +1,6 @@
 //! A world's club money (upstream src/world_finance.c, M8 #6c), compiled with its functions
 //! renamed `upstream_*`: the oracle's stubs of their names answer the other units (1996-97's
-//! game: none); a test runs upstream's in World 2026-27 (`World_Current` answering it, its
+//! game: none; Europe 1984-85's career: upstream's); a test runs upstream's in World 2026-27 (`World_Current` answering it, its
 //! league groups World 2026-27's tables), the coefficients' world and state its own
 //! ([`crate::uefa_coef`]), the settings its own, the career's scalars as the harness sets them.
 
@@ -166,5 +166,18 @@ impl Oracle {
         op: &FinanceOp,
     ) -> (FinanceAnswer, FinanceState) {
         ffi::world_finance::apply(setup, state, op)
+    }
+
+    /// The money's state as upstream's globals hold it (a world's career played in it: Europe
+    /// 1984-85's).
+    #[must_use]
+    pub fn world_money(&mut self) -> FinanceState {
+        ffi::world_finance::read_state()
+    }
+
+    /// The money's state `state` written as upstream's globals hold it (a career's load undone:
+    /// its period's TV unknown).
+    pub fn set_world_money(&mut self, state: &FinanceState) {
+        ffi::world_finance::write_state(state);
     }
 }

@@ -980,8 +980,10 @@ renamed = [
 variables = []
 
 # A world's national and league cups (M5 #9b7b): their entrants, kept places, the engine's
-# hooks. The functions the oracle's stubs answer the other units with are renamed `upstream_*`;
-# `s_real` (each cup's real list, `WorldCups_Install`'s copy) set through the oracle's accessor.
+# hooks. The functions the oracle's stubs answer the other units with are renamed `upstream_*`
+# (the stubs call them while Europe 1984-85 is the world played, its cups installed by
+# `WorldCups_Install` after its baked install, as the front end does); `s_real` (each cup's real
+# list, `WorldCups_Install`'s copy) set through the oracle's accessor.
 [[unit]]
 path = "src/world_cups.c"
 functions = [
@@ -997,6 +999,8 @@ functions = [
     "WorldCups_TieDecided",
     "WorldCups_LeagueCupWinner",
     "WorldCups_RoundStringIndex",
+    "WorldCups_Install",
+    "WorldCups_PlayLeagueCupEarly",
 ]
 renamed = [
     "WorldCups_KeepPlace",

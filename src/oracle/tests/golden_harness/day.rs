@@ -3,11 +3,12 @@
 //! national teams' data, the pool, the game's team files), a sacked manager's season, the next
 //! season.
 
+use crate::season_harness::{Files, finishes};
 use openswos_core::career::continue_career::NextSeason;
 use openswos_core::career::europe::EuropeanSeeds;
 use openswos_core::career::session::{self, CareerParts, CareerWorld, FlowCall, SessionError};
 use openswos_core::career::world_components::CareerSettings;
-use season_harness::{Files, finishes};
+use openswos_core::career::world_season_end::WorldSeasonEnd;
 
 use super::*;
 
@@ -17,11 +18,11 @@ const SEVERAL: &[u8] = b"SEVERAL";
 /// The autopilot's menus' choices, as upstream's script, and the menus shown in turn (each at
 /// its exit).
 #[derive(Default)]
-pub(super) struct Recorded {
+pub struct Recorded {
     /// The choices.
-    pub(super) script: Vec<MenuCommand>,
+    pub script: Vec<MenuCommand>,
     /// The menus shown.
-    pub(super) shown: Vec<Shown>,
+    pub shown: Vec<Shown>,
 }
 
 impl openswos_core::played::selector::MatchPlayer for Recorded {
@@ -73,7 +74,7 @@ impl MenuDriver for Recorded {
 
 /// The session's world of the golden careers' world `golden` (its national coach's test switch
 /// with it), its params `params`, the team files `files`.
-pub(super) fn career_world<'a, F>(
+pub fn career_world<'a, F>(
     golden: &'a Golden,
     params: &'a CareerParams,
     files: &'a F,
@@ -92,7 +93,7 @@ pub(super) fn career_world<'a, F>(
 }
 
 /// Ours as the session plays it, its team files, its menus shown.
-pub(super) fn session_of<'o, 'p>(
+pub fn session_of<'o, 'p>(
     ours: &'o mut Ours<'_, 'p>,
 ) -> (CareerParts<'o, 'p>, &'p Files, &'o mut Vec<Shown>) {
     let Ours {
@@ -119,7 +120,7 @@ pub(super) fn session_of<'o, 'p>(
 
 /// Ours' NEXT MATCH day (`Career_NextMatch`) of the career, its world `golden`'s, its
 /// competitions' classes `classes`: the autopilot's choices recorded.
-pub(super) fn day_on_ours(
+pub fn day_on_ours(
     ours: &mut Ours<'_, '_>,
     (golden, classes): (&Golden, &InPlay),
     recorded: &mut Recorded,
@@ -133,7 +134,7 @@ pub(super) fn day_on_ours(
 /// Ours' season's flow `call` (a sacked manager's season played out after his match,
 /// `Career_PostMatchUpdate`; the season finished, `SeasonFinished`), its world `golden`'s, its
 /// competitions' classes `classes`, its competitions in play `begun`'s.
-pub(super) fn flow_on_ours(
+pub fn flow_on_ours(
     ours: &mut Ours<'_, '_>,
     (golden, classes, begun): (&Golden, &InPlay, &NewSeason),
     call: FlowCall,
@@ -149,7 +150,7 @@ pub(super) fn flow_on_ours(
 /// Ours' next season (`ContinueCareerNextSeason`), its world `golden`'s, its season's
 /// competitions' classes `classes`, its competitions in play `begun`'s, the European cups' seed
 /// groups `seeds`, the finishes told `recorded`.
-pub(super) fn next_season_on_ours(
+pub fn next_season_on_ours(
     ours: &mut Ours<'_, '_>,
     (golden, classes, begun): (&Golden, &InPlay, &NewSeason),
     (seeds, recorded): (&mut EuropeanSeeds, &mut finishes::Recorded),
@@ -158,11 +159,19 @@ pub(super) fn next_season_on_ours(
     let (mut parts, files, shown) = session_of(ours);
     let world = career_world(golden, &params, files);
     let mut show = |_: &mut RunningCompetition, menu| shown.push(menu);
+    let mut components = WorldSeasonEnd {
+        components: world.components(),
+        sources: files,
+    };
+    let mut season_end = finishes::Recording {
+        components: &mut components,
+        recorded,
+    };
     session::next_season(
         &mut parts,
         &world,
         (classes, &begun.competitions()),
-        (seeds, recorded),
+        (seeds, &mut season_end),
         &mut show,
     )
 }

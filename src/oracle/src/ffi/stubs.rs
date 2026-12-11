@@ -4,6 +4,8 @@
 
 use super::bindings::league_phase_c as phase;
 use super::bindings::states_c;
+use super::bindings::world_cups_c as cups;
+use super::bindings::world_finance_c as finance;
 use super::bindings::world_rules_c as rules;
 use super::world_rules;
 use std::ffi::{c_char, c_int, c_void};
@@ -102,6 +104,12 @@ pub(crate) static mut LEAGUE_PHASES: bool = false;
 pub(crate) extern "C-unwind" fn World_Current() -> u32 {
     // SAFETY: a plain read of a global the lock's holder owns.
     unsafe { WORLD }
+}
+
+/// World `world` played from now on ([`WORLD`]: a world whose baked install ran).
+pub(crate) fn play_world(world: u32) {
+    // SAFETY: a plain write to a global the lock's holder owns.
+    unsafe { WORLD = world };
 }
 
 /// Upstream puts a world's league-phase cups in the career's contest table
@@ -210,8 +218,8 @@ pub(crate) extern "C-unwind" fn WorldPlayoff_StageEnded(
 pub(crate) static mut WORLD_2627_TABLES: bool = false;
 
 /// `call` while Europe 1984-85 is the world played (its install's process, [`WORLD`]), its
-/// accessors answering it; `none` otherwise.
-fn world_8485<T>(call: impl FnOnce() -> T, none: T) -> T {
+/// accessors answering it and its own units running upstream's; `none` otherwise.
+pub(crate) fn world_8485<T>(call: impl FnOnce() -> T, none: T) -> T {
     // SAFETY: a plain read of a global the lock's holder owns.
     if unsafe { WORLD } == WORLD_8485 {
         call()
@@ -476,8 +484,9 @@ pub(crate) extern "C-unwind" fn World_SecondFile(country: u8) -> u8 {
     )
 }
 
-/// A world's national and league cups (src/world_data.c `World_Cups`): World 2026-27's while
-/// [`WORLD_2627_TABLES`] is on, else none.
+/// A world's national and league cups (src/world_data.c `World_Cups`): Europe 1984-85's while it
+/// is the world played ([`WORLD_8485`]), World 2026-27's while [`WORLD_2627_TABLES`] is on, else
+/// none.
 ///
 /// # Safety
 ///
@@ -486,9 +495,17 @@ pub(crate) extern "C-unwind" fn World_SecondFile(country: u8) -> u8 {
 pub(crate) unsafe extern "C-unwind" fn World_Cups(
     count: *mut i32,
 ) -> *const super::bindings::world_data_c::WorldCup {
-    // SAFETY: the caller's; the accessor writes the count it answers with.
+    // SAFETY: the caller's; the accessors write the count they answer with, their static tables
+    // the two bindings' one struct.
     unsafe {
         *count = 0;
+        let cups: *const super::bindings::world_data_c::WorldCup = world_8485(
+            || super::bindings::world_data_8485_c::WorldData8485_Cups(count).cast(),
+            std::ptr::null(),
+        );
+        if !cups.is_null() {
+            return cups;
+        }
         world_2627(
             || super::bindings::world_data_c::WorldData2627_Cups(count),
             std::ptr::null(),
@@ -630,11 +647,15 @@ pub(crate) static mut _careerFileBuffer: u16 = 0;
 /// `WorldCups_LeagueCupWinner`), as a test sets it.
 pub(crate) static mut LEAGUE_CUP_WINNER: u16 = 0;
 
-/// The league cup's winner ([`LEAGUE_CUP_WINNER`]).
+/// The league cup's winner: upstream's while Europe 1984-85 is the world played ([`WORLD_8485`]),
+/// else [`LEAGUE_CUP_WINNER`].
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldCups_LeagueCupWinner(_country: u8) -> u16 {
-    // SAFETY: a plain read of a global the lock's holder owns.
-    unsafe { LEAGUE_CUP_WINNER }
+pub(crate) extern "C-unwind" fn WorldCups_LeagueCupWinner(country: u8) -> u16 {
+    // SAFETY: a plain read of a global the lock's holder owns; upstream's on its cups' state.
+    world_8485(
+        || unsafe { cups::upstream_WorldCups_LeagueCupWinner(country) },
+        unsafe { LEAGUE_CUP_WINNER },
+    )
 }
 
 /// The places the season end kept for the next season's cups (`WorldCups_KeepPlace`'s and
@@ -645,14 +666,20 @@ pub(crate) static mut PLACES_KEPT: Vec<(u8, u16, u16, i32, i32)> = Vec::new();
 pub(crate) static mut ARRIVALS: Vec<(u8, u16)> = Vec::new();
 
 /// A club's final place for the next season's national cups (src/world_cups.c
-/// `WorldCups_KeepPlace`, its place from 1): recorded with `CupD_KeepPlace`'s, which it precedes.
+/// `WorldCups_KeepPlace`, its place from 1): upstream's while Europe 1984-85 is the world played
+/// ([`WORLD_8485`]), else none (a test records `CupD_KeepPlace`'s, which it precedes).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldCups_KeepPlace(
-    _country: u8,
-    _division: u16,
-    _team: u16,
-    _place: u8,
+    country: u8,
+    division: u16,
+    team: u16,
+    place: u8,
 ) {
+    // SAFETY: upstream's on its cups' state; plain arguments.
+    world_8485(
+        || unsafe { cups::upstream_WorldCups_KeepPlace(country, division, team, place) },
+        (),
+    );
 }
 
 /// A club's final place for the Serie D cup (src/world_cupd.c `CupD_KeepPlace`): recorded.
@@ -1130,8 +1157,9 @@ pub(crate) extern "C-unwind" fn WorldRules_CpuCountdown(rule: c_int) -> c_int {
 }
 
 /// A mod's setting as a number (src/mod_api.c `ModApi_SettingInt`): the world mod's money's
-/// while a test runs upstream's (`super::world_finance::setting`); only the stubbed
-/// `WorldRules_On` asks it otherwise, never reached.
+/// while a test runs upstream's (`super::world_finance::setting`); its fallback while Europe
+/// 1984-85 is the world played (its world holds no mod of the slug: upstream's money asks the
+/// World 2026-27 mod's); only the stubbed `WorldRules_On` asks it otherwise, never reached.
 ///
 /// # Safety
 ///
@@ -1140,13 +1168,16 @@ pub(crate) extern "C-unwind" fn WorldRules_CpuCountdown(rule: c_int) -> c_int {
 pub(crate) unsafe extern "C-unwind" fn ModApi_SettingInt(
     _slug: *const c_char,
     key: *const c_char,
-    _fallback: c_int,
+    fallback: c_int,
 ) -> c_int {
     // SAFETY: the caller's string.
     let key = unsafe { std::ffi::CStr::from_ptr(key) };
-    let on = super::world_finance::setting(key.to_bytes())
-        .expect("a world's rules are the test's, its money's settings the test's");
-    c_int::from(on)
+    match super::world_finance::setting(key.to_bytes()) {
+        Some(on) => c_int::from(on),
+        // Europe 1984-85's world holds no mod of the slug: its fallback.
+        None => world_8485(|| Some(fallback), None)
+            .expect("a world's rules are the test's, its money's settings the test's"),
+    }
 }
 
 /// A mod's setting changed (src/mod_api.c `ModApi_SetSetting`): only the stubbed
@@ -1461,11 +1492,15 @@ pub(crate) extern "C-unwind" fn Conti_ReplacesCopa() -> i32 {
     0
 }
 
-/// A world's own season's countries (src/world_data.c `World_SeasonCountries`): none, the
-/// original's table serving (World 1996-97's).
+/// A world's own season's countries (src/world_data.c `World_SeasonCountries`): Europe
+/// 1984-85's while it is played, else none, the original's table serving (World 1996-97's).
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn World_SeasonCountries() -> *const u8 {
-    std::ptr::null()
+    world_8485(
+        // SAFETY: upstream's accessor of its own table.
+        || unsafe { super::bindings::world_data_8485_c::WorldData8485_SeasonCountries() },
+        std::ptr::null(),
+    )
 }
 
 /// A string symbol's translation (src/translations.c `tr`): none, no translation loaded (the
@@ -2222,9 +2257,16 @@ pub(crate) extern "C-unwind" fn WorldPlayoff_LevelWinner(team1: u16, team2: u16)
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldPlayoff_TieDecided(_team1: u16, _team2: u16, _won: i32) {}
 
-/// See [`WorldPlayoff_TieDecided`].
+/// See [`WorldPlayoff_TieDecided`]: a world's national cups' upstream's while Europe 1984-85 is
+/// the world played ([`WORLD_8485`]).
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldCups_TieDecided(_team1: u16, _team2: u16, _won: i32) {}
+pub(crate) extern "C-unwind" fn WorldCups_TieDecided(team1: u16, team2: u16, won: i32) {
+    // SAFETY: upstream's on its cups' state; plain arguments.
+    world_8485(
+        || unsafe { cups::upstream_WorldCups_TieDecided(team1, team2, won) },
+        (),
+    );
+}
 
 /// See [`WorldPlayoff_TieDecided`].
 #[unsafe(no_mangle)]
@@ -2242,18 +2284,32 @@ pub(crate) extern "C-unwind" fn UefaQual_TieDecided(_team1: u16, _team2: u16, _w
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Conti_TieDecided(_team1: u16, _team2: u16, _won: i32) {}
 
-/// A world's UEFA prize for a cup won (src/uefa_coef.c): none here.
+/// A world's UEFA prize for a cup won (src/world_finance.c `UefaPrize_CupWon`): upstream's while
+/// Europe 1984-85 is the world played ([`WORLD_8485`]), else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn UefaPrize_CupWon(_comp_id: u8, _winner: u16) {}
+pub(crate) extern "C-unwind" fn UefaPrize_CupWon(comp_id: u8, winner: u16) {
+    // SAFETY: upstream's on the career's globals; plain arguments.
+    world_8485(
+        || unsafe { finance::upstream_UefaPrize_CupWon(comp_id, winner) },
+        (),
+    );
+}
 
 /// A world's own next round of a cup (src/world_playoff.c, src/world_cups.c,
 /// src/world_cupd.c, src/world_europe.c): none here.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldPlayoff_ArrangeNextRound() {}
 
-/// See [`WorldPlayoff_ArrangeNextRound`].
+/// See [`WorldPlayoff_ArrangeNextRound`]: a world's national cups' upstream's while Europe
+/// 1984-85 is the world played ([`WORLD_8485`]).
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldCups_ArrangeNextRound() {}
+pub(crate) extern "C-unwind" fn WorldCups_ArrangeNextRound() {
+    // SAFETY: upstream's on the competition under way.
+    world_8485(
+        || unsafe { cups::upstream_WorldCups_ArrangeNextRound() },
+        (),
+    );
+}
 
 /// See [`WorldPlayoff_ArrangeNextRound`].
 #[unsafe(no_mangle)]
@@ -2263,14 +2319,19 @@ pub(crate) extern "C-unwind" fn CupD_ArrangeNextRound() {}
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldPlayoff_RoundSize() {}
 
-/// A world's own round names (src/world_cups.c, src/world_playoff.c): none here.
+/// A world's own round names (src/world_cups.c, src/world_playoff.c): upstream's while Europe
+/// 1984-85 is the world played ([`WORLD_8485`]), else none.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldCups_RoundStringIndex(
-    _comp_id: u8,
-    _round: u16,
-    _rounds: u16,
+    comp_id: u8,
+    round: u16,
+    rounds: u16,
 ) -> i32 {
-    -1
+    // SAFETY: upstream's on its cups' tables; plain arguments.
+    world_8485(
+        || unsafe { cups::upstream_WorldCups_RoundStringIndex(comp_id, round, rounds) },
+        -1,
+    )
 }
 
 /// See [`WorldCups_RoundStringIndex`].
@@ -2350,9 +2411,17 @@ pub(crate) static mut _teamSelectionKeyCache: [u8; KEY_CACHE_LEN] = [0; KEY_CACH
 pub(crate) static mut _teamSelectionKeyCacheCount: u16 = 0;
 
 /// A world's national cup just made (src/world_cups.c `WorldCups_CupMade`: its byes, a later
-/// season's draw): no world here.
+/// season's draw): upstream's while Europe 1984-85 is the world played ([`WORLD_8485`]), else
+/// none.
+///
+/// # Safety
+///
+/// `record` is a competition's record: upstream's.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldCups_CupMade(_record: *const u8) {}
+pub(crate) unsafe extern "C-unwind" fn WorldCups_CupMade(record: *const u8) {
+    // SAFETY: the caller's record; upstream's on the competition under way.
+    world_8485(|| unsafe { cups::upstream_WorldCups_CupMade(record) }, ());
+}
 
 /// Whether a world's Super Cup is the UEFA's (src/world_supercup.c `SuperCup_UefaTie`): no
 /// world here.

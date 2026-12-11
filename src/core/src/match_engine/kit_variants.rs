@@ -31,6 +31,13 @@ const NIBBLE_BITS: u8 = 4;
 /// The original's patterns: plain to hoops (`KitPattern_Base`: a low nibble past them plain).
 const LAST_PATTERN: u8 = 3;
 
+/// A team record's first kit's first byte, then its second kit's (`prShirtType`, `secShirtType`):
+/// each its shirt type, then its colours ([`KIT_COLOURS`]).
+pub(crate) const KITS_AT: [usize; 2] = [26, 31];
+
+/// A kit's colour bytes, after its shirt type: its stripes', main colour's, shorts', socks'.
+const KIT_COLOURS: usize = 4;
+
 /// The variants, in their colour indices' order (from [`BASE_COLOURS`] on): each one's base
 /// colour and its number within it (`kKitVariants`' `base`, `var`; their colours and names the
 /// view's).
@@ -171,6 +178,50 @@ pub const fn legacy(colour: u8) -> u8 {
     }
 }
 
+/// The variant of colour byte `colour` (upstream `KitColour_Var`): its high nibble (the legacy
+/// purple's burgundy's fifth), none past the base colours.
+#[must_use]
+pub const fn variant(colour: u8) -> u8 {
+    if colour == LEGACY_PURPLE {
+        PURPLE_VARIANT.1
+    } else if colour & LOW_NIBBLE < BASE_COLOURS {
+        colour >> NIBBLE_BITS
+    } else {
+        0
+    }
+}
+
+/// The colour byte of base colour `base` and variant `variant` (upstream `KitColour_Make`): none
+/// past the base colours.
+#[must_use]
+pub const fn make(base: u8, variant: u8) -> u8 {
+    if base < BASE_COLOURS {
+        base | (variant & LOW_NIBBLE) << NIBBLE_BITS
+    } else {
+        0
+    }
+}
+
+/// Colour byte `colour` as it is kept (upstream `KitColour_Normal`): its base colour and variant
+/// (the legacy purple as its variant).
+#[must_use]
+pub const fn normal(colour: u8) -> u8 {
+    make(base(colour), variant(colour))
+}
+
+/// Team `record`'s kit bytes as they are kept once read from any file (upstream
+/// `KitVariants_NormaliseTeam`): each colour [`normal`], each shirt type its original's pattern
+/// and its extension (`KitPattern_Base`, `KitPattern_Ext`).
+pub fn normalise_team(record: &mut [u8]) {
+    for at in KITS_AT {
+        let shirt_type = record[at];
+        record[at] = pattern_base(shirt_type) | shirt_type >> NIBBLE_BITS << NIBBLE_BITS;
+        for colour in &mut record[at + 1..=at + KIT_COLOURS] {
+            *colour = normal(*colour);
+        }
+    }
+}
+
 /// The original's pattern of shirt type `shirt_type` (upstream `KitPattern_Base`): its low nibble,
 /// plain past hoops.
 #[must_use]
@@ -230,6 +281,40 @@ mod tests {
         assert_eq!((base(0x0C), legacy(0x0C)), (0, 0), "past the base colours");
         assert_eq!(pattern_base(0x12), 2);
         assert_eq!(pattern_base(0x07), 0);
+    }
+
+    #[test]
+    fn a_colour_byte_is_kept_as_its_base_and_variant() {
+        assert_eq!(
+            (variant(LEGACY_PURPLE), normal(LEGACY_PURPLE)),
+            (5, 0x56),
+            "the legacy purple: burgundy's fifth"
+        );
+        assert_eq!((variant(0x23), normal(0x23)), (2, 0x23), "copper");
+        assert_eq!(
+            (variant(0x1B), normal(0x1B)),
+            (0, 0),
+            "past the base colours"
+        );
+        assert_eq!(make(BURGUNDY, 0x15), 0x56, "a variant's nibble");
+        assert_eq!(make(10, 1), 0, "past the base colours");
+    }
+
+    #[test]
+    fn a_team_s_kits_are_kept_normal() {
+        let mut record = [0xEE; 40];
+        record[26..36].copy_from_slice(&[0x12, 10, 0x23, 0x0C, 4, 0x07, 1, 2, 3, 0x56]);
+        normalise_team(&mut record);
+        assert_eq!(
+            record[26..36],
+            [0x12, 0x56, 0x23, 0, 4, 0, 1, 2, 3, 0x56],
+            "a pattern past hoops plain, its extension kept"
+        );
+        assert_eq!(
+            (record[25], record[36]),
+            (0xEE, 0xEE),
+            "the kits' bytes alone"
+        );
     }
 
     #[test]

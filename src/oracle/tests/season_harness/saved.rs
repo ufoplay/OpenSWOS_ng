@@ -10,15 +10,14 @@ use openswos_competition_save_resource::{CompetitionKind, CompetitionSaveFormat}
 use openswos_core::career::opening::template_contests;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::save::competition::{from_competition_save, to_competition_save};
+use openswos_core::career::save::world_check::saved_national_files;
 use openswos_core::career::save::{SaveWorld, career_years, from_save, to_save};
 use openswos_core::career::state::{CareerState, Contests};
 use openswos_core::sim::{ModRules, RECORD_LEN};
+use openswos_core::world::World;
 use openswos_oracle::Oracle;
 
-use super::{WORLD, load, mask_slot_pointers, read};
-
-/// World 1996-97's tag (`World_Tag`).
-const WORLD_1996_97: &[u8] = b"9697";
+use super::{load, mask_slot_pointers, read};
 
 /// Upstream's save of the oracle's career: its bytes, read.
 fn upstream_save(oracle: &mut Oracle, id: &str) -> (Vec<u8>, CareerSave) {
@@ -30,14 +29,18 @@ fn upstream_save(oracle: &mut Oracle, id: &str) -> (Vec<u8>, CareerSave) {
     (bytes, save)
 }
 
-/// The career contests' copies as World 1996-97's templates make them.
-fn templates() -> Contests {
-    template_contests(&WORLD).expect("the templates")
+/// The career contests' copies as world `world`'s templates make them.
+fn templates(world: &World) -> Contests {
+    template_contests(world).expect("the templates")
 }
 
 /// Upstream's loader of upstream's save `bytes` (read: `save`) on the oracle's globals: the
-/// career ours' loader makes of it.
-fn assert_loaded(oracle: &mut Oracle, id: &str, (bytes, save): (&[u8], &CareerSave)) {
+/// career ours' loader makes of it in world `world`.
+fn assert_loaded(
+    (oracle, world): (&mut Oracle, &World),
+    id: &str,
+    (bytes, save): (&[u8], &CareerSave),
+) {
     let result = oracle
         .load_career_save(bytes)
         .unwrap_or_else(|code| panic!("{id}: upstream's load halts with {code:#06x}"));
@@ -47,8 +50,8 @@ fn assert_loaded(oracle: &mut Oracle, id: &str, (bytes, save): (&[u8], &CareerSa
         career_years(save),
         "{id}: the career's seasons loaded"
     );
-    let mut ours =
-        from_save(save, templates()).unwrap_or_else(|error| panic!("{id}: ours' load: {error}"));
+    let mut ours = from_save(save, templates(world))
+        .unwrap_or_else(|error| panic!("{id}: ours' load: {error}"));
     let fields = oracle.career_scalar_fields();
     let mut theirs = read(oracle, &fields).expect("the career read");
     mask_slot_pointers(&mut theirs.scalars, &ours.scalars);
@@ -69,6 +72,9 @@ fn assert_loaded(oracle: &mut Oracle, id: &str, (bytes, save): (&[u8], &CareerSa
         .team_lists
         .truncate(theirs.contests.team_lists.len());
     ours.seasons.truncate(theirs.seasons.len());
+    // The world's parts upstream's globals past the career's buffer (the read reads none): the
+    // career loaded saved again compares them.
+    ours.world = theirs.world.clone();
     let past = |ours: &mut [[u8; RECORD_LEN]], theirs: &[[u8; RECORD_LEN]], count: u16| {
         for (record, held) in ours.iter_mut().zip(theirs).skip(usize::from(count)) {
             *record = *held;
@@ -133,6 +139,7 @@ fn differing(theirs: &CareerState, ours: &CareerState) -> String {
     );
     differs("contests", forms(&theirs.contests, &ours.contests));
     differs("seasons", forms(&theirs.seasons, &ours.seasons));
+    differs("world", forms(&theirs.world, &ours.world));
     parts.join(", ")
 }
 
@@ -247,17 +254,21 @@ fn assert_alike(id: &str, what: &str, ours: &CareerSave, theirs: &CareerSave) {
     assert!(ours == theirs, "{id}: {what}");
 }
 
-/// Ours' save of `state` and upstream's alike, field by field; the current competition's
-/// country upstream's (its record's: the world's, which the career's state does not hold).
-pub fn assert_saved(oracle: &mut Oracle, id: &str, state: &CareerState) {
+/// Ours' save of `state` and upstream's alike, field by field, in world `played` (what its
+/// save holds of it as the command line's saves write it); the current competition's country
+/// upstream's (its record's: the world's, which the career's state does not hold).
+pub fn assert_saved((oracle, played): (&mut Oracle, &World), id: &str, state: &CareerState) {
     let (bytes, theirs) = upstream_save(oracle, id);
+    let tag = played.tag().0.as_bytes();
     let world = SaveWorld {
-        tag: WORLD_1996_97,
-        national_files: None,
+        tag,
+        national_files: saved_national_files(played.team_numbering()),
         country: Some(theirs.primary_country_code),
         seasons: CareerParams::default().unsigned(UnsignedKnob::NumSeasons),
-        super_cups: 0,
-        level_cup: false,
+        super_cups: played.super_cups().map_or(0, |cups| cups.cups.len()),
+        level_cup: played
+            .simulated_cups()
+            .is_some_and(|cups| cups.level_cup.is_some()),
         rules: ModRules::NONE,
         exact: None,
     };
@@ -276,9 +287,12 @@ pub fn assert_saved(oracle: &mut Oracle, id: &str, state: &CareerState) {
     }
     assert_alike(id, "the save", &ours, &theirs);
     let years = oracle.career_years();
-    assert_loaded(oracle, id, (&bytes, &theirs));
-    let mut loaded =
-        from_save(&ours, templates()).unwrap_or_else(|error| panic!("{id}: ours' load: {error}"));
+    // The money's statics upstream's load resets (`WorldFinance_Loaded`): the next cases' as
+    // they were.
+    let money = oracle.world_money();
+    assert_loaded((oracle, played), id, (&bytes, &theirs));
+    let mut loaded = from_save(&ours, templates(played))
+        .unwrap_or_else(|error| panic!("{id}: ours' load: {error}"));
     let world = SaveWorld {
         seasons: career_years(&ours),
         super_cups: 0,
@@ -289,15 +303,16 @@ pub fn assert_saved(oracle: &mut Oracle, id: &str, state: &CareerState) {
     let (_, theirs_again) = upstream_save(oracle, id);
     // The career's seasons upstream's loader set: the next cases' as they were.
     oracle.set_career_years(years);
+    oracle.set_world_money(&money);
     assert_alike(id, "the career loaded saved", &again, &theirs_again);
-    assert_competitions_saved(oracle, id);
+    assert_competitions_saved(oracle, tag, id);
 }
 
 /// Upstream's competition saves of the career's primary (a preset's, then a DIY competition's)
-/// as ours' of the career as read, the career after the writer alike; each loaded by upstream's
+/// as ours' of the career as read (its world's tag `tag`), the career after the writer alike; each loaded by upstream's
 /// loader as ours' loads it over the same career, the next save of the career loaded; the career
 /// as it was again after.
-fn assert_competitions_saved(oracle: &mut Oracle, id: &str) {
+fn assert_competitions_saved(oracle: &mut Oracle, tag: &[u8], id: &str) {
     let fields = oracle.career_scalar_fields();
     let before = read(oracle, &fields).expect("the career read");
     let mut career = before.clone();
@@ -308,7 +323,7 @@ fn assert_competitions_saved(oracle: &mut Oracle, id: &str) {
         let theirs = CompetitionSaveFormat::import(&bytes)
             .unwrap_or_else(|error| panic!("{id}: its {kind:?} save: {error}"));
         let mut written = career;
-        let ours = to_competition_save(&mut written, kind, WORLD_1996_97)
+        let ours = to_competition_save(&mut written, kind, tag)
             .unwrap_or_else(|error| panic!("{id}: ours' {kind:?} save: {error}"));
         assert!(
             ours == theirs,

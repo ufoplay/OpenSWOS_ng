@@ -96,7 +96,8 @@ pub struct WorldParts {
     /// The cups' summary (`g_cupRecord`).
     pub summary: CupSummary,
     /// The European cups' title holders (`_euroCupTitleHolderTeamId`,
-    /// `_cupWinnersCupTitleHolderTeamId`, `_uefaCupTitleHolderTeamId`).
+    /// `_cupWinnersCupTitleHolderTeamId`, `_uefaCupTitleHolderTeamId`): the season end's
+    /// (`Career_CopyEuroCupTeamGridAndTitleHolder`), saved in a world's own save alone.
     pub title_holders: Holders,
     /// Its other confederations' cups (`CT_ST`, `CT_ED`, `g_contiMainCup` and the engine's
     /// session state).

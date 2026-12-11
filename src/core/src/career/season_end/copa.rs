@@ -248,7 +248,6 @@ mod tests {
             primary: [0; 9],
             secondary: [0; 3],
             tertiary: 0,
-            holders: [0; 3],
         }
     }
 

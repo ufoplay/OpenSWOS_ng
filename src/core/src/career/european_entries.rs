@@ -24,6 +24,7 @@ use super::state::CareerState;
 use crate::competition::cup::{CupPlayError, winners_first};
 use crate::competition::running::RunningCompetition;
 use crate::competition::uefa_access::{ALL_CUPS, Cup, HOLDER_LISTS};
+use crate::competition::uefa_coef::Holders;
 use crate::sim::RECORD_LEN;
 use crate::world::TeamNumbering;
 
@@ -76,8 +77,8 @@ const DRAW_SHIFT: u32 = 8;
 /// A team's number's bytes in a list.
 const TEAM_BYTES: usize = 2;
 
-/// The season end's European entrants: the qualified teams' records by place and their numbers,
-/// the cups' title holders.
+/// The season end's European entrants: the qualified teams' records by place and their numbers
+/// (the cups' title holders the career's world's: `WorldState::title_holders`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entrants {
     /// The qualified teams' records ([`GRIDS`]).
@@ -88,8 +89,6 @@ pub struct Entrants {
     pub secondary: [u16; SECONDARY],
     /// The tertiary's qualified team's number, [`NONE`].
     pub tertiary: u16,
-    /// Each cup's title holder, [`NONE`].
-    pub holders: [u16; CUPS],
 }
 
 /// What the entrants read of the world: whether a country is European, its numbering, the cups'
@@ -206,7 +205,6 @@ impl Entrants {
             primary: [0; PRIMARY],
             secondary: [0; SECONDARY],
             tertiary: 0,
-            holders: [0; CUPS],
         }
     }
 
@@ -214,13 +212,13 @@ impl Entrants {
     fn record(&self, at: usize) -> Result<&[u8; RECORD_LEN], EntrantsError> {
         self.records.get(at).ok_or(EntrantsError::PastRecords)
     }
+}
 
-    /// The title holder `team` is no more (`Career_ClearEuropeanCupTitleHolderIfMatchTeam`: the
-    /// first cup's it holds).
-    fn clear_holder(&mut self, team: u16) {
-        if let Some(holder) = self.holders.iter_mut().find(|holder| **holder == team) {
-            *holder = NONE;
-        }
+/// The title holder `team` is no more among the career's `holders`
+/// (`Career_ClearEuropeanCupTitleHolderIfMatchTeam`: the first cup's it holds).
+fn clear_holder(holders: &mut Holders, team: u16) {
+    if let Some(holder) = holders.iter_mut().find(|holder| **holder == team) {
+        *holder = NONE;
     }
 }
 
@@ -294,7 +292,7 @@ pub fn qualify_country<E: Fn(u8) -> bool>(
     let [champions, winners, uefa] = world.cups;
     if take(&mut qualification.eligible[CHAMPIONS], country) {
         let record = *entrants.record(0)?;
-        entrants.clear_holder(number_of(&record));
+        clear_holder(&mut state.world.title_holders, number_of(&record));
         enter(state, (qualification, champions, CHAMPIONS), &record)?;
     }
     if take(&mut qualification.eligible[CUP_WINNERS], country) {
@@ -302,12 +300,12 @@ pub fn qualify_country<E: Fn(u8) -> bool>(
         let record = loop {
             let record = *entrants.record(at)?;
             let team = number_of(&record);
-            if team != entrants.primary[0] && team != entrants.holders[CHAMPIONS] {
+            if team != entrants.primary[0] && team != state.world.title_holders[CHAMPIONS] {
                 break record;
             }
             at += 1;
         };
-        entrants.clear_holder(number_of(&record));
+        clear_holder(&mut state.world.title_holders, number_of(&record));
         enter(state, (qualification, winners, CUP_WINNERS), &record)?;
     }
     let mut at = if entrants.tertiary == NONE {
@@ -341,8 +339,8 @@ pub fn qualify_country<E: Fn(u8) -> bool>(
             };
             if team == entrants.primary[0]
                 || team == entrants.secondary[0]
-                || team == entrants.holders[CHAMPIONS]
-                || team == entrants.holders[CUP_WINNERS]
+                || team == state.world.title_holders[CHAMPIONS]
+                || team == state.world.title_holders[CUP_WINNERS]
                 || listed(list(winners), qualification.qualified[CUP_WINNERS], team)
                 || listed(list(uefa), qualification.qualified[UEFA], team)
             {
@@ -350,7 +348,7 @@ pub fn qualify_country<E: Fn(u8) -> bool>(
             }
             break record;
         };
-        entrants.clear_holder(number_of(&record));
+        clear_holder(&mut state.world.title_holders, number_of(&record));
         enter(state, (qualification, uefa, UEFA), &record)?;
     }
     Ok(())
@@ -380,7 +378,8 @@ pub fn draw_holders<E>(
     };
     let [club_file, _] = club.to_be_bytes();
     let club_country = world.numbering.file_country(TeamFileNumber(club_file)).0;
-    for (cup, (&holder, &contest)) in entrants.holders.iter().zip(&world.cups).enumerate() {
+    let holders = state.world.title_holders;
+    for (cup, (&holder, &contest)) in holders.iter().zip(&world.cups).enumerate() {
         if holder == NONE {
             continue;
         }
@@ -462,7 +461,8 @@ pub fn enter_holders(
     cups: [u8; CUPS],
     keeps_conference_holder: bool,
 ) -> Result<(), EntrantsError> {
-    for ((cup, &holder), list) in ALL_CUPS.iter().zip(&entrants.holders).zip(HOLDER_LISTS) {
+    let holders = state.world.title_holders;
+    for ((cup, &holder), list) in ALL_CUPS.iter().zip(&holders).zip(HOLDER_LISTS) {
         if holder == NONE || (*cup == Cup::Conference && keeps_conference_holder) {
             continue;
         }
@@ -477,14 +477,9 @@ pub fn enter_holders(
 const CUP_FINAL: usize = 2;
 
 /// Whether `team` holds a cup or is in one of the cups' lists (`koTaken`).
-fn taken(
-    state: &CareerState,
-    (qualification, entrants): (&Qualification, &Entrants),
-    cups: [u8; CUPS],
-    team: u16,
-) -> bool {
+fn taken(state: &CareerState, qualification: &Qualification, cups: [u8; CUPS], team: u16) -> bool {
     let lists = &state.contests.team_lists;
-    entrants.holders.contains(&team)
+    state.world.title_holders.contains(&team)
         || cups
             .iter()
             .zip(qualification.qualified)
@@ -505,7 +500,7 @@ fn next_free(
 ) -> Result<Option<[u8; RECORD_LEN]>, EntrantsError> {
     for at in first..first + count {
         let record = *entrants.record(at)?;
-        if !taken(state, (qualification, entrants), cups, number_of(&record)) {
+        if !taken(state, qualification, cups, number_of(&record)) {
             return Ok(Some(record));
         }
     }
@@ -564,7 +559,8 @@ pub fn enter_own_holders(
     (qualification, entrants): (&mut Qualification, &Entrants),
     cups: [u8; CUPS],
 ) -> Result<(), EntrantsError> {
-    for (cup, &holder) in entrants.holders.iter().enumerate() {
+    let holders = state.world.title_holders;
+    for (cup, &holder) in holders.iter().enumerate() {
         if holder != NONE {
             let record = *entrants.record(HOLDERS + cup)?;
             enter(state, (qualification, cups[cup], cup), &record)?;
@@ -697,20 +693,20 @@ impl Entrants {
     }
 
     /// Cup `cup`'s title holder copied (`Career_CopyEuroCupTeamGridAndTitleHolder`, `…CupWinners…`,
-    /// `…Uefa…`): its winner put first, its team the holder and its record the holder's.
+    /// `…Uefa…`): its winner put first, its team the career's holder and its record the holder's.
     ///
     /// # Errors
     ///
     /// As [`Entrants::cache_secondary`]'s.
     pub fn copy_holder(
         &mut self,
-        state: &CareerState,
+        state: &mut CareerState,
         (competition, cup): (&mut RunningCompetition, usize),
         auto_advance: bool,
     ) -> Result<(), EntrantsError> {
         winners_first(competition)?;
         let team = grid_team(competition, 0)?;
-        self.holders[cup] = team;
+        state.world.title_holders[cup] = team;
         self.records[HOLDERS + cup] = held(state, team, auto_advance)?;
         Ok(())
     }
@@ -758,7 +754,7 @@ mod tests {
     }
 
     /// Entrants of Italy's teams by place (ordinals 0 to 15), their numbers the records', no
-    /// tertiary, no holders.
+    /// tertiary.
     fn italy() -> Entrants {
         let records: Vec<[u8; RECORD_LEN]> = (0..GRIDS)
             .map(|at| record(of(ITALY, u8::try_from(at).expect("few")), 1))
@@ -767,7 +763,6 @@ mod tests {
             primary: std::array::from_fn(|at| number_of(&records[at])),
             secondary: std::array::from_fn(|at| number_of(&records[CUP_FIRST + at])),
             tertiary: NONE,
-            holders: [NONE; CUPS],
             records,
         }
     }
@@ -790,6 +785,7 @@ mod tests {
         state.contests.team_lists = vec![vec![0; 8 * TEAM_BYTES]; CUPS];
         state.scalars.tmd_team_count = 0;
         state.teams.tmd = Vec::new();
+        state.world.title_holders = [NONE; CUPS];
         state
     }
 
@@ -829,7 +825,7 @@ mod tests {
         // The cup's final's first is the league's champion: the cup winners' cup takes its other
         // finalist; a holder (the league's third) is taken.
         entrants.records[CUP_FIRST] = record(of(ITALY, 0), 1);
-        entrants.holders[UEFA] = of(ITALY, 2);
+        state.world.title_holders[UEFA] = of(ITALY, 2);
         qualify_knockouts(
             &mut state,
             (&mut qualification, &entrants),
@@ -845,7 +841,11 @@ mod tests {
             [of(ITALY, 1), of(ITALY, 3), of(ITALY, 4)]
         );
         assert_eq!(state.scalars.tmd_team_count, 5, "each into the pool");
-        assert_eq!(entrants.holders[UEFA], of(ITALY, 2), "a holder kept");
+        assert_eq!(
+            state.world.title_holders[UEFA],
+            of(ITALY, 2),
+            "a holder kept"
+        );
     }
 
     #[test]
@@ -888,7 +888,7 @@ mod tests {
         let mut state = pool_state();
         let mut qualification = knockout_qualification();
         let mut entrants = italy();
-        entrants.holders = [of(SPAIN, 0), NONE, of(ITALY, 7)];
+        state.world.title_holders = [of(SPAIN, 0), NONE, of(ITALY, 7)];
         entrants.records[HOLDERS] = record(of(SPAIN, 0), 1);
         entrants.records[HOLDERS + UEFA] = record(of(ITALY, 7), 1);
         enter_own_holders(&mut state, (&mut qualification, &entrants), [0, 1, 2]).expect("entered");
@@ -904,7 +904,7 @@ mod tests {
         assert_eq!(fresh.records, vec![[0; RECORD_LEN]; GRIDS]);
         assert_eq!(fresh.primary, [0; PRIMARY]);
         assert_eq!(fresh.secondary, [0; SECONDARY]);
-        assert_eq!((fresh.tertiary, fresh.holders), (0, [0; CUPS]));
+        assert_eq!(fresh.tertiary, 0);
     }
 
     #[test]
@@ -977,10 +977,10 @@ mod tests {
     #[test]
     fn the_holders_join_the_league_phases_none_swapped() {
         let mut entrants = italy();
-        entrants.holders = [of(SPAIN, 1), NONE, of(HOME, 2)];
         entrants.records[HOLDERS] = record(of(SPAIN, 1), 2);
         entrants.records[HOLDERS + 2] = record(of(HOME, 2), 2);
         let mut state = pool_state();
+        state.world.title_holders = [of(SPAIN, 1), NONE, of(HOME, 2)];
         let mut qualification = places_of([0; CUPS]);
         enter_holders(
             &mut state,
@@ -999,7 +999,7 @@ mod tests {
         assert_eq!(state.teams.tmd[1], entrants.records[HOLDERS + 2]);
         let mut state = pool_state();
         let mut qualification = places_of([0; CUPS]);
-        entrants.holders[1] = of(ITALY, 4);
+        state.world.title_holders = [of(SPAIN, 1), of(ITALY, 4), of(HOME, 2)];
         entrants.records[HOLDERS + 1] = record(of(ITALY, 4), 3);
         enter_holders(&mut state, (&mut qualification, &entrants), [0, 1, 2], true)
             .expect("entered");
@@ -1028,7 +1028,7 @@ mod tests {
             // The cup's first the league's champion, its second the champions' cup's holder.
             entrants.records[CUP_FIRST] = record(of(ITALY, 0), 1);
             entrants.records[CUP_FIRST + 1] = record(of(SPAIN, 5), 1);
-            entrants.holders = [of(SPAIN, 5), of(ITALY, 0), NONE];
+            state.world.title_holders = [of(SPAIN, 5), of(ITALY, 0), NONE];
             qualify_country(
                 &mut state,
                 (&mut qualification, &mut entrants),
@@ -1042,7 +1042,7 @@ mod tests {
             // From the league's second, its champion and the cup's skipped.
             assert_eq!(list(&state, 2, 2), [of(ITALY, 1), of(ITALY, 2)]);
             // The champion held the cup winners' cup: no more.
-            assert_eq!(entrants.holders, [of(SPAIN, 5), NONE, NONE]);
+            assert_eq!(state.world.title_holders, [of(SPAIN, 5), NONE, NONE]);
             assert_eq!(qualification.eligible[2], [SPAIN, TAKEN, TAKEN]);
             assert_eq!(state.scalars.tmd_team_count, 4);
         });
@@ -1149,7 +1149,7 @@ mod tests {
                 let entrant = record(team, 0);
                 enter(&mut state, (&mut qualification, 0, 0), &entrant).expect("entered");
             }
-            entrants.holders = [of(ITALY, 9), NONE, NONE];
+            state.world.title_holders = [of(ITALY, 9), NONE, NONE];
             entrants.records[HOLDERS] = record(of(ITALY, 9), 7);
             // Draws of 200: the third of three (200 * 3 >> 8 = 2).
             draw_holders(
@@ -1178,8 +1178,8 @@ mod tests {
             let mut qualification = places_of([0, 0, 0]);
             let entrant = record(of(SPAIN, 4), 0);
             enter(&mut state, (&mut qualification, 1, 1), &entrant).expect("entered");
-            let mut entrants = italy();
-            entrants.holders = [NONE, of(ITALY, 9), NONE];
+            let entrants = italy();
+            state.world.title_holders = [NONE, of(ITALY, 9), NONE];
             // The job accepted's country: none.
             let none = draw_holders(
                 &mut state,

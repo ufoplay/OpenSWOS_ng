@@ -198,8 +198,9 @@ proptest! {
             cups: CUP_CONTESTS,
         };
         let mut ours = state.clone();
+        ours.world.title_holders = holders;
         let mut qualification = Qualification { eligible, qualified };
-        let mut entrants = Entrants { records: grids_set, primary, secondary, tertiary, holders };
+        let mut entrants = Entrants { records: grids_set, primary, secondary, tertiary };
         let mut rng = Rng::default();
         rng.secondary = Generator { seed, xor_index, xor_key };
         let table = oracle.european_knockout_places();
@@ -239,7 +240,9 @@ proptest! {
             let Generator { seed, xor_index, xor_key } = rng.secondary;
             prop_assert_eq!(oracle.rand2_state(), RandState { seed, xor_index, xor_key }, "the second generator");
             prop_assert_eq!(oracle.european_qualification(), (qualification.eligible, qualification.qualified), "the qualification");
-            let Entrants { records, primary, secondary, tertiary, holders } = entrants;
+            let Entrants { records, primary, secondary, tertiary } = entrants;
+            // The holders upstream's globals, apart from the career's buffer the read reads.
+            let holders = std::mem::take(&mut ours.world.title_holders);
             prop_assert_eq!(oracle.european_entrants(), (records, primary, secondary, tertiary, holders), "the entrants");
             ours.scalars.seed_2 = seed;
             ours.scalars.rand_xor_index_2 = xor_index;

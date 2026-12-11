@@ -743,7 +743,7 @@ pub(crate) fn reset() {
     black_box(stubs::WorldPlayoff_StageEnded as extern "C-unwind" fn(_, _, _, _));
     black_box(stubs::VerifyTeamLoaded as extern "C-unwind" fn(_) -> _);
     black_box(stubs::SuperCup_UefaTie as extern "C-unwind" fn() -> _);
-    black_box(stubs::WorldCups_CupMade as extern "C-unwind" fn(_));
+    black_box(stubs::WorldCups_CupMade as unsafe extern "C-unwind" fn(_));
     black_box(stubs::LeaguePhase_StageDays as extern "C-unwind" fn(_, _, _) -> _);
     black_box(stubs::States_StageDays as extern "C-unwind" fn(_, _, _) -> _);
     black_box(stubs::LeaguePhase_StageStart as extern "C-unwind" fn());

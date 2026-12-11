@@ -6,11 +6,13 @@
 //! competition saves' writers and loaders (`SaveJson_WritePreset`, `SaveJson_LoadDIY` and the
 //! rest, M8 #4c) alike.
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{CStr, c_char, c_int, c_void};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use openswos_competition_save_resource::CompetitionKind;
+
+use super::bindings::world_finance_c as finance;
 
 use crate::states::RANKING_LEN;
 
@@ -288,7 +290,7 @@ pub(crate) extern "C-unwind" fn World_CupD() -> *const c_void {
 }
 
 /// Upstream's worlds' tags, by their numbers (src/world.c `kTags`).
-const WORLD_TAGS: [&[u8]; 3] = [b"9697", b"2627", b"8485"];
+pub(crate) const WORLD_TAGS: [&CStr; 3] = [c"9697", c"2627", c"8485"];
 
 /// A world's id by its tag (src/world.c `World_FromTag`): its number among upstream's worlds'
 /// tags, none (-1) for another.
@@ -302,10 +304,10 @@ pub(crate) unsafe extern "C-unwind" fn World_FromTag(tag: *const c_char) -> i32 
         return -1;
     }
     // SAFETY: the caller's C string.
-    let tag = unsafe { std::ffi::CStr::from_ptr(tag) };
+    let tag = unsafe { CStr::from_ptr(tag) };
     WORLD_TAGS
         .iter()
-        .position(|&known| known == tag.to_bytes())
+        .position(|known| known.to_bytes() == tag.to_bytes())
         .and_then(|world| i32::try_from(world).ok())
         .unwrap_or(-1)
 }
@@ -367,17 +369,32 @@ pub(crate) extern "C-unwind" fn WorldRules_CareerLoaded(have: i32, bits: u32) {
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((have, bits));
 }
 
-/// A loaded career's finances (src/world_finance.c `WorldFinance_Loaded`): none kept.
+/// A loaded career's finances (src/world_finance.c `WorldFinance_Loaded`): upstream's while
+/// Europe 1984-85 is the world played, else none kept.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldFinance_Loaded() {}
+pub(crate) extern "C-unwind" fn WorldFinance_Loaded() {
+    // SAFETY: upstream's on its own state.
+    super::stubs::world_8485(|| unsafe { finance::upstream_WorldFinance_Loaded() }, ());
+}
 
-/// A save without UEFA prizes (src/world_finance.c `UefaPrize_LoadedWithout`): none kept.
+/// A save without UEFA prizes (src/world_finance.c `UefaPrize_LoadedWithout`): upstream's while
+/// Europe 1984-85 is the world played, else none kept.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn UefaPrize_LoadedWithout() {}
+pub(crate) extern "C-unwind" fn UefaPrize_LoadedWithout() {
+    // SAFETY: upstream's on its own state.
+    super::stubs::world_8485(
+        || unsafe { finance::upstream_UefaPrize_LoadedWithout() },
+        (),
+    );
+}
 
-/// A save without financial fair play (src/world_finance.c `Ffp_LoadedWithout`): none kept.
+/// A save without financial fair play (src/world_finance.c `Ffp_LoadedWithout`): upstream's
+/// while Europe 1984-85 is the world played, else none kept.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn Ffp_LoadedWithout() {}
+pub(crate) extern "C-unwind" fn Ffp_LoadedWithout() {
+    // SAFETY: upstream's on its own state.
+    super::stubs::world_8485(|| unsafe { finance::upstream_Ffp_LoadedWithout() }, ());
+}
 
 /// A save without CPU replacements (src/cpu_repl.c `CpuRepl_LoadedWithout`): none kept.
 #[unsafe(no_mangle)]

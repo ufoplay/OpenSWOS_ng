@@ -311,6 +311,7 @@ impl<X, P: PoolSources> SeasonEndComponents for WorldSeasonEnd<'_, X, P> {
         };
         let scalars = &state.scalars;
         let parts = &mut state.world;
+        let uefa_holder = parts.title_holders[CHAMPIONS_CUP];
         let first_season_winner = slot_cups(world, &parts.pools, parts.cups.seasons)
             .first_season_cup
             .and_then(|cup| cup.winner(&parts.slot_cups.first_season_cup))
@@ -318,7 +319,7 @@ impl<X, P: PoolSources> SeasonEndComponents for WorldSeasonEnd<'_, X, P> {
         let input = SeasonEndInput {
             club: (scalars.is_national_selector == 0).then_some(scalars.sel_team_number),
             seed: season_seed(first),
-            uefa_holder: entrants.holders[CHAMPIONS_CUP],
+            uefa_holder,
             first_season_winner,
         };
         parts.conti.season_end(cups, world.first_year(), input);

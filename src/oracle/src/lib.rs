@@ -117,7 +117,7 @@ pub use oracle::Oracle;
 /// The lock on upstream's globals.
 #[cfg(not(oracle_unavailable))]
 mod oracle {
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::{Mutex, MutexGuard, PoisonError};
 
     use crate::ffi;
@@ -125,12 +125,17 @@ mod oracle {
     /// One test at a time: upstream's C globals are the process's.
     static LOCK: Mutex<()> = Mutex::new(());
 
-    /// Whether a world's baked install ran in this process: it wrote 96/97's tables for good.
-    static WORLD_INSTALLED: AtomicBool = AtomicBool::new(false);
+    /// No world's baked install ran in this process ([`INSTALLED`]).
+    const NO_INSTALL: u32 = u32::MAX;
 
-    /// Records that a world's baked install ran (`tables::world_2627`, `tables::world_8485`).
+    /// The world whose baked install ran in this process (its number, as `World_Current`
+    /// answers it), [`NO_INSTALL`] if none: it wrote 96/97's tables for good.
+    static INSTALLED: AtomicU32 = AtomicU32::new(NO_INSTALL);
+
+    /// Records that the world played ran its baked install (`tables::world_2627`,
+    /// `tables::world_8485`).
     pub(crate) fn mark_world_installed() {
-        WORLD_INSTALLED.store(true, Ordering::SeqCst);
+        INSTALLED.store(ffi::stubs::World_Current(), Ordering::SeqCst);
     }
 
     /// Upstream's C, held: its globals reset when taken, its functions called through it.
@@ -150,10 +155,33 @@ mod oracle {
         #[must_use]
         pub fn lock() -> Self {
             assert!(
-                !WORLD_INSTALLED.load(Ordering::SeqCst),
+                INSTALLED.load(Ordering::SeqCst) == NO_INSTALL,
                 "upstream's globals hold a world's baked install: this process serves nothing \
                  else (run it in a process of its own)"
             );
+            Self::taken()
+        }
+
+        /// Takes the oracle as [`Oracle::lock`] does, in the world whose baked install ran in
+        /// this process (`tables::world_8485`): its tables kept, `World_Current` answering it.
+        ///
+        /// # Panics
+        ///
+        /// When no world's baked install ran in this process.
+        #[must_use]
+        pub fn lock_installed() -> Self {
+            let world = INSTALLED.load(Ordering::SeqCst);
+            assert_ne!(
+                world, NO_INSTALL,
+                "no world's baked install ran in this process: run it first"
+            );
+            let oracle = Self::taken();
+            ffi::stubs::play_world(world);
+            oracle
+        }
+
+        /// The lock taken, the globals reset.
+        fn taken() -> Self {
             // A test that failed while holding it leaves nothing the reset does not undo.
             let held = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
             ffi::reset();

@@ -2,6 +2,7 @@
 //! call), the draw's rules, the table.
 
 use super::bindings::league_phase_c as phase;
+use super::bindings::world_finance_c as finance;
 use crate::league_phase::{CLUBS, MATCHES, PhaseCall, PhaseRowSetup, PhaseWorld};
 
 /// `LeaguePhase_Pots`: each position's club.
@@ -253,10 +254,15 @@ pub(crate) extern "C-unwind" fn UefaCoef_Draw(
     ));
 }
 
-/// Whether the prizes are paid (src/world_finance.c `UefaPrize_On`).
+/// Whether the prizes are paid (src/world_finance.c `UefaPrize_On`): upstream's while Europe
+/// 1984-85 is the world played, else the test's.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn UefaPrize_On() -> i32 {
-    i32::from(world().is_some_and(|world| world.prized_club.is_some()))
+    // SAFETY: upstream's on the career's globals.
+    super::stubs::world_8485(
+        || unsafe { finance::upstream_UefaPrize_On() },
+        i32::from(world().is_some_and(|world| world.prized_club.is_some())),
+    )
 }
 
 /// The career club's result (src/world_finance.c `UefaPrize_Result`): recorded.
@@ -272,6 +278,15 @@ pub(crate) extern "C-unwind" fn UefaPrize_Result(
     drawn: i32,
     teams: *const u16,
 ) {
+    if super::stubs::world_8485(|| true, false) {
+        // SAFETY: upstream's on its own state; the caller's teams.
+        unsafe {
+            finance::upstream_UefaPrize_Result(
+                comp_id, row, played, wins, draws, won, drawn, teams,
+            );
+        };
+        return;
+    }
     record(PhaseCall::PrizeResult {
         comp_id,
         row,
@@ -284,6 +299,11 @@ pub(crate) extern "C-unwind" fn UefaPrize_Result(
 /// The phase's end's prizes (src/world_finance.c `UefaPrize_PhaseEnd`): recorded.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn UefaPrize_PhaseEnd(comp_id: u8, order: *const u16) {
+    if super::stubs::world_8485(|| true, false) {
+        // SAFETY: upstream's on its own state; the caller's order.
+        unsafe { finance::upstream_UefaPrize_PhaseEnd(comp_id, order) };
+        return;
+    }
     record(PhaseCall::PrizesPhaseEnd(comp_id, words(order, 36)));
 }
 
@@ -295,6 +315,11 @@ pub(crate) extern "C-unwind" fn UefaPrize_Stage(
     count: i32,
     teams: *const u16,
 ) {
+    if super::stubs::world_8485(|| true, false) {
+        // SAFETY: upstream's on its own state; the caller's teams.
+        unsafe { finance::upstream_UefaPrize_Stage(comp_id, stage, count, teams) };
+        return;
+    }
     record(PhaseCall::PrizesStage(comp_id, stage, words(teams, count)));
 }
 

@@ -20,10 +20,10 @@ fn upstream<T>(id: &str, outcome: Result<T, u16>) -> T {
     outcome.unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"))
 }
 
-/// Ours `played` compared with upstream's career, case `id`.
-fn compared(oracle: &mut Oracle, id: &str, played: &Played) {
-    compare_career(
-        oracle,
+/// Ours `played` compared with upstream's career in world `world`, case `id`.
+fn compared((oracle, world): (&mut Oracle, &World), id: &str, played: &Played) {
+    compare_career_in(
+        (oracle, world),
         id,
         (played.state.clone(), &played.rng, played.entrants.clone()),
     );
@@ -33,16 +33,20 @@ fn compared(oracle: &mut Oracle, id: &str, played: &Played) {
 /// screen fills the new offers' names; each new offer's row it can fire in turn, its screen
 /// reading its club, CONSIDER; then EXIT, the withdrawn ones removed) on both sides (ours
 /// `carried`, its setting `setting`), compared: ours after.
-pub(super) fn considered(
+pub fn considered(
     oracle: &mut Oracle,
-    setting: &Setting,
+    (golden, setting): (&Golden, &Setting),
     (carried, id): (&Played, &str),
 ) -> Played {
     let params = CareerParams::default();
     let mut rows = Vec::new();
-    let (outcome, after) = play_continued(oracle, setting, carried, autopiloted, |ours| {
-        consider_on_ours(ours, &params, &mut rows)
-    });
+    let (outcome, after) = play_continued_in(
+        (oracle, &golden.world),
+        setting,
+        carried,
+        autopiloted,
+        |ours| consider_on_ours(ours, &params, &mut rows),
+    );
     outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
     assert!(!rows.is_empty(), "{id}: an offer considered");
     upstream(id, oracle.career_job_offers(JobOfferCall::FillNames, false));
@@ -60,7 +64,7 @@ pub(super) fn considered(
         id,
         oracle.career_job_offers(JobOfferCall::RemoveWithdrawn, false),
     );
-    compared(oracle, id, &after);
+    compared((oracle, &golden.world), id, &after);
     after
 }
 
@@ -87,15 +91,19 @@ fn consider_on_ours(
 /// Upstream's autopilot fires the screen's first row ([`offer_row`]), in its golden run the
 /// national team's offer alone; in the lockstep (its clock pinned, its draws others) clubs'
 /// offers come after it, new ones whose rows come first: the national team's is the one taken.
-pub(super) fn accepted(
+pub fn accepted(
     oracle: &mut Oracle,
-    setting: &Setting,
+    (golden, setting): (&Golden, &Setting),
     (carried, id): (&Played, &str),
 ) -> Played {
     let mut taken = None;
-    let (outcome, after) = play_continued(oracle, setting, carried, autopiloted, |ours| {
-        accept_on_ours(ours, &mut taken)
-    });
+    let (outcome, after) = play_continued_in(
+        (oracle, &golden.world),
+        setting,
+        carried,
+        autopiloted,
+        |ours| accept_on_ours(ours, &mut taken),
+    );
     outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
     let row = taken.unwrap_or_else(|| panic!("{id}: an offer to accept"));
     upstream(id, oracle.career_job_offers(JobOfferCall::FillNames, false));
@@ -109,7 +117,7 @@ pub(super) fn accepted(
         Queue::Shown => (None, ordinal),
     };
     upstream(id, oracle.accept_job_offer(choice));
-    compared(oracle, id, &after);
+    compared((oracle, &golden.world), id, &after);
     after
 }
 
@@ -154,21 +162,25 @@ fn national_row(state: &CareerState) -> Result<Option<OfferRow>, JobOfferError> 
 /// Case `id`'s national squad called up at the season's hub (`national_callups`, the session's
 /// tactics upstream's) on both sides (ours `carried`, its setting `setting`, its world
 /// `golden`'s), compared: ours after, and whether it called some up.
-pub(super) fn called_up(
+pub fn called_up(
     oracle: &mut Oracle,
     (golden, setting): (&Golden, &Setting),
     (carried, id): (&Played, &str),
 ) -> (Played, bool) {
     let tactics = core_tactics(&oracle.compiled_tactics());
-    let (outcome, after) = play_continued(oracle, setting, carried, autopiloted, |ours| {
-        national_call_ups(&mut ours.state, (ours.play.reader, &golden.world), &tactics)
-    });
+    let (outcome, after) = play_continued_in(
+        (oracle, &golden.world),
+        setting,
+        carried,
+        autopiloted,
+        |ours| national_call_ups(&mut ours.state, (ours.play.reader, &golden.world), &tactics),
+    );
     let added = outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}")) > 0;
     assert_eq!(
         upstream(id, oracle.national_call_ups()),
         added,
         "{id}: some called up"
     );
-    compared(oracle, id, &after);
+    compared((oracle, &golden.world), id, &after);
     (after, added)
 }

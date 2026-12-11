@@ -13,6 +13,7 @@ use openswos_common::{ByteReader, ByteWriter, ReadError};
 use openswos_team_resource::{GlobalTeamNumber, PLAYER_RECORD_LEN, Player, RecordError, Team};
 
 use crate::career::state::{JOB_OFFER_LEN, MARKET_PLAYER_LEN, TRANSFER_OFFER_LEN};
+use crate::match_engine::kit_variants::normalise_team;
 use crate::sim::RECORD_LEN;
 
 /// A team record's global number (`globalTeamNumber`): the host's word, at its offset.
@@ -73,14 +74,17 @@ fn word(bytes: &[u8], at: usize) -> [u8; 2] {
     [bytes[at], bytes[at + 1]]
 }
 
-/// Team `record` as the save writes it (`emit_team_file_ex_body`): its fields, its global
-/// number the host's word.
+/// Team `record` as the save writes it (`emit_team_file_ex_body`): its fields, each kit byte its
+/// base and its variant (`KitColour_Base`, `KitColour_Var`; a shirt type's `KitPattern_Base`,
+/// `KitPattern_Ext`: the legacy purple written as its variant), its global number the host's word.
 ///
 /// # Errors
 ///
 /// [`SaveRecordError::Team`] for a record of no team's codes.
 pub fn save_team(record: &[u8; RECORD_LEN]) -> Result<SaveTeam, SaveRecordError> {
-    let mut team = Team::read(&mut ByteReader::new(record))?;
+    let mut written = *record;
+    normalise_team(&mut written);
+    let mut team = Team::read(&mut ByteReader::new(&written))?;
     team.global_number = GlobalTeamNumber(i16::from_le_bytes(word(record, GLOBAL_AT)));
     Ok(SaveTeam(team))
 }
@@ -245,6 +249,21 @@ mod tests {
             matches!(save_team(&record), Err(SaveRecordError::Team(_))),
             "no team controls of that code"
         );
+    }
+
+    #[test]
+    fn a_team_s_legacy_purple_saves_as_its_variant() {
+        /// A team record's first kit's main colour (`prBasicColor`), and the legacy purple.
+        const BASIC_AT: usize = 28;
+        /// See [`BASIC_AT`].
+        const PURPLE: u8 = 10;
+        let mut record = [0; RECORD_LEN];
+        record[TEAM_NAME_AT..TEAM_NAME_AT + TEAM.len()].copy_from_slice(TEAM);
+        record[BASIC_AT] = PURPLE;
+        let saved = team_record(&save_team(&record).expect("a team"));
+        assert_eq!(saved[BASIC_AT], 0x56, "burgundy's fifth variant");
+        record[BASIC_AT] = 0x56;
+        assert_eq!(team_record(&save_team(&record).expect("a team")), saved);
     }
 
     #[test]

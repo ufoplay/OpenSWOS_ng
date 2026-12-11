@@ -11,7 +11,7 @@
 
 use openswos_hil_resource::DosKit;
 
-use super::kit_variants::{KitRule, legacy, pattern_base, similar};
+use super::kit_variants::{KITS_AT, KitRule, legacy, pattern_base, similar};
 use crate::sim::RECORD_LEN;
 
 /// The original's colours (the base colours and the legacy purple): its tables' entries.
@@ -28,9 +28,6 @@ const SHIRT_VERTICAL_STRIPES: u8 = 2;
 
 /// See [`SHIRT_ORDINARY`].
 const SHIRT_HORIZONTAL_STRIPES: u8 = 3;
-
-/// A team file's first kit's first byte, then its second kit's (`prShirtType`, `secShirtType`).
-const KITS_AT: [usize; 2] = [26, 31];
 
 /// The match's colour of each team colour (`_shirtColorTable`).
 const SHIRT_COLOURS: [u8; LEGACY_COLOURS] = [1, 2, 3, 6, 10, 11, 12, 13, 14, 15, 12];
