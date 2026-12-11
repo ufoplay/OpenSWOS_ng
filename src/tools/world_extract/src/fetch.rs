@@ -1,9 +1,10 @@
-//! World 2026-27: downloaded into the cache (D8) and checked against the upstream pin
-//! (docs/PLAN.md §5.2). Its data is the SWOS 96/97 Mod's: never committed.
+//! A world's package downloaded into the cache (D8) and checked against the upstream pin
+//! (docs/PLAN.md §5.2): World 2026-27, Europe 1984-85. Their data is the SWOS 96/97 Mod's and
+//! DaniSwos's: never committed.
 
 use std::path::{Path, PathBuf};
 
-use openswos_test_utils::cache::{WORLD_2627_PACKAGE, fetch};
+use openswos_test_utils::cache::{Download, WORLD_2627_PACKAGE, WORLD_8485_PACKAGE, fetch};
 use openswos_world_package_resource::{
     Fingerprint, OpenedPackage, POOL_FILE, PackageFiles, TEAMS_FOLDER, WorldPackage,
 };
@@ -15,17 +16,40 @@ use crate::error::ExtractError;
 /// names the world's cups.
 pub(crate) const WORLD_DATA_SOURCE: &str = "src/world_data.c";
 
-/// The function of [`WORLD_DATA_SOURCE`] that returns the fingerprint (upstream
-/// `World_DataFingerprint` answers with it in World 2026-27).
-const FINGERPRINT_FUNCTION: &str = "WorldData2627_DataFingerprint";
-
-/// What precedes the fingerprint in that function: its first string return.
+/// What precedes the fingerprint in a world's fingerprint function: its first string return.
 const STRING_RETURN: &str = "return \"";
 
 /// What ends a C string.
 const QUOTE: char = '"';
 
-/// World 2026-27's package, downloaded and checked.
+/// A downloaded world: its package, and where the pin states the fingerprint of the data it
+/// was built with (upstream's generated tables, scripts/world_import.py).
+#[derive(Debug, Clone, Copy)]
+pub struct WorldSource {
+    /// The package's download.
+    pub package: Download<'static>,
+    /// The checkout's file of the world's baked tables.
+    pub tables: &'static str,
+    /// Its function that returns the fingerprint (upstream `World_DataFingerprint` answers
+    /// with it in the world).
+    pub fingerprint_function: &'static str,
+}
+
+/// World 2026-27.
+pub const WORLD_2627: WorldSource = WorldSource {
+    package: WORLD_2627_PACKAGE,
+    tables: WORLD_DATA_SOURCE,
+    fingerprint_function: "WorldData2627_DataFingerprint",
+};
+
+/// Europe 1984-85 (D10).
+pub const WORLD_8485: WorldSource = WorldSource {
+    package: WORLD_8485_PACKAGE,
+    tables: "src/world_data_8485.c",
+    fingerprint_function: "WorldData8485_DataFingerprint",
+};
+
+/// A world's package, downloaded and checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fetched {
     /// The zip in the cache.
@@ -37,19 +61,18 @@ pub struct Fetched {
     pub packed_pool: Option<Vec<u8>>,
 }
 
-/// World 2026-27's package: downloaded once into `target/cache/downloads/` (its checksum
-/// checked there), then its `WORLD.ini` fingerprint checked against its files and against
-/// the pin's, read from the upstream checkout in `checkout`.
+/// The package of `source`: downloaded once into `target/cache/downloads/` (its checksum
+/// checked there), then its `WORLD.ini` fingerprint checked against its files and against the
+/// pin's, read from the upstream checkout in `checkout`.
 ///
 /// # Errors
 ///
 /// When the checkout states no fingerprint, the download fails, the package does not open,
 /// or a fingerprint does not match ([`ExtractError::OutOfStep`]: the package and the pin are
 /// out of step).
-pub fn world_2627(checkout: &Path) -> Result<Fetched, ExtractError> {
-    let pin = pinned_fingerprint(checkout)?;
-    let zip =
-        fetch(&WORLD_2627_PACKAGE).map_err(|skip| ExtractError::Download(skip.to_string()))?;
+pub fn world(source: &WorldSource, checkout: &Path) -> Result<Fetched, ExtractError> {
+    let pin = pinned_fingerprint(source, checkout)?;
+    let zip = fetch(&source.package).map_err(|skip| ExtractError::Download(skip.to_string()))?;
     let file = std::fs::File::open(&zip).map_err(|source| ExtractError::Read {
         path: zip.clone(),
         source,
@@ -67,25 +90,27 @@ pub fn world_2627(checkout: &Path) -> Result<Fetched, ExtractError> {
     })
 }
 
-/// The fingerprint of the World 2026-27 data the upstream checkout in `checkout` was built
-/// with.
+/// The fingerprint of the data of `source` the upstream checkout in `checkout` was built with.
 ///
 /// # Errors
 ///
-/// When the checkout's [`WORLD_DATA_SOURCE`] does not read or states none.
-pub fn pinned_fingerprint(checkout: &Path) -> Result<Fingerprint, ExtractError> {
-    let path = checkout.join(WORLD_DATA_SOURCE);
-    let text = std::fs::read_to_string(&path).map_err(|source| ExtractError::Read {
+/// When the checkout's tables of the world do not read or state none.
+pub fn pinned_fingerprint(
+    source: &WorldSource,
+    checkout: &Path,
+) -> Result<Fingerprint, ExtractError> {
+    let path = checkout.join(source.tables);
+    let text = std::fs::read_to_string(&path).map_err(|error| ExtractError::Read {
         path: path.clone(),
-        source,
+        source: error,
     })?;
-    text.split_once(FINGERPRINT_FUNCTION)
+    text.split_once(source.fingerprint_function)
         .and_then(|(_, body)| body.split_once(STRING_RETURN))
         .and_then(|(_, rest)| rest.split_once(QUOTE))
         .and_then(|(fingerprint, _)| Fingerprint::try_from(fingerprint.to_owned()).ok())
         .ok_or(ExtractError::NoPinnedFingerprint {
             path,
-            function: FINGERPRINT_FUNCTION,
+            function: source.fingerprint_function,
         })
 }
 
@@ -124,10 +149,10 @@ mod tests {
         switch (World_Current()) {\n#if SWOS_WORLDS\n    case WORLD_2627:\n        \
         return \"80e20cdd3e92ec9c\";\n#endif\n    default:\n        return \"\";\n    }\n}\n";
 
-    fn checkout_with(source: &str) -> tempfile::TempDir {
+    fn checkout_with(tables: &str, source: &str) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("a temp dir");
         std::fs::create_dir(dir.path().join("src")).expect("src/");
-        std::fs::write(dir.path().join(WORLD_DATA_SOURCE), source).expect("the source");
+        std::fs::write(dir.path().join(tables), source).expect("the source");
         dir
     }
 
@@ -137,21 +162,32 @@ mod tests {
 
     #[test]
     fn the_pin_states_its_fingerprint_in_the_generated_tables() {
-        let checkout = checkout_with(UPSTREAM_SNIPPET);
+        let checkout = checkout_with(WORLD_2627.tables, UPSTREAM_SNIPPET);
         assert_eq!(
-            pinned_fingerprint(checkout.path()).expect("the pin's"),
+            pinned_fingerprint(&WORLD_2627, checkout.path()).expect("the pin's"),
             fingerprint("80e20cdd3e92ec9c")
         );
+        let other = UPSTREAM_SNIPPET.replace("2627", "8485");
+        let checkout = checkout_with(WORLD_8485.tables, &other);
+        assert_eq!(
+            pinned_fingerprint(&WORLD_8485, checkout.path()).expect("the pin's"),
+            fingerprint("80e20cdd3e92ec9c"),
+            "each world's own function, in its own file"
+        );
+        assert!(pinned_fingerprint(&WORLD_2627, checkout.path()).is_err());
     }
 
     #[test]
     fn a_checkout_without_it_is_named() {
-        let checkout = checkout_with("int main(void) { return 0; }\n");
-        let error = pinned_fingerprint(checkout.path()).expect_err("no function");
-        assert!(error.to_string().contains(FINGERPRINT_FUNCTION), "{error}");
+        let checkout = checkout_with(WORLD_2627.tables, "int main(void) { return 0; }\n");
+        let error = pinned_fingerprint(&WORLD_2627, checkout.path()).expect_err("no function");
+        assert!(
+            error.to_string().contains(WORLD_2627.fingerprint_function),
+            "{error}"
+        );
         let empty = tempfile::tempdir().expect("a temp dir");
-        let error = pinned_fingerprint(empty.path()).expect_err("no file");
-        assert!(error.to_string().contains("world_data.c"), "{error}");
+        let error = pinned_fingerprint(&WORLD_8485, empty.path()).expect_err("no file");
+        assert!(error.to_string().contains("world_data_8485.c"), "{error}");
     }
 
     /// A package as written: its `WORLD.ini` states its files' fingerprint.

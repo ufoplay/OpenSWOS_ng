@@ -16,7 +16,7 @@ use crate::assemble::world_1996_97;
 use crate::check::{builtin_tactics, game_data};
 use crate::error::ExtractError;
 use crate::extract::committed_files;
-use crate::fetch::{Fetched, world_2627};
+use crate::fetch::{Fetched, WORLD_2627, WORLD_8485, world};
 use crate::game::GameCopy;
 use crate::output::{
     Existing, WORLD_1996_97_DIR, WORLD_2026_27_DIR, cache_dir, write, write_files,
@@ -234,9 +234,19 @@ fn unpack_pool(packed: &[u8]) -> Result<PoolFile, ExtractError> {
 ///
 /// # Errors
 ///
-/// As [`world_2627`].
+/// As [`world`].
 pub fn fetch_2627() -> Result<Fetched, ExtractError> {
-    world_2627(&upstream_checkout())
+    world(&WORLD_2627, &upstream_checkout())
+}
+
+/// `just world_fetch_8485`: Europe 1984-85's package downloaded and checked against the
+/// upstream checkout ([`upstream_checkout`]).
+///
+/// # Errors
+///
+/// As [`world`].
+pub fn fetch_8485() -> Result<Fetched, ExtractError> {
+    world(&WORLD_8485, &upstream_checkout())
 }
 
 /// The upstream checkout: `OPENSWOS_UPSTREAM_DIR` (from the workspace root when relative), else
@@ -248,7 +258,7 @@ pub fn upstream_checkout() -> PathBuf {
     root_path().join(dir)
 }
 
-/// What [`fetch_2627`] says it did.
+/// What a world's fetch ([`fetch_2627`], [`fetch_8485`]) says it did.
 #[must_use]
 pub fn describe_fetched(fetched: &Fetched) -> String {
     let package = &fetched.opened.package;

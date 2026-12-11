@@ -39,6 +39,17 @@ pub const WORLD_2627_PACKAGE: Download<'static> = Download {
     sha256: Some("1211b91e258c678235ab3639c9c1a7afcc07b245b71ba246e5f8d33a03215965"),
 };
 
+/// Europe 1984-85's package for OpenSWOS (the URL upstream's Setup downloads it from,
+/// `PROJECT_WORLD8485_PACKAGE_URL` in `include/project_identity.h`). Its data is DaniSwos's
+/// 1984-85 database, as the SWOS 96/97 Mod plays it, and is not ours to commit (D8, D10). Its
+/// `WORLD.ini` fingerprint is `5f85ebe6385891f0`, upstream's at the pinned commit. A new package
+/// on the server fails this checksum on purpose: check it, then update both.
+pub const WORLD_8485_PACKAGE: Download<'static> = Download {
+    url: "https://openswos.net/dlc/OpenSWOS-World-8485.zip",
+    file_name: "OpenSWOS-World-8485.zip",
+    sha256: Some("043b76fcbf2257edd186f039a0489f4836d7ae730c70920f1df4bc0b8cbddd1a"),
+};
+
 /// The URL of a file of swos-port's `tests/data`, at the commit pinned: its last change to
 /// that folder (4da94f5, 2026-09-06).
 macro_rules! swos_port_data {

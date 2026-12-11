@@ -21,6 +21,12 @@ world_fetch_2627:
   {{WORLD_TOOL}} fetch-2627
 
 
+# Downloads Europe 1984-85's package into target/cache/downloads and checks it against the upstream pin (just upstream_fetch first)
+[group('worlds')]
+world_fetch_8485:
+  {{WORLD_TOOL}} fetch-8485
+
+
 # Completes World 2026-27 into target/cache/worlds/2026-27: its download over World 1996-97, its rules from its baked install (just upstream_fetch first; needs libclang)
 [group('worlds')]
 world_complete_2627:
