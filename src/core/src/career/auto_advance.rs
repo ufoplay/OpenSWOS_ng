@@ -22,14 +22,15 @@ use super::match_form::ClubSide;
 use super::match_stats::{Game, Played, Side, Sides as StatSides, StatsError, stats_after_match};
 use super::pool::{self, PoolError};
 use super::state::CareerState;
+use super::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost};
 use crate::competition::cup::{
-    CupHooks, CupPlayError, decide_cup_match, end_cup_round, next_round, record_cup_match,
+    CupPlayError, decide_cup_match, end_cup_round, next_round, record_cup_match,
 };
 use crate::competition::league::split::{Split, SplitState};
 use crate::competition::league::{
     Components, LeagueRules, PlayError, advance_result, begin_result, record_result, sort_table,
 };
-use crate::competition::league_phase::{PhaseContests, PhaseHost};
+use crate::competition::league_phase::PhaseContests;
 use crate::competition::results::MatchResults;
 use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::schedule::Schedule;
@@ -195,13 +196,13 @@ pub struct Play<'a, N> {
     /// A split league's state.
     pub split: &'a mut SplitState,
     /// The world around a league phase.
-    pub host: &'a mut dyn PhaseHost,
+    pub host: &'a mut dyn CareerPhaseHost,
     /// The teams' names, by their identity.
     pub names: &'a N,
     /// The competition's teams' loads.
     pub teams: &'a dyn Fn(TeamBytes) -> Option<LoadedTeam>,
     /// The world's knockout components.
-    pub hooks: &'a mut dyn CupHooks,
+    pub hooks: &'a mut dyn CareerCupHooks,
     /// The rules of a tournament's stages' loads.
     pub stages: StageRules<'a>,
 }
@@ -310,7 +311,7 @@ fn play_league<N: TableTeams, R: CareerSquads>(
             &rules,
             &mut Components {
                 split: &mut *play.split,
-                phase: &mut *play.host,
+                phase: &mut StateHost::new(&mut *play.host, state),
             },
         ),
         results,
@@ -347,7 +348,7 @@ fn play_league<N: TableTeams, R: CareerSquads>(
     )?;
     let mut components = Components {
         split: &mut *play.split,
-        phase: &mut *play.host,
+        phase: &mut StateHost::new(&mut *play.host, state),
     };
     record_result(
         competition,
@@ -371,10 +372,20 @@ fn play_cup<N, R: CareerSquads>(
     game: Game,
     rng: &mut Rng,
 ) -> Result<(), AdvanceError> {
-    let played = decide_cup_match(competition, tournament, (results, &mut *play.hooks), rng)?;
+    let played = decide_cup_match(
+        competition,
+        tournament,
+        (results, &mut StateHooks::new(&mut *play.hooks, state)),
+        rng,
+    )?;
     let sides = [played.fixture.home, played.fixture.away];
     let decision = played.decision;
-    record_cup_match(competition, tournament, &played, &mut *play.hooks)?;
+    record_cup_match(
+        competition,
+        tournament,
+        &played,
+        &mut StateHooks::new(&mut *play.hooks, state),
+    )?;
     // Upstream mirrors the competition's month into the view's as a round ends short of the
     // cup's last month.
     if competition.round_complete() != 0
@@ -692,9 +703,9 @@ pub fn advance_cup<N, R: CareerSquads>(
 fn arranged(
     state: &mut CareerState,
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
-    hooks: &mut dyn CupHooks,
+    hooks: &mut dyn CareerCupHooks,
 ) -> Result<(), AdvanceError> {
-    next_round(competition, hooks)?;
+    next_round(competition, &mut StateHooks::new(hooks, state))?;
     if state.scalars.career_loaded_flag == 0 {
         record_bracket(state, competition, tournament)?;
     }
@@ -762,7 +773,7 @@ pub fn advance_stages<N: TableTeams, R: CareerSquads>(
             &play.stages,
             teams,
             play.names,
-            &mut *play.host,
+            &mut StateHost::new(&mut *play.host, state),
             rng,
         )?;
         match advance {
@@ -802,7 +813,7 @@ pub(crate) mod tests {
     use crate::career::slots::CareerSlot;
     use crate::competition::cup::NoComponents;
     use crate::competition::league::{DivisionStart, LeagueRecord, start_division};
-    use crate::competition::league_phase::{CLUBS, Cards, CareerResult};
+    use crate::competition::league_phase::{CLUBS, Cards, CareerResult, PhaseHost};
     use crate::competition::results::{MatchSetup, Sides};
     use crate::competition::schedule::{Pair, Schedules};
     use crate::competition::start::Pitch;

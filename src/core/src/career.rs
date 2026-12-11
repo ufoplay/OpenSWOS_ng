@@ -60,6 +60,7 @@ pub mod slots;
 pub mod squad;
 pub mod squads;
 pub mod state;
+pub mod state_hooks;
 pub mod tables;
 pub mod team_file;
 pub mod training;

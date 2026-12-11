@@ -14,6 +14,7 @@ use super::pool::{self, PoolError};
 use super::selection::{Selecting, SelectionError, select_teams};
 use super::slots::{CareerSlot, SlotError};
 use super::state::{CareerState, CareerStateError};
+use super::state_hooks::{StateHooks, StateHost};
 use super::team_file::TeamFiles;
 use crate::competition::cup::{StartError as CupStartError, start_cup};
 use crate::competition::league::{StartError as LeagueStartError, start_division};
@@ -197,14 +198,20 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     let loader = |bytes| held.loaded(bytes);
     match start.record.start {
         RecordStart::Cup(cup) => {
-            start_cup(competition, cup, loader, &mut *play.play.hooks, rng)?;
+            start_cup(
+                competition,
+                cup,
+                loader,
+                &mut StateHooks::new(&mut *play.play.hooks, state),
+                rng,
+            )?;
         }
         RecordStart::Tournament(record) => start_tournament(
             tournament,
             competition,
             record,
             (loader, &held),
-            &mut *play.play.host,
+            &mut StateHost::new(&mut *play.play.host, state),
             rng,
         )?,
         RecordStart::Division(division) => start_division(

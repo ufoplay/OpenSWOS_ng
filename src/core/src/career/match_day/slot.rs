@@ -20,11 +20,12 @@ use crate::career::from_record::{CareerLoads, Held};
 use crate::career::match_stats::Game;
 use crate::career::slots::CareerSlot;
 use crate::career::state::CareerState;
-use crate::competition::cup::{CupHooks, cup_fixture, next_round};
+use crate::career::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost};
+use crate::competition::cup::{cup_fixture, next_round};
 use crate::competition::league::split::{Split, SplitState, day_left};
 use crate::competition::league::{Components, LeagueRules, fixture};
 use crate::competition::league_phase::CLUBS as PHASE_CLUBS;
-use crate::competition::league_phase::{PhaseContests, PhaseHost};
+use crate::competition::league_phase::PhaseContests;
 use crate::competition::results::Played;
 use crate::competition::running::{RunningCompetition, STANDINGS_ROWS, TeamBytes};
 use crate::competition::schedule::Schedule;
@@ -108,9 +109,9 @@ pub struct DayPlay<'a> {
     /// A split league's state.
     pub split: &'a mut SplitState,
     /// The world around a league phase.
-    pub host: &'a mut dyn PhaseHost,
+    pub host: &'a mut dyn CareerPhaseHost,
     /// The world's knockout components.
-    pub hooks: &'a mut dyn CupHooks,
+    pub hooks: &'a mut dyn CareerCupHooks,
     /// The rules of a tournament's stages' loads.
     pub stages: StageRules<'a>,
     /// Whether a competition's name is the friendly's.
@@ -316,7 +317,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                 (&rules, tournament.comp_id()),
                 &mut Components {
                     split: &mut *self.play.split,
-                    phase: &mut *self.play.host,
+                    phase: &mut StateHost::new(&mut *self.play.host, state),
                 },
                 self.held,
             )?;
@@ -412,7 +413,10 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         if competition.competition_finished() != 0 {
             return Ok(());
         }
-        next_round(competition, &mut *self.play.hooks)?;
+        next_round(
+            competition,
+            &mut StateHooks::new(&mut *self.play.hooks, state),
+        )?;
         if state.scalars.career_loaded_flag == 0 {
             record_bracket(state, competition, tournament)?;
         }
@@ -466,7 +470,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
             &self.play.stages,
             |bytes| held.loaded(bytes),
             held,
-            &mut *self.play.host,
+            &mut StateHost::new(&mut *self.play.host, state),
             self.rng,
         )?;
         match advance {
@@ -488,14 +492,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
             record_league(
                 state,
                 (competition, tournament),
-                (
-                    &rules,
-                    &mut Components {
-                        split: &mut *self.play.split,
-                        phase: &mut *self.play.host,
-                    },
-                    held,
-                ),
+                (&rules, (&mut *self.play.split, &mut *self.play.host), held),
                 friendly,
             )?;
             reset_progress(competition);

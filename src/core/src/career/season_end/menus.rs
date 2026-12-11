@@ -7,6 +7,7 @@ use super::country::{Advancing, SeasonEndError};
 use crate::career::auto_advance::Shown;
 use crate::career::from_record::{CareerLoads, Held};
 use crate::career::state::CareerState;
+use crate::career::state_hooks::StateHooks;
 use crate::career::team_file::TeamFiles;
 use crate::competition::cup::next_round;
 use crate::competition::league::{LeagueRules, sort_table};
@@ -69,7 +70,7 @@ pub(super) fn sort<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
 /// arranged once a round is played (`DIY_UpdateCompetitionProgress`); a stage of groups its
 /// table's menu shown, its finished flag's byte its matches' end (`minSubstitutes` none).
 pub(super) fn edit_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
-    state: &CareerState,
+    state: &mut CareerState,
     advancing: &mut Advancing<'_, '_, F, S, R>,
 ) -> Result<(), SeasonEndError> {
     let current = usize::from(advancing.tournament.round_complete().cast_unsigned());
@@ -118,7 +119,10 @@ pub(super) fn edit_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         high,
     ]));
     if knockout && stage.round_complete() != 0 {
-        next_round(advancing.competition, &mut *advancing.play.hooks)?;
+        next_round(
+            advancing.competition,
+            &mut StateHooks::new(&mut *advancing.play.hooks, state),
+        )?;
     }
     Ok(())
 }

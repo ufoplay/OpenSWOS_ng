@@ -19,6 +19,7 @@ use crate::career::match_stats::Game;
 use crate::career::season_scratch::looped;
 use crate::career::selection::Spec;
 use crate::career::state::CareerState;
+use crate::career::state_hooks::StateHost;
 use crate::career::team_file::TeamFiles;
 use crate::competition::league::WorldDivision;
 use crate::competition::running::{RunningCompetition, TeamBytes};
@@ -371,7 +372,7 @@ fn table_first<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
 /// (`DIY_BuildQualifiedTeamListFromDiyFileBuffer`): its current stage ended
 /// (`DIY_SyncCompetitionTeamGridOrBuildBracket`, [`end_stage`]), each place's index's team.
 fn order_first<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
-    state: &CareerState,
+    state: &mut CareerState,
     advancing: &mut Advancing<'_, '_, F, S, R>,
     (end, qualifier): (&NationalEnd<'_>, &Qualifier),
 ) -> Result<Vec<TeamBytes>, SeasonEndError> {
@@ -385,7 +386,7 @@ fn order_first<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         advancing.tournament,
         advancing.competition,
         &start.stage_rules(),
-        (&held, &mut *advancing.play.host),
+        (&held, &mut StateHost::new(&mut *advancing.play.host, state)),
         advancing.rng,
     )?;
     let tournament = &*advancing.tournament;

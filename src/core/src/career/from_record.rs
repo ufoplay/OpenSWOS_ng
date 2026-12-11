@@ -24,11 +24,12 @@ use super::match_stats::Game;
 use super::pool::{self, PoolError};
 use super::selection::{SelectionError, SelectionWorld, Spec, select_teams};
 use super::state::{CareerState, CareerStateError, HeldTeam};
+use super::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost};
 use super::team_file::{TeamFiles, TeamReader};
-use crate::competition::cup::{CupHooks, CupStart, StartError as CupStartError, start_cup};
+use crate::competition::cup::{CupStart, StartError as CupStartError, start_cup};
 use crate::competition::league::split::{Split, SplitState};
 use crate::competition::league::{DivisionStart, StartError as LeagueStartError, start_division};
-use crate::competition::league_phase::{PhaseContests, PhaseHost};
+use crate::competition::league_phase::PhaseContests;
 use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::schedule::{Schedule, Schedules};
 use crate::competition::start::LoadedTeam;
@@ -163,9 +164,9 @@ pub struct RecordPlay<'a, F, S> {
     /// A split league's state.
     pub split: &'a mut SplitState,
     /// The world around a league phase.
-    pub host: &'a mut dyn PhaseHost,
+    pub host: &'a mut dyn CareerPhaseHost,
     /// The world's knockout components.
-    pub hooks: &'a mut dyn CupHooks,
+    pub hooks: &'a mut dyn CareerCupHooks,
 }
 
 /// Why a record's competition cannot be advanced as upstream's.
@@ -355,14 +356,20 @@ pub fn advance_from_record<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
         let loader = |bytes: TeamBytes| held.loaded(bytes);
         match record.start {
             RecordStart::Cup(start) => {
-                start_cup(competition, start, loader, &mut *play.hooks, rng)?;
+                start_cup(
+                    competition,
+                    start,
+                    loader,
+                    &mut StateHooks::new(&mut *play.hooks, state),
+                    rng,
+                )?;
             }
             RecordStart::Tournament(start) => start_tournament(
                 tournament,
                 competition,
                 start,
                 (loader, &held),
-                &mut *play.host,
+                &mut StateHost::new(&mut *play.host, state),
                 rng,
             )?,
             RecordStart::Division(start) => {

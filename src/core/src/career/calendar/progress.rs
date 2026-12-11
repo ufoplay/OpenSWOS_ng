@@ -9,6 +9,8 @@ use super::{
     REPLAY, ROUND, SECOND_LEG, TOTAL, byte, stride,
 };
 use crate::career::state::CareerState;
+use crate::career::state_hooks::{CareerPhaseHost, StateHost};
+use crate::competition::league::split::SplitState;
 use crate::competition::league::{Components, LeagueRules, advance, fixture};
 use crate::competition::league_phase;
 use crate::competition::running::{RunningCompetition, STANDINGS_ROWS, StandingsRow};
@@ -259,6 +261,10 @@ fn league_entry(
     Ok(byte(cache, at + COMP_SLOT)? == slot && (!groups || byte(cache, at + ROUND)? == round))
 }
 
+/// A league's parts the career lends the engine as it walks: a split league's state, the world
+/// around a league phase.
+pub type LeagueParts<'a> = (&'a mut SplitState, &'a mut dyn CareerPhaseHost);
+
 /// A league's fixtures in the calendar (`DIY_RecordLeagueFixtureResultAndAdvanceProgress`,
 /// `recordLeagueFixtures`), its split's walk marked meanwhile: none once its cycles are done;
 /// from its slot's first entry (a tournament's stage, of the stage's round), each fixture
@@ -278,17 +284,17 @@ fn league_entry(
 pub fn record_league(
     state: &mut CareerState,
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
-    (rules, components, teams): (&LeagueRules<'_>, &mut Components<'_>, &impl TableTeams),
+    (rules, (split, host), teams): (&LeagueRules<'_>, LeagueParts<'_>, &impl TableTeams),
     friendly: bool,
 ) -> Result<(), CalendarError> {
-    components.split.walking = true;
+    split.walking = true;
     let walked = walk_league(
         state,
         (competition, tournament),
-        (rules, &mut *components, teams),
+        (rules, (&mut *split, &mut *host), teams),
         friendly,
     );
-    components.split.walking = false;
+    split.walking = false;
     walked
 }
 
@@ -296,7 +302,7 @@ pub fn record_league(
 fn walk_league(
     state: &mut CareerState,
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
-    (rules, components, teams): (&LeagueRules<'_>, &mut Components<'_>, &impl TableTeams),
+    (rules, (split, host), teams): (&LeagueRules<'_>, LeagueParts<'_>, &impl TableTeams),
     friendly: bool,
 ) -> Result<(), CalendarError> {
     if competition.min_substitutes() == 0 {
@@ -330,11 +336,14 @@ fn walk_league(
         let next = fixture(
             competition,
             (rules, tournament.comp_id()),
-            components,
+            &mut Components {
+                split: &mut *split,
+                phase: &mut StateHost::new(&mut *host, state),
+            },
             teams,
         )?;
         let progress = competition.league_match_progress();
-        advance(competition, next, rules.splits, components.split)?;
+        advance(competition, next, rules.splits, split)?;
         // Upstream mirrors the competition's month into the view's (`_viewRandomPhase`) as a
         // phase ends.
         if competition.league_match_progress() != progress {
@@ -665,14 +674,7 @@ mod tests {
         let walked = record_league(
             state,
             (competition, &TournamentState::default()),
-            (
-                &rules,
-                &mut Components {
-                    split: &mut split,
-                    phase: &mut NoPhaseHost,
-                },
-                &NoTeams,
-            ),
+            (&rules, (&mut split, &mut NoPhaseHost), &NoTeams),
             friendly,
         );
         assert!(!split.walking, "the walk's mark cleared");

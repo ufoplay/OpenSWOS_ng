@@ -20,7 +20,7 @@ use super::slots::{CareerSlot, SlotError};
 use super::state::{CareerState, CareerStateError};
 use super::team_file::TeamFiles;
 use crate::competition::cup::{StartError, identities};
-use crate::competition::league::{Components, LeagueRules, WorldDivision};
+use crate::competition::league::{LeagueRules, WorldDivision};
 use crate::competition::running::RunningCompetition;
 use crate::competition::slot::SlotBuffer;
 use crate::competition::start::Pitch;
@@ -372,14 +372,7 @@ pub(crate) fn progress<F, S>(
         LEAGUE => record_league(
             state,
             (competition, tournament),
-            (
-                &rules,
-                &mut Components {
-                    split: &mut *play.split,
-                    phase: &mut *play.host,
-                },
-                held,
-            ),
+            (&rules, (&mut *play.split, &mut *play.host), held),
             friendly,
         )?,
         CUP => record_bracket(state, competition, tournament)?,
@@ -397,14 +390,7 @@ pub(crate) fn progress<F, S>(
                 record_league(
                     state,
                     (competition, tournament),
-                    (
-                        &rules,
-                        &mut Components {
-                            split: &mut *play.split,
-                            phase: &mut *play.host,
-                        },
-                        held,
-                    ),
+                    (&rules, (&mut *play.split, &mut *play.host), held),
                     friendly,
                 )?;
                 reset_progress(competition);

@@ -53,6 +53,7 @@ use super::play_offs::PlayOffsError;
 use super::slots::SlotError;
 use super::squad::SquadError;
 use super::state::{CareerState, CareerStateError};
+use super::state_hooks::{StateHooks, StateHost};
 use super::team_file::{TeamFiles, TeamReader};
 use crate::competition::cup::StartError;
 use crate::competition::cup::{
@@ -520,7 +521,7 @@ impl<R: CareerSquads> Day<'_, '_, R> {
                 &rules,
                 &mut Components {
                     split: &mut *self.play.split,
-                    phase: &mut *self.play.host,
+                    phase: &mut StateHost::new(&mut *self.play.host, state),
                 },
             ),
             self.held,
@@ -576,7 +577,7 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         self.stats(state, competition, (sides, LEAGUE_MATCH, &played_stats))?;
         let mut components = Components {
             split: &mut *self.play.split,
-            phase: &mut *self.play.host,
+            phase: &mut StateHost::new(&mut *self.play.host, state),
         };
         record_result(
             competition,
@@ -626,7 +627,10 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         let played = decide_cup_match(
             competition,
             tournament,
-            (&mut *self.results, &mut *self.play.hooks),
+            (
+                &mut *self.results,
+                &mut StateHooks::new(&mut *self.play.hooks, state),
+            ),
             self.rng,
         )?;
         let sides = [played.fixture.home, played.fixture.away];
@@ -640,7 +644,12 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             league: false,
         };
         self.records(state, (competition, tournament), &game)?;
-        record_cup_match(competition, tournament, &played, &mut *self.play.hooks)?;
+        record_cup_match(
+            competition,
+            tournament,
+            &played,
+            &mut StateHooks::new(&mut *self.play.hooks, state),
+        )?;
         // Upstream mirrors the competition's month into the view's as a round ends short of
         // the cup's last month.
         if competition.round_complete() != 0
