@@ -7,11 +7,14 @@
 //! his trophy bonus and his league's place; widened when nothing is found for a national job or
 //! a sacked national manager), its funds drawn by the second generator.
 //!
-//! Upstream's debugging and test hooks (`SWOS_INJECT_WC`, `SWOS_TEST_NATIONAL_JOB`) are not the
-//! game's. Faithful to the original: its job offer mode (`_careerJobOfferMode`: a search of the
+//! Upstream's golden careers' test switch (`SWOS_TEST_NATIONAL_JOB`, its SDL build's) is a
+//! [`TestNationalJob`] the caller gives; its debugging hook (`SWOS_INJECT_WC`) is not kept.
+//! Faithful to the original: its job offer mode (`_careerJobOfferMode`: a search of the
 //! national teams by reputation, the own nation's alone) is never set, nor saved: always none,
 //! its modes' paths are not kept. Its search's place lookup writes `_diyFoundTeamIndex`, which only that lookup's
 //! callers read: not kept.
+
+use std::cell::Cell;
 
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_common::TeamFileNumber;
@@ -87,6 +90,33 @@ const FIRST_MASK_FILE: u8 = 0x50;
 /// A team record's division's offset (`league`).
 const LEAGUE_AT: usize = 25;
 
+/// Upstream's golden careers' national coach (`SWOS_TEST_NATIONAL_JOB`, a test switch of its SDL
+/// build: src/job_offers.c, src/career_status.c): the manager's own national team offers him its
+/// job as soon as offers come, and no club before it, once (`s_testNationalOffered`); a national
+/// coach never sacked after his review. Not the game's: a career plays with it to be compared
+/// with upstream's golden careers.
+#[derive(Debug, Default)]
+pub struct TestNationalJob {
+    /// Its offer made.
+    offered: Cell<bool>,
+}
+
+impl TestNationalJob {
+    /// The switch, its offer made already.
+    #[must_use]
+    pub fn made() -> Self {
+        Self {
+            offered: Cell::new(true),
+        }
+    }
+
+    /// Whether its offer was made.
+    #[must_use]
+    pub fn offered(&self) -> bool {
+        self.offered.get()
+    }
+}
+
 /// What a job offer reads of the world and of the club's standing: its national teams (each
 /// drawn among the first `picks`, `_nat_teams_rand_limit1`), the seasons its national teams hire
 /// in (`_nationalSelectorSeasonMaskA`, of file 0x50's, and `…MaskB`), whether a club of a country
@@ -106,6 +136,8 @@ pub struct JobWorld<'a, O, C, P> {
     pub confidence: C,
     /// A team's place in the club's league.
     pub place: P,
+    /// The golden careers' national coach, when the career plays with it.
+    pub test_national: Option<&'a TestNationalJob>,
 }
 
 /// What the gates let through: nothing, the own nation's offer, a search.
@@ -115,6 +147,8 @@ enum Step {
     Stop,
     /// The own nation's national team's offer.
     OwnNation(u16),
+    /// The own nation's national team's offer of the golden careers' national coach.
+    TestNation(u16),
     /// A search.
     Search,
 }
@@ -150,12 +184,18 @@ where
     P: Fn(&CareerState, u16) -> Result<u16, PlaceError>,
 {
     let mut next = state.clone();
-    match gates(&next, params, world, rng)? {
+    let step = gates(&next, params, world, rng)?;
+    match step {
         Step::Stop => {}
-        Step::OwnNation(team) => add_new(&mut next, params, (team, NATIONAL_FUNDS))?,
+        Step::OwnNation(team) | Step::TestNation(team) => {
+            add_new(&mut next, params, (team, NATIONAL_FUNDS))?;
+        }
         Step::Search => search_job(&mut next, (params, reader), world, rng)?,
     }
     *state = next;
+    if let (Step::TestNation(_), Some(test)) = (step, world.test_national) {
+        test.offered.set(true);
+    }
     Ok(())
 }
 
@@ -193,6 +233,21 @@ where
     }
     if scalars.current_season_showing == knob(UnsignedKnob::NumSeasons).wrapping_sub(1) {
         return Ok(Step::Stop);
+    }
+    if let Some(test) = world.test_national
+        && scalars.is_national_selector == 0
+        && !test.offered()
+    {
+        // The golden careers' national coach: his nation's offer, else none (no club's).
+        let national = scalars.last_nationality_call;
+        let fresh = national != NONE
+            && !holds(state, Queue::New, national)?
+            && !holds(state, Queue::Shown, national)?;
+        return Ok(if fresh {
+            Step::TestNation(national)
+        } else {
+            Step::Stop
+        });
     }
     if sacked {
         return Ok(Step::Search);
@@ -709,6 +764,7 @@ mod tests {
             outside_league: |_, _| false,
             confidence: Box::new(move |_: &CareerState| Ok(confidence)),
             place: |_: &CareerState, _| Ok(0),
+            test_national: None,
         }
     }
 
@@ -811,6 +867,74 @@ mod tests {
             Err(JobOfferError::Season(32))
         );
         assert_eq!(state, before);
+    }
+
+    #[test]
+    fn the_golden_national_coach_is_offered_his_nation_s_job_first_and_once() {
+        let test = TestNationalJob::default();
+        let golden = JobWorld {
+            test_national: Some(&test),
+            ..world(0)
+        };
+        // Off the phase, untrusted, the hiring seasons not yet: his nation's offer all the same,
+        // no draw taken.
+        let mut state = open();
+        state.scalars.view_random_phase = 4;
+        state.scalars.current_season_showing = 0;
+        state.scalars.last_nationality_call = NATIONAL;
+        let numbering = numbering(false);
+        let reader = TeamReader {
+            files: &NoFiles,
+            numbering: &numbering,
+            game: Game::Career,
+            auto_advance: false,
+        };
+        let mut rng = Rng::default();
+        let drawn = rng.clone();
+        maybe_offer(
+            &mut state,
+            (&CareerParams::default(), &reader),
+            &golden,
+            &mut rng,
+        )
+        .expect("offered");
+        assert_eq!(rng, drawn);
+        assert_eq!(state.scalars.num_new_job_offers, 1);
+        assert_eq!(first(&state), (NATIONAL, NATIONAL_FUNDS));
+        assert!(test.offered());
+        // Once made, the game's offers: off the phase, none.
+        let before = state.clone();
+        offer(&mut state, &golden, 0x20).expect("none");
+        assert_eq!(state, before);
+    }
+
+    #[test]
+    fn the_golden_national_coach_s_switch_holds_off_the_clubs_until_his_offer() {
+        let test = TestNationalJob::default();
+        let golden = JobWorld {
+            test_national: Some(&test),
+            ..world(0)
+        };
+        // No nation to call him: no offer, and no club's either.
+        let mut state = open();
+        let before = state.clone();
+        offer(&mut state, &golden, 0x20).expect("none");
+        assert_eq!(state, before);
+        assert!(!test.offered());
+        // His nation's offer held already: none again.
+        state.scalars.last_nationality_call = NATIONAL;
+        state.scalars.board_confidence_score = 1;
+        offer(&mut state, &world(TRUSTED), 0x20).expect("offered");
+        assert_eq!(first(&state).0, NATIONAL);
+        let held = state.clone();
+        offer(&mut state, &golden, 0x20).expect("none");
+        assert_eq!(state, held);
+        assert!(!test.offered());
+        // A national coach already: the game's offers.
+        let mut selector = open();
+        selector.scalars.is_national_selector = 1;
+        offer(&mut selector, &golden, 0x20).expect("searched");
+        assert!(!test.offered());
     }
 
     #[test]

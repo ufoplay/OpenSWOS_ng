@@ -520,7 +520,8 @@ variables = []
 
 # The job offers' queues (M7 #7a): a club's team read through upstream's `GetTeamPointer` (the
 # oracle's stub, the career's held teams and the tests' world files). A job offer made (#7b: the
-# board's confidence and the league's places upstream's, on the teams the stubbed loader gives).
+# board's confidence and the league's places upstream's, on the teams the stubbed loader gives),
+# the golden careers' national coach's too (`SWOS_TEST_NATIONAL_JOB`).
 [[unit]]
 path = "src/job_offers.c"
 functions = [
@@ -537,6 +538,8 @@ functions = [
     "AcceptJobOffer",
 ]
 variables = []
+# The golden careers' national coach's offer made (`SWOS_TEST_NATIONAL_JOB`'s).
+statics = ["s_testNationalOffered"]
 
 # A world's off-file pools (M5 #9b5c): the identities' map and queue at the season end; the
 # identities' records as a career loads a team file (M8 #6a: the records' loaders the test's).

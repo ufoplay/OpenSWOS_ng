@@ -10,6 +10,7 @@ use thiserror::Error;
 use openswos_rng::Rng;
 
 use super::finances::clear_overdraft_if_recovered;
+use super::job_offers::generate::TestNationalJob;
 use super::state::CareerState;
 use crate::competition::place::{PlaceError, Searched, Zones, find_team};
 use crate::competition::slot::{SLOT_LEN, SlotBuffer};
@@ -213,9 +214,13 @@ fn cooldown(rng: &mut Rng) -> u16 {
 
 /// A contract not renewed after the season's review (`MaybeSackManagerAfterSeasonReview`): a
 /// manager staying at his club, without a world or continental cup or a qualification, after an
-/// average review or worse, by a draw of the first generator under the review's chance. (The
-/// golden careers' rig keeps a national coach, `SWOS_TEST_NATIONAL_JOB`: not the game's.)
-pub fn maybe_not_renewed(state: &mut CareerState, rng: &mut Rng) -> Option<ChairmanMessage> {
+/// average review or worse, by a draw of the first generator under the review's chance; a
+/// national coach kept all the same with the golden careers' `test` (the draw taken).
+pub fn maybe_not_renewed(
+    state: &mut CareerState,
+    test: Option<&TestNationalJob>,
+    rng: &mut Rng,
+) -> Option<ChairmanMessage> {
     let scalars = &mut state.scalars;
     if scalars.staying_in_old_club == 0
         || scalars.won_world_cup != 0
@@ -228,7 +233,7 @@ pub fn maybe_not_renewed(state: &mut CareerState, rng: &mut Rng) -> Option<Chair
     }
     let drawn = rng.rand();
     let chance = NOT_RENEWED[usize::from(scalars.season_review - POOR_REVIEW).min(2)];
-    if drawn > chance {
+    if drawn > chance || (test.is_some() && scalars.is_national_selector != 0) {
         return None;
     }
     scalars.youre_sacked = 1;
@@ -626,7 +631,7 @@ mod tests {
         state.scalars.season_review = 1;
         let mut rng = Rng::default();
         assert_eq!(
-            maybe_not_renewed(&mut state, &mut rng),
+            maybe_not_renewed(&mut state, None, &mut rng),
             None,
             "a good season"
         );
@@ -634,12 +639,38 @@ mod tests {
         let mut sacked = 0;
         for _ in 0..512 {
             let mut trial = state.clone();
-            if maybe_not_renewed(&mut trial, &mut rng) == Some(ChairmanMessage::ContractNotRenewed)
+            if maybe_not_renewed(&mut trial, None, &mut rng)
+                == Some(ChairmanMessage::ContractNotRenewed)
             {
                 sacked += 1;
                 assert_eq!(trial.scalars.youre_sacked, 1);
             }
         }
         assert!(sacked > 0 && sacked < 512, "by chance: {sacked}");
+    }
+
+    #[test]
+    fn the_golden_national_coach_is_kept_the_draw_taken() {
+        let test = TestNationalJob::default();
+        let mut state = state(9);
+        state.scalars.staying_in_old_club = 1;
+        state.scalars.season_review = 4;
+        state.scalars.is_national_selector = 1;
+        let mut rng = Rng::default();
+        for _ in 0..64 {
+            let mut ours = rng.clone();
+            let mut trial = state.clone();
+            assert_eq!(maybe_not_renewed(&mut trial, Some(&test), &mut ours), None);
+            assert_eq!(trial, state);
+            rng.rand();
+            assert_eq!(ours, rng, "the draw taken");
+        }
+        // A club's manager: the switch keeps none.
+        state.scalars.is_national_selector = 0;
+        let sacked = (0..64).any(|_| {
+            maybe_not_renewed(&mut state.clone(), Some(&test), &mut rng)
+                == Some(ChairmanMessage::ContractNotRenewed)
+        });
+        assert!(sacked);
     }
 }

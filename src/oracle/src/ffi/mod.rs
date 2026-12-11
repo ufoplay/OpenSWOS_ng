@@ -30,6 +30,7 @@ pub(crate) mod match_call;
 pub(crate) mod match_day;
 pub(crate) mod math;
 pub(crate) mod national_cups;
+pub(crate) mod national_job;
 pub(crate) mod play;
 pub(crate) mod played;
 pub(crate) mod pools_save;
@@ -703,6 +704,7 @@ pub(crate) fn reset() {
     world_rules::reset();
     world_finance::reset();
     squad_extras::reset();
+    national_job::reset();
     black_box(stubs::PanicHaltLoop as extern "C-unwind" fn() -> !);
     black_box(
         bindings::league_playoffs_c::LeaguePlayoffs_Decide as unsafe extern "C-unwind" fn(_, _, _),

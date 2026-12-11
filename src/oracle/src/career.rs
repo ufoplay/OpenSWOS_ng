@@ -179,6 +179,18 @@ pub enum ReviewCall {
     NationalityCall,
 }
 
+/// Upstream's golden careers' national coach (`SWOS_TEST_NATIONAL_JOB`): off, on before its
+/// offer, on after it (`s_testNationalOffered`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NationalSwitch {
+    /// Off.
+    Off,
+    /// On, its offer not made.
+    Waiting,
+    /// On, its offer made.
+    Offered,
+}
+
 /// A unit of upstream's job offers' queues (src/job_offers.c); a queue the new offers (`new`)
 /// or the shown ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -881,6 +893,18 @@ impl Oracle {
     /// Upstream's halt's reason.
     pub fn store_promotion_record(&mut self) -> Result<(), u16> {
         ffi::season_record::store_promotion()
+    }
+
+    /// Upstream's golden careers' national coach switched as `switch` says (off again at the
+    /// next lock).
+    pub fn set_national_switch(&mut self, switch: NationalSwitch) {
+        ffi::national_job::set(switch);
+    }
+
+    /// Upstream's golden careers' national coach's switch: off, or on, its offer made or not.
+    #[must_use]
+    pub fn national_switch(&mut self) -> NationalSwitch {
+        ffi::national_job::switch()
     }
 
     /// Upstream's `AcceptJobOffer` on the career's globals: the menu's choice the new offer of

@@ -152,6 +152,7 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
         files: &files,
         pitch: options.game.pitch,
         several: SEVERAL,
+        test_national: None,
     };
     let mut seeds = EuropeanSeeds::of_world(world.world).ok_or(CliError::NoSeeds)?;
     // The game's own formations whatever upstream's CPU tactics option says: its career's

@@ -183,7 +183,7 @@ where
             };
             season_review(state, world.played, zones, &prices)
         })?;
-        if let Some(message) = maybe_not_renewed(state, rng) {
+        if let Some(message) = maybe_not_renewed(state, world.jobs.test_national, rng) {
             post_match_update(state, playing, world, (play, results), (game, show), rng)?;
             return Ok(Finished::Sacked(message));
         }

@@ -4,7 +4,8 @@
 //! not; its warnings' states and cooldowns, its balance, its expected rank, the season's month and
 //! the job offers' bias, the wages' divisor, a lost match, a slot updated; a national team's
 //! manager now and then; its review, its trophies and qualifications), the generators at random
-//! states, the game's tick random: the contract not renewed (`MaybeSackManagerAfterSeasonReview`)
+//! states, the game's tick random, the golden careers' national coach's switch now and then: the
+//! contract not renewed (`MaybeSackManagerAfterSeasonReview`)
 //! and the warnings after a match (`UpdateCareerChairmanWarningsAfterMatch`): the message shown
 //! (`ShowChairmanMessage`, the oracle's stub), the career and the generators after alike, each halt
 //! alike. Cases ours refuses (a zero wages' divisor, a wild competition's index past its image, a
@@ -19,11 +20,13 @@ use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::chairman::{
     ChairmanError, Others, maybe_not_renewed, warnings_after_match,
 };
+use openswos_core::career::job_offers::generate::TestNationalJob;
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::place::{PlaceError, Zones};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
+use openswos_oracle::career::NationalSwitch;
 use openswos_oracle::rng::RandState;
 use openswos_rng::{Generator, Rng};
 use proptest::prelude::*;
@@ -115,11 +118,14 @@ proptest! {
     fn the_chairman_is_upstream_s(
         scalars in scalars(),
         (slots, places, settings) in (prop::collection::vec(drawn(), 3), prop::array::uniform3(0..24usize), prop::array::uniform3((any::<bool>(), (0..4u16, 0..4u16), any::<bool>()))),
-        (others, tick, sack) in (any::<(bool, bool)>(), any::<u16>(), prop::bool::weighted(0.3)),
+        (others, tick, sack, switched) in (any::<(bool, bool)>(), any::<u16>(), prop::bool::weighted(0.3), prop::bool::weighted(0.3)),
         (rand, rand2) in (any::<(u8, u8, u8)>(), any::<(u8, u8, u8)>()),
         records in prop::collection::vec(record(), 3 * slot_harness::MOST_TEAMS),
     ) {
         let mut oracle = Oracle::lock();
+        let switch = if switched { NationalSwitch::Waiting } else { NationalSwitch::Off };
+        oracle.set_national_switch(switch);
+        let test = TestNationalJob::default();
         let fields = oracle.career_scalar_fields();
         let club = scalars.sel_team_number;
         let mut slots = slots;
@@ -151,7 +157,7 @@ proptest! {
         rng.secondary = generator(rand2);
         let mut ours = state.clone();
         let outcome = if sack {
-            Ok(maybe_not_renewed(&mut ours, &mut rng))
+            Ok(maybe_not_renewed(&mut ours, switched.then_some(&test), &mut rng))
         } else {
             let mut split = SplitState::default();
             let others = Others { secondary: others.0, tertiary: others.1 };

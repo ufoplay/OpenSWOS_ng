@@ -90,6 +90,7 @@ pub fn play_season(game: &Game, options: &SeasonOptions) -> Result<Outcome, CliE
         files: &files,
         pitch: options.game.pitch,
         several: SEVERAL,
+        test_national: None,
     };
     let competition = world
         .world

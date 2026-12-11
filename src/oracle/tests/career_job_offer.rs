@@ -6,7 +6,8 @@
 //! a national team's manager now and then, the phase and its bias; a team file of the national
 //! teams' country for a sacked national manager), random params of the job offers' knobs (their
 //! defaults mostly), both generators random, a season's game now and then, upstream's national
-//! teams and hiring seasons: each halt, the career and the generators after alike. Cases ours
+//! teams and hiring seasons, the golden careers' national coach's switch now and then (its offer
+//! made or not): each halt, the career, the generators and the switch after alike. Cases ours
 //! refuses (a slot past its image, a league of one team, a wage divisor of none, a season past the
 //! hiring masks, a team drawn past those held, a price past the value indices, a file or a team the
 //! world has none of: upstream reads or shifts past them, divides by zero or loads a file of its
@@ -25,7 +26,7 @@ use openswos_career_save_resource::CareerScalars;
 use openswos_common::{Importer, TeamFileNumber};
 use openswos_core::career::board::{BoardError, confidence_score};
 use openswos_core::career::job_offers::JobOfferError;
-use openswos_core::career::job_offers::generate::{JobWorld, maybe_offer};
+use openswos_core::career::job_offers::generate::{JobWorld, TestNationalJob, maybe_offer};
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::national::NationalTeam;
 use openswos_core::career::params::CareerParams;
@@ -40,6 +41,7 @@ use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::sim::{CAREER_RECORD_LEN, RECORD_LEN};
 use openswos_core::world::TEAM_FILES;
 use openswos_oracle::Oracle;
+use openswos_oracle::career::NationalSwitch;
 use openswos_oracle::rng::RandState;
 use openswos_rng::{Generator, Rng};
 use proptest::prelude::*;
@@ -289,8 +291,14 @@ proptest! {
         ),
         ((new_records, new_count), (shown_records, shown_count), call) in (queue(), queue(), prop::option::weighted(0.5, any::<prop::sample::Index>())),
         (text, season, weeks, (rand, rand2), file_code) in (params(), prop::bool::weighted(0.1), 0..40u16, any::<((u8, u8, u8), (u8, u8, u8))>(), prop::sample::select(COUNTRIES.to_vec())),
+        switch in prop_oneof![6 => Just(NationalSwitch::Off), 1 => Just(NationalSwitch::Waiting), 1 => Just(NationalSwitch::Offered)],
     ) {
         let mut oracle = Oracle::lock();
+        oracle.set_national_switch(switch);
+        let test = match switch {
+            NationalSwitch::Off | NationalSwitch::Waiting => TestNationalJob::default(),
+            NationalSwitch::Offered => TestNationalJob::made(),
+        };
         let fields = oracle.career_scalar_fields();
         let outside = OUTSIDE.get_or_init(|| {
             COUNTRIES.iter().flat_map(|&country| (0..=u8::MAX).map(move |league| (country, league))).map(|(country, league)| oracle.outside_league(country, league)).collect()
@@ -370,6 +378,7 @@ proptest! {
                 let zones = Zones { splits: &[], state: &mut split };
                 find_team(Searched::Slot(&primary), team, (false, false), Some(zones), &prices).map(|found| found.place)
             },
+            test_national: (switch != NationalSwitch::Off).then_some(&test),
         };
         let files = Files(world);
         let game = if season { Game::Season } else { Game::Career };
@@ -397,6 +406,7 @@ proptest! {
         ours.scalars.seed_2 = seed;
         ours.scalars.rand_xor_index_2 = xor_index;
         ours.scalars.rand_xor_key_2 = xor_key;
+        prop_assert_eq!(oracle.national_switch() == NationalSwitch::Offered, test.offered(), "the national offer made");
         prop_assert_eq!(read(&mut oracle, &fields).map_err(TestCaseError::fail)?, ours);
     }
 }

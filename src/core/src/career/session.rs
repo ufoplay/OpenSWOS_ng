@@ -36,7 +36,7 @@ use super::europe::EuropeanSeeds;
 use super::european_entries::Entrants;
 use super::from_record::{CareerLoads, Loads, RecordPlay};
 use super::init_career::{CareerOpening, InitCareerError, init_career};
-use super::job_offers::generate::JobWorld;
+use super::job_offers::generate::{JobWorld, TestNationalJob};
 use super::match_day::{
     Calendar, DayCalls, DayFlags, DayPlay, MatchDayError, MenuDriver, PlayOffs, ResultWorld,
     next_match as day,
@@ -97,6 +97,8 @@ pub struct CareerWorld<'a, F> {
     pub pitch: Pitch,
     /// The text of several best scorers.
     pub several: &'a [u8],
+    /// The golden careers' national coach, when the career plays with it.
+    pub test_national: Option<&'a TestNationalJob>,
 }
 
 impl<'a, F> CareerWorld<'a, F> {
@@ -315,7 +317,7 @@ pub fn next_match<F: TeamFiles + TeamExtras>(
         top_twelve: false,
         rules,
     };
-    let jobs = jobs_of(world.world, national);
+    let jobs = jobs_of(world);
     let mut money = world.money();
     let reader = reader_of(world);
     let mut records = ResultWorld {
@@ -473,7 +475,7 @@ pub fn season_flow<F: TeamFiles>(
     (call, show): (FlowCall, Show<'_>),
 ) -> Result<Option<Finished>, SessionError> {
     ready_results(parts.state, parts.results, played)?;
-    let jobs = jobs_of(world.world, world.national);
+    let jobs = jobs_of(world);
     let reader = reader_of(world);
     let mut components = world.components();
     // Its record's facts before it is filled: the record changes none of them.
@@ -724,9 +726,11 @@ fn outside_of(world: &World) -> impl Fn(u8, u8) -> bool + Copy + '_ {
     |country: u8, division: u8| world.outside_league(TeamFileNumber(country), division)
 }
 
-/// The job offers' world of `world` and its national teams `national`: the board's confidence
-/// and a team's place in the club's league by the career's cache's prices.
-fn jobs_of<'a>(world: &'a World, national: &'a NationalData) -> CareerJobs<'a> {
+/// The job offers' world of the career's `world`: its national teams, the board's confidence
+/// and a team's place in the club's league by the career's cache's prices, its golden careers'
+/// national coach.
+fn jobs_of<'a, F>(career: &CareerWorld<'a, F>) -> CareerJobs<'a> {
+    let (world, national) = (career.world, career.national);
     JobWorld {
         national: national.teams(),
         picks: national.job_offer_pick(),
@@ -758,6 +762,7 @@ fn jobs_of<'a>(world: &'a World, national: &'a NationalData) -> CareerJobs<'a> {
             )
             .map(|found| found.place)
         }),
+        test_national: career.test_national,
     }
 }
 
@@ -1043,6 +1048,7 @@ mod tests {
             files,
             pitch: Pitch::Seasonal,
             several: b"",
+            test_national: None,
         })
     }
 

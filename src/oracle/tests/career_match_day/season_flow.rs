@@ -107,6 +107,7 @@ fn flow_on_ours(ours: &mut Ours<'_, '_>, call: SeasonFlowCall) -> Result<(), Flo
         outside_league: |_: u8, _: u8| false,
         confidence: |_: &CareerState| Ok(0),
         place: |_: &CareerState, _: u16| Ok(0),
+        test_national: None,
     };
     let played = Played {
         current: Class::Other,

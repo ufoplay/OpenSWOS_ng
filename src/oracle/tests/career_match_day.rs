@@ -306,6 +306,7 @@ fn day_on_ours(
         outside_league: |_: u8, _: u8| false,
         confidence: |_: &CareerState| Ok(0),
         place: |_: &CareerState, _: u16| Ok(0),
+        test_national: None,
     };
     let mut money = NoWorldMoney;
     let reader = ours.play.reader;
@@ -669,6 +670,7 @@ fn play_match_on_ours(
         outside_league: |_: u8, _: u8| false,
         confidence: |_: &CareerState| Ok(0),
         place: |_: &CareerState, _: u16| Ok(0),
+        test_national: None,
     };
     let mut money = NoWorldMoney;
     let reader = ours.play.reader;
