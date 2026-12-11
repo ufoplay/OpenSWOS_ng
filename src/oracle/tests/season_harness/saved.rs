@@ -259,6 +259,7 @@ pub fn assert_saved(oracle: &mut Oracle, id: &str, state: &CareerState) {
         super_cups: 0,
         level_cup: false,
         rules: ModRules::NONE,
+        exact: None,
     };
     // A case of fewer seasons' rows than the save's (the harness's): upstream's past them.
     let mut padded = state.clone();

@@ -141,7 +141,8 @@ pub(super) fn flow_on_ours(
     let (mut parts, files, shown) = session_of(ours);
     let world = career_world(golden, &params, files);
     let mut show = |_: &mut RunningCompetition, menu| shown.push(menu);
-    session::season_flow(&mut parts, &world, (classes, begun), (call, &mut show)).map(|_| ())
+    let season = begun.competitions();
+    session::season_flow(&mut parts, &world, (classes, &season), (call, &mut show)).map(|_| ())
 }
 
 /// Ours' next season (`ContinueCareerNextSeason`), its world `golden`'s, its season's
@@ -159,7 +160,7 @@ pub(super) fn next_season_on_ours(
     session::next_season(
         &mut parts,
         &world,
-        (classes, begun),
+        (classes, &begun.competitions()),
         (seeds, recorded),
         &mut show,
     )

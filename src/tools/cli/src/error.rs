@@ -5,7 +5,7 @@ use openswos_core::Invalid;
 use openswos_core::career::career_start::CareerStartError;
 use openswos_core::career::national_data::NationalDataError;
 use openswos_core::career::opening::OpeningError;
-use openswos_core::career::save::SaveError;
+use openswos_core::career::save::{LoadError, SaveError};
 use openswos_core::career::session::{SessionError, ThroughError};
 use openswos_core::match_engine::game_loop::FrameError;
 use openswos_core::played::PlayedError;
@@ -81,6 +81,17 @@ pub enum CliError {
         /// Why.
         source: std::io::Error,
     },
+    /// A file cannot be read.
+    #[error("cannot read {path}: {source}")]
+    Read {
+        /// The file.
+        path: std::path::PathBuf,
+        /// Why.
+        source: std::io::Error,
+    },
+    /// The save does not load in the world.
+    #[error("the career's save: {0}")]
+    Load(#[from] LoadError),
     /// No competition of the id in the world.
     #[error("no competition {0} in the world")]
     NoCompetition(String),

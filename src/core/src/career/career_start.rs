@@ -131,6 +131,36 @@ pub fn user_tactics(
     Ok(users)
 }
 
+/// The session's tactics `table`'s user slots a loaded career's own (upstream's loader reads
+/// them into `_teamTacticsUSERA` to `F`, the session's slots themselves).
+///
+/// # Errors
+///
+/// [`CareerStartError::Past`] for a table short of the user slots.
+pub fn load_user_tactics(
+    state: &CareerState,
+    table: &mut [TeamTactics],
+) -> Result<(), CareerStartError> {
+    let first_user = usize::from(Tactics::UserA as u8);
+    let len = table.len();
+    let users = table
+        .get_mut(first_user..first_user + USER_TACTICS)
+        .ok_or(CareerStartError::Past(len))?;
+    let scalars = &state.scalars;
+    let saved = [
+        &scalars.team_tactics_user_a,
+        &scalars.team_tactics_user_b,
+        &scalars.team_tactics_user_c,
+        &scalars.team_tactics_user_d,
+        &scalars.team_tactics_user_e,
+        &scalars.team_tactics_user_f,
+    ];
+    for (slot, SaveTactics(tactics)) in users.iter_mut().zip(saved) {
+        slot.clone_from(tactics);
+    }
+    Ok(())
+}
+
 /// A game's variables begun (`InitCareerVariables`): the session's seed the game's tick
 /// `tick` (its low byte its copy); the game `game_type`, no contest begun, no team file loaded,
 /// no career loaded, no club, no menus' team, the first season of year 96, no pool; the second
@@ -417,6 +447,29 @@ pub(crate) mod tests {
         assert_eq!(table[12], users[0], "the session's user slots");
         let mut short = table[..17].to_vec();
         assert_eq!(user_tactics(&mut short), Err(CareerStartError::Past(17)));
+    }
+
+    #[test]
+    fn a_loaded_career_s_user_tactics_are_the_session_s_user_slots() {
+        let mut state = career();
+        let mut begun = table();
+        start_variables(&mut state, (1, 0), &mut begun, &mut Rng::default()).expect("begun");
+        let mut table = table();
+        load_user_tactics(&state, &mut table).expect("loaded");
+        let users = usize::from(Tactics::UserA as u8)..usize::from(Tactics::UserA as u8) + 6;
+        assert_eq!(table[users.clone()], begun[users.clone()], "the career's");
+        let fresh = self::table();
+        assert_eq!(
+            table[..users.start],
+            fresh[..users.start],
+            "the rest the session's"
+        );
+        assert_eq!(table[users.end..], fresh[users.end..]);
+        let mut short = table[..17].to_vec();
+        assert_eq!(
+            load_user_tactics(&state, &mut short),
+            Err(CareerStartError::Past(17))
+        );
     }
 
     #[test]

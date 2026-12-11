@@ -5,6 +5,7 @@
 
 pub mod competition;
 pub mod conti;
+pub mod continuation;
 pub mod cups;
 pub mod play_offs;
 pub mod pools;
@@ -18,8 +19,8 @@ pub mod world_check;
 use thiserror::Error;
 
 use openswos_career_save_resource::{
-    CareerKind, CareerSave, CareerScalars, CompCopyDynamic, NATIONAL_FILES, SavePlayer, SaveTeam,
-    SeasonInformation,
+    CareerKind, CareerSave, CareerScalars, CompCopyDynamic, ExactContinuation, NATIONAL_FILES,
+    SavePlayer, SaveTeam, SeasonInformation,
 };
 use openswos_save_json_resource::{SaveString, SchemaVersion};
 use openswos_team_resource::{
@@ -263,6 +264,9 @@ pub struct SaveWorld<'a> {
     /// The match rules the world plays now (each while the world plays it and its setting is
     /// on: `world_rules`'s).
     pub rules: ModRules,
+    /// What the career keeps to go on exactly, with `[career] exact_continuation` on
+    /// ([`continuation::exact_continuation`]); none written otherwise.
+    pub exact: Option<&'a ExactContinuation>,
 }
 
 /// Why a career's state is no save.
@@ -529,7 +533,7 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
         squad_extras: own.then(|| world_career::squad_extras(&state.world.squads.departed)),
         b_team: own.then(|| world_career::b_team(&state.world.squads.b_team)),
         world_rules: own.then(|| world_career::world_rules(&world.rules, &state.world.keepers)),
-        exact_continuation: None,
+        exact_continuation: world.exact.cloned(),
         cup_pick_list,
         uefa_qualifying: uefa::uefa_qualifying(
             &state.world.coefficients,
@@ -961,6 +965,7 @@ mod tests {
             super_cups: 0,
             level_cup: false,
             rules: ModRules::NONE,
+            exact: None,
         }
     }
 

@@ -278,6 +278,27 @@ pub fn career_rules(saved: Option<&WorldRules>) -> CareerRules {
     })
 }
 
+/// The match rules a loaded career plays (`WorldRules_CareerLoaded`): `rules`, its world's by
+/// the player's settings, but in a world that plays them (`plays`) the career's own three its
+/// save's, `career` ([`career_rules`]).
+#[must_use]
+pub fn loaded_rules(rules: ModRules, career: CareerRules, plays: bool) -> ModRules {
+    if !plays {
+        return rules;
+    }
+    let CareerRules {
+        cpu_cards,
+        cpu_injuries,
+        keeper_injuries,
+    } = career;
+    ModRules {
+        cpu_cards,
+        cpu_injuries,
+        keeper_injuries,
+        ..rules
+    }
+}
+
 /// A name's bytes up to its first NUL.
 fn name_text(name: &Name) -> SaveString {
     let len = name.iter().position(|&byte| byte == 0).unwrap_or(NAME_LEN);
@@ -417,6 +438,28 @@ mod tests {
             }
         );
         assert_eq!(career_rules(None), CareerRules::ALL_ON);
+        let off = CareerRules {
+            cpu_cards: false,
+            cpu_injuries: false,
+            keeper_injuries: true,
+        };
+        let settings = ModRules {
+            stoppage: true,
+            cpu_cards: true,
+            cpu_injuries: true,
+            keeper_injuries: false,
+        };
+        assert_eq!(
+            loaded_rules(settings, off, true),
+            ModRules {
+                stoppage: true,
+                cpu_cards: false,
+                cpu_injuries: false,
+                keeper_injuries: true,
+            },
+            "the career's three, the settings' stoppage"
+        );
+        assert_eq!(loaded_rules(ModRules::NONE, off, false), ModRules::NONE);
         assert_eq!(load_keepers(None), KeeperDraws::default());
     }
 }

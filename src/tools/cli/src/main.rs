@@ -9,16 +9,17 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
-use openswos_cli::career::{CareerOptions, play};
+use openswos_cli::career::{CareerOptions, CareerStart, play};
 use openswos_cli::error::CliError;
 use openswos_cli::friendly::{
     FriendlyPitch, MatchOptions, match_report, play_match, write_highlights,
 };
 use openswos_cli::game::Game;
 use openswos_cli::report::report;
-use openswos_cli::save::write_save;
+use openswos_cli::save::{read_save, write_save};
 use openswos_cli::season::{SeasonOptions, play_season, season_report};
 use openswos_core::career::options::GameOptions;
+use openswos_core::career::save::world_career::{career_rules, loaded_rules};
 use openswos_core::career::world_components::CareerSettings;
 use openswos_core::match_engine::rules::PitchSurface;
 use openswos_core::world::REPLACEMENTS_SETTING;
@@ -84,11 +85,20 @@ struct CareerArgs {
     #[arg(long, default_value = "data/tactics")]
     tactics: PathBuf,
     /// The club's country, as the world names it (e.g. ENGLAND).
-    #[arg(long)]
-    country: String,
+    #[arg(long, required_unless_present = "load")]
+    country: Option<String>,
     /// The club's name, or its start (e.g. ARSENAL).
+    #[arg(long, required_unless_present = "load")]
+    club: Option<String>,
+    /// A career save of the world to resume instead (its club, manager and match rules its
+    /// own).
+    #[arg(long, conflicts_with_all = ["country", "club"])]
+    load: Option<PathBuf>,
+    /// Keep the career's random state and clocks in its save, and give a loaded save's back,
+    /// so that a loaded career plays on exactly as it would have (upstream's
+    /// `[career] exact_continuation`).
     #[arg(long)]
-    club: String,
+    exact: bool,
     /// The seasons to play: the career stops at the last one's end.
     #[arg(long, default_value_t = 1)]
     seasons: usize,
@@ -197,6 +207,9 @@ enum ArgsError {
     /// A name longer than the game holds.
     #[error("{0}: longer than {1} letters")]
     TooLong(String, usize),
+    /// A career of no club to take on nor save to load (clap asks for one).
+    #[error("a career needs --country and --club, or --load")]
+    NoClub,
     /// The CLI's refusal.
     #[error(transparent)]
     Cli(#[from] CliError),
@@ -223,20 +236,31 @@ fn career(args: &CareerArgs) -> Result<(), ArgsError> {
     let style = style(args.style.as_deref())?;
     let manager = (name(&args.name, NAME)?, name(&args.surname, SURNAME)?);
     let game = Game::open(&args.world, &args.tactics)?;
+    let world = game.data.world();
+    let rules = world.mod_rules(&args.settings).map_err(CliError::from)?;
+    let (start, mod_rules) = match (&args.load, &args.country, &args.club) {
+        (Some(path), _, _) => {
+            let save = read_save(&game, path)?;
+            let saved = career_rules(save.world_rules.as_ref());
+            let plays = world.match_rules().is_some();
+            (
+                CareerStart::Load(Box::new(save)),
+                loaded_rules(rules, saved, plays),
+            )
+        }
+        (None, Some(country), Some(club)) => (CareerStart::New(game.club(country, club)?), rules),
+        (None, None, _) | (None, _, None) => return Err(ArgsError::NoClub),
+    };
     let options = CareerOptions {
-        club: game.club(&args.country, &args.club)?,
+        start,
         seasons: args.seasons,
         tick: args.tick,
         formations: style.formations(),
         manager,
         game: GameOptions::default(),
-        mod_rules: game
-            .data
-            .world()
-            .mod_rules(&args.settings)
-            .map_err(CliError::from)?,
-        settings: CareerSettings::changed(game.data.world(), &args.settings)
-            .map_err(CliError::from)?,
+        mod_rules,
+        settings: CareerSettings::changed(world, &args.settings).map_err(CliError::from)?,
+        exact: args.exact,
     };
     let mut career = play(&game, &options)?;
     print!("{}", report(&career, game.data.world().first_year()));

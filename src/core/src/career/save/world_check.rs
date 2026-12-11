@@ -112,6 +112,7 @@ mod tests {
             super_cups: 0,
             level_cup: false,
             rules: ModRules::NONE,
+            exact: None,
         }
     }
 

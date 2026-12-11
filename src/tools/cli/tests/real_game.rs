@@ -6,20 +6,20 @@
 
 use openswos_career_params_json_resource::{CareerParamsDocument, Member, UnsignedKnob};
 use openswos_career_save_resource::CareerSaveFormat;
-use openswos_cli::career::{CareerOptions, Ending, play};
+use openswos_cli::career::{CareerOptions, CareerStart, Ending, play};
 use openswos_cli::error::CliError;
 use openswos_cli::friendly::{FriendlyPitch, MatchOptions, play_match, write_highlights};
 use openswos_cli::game::Game;
 use openswos_cli::report::report;
-use openswos_cli::save::{save_bytes, write_save};
+use openswos_cli::save::{read_save, save_bytes, write_save};
 use openswos_cli::season::{Outcome, SeasonOptions, Standing, play_season};
 use openswos_common::json::TrailingNewline;
-use openswos_common::{FixedName, Importer};
+use openswos_common::{Exporter, FixedName, Importer};
 use openswos_core::career::chairman::ChairmanMessage;
 use openswos_core::career::opening::template_contests;
 use openswos_core::career::options::GameOptions;
 use openswos_core::career::params::CareerParams;
-use openswos_core::career::save::from_save;
+use openswos_core::career::save::{LoadError, from_save};
 use openswos_core::career::session::ThroughError;
 use openswos_core::career::world_components::CareerSettings;
 use openswos_core::match_engine::rules::PitchSurface;
@@ -76,7 +76,7 @@ fn a_club_s_season_is_played_reported_and_saved() {
     let (_out, game) = world_1996_97(&game_dir);
     let club = game.club("england", "arsenal").expect("Arsenal");
     let options = CareerOptions {
-        club,
+        start: CareerStart::New(club),
         seasons: 1,
         tick: TICK,
         formations: Release::Amiga,
@@ -88,6 +88,7 @@ fn a_club_s_season_is_played_reported_and_saved() {
             .mod_rules(&[])
             .expect("no setting changed"),
         settings: CareerSettings::of_world(game.data.world()),
+        exact: false,
     };
     let mut career = play(&game, &options).expect("a season played");
     assert_eq!(career.ending, Ending::Seasons);
@@ -129,6 +130,67 @@ fn a_club_s_season_is_played_reported_and_saved() {
     assert_eq!(loaded.seasons, career.state.seasons);
     assert_eq!(loaded.teams.selected, career.state.teams.selected);
     assert_eq!(loaded.contests, career.state.contests);
+    let resumed = CareerOptions {
+        start: CareerStart::Load(Box::new(read_save(&game, &path).expect("the save checked"))),
+        ..options
+    };
+    let next = play(&game, &resumed).expect("the next season played");
+    assert_eq!(next.seasons, 1, "the save's season not counted");
+    assert_eq!(next.state.scalars.sel_team_number, club);
+    assert_eq!(
+        next.state.scalars.current_season_showing,
+        career.state.scalars.current_season_showing + 1
+    );
+    let text = report(&next, game.data.world().first_year());
+    assert!(text.contains("\n1997-98  ARSENAL  "), "{text}");
+    let mut other = save.clone();
+    other.world = Some(SaveString(b"2627".to_vec()));
+    std::fs::write(&path, CareerSaveFormat::export(&other).expect("a save")).expect("written");
+    assert!(matches!(
+        read_save(&game, &path),
+        Err(CliError::Load(LoadError::OtherWorld))
+    ));
+}
+
+#[test]
+fn a_career_loaded_exactly_plays_on_as_it_would_have() {
+    let game_dir = require!(game_dir());
+    let (_out, game) = world_1996_97(&game_dir);
+    let options = CareerOptions {
+        start: CareerStart::New(game.club("england", "arsenal").expect("Arsenal")),
+        seasons: 2,
+        tick: TICK,
+        formations: Release::Amiga,
+        manager: (b"ALEX".to_vec(), b"BROWN".to_vec()),
+        game: GameOptions::default(),
+        mod_rules: game
+            .data
+            .world()
+            .mod_rules(&[])
+            .expect("no setting changed"),
+        settings: CareerSettings::of_world(game.data.world()),
+        exact: true,
+    };
+    let mut straight = play(&game, &options).expect("two seasons played");
+    let first = CareerOptions {
+        seasons: 1,
+        ..options.clone()
+    };
+    let mut halfway = play(&game, &first).expect("a season played");
+    let saved = tempfile::tempdir().expect("a folder");
+    let path = saved.path().join("CAREER.json");
+    write_save(&mut halfway, &game, &path).expect("the save written");
+    let resumed = CareerOptions {
+        start: CareerStart::Load(Box::new(read_save(&game, &path).expect("the save checked"))),
+        seasons: 1,
+        ..options
+    };
+    let mut next = play(&game, &resumed).expect("the second season played");
+    assert_eq!(
+        save_bytes(&mut next, &game).expect("its save"),
+        save_bytes(&mut straight, &game).expect("the straight one's"),
+        "the loaded career's save the straight one's"
+    );
 }
 
 #[test]
@@ -157,7 +219,7 @@ fn a_career_s_last_season_retires_its_manager() {
     };
     game.params = CareerParams::of(Some(&one_season));
     let options = CareerOptions {
-        club: game.club("SCOTLAND", "CELTIC").expect("Celtic"),
+        start: CareerStart::New(game.club("SCOTLAND", "CELTIC").expect("Celtic")),
         seasons: 2,
         tick: TICK,
         formations: Release::Amiga,
@@ -169,6 +231,7 @@ fn a_career_s_last_season_retires_its_manager() {
             .mod_rules(&[])
             .expect("no setting changed"),
         settings: CareerSettings::of_world(game.data.world()),
+        exact: false,
     };
     let career = play(&game, &options).expect("a career played");
     assert_eq!(career.ending, Ending::Retired);

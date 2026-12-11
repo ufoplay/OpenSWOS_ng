@@ -18,6 +18,7 @@ use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_rng::Rng;
 use openswos_save_json_resource::SaveString;
 
+use self::loaded::Loaded;
 use super::auto_advance::Running;
 use super::calendar::{CalendarError, season_keys};
 use super::chairman::ChairmanMessage;
@@ -292,6 +293,17 @@ pub struct NewSeason {
     /// Financial fair play's fine, the chairman's memo's before the message (upstream
     /// `ffp_memo`), none.
     pub fine: Option<i32>,
+}
+
+impl NewSeason {
+    /// Its competitions in play, as a season's hubs play them.
+    #[must_use]
+    pub fn competitions(&self) -> Loaded {
+        Loaded {
+            in_play: self.in_play,
+            cups: self.cups,
+        }
+    }
 }
 
 /// Why the new season cannot begin as upstream's.

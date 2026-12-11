@@ -6,15 +6,23 @@
 //! career's end. Each step is core's ([`session`]); the CLI holds the career between them.
 
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_career_save_resource::{CareerSave, ExactContinuation};
 use openswos_core::career::auto_advance::{Show, Shown};
 use openswos_core::career::autopilot::{Autopilot, HubAction, club_simulated, hub_action};
+use openswos_core::career::career_start::load_user_tactics;
 use openswos_core::career::chairman::ChairmanMessage;
 use openswos_core::career::continue_career::retire;
 use openswos_core::career::europe::EuropeanSeeds;
 use openswos_core::career::european_entries::Entrants;
 use openswos_core::career::from_record::Loads;
-use openswos_core::career::new_season::{NewSeason, primary_country};
+use openswos_core::career::new_season::loaded::Loaded;
+use openswos_core::career::new_season::primary_country;
+use openswos_core::career::opening::template_contests;
 use openswos_core::career::options::GameOptions;
+use openswos_core::career::save::continuation::{
+    continue_exactly, exact_continuation, keep_random_state, loaded_rng,
+};
+use openswos_core::career::save::from_save;
 use openswos_core::career::session::{self, CareerParts, CareerWorld, FlowCall};
 use openswos_core::career::squads::extras::TeamExtras;
 use openswos_core::career::state::CareerState;
@@ -40,15 +48,28 @@ use crate::game::Game;
 /// English text, src/swos_amiga_strings.c).
 pub(crate) const SEVERAL: &[u8] = b"SEVERAL";
 
+/// The game clock a command line's career keeps at its hubs (`_currentGameTick`): none, its
+/// matches simulated, no frame run.
+const NO_GAME_CLOCK: u16 = 0;
+
 /// The match days a season plays at most (a season's calendar holds fewer): past them, a hub
 /// never ends its season.
 const MOST_DAYS: usize = 200;
 
+/// How a career begins: a club taken on, or a saved career resumed.
+#[derive(Debug, Clone)]
+pub enum CareerStart {
+    /// A new career at the club of this team number.
+    New(u16),
+    /// The career of this save (checked against the world: [`read_save`](crate::save::read_save)).
+    Load(Box<CareerSave>),
+}
+
 /// How a career is played.
 #[derive(Debug, Clone)]
 pub struct CareerOptions {
-    /// The club taken on (its team number).
-    pub club: u16,
+    /// How it begins.
+    pub start: CareerStart,
     /// The seasons to play: the career stops at the hub of the last one's end.
     pub seasons: usize,
     /// The game's clock (upstream `_currentTick`, which the autopilot pins): the career's
@@ -64,6 +85,9 @@ pub struct CareerOptions {
     pub mod_rules: ModRules,
     /// The player's settings the career begins with.
     pub settings: CareerSettings,
+    /// Whether its save keeps, and a save loaded gives back, the career's random state and
+    /// clocks (upstream's `[career] exact_continuation`), so that it plays on exactly.
+    pub exact: bool,
 }
 
 /// What the chairman told the manager, in turn: each message and the season it came in.
@@ -106,6 +130,8 @@ pub struct Career {
     pub country: Option<u8>,
     /// The SWOS 96/97 Mod's rules it played, which its save names.
     pub rules: ModRules,
+    /// What its save keeps to go on exactly, when asked.
+    pub exact: Option<ExactContinuation>,
 }
 
 /// The career `options` asks for, of `game`'s world, played.
@@ -128,19 +154,36 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
     };
     let mut seeds = EuropeanSeeds::of_world(world.world).ok_or(CliError::NoSeeds)?;
     let mut table = game.data.tactics().session_table(options.formations);
-    let mut state = CareerState::fresh();
-    options.game.apply(&mut state.scalars);
-    let (name, surname) = &options.manager;
-    state.scalars.manager_name_buffer = SaveString(name.clone());
-    state.scalars.manager_surname_buffer = SaveString(surname.clone());
+    let mut state = match &options.start {
+        CareerStart::New(_) => {
+            let mut state = CareerState::fresh();
+            options.game.apply(&mut state.scalars);
+            let (name, surname) = &options.manager;
+            state.scalars.manager_name_buffer = SaveString(name.clone());
+            state.scalars.manager_surname_buffer = SaveString(surname.clone());
+            state
+        }
+        CareerStart::Load(save) => {
+            let state = from_save(save, template_contests(world.world)?)?;
+            load_user_tactics(&state, &mut table)?;
+            state
+        }
+    };
     let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
     let mut tournament = TournamentState::from_image(&[0; STATE_LEN]);
     let mut rng = Rng::default();
+    let mut tick = options.tick;
+    if let CareerStart::Load(save) = &options.start {
+        rng = loaded_rng(&state);
+        if let Some(saved) = save.exact_continuation.as_ref().filter(|_| options.exact) {
+            (tick, _) = continue_exactly(saved, &mut rng, &mut seeds);
+        }
+    }
     let mut entrants = Entrants::fresh();
-    let opening = game.opening.opening(options.club, options.tick);
     let mut said = Vec::new();
-    // The career's start reads no result: its session's tactics are the table it begins.
-    let begun = {
+    // The career's start (or its load) reads no result: its session's tactics are the table it
+    // begins.
+    let (season, fallback) = {
         let mut results = results(&[], &[], options.mod_rules);
         let mut parts = CareerParts {
             state: &mut state,
@@ -150,19 +193,34 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
             rng: &mut rng,
             entrants: &mut entrants,
         };
-        session::begin(&mut parts, &world, (&opening, &mut table))?
+        match &options.start {
+            CareerStart::New(club) => {
+                let opening = game.opening.opening(*club, tick);
+                let begun = session::begin(&mut parts, &world, (&opening, &mut table))?;
+                said.push(Said {
+                    season: parts.state.scalars.current_season_showing,
+                    message: begun.message,
+                });
+                let [club_country, _] = club.to_be_bytes();
+                (begun.competitions(), club_country)
+            }
+            CareerStart::Load(save) => {
+                let country = save.primary_country_code;
+                (session::resume(&mut parts, &world, country)?, country)
+            }
+        }
     };
-    said.push(Said {
-        season: state.scalars.current_season_showing,
-        message: begun.message,
-    });
-    let [club_country, _] = options.club.to_be_bytes();
+    // A save made at a season's end resumes there: that season ended before this run.
+    let ended_before = matches!(options.start, CareerStart::Load(_))
+        && matches!(hub_action(&state, world.params), HubAction::ContinueCareer);
     let mut hubs = Hubs {
-        begun,
+        season,
+        fallback,
+        ended_before,
         seasons: 0,
         sackings: 0,
         said,
-        country: primary_country(&state, world.world, club_country),
+        country: primary_country(&state, world.world, fallback),
     };
     let ending = {
         let orders = formation_orders(&table);
@@ -175,7 +233,7 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
             rng: &mut rng,
             entrants: &mut entrants,
         };
-        hubs.play(&mut parts, &world, (options, &mut seeds))?
+        hubs.play(&mut parts, &world, (options, tick, &mut seeds))?
     };
     let Hubs {
         seasons,
@@ -185,17 +243,16 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
         ..
     } = hubs;
     if ending == Ending::Retired {
-        let message = retire(
-            &mut state,
-            &game.params,
-            (options.tick, &mut table),
-            &mut rng,
-        )?;
+        let message = retire(&mut state, &game.params, (tick, &mut table), &mut rng)?;
         said.extend(message.map(|message| Said {
             season: state.scalars.current_season_showing,
             message,
         }));
     }
+    keep_random_state(&mut state, &rng);
+    let exact = options
+        .exact
+        .then(|| exact_continuation(&rng, (tick, NO_GAME_CLOCK), &seeds));
     Ok(Career {
         state,
         seasons,
@@ -204,14 +261,20 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
         said,
         country,
         rules: options.mod_rules,
+        exact,
     })
 }
 
 /// The career's hubs as the autopilot plays them: the season's competitions in play, the
-/// seasons ended, the sackings, the chairman's messages, the primary competition's country.
+/// country of a career of no club, the seasons ended, the sackings, the chairman's messages,
+/// the primary competition's country.
 struct Hubs {
     /// The season's competitions in play.
-    begun: NewSeason,
+    season: Loaded,
+    /// The country a career of no club plays in (the club's it began at, a save's).
+    fallback: u8,
+    /// The career resumes at the end of a season that ended before (a save's), not counted.
+    ended_before: bool,
     /// The seasons ended.
     seasons: usize,
     /// The sackings.
@@ -229,7 +292,7 @@ impl Hubs {
         &mut self,
         parts: &mut CareerParts<'_, '_>,
         world: &CareerWorld<'_, F>,
-        (options, seeds): (&CareerOptions, &mut EuropeanSeeds),
+        (options, tick, seeds): (&CareerOptions, u16, &mut EuropeanSeeds),
     ) -> Result<Ending, CliError> {
         let last = world
             .params
@@ -239,7 +302,7 @@ impl Hubs {
         let days = MOST_DAYS * options.seasons.max(1);
         for _ in 0..days {
             club_simulated(parts.state);
-            let played = session::played_of(&self.begun);
+            let played = session::played_of(&self.season);
             match hub_action(parts.state, world.params) {
                 HubAction::NextMatch => {
                     session::next_match(parts, world, (&played, &mut Autopilot))?;
@@ -247,30 +310,28 @@ impl Hubs {
                     let after = world
                         .components()
                         .with_squads(parts.state, |squads, state| {
-                            session::after_match(
-                                (state, rng),
-                                world,
-                                (&self.begun, options.tick),
-                                squads,
-                            )
+                            session::after_match((state, rng), world, (&self.season, tick), squads)
                         })?;
                     self.tell(parts.state, after.warning);
                     if parts.state.scalars.youre_sacked != 0 {
                         self.sackings += 1;
                         let call: (FlowCall, Show<'_>) = (FlowCall::PostMatch, &mut show);
-                        session::season_flow(parts, world, (&played, &self.begun), call)?;
+                        session::season_flow(parts, world, (&played, &self.season), call)?;
                     }
                 }
                 HubAction::FinishSeason => {
                     let call: (FlowCall, Show<'_>) = (FlowCall::Finished, &mut show);
-                    session::season_flow(parts, world, (&played, &self.begun), call)?;
+                    session::season_flow(parts, world, (&played, &self.season), call)?;
                 }
                 HubAction::ContinueCareer => {
-                    self.seasons += 1;
+                    let counted = !std::mem::take(&mut self.ended_before);
+                    if counted {
+                        self.seasons += 1;
+                    }
                     if parts.state.scalars.current_season_showing == last {
                         return Ok(Ending::Retired);
                     }
-                    if self.seasons >= options.seasons {
+                    if counted && self.seasons >= options.seasons {
                         return Ok(Ending::Seasons);
                     }
                     let mut season_end = WorldSeasonEnd {
@@ -280,15 +341,14 @@ impl Hubs {
                     let next = session::next_season(
                         parts,
                         world,
-                        (&played, &self.begun),
+                        (&played, &self.season),
                         (&mut *seeds, &mut season_end),
                         &mut show,
                     )?;
                     self.tell(parts.state, next.said);
-                    let [club_country, _] = options.club.to_be_bytes();
-                    self.country = primary_country(parts.state, world.world, club_country);
-                    self.begun = next.begun;
-                    self.tell(parts.state, Some(self.begun.message));
+                    self.country = primary_country(parts.state, world.world, self.fallback);
+                    self.season = next.begun.competitions();
+                    self.tell(parts.state, Some(next.begun.message));
                 }
                 HubAction::Over => return Ok(Ending::Over),
             }

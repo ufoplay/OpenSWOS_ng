@@ -63,7 +63,7 @@ pub(super) fn golden_career(
     );
     let (mut season, mut day, mut sackings) = (0, 0, 0);
     for _ in 0..MOST_DAYS * run.seasons {
-        let classes = session::played_of(&begun);
+        let classes = session::played_of(&begun.competitions());
         let at = format!("{name}, season {season}");
         match hub_action(&carried.state, &params) {
             HubAction::NextMatch => {
@@ -293,7 +293,7 @@ fn after_the_match(
     let done = session::after_match(
         (&mut played.state, &mut played.rng),
         &world,
-        (begun, TICK),
+        (&begun.competitions(), TICK),
         &mut told,
     )
     .unwrap_or_else(|error| panic!("{id}: after the match refused: {error}"));

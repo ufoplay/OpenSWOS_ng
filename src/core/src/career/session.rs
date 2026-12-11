@@ -43,7 +43,7 @@ use super::match_day::{
 };
 use super::match_stats::Game;
 use super::national_data::NationalData;
-use super::new_season::loaded::Loaded;
+use super::new_season::loaded::{LoadError, Loaded, after_load};
 use super::new_season::{NewSeason, NewSeasonWorld, held_prices};
 use super::offers::OfferWorld;
 use super::params::CareerParams;
@@ -157,6 +157,9 @@ pub enum SessionError {
     /// The next season.
     #[error(transparent)]
     NextSeason(#[from] NextSeasonError),
+    /// A loaded career's slots.
+    #[error(transparent)]
+    Load(#[from] LoadError),
     /// A world's component in the engine, whose hooks answered nothing from then on.
     #[error(transparent)]
     World(#[from] WorldHookError),
@@ -190,16 +193,16 @@ type Place<'a> = Box<dyn Fn(&CareerState, u16) -> Result<u16, PlaceError> + 'a>;
 /// The job offers' world of a career.
 type CareerJobs<'a> = JobWorld<'a, Outside<'a>, Confidence<'a>, Place<'a>>;
 
-/// The classes of the competitions a career's season put in play, `begun`: each club
-/// competition's none of a national team's (the World Cup's, a qualifier's).
+/// The classes of a career's season's competitions in play, `season`: each club competition's
+/// none of a national team's (the World Cup's, a qualifier's).
 #[must_use]
-pub fn played_of(begun: &NewSeason) -> Played {
+pub fn played_of(season: &Loaded) -> Played {
     let in_play = |playing: bool| playing.then_some(Class::Other);
     Played {
         current: Class::Other,
-        secondary: in_play(begun.cups[0]),
-        tertiary: in_play(begun.cups[1]),
-        european: begun.in_play.quaternary.map(|_| Class::Other),
+        secondary: in_play(season.cups[0]),
+        tertiary: in_play(season.cups[1]),
+        european: season.in_play.quaternary.map(|_| Class::Other),
         conti_tier: None,
     }
 }
@@ -236,6 +239,31 @@ pub fn begin<F: TeamFiles + TeamExtras>(
                 parts.rng,
             )
         })
+    });
+    checked(parts.state, outcome)
+}
+
+/// A loaded career resumed (`RebuildPointersAfterLoad`): its slots as the season's start left
+/// them, with the world's components ([`after_load`]; the club's country `country` when it has
+/// no club, the save's `primary_country_code`): its season's competitions in play.
+///
+/// # Errors
+///
+/// [`SessionError::Load`]; the state is left part changed, as upstream's halts leave it.
+pub fn resume<F: TeamFiles>(
+    parts: &mut CareerParts<'_, '_>,
+    world: &CareerWorld<'_, F>,
+    country: u8,
+) -> Result<Loaded, SessionError> {
+    let mut components = world.components();
+    let outcome = with_record_play(world, |play| {
+        after_load(
+            parts.state,
+            (parts.competition, parts.tournament),
+            (world.world, country),
+            play,
+            &mut components,
+        )
     });
     checked(parts.state, outcome)
 }
@@ -383,7 +411,7 @@ pub fn next_match<F: TeamFiles + TeamExtras>(
 pub fn after_match<F, W: WorldSquad>(
     (state, rng): (&mut CareerState, &mut Rng),
     world: &CareerWorld<'_, F>,
-    (begun, tick): (&NewSeason, u16),
+    (season, tick): (&Loaded, u16),
     squad: &mut W,
 ) -> Result<AfterMatch, SessionError> {
     let mut roster = Roster {
@@ -393,7 +421,7 @@ pub fn after_match<F, W: WorldSquad>(
     };
     let held = state.clone();
     let prices = |number: u16| held_prices(&held, number);
-    let [secondary, tertiary] = begun.cups;
+    let [secondary, tertiary] = season.cups;
     with_split(state, |split, state| {
         let zones = Zones {
             splits: world.world.splits(),
@@ -430,7 +458,7 @@ pub enum FlowCall {
 }
 
 /// The season's flow `call`, its competitions' classes `played`, its competitions in play
-/// `begun`'s, its menus shown by `show`, the results ready first ([`ready_results`]): how the
+/// `season`, its menus shown by `show`, the results ready first ([`ready_results`]): how the
 /// season ended when finished.
 ///
 /// # Errors
@@ -440,15 +468,11 @@ pub enum FlowCall {
 pub fn season_flow<F: TeamFiles>(
     parts: &mut CareerParts<'_, '_>,
     world: &CareerWorld<'_, F>,
-    (played, begun): (&Played, &NewSeason),
+    (played, season): (&Played, &Loaded),
     (call, show): (FlowCall, Show<'_>),
 ) -> Result<Option<Finished>, SessionError> {
     ready_results(parts.state, parts.results, played)?;
     let jobs = jobs_of(world.world, world.national);
-    let loaded = Loaded {
-        in_play: begun.in_play,
-        cups: begun.cups,
-    };
     let reader = reader_of(world);
     let mut components = world.components();
     // Its record's facts before it is filled: the record changes none of them.
@@ -458,7 +482,7 @@ pub fn season_flow<F: TeamFiles>(
         reader: &reader,
         jobs: &jobs,
         played,
-        loaded: &loaded,
+        loaded: season,
         records: &facts,
         several: world.several,
     };
@@ -493,7 +517,7 @@ pub fn season_flow<F: TeamFiles>(
 }
 
 /// The career's next season (`ContinueCareerNextSeason`), its season's competitions' classes
-/// `played`, its competitions in play `begun`'s, the European cups' seed groups `seeds`, the
+/// `played`, its competitions in play `season`, the European cups' seed groups `seeds`, the
 /// season's end's components `season_end` (told of the competitions finished), its menus shown
 /// by `show`, the results ready first ([`ready_results`]).
 ///
@@ -504,7 +528,7 @@ pub fn season_flow<F: TeamFiles>(
 pub fn next_season<F: TeamFiles + TeamExtras>(
     parts: &mut CareerParts<'_, '_>,
     world: &CareerWorld<'_, F>,
-    (played, begun): (&Played, &NewSeason),
+    (played, in_season): (&Played, &Loaded),
     (seeds, season_end): (&mut EuropeanSeeds, &mut dyn SeasonEndComponents),
     show: Show<'_>,
 ) -> Result<NextSeason, SessionError> {
@@ -515,7 +539,7 @@ pub fn next_season<F: TeamFiles + TeamExtras>(
         world: world.world,
         national,
         pitch: world.pitch,
-        in_play: begun.in_play,
+        in_play: in_season.in_play,
     };
     let next_world = NextSeasonWorld {
         update: &update,
@@ -793,7 +817,6 @@ impl<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads> PlayOffs<R>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::career::chairman::ChairmanMessage;
     use crate::career::national_data::tests::{package_1996_97, world_1996_97};
     use crate::career::roster::tests::career;
     use crate::career::season_end::InPlay;
@@ -828,17 +851,14 @@ mod tests {
 
     /// A season begun with its cup in play but not its league cup, the European cups' contest
     /// [`EUROPEAN`].
-    fn begun() -> NewSeason {
-        NewSeason {
+    fn begun() -> Loaded {
+        Loaded {
             in_play: InPlay {
                 country: Default::default(),
                 primary: None,
                 quaternary: Some(Quaternary::Contest(EUROPEAN)),
             },
             cups: [true, false],
-            message: ChairmanMessage::ImproveLeaguePosition,
-            national: None,
-            fine: None,
         }
     }
 
