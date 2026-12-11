@@ -5,8 +5,8 @@
 //!
 //! Reading is the game's: from the defaults, each value of the file in order, a value the
 //! game does not take ignored (it stays in the file). Saving is the game's too: upstream's
-//! table, and a setting the player did not change since the file was read keeps the file's
-//! value (`Settings_Save`'s baseline).
+//! table, and a setting the player did not change since the file was read, or since the game's
+//! last save of it, keeps the file's value (`Settings_Save`'s baseline: [`SaveBaseline`]).
 
 mod comments;
 mod table;
@@ -231,22 +231,60 @@ impl Settings {
     }
 
     /// Saves these settings over `file` (`None`: there is none yet) as the game does
-    /// (`Settings_Save`). `baseline` is what the game read from that file, if it did: a
-    /// setting the same there keeps the file's value. `None` when the file is to be left as
-    /// it is.
+    /// (`Settings_Save`). `baseline` is that file's, if the game read it: a setting the same
+    /// there keeps the file's value; a save that writes makes what the file holds after it
+    /// the baseline. `None` when the file is to be left as it is.
     #[must_use]
-    pub fn save(&self, file: Option<&IniFile>, baseline: Option<&Self>) -> Option<IniFile> {
+    pub fn save(
+        &self,
+        file: Option<&IniFile>,
+        baseline: Option<&mut SaveBaseline>,
+    ) -> Option<IniFile> {
         let mut settings = self.table();
-        if let Some(baseline) = baseline {
-            for (now, was) in settings.iter_mut().zip(baseline.table()) {
-                now.keep = now.value == was.value;
+        if let Some(baseline) = baseline.as_deref() {
+            match &baseline.saved {
+                Some(saved) => {
+                    for (now, was) in settings.iter_mut().zip(saved) {
+                        now.keep = now.value == *was;
+                    }
+                }
+                None => {
+                    for (now, was) in settings.iter_mut().zip(baseline.read.table()) {
+                        now.keep = now.value == was.value;
+                    }
+                }
             }
         }
-        SettingsTable {
+        let saved = SettingsTable {
             settings: &settings,
             intros: &SECTION_INTROS,
         }
-        .save(file)
+        .save(file)?;
+        if let Some(baseline) = baseline {
+            baseline.saved = Some(saved.values);
+        }
+        Some(saved.file)
+    }
+}
+
+/// What a save judges the player's changes by (upstream `Settings_Save`'s `keep`): the
+/// settings the game read from the file (`s_baseline`, `Settings_Load`), then, once it saved
+/// the file, each setting's value the file holds after that save (`s_savedVal`): a setting
+/// changed and changed back is written back.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SaveBaseline {
+    /// The settings read from the file.
+    read: Settings,
+    /// Each setting's value after the game's last save of the file, the table's order; none
+    /// before one.
+    saved: Option<Vec<Vec<u8>>>,
+}
+
+impl SaveBaseline {
+    /// The baseline of `read`, the settings the game read from the file: no save of it yet.
+    #[must_use]
+    pub fn new(read: Settings) -> Self {
+        Self { read, saved: None }
     }
 }
 
@@ -469,7 +507,8 @@ mod tests {
         let read = Settings::read(&file);
         // `bogus` is ignored: the setting is `amiga`, and the player leaves it.
         assert_eq!(read.gameplay.style, GameplayStyle::Amiga);
-        assert_eq!(read.save(Some(&file), Some(&read)), None);
+        let baseline = || SaveBaseline::new(read.clone());
+        assert_eq!(read.save(Some(&file), Some(&mut baseline())), None);
         // Without the baseline the table's value replaces it.
         let saved = read.save(Some(&file), None).expect("rewritten");
         assert_eq!(Settings::read(&saved), read);
@@ -477,12 +516,51 @@ mod tests {
         // Changed by the player, the setting is written.
         let mut changed = read.clone();
         changed.gameplay.style = GameplayStyle::Dos;
-        let saved = changed.save(Some(&file), Some(&read)).expect("rewritten");
+        let saved = changed
+            .save(Some(&file), Some(&mut baseline()))
+            .expect("rewritten");
         assert_eq!(Settings::read(&saved).gameplay.style, GameplayStyle::Dos);
         // A key twice is rewritten whatever the baseline.
         let twice = IniFile::new([fresh.as_bytes(), b"[gameplay]\nstyle=dos\n"].concat());
         let read = Settings::read(&twice);
         assert_eq!(read.gameplay.style, GameplayStyle::Dos);
-        assert!(read.save(Some(&twice), Some(&read)).is_some());
+        let mut baseline = SaveBaseline::new(read.clone());
+        assert!(read.save(Some(&twice), Some(&mut baseline)).is_some());
+    }
+
+    #[test]
+    fn a_setting_changed_and_changed_back_is_saved_back() {
+        let file = Settings::default().fresh_file();
+        let read = Settings::read(&file);
+        let mut baseline = SaveBaseline::new(read.clone());
+        let mut moon = read.clone();
+        moon.gameplay.style = GameplayStyle::Moon;
+        let saved = moon
+            .save(Some(&file), Some(&mut baseline))
+            .expect("moon written");
+        assert_eq!(Settings::read(&saved).gameplay.style, GameplayStyle::Moon);
+        // Back to the style read: the file holds moon, so it is written (upstream 547e010).
+        let back = read
+            .save(Some(&saved), Some(&mut baseline))
+            .expect("amiga written back");
+        assert_eq!(Settings::read(&back).gameplay.style, GameplayStyle::Amiga);
+        // A style another game wrote since is kept while this one leaves its own.
+        let other = IniFile::new(
+            String::from_utf8_lossy(back.as_bytes())
+                .replace("style=amiga", "style=dos")
+                .into_bytes(),
+        );
+        assert_eq!(read.save(Some(&other), Some(&mut baseline)), None);
+        // Read again, the file is the baseline again.
+        let mut reread = SaveBaseline::new(Settings::read(&other));
+        assert!(read.save(Some(&other), Some(&mut reread)).is_some());
+        // A fresh file's values are the next baseline.
+        let mut fresh = SaveBaseline::new(read.clone());
+        let written = moon.save(None, Some(&mut fresh)).expect("a fresh file");
+        assert_eq!(
+            read.save(Some(&written), Some(&mut fresh))
+                .map(|file| Settings::read(&file).gameplay.style),
+            Some(GameplayStyle::Amiga)
+        );
     }
 }

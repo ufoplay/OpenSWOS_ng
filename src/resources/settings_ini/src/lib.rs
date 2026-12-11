@@ -12,9 +12,9 @@ pub use file::{IniFile, IniFileFormat};
 pub use reader::{IniRead, IniValue, read};
 pub use settings::{
     CpuTactics, GameLength, GameOptions, GameplaySettings, GameplayStyle, GeneralSettings,
-    ModSettings, PitchType, ReplaySettings, ReplaySpeed, SECTION_INTROS, Settings, Spelled,
-    TestingSettings, Tweaks,
+    ModSettings, PitchType, ReplaySettings, ReplaySpeed, SECTION_INTROS, SaveBaseline, Settings,
+    Spelled, TestingSettings, Tweaks,
 };
 pub use writer::{
-    ADDED_SECTIONS_COMMENT, FRESH_FILE_HEADER, SAVE_MAX_LINES, SectionIntro, Setting, SettingsTable,
+    ADDED_SECTIONS_COMMENT, FRESH_FILE_HEADER, Saved, SectionIntro, Setting, SettingsTable,
 };

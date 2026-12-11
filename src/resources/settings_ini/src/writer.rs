@@ -2,27 +2,23 @@
 //! `flush_section_missing`, `copy_value`, `settings_write_full`), from a table of settings:
 //! section, key, comment, value (the game's own is `settings_build`).
 //!
-//! The save reads the file by rules of its own, not inih's: a line is what `fgets` reads into
-//! 256 bytes (a longer one is cut in two), at most 400 of them; a section is `[name]` (the
-//! name cut to 31 bytes); a pair is `key=value` (`=` only; the key cut to 47 bytes; the value
-//! trimmed of blanks, comments included). It changes nothing unless something is to be
-//! written: a value the table holds otherwise, a key twice, a key missing. Then:
+//! The save reads the file by rules of its own, not inih's: every line whole, however many and
+//! however long (`Settings_ReadLines`), up to a NUL; a section is `[name]` (the name cut to 31
+//! bytes); a pair is `key=value` (`=` only; the key cut to 47 bytes; the value trimmed of
+//! blanks, comments included). It changes nothing unless something is to be written: a value
+//! the table holds otherwise, a key twice, a key missing. Then:
 //!
 //! - a changed value replaces the old one after `key=`, its line ending `\n`;
 //! - a key's second occurrence goes;
 //! - a missing key joins the end of the first block of its section, a missing section the
 //!   end of the file, after a comment;
-//! - every other line stays as read. Faithful to the original: lines past the 400th are
-//!   lost.
+//! - every other line stays as read.
+//!
+//! A save also tells what the file holds after it, key by key (upstream `s_savedVal`): the
+//! next save's baseline.
 
 use crate::file::IniFile;
-use crate::text::{Fgets, NEWLINE, RETURN, c_str, eqi, is_blank, skip_end, skip_start, truncated};
-
-/// The save's line buffer (`lines[][256]`), its NUL included.
-const SAVE_LINE_LEN: usize = 256;
-
-/// The most lines the save reads (`lines[400]`).
-pub const SAVE_MAX_LINES: usize = 400;
+use crate::text::{NEWLINE, RETURN, c_str, eqi, is_blank, skip_end, skip_start, truncated};
 
 /// The save's section buffer (`cur_sec[32]`), its NUL included.
 const SAVE_SECTION_LEN: usize = 32;
@@ -30,7 +26,7 @@ const SAVE_SECTION_LEN: usize = 32;
 /// The save's key buffer (`key[48]`), its NUL included.
 const SAVE_KEY_LEN: usize = 48;
 
-/// The save's value buffer (`fileval[300]`), its NUL included.
+/// The save's value buffer (`fileval[300]`, `s_savedVal[][300]`), its NUL included.
 const SAVE_VALUE_LEN: usize = 300;
 
 /// What opens a section's name.
@@ -146,17 +142,29 @@ fn file_value(after_equals: &[u8]) -> &[u8] {
     skip_end(value.get(..len).unwrap_or_default(), is_blank)
 }
 
-/// The lines the save reads from `bytes`, as C strings.
+/// The lines the save reads from `bytes` (`Settings_ReadLines`: each whole, its newline
+/// kept), as C strings.
 fn save_lines(bytes: &[u8]) -> Vec<&[u8]> {
-    let mut reader = Fgets::new(bytes);
-    let mut lines = Vec::new();
-    while lines.len() < SAVE_MAX_LINES {
-        match reader.read(SAVE_LINE_LEN - 1) {
-            Some(line) => lines.push(c_str(line)),
-            None => break,
-        }
-    }
-    lines
+    bytes
+        .split_inclusive(|&byte| byte == NEWLINE)
+        .map(c_str)
+        .collect()
+}
+
+/// A value as a save keeps it for the next (`s_savedVal`'s 300 bytes, its NUL included).
+fn kept_value(value: &[u8]) -> Vec<u8> {
+    truncated(value, SAVE_VALUE_LEN - 1).to_vec()
+}
+
+/// A save written: the file, and each setting's value it holds now, in the table's order
+/// (upstream `s_savedVal`: the next save's baseline).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Saved {
+    /// The file.
+    pub file: IniFile,
+    /// Each setting's value the file holds: a kept setting's the file's (its first line's), a
+    /// written one's the table's. Faithful to the original: an empty one is the table's.
+    pub values: Vec<Vec<u8>>,
 }
 
 /// Writes `setting` whole: its comment, then `key=value`.
@@ -224,13 +232,37 @@ impl SettingsTable<'_> {
     /// Saves over `existing` (`None`: there is no file yet) as the game does
     /// (`Settings_Save`). `None` when the file is to be left as it is.
     #[must_use]
-    pub fn save(&self, existing: Option<&IniFile>) -> Option<IniFile> {
+    pub fn save(&self, existing: Option<&IniFile>) -> Option<Saved> {
         let Some(existing) = existing else {
-            return Some(self.fresh_file());
+            return Some(Saved {
+                file: self.fresh_file(),
+                values: self
+                    .settings
+                    .iter()
+                    .map(|setting| kept_value(&setting.value))
+                    .collect(),
+            });
         };
         let lines = save_lines(existing.as_bytes());
-        self.needs_writing(&lines)
-            .then(|| IniFile::new(self.rewrite(&lines)))
+        self.needs_writing(&lines).then(|| {
+            let (file, written) = self.rewrite(&lines);
+            let values = self
+                .settings
+                .iter()
+                .zip(written)
+                .map(|(setting, written)| {
+                    kept_value(
+                        written
+                            .filter(|written| !written.is_empty())
+                            .unwrap_or(&setting.value),
+                    )
+                })
+                .collect();
+            Saved {
+                file: IniFile::new(file),
+                values,
+            }
+        })
     }
 
     /// Whether a value changes, a key comes twice or a key is missing (the save's first
@@ -268,10 +300,12 @@ impl SettingsTable<'_> {
         }
     }
 
-    /// The file rewritten (the save's second pass).
-    fn rewrite(&self, lines: &[&[u8]]) -> Vec<u8> {
+    /// The file rewritten (the save's second pass), and each setting's value its first line
+    /// holds after it (`finalVal`: the file's when it is kept), none for a key it lacked.
+    fn rewrite<'l>(&'l self, lines: &[&'l [u8]]) -> (Vec<u8>, Vec<Option<&'l [u8]>>) {
         let mut out = Vec::new();
         let mut seen = vec![false; self.settings.len()];
+        let mut written = vec![None; self.settings.len()];
         let mut section: &[u8] = &[];
         for &line in lines {
             match SavedLine::of(line) {
@@ -297,6 +331,13 @@ impl SettingsTable<'_> {
                             *was_seen = true;
                             let (head, tail) =
                                 line.split_at_checked(equals + 1).unwrap_or((line, &[]));
+                            if let Some(holds) = written.get_mut(index) {
+                                *holds = Some(if setting.keep {
+                                    file_value(tail)
+                                } else {
+                                    setting.value.as_slice()
+                                });
+                            }
                             if self.changes(index, file_value(tail)) {
                                 out.extend_from_slice(head);
                                 out.extend_from_slice(&setting.value);
@@ -328,7 +369,7 @@ impl SettingsTable<'_> {
                 write_setting(&mut out, setting);
             }
         }
-        out
+        (out, written)
     }
 }
 
@@ -374,7 +415,23 @@ mod tests {
         };
         table
             .save(Some(&IniFile::new(text.as_bytes().to_vec())))
-            .map(|file| String::from_utf8(file.as_bytes().to_vec()).expect("text"))
+            .map(|saved| String::from_utf8(saved.file.as_bytes().to_vec()).expect("text"))
+    }
+
+    /// The values a save of `settings` over `text` leaves for the next, as text.
+    fn saved_values(settings: &[Setting], text: &str) -> Option<Vec<String>> {
+        let table = SettingsTable {
+            settings,
+            intros: INTROS,
+        };
+        let saved = table.save(Some(&IniFile::new(text.as_bytes().to_vec())))?;
+        Some(
+            saved
+                .values
+                .into_iter()
+                .map(|value| String::from_utf8(value).expect("text"))
+                .collect(),
+        )
     }
 
     #[test]
@@ -390,7 +447,12 @@ mod tests {
             "{FRESH_FILE_HEADER}\n[video]\n; vsync: true | false\nvsync=false\nscale=3\nshow_fps=false\n\n[gameplay]{GAMEPLAY_INTRO}\n; style: amiga | dos\nstyle=amiga\n"
         );
         assert_eq!(table.fresh_file().as_bytes(), expected.as_bytes());
-        assert_eq!(table.save(None), Some(table.fresh_file()));
+        let saved = table.save(None).expect("a fresh file");
+        assert_eq!(saved.file, table.fresh_file());
+        assert_eq!(
+            saved.values,
+            ["false", "3", "amiga", "false"].map(|value| value.as_bytes().to_vec())
+        );
     }
 
     #[test]
@@ -443,6 +505,32 @@ mod tests {
     }
 
     #[test]
+    fn a_save_leaves_each_key_s_value_the_file_holds_for_the_next() {
+        let unchanged = "[video]\nvsync=false\nscale=3\n[gameplay]\nstyle=amiga\n";
+        assert_eq!(saved_values(&settings(), unchanged), None);
+        let mut settings = settings();
+        if let Some(vsync) = settings.first_mut() {
+            vsync.value = b"true".to_vec();
+        }
+        if let Some(style) = settings.get_mut(2) {
+            style.value = b"dos".to_vec();
+            style.keep = true;
+        }
+        // The written's the table's, the kept's the file's, the missing's the table's.
+        let text = "[video]\nvsync=false\n[gameplay]\nstyle= moon \nstyle=amiga\n";
+        assert_eq!(
+            saved_values(&settings, text),
+            Some(vec!["true".into(), "3".into(), "moon".into()])
+        );
+        // Faithful to the original: a kept value of none is the table's.
+        let text = "[video]\nvsync=false\nscale=3\n[gameplay]\nstyle=\n";
+        assert_eq!(
+            saved_values(&settings, text),
+            Some(vec!["true".into(), "3".into(), "dos".into()])
+        );
+    }
+
+    #[test]
     fn a_key_twice_loses_its_second_line() {
         let text = "[video]\nvsync=false\nscale=3\nVSYNC=true\n[gameplay]\nstyle=amiga\n";
         assert_eq!(
@@ -491,28 +579,23 @@ mod tests {
     }
 
     #[test]
-    fn lines_past_the_four_hundredth_are_lost() {
+    fn every_line_is_kept_however_many() {
+        // Past the 400 lines upstream's save read before 5e65770: a section there is kept.
         let mut text = String::from("[video]\nvsync=true\nscale=3\n[gameplay]\nstyle=amiga\n");
-        for line in 0..SAVE_MAX_LINES {
+        for line in 0..1000 {
             text.push_str(&format!("; {line}\n"));
         }
+        text.push_str("[mine]\nlook=pc\n");
         let saved = save(&settings(), &text).expect("vsync changed");
-        assert_eq!(saved.lines().count(), SAVE_MAX_LINES);
-        assert!(saved.starts_with("[video]\nvsync=false\n"));
+        assert_eq!(saved, text.replacen("vsync=true", "vsync=false", 1));
     }
 
     #[test]
-    fn a_long_line_is_two_to_the_save() {
-        // The comment fills a read (255 bytes); its tail is a line of its own: `scale=9`, the
-        // first `scale`, rewritten; `scale=3` is the second, dropped.
-        let padding = "x".repeat(SAVE_LINE_LEN - 1 - "; ".len());
+    fn a_long_line_is_one_to_the_save() {
+        // Past the 255 bytes a read took before 5e65770: `scale=9` is the comment's.
+        let padding = "x".repeat(1000);
         let text =
             format!("[video]\n; {padding}scale=9\nvsync=false\nscale=3\n[gameplay]\nstyle=amiga\n");
-        assert_eq!(
-            save(&settings(), &text),
-            Some(format!(
-                "[video]\n; {padding}scale=3\nvsync=false\n[gameplay]\nstyle=amiga\n"
-            ))
-        );
+        assert_eq!(save(&settings(), &text), None);
     }
 }
