@@ -2,7 +2,8 @@
 //! src/uefa_coef.c `UefaQual_*`, the SWOS 96/97 Mod's tools/uefaq.py `uq_country`, `uq_fill`
 //! and `uq_post`, MIT, Davide Lorigliola): at a season's end, each European country's top 9 and
 //! cup winner seen (`country`: the first one closing the season's coefficients, the qualifying
-//! ties' points with them), then the qualifying rounds played over them (`fill`: the holders,
+//! ties' points with them; the places past 9th its European play-off reaches, kept as its table
+//! was cached, `keep_table`: upstream's `uq_deep`, `UefaQual_KeepTable`), then the qualifying rounds played over them (`fill`: the holders,
 //! the European Performance Spots, the seed, the career club; the lists' entrants, in order),
 //! then the records of the clubs the career club may meet in its ties that no list has, for the
 //! transfer market's pool (`post`). Then the career club's ties, one by one ([`ties`]: upstream
@@ -19,13 +20,15 @@
 mod fill;
 mod ties;
 
+use std::ops::Range;
+
 use openswos_common::TeamFileNumber;
 use thiserror::Error;
 
 use super::european_entries::NONE;
 use crate::competition::uefa_access::{
     CUPS, Club, LEAGUE_PLACES, QualifyingError, QualifyingState, RANK_SLOTS, RECORDED, Round,
-    SeenClub,
+    SeenClub, TOP_PLACES, play_off_reach,
 };
 use crate::competition::uefa_coef::{CloseError, CoefWorld, Coefficients, Holders};
 use crate::sim::{MatchTeam, RECORD_LEN};
@@ -33,19 +36,27 @@ use crate::sim::{MatchTeam, RECORD_LEN};
 pub use fill::Filled;
 pub use ties::TieStep;
 
-/// The clubs of the input (`nclub`): those seen, then a slot for each title holder not seen.
+/// The clubs of the input (`nclub`) but the places past 9th: those seen, then a slot for each
+/// title holder not seen.
 const CLUBS: usize = RECORDED + CUPS;
 
+/// The clubs' slots (`NC`): past [`CLUBS`], the places past 9th the European play-offs reach.
+const CLUB_SLOTS: usize = 600;
+
+/// The first league place (from 0) a table keeps for the European play-offs (`DEEP_FROM`): the
+/// 9th, as a title play-off's winner from below the top 9 pushes it out of the grid.
+const KEPT_FROM: usize = 8;
+
 /// An association's slots among the clubs seen: its top 9, then its cup winner's.
-const ASSOCIATION_SLOTS: usize = LEAGUE_PLACES + 1;
+const ASSOCIATION_SLOTS: usize = TOP_PLACES + 1;
 
 /// The country's records the season end gives: its top 9, then its cup winner's (the run from
 /// `_primaryQualifiedTeamGrids`).
-const COUNTRY_RECORDS: usize = LEAGUE_PLACES + 1;
+const COUNTRY_RECORDS: usize = TOP_PLACES + 1;
 
 /// The cup winner's record among a country's and its slot among its association's: past the
 /// league's 9.
-const CUP_WINNER: usize = LEAGUE_PLACES;
+const CUP_WINNER: usize = TOP_PLACES;
 
 /// The last association rank with places (`rk > 55`: none).
 const LAST_RANK: usize = RANK_SLOTS - 1;
@@ -111,7 +122,7 @@ pub enum UefaQualifyingError {
 struct Row {
     /// Whether the world has it (`present`).
     present: bool,
-    /// Its top 9 (`league`).
+    /// Its top 9, then the places past them its European play-off reaches (`league`).
     league: [Option<Club>; LEAGUE_PLACES],
     /// Its cup winner (`cup`).
     cup: Option<Club>,
@@ -128,8 +139,13 @@ pub struct UefaQualifying {
     records: Vec<[u8; RECORD_LEN]>,
     /// The associations' rows by rank (`UQ_IN`'s).
     rows: Vec<Row>,
-    /// The clubs seen, then the holders not seen (`UQ_IN.club`).
+    /// The clubs seen, then the holders not seen, then the places past 9th (`UQ_IN.club`), all
+    /// the slots.
     clubs: Vec<SeenClub>,
+    /// The places past 9th seen this season end (`s_deep`).
+    deep: usize,
+    /// The records of the last table kept's places from the 9th (`s_below`, `s_nBelow`).
+    below: Vec<[u8; RECORD_LEN]>,
     /// Whether a season end is seeing its countries (`s_on`).
     on: bool,
     /// The associations ranked by the season end's close (`s_rankC`, `s_rankN`): none yet,
@@ -160,9 +176,11 @@ impl UefaQualifying {
     pub fn new() -> Self {
         Self {
             state: QualifyingState::default(),
-            records: vec![[0; RECORD_LEN]; RECORDED],
+            records: vec![[0; RECORD_LEN]; CLUB_SLOTS],
             rows: vec![Row::default(); RANK_SLOTS],
-            clubs: vec![SeenClub::default(); CLUBS],
+            clubs: vec![SeenClub::default(); CLUB_SLOTS],
+            deep: 0,
+            below: Vec::new(),
             on: false,
             ranking: Vec::new(),
             lists: Default::default(),
@@ -171,6 +189,34 @@ impl UefaQualifying {
             tie: None,
             tie_winner: 0,
         }
+    }
+
+    /// The clubs of the input (`nclub`): the seen, the holders', the places past 9th.
+    fn count(&self) -> usize {
+        CLUBS + self.deep
+    }
+
+    /// The clubs of the input with a record: all but the holders' not seen.
+    fn recorded(&self) -> impl DoubleEndedIterator<Item = (usize, &SeenClub)> {
+        self.clubs[..self.count()]
+            .iter()
+            .enumerate()
+            .filter(|&(slot, _)| !(RECORDED..CLUBS).contains(&slot))
+    }
+
+    /// The places (from 0) of a country's top division's table kept as its qualified teams are
+    /// cached (`UefaQual_KeepTable`): from the 9th, while `world` keeps coefficients; none
+    /// otherwise.
+    #[must_use]
+    pub fn kept_places(world: &QualifyingWorld<'_>) -> Option<Range<usize>> {
+        world.coefficients.on().then_some(KEPT_FROM..LEAGUE_PLACES)
+    }
+
+    /// The records of a table's [`Self::kept_places`] (as many as it has) kept for the
+    /// country's European play-off that reaches past 9th ([`Self::country`]), none when none
+    /// are kept (`UefaQual_KeepTable`).
+    pub fn keep_table(&mut self, records: Vec<[u8; RECORD_LEN]>) {
+        self.below = records;
     }
 
     /// The associations ranked by the last season end (`s_rankC`), none yet.
@@ -186,7 +232,8 @@ impl UefaQualifying {
     /// none was taken) and starts a fresh input. The country, its association the one of the
     /// first team of its top 9 (`records`: its top 9, then its cup winner's), is one of the
     /// ranking's first 55: each of its top 9 seen into its association's slots in order, then
-    /// its cup winner (one of them, or its own slot), then its first play-offs' spec.
+    /// its cup winner (one of them, or its own slot), then its first play-offs' spec, then the
+    /// places past 9th the spec reaches ([`Self::keep_table`]'s, [`Self::deep_places`]).
     ///
     /// # Errors
     ///
@@ -214,12 +261,13 @@ impl UefaQualifying {
                 self.ranking = coefficients.ranking(coefficient_world);
             }
             self.rows = vec![Row::default(); RANK_SLOTS];
-            self.clubs = vec![SeenClub::default(); CLUBS];
+            self.clubs = vec![SeenClub::default(); CLUB_SLOTS];
+            self.deep = 0;
         }
         let grids: &[[u8; RECORD_LEN]; COUNTRY_RECORDS] = records
             .first_chunk()
             .ok_or(UefaQualifyingError::Records(records.len()))?;
-        let Some(first) = grids[..LEAGUE_PLACES]
+        let Some(first) = grids[..TOP_PLACES]
             .iter()
             .map(number)
             .find(|&team| names_a_team(team))
@@ -239,7 +287,7 @@ impl UefaQualifying {
         let base = (rank - 1) * ASSOCIATION_SLOTS;
         self.rows[rank].present = true;
         let mut seen = 0;
-        for record in &grids[..LEAGUE_PLACES] {
+        for record in &grids[..TOP_PLACES] {
             let team = number(record);
             if !names_a_team(team) {
                 continue;
@@ -270,7 +318,61 @@ impl UefaQualifying {
         {
             self.rows[rank].europe_playoffs = Some(spec.to_vec());
         }
+        self.deep_places(coefficient_world, coefficients, rank, seen);
         Ok(())
+    }
+
+    /// The places past 9th of association rank `rank` (its `seen` clubs so far) its European
+    /// play-off reaches (upstream `uq_deep`; the Mod's input stops at the top 9): with its top 9
+    /// all seen, the table kept's places in order ([`Self::keep_table`]'s, taken: never the next
+    /// country's) up to the play-off's reach ([`play_off_reach`], [`LEAGUE_PLACES`] at most),
+    /// each not one of the clubs it has already, the cup winner seen keeping its slot, any
+    /// other seen at the next slot from [`CLUBS`] while there is one.
+    fn deep_places(
+        &mut self,
+        world: &CoefWorld<'_>,
+        coefficients: &Coefficients,
+        rank: usize,
+        mut seen: usize,
+    ) {
+        let reach = self.rows[rank]
+            .europe_playoffs
+            .as_deref()
+            .map_or(0, play_off_reach)
+            .min(LEAGUE_PLACES);
+        let below = std::mem::take(&mut self.below);
+        if seen < TOP_PLACES {
+            return;
+        }
+        for record in &below {
+            if seen >= reach {
+                break;
+            }
+            let id = swapped(number(record));
+            let row = &self.rows[rank];
+            if row.league[..seen]
+                .iter()
+                .flatten()
+                .any(|club| self.clubs[club.index()].id == id)
+            {
+                continue;
+            }
+            if let Some(cup) = row.cup
+                && self.clubs[cup.index()].id == id
+            {
+                self.rows[rank].league[seen] = Some(cup);
+                seen += 1;
+                continue;
+            }
+            let slot = CLUBS + self.deep;
+            if slot >= CLUB_SLOTS {
+                return;
+            }
+            self.deep += 1;
+            let club = self.see(world, coefficients, (record, slot, rank));
+            self.rows[rank].league[seen] = Some(club);
+            seen += 1;
+        }
     }
 
     /// The club of `record` seen at slot `slot`, of association rank `rank` (upstream `seen`):
@@ -316,10 +418,9 @@ impl UefaQualifying {
             .iter()
             .filter(|&&id| !listed(id))
             .filter_map(|&id| {
-                self.clubs[..RECORDED]
-                    .iter()
-                    .position(|seen| seen.id == id)
-                    .map(|slot| self.records[slot])
+                self.recorded()
+                    .find(|(_, seen)| seen.id == id)
+                    .map(|(slot, _)| self.records[slot])
             })
             .collect()
     }
@@ -333,7 +434,7 @@ fn association(world: &CoefWorld<'_>, team: u16) -> TeamFileNumber {
 
 /// The club of slot `slot`.
 fn club_at(slot: usize) -> Club {
-    Club(u16::try_from(slot).expect("a slot within the 553"))
+    Club(u16::try_from(slot).expect("a slot within the 600"))
 }
 
 #[cfg(test)]
@@ -569,6 +670,59 @@ mod tests {
             assert_eq!(qualifying.records[9], [0; RECORD_LEN], "no own slot");
             assert_eq!(qualifying.rows[1].europe_playoffs.as_deref(), Some(other));
         });
+    }
+
+    #[test]
+    fn a_play_off_past_9th_sees_the_kept_table_s_places_it_reaches() {
+        // A 'europe' play-off of entrants from the 10th and the 11th: it reaches the 14th.
+        let spec: &[u8] = &[
+            2, 2, 1, 0, 0, 0, 0, 0, 10, 16, 0, 0, 11, 16, 1, 2, 0, 3, 0, 0, 0, 1, 0,
+        ];
+        let play_offs = [(TeamFileNumber(SPAIN), spec)];
+        with_world(&play_offs, |world| {
+            let mut qualifying = UefaQualifying::new();
+            let mut coefficients = Coefficients::new();
+            assert_eq!(UefaQualifying::kept_places(world), Some(8..16));
+            // From the 9th: the 9th, the cup winner, then six more.
+            let mut kept = vec![record(team(SPAIN, 8), 18), record(team(SPAIN, 12), 3)];
+            kept.extend((20..26).map(|ordinal| record(team(SPAIN, ordinal), 1)));
+            qualifying.keep_table(kept.clone());
+            let records = country(SPAIN, team(SPAIN, 12));
+            qualifying
+                .country(world, &mut coefficients, (&records, NO_HOLDERS))
+                .expect("seen");
+            let row = &qualifying.rows[2];
+            assert_eq!(row.league[9], Some(Club(19)), "the cup winner's own slot");
+            let deep: Vec<Option<Club>> = (553..557).map(|slot| Some(Club(slot))).collect();
+            assert_eq!(row.league[10..14], deep, "from the 553rd, up to the 14th");
+            assert_eq!(row.league[14], None);
+            assert_eq!(qualifying.deep, 4);
+            assert_eq!(qualifying.records[553], kept[2]);
+            assert_eq!(qualifying.clubs[556].id, team(SPAIN, 23).swap_bytes());
+            assert!(qualifying.below.is_empty(), "never the next country's");
+            qualifying
+                .fill(world, &coefficients, NO_HOLDERS, None)
+                .expect("filled");
+            assert_eq!(qualifying.count(), 557, "the input's clubs");
+            let mut short = UefaQualifying::new();
+            short.keep_table(kept);
+            let mut eight = records.clone();
+            eight[8] = record(0, 0);
+            short
+                .country(world, &mut coefficients, (&eight, NO_HOLDERS))
+                .expect("seen");
+            assert_eq!(short.deep, 0, "its top 9 not all seen");
+        });
+        let numbering = TeamNumbering::of_second_files(Vec::new());
+        let off = QualifyingWorld {
+            coefficients: CoefWorld {
+                seeds: None,
+                phases: false,
+                numbering: &numbering,
+            },
+            play_offs: &[],
+        };
+        assert_eq!(UefaQualifying::kept_places(&off), None);
     }
 
     #[test]

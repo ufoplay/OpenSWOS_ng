@@ -322,11 +322,11 @@ impl Coefficients {
     }
 
     /// The rank of association `country` now, from 1, 0 none (upstream
-    /// `UefaCoef_AssociationRank`, a league table's European places). Faithful to the original:
-    /// read as the state stands, not made from the seeds.
-    #[must_use]
-    pub fn association_rank(&self, world: &CoefWorld<'_>, country: TeamFileNumber) -> i32 {
-        if !world.on() {
+    /// `UefaCoef_AssociationRank`, a league table's European places), the state made from the
+    /// seeds first when no European match has made it (else every association ties at zero,
+    /// ranked in the pack's order).
+    pub fn association_rank(&mut self, world: &CoefWorld<'_>, country: TeamFileNumber) -> i32 {
+        if !self.ok(world, CHAMPIONS_LEAGUE) {
             return 0;
         }
         self.ranking(world)
@@ -560,10 +560,10 @@ pub(crate) mod tests {
         let mut state = Coefficients::new();
         assert_eq!(
             state.association_rank(&world, TeamFileNumber(ITALY)),
-            2,
-            "a tie, not made: the pack's order"
+            1,
+            "made from the seeds first, not a tie in the pack's order"
         );
-        assert!(state.ok(&world, 0));
+        assert_eq!(state.init, 1);
         assert_eq!(state.association_rank(&world, TeamFileNumber(ITALY)), 1);
         assert_eq!(state.association_rank(&world, TeamFileNumber(ENGLAND)), 2);
         assert_eq!(state.association_rank(&world, TeamFileNumber(0)), 0);
@@ -572,5 +572,8 @@ pub(crate) mod tests {
             ..world
         };
         assert_eq!(state.association_rank(&off, TeamFileNumber(ITALY)), 0);
+        let mut unmade = Coefficients::new();
+        assert_eq!(unmade.association_rank(&off, TeamFileNumber(ITALY)), 0);
+        assert_eq!(unmade.init, 0, "none made off a world without coefficients");
     }
 }

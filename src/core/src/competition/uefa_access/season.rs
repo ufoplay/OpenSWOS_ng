@@ -350,7 +350,7 @@ mod tests {
         let mut clubs = Vec::new();
         for (rank, association) in associations.iter_mut().enumerate().skip(1).take(ranks) {
             association.present = true;
-            for place in 0..super::super::LEAGUE_PLACES {
+            for place in 0..super::super::TOP_PLACES {
                 let index = u16::try_from(clubs.len()).expect("a few hundred");
                 association.league[place] = Some(Club(index));
                 let file = u16::try_from(rank).expect("a rank");

@@ -3,7 +3,7 @@
 //! lists' entrants.
 
 use super::{
-    LAST_RANK, QualifyingWorld, SeasonTie, UefaQualifying, UefaQualifyingError, association,
+    CLUBS, LAST_RANK, QualifyingWorld, SeasonTie, UefaQualifying, UefaQualifyingError, association,
     club_at, names_a_team, swapped,
 };
 use crate::competition::uefa_access::{
@@ -32,7 +32,7 @@ impl UefaQualifying {
     /// slot past them, ranked by its association; the 2 European Performance Spots the best two
     /// of the ranking's first 55 by the season just ended (the coefficients' ring's last); the
     /// seed of every club; the career club (`club`, none for a national coach's career) its last
-    /// slot seen. The season played over the bracket (`season`), the career club's first tie
+    /// slot seen with a record (a place past 9th's too). The season played over the bracket (`season`), the career club's first tie
     /// kept for the season's start and its possible opponents' records due to the pool; each
     /// list's clubs with a record, but the holders that join after, the entrants.
     ///
@@ -73,17 +73,17 @@ impl UefaQualifying {
             *slot = Some(club_at(at));
         }
         let performance_spots = self.performance_spots(coefficients)?;
-        let seed = self.clubs.iter().fold(0u32, |seed, seen| {
+        let seed = self.clubs[..self.count()].iter().fold(0u32, |seed, seen| {
             seed.wrapping_mul(SEED_FACTOR)
                 .wrapping_add(u32::from(seen.id))
                 .wrapping_add(seen.strength)
         });
         let manager = club.and_then(|club| {
             let id = swapped(club);
-            self.clubs[..RECORDED]
-                .iter()
-                .rposition(|seen| seen.id != 0 && seen.id == id)
-                .map(club_at)
+            self.recorded()
+                .rev()
+                .find(|(_, seen)| seen.id != 0 && seen.id == id)
+                .map(|(slot, _)| club_at(slot))
         });
         let input = Input {
             seed,
@@ -99,7 +99,7 @@ impl UefaQualifying {
             }),
             performance_spots,
             holders: title_holders,
-            clubs: self.clubs.clone(),
+            clubs: self.clubs[..self.count()].to_vec(),
             manager,
             force: None,
             cup_only_file: coefficient_world.seeds.map_or(0, |seeds| seeds.cup_only.0),
@@ -121,7 +121,7 @@ impl UefaQualifying {
         for (&cup, list) in ALL_CUPS.iter().zip(&played.lists) {
             for club in list {
                 let at = club.index();
-                if at >= RECORDED {
+                if (RECORDED..CLUBS).contains(&at) {
                     continue;
                 }
                 let team = swapped(self.clubs[at].id);

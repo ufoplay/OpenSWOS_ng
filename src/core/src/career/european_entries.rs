@@ -11,6 +11,8 @@
 //! knockouts (`WorldEurope_Places`) and its other confederations' cups (`Conti_Country`) are their
 //! components' (none in World 1996-97).
 
+use std::ops::Range;
+
 use thiserror::Error;
 
 use openswos_common::TeamFileNumber;
@@ -570,6 +572,40 @@ const PRIMARY_PLACES: u16 = 9;
 /// A standings row's bytes: the league's order's offsets count in them (`divu #$12`).
 const ROW_BYTES: u32 = 18;
 
+/// The team number at a league's place `place` (from 0): its order's offset a row's (`divu
+/// #18`), the league's team of that row.
+fn place_team(competition: &RunningCompetition, place: usize) -> Result<u16, EntrantsError> {
+    if !RunningCompetition::has_team_entry(place) {
+        return Err(EntrantsError::PastLeague);
+    }
+    let offset = competition.team_entry_offset(place);
+    let row = i32::from(offset.cast_signed()).cast_unsigned() / ROW_BYTES;
+    let row = usize::try_from(row).map_err(|_| EntrantsError::PastLeague)?;
+    if !RunningCompetition::has_league_team(row) {
+        return Err(EntrantsError::PastLeague);
+    }
+    Ok(u16::from_be_bytes(competition.league_team(row)))
+}
+
+/// The records the career holds of a league's places `places` (from 0; as many as it has
+/// teams), each's team as [`Entrants::cache_primary`] finds it (upstream `UefaQual_KeepTable`'s
+/// walk).
+///
+/// # Errors
+///
+/// As [`Entrants::cache_primary`]'s.
+pub fn place_records(
+    state: &CareerState,
+    competition: &RunningCompetition,
+    places: Range<usize>,
+    auto_advance: bool,
+) -> Result<Vec<[u8; RECORD_LEN]>, EntrantsError> {
+    let teams = usize::try_from(competition.num_teams()).unwrap_or(0);
+    (places.start..places.end.min(teams))
+        .map(|place| held(state, place_team(competition, place)?, auto_advance))
+        .collect()
+}
+
 /// The team of number `team`'s record the career holds (`VerifyTeamLoaded`: the cache's, its
 /// first 684 bytes a club's).
 fn held(
@@ -603,16 +639,7 @@ impl Entrants {
     ) -> Result<(), EntrantsError> {
         let count = PRIMARY_PLACES.min(competition.num_teams().cast_unsigned());
         for place in 0..usize::from(count) {
-            if !RunningCompetition::has_team_entry(place) {
-                return Err(EntrantsError::PastLeague);
-            }
-            let offset = competition.team_entry_offset(place);
-            let row = i32::from(offset.cast_signed()).cast_unsigned() / ROW_BYTES;
-            let row = usize::try_from(row).map_err(|_| EntrantsError::PastLeague)?;
-            if !RunningCompetition::has_league_team(row) {
-                return Err(EntrantsError::PastLeague);
-            }
-            let team = u16::from_be_bytes(competition.league_team(row));
+            let team = place_team(competition, place)?;
             self.primary[place] = team;
             self.records[place] = held(state, team, auto_advance)?;
         }

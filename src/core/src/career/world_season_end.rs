@@ -15,11 +15,11 @@ use std::mem;
 use openswos_common::TeamFileNumber;
 
 use super::conti_season::{COUNTRY_RECORDS, SeasonEndInput, season_seed};
-use super::european_entries::Entrants;
+use super::european_entries::{Entrants, EntrantsError, place_records};
 use super::league_playoffs::{LeaguePlayoffs, PlayoffsEnd, refresh_records};
 use super::season_end::{Finished, SeasonEndComponents};
 use super::state::{CareerState, HeldTeam};
-use super::uefa_qualifying::{Filled, QualifyingWorld, UefaQualifyingError};
+use super::uefa_qualifying::{Filled, QualifyingWorld, UefaQualifying, UefaQualifyingError};
 use super::world_components::WorldComponents;
 use super::world_hooks::{coef_world, slot_cups};
 use crate::competition::league::PlayError;
@@ -230,6 +230,21 @@ impl<X, P: PoolSources> SeasonEndComponents for WorldSeasonEnd<'_, X, P> {
             let parts = &mut state.world;
             cups.holders_ended(&mut parts.slot_cups.super_cup, parts.cups.seasons, holders);
         }
+    }
+
+    /// Upstream `UefaQual_KeepTable`.
+    fn uefa_keep_table(
+        &mut self,
+        state: &mut CareerState,
+        competition: &RunningCompetition,
+        auto_advance: bool,
+    ) -> Result<(), EntrantsError> {
+        let records = match self.qualifying(UefaQualifying::kept_places) {
+            Some(places) => place_records(state, competition, places, auto_advance)?,
+            None => Vec::new(),
+        };
+        state.world.qualifying.keep_table(records);
+        Ok(())
     }
 
     /// Upstream `UefaQual_Country`.

@@ -7,10 +7,10 @@
 use super::access_list::{
     ACCESS_LIST, CHAMPION, CUP_ONLY_RANK, CUP_WINNER, Place, ROW_44, ROW_CUP_ONLY,
 };
-use super::{Cup, HolderStatus, Input, LEAGUE_PHASE_CLUBS, LEAGUE_PLACES, RANK_SLOTS, Round};
+use super::{Cup, HolderStatus, Input, LEAGUE_PHASE_CLUBS, RANK_SLOTS, Round, TOP_PLACES};
 
 /// A place's codes a coefficient is kept for (`CRC[NA][NL + 1]`).
-pub(super) const CODES: usize = LEAGUE_PLACES + 2;
+pub(super) const CODES: usize = TOP_PLACES + 2;
 
 /// A team word's bits of its team file (the Mod's word: `file | ordinal << 8`).
 const FILE_BITS: u16 = 0x00FF;

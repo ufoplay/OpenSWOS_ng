@@ -3,7 +3,9 @@
 //! leagues' play-off specs): one season end or two in a row from a process's start, the
 //! coefficients fresh or of random seasons. Each season end sees a random run of countries (a
 //! UEFA association's top 9 of random clubs with holes, its cup winner one of them, another or
-//! none; a country of no association), then plays the rounds (random holders seen, unseen or
+//! none; a country of no association; before it, its table's places from the 9th kept or not:
+//! some of its top 9, its cup winner, others, for a European play-off past 9th), then plays the
+//! rounds (random holders seen, unseen or
 //! none; the career club one of the clubs seen, another, or a national coach's), then posts the
 //! opponents' records, then a random run over the career club's ties (the season's tie asked
 //! for, a loaded career's restored, ties decided in the tie contests or others, the days played,
@@ -86,6 +88,9 @@ struct CountryCase {
     hole: bool,
     /// The prices' seed.
     prices: u8,
+    /// Its table's places from the 9th kept before it (their ordinals: some of its top 9's,
+    /// its cup winner's, others), none kept.
+    table: Option<Vec<u8>>,
 }
 
 /// A holder: none, 0, a club of the countries, a club of no country seen.
@@ -164,14 +169,24 @@ fn country() -> impl Strategy<Value = CountryCase> {
         (0u8..3, any::<Index>(), 30u8..40),
         any::<bool>(),
         any::<u8>(),
+        prop::option::weighted(
+            0.8,
+            vec(
+                prop_oneof![3 => 0u8..30, 1 => 30u8..40, 4 => 40u8..70],
+                0..12,
+            ),
+        ),
     )
-        .prop_map(|(association, league, cup, hole, prices)| CountryCase {
-            association,
-            league,
-            cup,
-            hole,
-            prices,
-        })
+        .prop_map(
+            |(association, league, cup, hole, prices, table)| CountryCase {
+                association,
+                league,
+                cup,
+                hole,
+                prices,
+                table,
+            },
+        )
 }
 
 /// A contest's id about the tie contests' (238 to 242), theirs mostly.
@@ -278,7 +293,13 @@ fn calls(case: &Case, files: &[u8]) -> Vec<QualCall> {
             for (slot, &team) in records.iter_mut().zip(league.iter().chain([&cup])) {
                 *slot = *record(team, country.prices);
             }
-            countries.push(records);
+            let table = country.table.as_ref().map(|ordinals| {
+                ordinals
+                    .iter()
+                    .map(|&ordinal| record(u16::from_be_bytes([file, ordinal]), ordinal))
+                    .collect()
+            });
+            countries.push((table, records));
         }
         let holders = season.holders.clone().map(|holder| match holder {
             HolderCase::None => 0xFFFF,
@@ -289,7 +310,10 @@ fn calls(case: &Case, files: &[u8]) -> Vec<QualCall> {
                 u16::from_be_bytes([*association.get(files), ordinal])
             }
         });
-        for records in countries {
+        for (table, records) in countries {
+            if let Some(table) = table {
+                calls.push(QualCall::KeepTable(table));
+            }
             calls.push(QualCall::Country(records, holders));
         }
         let (club, national) = &season.club;
@@ -465,6 +489,17 @@ fn check_call(
     let mut answer = QualAnswer::None;
     let (mut retired, mut selected) = (Vec::new(), Vec::new());
     match call {
+        QualCall::KeepTable(table) => {
+            let records =
+                UefaQualifying::kept_places(qualifying_world).map_or_else(Vec::new, |places| {
+                    table
+                        .iter()
+                        .take(places.len())
+                        .map(|record| **record)
+                        .collect()
+                });
+            qualifying.keep_table(records);
+        }
         QualCall::Country(records, holders) => {
             qualifying
                 .country(

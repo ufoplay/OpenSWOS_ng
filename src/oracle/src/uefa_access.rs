@@ -10,8 +10,8 @@ use crate::ffi;
 /// The association ranks' slots (`NA`).
 pub const RANK_SLOTS: usize = 56;
 
-/// An association's league clubs (`NL - 1`).
-pub const LEAGUE_PLACES: usize = 9;
+/// An association's league places kept (`NLP`): its top 9 and deeper ones.
+pub const LEAGUE_PLACES: usize = 16;
 
 /// The clubs' slots (`NC`).
 pub const CLUB_SLOTS: usize = 600;

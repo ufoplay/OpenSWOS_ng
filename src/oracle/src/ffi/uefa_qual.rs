@@ -1,5 +1,5 @@
-//! src/uefa_coef.c's qualifying season end (`UefaQual_Country`, `UefaQual_Fill`,
-//! `UefaQual_Post`) and the career club's ties (`UefaQual_SeasonTie`, `UefaQual_RestoreTie`,
+//! src/uefa_coef.c's qualifying season end (`UefaQual_KeepTable`, `UefaQual_Country`,
+//! `UefaQual_Fill`, `UefaQual_Post`) and the career club's ties (`UefaQual_SeasonTie`, `UefaQual_RestoreTie`,
 //! `UefaQual_TieDecided`, `UefaQual_Daily`, `UefaQual_RoundStringIndex`) over the world and the
 //! process a test sets: the coefficients' stubs (`ffi::uefa_coef`, `uq_coef` the Mod's own), the
 //! leagues' play-off specs (`stubs::set_league_playoffs`), the statics written through the
@@ -17,7 +17,7 @@ use super::bindings::swos_globals_c as globals;
 use super::bindings::uefa_access_c as access;
 use super::bindings::uefa_coef_c as coef;
 use super::{level_cup, stubs};
-use crate::uefa_access::{LEAGUE_PLACES, QualClub, QualSetup, RANK_SLOTS};
+use crate::uefa_access::{CLUB_SLOTS, LEAGUE_PLACES, QualClub, QualSetup, RANK_SLOTS};
 use crate::uefa_qual::{
     QualAfter, QualAnswer, QualCall, QualProcess, QualSelected, QualWorld, RECORD_LEN,
 };
@@ -25,8 +25,15 @@ use crate::uefa_qual::{
 /// The tie contests (`s_tie[3]`).
 const TIES: usize = 3;
 
-/// The clubs of the input (`nclub` after a fill: the 550 seen, a slot for each holder).
+/// The clubs of the input (`nclub` after a fill: the 550 seen, a slot for each holder) but the
+/// places past 9th.
 const CLUBS: usize = 553;
+
+/// The first league place (from 0) `UefaQual_KeepTable` keeps (`DEEP_FROM`).
+const KEPT_FROM: usize = 8;
+
+/// A standings row's bytes: a place's order offset counts in them.
+const STANDINGS_ROW: usize = 18;
 
 /// The ranking's room (`s_rankC[64]`).
 const RANKED: usize = 64;
@@ -38,7 +45,7 @@ unsafe extern "C" {
     /// The address of `s_rankN` (`int32_t`).
     #[link_name = "oracle_static_uefa_coef_s_rankN"]
     fn rank_count() -> *mut c_void;
-    /// The address of `s_rec` (`TeamFileEx[550]`).
+    /// The address of `s_rec` (`TeamFileEx[600]`).
     #[link_name = "oracle_static_uefa_coef_s_rec"]
     fn records() -> *mut c_void;
     /// Its size in bytes.
@@ -62,6 +69,52 @@ unsafe extern "C" {
     /// The address of `s_tieWinner` (`uint16_t`).
     #[link_name = "oracle_static_uefa_coef_s_tieWinner"]
     fn tie_winner() -> *mut c_void;
+    /// The address of `s_deep` (`uint16_t`).
+    #[link_name = "oracle_static_uefa_coef_s_deep"]
+    fn deep() -> *mut c_void;
+    /// The address of `s_nBelow` (`int32_t`).
+    #[link_name = "oracle_static_uefa_coef_s_nBelow"]
+    fn below_count() -> *mut c_void;
+}
+
+/// A league's table set for `UefaQual_KeepTable`: its places from the 9th `table`'s teams (each
+/// its record), the first 8 none; each place its own row; each team's record the one
+/// `VerifyTeamLoaded` gives (a selected team's, assigned its number).
+///
+/// # Safety
+///
+/// The lock's holder owns the globals; `table` holds a few places (the competition's order
+/// and team words, the selected teams).
+unsafe fn set_kept_table(table: &[Box<[u8; RECORD_LEN]>]) {
+    let teams = KEPT_FROM + table.len();
+    let mut assigned = [None; stubs::SELECTED_TEAMS];
+    // SAFETY: the caller's; the order's and team words' writes stay within the competition's
+    // league view, as upstream's reads.
+    unsafe {
+        let competition = (&raw mut diy::_diyCompetitionStart)
+            .as_mut()
+            .expect("a global");
+        competition.base.numTeams = i16::try_from(teams).expect("a few places");
+        let offsets = (&raw mut competition.matchData.league.teamEntryOffsets).cast::<u16>();
+        let words = (&raw mut competition.matchData.league.leagueTeamIds).cast::<[u8; 2]>();
+        for place in 0..teams {
+            offsets
+                .add(place)
+                .write_unaligned(u16::try_from(place * STANDINGS_ROW).expect("a few rows"));
+        }
+        let selected = (&raw mut diy::_selectedTeams).cast::<diy::TeamFileEx>();
+        for (at, record) in table.iter().enumerate() {
+            words
+                .add(KEPT_FROM + at)
+                .write_unaligned([record[0], record[1]]);
+            selected
+                .add(at)
+                .cast::<u8>()
+                .copy_from_nonoverlapping(record.as_ptr(), RECORD_LEN);
+            assigned[at] = Some(u16::from_be_bytes([record[0], record[1]]));
+        }
+        stubs::ASSIGNED = assigned;
+    }
 }
 
 /// The contests the European cups' slot was asked to take since the last call's.
@@ -177,7 +230,8 @@ pub(crate) unsafe extern "C-unwind" fn upstream_Career_AppendTeamToTmdTeamPool(r
     APPENDED.lock().expect("the appends").1.push(record);
 }
 
-/// `UQ_IN` read: its clubs all [`CLUBS`], each play-offs' spec the world's of its pointer.
+/// `UQ_IN` read: its clubs [`CLUBS`] and the places past 9th seen, each play-offs' spec the
+/// world's of its pointer.
 fn input(world: &QualWorld) -> QualSetup {
     let mut count = 0;
     // SAFETY: the stub answers the test's rules, `count` of them.
@@ -202,6 +256,8 @@ fn input(world: &QualWorld) -> QualSetup {
         })
         .collect();
     let league: [[u16; LEAGUE_PLACES]; RANK_SLOTS] = input.league;
+    // SAFETY: the accessor gives the static's address.
+    let deep = usize::from(unsafe { deep().cast::<u16>().read() });
     QualSetup {
         seed: input.seed,
         present: input.present,
@@ -210,7 +266,7 @@ fn input(world: &QualWorld) -> QualSetup {
         clubs: input
             .club
             .iter()
-            .take(CLUBS)
+            .take(CLUBS + deep)
             .map(|club| QualClub {
                 id: club.id,
                 rank: club.rank,
@@ -316,7 +372,9 @@ pub(crate) fn run(world: &QualWorld, process: &QualProcess, calls: &[QualCall]) 
         rank_count()
             .cast::<i32>()
             .write(i32::try_from(process.ranking.len()).expect("64"));
-        assert_eq!(records_size(), RECORD_LEN * 550, "the records' size");
+        assert_eq!(records_size(), RECORD_LEN * CLUB_SLOTS, "the records' size");
+        deep().cast::<u16>().write(0);
+        below_count().cast::<i32>().write(0);
         records().cast::<u8>().write_bytes(0, records_size());
         on().cast::<u8>().write(0);
         keep_conference().cast::<u8>().write(0);
@@ -343,6 +401,13 @@ pub(crate) fn run(world: &QualWorld, process: &QualProcess, calls: &[QualCall]) 
             // records.
             let answer = unsafe {
                 match call {
+                    QualCall::KeepTable(table) => {
+                        let assigned = stubs::ASSIGNED;
+                        set_kept_table(table);
+                        coef::UefaQual_KeepTable();
+                        stubs::ASSIGNED = assigned;
+                        QualAnswer::None
+                    }
                     QualCall::Country(records, [champions, winners, uefa]) => {
                         coef::_euroCupTitleHolderTeamId = *champions;
                         coef::_cupWinnersCupTitleHolderTeamId = *winners;

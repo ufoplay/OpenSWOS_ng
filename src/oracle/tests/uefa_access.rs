@@ -1,6 +1,7 @@
 //! `openswos_core::competition::uefa_access` against upstream's src/uefa_access.c (the SWOS
 //! 96/97 Mod's uefaq.c): worlds made as the career's season end makes them (each association
-//! present by rank its top 9 and cup winner at its index, holders seen or not, the European
+//! present by rank its top 9 and cup winner at its index, some its places past 9th from the
+//! 553rd club on, holders seen or not, the European
 //! Performance Spots, the career club or none, a forced round), some associations' league cup
 //! winners and play-off specs (World 2026-27's, and 'europe' ones of every member code), the
 //! cup-only association; a season played (`uq_season`) over a state of stale lists, then the
@@ -18,7 +19,7 @@ use openswos_core::competition::uefa_access::{
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::uefa_access::{
-    LEAGUE_PLACES, PHASE_CLUBS, QualClub, QualResolved, QualSetup, QualState,
+    CLUB_SLOTS, LEAGUE_PLACES, PHASE_CLUBS, QualClub, QualResolved, QualSetup, QualState,
 };
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -29,6 +30,12 @@ const RANKS: usize = 55;
 
 /// An association's clubs' slots (its top 9 and its cup winner's).
 const SLOTS: usize = 10;
+
+/// An association's top places (`NL - 1`).
+const TOP_PLACES: usize = 9;
+
+/// An association's places past 9th at most (`NLP - 9`).
+const DEEP: u8 = 7;
 
 /// The clubs seen of a world's (`nclub`: 550 with a record, 3 holders' of none).
 const CLUBS: usize = 553;
@@ -66,6 +73,12 @@ static SPECS: LazyLock<Vec<Vec<u8>>> = LazyLock::new(|| {
         .map(|(_, spec)| spec)
         .collect();
     specs.push(vec![
+        EUROPE, 2, 1, 0, 0, 0, // two entrants, one round
+        0, 0, 10, 16, 0, 0, 11, 16, // from the 10th and the 11th
+        1, 2, 0, 3, 0, 0, 0, 1, // their tie
+        0,
+    ]);
+    specs.push(vec![
         EUROPE, 4, 2, 0, 0, 0, // four entrants, two rounds
         0, 0, 5, 9, 0, 0, 6, 9, 1, 0, 0, 0, 2, 0, 4, 7, // places 5 and 6, the best, the cup's
         2, 2, 0, 0, 4, 0, 0, 1, 2, 3, // two ties paired by place
@@ -94,6 +107,8 @@ struct Case {
     present: Vec<bool>,
     /// Each rank's league clubs.
     league: Vec<usize>,
+    /// Each rank's places past 9th (with its top 9 all there), while there are clubs' slots.
+    deep: Vec<u8>,
     /// Each rank's cup winner: 0 none, 1 to 9 its league's, 10 its own.
     cup: Vec<u8>,
     /// Each club slot's coefficient.
@@ -129,12 +144,13 @@ fn case() -> impl Strategy<Value = Case> {
         prop_oneof![2 => Just(RANKS), 2 => 40..=RANKS, 1 => 3..=20usize],
         vec(prop::bool::weighted(0.9), RANKS),
         vec(
-            prop_oneof![8 => Just(LEAGUE_PLACES), 1 => 0..=LEAGUE_PLACES],
+            prop_oneof![8 => Just(TOP_PLACES), 1 => 0..=TOP_PLACES],
             RANKS,
         ),
+        vec(prop_oneof![6 => Just(0u8), 1 => 1..=DEEP], RANKS),
         vec(0..=10u8, RANKS),
-        vec(prop_oneof![1 => 0..50u32, 3 => 0..3000u32], CLUBS),
-        vec(0..=4080u32, CLUBS),
+        vec(prop_oneof![1 => 0..50u32, 3 => 0..3000u32], CLUB_SLOTS),
+        vec(0..=4080u32, CLUB_SLOTS),
     );
     let rest = (
         vec(
@@ -156,7 +172,7 @@ fn case() -> impl Strategy<Value = Case> {
     );
     (world, rest).prop_map(
         |(
-            (seed, ranks, present, league, cup, coefficients, strengths),
+            (seed, ranks, present, league, deep, cup, coefficients, strengths),
             (
                 holders,
                 spots,
@@ -174,6 +190,7 @@ fn case() -> impl Strategy<Value = Case> {
             ranks,
             present,
             league,
+            deep,
             cup,
             coefficients,
             strengths,
@@ -230,9 +247,26 @@ fn setup(case: &Case) -> QualSetup {
         }
         let cup = usize::from(case.cup[rank - 1]);
         if cup == SLOTS {
-            setup.cup[rank] = club(LEAGUE_PLACES, &mut setup);
+            setup.cup[rank] = club(TOP_PLACES, &mut setup);
         } else if (1..=case.league[rank - 1]).contains(&cup) {
             setup.cup[rank] = setup.league[rank][cup - 1];
+        }
+        if case.league[rank - 1] == TOP_PLACES {
+            for past in 0..usize::from(case.deep[rank - 1]) {
+                let index = setup.clubs.len();
+                if index >= CLUB_SLOTS {
+                    break;
+                }
+                setup.clubs.push(QualClub {
+                    id: file | u16::try_from(SLOTS + past).expect("a slot") << ORDINAL_SHIFT,
+                    rank: u8::try_from(rank).expect("a rank"),
+                    coef: case.coefficients[index],
+                    strength: case.strengths[index],
+                });
+                seen.push(index);
+                setup.league[rank][TOP_PLACES + past] =
+                    u16::try_from(index + 1).expect("600 clubs");
+            }
         }
     }
     let pick = |index: &Index, from: &[usize]| (!from.is_empty()).then(|| *index.get(from));

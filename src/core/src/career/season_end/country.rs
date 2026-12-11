@@ -137,6 +137,20 @@ pub trait SeasonEndComponents {
     /// The European cups' holders before their next draw (`SuperCup_HoldersEnded`: the
     /// champions' cup's, the cup winners' cup's, the UEFA Cup's, none for none).
     fn holders_ended(&mut self, state: &mut CareerState, holders: [u16; 3]);
+    /// The country's top division's qualified teams cached (`UefaQual_KeepTable`, a world with
+    /// league phases): its table `competition`'s places from the 9th kept, each's record the
+    /// career holds (`auto_advance` whether the career's automatic advance runs), for a European
+    /// play-off that reaches past 9th.
+    ///
+    /// # Errors
+    ///
+    /// A team the career holds none of, a place past the league.
+    fn uefa_keep_table(
+        &mut self,
+        state: &mut CareerState,
+        competition: &RunningCompetition,
+        auto_advance: bool,
+    ) -> Result<(), EntrantsError>;
     /// A European country's season ended in a world with league phases (`UefaQual_Country`):
     /// the season end's qualified teams' records (its top 9, then its cup winner's), the cups'
     /// title holders.
@@ -223,6 +237,15 @@ impl SeasonEndComponents for NoSeasonEndComponents {
     }
 
     fn holders_ended(&mut self, _: &mut CareerState, _: [u16; 3]) {}
+
+    fn uefa_keep_table(
+        &mut self,
+        _: &mut CareerState,
+        _: &RunningCompetition,
+        _: bool,
+    ) -> Result<(), EntrantsError> {
+        Ok(())
+    }
 
     fn uefa_country(
         &mut self,
@@ -709,6 +732,7 @@ pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
             show_table(state, &mut advancing)?;
             if division == 0 {
                 entrants.cache_primary(state, advancing.competition, auto_advance)?;
+                components.uefa_keep_table(state, advancing.competition, auto_advance)?;
             }
             state.park_selected();
         } else {
@@ -743,6 +767,7 @@ pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
             }
             if division == 0 {
                 entrants.cache_primary(state, advancing.competition, auto_advance)?;
+                components.uefa_keep_table(state, advancing.competition, auto_advance)?;
             }
         }
         if let Some(winner) = advancing.winner(FinishedKind::League) {

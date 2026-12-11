@@ -1185,6 +1185,7 @@ functions = [
     "UefaCoef_Result",
     "UefaCoef_PhaseEnd",
     "UefaCoef_Draw",
+    "UefaQual_KeepTable",
     "UefaQual_Country",
     "UefaQual_Fill",
     "UefaQual_Post",
@@ -1230,6 +1231,8 @@ statics = [
     "s_listed",
     "s_tie",
     "s_tieWinner",
+    "s_deep",
+    "s_nBelow",
 ]
 
 # The SWOS 96/97 Mod's qualifying rounds (MIT, M8 #6g1): a season, the career club's next tie,

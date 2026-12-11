@@ -4,7 +4,8 @@
 //! the first club from that place on neither qualified nor an entrant already (the places pass
 //! down), 'the best without Europe' the first such club, the league cup's winner itself when it
 //! finished within the entry's places; ties by the clubs' weights, a level tie by the round's
-//! rule. Its own draws (the season's stay the qualifying's).
+//! rule. Its own draws (the season's stay the qualifying's). How deep in the league a play-off
+//! may reach (upstream src/uefa_coef.c `eplay_depth`): [`play_off_reach`].
 
 use super::rounds::{Lcg, weight};
 use super::{Club, Input, LEAGUE_PLACES};
@@ -21,6 +22,13 @@ const ROUND_HEADER: usize = 6;
 
 /// A play-off's kind: a 'europe' one.
 const EUROPE: u8 = 2;
+
+/// A play-off's kind: a 'promedio' one, its header alone (no entrants, no rounds).
+const PROMEDIO: u8 = 7;
+
+/// The places past a play-off's entrants' it may reach: as many above them taken already (a
+/// taken place passes down).
+const PASSED_DOWN: usize = 3;
 
 /// A 'europe' play-off's entrants at most.
 const ENTRANTS: usize = 16;
@@ -43,8 +51,8 @@ const TIE_BITS: u8 = 0x3F;
 /// The ties' winners kept (`W[32]`), a round's ties at most.
 const WINNERS: usize = 32;
 
-/// A league place past the association's ten (`NL`): not in its league.
-const NOT_PLACED: usize = LEAGUE_PLACES + 1;
+/// A league place past the association's kept (`NLP`): not in its league.
+const NOT_PLACED: usize = LEAGUE_PLACES;
 
 /// The play-offs' draws' seed (`'EPLY'`).
 const SEED: u32 = 0x4550_4C59;
@@ -72,6 +80,42 @@ const LEVEL_EXTRA_TIME_BETTER: u8 = 2;
 
 /// A level tie's chances' scale.
 const PERCENT: u32 = 100;
+
+/// The deepest league place, from 1, a European play-off of `spec` may reach (upstream
+/// `eplay_depth`): its 'europe' play-offs' entrants' first places (those from a place), and
+/// [`PASSED_DOWN`] more; 0 none.
+#[must_use]
+pub fn play_off_reach(spec: &[u8]) -> usize {
+    let at = |offset: usize| spec.get(offset).copied().unwrap_or(0);
+    let mut deepest = 0;
+    let mut start = 0;
+    while at(start) != 0 {
+        let (kind, entrants, rounds) = (at(start), usize::from(at(start + 1)), at(start + 2));
+        let entrants_at = start + SPEC_HEADER;
+        if kind == EUROPE {
+            for index in 0..entrants {
+                let entrant = entrants_at + ENTRANT_BYTES * index;
+                if at(entrant) == FROM_PLACE {
+                    deepest = deepest.max(usize::from(at(entrant + 2)));
+                }
+            }
+        }
+        if kind == PROMEDIO {
+            start += SPEC_HEADER;
+            continue;
+        }
+        let mut round = entrants_at + ENTRANT_BYTES * entrants;
+        for _ in 0..rounds {
+            round += ROUND_HEADER + 2 * usize::from(at(round));
+        }
+        start = round;
+    }
+    if deepest == 0 {
+        0
+    } else {
+        deepest + PASSED_DOWN
+    }
+}
 
 /// The winner of rank `rank`'s European play-off, none when it has none or no club won it.
 pub(super) fn europe_playoff(input: &Input<'_>, rank: usize, taken: &[bool]) -> Option<Club> {
@@ -117,19 +161,11 @@ impl Playoff<'_> {
         self.spec.get(offset).copied().unwrap_or(0)
     }
 
-    /// `club`'s league place (`lpos`: 0 the champion; [`NOT_PLACED`] none). Faithful to the
-    /// original: its walk reads a tenth place past the association's nine, the next rank's
-    /// champion (rank 55's: none).
+    /// `club`'s league place (`lpos`: 0 the champion; [`NOT_PLACED`] none).
     fn place(&self, club: Option<Club>) -> usize {
-        let league = &self.input.associations[self.rank].league;
-        let tenth = self
-            .input
-            .associations
-            .get(self.rank + 1)
-            .and_then(|next| next.league[0]);
-        league
+        self.input.associations[self.rank]
+            .league
             .iter()
-            .chain(std::iter::once(&tenth))
             .position(|&placed| placed == club)
             .unwrap_or(NOT_PLACED)
     }
@@ -354,6 +390,34 @@ mod tests {
         assert_eq!(europe_playoff(&world, 6, &[false; 3]), None);
         world.associations[7].europe_playoffs = Some(&[1, 0, 0, 0, 0, 0, 0]);
         assert_eq!(europe_playoff(&world, 7, &[false; 3]), None);
+    }
+
+    #[test]
+    fn an_entrant_from_a_place_past_the_ninth_is_the_league_s() {
+        const FROM_TENTH: &[u8] = &[
+            EUROPE, 2, 1, 0, 0, 0, 0, 0, 9, 16, 0, 0, 10, 16, 1, 2, 0, 3, 0, 0, 0, 1, 0,
+        ];
+        let world = world(&[16; 11], FROM_TENTH);
+        let mut taken = [false; 11];
+        taken[8] = true;
+        let winner = europe_playoff(&world, 7, &taken).expect("a winner");
+        assert!(winner == Club(9) || winner == Club(10), "{winner:?}");
+    }
+
+    #[test]
+    fn a_play_off_reaches_its_entrants_places_and_three_more() {
+        assert_eq!(play_off_reach(ONE_TIE), 3 + PASSED_DOWN);
+        assert_eq!(play_off_reach(&[]), 0);
+        assert_eq!(
+            play_off_reach(&[1, 1, 0, 0, 0, 0, 0, 0, 12, 12, 0]),
+            0,
+            "not 'europe'"
+        );
+        let mut after_promedio = vec![PROMEDIO, 9, 9, 0, 0, 0];
+        after_promedio.extend_from_slice(ONE_TIE);
+        assert_eq!(play_off_reach(&after_promedio), 3 + PASSED_DOWN);
+        let league_cup = &[EUROPE, 1, 0, 0, 0, 0, LEAGUE_CUP_WINNER, 0, 12, 12, 0];
+        assert_eq!(play_off_reach(league_cup), 0, "no entrant from a place");
     }
 
     #[test]

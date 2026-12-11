@@ -1,5 +1,5 @@
 //! A world's UEFA qualifying rounds' season end in the career (upstream src/uefa_coef.c
-//! `UefaQual_Country`, `UefaQual_Fill`, `UefaQual_Post`) and the career club's ties
+//! `UefaQual_KeepTable`, `UefaQual_Country`, `UefaQual_Fill`, `UefaQual_Post`) and the career club's ties
 //! (`UefaQual_SeasonTie`, `UefaQual_RestoreTie`, `UefaQual_TieDecided`, `UefaQual_Daily`,
 //! `UefaQual_RoundStringIndex`): a run of calls from a process's start (its statics zero but the
 //! coefficients, the bracket and the ranking the test gives), on a world a test sets (the
@@ -42,6 +42,10 @@ pub struct QualProcess {
 /// A call of the season end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QualCall {
+    /// `UefaQual_KeepTable` over a league's table whose places from the 9th are these teams'
+    /// records, in order (`_diyCompetitionStart`'s teams, order and team words; the records
+    /// `VerifyTeamLoaded` gives).
+    KeepTable(Vec<Box<[u8; RECORD_LEN]>>),
     /// `UefaQual_Country`: the country's records into `_primaryQualifiedTeamGrids`, the
     /// cups' title holders.
     Country(Box<[[u8; RECORD_LEN]; COUNTRY_RECORDS]>, [u16; 3]),
@@ -100,7 +104,7 @@ pub struct QualAfter {
     pub state: QualState,
     /// `s_rankC`, `s_rankN` of them.
     pub ranking: Vec<u8>,
-    /// `UQ_IN`, its clubs `nclub` (553 after a fill) or all 553.
+    /// `UQ_IN`, its clubs the 553 and the places past 9th seen (`s_deep`).
     pub input: QualSetup,
     /// `UefaQual_Listed`.
     pub listed: u16,

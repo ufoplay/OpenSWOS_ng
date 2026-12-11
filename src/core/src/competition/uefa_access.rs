@@ -11,7 +11,8 @@
 //!
 //! The UEFA access list of 2024-27 a world plays when it plays league phases and keeps UEFA
 //! coefficients (its data's: World 2026-27's): the caller gives the world's associations by rank
-//! (each one's top 9 and cup winner), the clubs seen (their coefficients and strengths) and the
+//! (each one's top 9, the places past them its European play-off reaches ([`play_off_reach`]),
+//! and its cup winner), the clubs seen (their coefficients and strengths) and the
 //! title holders ([`Input`]). [`season`] makes the season's list (absent associations out, the 2
 //! European Performance Spots, the title holders' rules, the rounds' totals rebalanced top-down
 //! from the 36-club league phases), gives every place its club, plays the qualifying rounds in
@@ -35,6 +36,7 @@ mod state;
 use thiserror::Error;
 
 pub use access_list::place_colours;
+pub use europe_playoff::play_off_reach;
 pub use rounds::BRACKET_TIES;
 pub use season::season;
 pub use state::{MARK, QualifyingState, Resolution, Tie};
@@ -42,8 +44,12 @@ pub use state::{MARK, QualifyingState, Resolution, Tie};
 /// The association ranks' slots (`NA`): ranks 1 to 55, rank 0 none.
 pub const RANK_SLOTS: usize = 56;
 
-/// An association's league clubs seen (`NL - 1`): its top 9.
-pub const LEAGUE_PLACES: usize = 9;
+/// An association's top places the season end's grid gives (`NL - 1`): its league's top 9.
+pub const TOP_PLACES: usize = 9;
+
+/// An association's league places kept (`NLP`): its top 9, and deeper ones where a European
+/// play-off reaches past 9th.
+pub const LEAGUE_PLACES: usize = 16;
 
 /// A league phase's clubs.
 pub const LEAGUE_PHASE_CLUBS: usize = 36;
@@ -353,7 +359,8 @@ pub struct SeenClub {
 pub struct Association<'a> {
     /// Whether the world has it (`present`).
     pub present: bool,
-    /// Its league's top 9, in league order (`league`).
+    /// Its league's clubs, in league order (`league`): its top 9, and the places past 9th its
+    /// European play-off reaches.
     pub league: [Option<Club>; LEAGUE_PLACES],
     /// Its cup winner (`cup`).
     pub cup: Option<Club>,

@@ -114,6 +114,15 @@ impl SeasonEndComponents for Recorded {
 
     fn holders_ended(&mut self, _: &mut openswos_core::career::state::CareerState, _: [u16; 3]) {}
 
+    fn uefa_keep_table(
+        &mut self,
+        _: &mut openswos_core::career::state::CareerState,
+        _: &openswos_core::competition::running::RunningCompetition,
+        _: bool,
+    ) -> Result<(), openswos_core::career::european_entries::EntrantsError> {
+        Ok(())
+    }
+
     fn uefa_country(
         &mut self,
         _: &mut openswos_core::career::state::CareerState,

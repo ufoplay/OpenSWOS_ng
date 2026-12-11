@@ -9,7 +9,7 @@
 
 [upstream]
 repository = "https://github.com/benbaker76/OpenSWOS"
-pinned_commit = "f59b5e190081d542808601389b6bc521bf038751"
+pinned_commit = "92488e54e5561895911bafe85b8e80f26299082d"
 tracked = [
     "src/**",
     "include/**",
