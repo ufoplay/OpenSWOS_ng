@@ -54,6 +54,7 @@ pub mod pools_save;
 #[cfg(not(oracle_unavailable))]
 pub mod rng;
 #[cfg(not(oracle_unavailable))]
+pub mod rows_save;
 pub mod rules_library;
 #[cfg(not(oracle_unavailable))]
 pub mod running;

@@ -2,9 +2,13 @@
 //! (src/career_init.c), the season's money (src/career_status.c), the teams' budget ranks
 //! (src/diy_competition.c), a national team's nationality and file (src/teams.c).
 
+use std::ffi::c_char;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::bindings::career_init_c as init;
 use super::bindings::career_status_c as status;
 use super::bindings::diy_competition_c as diy;
+use super::bindings::season_extra_c as extra;
 use super::bindings::swos_data_typed_stubs_c as typed;
 use super::bindings::teams_c as teams;
 use super::career::{CONTI_TIER, TEAM_LEN, set_selected};
@@ -295,33 +299,57 @@ pub(crate) extern "C-unwind" fn Ic2026_RestoreSlot() {}
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Ic2026_TieDecided(_first: u16, _second: u16, _second_won: i32) {}
 
-/// A new career's reset (src/season_extra.c `SeasonExtra_Reset`: a season's competition rows past
-/// the record's four none): none in the oracle's worlds.
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn SeasonExtra_Reset() {}
+/// Whether the season's extra rows' stubs reach upstream's src/season_extra.c (renamed
+/// `upstream_*`): while a test runs upstream's career save over them ([`super::rows_save`]).
+pub(super) static LIVE_EXTRAS: AtomicBool = AtomicBool::new(false);
 
-/// A season's extra row (src/season_extra.c `SeasonExtra_Get`): none in the oracle's worlds.
+/// Whether the stubs reach upstream's.
+fn live_extras() -> bool {
+    LIVE_EXTRAS.load(Ordering::Relaxed)
+}
+
+/// A new career's reset (src/season_extra.c `SeasonExtra_Reset`: a season's competition rows past
+/// the record's four none): none in the oracle's worlds, upstream's when live.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn SeasonExtra_Get(_season: i32, _row: i32) -> *const u8 {
+pub(crate) extern "C-unwind" fn SeasonExtra_Reset() {
+    if live_extras() {
+        // SAFETY: upstream's reset of a global the lock's holder owns.
+        unsafe { extra::upstream_SeasonExtra_Reset() };
+    }
+}
+
+/// A season's extra row (src/season_extra.c `SeasonExtra_Get`): none in the oracle's worlds,
+/// upstream's when live.
+#[unsafe(no_mangle)]
+pub(crate) extern "C-unwind" fn SeasonExtra_Get(season: i32, row: i32) -> *const u8 {
+    if live_extras() {
+        // SAFETY: upstream's read of a global the lock's holder owns.
+        return unsafe { extra::upstream_SeasonExtra_Get(season, row) }.cast::<u8>();
+    }
     std::ptr::null()
 }
 
 /// A season's extra row added (src/season_extra.c `SeasonExtra_Add`): no room in the oracle's
-/// worlds.
+/// worlds, upstream's when live.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn SeasonExtra_Add(_season: i32, _name: *const u8, _code: i8) -> i32 {
+pub(crate) extern "C-unwind" fn SeasonExtra_Add(season: i32, name: *const u8, code: i8) -> i32 {
+    if live_extras() {
+        // SAFETY: upstream's write of a global the lock's holder owns; the name is the caller's
+        // C string.
+        return unsafe { extra::upstream_SeasonExtra_Add(season, name.cast::<c_char>(), code) };
+    }
     0
 }
 
 /// A contest's line kept as a season's extra row (src/season_extra.c `SeasonExtra_Freeze`): no
 /// room in the oracle's worlds; its code recorded while a test runs upstream's other
-/// confederations' glue ([`super::conti_season::frozen`]).
+/// confederations' glue ([`super::conti_season::frozen`]); upstream's when live.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn SeasonExtra_Freeze(
-    _season: i32,
-    _name: *const u8,
-    code: i8,
-) -> i32 {
+pub(crate) extern "C-unwind" fn SeasonExtra_Freeze(season: i32, name: *const u8, code: i8) -> i32 {
+    if live_extras() {
+        // SAFETY: as `SeasonExtra_Add`.
+        return unsafe { extra::upstream_SeasonExtra_Freeze(season, name.cast::<c_char>(), code) };
+    }
     super::conti_season::frozen(code);
     0
 }

@@ -627,7 +627,8 @@ statics = ["s_rec", "s_cup64", "s_end", "s_ranked"]
 
 # A season's competition lines past the record's four (M8 #6e2). Renamed `upstream_*`: the
 # oracle's stubs of their names answer the other units (none kept); a test runs upstream's, and
-# the first season's cup's (src/ic2026.c) calls reach it.
+# the first season's cup's (src/ic2026.c) calls reach it. The career save's calls reach it while
+# a test runs upstream's writer and loader over them (M8 #6k3e, `ffi::season_start::LIVE_EXTRAS`).
 [[unit]]
 path = "src/season_extra.c"
 functions = [
@@ -1347,9 +1348,14 @@ functions = [
     "CareerPlayMatch",
     "Career_InitInternationalSquadAndLookupTablesForNewSeason",
     "GetTeamLeague",
+    "RetiredRows_Reset",
+    "RetiredRows_Add",
+    "RetiredRows_Count",
+    "RetiredRows_At",
 ]
 # The career's calendar (M7 #8j): the key cache built, walked and advanced. The match day on
 # the calendar's current slot (M7 #8k).
+# The calendar's retired rows' contest names, which the career save writes and loads (M8 #6k3e).
 # The transfer market's teams' lookup (M7 #6c), a static function. A team's record by its number
 # (`GetTeamPointer`) renamed `upstream_*`: the oracle's stub of its name gives the match's teams,
 # or upstream's (the career's held teams) when a career test asks (M7 #6f).

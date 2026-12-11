@@ -14,6 +14,8 @@ use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 
 use super::conti_season::ContiSeason;
 use super::cup_record::CupSummary;
+use super::retired_rows::RetiredRows;
+use super::season_extra::SeasonExtras;
 use super::selection::SELECTED_TEAMS;
 use super::squads::SquadsState;
 use super::uefa_qualifying::UefaQualifying;
@@ -104,6 +106,10 @@ pub struct WorldParts {
     pub coefficients: Coefficients,
     /// Its UEFA qualifying rounds (`g_uqState` and the season end's session state).
     pub qualifying: UefaQualifying,
+    /// Its seasons' competition lines past the record's four (`s_extra`).
+    pub season_extras: SeasonExtras,
+    /// Its calendar's retired rows' contest names (`s_retired`).
+    pub retired_rows: RetiredRows,
 }
 
 /// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,

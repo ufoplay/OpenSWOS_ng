@@ -9,6 +9,7 @@ pub mod cups;
 pub mod play_offs;
 pub mod pools;
 pub mod records;
+pub mod rows;
 pub mod slots;
 pub mod uefa;
 pub mod world_career;
@@ -514,8 +515,8 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
         euro_title_holders: own.then(|| cups::title_holders(&state.world.title_holders)),
         season_winners: play_offs::season_winners(&state.world.season_end.winners),
         ic2026: cups::first_season_cup(&state.world.first_season_cup),
-        retired_rows: None,
-        season_extra_lines: None,
+        retired_rows: rows::retired_rows(&state.world.retired_rows),
+        season_extra_lines: rows::season_extra_lines(&state.world.season_extras),
         uefa_coef: uefa::uefa_coef(&state.world.coefficients),
         uefa_prizes: own.then(|| world_career::uefa_prizes(&state.world.money.prizes)),
         ffp: own.then(|| world_career::ffp(&state.world.money.fair_play)),
@@ -789,6 +790,8 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
                 save.b_team.as_ref(),
             ),
             states: pools::load_state_pools(save.state_pools.as_ref()),
+            season_extras: rows::load_season_extra_lines(save.season_extra_lines.as_deref()),
+            retired_rows: rows::load_retired_rows(save.retired_rows.as_deref()),
         },
     };
     if let Some(rows) = &save.stage_standings {

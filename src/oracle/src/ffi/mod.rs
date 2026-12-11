@@ -33,6 +33,7 @@ pub(crate) mod play;
 pub(crate) mod played;
 pub(crate) mod pools_save;
 pub(crate) mod rng;
+pub(crate) mod rows_save;
 pub(crate) mod rules_library;
 pub(crate) mod running;
 pub(crate) mod save;
