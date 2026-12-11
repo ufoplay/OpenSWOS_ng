@@ -1,9 +1,16 @@
 //! The calendar's retired rows' contest names (upstream src/career_teams.c `RetiredRows_*`): a
 //! season's list names a slot's rows by the contest the slot holds now, so a row retired when
 //! another contest took its slot mid-season keeps the names of the contest it was played in,
-//! by its slot, season and date key (`sortKey`), and the list asks for them.
+//! by its slot, season and date key (`sortKey`), and the list asks for them. A slot's contest's
+//! names are kept as the slot takes it ([`SlotNames`], upstream's held pointers'
+//! `comp_name_table`).
 
 use super::season_extra::c_name;
+pub use crate::competition::slot::HeldNames;
+
+/// The career's slots (upstream's held pointers, `_currentCompetitionPtr` to
+/// `_diyCompetitionPtr`).
+pub const SLOTS: usize = 5;
 
 /// The most rows kept (`RETIRED_ROWS_MAX`): a full list forgets its oldest first.
 pub const ROWS: usize = 96;
@@ -35,6 +42,11 @@ pub enum NameForm {
     /// The short name.
     Short,
 }
+
+/// The names of the contests the career's slots hold, by slot: none for a slot of none, or of a
+/// record of the default names (upstream's held pointers: null, or `comp_name_table`'s null). Set
+/// as a slot takes a contest, again on a load; cleared at a new season. Never saved.
+pub type SlotNames = [Option<HeldNames>; SLOTS];
 
 /// A career's retired rows (`s_retired`), oldest first; none at a career's start
 /// (`RetiredRows_Reset`).
@@ -89,6 +101,12 @@ impl RetiredRows {
         (!name.is_empty()).then_some(name.as_slice())
     }
 
+    /// Slot `slot`'s row of key `key` in season `season` kept with the names `names` of the
+    /// contest the slot held ([`Self::add`]).
+    pub fn add_held(&mut self, (slot, season, key): (u8, u8, u8), names: &HeldNames) {
+        self.add((slot, season, key), &names.long, names.short.as_deref());
+    }
+
     /// The rows, oldest first (`RetiredRows_Count`, `RetiredRows_At`).
     #[must_use]
     pub fn rows(&self) -> &[RetiredRow] {
@@ -131,6 +149,13 @@ mod tests {
         };
         assert_eq!(row.long, vec![b'L'; NAME_LEN]);
         assert_eq!(rows.name((1, 0, 9), NameForm::Short), None);
+    }
+
+    #[test]
+    fn a_row_kept_of_held_names_keeps_both() {
+        let mut rows = RetiredRows::default();
+        rows.add_held((3, 1, 7), &HeldNames::of_pair("TIE", "T."));
+        assert_eq!(rows.name((3, 1, 7), NameForm::Short), Some(&b"T."[..]));
     }
 
     #[test]

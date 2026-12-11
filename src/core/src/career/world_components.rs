@@ -13,6 +13,7 @@ use super::init_career::CareerComponents;
 use super::national_cycles::GroupCopies;
 use super::params::CareerParams;
 use super::record_lines::write_record_lines;
+use super::retired_rows::SlotNames;
 use super::season_end::Quaternary;
 use super::season_flow::FlowComponents;
 use super::season_record::RecordComponents;
@@ -73,6 +74,9 @@ pub struct WorldSession {
     /// The qualifying groups' copies' rules a world's national cycles set (upstream's copies'
     /// bytes a fill or a refresh writes: `WorldNationals_FillWorldCupGroups`, …).
     pub national_groups: GroupCopies,
+    /// The names of the contests the career's slots hold (upstream's held pointers'
+    /// `comp_name_table`), which a slot's retired calendar rows keep.
+    pub slot_names: SlotNames,
 }
 
 /// The player's settings a world's career begins with: the Mod's money's switches (none in a

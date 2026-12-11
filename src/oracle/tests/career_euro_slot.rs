@@ -255,11 +255,12 @@ fn main_of(oracle: &mut Oracle, index: usize) -> (BuiltContest, RecordBytes) {
         let teams = main_clubs(index, usize::from(clubs), theirs);
         record.seeds = seeds_of(&teams);
         let bytes = groups_bytes(&groups_template, &record, &names);
-        let [name, _] = names;
+        let [name, short] = names;
         let built = BuiltContest::Tournament {
             record,
             template,
             name,
+            short,
             continental: true,
             country: None,
         };
@@ -281,11 +282,12 @@ fn main_of(oracle: &mut Oracle, index: usize) -> (BuiltContest, RecordBytes) {
         .collect();
     let teams = main_clubs(index, clubs, theirs);
     let bytes = knockout_bytes(&knockout_template, (&record, &teams), &names);
-    let [name, _] = names;
+    let [name, short] = names;
     let built = BuiltContest::Knockout {
         record,
         template,
         name,
+        short,
         teams,
         continental: true,
     };

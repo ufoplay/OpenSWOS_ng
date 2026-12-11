@@ -6,6 +6,7 @@
 
 use super::running::{IMAGE_LEN, RunningCompetition, TeamBytes};
 use super::tournament::{STATE_LEN, TournamentState};
+use crate::world::NameBytes;
 
 /// The bytes of a slot (`sizeof(CompetitionSlotBuffer)`).
 pub const SLOT_LEN: usize = STATE_LEN + IMAGE_LEN;
@@ -20,6 +21,40 @@ const LEAGUE_SLOT: u16 = 0;
 
 /// See [`LEAGUE_SLOT`].
 const CUP_SLOT: u16 = 1;
+
+/// The names of the contest a slot holds (its record's `comp_name_table`): its long name, its
+/// short one (none: the long one stands for it).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct HeldNames {
+    /// Its long name.
+    pub long: Vec<u8>,
+    /// Its short name.
+    pub short: Option<Vec<u8>>,
+}
+
+impl HeldNames {
+    /// A record's names of its name table `names`, its first two; none for a table without a
+    /// first (a record of the default names: `comp_name_table`'s null).
+    #[must_use]
+    pub fn of_table(names: &[NameBytes]) -> Option<Self> {
+        let [Some(long), rest @ ..] = names else {
+            return None;
+        };
+        Some(Self {
+            long: long.clone(),
+            short: rest.first().cloned().flatten(),
+        })
+    }
+
+    /// A built record's names, `long` and `short` (upstream's `name[0]`, `name[1]`).
+    #[must_use]
+    pub fn of_pair(long: &str, short: &str) -> Self {
+        Self {
+            long: long.as_bytes().to_vec(),
+            short: Some(short.as_bytes().to_vec()),
+        }
+    }
+}
 
 /// A career's competition slot: upstream's image of it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -137,6 +172,27 @@ impl SlotBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_record_s_names_are_its_table_s_first_two() {
+        let table = [
+            Some(b"CUP".to_vec()),
+            Some(b"C.".to_vec()),
+            Some(b"X".to_vec()),
+        ];
+        let names = HeldNames::of_table(&table).expect("named");
+        assert_eq!(names.long, b"CUP");
+        assert_eq!(names.short.as_deref(), Some(&b"C."[..]));
+        let single = HeldNames::of_table(&table[..1]).expect("named");
+        assert_eq!(single.short, None);
+        assert_eq!(HeldNames::of_table(&[None, Some(b"C.".to_vec())]), None);
+        assert_eq!(HeldNames::of_table(&[]), None);
+        let pair = HeldNames::of_pair("TIE", "T.");
+        assert_eq!(
+            (pair.long, pair.short),
+            (b"TIE".to_vec(), Some(b"T.".to_vec()))
+        );
+    }
 
     #[test]
     fn a_slot_s_views_are_its_bytes() {

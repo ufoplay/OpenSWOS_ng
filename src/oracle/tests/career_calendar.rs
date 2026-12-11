@@ -5,8 +5,9 @@
 //! competition slot's entries (`TeamSelectionKeyCache_BuildFromCompetitionBlock`: a league's, a
 //! cup's, a tournament's; a career's game or a season's), an entry's and an element's offsets,
 //! the current element's, the finished flag, the next day (a career's game or a season's, its
-//! season's end and record now and then), a slot's entries retired: the offset given, the
-//! buffer whole and the career after alike, each halt alike.
+//! season's end and record now and then), a slot's entries retired (the slot holding a record of
+//! names or none, its rows kept alike): the offset given, the buffer whole and the career after
+//! alike, each halt alike.
 #![cfg(not(oracle_unavailable))]
 
 mod career_harness;
@@ -20,6 +21,7 @@ use openswos_core::career::calendar::{
 use openswos_core::career::finances::NoWorldMoney;
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::params::CareerParams;
+use openswos_core::career::retired_rows::{HeldNames, RetiredRows};
 use openswos_core::career::season_record::{RecordComponents, fill_current_season};
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::trophies::{Class, Played};
@@ -31,6 +33,7 @@ use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::play::CalendarCall;
+use openswos_oracle::rows_save::RetiredRaw;
 use openswos_rng::Rng;
 use proptest::prelude::*;
 
@@ -215,8 +218,16 @@ enum Call {
     Finished,
     /// The next day.
     Advance,
-    /// A slot's entries retired.
-    Retire(u8),
+    /// A slot's entries retired, the slot holding a record of these names (long, short) or none.
+    Retire(u8, Option<Names>),
+}
+
+/// A record's names: its long one, its short one (none: a null one).
+type Names = (Vec<u8>, Option<Vec<u8>>);
+
+/// A name: letters, past the most a retired row keeps now and then.
+fn name() -> impl Strategy<Value = Vec<u8>> {
+    prop::collection::vec(b'A'..=b'Z', 0..40)
 }
 
 /// A call.
@@ -230,7 +241,8 @@ fn call() -> impl Strategy<Value = Call> {
         1 => Just(Call::CurrentElement),
         1 => Just(Call::Finished),
         3 => Just(Call::Advance),
-        1 => (0..5u8).prop_map(Call::Retire),
+        2 => (0..5u8, prop::option::weighted(0.8, (name(), prop::option::weighted(0.8, name()))))
+            .prop_map(|(slot, names)| Call::Retire(slot, names)),
     ]
 }
 
@@ -321,7 +333,31 @@ proptest! {
                 let outcome = advance(&mut ours, (&mut RunningCompetition::default(), &mut TournamentState::default()), (game, &mut NoWorldMoney, &mut NoCalendarComponents), &mut fill, &mut Rng::default()).map(|()| 0);
                 (outcome, oracle.calendar_call(CalendarCall::Advance, career))
             }
-            Call::Retire(slot) => (retire(&mut ours, *slot).map(|()| 0), oracle.calendar_call(CalendarCall::Retire(*slot), career)),
+            Call::Retire(slot, names) => {
+                if let Some(held) = ours.world.session.slot_names.get_mut(usize::from(*slot)) {
+                    *held = names.clone().map(|(long, short)| HeldNames { long, short });
+                }
+                let outcome = retire(&mut ours, *slot).map(|()| 0);
+                let (theirs, rows) = oracle.calendar_retire_named(*slot, names.as_ref(), career);
+                let kept: Vec<_> = ours
+                    .world
+                    .retired_rows
+                    .rows()
+                    .iter()
+                    .map(|row| RetiredRaw {
+                        slot: row.slot,
+                        season: row.season,
+                        key: row.key,
+                        long: row.long.clone(),
+                        short: row.short.clone(),
+                    })
+                    .collect();
+                prop_assert_eq!(kept, rows, "the rows kept");
+                // Upstream's are none again, its slots holding none.
+                ours.world.retired_rows = RetiredRows::default();
+                ours.world.session.slot_names = Default::default();
+                (outcome, theirs)
+            }
         };
         match outcome {
             Ok(offset) => prop_assert_eq!(theirs, Ok(offset), "the offset"),

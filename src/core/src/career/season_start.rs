@@ -11,6 +11,7 @@ use super::from_record::{FromRecord, Held, RecordPlay, RecordStart};
 use super::match_stats::Game;
 use super::play_offs::progress;
 use super::pool::{self, PoolError};
+use super::retired_rows::HeldNames;
 use super::selection::{Selecting, SelectionError, Spec, select_teams};
 use super::slots::{CareerSlot, SlotError};
 use super::state::{CareerState, CareerStateError};
@@ -36,15 +37,17 @@ const TOURNAMENT: i16 = 2;
 /// Upstream's halt of a record of a type its slot takes not (`'DY'`).
 const WRONG_SLOT: u16 = 0x4459;
 
-/// A competition set into a slot: the slot, its record (its start, its teams' spec, its id),
-/// its division, whether its teams are the selection's already, whether a world's state
-/// championship (`COMPID_stateContest`, a tournament the league cup's slot takes).
+/// A competition set into a slot: the slot, its record (its start, its teams' spec, its id) and
+/// its record's names, its division, whether its teams are the selection's already, whether a
+/// world's state championship (`COMPID_stateContest`, a tournament the league cup's slot takes).
 #[derive(Debug, Clone, Copy)]
 pub struct SlotStart<'a> {
     /// The slot.
     pub slot: CareerSlot,
     /// Its record.
     pub record: &'a FromRecord<'a>,
+    /// Its record's names (`comp_name_table`'s): none for a record of the default names.
+    pub names: Option<&'a HeldNames>,
     /// Its division.
     pub division: u16,
     /// Whether its teams are the selection's (`hasSelectedTeams`).
@@ -121,8 +124,9 @@ fn takes(slot: CareerSlot, kind: i16, (national, state_contest): (bool, bool)) -
     }
 }
 
-/// A competition set into a career's slot (`Career_SetCurrentCompetitionSlot`): the slot's word
-/// its index, the slot loaded; a record of a type the slot takes not halts (0x4459). The
+/// A competition set into a career's slot (`Career_SetCurrentCompetitionSlot`): the slot holds
+/// its record's names (its held pointer: [`SlotNames`]), the slot's word its index, the slot
+/// loaded; a record of a type the slot takes not halts (0x4459). The
 /// play-offs' slot's cup's teams the career club; else its teams the selection's (their
 /// numbers into its teams' list), or selected by its spec ([`select_teams`], appended to the
 /// selection) with the career pool's players on them ([`pool::apply_all`]). Started from its
@@ -131,6 +135,8 @@ fn takes(slot: CareerSlot, kind: i16, (national, state_contest): (bool, bool)) -
 /// ([`build`]); but the play-offs', its matches to come recorded ([`progress`]). The career's
 /// teams are held as outside an automatic advance (upstream's
 /// `_careerAutoAdvanceInProgress` clear at a season's start).
+///
+/// [`SlotNames`]: super::retired_rows::SlotNames
 ///
 /// # Errors
 ///
@@ -145,6 +151,14 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     let slot = start.slot;
     let index = u16::from(slot.index());
     let mut buffer = slot.buffer(state)?;
+    if let Some(held) = state
+        .world
+        .session
+        .slot_names
+        .get_mut(usize::from(slot.index()))
+    {
+        *held = start.names.cloned();
+    }
     buffer.set_slot_word(index);
     buffer.load(competition, tournament);
     let kind = kind_of(start.record);
@@ -379,6 +393,7 @@ pub(crate) mod tests {
                 &SlotStart {
                     slot,
                     record,
+                    names: None,
                     division: 0,
                     selected,
                     state_contest: false,
@@ -438,6 +453,47 @@ pub(crate) mod tests {
             set(&mut state, CareerSlot::Diy, &record, false),
             Err(SeasonStartError::Slot(SlotError::Len(0))),
             "a slot of no image"
+        );
+    }
+
+    #[test]
+    fn a_slot_holds_its_record_s_names() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let resolved = play_off(&world);
+        let start = resolved.start(Pitch::Seasonal);
+        let record = FromRecord {
+            start: RecordStart::Cup(&start),
+            spec: Spec::Listed(&[]),
+            comp_id: start.record.comp_id,
+        };
+        let mut state = empty_slots();
+        let names = HeldNames::of_pair("PLAY-OFF", "P.");
+        with_play(|play| {
+            set_slot(
+                &mut state,
+                (
+                    &mut RunningCompetition::default(),
+                    &mut TournamentState::default(),
+                ),
+                &SlotStart {
+                    slot: CareerSlot::Diy,
+                    record: &record,
+                    names: Some(&names),
+                    division: 0,
+                    selected: false,
+                    state_contest: false,
+                },
+                (play, Game::Career),
+                &mut Rng::default(),
+            )
+        })
+        .expect("the play-off set");
+        let diy = usize::from(CareerSlot::Diy.index());
+        assert_eq!(state.world.session.slot_names[diy], Some(names));
+        set(&mut state, CareerSlot::Diy, &record, false).expect("set again");
+        assert_eq!(
+            state.world.session.slot_names[diy], None,
+            "a record of the default names holds none"
         );
     }
 

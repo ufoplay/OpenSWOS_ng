@@ -10,6 +10,7 @@ use openswos_world_rules_resource::StateCountry;
 
 use super::{ENTRIES, POOLS, StatesState, ours};
 use crate::competition::running::TeamBytes;
+use crate::competition::slot::HeldNames;
 use crate::competition::tournament::{
     ROUND_RULES, RecordError, SEEDS, STAGES_BYTES, SeedRoom, TournamentRecord, WorldTournament,
 };
@@ -36,6 +37,8 @@ pub struct ContestSlot {
     pub file: u8,
     /// Whether its template lists its teams (`teamListOffset` not none).
     pub listed: bool,
+    /// Its record's names, long and short (`make_contest`'s `name[0]`, `name[1]`).
+    pub names: HeldNames,
 }
 
 impl StatesState {
@@ -125,8 +128,8 @@ impl StatesState {
     }
 
     /// The career club's contest of state `state` for the league cup's slot in `world`: its
-    /// record over the world's state contests' template, its first name, its clubs; none for a
-    /// world of no state contests.
+    /// record over the world's state contests' template, its first name, its clubs, its names;
+    /// none for a world of no state contests.
     ///
     /// # Errors
     ///
@@ -150,7 +153,7 @@ impl StatesState {
                 .substitutes;
         let record = self.contest_record(states, state, (contests.comp_id, substitutes));
         let contest = &states.states[usize::from(state)].contest;
-        let [name, _] = &contest.names;
+        let [name, short] = &contest.names;
         let teams = record
             .seeds
             .iter()
@@ -168,6 +171,7 @@ impl StatesState {
             teams,
             file: header.team_number.byte(),
             listed: header.team_list_offset.byte() != 0,
+            names: HeldNames::of_pair(name, short),
         }))
     }
 }

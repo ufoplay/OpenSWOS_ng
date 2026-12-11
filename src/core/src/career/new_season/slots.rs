@@ -15,6 +15,7 @@ use crate::career::euro_slot::BuiltContest;
 use crate::career::from_record::{FromRecord, RecordStart};
 use crate::career::match_stats::Game;
 use crate::career::play_offs::slot4_link;
+use crate::career::retired_rows::HeldNames;
 use crate::career::season_end::{InPlay, Quaternary};
 use crate::career::season_start::{SlotStart, StartPlay, set_slot};
 use crate::career::selection::Spec;
@@ -459,6 +460,7 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     let world = placing.world;
     let pitch = placing.pitch;
     let club = state.scalars.sel_team_number;
+    let names = built.held_names();
     let listed = |teams: &[u16], count: i16| -> Vec<u16> {
         teams
             .iter()
@@ -484,7 +486,7 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 state,
                 playing,
                 placing,
-                (&record, start_of.name, index),
+                (&record, (start_of.name, &names), index),
                 rng,
             )?;
         }
@@ -492,6 +494,7 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
             record,
             template,
             name,
+            short: _,
             continental,
             country,
         } => {
@@ -532,7 +535,7 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 state,
                 playing,
                 placing,
-                (&record, start_of.name, index),
+                (&record, (start_of.name, &names), index),
                 rng,
             )?;
         }
@@ -540,6 +543,7 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
             record,
             template,
             name,
+            short: _,
             teams,
             continental,
         } => {
@@ -571,7 +575,7 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 state,
                 playing,
                 placing,
-                (&record, start_of.name, index),
+                (&record, (start_of.name, &names), index),
                 rng,
             )?;
         }
@@ -579,13 +583,13 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     Ok(true)
 }
 
-/// `record` set into the European cups' slot ([`set_slot`]), the slot's header states kept
-/// about it, `name` the season's row's third, the slot's index `index`.
+/// `record` of names `names` set into the European cups' slot ([`set_slot`]), the slot's header
+/// states kept about it, `name` the season's row's third, the slot's index `index`.
 fn built_into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     state: &mut CareerState,
     playing: (&mut RunningCompetition, &mut TournamentState),
     placing: &mut Placing<'_, '_, '_, F, S>,
-    (record, name, index): (&FromRecord<'_>, &[u8], u16),
+    (record, (name, names), index): (&FromRecord<'_>, (&[u8], &HeldNames), u16),
     rng: &mut Rng,
 ) -> Result<(), NewSeasonError> {
     let slot = CareerSlot::EuroCups;
@@ -601,6 +605,7 @@ fn built_into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         &SlotStart {
             slot,
             record,
+            names: Some(names),
             division: 0,
             selected: false,
             state_contest: false,
@@ -741,6 +746,7 @@ fn contest_into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 spec,
                 comp_id: record.comp_id,
             },
+            names: Some(&contest.names),
             division: 0,
             selected: false,
             state_contest: true,
@@ -809,6 +815,7 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         states.slot_state_b(),
         states.slot_state_c(),
     ];
+    let names = HeldNames::of_table(world.names(placed.competition));
     let mut start = |record: &FromRecord<'_>,
                      state: &mut CareerState,
                      playing: (&mut RunningCompetition, &mut TournamentState),
@@ -820,6 +827,7 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
             &SlotStart {
                 slot,
                 record,
+                names: names.as_ref(),
                 division: placed.division,
                 selected: placed.selected,
                 state_contest: false,

@@ -35,6 +35,7 @@ use super::national::{NationalTeam, nationality_and_file};
 use super::national_season::{NationalSeason, NationalSeasonError, NationalWorld, set_up_season};
 use super::national_squad::{NationalSquadError, empty_squad};
 use super::params::CareerParams;
+use super::retired_rows::SlotNames;
 use super::roster::{Roster, RosterError, WorldSquad, add_season_trialists};
 use super::season_end::InPlay;
 use super::season_money::budget::budget_ranks;
@@ -417,6 +418,8 @@ where
         .ok_or(NewSeasonError::Entries(accum))? = 0;
     start_season_markets(state, params)?;
     reset_flags(state)?;
+    // The slots' held pointers cleared (none holds a contest until set).
+    state.world.session.slot_names = SlotNames::default();
     components.reset_playoff(state);
     let numbering = play.play.reader.numbering;
     let country = state.scalars.sel_team_number.to_be_bytes()[0];
@@ -543,6 +546,7 @@ where
     let scalars = &mut state.scalars;
     scalars.retired = 0;
     scalars.current_division_index = division;
+    state.world.session.slot_names = SlotNames::default();
     components.reset_playoff(state);
     let scalars = &mut state.scalars;
     scalars.team_selection_key_cache_count = 0;

@@ -105,7 +105,7 @@ fn slot4_taken(state: &CareerState) -> bool {
 }
 
 /// No contest's names (upstream's statics before a build sets them).
-fn no_names() -> ContestNames {
+pub(crate) fn no_names() -> ContestNames {
     ContestNames {
         name: String::new(),
         short: String::new(),

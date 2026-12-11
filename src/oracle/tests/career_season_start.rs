@@ -132,6 +132,7 @@ fn set_on_ours(ours: &mut Ours<'_, '_>, cup: bool) -> Result<(), SeasonStartErro
         &SlotStart {
             slot: CareerSlot::Primary,
             record: &league_record,
+            names: None,
             division: 0,
             selected: false,
             state_contest: false,
@@ -166,6 +167,7 @@ fn set_on_ours(ours: &mut Ours<'_, '_>, cup: bool) -> Result<(), SeasonStartErro
         &SlotStart {
             slot: CareerSlot::Secondary,
             record: &cup_from,
+            names: None,
             division: 0,
             selected: false,
             state_contest: false,

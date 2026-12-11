@@ -29,6 +29,12 @@ fn clear() {
     }
 }
 
+/// No retired rows.
+pub(crate) fn reset_retired() {
+    // SAFETY: upstream's reset of a global the lock's holder owns.
+    unsafe { teams::RetiredRows_Reset() };
+}
+
 /// `parts`' rows added in turn.
 fn add(parts: &RowsParts) {
     for row in &parts.retired {
@@ -72,7 +78,7 @@ unsafe fn bytes_of(text: *const c_char) -> Vec<u8> {
 }
 
 /// The retired rows read, oldest first.
-fn read_retired() -> Vec<RetiredRaw> {
+pub(crate) fn read_retired() -> Vec<RetiredRaw> {
     // SAFETY: upstream's reads of a global the lock's holder owns; each row's names its C strings.
     unsafe {
         (0..teams::RetiredRows_Count())

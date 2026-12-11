@@ -17,6 +17,7 @@ use super::calendar::{CalendarError, retire};
 use super::from_record::{FromRecord, RecordStart};
 use super::match_stats::Game;
 use super::play_offs::{PlayOffsError, fill_play_offs};
+use super::retired_rows::HeldNames;
 use super::season_start::{SeasonStartError, SlotStart, StartPlay, set_slot};
 use super::selection::Spec;
 use super::slots::{CareerSlot, SlotError};
@@ -81,6 +82,7 @@ pub fn write_slot_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     let resolved = WorldKnockout::slot_cup(world, cup)?;
     let start = resolved.start(pitch);
     retire(state, slot.index())?;
+    let [long, short] = &cup.names;
     set_slot(
         state,
         (&mut *competition, &mut *tournament),
@@ -91,6 +93,7 @@ pub fn write_slot_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 spec: Spec::Listed(&cup.teams),
                 comp_id: cup.comp_id,
             },
+            names: Some(&HeldNames::of_pair(long, short)),
             division: 0,
             selected: false,
             state_contest: false,

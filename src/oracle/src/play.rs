@@ -686,6 +686,20 @@ impl Oracle {
         ffi::calendar::calendar(call, career)
     }
 
+    /// Upstream's retire of slot `slot`'s entries (`Career_RetireSlotCalendarEntries`) on the
+    /// career's globals, a career's game (`career`) or a season's, the slot holding a cup's
+    /// record named `names` (long, short: none a null short name; none: no names) for the call:
+    /// its outcome as [`Self::calendar_call`]'s, the rows it kept (`RetiredRows_At`; none
+    /// before or after).
+    pub fn calendar_retire_named(
+        &mut self,
+        slot: u8,
+        names: Option<&(Vec<u8>, Option<Vec<u8>>)>,
+        career: bool,
+    ) -> (Result<usize, u16>, Vec<crate::rows_save::RetiredRaw>) {
+        ffi::calendar::retire_named(slot, names, career)
+    }
+
     /// Upstream's season's update (src/career_season.c
     /// `Career_AdvanceToNextSeason_UpdateCompetitions`) on the career set: the career's own
     /// competitions `own` in play (a club coach's of `country`), the session's flags and pitch

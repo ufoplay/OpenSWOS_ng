@@ -24,6 +24,7 @@ use super::from_record::{FromRecord, RecordStart};
 use super::match_stats::Game;
 use super::new_season::Placing;
 use super::play_offs::fill_play_offs;
+use super::retired_rows::HeldNames;
 use super::season_end::Quaternary;
 use super::season_start::{SlotStart, StartPlay, set_slot};
 use super::selection::Spec;
@@ -82,15 +83,16 @@ pub fn groups_template(
 }
 
 /// A contest of groups' record `groups` as the European cups' slot takes it: written over the
-/// world's `template`, named by its long name, the league's country before it, its suspensions
-/// the league's track (no continental id).
+/// world's `template`, named by its long name (its short one kept), the league's country before
+/// it, its suspensions the league's track (no continental id).
 #[must_use]
 pub fn groups_contest(template: TournamentRef, groups: &GroupsRecord) -> BuiltContest {
-    let [name, _] = &groups.names;
+    let [name, short] = &groups.names;
     BuiltContest::Tournament {
         record: groups.record.clone(),
         template,
         name: name.clone(),
+        short: short.clone(),
         continental: false,
         country: Some(groups.country),
     }
@@ -151,6 +153,7 @@ pub fn write_contest<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     let resolved = WorldKnockout::contest(world, record);
     let start = resolved.start(pitch);
     retire(state, CareerSlot::Diy.index())?;
+    let [long, short] = &record.names;
     set_slot(
         state,
         (&mut *competition, &mut *tournament),
@@ -161,6 +164,7 @@ pub fn write_contest<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 spec: Spec::Listed(&record.teams),
                 comp_id: record.record.comp_id,
             },
+            names: Some(&HeldNames::of_pair(long, short)),
             division: 0,
             selected: false,
             state_contest: false,
@@ -319,6 +323,7 @@ mod tests {
                 record,
                 template,
                 name: "POULE SCUDETTO".to_owned(),
+                short: "POULE".to_owned(),
                 continental: false,
                 country: Some(8),
             }

@@ -12,6 +12,7 @@ use super::calendar::{CalendarError, retire};
 use super::new_season::{
     NewSeasonError, Placing, european_contests, select_built, select_european,
 };
+use super::retired_rows::HeldNames;
 use super::season_end::Quaternary;
 use super::slots::CareerSlot;
 use super::state::CareerState;
@@ -43,6 +44,8 @@ pub enum BuiltContest {
         template: TournamentRef,
         /// Its name.
         name: String,
+        /// Its short name.
+        short: String,
         /// Whether its suspensions are the continental track's.
         continental: bool,
         /// Its header's country when its own, not the template's (a world's contest of groups:
@@ -59,6 +62,8 @@ pub enum BuiltContest {
         template: CupRef,
         /// Its name.
         name: String,
+        /// Its short name.
+        short: String,
         /// Its clubs (`{file, ordinal}` words, the file high), each tie's host first: its
         /// record's `teams` first.
         teams: Vec<u16>,
@@ -77,6 +82,21 @@ impl BuiltContest {
                 name
             }
             Self::Tournament { name, .. } | Self::Knockout { name, .. } => name,
+        }
+    }
+
+    /// Its record's names, long and short (upstream's built records' `name[0]`, `name[1]`),
+    /// which the slot taking it holds.
+    #[must_use]
+    pub fn held_names(&self) -> HeldNames {
+        match self {
+            Self::Cup(built) => {
+                let [long, short] = &built.cup.names;
+                HeldNames::of_pair(long, short)
+            }
+            Self::Tournament { name, short, .. } | Self::Knockout { name, short, .. } => {
+                HeldNames::of_pair(name, short)
+            }
         }
     }
 }

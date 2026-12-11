@@ -287,6 +287,18 @@ impl World {
         }
     }
 
+    /// The name table of `competition`'s record, resolved (upstream `comp_name_table`'s: a
+    /// league's two a division).
+    #[must_use]
+    pub fn names(&self, competition: CompetitionRef) -> &[NameBytes] {
+        match competition {
+            CompetitionRef::League(league) => &self.league(league).names,
+            CompetitionRef::Cup(cup) => &self.cup(cup).names,
+            CompetitionRef::Tournament(tournament) => &self.tournament(tournament).names,
+            CompetitionRef::Playoff(playoff) => &self.playoff(playoff).names,
+        }
+    }
+
     /// Its leagues.
     #[must_use]
     pub fn leagues(&self) -> &[League] {

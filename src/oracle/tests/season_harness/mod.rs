@@ -266,6 +266,7 @@ pub fn english_career(ours: &mut Ours<'_, '_>, index: usize) {
         &SlotStart {
             slot: CareerSlot::Primary,
             record: &from,
+            names: None,
             division: 0,
             selected: false,
             state_contest: false,

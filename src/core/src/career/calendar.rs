@@ -745,13 +745,26 @@ pub fn last_week(scalars: &CareerScalars) -> Result<u8, CalendarError> {
 }
 
 /// Slot `slot`'s entries up to the current one retired (`Career_RetireSlotCalendarEntries`):
-/// their round none of its next contest's.
+/// their round none of its next contest's. Each not retired before keeps the names of the
+/// contest the slot holds, when they are known ([`SlotNames`]), by the season shown's low byte
+/// and its date key ([`RetiredRows::add_held`]).
+///
+/// [`SlotNames`]: super::retired_rows::SlotNames
+/// [`RetiredRows::add_held`]: super::retired_rows::RetiredRows::add_held
 ///
 /// # Errors
 ///
 /// [`CalendarError::Past`] for a walk past the cache's bytes.
 pub fn retire(state: &mut CareerState, slot: u8) -> Result<(), CalendarError> {
+    let parts = &mut state.world;
+    let names = parts
+        .session
+        .slot_names
+        .get(usize::from(slot))
+        .and_then(Option::as_ref);
+    let rows = &mut parts.retired_rows;
     let scalars = &mut state.scalars;
+    let season = scalars.current_season_showing.to_le_bytes()[0];
     let count = scalars.team_selection_key_cache_count;
     let current = scalars.team_selection_key_cache_index;
     let cache = &mut scalars.team_selection_key_cache;
@@ -759,6 +772,11 @@ pub fn retire(state: &mut CareerState, slot: u8) -> Result<(), CalendarError> {
     let mut index: u16 = 0;
     while index < count && index <= current {
         if byte(cache, at + COMP_SLOT)? == slot {
+            if let Some(names) = names
+                && byte(cache, at + ROUND)? != RETIRED
+            {
+                rows.add_held((slot, season, byte(cache, at + SORT_KEY)?), names);
+            }
             *cache.get_mut(at + ROUND).ok_or(CalendarError::Past)? = RETIRED;
         }
         at += usize::from(stride(cache, at)?);
@@ -771,6 +789,7 @@ pub fn retire(state: &mut CareerState, slot: u8) -> Result<(), CalendarError> {
 mod tests {
     use super::*;
     use crate::career::finances::NoWorldMoney;
+    use crate::career::retired_rows::HeldNames;
     use crate::career::roster::tests::career;
     use crate::competition::running::{IMAGE_LEN, RunningCompetition};
     use crate::competition::tournament::STATE_LEN;
@@ -1049,6 +1068,35 @@ mod tests {
             [cache[ROUND], cache[one + ROUND], cache[2 * one + ROUND]],
             [RETIRED, RETIRED, 0]
         );
+    }
+
+    #[test]
+    fn a_retired_entry_keeps_its_slot_s_contest_s_names() {
+        let mut state = three();
+        state.scalars.team_selection_key_cache_index = 1;
+        state.scalars.current_season_showing = 0x0102;
+        retire(&mut state, 4).expect("retired");
+        assert!(state.world.retired_rows.rows().is_empty(), "no names held");
+        let mut state = three();
+        state.scalars.team_selection_key_cache_index = 2;
+        state.scalars.current_season_showing = 0x0102;
+        state.scalars.team_selection_key_cache[usize::from(ONE) + ROUND] = RETIRED;
+        state.world.session.slot_names[4] = Some(HeldNames::of_pair("CUP", "C."));
+        retire(&mut state, 4).expect("retired");
+        let keys: Vec<_> = state
+            .world
+            .retired_rows
+            .rows()
+            .iter()
+            .map(|row| (row.slot, row.season, row.key, row.short.clone()))
+            .collect();
+        assert_eq!(
+            keys,
+            [(4, 2, 1, b"C.".to_vec()), (4, 2, 3, b"C.".to_vec())],
+            "the entries not retired before, by the season's low byte"
+        );
+        retire(&mut state, 3).expect("none of its slot");
+        assert_eq!(state.world.retired_rows.rows().len(), 2);
     }
 
     #[test]

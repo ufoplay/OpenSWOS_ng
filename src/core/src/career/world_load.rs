@@ -15,17 +15,20 @@ use super::contest_slot::{GROUPS_INDEX, GroupsSlotError, groups_contest, groups_
 use super::conti_season::{MAIN_INDEX, MainRecords, TIE_INDEX, TemplateError};
 use super::euro_slot::BuiltContest;
 use super::new_season::loaded::{LoadComponents, LoadError};
+use super::retired_rows::HeldNames;
 use super::slots::CareerSlot;
 use super::state::CareerState;
 use super::world_components::WorldComponents;
-use super::world_contest::plays_world_cup;
+use super::world_contest::{no_names, plays_world_cup};
 use super::world_hooks::slot_cups;
 use super::world_host::club_of;
 use crate::competition::league_playoffs::PlayoffRules;
 use crate::competition::national_cups::CupsError;
 use crate::competition::rules_library::RulesError;
+use crate::competition::slot_cup::SlotCup;
 use crate::competition::slot_cups::PlayOffsHolder;
-use crate::competition::world_playoff::{ContestKind, contest_names};
+use crate::competition::tournament::RecordError;
+use crate::competition::world_playoff::{ContestKind, LevelNames, contest_names};
 use crate::world::CompetitionRef;
 
 /// The European cups' slot's indices of a world's qualifying ties (`_euroCupSlotIndex` 4 to
@@ -50,6 +53,9 @@ pub enum WorldLoadError {
     /// The rules library read a play-off past its memory.
     #[error(transparent)]
     Rules(#[from] RulesError),
+    /// The state contests' template read as a tournament's record.
+    #[error(transparent)]
+    Record(#[from] RecordError),
 }
 
 /// `error` as the load's.
@@ -134,26 +140,37 @@ impl<X> LoadComponents for WorldComponents<'_, X> {
 
     /// Upstream `States_RestoreContest`, when the league cup's slot's contest is the state
     /// contests' (`field_2E`): the career club's state played, of its country's (none for a
-    /// national team's manager).
-    fn state_contest(&mut self, state: &CareerState) -> Result<bool, LoadError> {
+    /// national team's manager), its contest's names.
+    fn state_contest(&mut self, state: &CareerState) -> Result<Option<HeldNames>, LoadError> {
         let world_data = self.world;
         let Some(contests) = world_data.state_contests() else {
-            return Ok(false);
+            return Ok(None);
         };
         let slot = CareerSlot::Tertiary.buffer(state)?;
         if slot.competition().comp_id() != contests.comp_id {
-            return Ok(false);
+            return Ok(None);
         }
         let Some(club) = club_of(state) else {
-            return Ok(false);
+            return Ok(None);
         };
         let [file, _] = club.to_be_bytes();
         let country = world_data
             .team_numbering()
             .file_country(TeamFileNumber(file));
-        Ok(world_data
-            .state_championships(country.0)
-            .is_some_and(|states| state.world.states.restore_contest(states).is_some()))
+        let states = &state.world.states;
+        let Some((championships, played)) =
+            world_data
+                .state_championships(country.0)
+                .and_then(|championships| {
+                    Some((championships, states.restore_contest(championships)?))
+                })
+        else {
+            return Ok(None);
+        };
+        let contest = states
+            .contest_slot(world_data, championships, played)
+            .map_err(world)?;
+        Ok(contest.map(|contest| contest.names))
     }
 
     /// Upstream `WorldPlayoff_RestoreSlot` (a play-off under way, not a contest of groups, in
@@ -185,15 +202,37 @@ impl<X> LoadComponents for WorldComponents<'_, X> {
             ) => true,
         };
         if restored {
-            parts.session.holders.play_offs = PlayOffsHolder::Other;
+            let session = &mut parts.session;
+            session.holders.play_offs = PlayOffsHolder::Other;
+            session.slot_names[usize::from(CareerSlot::Diy.index())] =
+                world_data.playoff_contests().map(|contests| {
+                    let level_names = session
+                        .level_names
+                        .clone()
+                        .unwrap_or_else(|| LevelNames::of(contests));
+                    let knockout = session.knockout_names.clone().unwrap_or_else(no_names);
+                    let [long, short] = play_off.names(contests, &level_names, &knockout);
+                    HeldNames::of_pair(long, short)
+                });
         }
         let tie_in_calendar = slot_in_calendar(state, CareerSlot::Diy.index()).map_err(world)?;
         let parts = &mut state.world;
-        slot_cups(world_data, &parts.pools, parts.cups.seasons).restore(
+        let cups = slot_cups(world_data, &parts.pools, parts.cups.seasons).restore(
             &parts.slot_cups,
             &mut parts.session.holders,
             (parts.cups.seasons, tie_in_calendar),
         );
+        let held = |cup: &SlotCup| {
+            let [long, short] = &cup.names;
+            HeldNames::of_pair(long, short)
+        };
+        let names = &mut parts.session.slot_names;
+        if let Some(cup) = &cups.play_offs {
+            names[usize::from(CareerSlot::Diy.index())] = Some(held(cup));
+        }
+        if let Some(cup) = &cups.league_cup {
+            names[usize::from(CareerSlot::Tertiary.index())] = Some(held(cup));
+        }
         Ok(())
     }
 
@@ -262,7 +301,7 @@ mod tests {
         with_components(&world, |components| {
             let cup = CompetitionRef::Cup(CupRef(0));
             assert_eq!(components.plays(&state, cup), Ok(true));
-            assert_eq!(components.state_contest(&state), Ok(false));
+            assert_eq!(components.state_contest(&state), Ok(None));
             assert_eq!(components.restore_slots(&mut state), Ok(()));
             for index in 4..=GROUPS_INDEX {
                 assert_eq!(
@@ -290,6 +329,14 @@ mod tests {
                 league_cup: LeagueCupHolder::Empty,
             }
         );
+        let lower = world.playoff_contests().map(|contests| {
+            let names = &contests.lower_play_off;
+            HeldNames::of_pair(&names.name, &names.short)
+        });
+        assert_eq!(
+            state.world.session.slot_names[4], lower,
+            "its record's names"
+        );
         let mut groups = career();
         groups.world.play_off.kind = Some(ContestKind::Groups);
         with_components(&world, |components| {
@@ -297,5 +344,6 @@ mod tests {
             assert_eq!(components.restore_tie(&mut groups, GROUPS_INDEX), Ok(None));
         });
         assert_eq!(groups.world.session.holders, SlotHolders::default());
+        assert_eq!(groups.world.session.slot_names[4], None);
     }
 }

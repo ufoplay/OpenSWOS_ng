@@ -140,25 +140,11 @@ impl PlayoffState {
             round_string_base: ROUND_NAMES_FROM,
             round_rules: Vec::new(),
         };
-        let (rules, [name, short]) = match self.kind {
-            Some(ContestKind::UpperPlayOff) => (
-                UPPER_PLAY_OFF_RULES.to_vec(),
-                [
-                    &contests.upper_play_off.name,
-                    &contests.upper_play_off.short,
-                ],
-            ),
-            Some(ContestKind::LowerPlayOff) => (
-                LOWER_PLAY_OFF_RULES.to_vec(),
-                [
-                    &contests.lower_play_off.name,
-                    &contests.lower_play_off.short,
-                ],
-            ),
-            Some(ContestKind::Placement) => (
-                vec![self.rules, self.final_rules],
-                [&level_names.placement, &contests.group_placement.short],
-            ),
+        let [name, short] = self.names(contests, level_names, knockout);
+        let rules = match self.kind {
+            Some(ContestKind::UpperPlayOff) => UPPER_PLAY_OFF_RULES.to_vec(),
+            Some(ContestKind::LowerPlayOff) => LOWER_PLAY_OFF_RULES.to_vec(),
+            Some(ContestKind::Placement) => vec![self.rules, self.final_rules],
             Some(ContestKind::Spec) => {
                 let mut rules = Vec::new();
                 let mut days = 0;
@@ -187,23 +173,16 @@ impl PlayoffState {
                     // Faithful to the original: the week kept as a byte.
                     record.end_month = i8::from_le_bytes([last.to_le_bytes()[0]]);
                 }
-                (rules, [&knockout.name, &knockout.short])
+                rules
             }
-            Some(ContestKind::GroupTie) => (
-                vec![self.rules],
-                [&level_names.play_out, &contests.group_play_out.short],
-            ),
-            Some(ContestKind::UpperPlayOut | ContestKind::Groups) | None => (
+            Some(ContestKind::GroupTie) => vec![self.rules],
+            Some(ContestKind::UpperPlayOut | ContestKind::Groups) | None => {
                 vec![if self.penalties != 0 {
                     PLAY_OUT_PENALTIES
                 } else {
                     PLAY_OUT_LEGS
-                }],
-                [
-                    &contests.upper_play_out.name,
-                    &contests.upper_play_out.short,
-                ],
-            ),
+                }]
+            }
         };
         record.round_rules = rules;
         record.round_rules.resize(ROUND_RULES, 0);
@@ -216,6 +195,37 @@ impl PlayoffState {
                 .iter()
                 .map(|entrant| entrant.team)
                 .collect(),
+        }
+    }
+
+    /// The record's names, long and short, its kind's (`make_record`'s `name[0]`, `name[1]`): the
+    /// world's `contests`' tiers' play-off's and play-out's, a placement play-off's and a group's
+    /// play-out's the session's `level_names` and the contests' short ones, a spec's `knockout`.
+    #[must_use]
+    pub fn names<'a>(
+        &self,
+        contests: &'a PlayoffContests,
+        level_names: &'a LevelNames,
+        knockout: &'a ContestNames,
+    ) -> [&'a String; 2] {
+        match self.kind {
+            Some(ContestKind::UpperPlayOff) => [
+                &contests.upper_play_off.name,
+                &contests.upper_play_off.short,
+            ],
+            Some(ContestKind::LowerPlayOff) => [
+                &contests.lower_play_off.name,
+                &contests.lower_play_off.short,
+            ],
+            Some(ContestKind::Placement) => {
+                [&level_names.placement, &contests.group_placement.short]
+            }
+            Some(ContestKind::Spec) => [&knockout.name, &knockout.short],
+            Some(ContestKind::GroupTie) => [&level_names.play_out, &contests.group_play_out.short],
+            Some(ContestKind::UpperPlayOut | ContestKind::Groups) | None => [
+                &contests.upper_play_out.name,
+                &contests.upper_play_out.short,
+            ],
         }
     }
 

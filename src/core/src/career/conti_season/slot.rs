@@ -77,31 +77,33 @@ impl MainRecords {
 
 impl ContiContest {
     /// The contest as the European cups' slot takes it, its main round's record written over
-    /// the world's `templates` and named by its cup's long name (`comp_name_table`'s first); its
-    /// suspensions the continental track's (upstream `continental_record`'s `COMPID_contiTie`,
-    /// `COMPID_contiMain`).
+    /// the world's `templates` and named by its cup's long name (`comp_name_table`'s first, its
+    /// short one kept); its suspensions the continental track's (upstream
+    /// `continental_record`'s `COMPID_contiTie`, `COMPID_contiMain`).
     #[must_use]
     pub fn built(self, templates: ContinentalTemplates) -> BuiltContest {
         match self {
             Self::Tie(tie) => BuiltContest::Cup(tie),
             Self::Groups {
                 record,
-                names: [name, _],
+                names: [name, short],
             } => BuiltContest::Tournament {
                 record,
                 template: templates.groups,
                 name,
+                short,
                 continental: true,
                 country: None,
             },
             Self::Knockout {
                 record,
-                names: [name, _],
+                names: [name, short],
                 teams,
             } => BuiltContest::Knockout {
                 record,
                 template: templates.knockout,
                 name,
+                short,
                 teams,
                 continental: true,
             },
@@ -270,6 +272,7 @@ mod tests {
                 record: records.groups,
                 template: templates.groups,
                 name: "LONG".to_owned(),
+                short: "SHORT".to_owned(),
                 continental: true,
                 country: None,
             }
@@ -287,6 +290,7 @@ mod tests {
                 record: records.knockout,
                 template: templates.knockout,
                 name: "LONG".to_owned(),
+                short: "SHORT".to_owned(),
                 teams: vec![3, 4],
                 continental: true,
             }
