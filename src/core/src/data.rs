@@ -7,11 +7,14 @@ mod tactics;
 
 use std::collections::BTreeMap;
 
+use openswos_common::TeamFileNumber;
 use openswos_poolplyr_resource::{PoolFile, PoolPlayer};
 use openswos_tac_resource::TeamTactics;
 use openswos_tactics_json_resource::PresetFile;
 use openswos_team_json_resource::TeamJsonDocument;
 use openswos_team_resource::PLAYERS_PER_TEAM;
+use openswos_world_package_resource::RULES_FOLDER;
+use openswos_world_rules_resource::{RulesFile, TeamFiles};
 
 pub use rosters::{Roster, RosterTeam, Rosters, TeamRef};
 pub use tactics::{PresetTactics, TACTICS_FOLDER};
@@ -95,35 +98,56 @@ impl GameData {
     }
 }
 
-/// Every country's roster is in the package, and holds only the country's teams.
+/// Every country's roster and every guest file's is in the package, and holds only the
+/// country's (the file's) teams.
 fn check_country_rosters(world: &World, rosters: &Rosters, problems: &mut Problems) {
     for country in world.countries().iter() {
-        let Some(file) = &country.roster else {
-            continue;
-        };
-        let Some(roster) = rosters.roster(file) else {
-            problems.push(
+        if let Some(file) = &country.roster {
+            check_roster(
+                (country.number, file),
                 country.roster_location(),
-                Problem::MissingRoster(rosters::roster_path(file)),
+                rosters,
+                problems,
             );
-            continue;
-        };
-        for (index, team) in roster.teams.iter().enumerate() {
-            if team.team.id.file != country.number {
-                problems.push(
-                    Location::field(
-                        &rosters::roster_path(file),
-                        &Field::key("teams")
-                            .index(index)
-                            .then("team")
-                            .then("country_number"),
-                    ),
-                    Problem::ForeignTeam {
-                        roster: country.number,
-                        found: team.team.id.file,
-                    },
-                );
-            }
+        }
+    }
+    let guests = Field::key("guest_files");
+    for (index, guest) in world.team_numbering().guest_files.iter().enumerate() {
+        let location = Location::field(
+            &format!("{RULES_FOLDER}/{}", TeamFiles::FILE_NAME),
+            &guests.index(index).then("roster"),
+        );
+        check_roster((guest.number, &guest.roster), location, rosters, problems);
+    }
+}
+
+/// Team file `number`'s roster `file` (named at `named`) is in the package and holds only the
+/// file's teams.
+fn check_roster(
+    (number, file): (TeamFileNumber, &str),
+    named: Location,
+    rosters: &Rosters,
+    problems: &mut Problems,
+) {
+    let Some(roster) = rosters.roster(file) else {
+        problems.push(named, Problem::MissingRoster(rosters::roster_path(file)));
+        return;
+    };
+    for (index, team) in roster.teams.iter().enumerate() {
+        if team.team.id.file != number {
+            problems.push(
+                Location::field(
+                    &rosters::roster_path(file),
+                    &Field::key("teams")
+                        .index(index)
+                        .then("team")
+                        .then("country_number"),
+                ),
+                Problem::ForeignTeam {
+                    roster: number,
+                    found: team.team.id.file,
+                },
+            );
         }
     }
 }
@@ -198,7 +222,7 @@ fn check_pool(pool: &PoolFile, rosters: &Rosters, problems: &mut Problems) {
 mod tests {
     use std::collections::BTreeMap;
 
-    use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
+    use openswos_common::{TeamId, TeamOrdinal};
     use openswos_poolplyr_resource::PoolFile;
     use openswos_tac_resource::TeamTactics;
     use openswos_tactics_json_resource::{Preset, PresetFile, Release};
@@ -206,7 +230,11 @@ mod tests {
     use openswos_team_resource::TeamFile;
 
     use super::*;
-    use crate::fixture::{ALBANIA, ENGLAND, package, package_with, pool, roster, tactics, teams};
+    use openswos_world_rules_resource::GuestFile;
+
+    use crate::fixture::{
+        ALBANIA, ENGLAND, package, package_with, pool, roster, tactics, teams, teams_of,
+    };
 
     /// The parts of the small world's game data, to change before checking them.
     struct Parts {
@@ -318,6 +346,58 @@ mod tests {
                 "competitions/cups.json: competitions[1] (_cupWinnersCup).team_seed_list[0]: the \
              rosters have no team (8, 0)",
             ]
+        );
+    }
+
+    #[test]
+    fn a_guest_file_s_roster_is_checked_as_a_country_s() {
+        let (guests, other) = (TeamFileNumber(187), TeamFileNumber(186));
+        let mut with_guests = package();
+        with_guests
+            .rules
+            .team_files
+            .as_mut()
+            .expect("its team files")
+            .guest_files = vec![GuestFile {
+            number: guests,
+            roster: "GUESTS.json".to_owned(),
+        }];
+        let world = World::from_package(&with_guests).expect("a valid world");
+        let new = |guest_roster: Option<TeamJsonDocument>| {
+            let Parts {
+                mut teams,
+                pool,
+                tactics,
+            } = parts();
+            teams.extend(guest_roster.map(|roster| ("GUESTS.json".to_owned(), roster)));
+            GameData::new(world.clone(), &teams, pool, tactics)
+        };
+        let reported = |data: Result<GameData, Invalid>| -> Vec<String> {
+            let invalid = data.expect_err("a problem");
+            invalid.0.iter().map(ToString::to_string).collect()
+        };
+        assert_eq!(
+            reported(new(None)),
+            [
+                "rules/team_files.json: guest_files[0].roster: the package has no roster \
+              teams/GUESTS.json"
+            ]
+        );
+        assert_eq!(
+            reported(new(Some(roster(&teams_of(other, 1), "GUESTS")))),
+            [
+                "teams/GUESTS.json: teams[0].team.country_number: the team is country 186's, the \
+              roster country 187's"
+            ]
+        );
+        let data = new(Some(roster(&teams_of(guests, 1), "GUESTS"))).expect("valid game data");
+        assert!(
+            data.rosters()
+                .by_id(TeamId {
+                    file: guests,
+                    ordinal: TeamOrdinal(0)
+                })
+                .is_some()
         );
     }
 

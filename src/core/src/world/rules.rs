@@ -9,9 +9,9 @@ use openswos_common::{TeamFileNumber, TeamId};
 use openswos_competitions_json_resource::{Continent, SymbolId};
 use openswos_world_package_resource::RULES_FOLDER;
 use openswos_world_rules_resource::{
-    Calendar, CompetitionClasses, CountryDetails, Draws, Finance, Fixtures, LeagueGroups,
-    LeaguePhases, LeaguePlayoffs, LeagueSplits, NationalCups, Rules, RulesFile, Season, SeasonEnd,
-    SecondFile, Strings, TeamFiles, TeamPools, UefaSeeds,
+    Calendar, CompetitionClasses, CountryDetails, Draws, Finance, Fixtures, GuestFile,
+    LeagueGroups, LeaguePhases, LeaguePlayoffs, LeagueSplits, NationalCups, Rules, RulesFile,
+    Season, SeasonEnd, SecondFile, Strings, TeamFiles, TeamPools, UefaSeeds,
 };
 
 use super::competitions::competition_ref;
@@ -35,6 +35,8 @@ pub struct TeamNumbering {
     pub squad_numbers: bool,
     /// Whether a career's save names the national teams' files' sizes.
     pub national_files: bool,
+    /// The team files of numbers no country has, each its roster.
+    pub guest_files: Vec<GuestFile>,
 }
 
 impl TeamNumbering {
@@ -60,6 +62,16 @@ impl TeamNumbering {
             .iter()
             .find(|second| second.country == country)
             .map(|second| second.file)
+    }
+
+    /// The roster of team file `file` of no country (a guest file's, upstream
+    /// `World_CountryTeamFile`), none for another.
+    #[must_use]
+    pub fn guest_roster(&self, file: TeamFileNumber) -> Option<&str> {
+        self.guest_files
+            .iter()
+            .find(|guest| guest.number == file)
+            .map(|guest| guest.roster.as_str())
     }
 
     /// The country of team file `file`: a second file's its country's, else its own (upstream
@@ -105,6 +117,7 @@ impl TeamNumbering {
             second_files,
             squad_numbers: false,
             national_files: false,
+            guest_files: Vec::new(),
         }
     }
 
@@ -315,12 +328,23 @@ pub(crate) fn team_numbering(
             valid = false;
         }
     }
+    let guest_field = Field::key("guest_files");
+    for (index, guest) in files.guest_files.iter().enumerate() {
+        if countries.get(guest.number).is_some() {
+            problems.push(
+                at::<TeamFiles>(&guest_field.index(index).then("number")),
+                Problem::FileTaken(guest.number),
+            );
+            valid = false;
+        }
+    }
     let bases = bases.filter(|_| valid)?;
     Some(TeamNumbering {
         bases,
         second_files: files.second_files.clone(),
         squad_numbers: files.squad_numbers,
         national_files: files.national_files,
+        guest_files: files.guest_files.clone(),
     })
 }
 
@@ -501,6 +525,7 @@ mod tests {
             squad_numbers: false,
             national_files: false,
             todays_names: None,
+            guest_files: Vec::new(),
         }
     }
 
@@ -614,6 +639,30 @@ mod tests {
              world\n\
              rules/team_files.json: second_files[1].file: file 0 is a country's own"
         );
+    }
+
+    #[test]
+    fn a_guest_file_is_on_a_number_no_country_has() {
+        let guest = |number| GuestFile {
+            number: TeamFileNumber(number),
+            roster: "GUESTS.json".to_owned(),
+        };
+        let mut files = numbering(vec![0; TEAM_FILES], Vec::new());
+        files.guest_files = vec![guest(187), guest(0)];
+        let error = checked(|problems| team_numbering(&files, &countries(), problems))
+            .expect_err("one wrong");
+        assert_eq!(
+            error,
+            "rules/team_files.json: guest_files[1].number: file 0 is a country's own"
+        );
+        files.guest_files.pop();
+        let numbering =
+            checked(|problems| team_numbering(&files, &countries(), problems)).expect("valid");
+        assert_eq!(
+            numbering.guest_roster(TeamFileNumber(187)),
+            Some("GUESTS.json")
+        );
+        assert_eq!(numbering.guest_roster(TeamFileNumber(188)), None);
     }
 
     #[test]

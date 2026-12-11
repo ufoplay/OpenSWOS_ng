@@ -321,6 +321,7 @@ pub(crate) fn rules() -> Rules {
             squad_numbers: false,
             national_files: false,
             todays_names: None,
+            guest_files: Vec::new(),
         }),
         season: Some(Season {
             end: SeasonEnd {
@@ -362,7 +363,7 @@ pub(crate) fn rules() -> Rules {
 }
 
 /// `count` teams of the PC game's `TEAM.085` (four), renumbered as `country`'s.
-fn teams_of(country: TeamFileNumber, count: usize) -> TeamFile {
+pub(crate) fn teams_of(country: TeamFileNumber, count: usize) -> TeamFile {
     let bytes = std::fs::read(assets_path().join("TEAM/TEAM.085")).expect("the fixture");
     let mut file = TeamFileFormat::import(&bytes).expect("a team file");
     file.teams.truncate(count);

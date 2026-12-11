@@ -138,6 +138,8 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
             national_files: NATIONAL_FILES,
             // 96/97's names are its era's.
             todays_names: None,
+            // 96/97's team files are its countries'.
+            guest_files: Vec::new(),
         }),
         season: Some(Season {
             end: SeasonEnd {

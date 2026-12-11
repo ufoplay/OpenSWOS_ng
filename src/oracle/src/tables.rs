@@ -35,6 +35,9 @@ pub struct BakedWorld {
     pub season_countries: Vec<u8>,
     /// Each country over two team files, and its second file (`WorldData2627_SecondFile`).
     pub second_files: Vec<(u8, u8)>,
+    /// Each number with a team file of the world's own, and its path in the package
+    /// (`WorldData2627_CountryTeamFile`: `teams/GUESTS_AFC.json`).
+    pub country_team_files: Vec<(u8, String)>,
     /// Whether players keep their own squad numbers (`WorldData2627_SquadNumbers`).
     pub squad_numbers: bool,
     /// The round robins of 2 to 24 clubs after it (`_fixtureSchedulePtrTable`: its odd ones

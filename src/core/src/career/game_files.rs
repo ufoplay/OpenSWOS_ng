@@ -1,10 +1,10 @@
 //! A world's team files from its game data's rosters (docs/PLAN.md M8 #1, #6a; upstream
 //! src/save_format_json.c `DataJson_LoadTeamFileForCountry`, src/teams.c `LoadTeamFile`'s JSON
-//! path): each country's roster, its teams' records in its order, as the career reads its team
-//! files ([`TeamFiles`]; their global numbers the loader's, `setLoadedTeamsGlobalNumbers`); as a
-//! file loads, a pooled file's slots of another identity take its record in a career
-//! (src/team_pool.c `TeamPool_ApplyToFile`), and the national teams a world of today renamed
-//! take their names today.
+//! path): each country's roster (a guest file's, of no country), its teams' records in its
+//! order, as the career reads its team files ([`TeamFiles`]; their global numbers the loader's,
+//! `setLoadedTeamsGlobalNumbers`); as a file loads, a pooled file's slots of another identity
+//! take its record in a career (src/team_pool.c `TeamPool_ApplyToFile`), and the national teams
+//! a world of today renamed take their names today.
 
 use openswos_common::{ByteWriter, TeamFileNumber, TeamOrdinal};
 use openswos_team_json_resource::{BirthYear, EntryExtras};
@@ -149,11 +149,17 @@ impl TeamExtras for GameFiles<'_> {
 }
 
 impl TeamFiles for GameFiles<'_> {
-    /// Country `number`'s roster's teams' records, in its order; none for a country of no
-    /// roster, or no country.
+    /// Team file `number`'s roster's teams' records, in its order: its country's roster, else
+    /// the world's guest file's of the number (upstream `World_CountryTeamFile`); none for a
+    /// country of no roster, or a number of neither.
     fn records(&self, number: u8) -> Option<Vec<[u8; RECORD_LEN]>> {
-        let country = self.data.world().countries().get(TeamFileNumber(number))?;
-        let roster = self.data.rosters().roster(country.roster.as_deref()?)?;
+        let world = self.data.world();
+        let file = TeamFileNumber(number);
+        let name = match world.countries().get(file) {
+            Some(country) => country.roster.as_deref()?,
+            None => world.team_numbering().guest_roster(file)?,
+        };
+        let roster = self.data.rosters().roster(name)?;
         Some(
             roster
                 .teams
@@ -224,7 +230,7 @@ mod tests {
     use crate::career::state::CareerState;
     use crate::career::team_file::{TeamReader, load_team_file_as_is};
     use crate::competition::team_pool::POOL_SLOTS;
-    use crate::fixture::{ALBANIA, ENGLAND, package, pool, tactics, teams};
+    use crate::fixture::{ALBANIA, ENGLAND, package, pool, roster, tactics, teams, teams_of};
     use crate::world::World;
 
     /// A country the fixture's world does not have.
@@ -281,6 +287,33 @@ mod tests {
         assert_eq!(files.records(NO_COUNTRY), None);
         assert_eq!(files.roster("ENGLAND.json"), files.records(ENGLAND.0));
         assert_eq!(files.roster("NONE.json"), None);
+    }
+
+    #[test]
+    fn a_guest_file_s_records_are_its_roster_s() {
+        let guests = TeamFileNumber(187);
+        let mut with_guests = package();
+        with_guests
+            .rules
+            .team_files
+            .as_mut()
+            .expect("its team files")
+            .guest_files = vec![rules_file::GuestFile {
+            number: guests,
+            roster: "GUESTS.json".to_owned(),
+        }];
+        let mut documents = teams();
+        documents.insert(
+            "GUESTS.json".to_owned(),
+            roster(&teams_of(guests, 2), "GUESTS"),
+        );
+        let world = World::from_package(&with_guests).expect("a valid world");
+        let data = GameData::new(world, &documents, pool(), tactics()).expect("valid game data");
+        let files = GameFiles::new(&data);
+        let records = files.records(guests.0).expect("the guests' file");
+        assert_eq!(records.len(), 2);
+        assert!(records.iter().all(|record| record[0] == guests.0));
+        assert_eq!(files.records(guests.0 + 1), None, "no file of the number");
     }
 
     #[test]

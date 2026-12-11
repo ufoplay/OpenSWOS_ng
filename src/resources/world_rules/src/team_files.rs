@@ -38,6 +38,21 @@ pub struct TeamFiles {
     /// The national teams renamed as their files load, in a world of today: none in 96/97.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub todays_names: Option<TodaysNames>,
+    /// The team files of numbers no country has, each its roster (upstream src/world_baked.c
+    /// `World_CountryTeamFile` for a number `countries.json` does not list: a confederation's
+    /// guest clubs, who play its cups): none in 96/97 (written only when some).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guest_files: Vec<GuestFile>,
+}
+
+/// A team file of no country.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuestFile {
+    /// Its number.
+    pub number: TeamFileNumber,
+    /// Its roster's file name in `teams/` (`GUESTS_AFC.json`).
+    pub roster: String,
 }
 
 /// The national teams a world of today renames as their team files load (upstream src/teams.c
@@ -107,7 +122,24 @@ mod tests {
                 squad_numbers: true,
                 national_files: false,
                 todays_names: None,
+                guest_files: Vec::new(),
             }
+        );
+        assert_eq!(write(&files), text.as_bytes());
+    }
+
+    #[test]
+    fn the_guest_files_are_written_when_some() {
+        let text = "{\n  \"bases\": [],\n  \"second_files\": [],\n  \"squad_numbers\": false,\n  \
+                    \"guest_files\": [\n    {\n      \"number\": 187,\n      \"roster\": \
+                    \"GUESTS_AFC.json\"\n    }\n  ]\n}\n";
+        let files: TeamFiles = read(text.as_bytes()).expect("team files");
+        assert_eq!(
+            files.guest_files,
+            vec![GuestFile {
+                number: TeamFileNumber(187),
+                roster: "GUESTS_AFC.json".to_owned(),
+            }]
         );
         assert_eq!(write(&files), text.as_bytes());
     }

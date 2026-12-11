@@ -10,11 +10,12 @@ use openswos_oracle::tables::{
     BakedBenches, BakedGroups, BakedPlayoffs, BakedPromedio, BakedSplit, BakedUefaSeeds, BakedWorld,
 };
 use openswos_team_json_resource::TeamJsonDocument;
+use openswos_world_package_resource::TEAMS_FOLDER;
 use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{
     Benches, Calendar, CompetitionClasses, CountryDetails, CupPrizes, Draws, EuropeanEnd, Finance,
-    FinanceSettings, Fixtures, LeagueSplits, MatchRules, NationalSeasons, RuleSettings, Rules,
-    RulesFile, Season, SeasonEnd, SecondFile, StoppageEra, Strings, TeamFiles, TodaysName,
+    FinanceSettings, Fixtures, GuestFile, LeagueSplits, MatchRules, NationalSeasons, RuleSettings,
+    Rules, RulesFile, Season, SeasonEnd, SecondFile, StoppageEra, Strings, TeamFiles, TodaysName,
     TodaysNames,
 };
 use openswos_world_rules_resource::{
@@ -213,6 +214,37 @@ fn todays_names() -> TodaysNames {
     }
 }
 
+/// The world's own team files of numbers `countries` does not list (upstream
+/// `World_CountryTeamFile` past `countries.json`: its guest clubs'), each its roster in `teams/`.
+fn guest_files(
+    countries: &CountriesFile,
+    baked: &BakedWorld,
+) -> Result<Vec<GuestFile>, ExtractError> {
+    baked
+        .country_team_files
+        .iter()
+        .filter(|&&(number, _)| {
+            !countries
+                .countries
+                .iter()
+                .any(|country| country.number == TeamFileNumber(number))
+        })
+        .map(|(number, path)| {
+            let roster = path
+                .strip_prefix(TEAMS_FOLDER)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .ok_or_else(|| ExtractError::NotARoster {
+                    number: *number,
+                    path: path.clone(),
+                })?;
+            Ok(GuestFile {
+                number: TeamFileNumber(*number),
+                roster: roster.to_owned(),
+            })
+        })
+        .collect()
+}
+
 /// World 2026-27's rules: its first year; each country of `countries`' details and the team
 /// files' bases as its baked install leaves them, the national files grown to its rosters'
 /// (`teams`); its season end's countries; its round robins as the install leaves them, and the
@@ -273,6 +305,7 @@ pub(super) fn world_2627(
             squad_numbers: baked.squad_numbers,
             national_files: SAVES_NATIONAL_FILES,
             todays_names: Some(todays_names()),
+            guest_files: guest_files(countries, baked)?,
         }),
         season: Some(Season {
             end: SeasonEnd {
@@ -820,6 +853,10 @@ mod tests {
             countries,
             season_countries: vec![8, 47],
             second_files: Vec::new(),
+            country_team_files: vec![
+                (47, "teams/ANDORRA.json".to_owned()),
+                (187, "teams/GUESTS_AFC.json".to_owned()),
+            ],
             squad_numbers: true,
             schedules: vec![FixtureSchedule {
                 teams: 3,
@@ -1093,6 +1130,17 @@ mod tests {
         assert_eq!(
             rules.team_files.as_ref().map(|files| files.squad_numbers),
             Some(true)
+        );
+        assert_eq!(
+            rules
+                .team_files
+                .as_ref()
+                .map(|files| files.guest_files.clone()),
+            Some(vec![GuestFile {
+                number: TeamFileNumber(187),
+                roster: "GUESTS_AFC.json".to_owned(),
+            }]),
+            "the world's own files no country has"
         );
         let todays = rules
             .team_files
@@ -1444,6 +1492,25 @@ mod tests {
         assert_eq!(
             phases.qualifying_ties[2].names[0], "QUAL. CONFERENCE LEAGUE",
             "its long name"
+        );
+    }
+
+    #[test]
+    fn a_guest_file_outside_the_rosters_is_named() {
+        let mut outside = baked(vec![(8, entry(0)), (47, entry(0))]);
+        outside.country_team_files = vec![(187, "data/GUESTS.json".to_owned())];
+        let error = world_2627(
+            &countries(&[8, 47]),
+            &BTreeMap::new(),
+            &outside,
+            &base(),
+            Vec::new(),
+            own_draws(),
+        )
+        .expect_err("not a roster");
+        assert_eq!(
+            error.to_string(),
+            "upstream's team file 187 is data/GUESTS.json, not a roster in teams/"
         );
     }
 

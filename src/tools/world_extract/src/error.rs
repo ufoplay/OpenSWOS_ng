@@ -122,6 +122,14 @@ pub enum ExtractError {
     /// A new country of the world without its roster.
     #[error("the world brings country {0} but no roster of it")]
     NoTeamFile(u8),
+    /// A team file of the world's own whose path is not a roster's (`teams/<NAME>.json`).
+    #[error("upstream's team file {number} is {path}, not a roster in teams/")]
+    NotARoster {
+        /// The file's number.
+        number: u8,
+        /// Its path in the package.
+        path: String,
+    },
     /// A world's baked install failed.
     #[error(transparent)]
     Install(#[from] InstallError),

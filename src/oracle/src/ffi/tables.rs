@@ -387,6 +387,15 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
             world_data_c::WorldData2627_SquadNumbers() != 0,
         )
     };
+    let country_team_files = (0..=u8::MAX)
+        .filter_map(|number| {
+            // SAFETY: the accessor answers one of its static strings, or null.
+            let path = unsafe { world_data_c::WorldData2627_CountryTeamFile(number) };
+            // SAFETY: a non-null answer is a NUL-ended static string.
+            (!path.is_null()).then(|| (number, unsafe { CStr::from_ptr(path) }))
+        })
+        .map(|(number, path)| (number, path.to_string_lossy().into_owned()))
+        .collect();
     // SAFETY: a plain read of a global the lock's holder owns.
     let league_phases = unsafe { stubs::LEAGUE_PHASES };
     Ok(BakedWorld {
@@ -394,6 +403,7 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
         countries,
         season_countries,
         second_files,
+        country_team_files,
         squad_numbers,
         schedules: schedules(),
         league_phases,

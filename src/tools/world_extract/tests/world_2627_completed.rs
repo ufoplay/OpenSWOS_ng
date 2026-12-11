@@ -237,6 +237,20 @@ fn world_2627_completes_into_a_valid_world() {
     assert_eq!(first(21) - first(20), ITALY_CLUBS);
     assert_eq!(first(81) - first(80), EUROPE_NATIONAL_TEAMS);
     assert!(numbering.squad_numbers);
+    // The other confederations' guest clubs: files of no country (`World_CountryTeamFile`).
+    assert_eq!(
+        numbering
+            .guest_files
+            .iter()
+            .map(|guest| (guest.number.0, guest.roster.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (186, "GUESTS_CAF.json"),
+            (187, "GUESTS_AFC.json"),
+            (188, "GUESTS_OFC.json"),
+            (189, "GUESTS_CONCACAF.json")
+        ]
+    );
     assert_eq!(world.season_end().countries.len(), SEASON_COUNTRIES);
     // Its odd round robins are real rounds (`FixtureRounds_Install`), 3 clubs' the original's;
     // the European Championships play their own, as in 96/97.

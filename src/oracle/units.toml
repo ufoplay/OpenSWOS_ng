@@ -220,6 +220,7 @@ functions = [
     "WorldData2627_InstallBaked",
     "WorldData2627_SeasonCountries",
     "WorldData2627_SecondFile",
+    "WorldData2627_CountryTeamFile",
     "WorldData2627_SquadNumbers",
     "WorldData2627_LeaguePhaseCups",
     "WorldData2627_Cups",

@@ -75,6 +75,6 @@ pub use state_championships::{
 };
 pub use strings::Strings;
 pub use super_cups::{EntrantRule, SuperCup, SuperCupEntrant, SuperCupLeague, SuperCups};
-pub use team_files::{SecondFile, TeamFiles, TodaysName, TodaysNames};
+pub use team_files::{GuestFile, SecondFile, TeamFiles, TodaysName, TodaysNames};
 pub use team_pools::{TeamPool, TeamPools};
 pub use uefa_seeds::{UEFA_SEASONS, UefaAssociation, UefaClub, UefaSeeds};
