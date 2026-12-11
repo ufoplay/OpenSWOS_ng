@@ -9,6 +9,7 @@ pub(crate) mod b_team;
 pub(crate) mod calendar;
 pub(crate) mod career;
 pub(crate) mod conti;
+pub(crate) mod conti_save;
 pub(crate) mod conti_season;
 pub(crate) mod cup;
 pub(crate) mod cup_play;

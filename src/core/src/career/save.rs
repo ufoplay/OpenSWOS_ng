@@ -4,6 +4,7 @@
 //! map them.
 
 pub mod competition;
+pub mod conti;
 pub mod cups;
 pub mod play_offs;
 pub mod pools;
@@ -444,6 +445,7 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
         Some([tab, agg, pen]) => [Some(tab), Some(agg), Some(pen)],
         None => [None, None, None],
     };
+    let (conti_holders, conti_edition) = conti::conti(&state.world.conti).unzip();
     Ok(CareerSave {
         schema_version: SchemaVersion,
         file_kind: CareerKind,
@@ -521,8 +523,8 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
         league_stages: play_offs::league_stages(&state.world.stage_banks),
         state_pools: pools::state_pools(&state.world.states),
         promedio: play_offs::promedio(&state.world.season_end.promedio),
-        conti_holders: None,
-        conti_edition: None,
+        conti_holders,
+        conti_edition,
         career_foreign_market_players: markets
             .foreign_pool
             .iter()
@@ -748,6 +750,7 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
             summary: cups::load_cup_record(save.cup_record.as_ref()),
             title_holders: cups::load_title_holders(save.euro_title_holders.as_ref()),
             first_season_cup: cups::load_first_season_cup(save.ic2026.as_ref())?,
+            conti: conti::load_conti(save.conti_holders.as_ref(), save.conti_edition.as_ref()),
             pools: pools::load_team_pools(save.team_pools.as_deref())?,
             keepers: Default::default(),
             money: Default::default(),

@@ -191,15 +191,7 @@ pub(super) unsafe fn write(spec: &[u8], state: &ContiState, lists: &[*mut u16]) 
         for (slot, club) in input.club.iter_mut().zip(&state.clubs) {
             club_of(club, slot);
         }
-        let holders = (&raw mut conti::CT_ST).as_mut().expect("a global");
-        holders.mark = state.holders_mark;
-        holders.season = state.season;
-        for (slot, club) in holders.hold.iter_mut().zip(&state.hold) {
-            slot.id = club.id;
-            slot.assoc = club.assoc;
-            slot.str_ = club.strength;
-            slot.pts = club.points;
-        }
+        write_holders(state);
         write_edition(&state.edition);
         conti::CT_SEG.kind = NO_SEGMENT;
         uefa().cast::<u16>().write(state.uefa);
@@ -290,12 +282,30 @@ pub(super) fn make(call: &ContiCall) -> ContiReply {
     reply
 }
 
+/// `state`'s holders as upstream's `CT_ST`.
+///
+/// # Safety
+///
+/// The lock's holder owns `CT_ST`.
+pub(super) unsafe fn write_holders(state: &ContiState) {
+    // SAFETY: a plain write of a global the lock's holder owns.
+    let holders = unsafe { (&raw mut conti::CT_ST).as_mut() }.expect("a global");
+    holders.mark = state.holders_mark;
+    holders.season = state.season;
+    for (slot, club) in holders.hold.iter_mut().zip(&state.hold) {
+        slot.id = club.id;
+        slot.assoc = club.assoc;
+        slot.str_ = club.strength;
+        slot.pts = club.points;
+    }
+}
+
 /// `edition` as upstream's `CT_ED`.
 ///
 /// # Safety
 ///
 /// The lock's holder owns `CT_ED`.
-unsafe fn write_edition(edition: &ContiEdition) {
+pub(super) unsafe fn write_edition(edition: &ContiEdition) {
     // SAFETY: a plain write of a global the lock's holder owns.
     let kept = unsafe { (&raw mut conti::CT_ED).as_mut() }.expect("a global");
     kept.mark = edition.mark;

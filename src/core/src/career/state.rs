@@ -12,6 +12,7 @@ use thiserror::Error;
 
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 
+use super::conti_season::ContiSeason;
 use super::cup_record::CupSummary;
 use super::selection::SELECTED_TEAMS;
 use super::squads::SquadsState;
@@ -95,6 +96,9 @@ pub struct WorldParts {
     pub title_holders: Holders,
     /// Its first season's cup (`g_ic2026`).
     pub first_season_cup: FirstSeasonCupState,
+    /// Its other confederations' cups (`CT_ST`, `CT_ED`, `g_contiMainCup` and the engine's
+    /// session state).
+    pub conti: ContiSeason,
 }
 
 /// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,

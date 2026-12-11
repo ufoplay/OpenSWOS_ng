@@ -16,9 +16,6 @@ use crate::states::RANKING_LEN;
 /// The bytes upstream's last `WriteFile` wrote (the save the writer made).
 static WRITTEN: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 
-/// A world component's state's bytes: past any of upstream's structs (zero: the component off).
-const STATE_BYTES: usize = 1 << 20;
-
 /// Upstream's file write (src/file_io.c `WriteFile`): its bytes kept, none written.
 ///
 /// # Safety
@@ -181,18 +178,10 @@ pub(crate) fn take_written() -> Vec<u8> {
     std::mem::take(&mut *WRITTEN.lock().expect("the written file"))
 }
 
-/// Declares world components' states as zero bytes ([`STATE_BYTES`] each).
-macro_rules! zero_states {
-    ($($name:ident),+ $(,)?) => {
-        $(
-            /// A world component's state (none in the oracle's worlds): zero.
-            #[unsafe(no_mangle)]
-            pub(crate) static mut $name: [u8; STATE_BYTES] = [0; STATE_BYTES];
-        )+
-    };
-}
-
-zero_states!(g_contiMainCup);
+/// The cup whose main round is in the European cups' slot (src/conti_season.c
+/// `g_contiMainCup`, which the save writes and loads), as a test sets it: 0 by default.
+#[unsafe(no_mangle)]
+pub(crate) static mut g_contiMainCup: u8 = 0;
 
 /// The state pools (src/state_pool.c `RI_STATE`, which the save writes and loads), as a test
 /// sets them: none by default.

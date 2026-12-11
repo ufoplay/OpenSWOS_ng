@@ -249,6 +249,32 @@ pub struct EditionEntrant {
     pub slot: u8,
 }
 
+/// An entrant's strength word's slot's shift (`s1`'s high nibble).
+const SLOT_SHIFT: u32 = 12;
+
+/// An entrant's strength word's strength's bits.
+const STRENGTH_WORD: u16 = 0x0FFF;
+
+impl EditionEntrant {
+    /// Its strength and slot as their word (`s0 | s1 << 8`).
+    #[must_use]
+    pub fn strength_word(self) -> u16 {
+        self.strength | u16::from(self.slot) << SLOT_SHIFT
+    }
+
+    /// The entrant of team word `id`, place byte `place` and strength word `word` (as
+    /// [`EditionEntrant::strength_word`]).
+    #[must_use]
+    pub fn of_words(id: u16, place: u8, word: u16) -> Self {
+        Self {
+            id,
+            place: EntrantPlace::of_byte(place),
+            strength: word & STRENGTH_WORD,
+            slot: u8::try_from(word >> SLOT_SHIFT).expect("a nibble"),
+        }
+    }
+}
+
 /// A career club's result of an edition (`CT_ED.f`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct EditionResult {
@@ -727,6 +753,14 @@ pub(crate) mod tests {
         assert_eq!(EntrantPlace::of_byte(0x35), place);
         assert_eq!(EntrantPlace::Reserve.byte(), 0xFF);
         assert_eq!(EntrantPlace::of_byte(0xFF), EntrantPlace::Reserve);
+    }
+
+    #[test]
+    fn an_entrant_s_strength_and_slot_are_one_word() {
+        let entrant = EditionEntrant::of_words(0x1234, 0x21, 0x3ABC);
+        assert_eq!(entrant.place, EntrantPlace::Round { cup: 2, round: 1 });
+        assert_eq!((entrant.strength, entrant.slot), (0x0ABC, 3));
+        assert_eq!(entrant.strength_word(), 0x3ABC);
     }
 
     #[test]
