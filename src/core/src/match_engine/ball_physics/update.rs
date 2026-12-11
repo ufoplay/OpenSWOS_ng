@@ -437,7 +437,9 @@ fn off_the_goal(state: &mut MatchState, saved: (i32, i32, i32)) {
         InTheGoal::Crossbar { upper } => {
             let ball = &mut state.sprites[SpriteId::Ball];
             ball.delta_z = Fixed::from_raw(BAR_LIFT);
-            if ball.z.whole() <= CROSSBAR {
+            // The height before this frame's move (D7 in the PC game's UpdateBall, the Xbox
+            // 360 game's too): a ball that only now went above the bar stops on it.
+            if Fixed::from_raw(z).whole() <= CROSSBAR {
                 ball.speed = 0;
                 restore(state, saved);
             } else {
@@ -930,6 +932,19 @@ mod tests {
         assert_eq!(update(&mut state), Ok(()));
         let ball = &state.sprites[SpriteId::Ball];
         assert_eq!((ball.speed, ball.dest_y), (BAR_SPEED, 125 - BAR_DEFLECTION));
+    }
+
+    #[test]
+    fn a_ball_rising_past_the_crossbar_in_the_goal_stops_on_its_height_before_the_move() {
+        let mut state = ball_at(MIDDLE_X, 125);
+        let ball = &mut state.sprites[SpriteId::Ball];
+        ball.z = Fixed::from_parts(CROSSBAR, 0);
+        ball.delta_z = Fixed::from_parts(2, 0);
+        ball.speed = BAR_SPEED;
+        assert_eq!(update(&mut state), Ok(()));
+        let ball = &state.sprites[SpriteId::Ball];
+        assert_eq!(ball.speed, 0, "stopped, not deflected");
+        assert_eq!(ball.z.whole(), CROSSBAR, "back where it was");
     }
 
     #[test]
