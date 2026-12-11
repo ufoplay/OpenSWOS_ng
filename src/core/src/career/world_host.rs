@@ -1,0 +1,309 @@
+//! The world around a league phase as a world's components are (docs/PLAN.md M8 #6l7; upstream
+//! src/league_phase.c's calls out: src/world.c's team files, src/uefa_coef.c's coefficients,
+//! src/world_finance.c's UEFA prizes, src/cup_record.c's summary, src/states.c's contest,
+//! src/conti_season.c's groups): `WorldComponents` answers the engine's league phases
+//! ([`CareerPhaseHost`]) on the career's state lent, each part only where the world's data has
+//! it.
+
+use openswos_common::TeamFileNumber;
+
+use super::state::CareerState;
+use super::state_hooks::CareerPhaseHost;
+use super::world_components::WorldComponents;
+use super::world_hooks::coef_world;
+use super::world_money::Prizes;
+use crate::competition::league_phase::{CLUBS, Cards, CareerResult, PhaseError};
+use crate::competition::running::RunningCompetition;
+use crate::competition::states::ContestHost;
+use crate::competition::table::{Score, TableTeams};
+use crate::competition::tournament::TournamentState;
+use crate::competition::uefa_coef::Coefficients;
+use crate::world::World;
+
+/// A club's career (upstream `_gameType` 4, `GAME_TYPE_CAREER`).
+const CAREER_GAME: u16 = 4;
+
+/// The Champions League's place among the European cups' title holders
+/// (`_euroCupTitleHolderTeamId`, the first).
+const CHAMPIONS_LEAGUE: usize = 0;
+
+/// The UEFA prizes of `world` over the coefficients `coefficients` (a career's game or not,
+/// `game_type`), none in a world without the money.
+pub(crate) fn prizes<'w>(
+    world: &'w World,
+    coefficients: &'w Coefficients,
+    game_type: u16,
+) -> Option<Prizes<'w>> {
+    Some(Prizes {
+        finance: world.finance()?,
+        world: coef_world(world),
+        coefficients,
+        career: game_type == CAREER_GAME,
+    })
+}
+
+/// The career club's team word, none for a national team's manager (`_selTeamNumber`,
+/// `_isNationalSelector`).
+fn club_of(career: &CareerState) -> Option<u16> {
+    (career.scalars.is_national_selector == 0).then_some(career.scalars.sel_team_number)
+}
+
+impl<X> CareerPhaseHost for WorldComponents<'_, X> {
+    /// Upstream `World_FileCountry`.
+    fn file_country(&self, _: &CareerState, file: u8) -> u8 {
+        self.world
+            .team_numbering()
+            .file_country(TeamFileNumber(file))
+            .0
+    }
+
+    /// Upstream `_seasonPlaying`.
+    fn season(&self, career: &CareerState) -> u8 {
+        career.scalars.season_playing
+    }
+
+    /// Upstream `UefaCoef_PotKey`, the Champions League's holder first.
+    fn pot_key(&mut self, career: &mut CareerState, competition: u8, team: u16, value: u32) -> u32 {
+        let holder = career.world.title_holders[CHAMPIONS_LEAGUE];
+        career.world.coefficients.pot_key(
+            &coef_world(self.world),
+            (competition, team),
+            value,
+            holder,
+        )
+    }
+
+    /// Upstream `UefaCoef_StageStart`.
+    fn stage_started(&mut self, career: &mut CareerState, competition: u8, teams: &[u16; CLUBS]) {
+        career
+            .world
+            .coefficients
+            .stage_start(&coef_world(self.world), competition, teams);
+    }
+
+    /// The cards the session kept of the match the engine played between these clubs,
+    /// forgotten once read (`LeaguePhase_GameStarting`'s match and its statistics).
+    fn played_cards(
+        &mut self,
+        career: &mut CareerState,
+        home: u16,
+        away: u16,
+    ) -> Option<[Cards; 2]> {
+        let (sides, cards) = career.world.session.played_cards.take()?;
+        (sides == (home, away)).then_some(cards)
+    }
+
+    /// Upstream `UefaCoef_Result`.
+    fn result(
+        &mut self,
+        career: &mut CareerState,
+        competition: u8,
+        teams: (u16, u16),
+        score: Score,
+    ) {
+        career
+            .world
+            .coefficients
+            .result(&coef_world(self.world), competition, teams, score);
+    }
+
+    /// Upstream `UefaPrize_On`'s career club.
+    fn prized_club(&self, career: &CareerState) -> Option<u16> {
+        let world = &career.world;
+        prizes(self.world, &world.coefficients, career.scalars.game_type)
+            .filter(|prizes| prizes.on(&world.money.prizes))
+            .map(|_| career.scalars.sel_team_number)
+    }
+
+    /// Upstream `UefaPrize_Result`.
+    fn career_result(&mut self, career: &mut CareerState, result: CareerResult<'_>) {
+        let game_type = career.scalars.game_type;
+        if let Some(prizes) = prizes(self.world, &career.world.coefficients, game_type) {
+            prizes.result(
+                (&mut career.world.money.prizes, &mut career.scalars),
+                &result,
+            );
+        }
+    }
+
+    /// Upstream's order: `UefaCoef_PhaseEnd`, `UefaPrize_PhaseEnd`, `CupRecord_LeaguePhaseEnd`.
+    fn phase_ended(
+        &mut self,
+        career: &mut CareerState,
+        competition: u8,
+        (order, points): (&[u16; CLUBS], &[u16; CLUBS]),
+    ) {
+        career
+            .world
+            .coefficients
+            .phase_end(&coef_world(self.world), competition, order);
+        let game_type = career.scalars.game_type;
+        if let Some(prizes) = prizes(self.world, &career.world.coefficients, game_type) {
+            prizes.phase_end(
+                (&mut career.world.money.prizes, &mut career.scalars),
+                competition,
+                order,
+            );
+        }
+        let club = club_of(career);
+        let seasons = career.world.cups.seasons;
+        career
+            .world
+            .summary
+            .league_phase_ended((competition, seasons), (order, points), club);
+    }
+
+    /// Upstream's order: `UefaCoef_Draw`, `UefaPrize_Stage`.
+    fn knockout_drawn(
+        &mut self,
+        career: &mut CareerState,
+        competition: u8,
+        stage: i16,
+        teams: &[u16],
+    ) {
+        career.world.coefficients.draw(
+            &coef_world(self.world),
+            (competition, i32::from(stage)),
+            teams,
+        );
+        let game_type = career.scalars.game_type;
+        if let Some(prizes) = prizes(self.world, &career.world.coefficients, game_type) {
+            prizes.stage(
+                (&mut career.world.money.prizes, &mut career.scalars),
+                (competition, stage),
+                teams,
+            );
+        }
+    }
+
+    /// The career's state contest (upstream src/states.c's globals, `career_states`: the
+    /// career club's country's state championships, none for a national team's manager).
+    fn state_contest<'s>(&'s mut self, career: &'s mut CareerState) -> Option<ContestHost<'s>> {
+        let contests = self.world.state_contests()?;
+        let states = club_of(career).and_then(|club| {
+            let [file, _] = club.to_be_bytes();
+            self.world
+                .state_championships(self.file_country(career, file))
+        });
+        Some(ContestHost {
+            comp_id: contests.comp_id,
+            states,
+            career: &mut career.world.states,
+        })
+    }
+
+    /// Upstream `Conti_GroupsEnd(diy, 0)`.
+    fn groups_ending(
+        &mut self,
+        career: &mut CareerState,
+        competition: &RunningCompetition,
+        teams: &dyn TableTeams,
+    ) -> Result<(), PhaseError> {
+        let Some(cups) = self.world.continental_cups() else {
+            return Ok(());
+        };
+        let club = club_of(career);
+        career
+            .world
+            .conti
+            .groups_end(cups, club, (competition, teams))
+    }
+
+    /// Upstream `Conti_GroupsEnd(diy, 1)`.
+    fn groups_ended(
+        &mut self,
+        career: &mut CareerState,
+        competition: u8,
+        tournament: &mut TournamentState,
+    ) {
+        if let Some(cups) = self.world.continental_cups() {
+            career
+                .world
+                .conti
+                .groups_reordered(cups, competition, tournament);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::career::params::CareerParams;
+    use crate::career::roster::tests::career;
+    use crate::career::state_hooks::StateHost;
+    use crate::career::world_components::CareerSettings;
+    use crate::competition::league_phase::PhaseHost;
+    use crate::fixture::package;
+
+    /// The career club's team word in these tests.
+    const CLUB: u16 = 0x1203;
+
+    /// `run` on the host of `world`'s components lent `state`.
+    fn with_host<T>(
+        world: &World,
+        state: &mut CareerState,
+        run: impl FnOnce(&mut StateHost<'_>) -> T,
+    ) -> T {
+        let params = CareerParams::default();
+        let mut components = WorldComponents {
+            world,
+            params: &params,
+            settings: CareerSettings {
+                finance: None,
+                replacements_from_squad: false,
+            },
+            extras: &(),
+        };
+        run(&mut StateHost::new(&mut components, state))
+    }
+
+    #[test]
+    fn a_world_of_no_league_phase_parts_answers_as_none_and_leaves_the_career() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let mut state = career();
+        state.scalars.sel_team_number = CLUB;
+        state.scalars.season_playing = 3;
+        let before = state.clone();
+        let teams = [CLUB; CLUBS];
+        with_host(&world, &mut state, |host| {
+            assert_eq!(PhaseHost::season(host), 3);
+            assert_eq!(PhaseHost::pot_key(host, 0, CLUB, 77), 77, "no coefficients");
+            assert_eq!(PhaseHost::prized_club(host), None, "no prizes");
+            assert_eq!(PhaseHost::played_cards(host, CLUB, 1), None);
+            assert!(PhaseHost::state_contest(host).is_none());
+            PhaseHost::stage_started(host, 0, &teams);
+            PhaseHost::knockout_drawn(host, 0, 2, &teams[..16]);
+        });
+        assert_eq!(state, before);
+    }
+
+    #[test]
+    fn the_engine_s_played_cards_are_the_match_s_once() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let mut state = career();
+        let cards = [
+            Cards {
+                bookings: 2,
+                sendings_off: 0,
+            },
+            Cards {
+                bookings: 1,
+                sendings_off: 1,
+            },
+        ];
+        state.world.session.played_cards = Some(((CLUB, 1), cards));
+        with_host(&world, &mut state, |host| {
+            assert_eq!(PhaseHost::played_cards(host, CLUB, 1), Some(cards));
+            assert_eq!(PhaseHost::played_cards(host, CLUB, 1), None, "forgotten");
+        });
+        state.world.session.played_cards = Some(((CLUB, 1), cards));
+        with_host(&world, &mut state, |host| {
+            assert_eq!(
+                PhaseHost::played_cards(host, 1, CLUB),
+                None,
+                "another match"
+            );
+        });
+        assert_eq!(state.world.session.played_cards, None);
+    }
+}

@@ -20,6 +20,7 @@ use super::squads::{BTeamError, ExtrasCache, Replacements, WorldSquads};
 use super::state::{CareerState, CareerStateError};
 use super::world_hooks::WorldHookError;
 use super::world_money::{FairPlay, PrizeState};
+use crate::competition::league_phase::Cards;
 use crate::competition::level_cup::LevelCupSession;
 use crate::competition::slot_cups::SlotHolders;
 use crate::competition::super_cup::SuperCups;
@@ -48,6 +49,10 @@ pub struct WorldSession {
     /// The first of its knockout components' failures in the engine, whose hooks answer
     /// nothing (upstream reads past its memory, or halts).
     pub failed: Option<WorldHookError>,
+    /// The cards of the match the engine just played, by its clubs' team words (home, away),
+    /// for its league phase's discipline (`LeaguePhase_GameStarting`'s match and its
+    /// statistics), forgotten once read.
+    pub played_cards: Option<((u16, u16), [Cards; 2])>,
 }
 
 /// The player's settings a world's career begins with: the Mod's money's switches (none in a

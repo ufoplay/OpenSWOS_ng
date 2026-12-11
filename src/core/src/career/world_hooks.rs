@@ -15,7 +15,7 @@ use super::calendar::{CalendarError, change_later};
 use super::state::CareerState;
 use super::state_hooks::CareerCupHooks;
 use super::world_components::WorldComponents;
-use super::world_money::Prizes;
+use super::world_host::prizes;
 use crate::competition::cup::{CupHooks, DecidedTie, TieSide};
 use crate::competition::first_season_cup::{FirstSeasonCup, ResultLine};
 use crate::competition::level_cup::LevelCup;
@@ -261,15 +261,9 @@ impl<X> CareerCupHooks for WorldComponents<'_, X> {
     /// Upstream `UefaPrize_CupWon`: the career club's prize for the cup won, in a world of the
     /// prizes.
     fn cup_won(&mut self, career: &mut CareerState, competition: &RunningCompetition, winner: u16) {
-        let Some(finance) = self.world.finance() else {
+        let game_type = career.scalars.game_type;
+        let Some(prizes) = prizes(self.world, &career.world.coefficients, game_type) else {
             return;
-        };
-        let career_game = career.scalars.game_type == CAREER_GAME;
-        let prizes = Prizes {
-            finance,
-            world: coef_world(self.world),
-            coefficients: &career.world.coefficients,
-            career: career_game,
         };
         prizes.cup_won(
             (&mut career.world.money.prizes, &mut career.scalars),
