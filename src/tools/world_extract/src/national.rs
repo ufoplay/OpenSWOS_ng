@@ -239,7 +239,9 @@ pub(crate) fn national(
 
 /// The national teams of `compiled`: all its records, its manager's nationalities, its job
 /// offers' pick.
-fn national_teams(compiled: &CompiledNational) -> Result<NationalTeamsDocument, ExtractError> {
+pub(crate) fn national_teams(
+    compiled: &CompiledNational,
+) -> Result<NationalTeamsDocument, ExtractError> {
     let records = compiled
         .records
         .iter()

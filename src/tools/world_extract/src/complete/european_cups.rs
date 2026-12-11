@@ -6,16 +6,18 @@
 //! them (`openswos_core::World::is_played`).
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use openswos_competitions_json_resource::{
     CompCupEntry, CompetitionsDocument, CompetitionsFile, Round, SymbolId, Tournament,
     TournamentKind,
 };
-use openswos_oracle::tables::TournamentRecord;
+use openswos_oracle::tables::{CupRecord, TournamentRecord};
 use openswos_team_json_resource::TeamJsonDocument;
 
 use super::records::{ID_PREFIX, header, names, round_rules, seeds, signed, subs_and_points};
 use crate::error::ExtractError;
+use crate::fetch::WorldSource;
 
 /// The tournaments' file.
 const TOURNAMENTS: &str = "tournaments.json";
@@ -25,6 +27,30 @@ const CAREER: &str = "career.json";
 
 /// The qualifying groups' file.
 const QUALIFYING: &str = "qualifying.json";
+
+/// The cups' file.
+const CUPS: &str = "cups.json";
+
+/// What follows the world's prefix in what starts upstream's table of its European knockouts
+/// (`kWorld8485EuropeKO = {`): its first row the three records' addresses.
+const KNOCKOUTS_TABLE: &str = "EuropeKO = {";
+
+/// What starts a row of a C initialiser.
+const ROW_START: char = '{';
+
+/// What ends one.
+const ROW_END: char = '}';
+
+/// What separates its fields, and follows it.
+const ROW_SEPARATOR: char = ',';
+
+/// What precedes a record's address: `&`, the world's prefix, then its id less its leading
+/// underscore.
+const ADDRESS: &str = "&";
+
+/// What follows a knockout record's id in its address: the record inside the struct that
+/// carries its list past 32 (`&kWorld8485_worldEuropeCc.rec`).
+const RECORD_FIELD: &str = ".rec";
 
 /// The group upstream points at the league phases: Europe's (src/league_phase.c,
 /// `_europeTable.compCup`).
@@ -63,6 +89,97 @@ pub(super) fn install(
     }
     file.competitions.extend(tournaments);
     file.count = file.competitions.len();
+    replace_career_cups(competitions, &ids)
+}
+
+/// Installs `records` (a classic world's European cups as knockouts, the Champions', Cup
+/// Winners' and UEFA Cup's places in that order, upstream src/world_europe.c
+/// `WorldEurope_Install`) into `competitions` under `ids` (upstream's table's names of them,
+/// [`knockout_ids`]), their seeds named after their clubs in `teams`. A world without knockouts
+/// changes nothing.
+pub(super) fn install_knockouts(
+    competitions: &mut BTreeMap<String, CompetitionsDocument>,
+    records: &[CupRecord],
+    ids: &[SymbolId],
+    teams: &BTreeMap<String, TeamJsonDocument>,
+) -> Result<(), ExtractError> {
+    if records.len() != ids.len() {
+        return Err(ExtractError::KnockoutsOutOfStep(records.len(), ids.len()));
+    }
+    if records.is_empty() {
+        return Ok(());
+    }
+    let cups = records
+        .iter()
+        .zip(ids)
+        .map(|(record, id)| super::national_cups::record(record, id.clone(), teams))
+        .collect::<Result<Vec<_>, _>>()?;
+    let Some(CompetitionsFile::Cups(file)) = competitions
+        .get_mut(CUPS)
+        .map(|document| &mut document.file)
+    else {
+        return Err(ExtractError::NoCompetitionFile(CUPS));
+    };
+    if let Some(taken) = ids
+        .iter()
+        .find(|id| file.competitions.iter().any(|found| &found.id == *id))
+    {
+        return Err(ExtractError::IdTaken(taken.as_str().to_owned()));
+    }
+    file.competitions.extend(cups);
+    file.count = file.competitions.len();
+    replace_career_cups(competitions, ids)
+}
+
+/// The ids of the world's European knockouts' records as upstream's table names them
+/// (`kWorld8485EuropeKO`'s first row: `&kWorld8485_worldEuropeCc.rec`, the record
+/// `_worldEuropeCc`), read from the checkout; none for a world without the table.
+///
+/// # Errors
+///
+/// When the world's tables' file does not read, or the table's row does not read.
+pub fn knockout_ids(checkout: &Path, world: &WorldSource) -> Result<Vec<SymbolId>, ExtractError> {
+    let path = checkout.join(world.tables);
+    let text = std::fs::read_to_string(&path).map_err(|source| ExtractError::Read {
+        path: path.clone(),
+        source,
+    })?;
+    ids_in(&text, world.prefix).unwrap_or(Ok(Vec::new()))
+}
+
+/// The ids the knockouts' table of the world of `prefix` in `text` names, none without it.
+fn ids_in(text: &str, prefix: &str) -> Option<Result<Vec<SymbolId>, ExtractError>> {
+    let (_, table) = text.split_once(&format!("{prefix}{KNOCKOUTS_TABLE}"))?;
+    let line = table
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with(ROW_START))?;
+    let address = format!("{ADDRESS}{prefix}");
+    Some(
+        line.trim_end_matches(ROW_SEPARATOR)
+            .trim_start_matches(ROW_START)
+            .trim_end_matches(ROW_END)
+            .split(ROW_SEPARATOR)
+            .map(str::trim)
+            .map(|field| {
+                field
+                    .strip_prefix(&address)
+                    .map(|id| id.strip_suffix(RECORD_FIELD).unwrap_or(id))
+                    .filter(|id| id.starts_with(ID_PREFIX))
+                    .map(|id| SymbolId(id.to_owned()))
+                    .ok_or_else(|| ExtractError::KnockoutRow(line.to_owned()))
+            })
+            .collect(),
+    )
+}
+
+/// The career index's first contests name `ids` (the world's European cups, in their order) in
+/// place of 96/97's Champions', Cup Winners' and UEFA Cups, and so does Europe's group
+/// (`_europeTable`), the one upstream patches.
+fn replace_career_cups(
+    competitions: &mut BTreeMap<String, CompetitionsDocument>,
+    ids: &[SymbolId],
+) -> Result<(), ExtractError> {
     let Some(CompetitionsFile::Career(career)) = competitions
         .get_mut(CAREER)
         .map(|document| &mut document.file)
@@ -70,7 +187,7 @@ pub(super) fn install(
         return Err(ExtractError::NoCompetitionFile(CAREER));
     };
     let mut replaced = Vec::new();
-    for (contest, id) in career.contests.iter_mut().zip(&ids) {
+    for (contest, id) in career.contests.iter_mut().zip(ids) {
         replaced.push(contest.competition.replace(id.clone()));
     }
     let Some(CompetitionsFile::Qualifying(groups)) = competitions
@@ -105,15 +222,25 @@ fn tournament(
     record: &TournamentRecord,
     teams: &BTreeMap<String, TeamJsonDocument>,
 ) -> Result<Tournament, ExtractError> {
-    let names = names(&record.names)?;
-    let name = names
+    let name = names(&record.names)?
         .first()
         .cloned()
         .flatten()
         .ok_or(ExtractError::Unnamed)?;
+    tournament_of(record, id_of(&name), teams)
+}
+
+/// `record` as a tournament of `tournaments.json` of id `id`, its seeds named after their clubs
+/// in `teams`.
+pub(super) fn tournament_of(
+    record: &TournamentRecord,
+    id: SymbolId,
+    teams: &BTreeMap<String, TeamJsonDocument>,
+) -> Result<Tournament, ExtractError> {
+    let names = names(&record.names)?;
     let (substitutes, points_for_win) = subs_and_points(record.subs_and_points_for_win);
     Ok(Tournament {
-        id: id_of(&name),
+        id,
         kind: TournamentKind::Tournament,
         comp: header(&record.comp)?,
         seeding_type: signed(record.seeding_type),

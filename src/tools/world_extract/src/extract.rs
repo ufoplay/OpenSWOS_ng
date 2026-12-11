@@ -198,6 +198,9 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
         super_cups: None,
         state_championships: None,
         continental_cups: None,
+        european_knockouts: None,
+        national_competitions: None,
+        cup_clubs: None,
     })
 }
 

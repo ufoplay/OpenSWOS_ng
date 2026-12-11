@@ -27,6 +27,7 @@ use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 use openswos_test_utils::tactics_path;
 use openswos_world_extract::check::{builtin_tactics, game_data};
+use openswos_world_extract::commands::complete_2627;
 use openswos_world_package_resource::WorldPackage;
 use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{Confederation, RoundKind};
@@ -196,7 +197,7 @@ const WALES_CLUBS: u8 = 12;
 fn world_2627_completes_into_a_valid_world() {
     let dir = tempfile::tempdir().expect("a temp dir");
     let out = dir.path().join("2026-27");
-    let Some(completed) = completed(&out) else {
+    let Some(completed) = completed(complete_2627, &out) else {
         return;
     };
     assert_eq!(

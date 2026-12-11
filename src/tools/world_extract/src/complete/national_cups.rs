@@ -22,13 +22,14 @@ use openswos_world_rules_resource::{NationalCup, NationalCups};
 use super::competitions::tables_mut;
 use super::records::{ID_PREFIX, header, names, round_rules, seeds, signed, subs_and_points};
 use crate::error::ExtractError;
-use crate::fetch::WORLD_DATA_SOURCE;
+use crate::fetch::WorldSource;
 
 /// The cups' file.
 const CUPS: &str = "cups.json";
 
-/// What starts upstream's generated table of the world's cups, in [`WORLD_DATA_SOURCE`].
-const CUPS_TABLE: &str = "kWorld2627Cups[] = {";
+/// What follows the world's prefix in what starts upstream's generated table of its cups, in
+/// its tables' file (`kWorld2627Cups[] = {`).
+const CUPS_TABLE: &str = "Cups[] = {";
 
 /// What ends a C array's initialiser.
 const TABLE_END: &str = "};";
@@ -41,7 +42,7 @@ const FIELD_SEPARATOR: char = ',';
 
 /// What precedes a row's record: its address, the world's prefix, then the record's id less
 /// its leading underscore (`&kWorld2627_italianCup`).
-const RECORD_PREFIX: &str = "&kWorld2627";
+const ADDRESS: &str = "&";
 
 /// The countries upstream gives a table of their own (src/world_cups.c
 /// `WORLD_CUP_COUNTRIES`): a cup past them is dropped.
@@ -126,32 +127,34 @@ pub fn draws(cups: &[WorldCupEntry], rows: &[CupRow]) -> NationalCups {
 ///
 /// # Errors
 ///
-/// When its [`WORLD_DATA_SOURCE`] does not read, has no table, or a row does not read.
-pub fn cup_rows(checkout: &Path) -> Result<Vec<CupRow>, ExtractError> {
-    let path = checkout.join(WORLD_DATA_SOURCE);
+/// When the world's tables' file does not read, has no table, or a row does not read.
+pub fn cup_rows(checkout: &Path, world: &WorldSource) -> Result<Vec<CupRow>, ExtractError> {
+    let path = checkout.join(world.tables);
     let text = std::fs::read_to_string(&path).map_err(|source| ExtractError::Read {
         path: path.clone(),
         source,
     })?;
-    rows(&text).ok_or(ExtractError::NoCupTable(path))?
+    rows(&text, world.prefix).ok_or(ExtractError::NoCupTable(path))?
 }
 
-/// The rows of the table in `text`, none without the table.
-fn rows(text: &str) -> Option<Result<Vec<CupRow>, ExtractError>> {
-    let (_, table) = text.split_once(CUPS_TABLE)?;
+/// The rows of the table of the world of `prefix` in `text`, none without the table.
+fn rows(text: &str, prefix: &str) -> Option<Result<Vec<CupRow>, ExtractError>> {
+    let (_, table) = text.split_once(&format!("{prefix}{CUPS_TABLE}"))?;
     let (table, _) = table.split_once(TABLE_END)?;
+    let record = format!("{ADDRESS}{prefix}");
     Some(
         table
             .lines()
             .map(str::trim)
             .filter(|line| line.starts_with(ROW_START))
-            .map(row)
+            .map(|line| row(line, &record))
             .collect(),
     )
 }
 
-/// A row of the table (`{ 20, 1, &kWorld2627_italianCup, 16, …`).
-fn row(line: &str) -> Result<CupRow, ExtractError> {
+/// A row of the table (`{ 20, 1, &kWorld2627_italianCup, 16, …`), its record's address
+/// beginning with `record`.
+fn row(line: &str, record: &str) -> Result<CupRow, ExtractError> {
     let wrong = || ExtractError::CupRow(line.to_owned());
     let mut fields = line
         .trim_start_matches(ROW_START)
@@ -161,7 +164,7 @@ fn row(line: &str) -> Result<CupRow, ExtractError> {
     let (country, slot) = (number().ok_or_else(wrong)?, number().ok_or_else(wrong)?);
     let id = fields
         .next()
-        .and_then(|field| field.strip_prefix(RECORD_PREFIX))
+        .and_then(|field| field.strip_prefix(record))
         .filter(|id| id.starts_with(ID_PREFIX))
         .ok_or_else(wrong)?;
     Ok(CupRow {
@@ -233,7 +236,7 @@ pub(super) fn install(
 
 /// `record` as a cup of `cups.json`, its id `id`, its seeds named after their clubs in
 /// `teams`.
-fn record(
+pub(super) fn record(
     record: &CupRecord,
     id: SymbolId,
     teams: &BTreeMap<String, TeamJsonDocument>,
@@ -278,6 +281,10 @@ mod tests {
     use super::*;
     use crate::assemble::committed;
     use crate::complete::records::tests::oceania;
+    use crate::fetch::WORLD_2627;
+
+    /// World 2026-27's tables' prefix.
+    const PREFIX: &str = WORLD_2627.prefix;
 
     /// Two rows of upstream's table as scripts/world_import.py generates it.
     const TABLE: &str = "static const WorldCup kWorld2627Cups[] = {\n    { 20, 1, \
@@ -368,20 +375,24 @@ mod tests {
 
     #[test]
     fn the_rows_name_each_cup_s_record() {
-        let read = rows(TABLE).expect("a table").expect("rows");
+        let read = rows(TABLE, PREFIX).expect("a table").expect("rows");
         assert_eq!(
             read,
             [row(20, 1, "_italianCup"), row(40, 2, "_worldWalLeagueCup")]
         );
-        assert!(rows("no table").is_none());
-        let error = rows(&TABLE.replace("&kWorld2627_italianCup", "kWorld2627_italianCup"))
-            .expect("a table")
-            .expect_err("no address");
+        assert!(rows("no table", PREFIX).is_none());
+        assert!(rows(TABLE, "kWorld8485").is_none(), "another world's");
+        let error = rows(
+            &TABLE.replace("&kWorld2627_italianCup", "kWorld2627_italianCup"),
+            PREFIX,
+        )
+        .expect("a table")
+        .expect_err("no address");
         assert!(
             error.to_string().contains("{ 20, 1, kWorld2627_italianCup"),
             "{error}"
         );
-        let error = rows(&TABLE.replace("{ 20, 1,", "{ 20, x,"))
+        let error = rows(&TABLE.replace("{ 20, 1,", "{ 20, x,"), PREFIX)
             .expect("a table")
             .expect_err("no slot");
         assert!(matches!(error, ExtractError::CupRow(_)));
@@ -391,13 +402,13 @@ mod tests {
     fn the_rows_are_read_from_the_checkout() {
         let dir = tempfile::tempdir().expect("a temp dir");
         std::fs::create_dir(dir.path().join("src")).expect("src/");
-        let source = dir.path().join(WORLD_DATA_SOURCE);
+        let source = dir.path().join(WORLD_2627.tables);
         std::fs::write(&source, TABLE).expect("the source");
-        assert_eq!(cup_rows(dir.path()).expect("rows").len(), 2);
+        assert_eq!(cup_rows(dir.path(), &WORLD_2627).expect("rows").len(), 2);
         std::fs::write(&source, "int x;").expect("the source");
-        let error = cup_rows(dir.path()).expect_err("no table");
+        let error = cup_rows(dir.path(), &WORLD_2627).expect_err("no table");
         assert!(matches!(error, ExtractError::NoCupTable(path) if path == source));
-        let missing = cup_rows(&dir.path().join("none")).expect_err("no file");
+        let missing = cup_rows(&dir.path().join("none"), &WORLD_2627).expect_err("no file");
         assert!(matches!(missing, ExtractError::Read { .. }));
     }
 

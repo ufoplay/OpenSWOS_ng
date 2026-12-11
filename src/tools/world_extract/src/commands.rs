@@ -5,6 +5,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use openswos_common::Importer;
+use openswos_oracle::tables::{BakedWorld, InstallError};
 use openswos_poolplyr_resource::{PoolFile, PoolFileFormat};
 use openswos_test_utils::{root_path, tactics_path, world_1996_97_path};
 use openswos_upstream::workspace::{CHECKOUT_DIR_ENV, DEFAULT_CHECKOUT_DIR};
@@ -14,12 +15,14 @@ use openswos_core::World;
 
 use crate::assemble::world_1996_97;
 use crate::check::{builtin_tactics, game_data};
+use crate::complete::{WORLD_2627_FACTS, WORLD_8485_FACTS, WorldFacts};
 use crate::error::ExtractError;
 use crate::extract::committed_files;
-use crate::fetch::{Fetched, WORLD_2627, WORLD_8485, world};
+use crate::fetch::{Fetched, WORLD_2627, WORLD_8485, WorldSource, world};
 use crate::game::GameCopy;
 use crate::output::{
-    Existing, WORLD_1996_97_DIR, WORLD_2026_27_DIR, cache_dir, write, write_files,
+    Existing, WORLD_1984_85_DIR, WORLD_1996_97_DIR, WORLD_2026_27_DIR, cache_dir, write,
+    write_files,
 };
 
 /// A package written.
@@ -168,20 +171,60 @@ impl fmt::Display for Completed {
 }
 
 /// `just world_complete_2627`: World 2026-27's package downloaded and checked against the
-/// pin ([`fetch_2627`]), its pool unpacked by upstream's decoder, laid over World 1996-97's
-/// committed package with what its baked install leaves (the oracle), checked (a valid world
-/// with valid game data), and written into `out` (a new or empty folder), or by default into
-/// `target/cache/worlds/2026-27/`, replacing the package there.
+/// pin ([`fetch_2627`]), completed ([`complete`]) into `out` (a new or empty folder), or by
+/// default into `target/cache/worlds/2026-27/`, replacing the package there.
+///
+/// # Errors
+///
+/// As [`complete`].
+pub fn complete_2627(out: Option<&Path>) -> Result<Completed, ExtractError> {
+    complete(
+        (&WORLD_2627, &WORLD_2627_FACTS),
+        openswos_oracle::tables::world_2627,
+        out.map_or_else(
+            || (cache_dir(WORLD_2026_27_DIR), Existing::Replace),
+            |dir| (dir.to_path_buf(), Existing::Refuse),
+        ),
+    )
+}
+
+/// `just world_complete_8485`: Europe 1984-85's package downloaded and checked against the
+/// pin ([`fetch_8485`]), completed ([`complete`]) into `out` (a new or empty folder), or by
+/// default into `target/cache/worlds/1984-85/`, replacing the package there.
+///
+/// # Errors
+///
+/// As [`complete`].
+pub fn complete_8485(out: Option<&Path>) -> Result<Completed, ExtractError> {
+    complete(
+        (&WORLD_8485, &WORLD_8485_FACTS),
+        openswos_oracle::tables::world_8485,
+        out.map_or_else(
+            || (cache_dir(WORLD_1984_85_DIR), Existing::Replace),
+            |dir| (dir.to_path_buf(), Existing::Refuse),
+        ),
+    )
+}
+
+/// A world's package downloaded and checked against the pin, its pool unpacked by upstream's
+/// decoder, laid over World 1996-97's committed package with what its baked install (`install`,
+/// the oracle's) leaves and its `facts`, checked (a valid world with valid game data), and
+/// written into the folder of `out`.
 ///
 /// # Errors
 ///
 /// When the download, the oracle or the merge fails, the world is not valid, or the package
 /// cannot be written.
-pub fn complete_2627(out: Option<&Path>) -> Result<Completed, ExtractError> {
+fn complete(
+    (source, facts): (&WorldSource, &WorldFacts),
+    install: fn() -> Result<BakedWorld, InstallError>,
+    (dir, existing): (PathBuf, Existing),
+) -> Result<Completed, ExtractError> {
     // The oracle first: without it there is nothing to complete, and nothing to download.
     openswos_oracle::tables::team_file_bases()?;
-    let fetched = fetch_2627()?;
-    let cup_rows = crate::complete::cup_rows(&upstream_checkout())?;
+    let fetched = world(source, &upstream_checkout())?;
+    let cup_rows = crate::complete::cup_rows(&upstream_checkout(), source)?;
+    let knockouts = crate::complete::knockout_ids(&upstream_checkout(), source)?;
     // Unpacked before the install, after which the oracle serves nothing else.
     let pool = fetched
         .packed_pool
@@ -189,24 +232,22 @@ pub fn complete_2627(out: Option<&Path>) -> Result<Completed, ExtractError> {
         .map(unpack_pool)
         .transpose()?;
     let draw_tables = openswos_oracle::tables::draw_tables()?;
-    let baked = openswos_oracle::tables::world_2627()?;
+    let baked = install()?;
     let base = crate::assemble::committed(&world_1996_97_path())?;
-    let package = crate::complete::world_2627(
+    let package = crate::complete::world(
+        facts,
         &base,
         &fetched.opened.package,
         &crate::complete::Upstream {
             baked: &baked,
             cup_rows: &cup_rows,
+            knockouts: &knockouts,
             draws: &draw_tables,
         },
         pool,
     )?;
     let data = game_data(&package, builtin_tactics(&tactics_path())?)?;
     let world = data.world();
-    let (dir, existing) = match out {
-        Some(dir) => (dir.to_path_buf(), Existing::Refuse),
-        None => (cache_dir(WORLD_2026_27_DIR), Existing::Replace),
-    };
     write(&package, &dir, existing)?;
     let rosters = data.rosters().rosters();
     Ok(Completed {

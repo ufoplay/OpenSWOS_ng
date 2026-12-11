@@ -13,6 +13,8 @@ the PC game's rosters, and World 2026-27's data is the SWOS 96/97 Mod's (D8).
 | `just world_extract_9697 <game_dir>` | `world_extract assemble-9697 --game <dir> [--out <dir>]` | World 1996-97: the committed package with your copy of the PC game's rosters and pool, into `target/cache/worlds/1996-97/` (replaced), or into a new or empty folder |
 | `just world_fetch_2627` | `world_extract fetch-2627` | World 2026-27: its package downloaded into `target/cache/downloads/` and checked against the upstream pin |
 | `just world_complete_2627` | `world_extract complete-2627 [--out <dir>]` | World 2026-27 completed: its download over World 1996-97, its rules from its baked install, into `target/cache/worlds/2026-27/` (replaced), or into a new or empty folder |
+| `just world_fetch_8485` | `world_extract fetch-8485` | Europe 1984-85: its package downloaded into `target/cache/downloads/` and checked against the upstream pin |
+| `just world_complete_8485` | `world_extract complete-8485 [--out <dir>]` | Europe 1984-85 completed as World 2026-27 is, into `target/cache/worlds/1984-85/` (replaced), or into a new or empty folder |
 
 ## World 1996-97's committed package, extracted
 
@@ -174,6 +176,30 @@ The result is checked before it is written: a valid world with valid game data
 a competition it plays its own). Its fingerprint is its own: it is other data than the
 download.
 
+## Europe 1984-85, completed
+
+The same completion (`complete::world`), its world's facts the only constants
+(`WorldFacts`: its first year, 1984, and its benches, the era's short ones), over its own
+baked install (`openswos_oracle::tables::world_8485`, upstream `world_data_8485.c`):
+
+- its 32 leagues replace 96/97's; East Germany (99) comes in with its league and roster;
+  Czechoslovakia, West Germany and the Soviet Union take their adjectives (`country_details`);
+  a country whose roster the download lacks keeps no team file;
+- its European cups are three knockouts (`WorldEurope_Install`, `kWorld8485EuropeKO`): their
+  records join `cups.json` (`_worldEuropeCc`, `_worldEuropeCwc`, `_worldEuropeUefa`, the ids
+  read from the generated table), named by the career index's first three contests and by
+  Europe's group; each country's places in them join `rules/european_knockouts.json`;
+- its national competitions (`world_nationals.c`): the holder, a win's points, the World Cup's
+  teams and each four-season cycle's hosts, qualifying groups and direct places join
+  `rules/national_competitions.json`; the national teams the install leaves
+  (`WorldNationals_Install`) are its `national_teams.json`, and the World Cup's and European
+  Championships' formats it rewrites replace 96/97's in `tournaments.json`;
+- its 32 national cups (`WorldData8485_Cups`, as World 2026-27's), and the clubs each country's
+  cups draw from (`WorldData8485_CupClubs`) in `rules/cup_clubs.json`;
+- no Copa: South America is not among its season countries (upstream `copa_in_world`), so
+  `season.json` has no Copa qualification, and the Copa appended to the career stays unplayed
+  (`World::is_played`).
+
 ## Checks
 
 Before a package is written it must be a valid world, with valid game data: rosters, pool and
@@ -193,7 +219,9 @@ does:
   may, so the check holds on any machine. When the cached completion is the one the digests
   know, the failure diffs against it line by line. After review,
   `OPENSWOS_BLESS=1 just test world_2627_digests` writes the digests again, and
-  `just world_complete_2627` the cache.
+  `just world_complete_2627` the cache;
+- Europe 1984-85's the same (`assets/WORLD_1984_85/completion.json`,
+  `OPENSWOS_BLESS=1 just test world_8485_digests`, `just world_complete_8485`).
 
 ## Tests
 
@@ -231,4 +259,15 @@ does:
   file for file, byte for byte (after an upstream bump that changes it,
   `just world_extract_9697_data`). Skipped without the oracle.
 - `tests/world_2627_digests.rs` (a process of its own): World 2026-27's completion is the one
+  its committed digests know. Skipped without the oracle or the network.
+- `tests/world_8485.rs`: Europe 1984-85's downloaded package is the pin's data. Skipped
+  without the network or the checkout.
+- `tests/world_8485_completed.rs` (a process of its own): Europe 1984-85 completed is a valid
+  world with valid game data (72 countries, 67 leagues, 38 rosters, a pool of 900; East
+  Germany a European country with its own league, the last of the season's 32 countries;
+  West Germany's adjective; the knockouts in the career, 32, 32 and 64 clubs, each one's
+  places and its holder; the Copa appended, unplayed; the national competitions' 2 points a
+  win, 24 World Cup teams, 3 cycles of 8 and 8 groups; the cup clubs of season countries).
+  Skipped without the oracle or the network.
+- `tests/world_8485_digests.rs` (a process of its own): Europe 1984-85's completion is the one
   its committed digests know. Skipped without the oracle or the network.

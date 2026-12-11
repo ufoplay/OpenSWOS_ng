@@ -9,6 +9,7 @@
 
 use openswos_test_utils::assets_path;
 use openswos_test_utils::fixtures::SidecarMode;
+use openswos_world_extract::commands::complete_2627;
 use openswos_world_extract::diff::{Digests, FilesDiff};
 use openswos_world_extract::output::{WORLD_2026_27_DIR, cache_dir};
 use openswos_world_package_resource::PackageFiles;
@@ -23,7 +24,7 @@ const DIGESTS: &str = "WORLD_2026_27/completion.json";
 fn world_2627_digests_know_the_completion() {
     let dir = tempfile::tempdir().expect("a temp dir");
     let out = dir.path().join("2026-27");
-    if completed(&out).is_none() {
+    if completed(complete_2627, &out).is_none() {
         return;
     }
     let fresh = PackageFiles::read_dir(&out).expect("the completion");

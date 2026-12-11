@@ -20,6 +20,10 @@ pub enum InstallError {
     /// team numbers).
     #[error("upstream halted installing the world: reason {0:#06X}")]
     Halted(u16),
+    /// The world has a table of this accessor's the reading does not read (upstream's
+    /// `World_…`).
+    #[error("the world's {0} is not read")]
+    Unread(&'static str),
 }
 
 /// What World 2026-27's baked install (upstream src/world_data.c) leaves in upstream's tables,
@@ -74,6 +78,79 @@ pub struct BakedWorld {
     pub states: Vec<BakedStates>,
     /// The other confederations' club cups, none for none.
     pub conti: Option<BakedConti>,
+    /// Its countries' cup clubs (`World_CupClubs`: a classic world's countries without groups),
+    /// by country.
+    pub cup_clubs: Vec<BakedGroups>,
+    /// Its European cups as knockouts (`World_EuropeKnockouts`: a classic world's), none for
+    /// none.
+    pub europe_knockouts: Option<BakedKnockouts>,
+    /// Its national competitions (`World_Nationals`: a classic world's), and what their
+    /// install leaves (`WorldNationals_Install`); none for none.
+    pub nationals: Option<(BakedNationals, NationalInstall)>,
+}
+
+/// A classic world's European cups as knockouts as upstream lists them (include/world_europe.h
+/// `WorldEuropeKO`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedKnockouts {
+    /// `cup`: the Champions', Cup Winners' and UEFA Cup's records, each with its `teams` clubs
+    /// (a list past 32 carried after the record).
+    pub cups: Vec<CupRecord>,
+    /// `places`, `count` of them: each country's number and its places in the three cups.
+    pub places: Vec<(u8, [u8; 3])>,
+}
+
+/// A classic world's national competitions as upstream lists them
+/// (include/world_nationals.h `WorldNationals`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedNationals {
+    /// `holder`: the World Cup's at the career's start.
+    pub holder: u16,
+    /// `points`: a win's.
+    pub points: u8,
+    /// `wcTeams`: the World Cup's.
+    pub world_cup_teams: u8,
+    /// `cycle`, `cycles` of them.
+    pub cycles: Vec<BakedNationalCycle>,
+}
+
+/// A cycle of a classic world's national competitions (include/world_nationals.h
+/// `WorldNatCycle`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedNationalCycle {
+    /// `wcHost`.
+    pub world_cup_host: u16,
+    /// `ecHost`.
+    pub championship_host: u16,
+    /// `wcq[8]`.
+    pub world_cup_groups: Vec<BakedNationalGroup>,
+    /// `ecq[8]`.
+    pub championship_groups: Vec<BakedNationalGroup>,
+    /// `directTeam`, `direct` of them.
+    pub direct: Vec<u16>,
+}
+
+/// A qualifying group of a cycle (include/world_nationals.h `WorldNatGroup`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BakedNationalGroup {
+    /// `places`: how many go through.
+    pub places: u8,
+    /// `team`, `teams` of them.
+    pub teams: Vec<u16>,
+}
+
+/// What a classic world's national competitions' install leaves (src/world_nationals.c
+/// `WorldNationals_Install`, over the compiled tables a world without national teams of its
+/// own keeps): the national teams' tables, and the World Cup's and the European
+/// Championship's formats.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NationalInstall {
+    /// The national coach's seasons' tables after it.
+    pub national: CompiledNational,
+    /// The World Cup's record (`_worldCup2`) after it.
+    pub world_cup: TournamentRecord,
+    /// The European Championship's record (`_europeanChampionships2`) after it.
+    pub championship: TournamentRecord,
 }
 
 /// The other confederations' club cups as upstream compiles them (src/world_data.c
@@ -800,20 +877,52 @@ pub fn competition_lists() -> Result<CompetitionLists, Unavailable> {
 pub fn world_2627() -> Result<BakedWorld, InstallError> {
     #[cfg(not(oracle_unavailable))]
     {
-        use std::sync::OnceLock;
-        static BAKED: OnceLock<Result<BakedWorld, u16>> = OnceLock::new();
-        BAKED
-            .get_or_init(|| {
-                let _held = crate::Oracle::lock();
-                let baked = crate::ffi::tables::install_world_2627();
-                crate::oracle::mark_world_installed();
-                baked
-            })
-            .clone()
-            .map_err(InstallError::Halted)
+        static BAKED: Installed = std::sync::OnceLock::new();
+        installed(&BAKED, crate::ffi::tables::install_world_2627)
     }
     #[cfg(oracle_unavailable)]
     {
         Err(InstallError::Unavailable(Unavailable))
     }
+}
+
+/// Europe 1984-85's baked install (upstream src/world_data_8485.c), then its national
+/// competitions' (src/world_nationals.c `WorldNationals_Install`), run once a process and
+/// remembered, as [`world_2627`]: a process runs one world's.
+///
+/// # Errors
+///
+/// [`InstallError`] without the checkout, when upstream halts, or when the world has tables
+/// the reading does not read.
+pub fn world_8485() -> Result<BakedWorld, InstallError> {
+    #[cfg(not(oracle_unavailable))]
+    {
+        static BAKED: Installed = std::sync::OnceLock::new();
+        installed(&BAKED, crate::ffi::classic_world::install_world_8485)
+    }
+    #[cfg(oracle_unavailable)]
+    {
+        Err(InstallError::Unavailable(Unavailable))
+    }
+}
+
+/// A world's install, remembered.
+#[cfg(not(oracle_unavailable))]
+type Installed = std::sync::OnceLock<Result<BakedWorld, InstallError>>;
+
+/// The world `install` installs, run once a process and remembered in `baked` (a second
+/// world's panics: [`crate::Oracle::lock`]).
+#[cfg(not(oracle_unavailable))]
+fn installed(
+    baked: &Installed,
+    install: fn() -> Result<BakedWorld, InstallError>,
+) -> Result<BakedWorld, InstallError> {
+    baked
+        .get_or_init(|| {
+            let _held = crate::Oracle::lock();
+            let baked = install();
+            crate::oracle::mark_world_installed();
+            baked
+        })
+        .clone()
 }

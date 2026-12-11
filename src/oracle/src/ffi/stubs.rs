@@ -88,6 +88,9 @@ pub(crate) const WORLD_9697: u32 = 0;
 /// Upstream's number of World 2026-27 (include/world.h `WORLD_2627`).
 pub(crate) const WORLD_2627: u32 = 1;
 
+/// Upstream's number of Europe 1984-85 (include/world.h `WORLD_8485`).
+pub(crate) const WORLD_8485: u32 = 2;
+
 /// The world `World_Current` answers (upstream src/world.c, which reads it from the settings).
 pub(crate) static mut WORLD: u32 = WORLD_9697;
 
@@ -206,6 +209,17 @@ pub(crate) extern "C-unwind" fn WorldPlayoff_StageEnded(
 /// off, none, as World 1996-97 (a test switches it on).
 pub(crate) static mut WORLD_2627_TABLES: bool = false;
 
+/// `call` while Europe 1984-85 is the world played (its install's process, [`WORLD`]), its
+/// accessors answering it; `none` otherwise.
+fn world_8485<T>(call: impl FnOnce() -> T, none: T) -> T {
+    // SAFETY: a plain read of a global the lock's holder owns.
+    if unsafe { WORLD } == WORLD_8485 {
+        call()
+    } else {
+        none
+    }
+}
+
 /// `call` with `World_Current` answering World 2026-27 when [`WORLD_2627_TABLES`] is on;
 /// `none` otherwise.
 fn world_2627<T>(call: impl FnOnce() -> T, none: T) -> T {
@@ -298,25 +312,29 @@ pub(crate) unsafe extern "C-unwind" fn World_Promedio(
     }
 }
 
-/// A classic world's national teams' cycles (src/world_baked.c `World_Nationals`): none, as the
-/// oracle's worlds have (World 1996-97's, World 2026-27's).
+/// A classic world's national teams' cycles (src/world_baked.c `World_Nationals`): Europe
+/// 1984-85's while it is the world played ([`WORLD_8485`]), else none (World 1996-97's, World
+/// 2026-27's).
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn World_Nationals() -> *const std::ffi::c_void {
-    std::ptr::null()
+pub(crate) extern "C-unwind" fn World_Nationals()
+-> *const super::bindings::world_data_8485_c::WorldNationals {
+    // SAFETY: the accessor answers its static table, or null.
+    world_8485(
+        || unsafe { super::bindings::world_data_8485_c::WorldData8485_Nationals() },
+        std::ptr::null(),
+    )
 }
 
-/// Whether a classic world's European knockouts are installed (src/world_europe.c
-/// `WorldEurope_Active`): none in the oracle's worlds.
+/// A classic world's European knockouts (src/world_baked.c `World_EuropeKnockouts`): Europe
+/// 1984-85's while it is the world played ([`WORLD_8485`]), else none.
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldEurope_Active() -> i32 {
-    0
-}
-
-/// A classic world's European knockouts (src/world_baked.c `World_EuropeKnockouts`): none in
-/// the oracle's worlds.
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn World_EuropeKnockouts() -> *const std::ffi::c_void {
-    std::ptr::null()
+pub(crate) extern "C-unwind" fn World_EuropeKnockouts()
+-> *const super::bindings::world_data_8485_c::WorldEuropeKO {
+    // SAFETY: the accessor answers its static table, or null.
+    world_8485(
+        || unsafe { super::bindings::world_data_8485_c::WorldData8485_EuropeKnockouts() },
+        std::ptr::null(),
+    )
 }
 
 /// A world's B teams' call-ups for one match back (src/bteam.c `BTeam_ReturnMatch`): none in
@@ -369,13 +387,6 @@ pub(crate) extern "C-unwind" fn Conti_SeasonEnd() {}
 /// `SuperCup_HoldersEnded`): none of the oracle's worlds' UEFA Super Cup.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn SuperCup_HoldersEnded(_champions: u16, _winners: u16, _uefa: u16) {}
-
-/// A classic world's European places of a country (src/world_europe.c `WorldEurope_Places`):
-/// none.
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldEurope_Places(_country: u8) -> *const u8 {
-    std::ptr::null()
-}
 
 /// A world's other confederations' cups' country's table at the season end (src/conti_season.c
 /// `Conti_Country`): none in the oracle's worlds' seasons the tests play.
@@ -470,12 +481,18 @@ pub(crate) unsafe extern "C-unwind" fn World_Cups(
     }
 }
 
-/// A classic world's country's cup clubs (src/world_data.c `World_CupClubs`): none here.
+/// A classic world's country's cup clubs (src/world_baked.c `World_CupClubs`): Europe
+/// 1984-85's while it is the world played ([`WORLD_8485`]), else none.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn World_CupClubs(
-    _country: u16,
+    country: u16,
 ) -> *const super::bindings::world_data_c::LeagueGroups {
-    std::ptr::null()
+    // SAFETY: the accessor answers its static table, or null; the two bindings' `LeagueGroups`
+    // are upstream's one struct.
+    world_8485(
+        || unsafe { super::bindings::world_data_8485_c::WorldData8485_CupClubs(country).cast() },
+        std::ptr::null(),
+    )
 }
 
 /// The team word of a country's slot (src/world.c `World_SlotTeam`): its second file's past
@@ -2217,10 +2234,6 @@ pub(crate) extern "C-unwind" fn CupD_ArrangeNextRound() {}
 
 /// See [`WorldPlayoff_ArrangeNextRound`].
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldEurope_RoundPlayed() {}
-
-/// See [`WorldPlayoff_ArrangeNextRound`].
-#[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldPlayoff_RoundSize() {}
 
 /// A world's own round names (src/world_cups.c, src/world_playoff.c): none here.
@@ -2313,11 +2326,6 @@ pub(crate) static mut _teamSelectionKeyCacheCount: u16 = 0;
 /// season's draw): no world here.
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn WorldCups_CupMade(_record: *const u8) {}
-
-/// A classic world's European cup just drawn (src/world_europe.c `WorldEurope_DrawMade`: no tie
-/// of one country's clubs): no world here.
-#[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldEurope_DrawMade(_comp_id: u8) {}
 
 /// Whether a world's Super Cup is the UEFA's (src/world_supercup.c `SuperCup_UefaTie`): no
 /// world here.

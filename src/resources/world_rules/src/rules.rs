@@ -7,8 +7,10 @@ use crate::calendar::Calendar;
 use crate::competition_classes::CompetitionClasses;
 use crate::continental_cups::ContinentalCups;
 use crate::country_details::CountryDetails;
+use crate::cup_clubs::CupClubs;
 use crate::draws::Draws;
 use crate::europe::Europe;
+use crate::european_knockouts::EuropeanKnockouts;
 use crate::file::{RulesFile, read, write};
 use crate::finance::Finance;
 use crate::fixtures::Fixtures;
@@ -17,6 +19,7 @@ use crate::league_phases::LeaguePhases;
 use crate::league_playoffs::LeaguePlayoffs;
 use crate::league_splits::LeagueSplits;
 use crate::match_rules::MatchRules;
+use crate::national_competitions::NationalCompetitions;
 use crate::national_cups::NationalCups;
 use crate::national_seasons::NationalSeasons;
 use crate::season::Season;
@@ -79,11 +82,17 @@ pub enum RulesFileKind {
     StateChampionships,
     /// `continental_cups.json`.
     ContinentalCups,
+    /// `european_knockouts.json`.
+    EuropeanKnockouts,
+    /// `national_competitions.json`.
+    NationalCompetitions,
+    /// `cup_clubs.json`.
+    CupClubs,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 27] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -108,6 +117,9 @@ impl RulesFileKind {
         Self::SuperCups,
         Self::StateChampionships,
         Self::ContinentalCups,
+        Self::EuropeanKnockouts,
+        Self::NationalCompetitions,
+        Self::CupClubs,
     ];
 
     /// Its file name in `rules/`.
@@ -138,6 +150,9 @@ impl RulesFileKind {
             Self::SuperCups => SuperCups::FILE_NAME,
             Self::StateChampionships => StateChampionships::FILE_NAME,
             Self::ContinentalCups => ContinentalCups::FILE_NAME,
+            Self::EuropeanKnockouts => EuropeanKnockouts::FILE_NAME,
+            Self::NationalCompetitions => NationalCompetitions::FILE_NAME,
+            Self::CupClubs => CupClubs::FILE_NAME,
         }
     }
 
@@ -209,6 +224,12 @@ pub struct Rules {
     pub state_championships: Option<StateChampionships>,
     /// `continental_cups.json` (optional: none, no other confederation's club cup).
     pub continental_cups: Option<ContinentalCups>,
+    /// `european_knockouts.json` (optional: none, the original's European qualification).
+    pub european_knockouts: Option<EuropeanKnockouts>,
+    /// `national_competitions.json` (optional: none, the game's own national competitions).
+    pub national_competitions: Option<NationalCompetitions>,
+    /// `cup_clubs.json` (optional: none, a country without groups plays its cups' lists).
+    pub cup_clubs: Option<CupClubs>,
 }
 
 impl Rules {
@@ -271,6 +292,13 @@ impl Rules {
             RulesFileKind::ContinentalCups => {
                 self.continental_cups = Some(read(bytes).map_err(error)?);
             }
+            RulesFileKind::EuropeanKnockouts => {
+                self.european_knockouts = Some(read(bytes).map_err(error)?);
+            }
+            RulesFileKind::NationalCompetitions => {
+                self.national_competitions = Some(read(bytes).map_err(error)?);
+            }
+            RulesFileKind::CupClubs => self.cup_clubs = Some(read(bytes).map_err(error)?),
         }
         Ok(())
     }
@@ -311,6 +339,9 @@ impl Rules {
             RulesFileKind::SuperCups => self.super_cups.as_ref().map(write),
             RulesFileKind::StateChampionships => self.state_championships.as_ref().map(write),
             RulesFileKind::ContinentalCups => self.continental_cups.as_ref().map(write),
+            RulesFileKind::EuropeanKnockouts => self.european_knockouts.as_ref().map(write),
+            RulesFileKind::NationalCompetitions => self.national_competitions.as_ref().map(write),
+            RulesFileKind::CupClubs => self.cup_clubs.as_ref().map(write),
         }
     }
 }

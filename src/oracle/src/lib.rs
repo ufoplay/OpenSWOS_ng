@@ -126,7 +126,7 @@ mod oracle {
     /// Whether a world's baked install ran in this process: it wrote 96/97's tables for good.
     static WORLD_INSTALLED: AtomicBool = AtomicBool::new(false);
 
-    /// Records that a world's baked install ran (`tables::world_2627`).
+    /// Records that a world's baked install ran (`tables::world_2627`, `tables::world_8485`).
     pub(crate) fn mark_world_installed() {
         WORLD_INSTALLED.store(true, Ordering::SeqCst);
     }
@@ -149,8 +149,8 @@ mod oracle {
         pub fn lock() -> Self {
             assert!(
                 !WORLD_INSTALLED.load(Ordering::SeqCst),
-                "upstream's globals hold World 2026-27's baked install: this process serves \
-                 nothing else (run it in a process of its own)"
+                "upstream's globals hold a world's baked install: this process serves nothing \
+                 else (run it in a process of its own)"
             );
             // A test that failed while holding it leaves nothing the reset does not undo.
             let held = LOCK.lock().unwrap_or_else(PoisonError::into_inner);

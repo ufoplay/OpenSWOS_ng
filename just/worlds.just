@@ -31,3 +31,9 @@ world_fetch_8485:
 [group('worlds')]
 world_complete_2627:
   {{WORLD_TOOL}} complete-2627
+
+
+# Completes Europe 1984-85 into target/cache/worlds/1984-85: its download over World 1996-97, its rules from its baked install (just upstream_fetch first; needs libclang)
+[group('worlds')]
+world_complete_8485:
+  {{WORLD_TOOL}} complete-8485

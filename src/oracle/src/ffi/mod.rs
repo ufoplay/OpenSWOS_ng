@@ -8,6 +8,7 @@ mod appended;
 pub(crate) mod b_team;
 pub(crate) mod calendar;
 pub(crate) mod career;
+pub(crate) mod classic_world;
 pub(crate) mod conti;
 pub(crate) mod conti_save;
 pub(crate) mod conti_season;
@@ -126,6 +127,16 @@ mod bindings {
     /// src/world_data.c: World 2026-27's baked tables.
     pub(crate) mod world_data_c {
         include!(concat!(env!("OUT_DIR"), "/world_data_c.rs"));
+    }
+
+    /// src/world_data_8485.c: Europe 1984-85's baked tables.
+    pub(crate) mod world_data_8485_c {
+        include!(concat!(env!("OUT_DIR"), "/world_data_8485_c.rs"));
+    }
+
+    /// src/world_europe.c: a classic world's European cups as knockouts.
+    pub(crate) mod world_europe_c {
+        include!(concat!(env!("OUT_DIR"), "/world_europe_c.rs"));
     }
 
     /// src/rnc.c: the RNC unpacker.
@@ -726,7 +737,6 @@ pub(crate) fn reset() {
     black_box(stubs::VerifyTeamLoaded as extern "C-unwind" fn(_) -> _);
     black_box(stubs::SuperCup_UefaTie as extern "C-unwind" fn() -> _);
     black_box(stubs::WorldCups_CupMade as extern "C-unwind" fn(_));
-    black_box(stubs::WorldEurope_DrawMade as extern "C-unwind" fn(_));
     black_box(stubs::LeaguePhase_StageDays as extern "C-unwind" fn(_, _, _) -> _);
     black_box(stubs::States_StageDays as extern "C-unwind" fn(_, _, _) -> _);
     black_box(stubs::LeaguePhase_StageStart as extern "C-unwind" fn());
@@ -766,7 +776,6 @@ pub(crate) fn reset() {
     black_box(stubs::WorldPlayoff_ArrangeNextRound as extern "C-unwind" fn());
     black_box(stubs::WorldCups_ArrangeNextRound as extern "C-unwind" fn());
     black_box(stubs::CupD_ArrangeNextRound as extern "C-unwind" fn());
-    black_box(stubs::WorldEurope_RoundPlayed as extern "C-unwind" fn());
     black_box(stubs::WorldPlayoff_RoundSize as extern "C-unwind" fn());
     black_box(stubs::WorldPlayoff_StageTitle as extern "C-unwind" fn(_) -> _);
     black_box(stubs::WorldPlayoff_WinnerOf as unsafe extern "C-unwind" fn(_, _, _) -> _);

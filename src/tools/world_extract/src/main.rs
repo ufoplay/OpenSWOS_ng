@@ -1,13 +1,15 @@
 //! `world_extract`: builds the world packages (docs/PLAN.md §5.2). Run it through `just`:
 //! `just world_extract_9697 <game_dir>`, `just world_extract_9697_data`,
-//! `just world_fetch_2627`, `just world_complete_2627`, `just world_fetch_8485`.
+//! `just world_fetch_2627`, `just world_complete_2627`, `just world_fetch_8485`,
+//! `just world_complete_8485`.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use openswos_world_extract::commands::{
-    assemble_9697, complete_2627, describe_fetched, extract_9697, fetch_2627, fetch_8485,
+    assemble_9697, complete_2627, complete_8485, describe_fetched, extract_9697, fetch_2627,
+    fetch_8485,
 };
 use openswos_world_extract::error::ExtractError;
 
@@ -40,6 +42,10 @@ enum Command {
     /// Download Europe 1984-85's package and check it against the upstream pin.
     #[command(name = "fetch-8485")]
     Fetch8485,
+    /// Complete Europe 1984-85: its download over World 1996-97, its rules from its baked
+    /// install (the oracle).
+    #[command(name = "complete-8485")]
+    Complete8485(ExtractArgs),
 }
 
 #[derive(Debug, Args)]
@@ -56,7 +62,8 @@ struct AssembleArgs {
 #[derive(Debug, Args)]
 struct ExtractArgs {
     /// A new or empty folder to write the package into (default, replaced: data/worlds/1996-97
-    /// for extract-9697, target/cache/worlds/2026-27 for complete-2627).
+    /// for extract-9697, target/cache/worlds/2026-27 for complete-2627,
+    /// target/cache/worlds/1984-85 for complete-8485).
     #[arg(long)]
     out: Option<PathBuf>,
 }
@@ -88,5 +95,8 @@ fn run(cli: Cli) -> Result<String, ExtractError> {
             complete_2627(args.out.as_deref()).map(|completed| completed.to_string())
         }
         Command::Fetch8485 => fetch_8485().map(|fetched| describe_fetched(&fetched)),
+        Command::Complete8485(args) => {
+            complete_8485(args.out.as_deref()).map(|completed| completed.to_string())
+        }
     }
 }

@@ -17,6 +17,9 @@ pub const WORLD_1996_97_DIR: &str = "1996-97";
 /// World 2026-27's folder, under [`WORLDS_DIR`].
 pub const WORLD_2026_27_DIR: &str = "2026-27";
 
+/// Europe 1984-85's completed package's folder in `target/cache/worlds/`.
+pub const WORLD_1984_85_DIR: &str = "1984-85";
+
 /// What is appended to a folder's name to stage the package that replaces it.
 const STAGING_SUFFIX: &str = ".new";
 

@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::{CountriesFile, SymbolId};
 use openswos_oracle::tables::{
-    BakedBenches, BakedGroups, BakedPlayoffs, BakedPromedio, BakedSplit, BakedUefaSeeds, BakedWorld,
+    BakedBenches, BakedGroups, BakedKnockouts, BakedNationalGroup, BakedNationals, BakedPlayoffs,
+    BakedPromedio, BakedSplit, BakedUefaSeeds, BakedWorld,
 };
 use openswos_team_json_resource::TeamJsonDocument;
 use openswos_world_package_resource::TEAMS_FOLDER;
@@ -19,12 +20,15 @@ use openswos_world_rules_resource::{
     TodaysNames,
 };
 use openswos_world_rules_resource::{
+    CompetitionCycle, CupClubs, CycleGroup, DivisionBench, EuropeanKnockouts, KnockoutPlaces,
+    NationalCompetitions, TitleBench,
+};
+use openswos_world_rules_resource::{
     ContestNames, FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePhases,
     LeaguePlayoffs, PhaseContest, PlayOffTexts, PlayoffContests, PlayoffLeague, PromedioClub,
     SecondTeam, TeamPool, TeamPools, TieContest, UefaAssociation, UefaClub, UefaSeeds, WinnersLine,
     WinnersSource,
 };
-use openswos_world_rules_resource::{DivisionBench, TitleBench};
 
 use super::GLOBAL_TEAM_NUMBERS;
 use super::continental_cups::continental_cups;
@@ -35,11 +39,38 @@ use crate::error::ExtractError;
 use crate::extract::{OWN_COUNTRY_FIRST, country_detail};
 use crate::schedules::schedules;
 
-/// The year World 2026-27's first season starts (upstream src/world.c
-/// `kFirstYear[WORLD_2627]`: a `static` table the oracle cannot link).
-pub(crate) const FIRST_YEAR_2627: u16 = 2026;
+/// What upstream keeps in code of a completed world, by world: its first season's year, whether
+/// it plays long benches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorldFacts {
+    /// The year its first season starts (upstream src/world.c `kFirstYear`: a `static` table
+    /// the oracle cannot link).
+    pub first_year: u16,
+    /// Whether it plays long benches (src/long_bench.c `world_benches`: World 2026-27 alone).
+    pub long_benches: bool,
+}
 
-/// World 2026-27's European cups: its league phases' records, its career index's first three
+/// World 2026-27's.
+pub const WORLD_2627_FACTS: WorldFacts = WorldFacts {
+    first_year: 2026,
+    long_benches: true,
+};
+
+/// Europe 1984-85's.
+pub const WORLD_8485_FACTS: WorldFacts = WorldFacts {
+    first_year: 1984,
+    long_benches: false,
+};
+
+/// The first year from which a world's national teams take today's names on load (upstream
+/// src/teams.c `LoadTeamFile`: `World_FirstYear() >= 2019`).
+const TODAYS_NAMES_FROM: u16 = 2019;
+
+/// The country a world of its own countries must play for the Copa Libertadores to be played:
+/// Brazil, the Copa's third (src/career_copa.c `copa_in_world`: `s_copaEligibleMaster[2]`).
+const COPA_WORLD_COUNTRY: u8 = 46;
+
+/// A world's European cups as league phases: their records, its career index's first three
 /// (upstream `kWorld2627LeaguePhases`, `_euroCupCopy`'s, `_cupWinnersCupCopy`'s, `_uefaCupCopy`'s
 /// contests).
 const EUROPEAN_CUPS: [&str; 3] = [
@@ -98,12 +129,12 @@ const RULES_ON: RuleSettings = RuleSettings {
     goalkeeper_injuries: true,
 };
 
-/// World 2026-27's match rules: the SWOS 96/97 Mod's (src/world_rules.c, every world but
-/// 96/97), its career's stoppage time today's (its first year past 2000), every other game's
-/// 1996-97's, each rule on by default.
-fn match_rules() -> MatchRules {
+/// A world's match rules: the SWOS 96/97 Mod's (src/world_rules.c, every world but 96/97), its
+/// career's stoppage time today's when its first year (`first_year`) is past 2000, else
+/// 1996-97's as every other game's, each rule on by default.
+fn match_rules(first_year: u16) -> MatchRules {
     MatchRules {
-        career_stoppage: if FIRST_YEAR_2627 >= TODAYS_STOPPAGE_FROM {
+        career_stoppage: if first_year >= TODAYS_STOPPAGE_FROM {
             ERA_TODAY
         } else {
             ERA_1996
@@ -186,8 +217,7 @@ const FINANCE_ON: FinanceSettings = FinanceSettings {
     financial_fair_play: true,
 };
 
-/// World 2026-27's club money: the SWOS 96/97 Mod's (src/world_finance.c, every world but
-/// 96/97).
+/// A world's club money: the SWOS 96/97 Mod's (src/world_finance.c, every world but 96/97).
 fn finance() -> Finance {
     Finance {
         tv_base: TV_BASE.to_vec(),
@@ -199,7 +229,7 @@ fn finance() -> Finance {
     }
 }
 
-/// World 2026-27's national teams renamed on load: its first year is past 2019 (upstream
+/// A world's national teams renamed on load, its first year past 2019 (upstream
 /// `LoadTeamFile`'s `World_FirstYear() >= 2019`), each national teams' file's.
 fn todays_names() -> TodaysNames {
     TodaysNames {
@@ -245,23 +275,46 @@ fn guest_files(
         .collect()
 }
 
-/// World 2026-27's rules: its first year; each country of `countries`' details and the team
-/// files' bases as its baked install leaves them, the national files grown to its rosters'
-/// (`teams`); its season end's countries; its round robins as the install leaves them, and the
+/// What a world's completion reads besides its install: its season's facts upstream keeps in
+/// code, the ids its records take, its national coach's seasons.
+#[derive(Debug, Clone)]
+pub(super) struct WorldInputs<'a> {
+    /// Its facts.
+    pub(super) facts: &'a WorldFacts,
+    /// The ids of `continental_record`'s records among its records (the continental class's).
+    pub(super) continental: Vec<SymbolId>,
+    /// Its own draws, as upstream picks them by id among its records.
+    pub(super) draws: Draws,
+    /// The ids of its European knockouts' records, upstream's table's names (none for none).
+    pub(super) knockouts: &'a [SymbolId],
+    /// Its national coach's seasons, when the compiled tables are its own (a world of no national
+    /// teams of its own, upstream's install over them); none, the base's.
+    pub(super) national: Option<NationalSeasons>,
+}
+
+/// A world's rules: its first year; each country of `countries`' details and the team files'
+/// bases as its baked install leaves them, the national files grown to its rosters' (`teams`);
+/// its season end's countries, its European cups (its league phases', its knockouts', else
+/// `base`'s), the Copa when it plays it; its round robins as the install leaves them, and the
 /// competitions that play their own, as in `base` (upstream picks them by competition id in
 /// every world); its texts and its classes as `base`'s (upstream's compiled strings and lists,
 /// which name 96/97's records and copies: the world keeps them), its finals' qualifiers as
-/// `base`'s, `continental_record`'s ids
-/// among its records (`continental`) joining the continental class; its own draws as upstream
-/// picks them by id among its records (`draws`).
-pub(super) fn world_2627(
+/// `base`'s, the continental records joining the continental class; its own draws; and every
+/// other table its install leaves, none where it leaves none.
+pub(super) fn world(
     countries: &CountriesFile,
     teams: &BTreeMap<String, TeamJsonDocument>,
     baked: &BakedWorld,
     base: &Rules,
-    continental: Vec<SymbolId>,
-    draws: Draws,
+    inputs: WorldInputs<'_>,
 ) -> Result<Rules, ExtractError> {
+    let WorldInputs {
+        facts,
+        continental,
+        draws,
+        knockouts,
+        national,
+    } = inputs;
     let competition_schedules = base
         .fixtures
         .as_ref()
@@ -287,9 +340,19 @@ pub(super) fn world_2627(
         .end;
     let mut bases = baked.bases.clone();
     fit_national_files(&mut bases, |file| national_count(teams, file))?;
+    let european_cups: Option<Vec<SymbolId>> = if baked.league_phases {
+        Some(EUROPEAN_CUPS.map(|cup| SymbolId(cup.to_owned())).to_vec())
+    } else if knockouts.is_empty() {
+        None
+    } else {
+        Some(knockouts.to_vec())
+    };
+    let plays_copa = baked.conti.is_none()
+        && (baked.season_countries.is_empty()
+            || baked.season_countries.contains(&COPA_WORLD_COUNTRY));
     Ok(Rules {
         calendar: Some(Calendar {
-            first_year: FIRST_YEAR_2627,
+            first_year: facts.first_year,
         }),
         country_details: Some(country_details(countries, baked)?),
         team_files: Some(TeamFiles {
@@ -304,7 +367,7 @@ pub(super) fn world_2627(
                 .collect(),
             squad_numbers: baked.squad_numbers,
             national_files: SAVES_NATIONAL_FILES,
-            todays_names: Some(todays_names()),
+            todays_names: (facts.first_year >= TODAYS_NAMES_FROM).then(todays_names),
             guest_files: guest_files(countries, baked)?,
         }),
         season: Some(Season {
@@ -316,14 +379,20 @@ pub(super) fn world_2627(
                     .map(TeamFileNumber)
                     .collect(),
                 own_country_first: OWN_COUNTRY_FIRST,
-                // Its other confederations' cups take the Copa's place (conti_season.c
-                // `Conti_ReplacesCopa`).
-                copa: None,
-                // Its European cups play league phases (league_phase.c), their qualification the
-                // components'; the original's seed groups are still drawn (upstream's compiled
-                // tables, the same in every world: `Career_PrepareEuropeanCupQualificationState`).
+                // Other confederations' cups take the Copa's place (conti_season.c
+                // `Conti_ReplacesCopa`), and a world of its own countries plays it only with
+                // South America in it (career_copa.c `copa_in_world`).
+                copa: if plays_copa {
+                    base_end.copa.clone()
+                } else {
+                    None
+                },
+                // Its European cups' records (its league phases', league_phase.c; its knockouts',
+                // world_europe.c), their qualification the components'; the original's seed groups
+                // are still drawn (upstream's compiled tables, the same in every world:
+                // `Career_PrepareEuropeanCupQualificationState`).
                 european: base_end.european.as_ref().map(|base| EuropeanEnd {
-                    cups: EUROPEAN_CUPS.map(|cup| SymbolId(cup.to_owned())).to_vec(),
+                    cups: european_cups.unwrap_or_else(|| base.cups.clone()),
                     seeds: base.seeds.clone(),
                 }),
                 // Its finals' qualifiers as `base`'s (upstream's compiled lists, which name 96/97's
@@ -340,10 +409,16 @@ pub(super) fn world_2627(
         strings: Some(strings),
         competition_classes: Some(classes),
         draws: Some(draws),
-        league_splits: Some(league_splits(&baked.league_splits)?),
-        league_playoffs: Some(league_playoffs(&baked.league_playoffs, &baked.promedio)?),
-        league_groups: Some(league_groups(&baked.league_groups)?),
-        team_pools: Some(TeamPools {
+        league_splits: (!baked.league_splits.is_empty())
+            .then(|| league_splits(&baked.league_splits))
+            .transpose()?,
+        league_playoffs: (!baked.league_playoffs.is_empty())
+            .then(|| league_playoffs(&baked.league_playoffs, &baked.promedio))
+            .transpose()?,
+        league_groups: (!baked.league_groups.is_empty())
+            .then(|| league_groups(&baked.league_groups))
+            .transpose()?,
+        team_pools: (!baked.team_pools.is_empty()).then(|| TeamPools {
             pools: baked
                 .team_pools
                 .iter()
@@ -358,26 +433,86 @@ pub(super) fn world_2627(
         league_phases: baked.league_phases.then(league_phases),
         national_cups: None,
         uefa_seeds: baked.uefa_seeds.as_ref().map(uefa_seeds),
-        // The base's national coach's seasons, its own national teams all counted and drawn
-        // among (upstream's loader: `_numNationalTeams` and `_natTeamsRandLimit2` its records').
-        national_seasons: base
-            .national_seasons
-            .clone()
-            .map(|seasons| NationalSeasons {
-                counted: None,
-                drawn: None,
-                ..seasons
-            }),
-        // Its first season's foreign clubs its league phases' (a component's): no files.
+        // A world of national teams of its own: the base's national coach's seasons, its own
+        // national teams all counted and drawn among (upstream's loader: `_numNationalTeams` and
+        // `_natTeamsRandLimit2` its records'); else the compiled tables', as its install leaves
+        // them.
+        national_seasons: match national {
+            Some(seasons) => Some(seasons),
+            None => base
+                .national_seasons
+                .clone()
+                .map(|seasons| NationalSeasons {
+                    counted: None,
+                    drawn: None,
+                    ..seasons
+                }),
+        },
+        // Its first season's foreign clubs its European cups' lists (a component's): no files.
         europe: None,
-        match_rules: Some(match_rules()),
+        match_rules: Some(match_rules(facts.first_year)),
         finance: Some(finance()),
-        benches: Some(benches(&baked.benches)),
+        benches: facts.long_benches.then(|| benches(&baked.benches)),
         simulated_cups: simulated_cups(baked.level_cup.as_ref())?,
         super_cups: super_cups(&baked.super_cups)?,
         state_championships: state_championships(&baked.states)?,
         continental_cups: continental_cups(baked.conti.as_ref())?,
+        european_knockouts: baked.europe_knockouts.as_ref().map(european_knockouts),
+        national_competitions: baked
+            .nationals
+            .as_ref()
+            .map(|(nationals, _)| national_competitions(nationals)),
+        cup_clubs: (!baked.cup_clubs.is_empty())
+            .then(|| league_groups(&baked.cup_clubs))
+            .transpose()?
+            .map(|groups| CupClubs {
+                countries: groups.leagues,
+            }),
     })
+}
+
+/// A world's European knockouts' places (`WorldEuropeKO.places`), in its order.
+fn european_knockouts(baked: &BakedKnockouts) -> EuropeanKnockouts {
+    EuropeanKnockouts {
+        places: baked
+            .places
+            .iter()
+            .map(|&(country, places)| KnockoutPlaces {
+                country: TeamFileNumber(country),
+                places,
+            })
+            .collect(),
+    }
+}
+
+/// A world's national competitions (`WorldNationals`): its holder, points and World Cup's
+/// teams, each cycle's hosts, groups and direct qualifiers.
+fn national_competitions(baked: &BakedNationals) -> NationalCompetitions {
+    let groups = |groups: &[BakedNationalGroup]| -> Vec<CycleGroup> {
+        groups
+            .iter()
+            .map(|group| CycleGroup {
+                places: group.places,
+                teams: group.teams.clone(),
+            })
+            .collect()
+    };
+    NationalCompetitions {
+        holder: baked.holder,
+        points_for_win: baked.points,
+        world_cup_teams: baked.world_cup_teams,
+        cycles: baked
+            .cycles
+            .iter()
+            .map(|cycle| CompetitionCycle {
+                world_cup_host: cycle.world_cup_host,
+                championship_host: cycle.championship_host,
+                world_cup_groups: groups(&cycle.world_cup_groups),
+                championship_groups: groups(&cycle.championship_groups),
+                direct: cycle.direct.clone(),
+            })
+            .collect(),
+    }
 }
 
 /// A baked division's byte of its country's own bench (include/long_bench.h `LongBenchDiv`'s
@@ -847,6 +982,31 @@ mod tests {
         SymbolId(text.to_owned())
     }
 
+    /// World 2026-27's rules of `countries`, `teams`, `baked`, `base`, `continental` and
+    /// `draws`: no knockouts, no national tables of its own.
+    fn world_2627(
+        countries: &CountriesFile,
+        teams: &BTreeMap<String, TeamJsonDocument>,
+        baked: &BakedWorld,
+        base: &Rules,
+        continental: Vec<SymbolId>,
+        draws: Draws,
+    ) -> Result<Rules, ExtractError> {
+        world(
+            countries,
+            teams,
+            baked,
+            base,
+            WorldInputs {
+                facts: &WORLD_2627_FACTS,
+                continental,
+                draws,
+                knockouts: &[],
+                national: None,
+            },
+        )
+    }
+
     fn baked(countries: Vec<(u8, CountryEntry)>) -> BakedWorld {
         BakedWorld {
             bases: bases(),
@@ -907,6 +1067,9 @@ mod tests {
             super_cups: Vec::new(),
             states: Vec::new(),
             conti: None,
+            cup_clubs: Vec::new(),
+            europe_knockouts: None,
+            nationals: None,
             promedio: vec![(
                 47,
                 vec![BakedPromedio {
@@ -1057,6 +1220,9 @@ mod tests {
             super_cups: None,
             state_championships: None,
             continental_cups: None,
+            european_knockouts: None,
+            national_competitions: None,
+            cup_clubs: None,
         }
     }
 

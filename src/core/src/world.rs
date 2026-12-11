@@ -847,6 +847,9 @@ impl World {
 struct Parts<'a> {
     /// Its career index.
     career: &'a [CareerContest],
+    /// The competitions of its career contests that no rule qualifies clubs for
+    /// ([`unqualified`]).
+    unqualified: &'a [CompetitionRef],
     /// Its country tables.
     tables: &'a [CountryTable],
     /// Its qualifying groups.
@@ -861,6 +864,7 @@ struct Parts<'a> {
 /// what the leagues among them lead to, until nothing more is reached.
 fn played(parts: &Parts<'_>) -> BTreeSet<CompetitionRef> {
     let mut played = named(parts.career, parts.tables, parts.groups);
+    played.retain(|competition| !parts.unqualified.contains(competition));
     let mut blocks = BTreeSet::new();
     loop {
         let mut reached = Vec::new();
@@ -898,6 +902,23 @@ fn played(parts: &Parts<'_>) -> BTreeSet<CompetitionRef> {
             return played;
         }
     }
+}
+
+/// The competitions of the contests appended to the career index (`appended`, from
+/// `rules/competition_classes.json`) that the season's rules (`end`) qualify no clubs for: the
+/// world never plays them. Faithful to the original: upstream appends the Copa Libertadores to
+/// every world's career index, and plays it only when the world qualifies clubs for it
+/// (`Career_CopaWorkingCopy`, src/career_copa.c, has no copy when a world's own cups replace it
+/// or South America is not in the world).
+fn unqualified(appended: &[SymbolId], end: Option<&SeasonEnd>, ids: &Ids) -> Vec<CompetitionRef> {
+    let qualified = end
+        .and_then(|end| end.copa.as_ref())
+        .map(|copa| &copa.competition);
+    appended
+        .iter()
+        .filter(|id| Some(*id) != qualified)
+        .filter_map(|id| competition_ref(ids, id))
+        .collect()
 }
 
 /// The competitions `career`, `tables` and `groups` name.
@@ -1028,8 +1049,14 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         uefa_seeds::uefa_seeds(rules.uefa_seeds, (&countries, &team_numbering), problems);
     let (leagues, league_blocks) = (leagues?, league_blocks?);
     let (cups, tournaments) = (cups?, tournaments?);
+    let unqualified = unqualified(
+        &rules.competition_classes.appended_contests,
+        season_end.as_ref(),
+        &ids,
+    );
     let played = played(&Parts {
         career: &career,
+        unqualified: &unqualified,
         tables: &country_tables,
         groups: &qualifying_groups,
         leagues: &leagues,
@@ -1646,6 +1673,38 @@ mod tests {
             .competition(&id("_cupWinnersCup"))
             .expect("still a record");
         assert!(!world.is_played(cup));
+    }
+
+    #[test]
+    fn an_appended_contest_is_played_only_when_the_rules_qualify_clubs_for_it() {
+        let appended = |copa: Option<CopaQualifying>| {
+            let mut package = package_with(&[
+                ("career.json", r#""count": 3"#, r#""count": 2"#),
+                (
+                    "career.json",
+                    r#"{"competition": "_euroCup", "competition_copy": "_euroCupCopy"},"#,
+                    "",
+                ),
+            ]);
+            let rules = &mut package.rules;
+            let classes = rules.competition_classes.as_mut().expect("classes");
+            classes.appended_contests = vec![id("_euroCup")];
+            rules.season.as_mut().expect("a season").end.copa = copa;
+            let world = World::from_package(&package).expect("a valid world");
+            let cup = world.competition(&id("_euroCup")).expect("a record");
+            (world.is_played(cup), world.career_contest(&id("_euroCup")))
+        };
+        assert_eq!(
+            appended(None),
+            (false, Some(1)),
+            "still in the career index"
+        );
+        let copa = CopaQualifying {
+            competition: id("_euroCup"),
+            countries: Vec::new(),
+            entrants: 0,
+        };
+        assert_eq!(appended(Some(copa)), (true, Some(1)));
     }
 
     #[test]

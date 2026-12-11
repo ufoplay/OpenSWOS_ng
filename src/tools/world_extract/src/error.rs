@@ -122,6 +122,15 @@ pub enum ExtractError {
     /// A new country of the world without its roster.
     #[error("the world brings country {0} but no roster of it")]
     NoTeamFile(u8),
+    /// A record a world's install writes is not in its competitions.
+    #[error("the record {0} the world's install writes is not in its competitions")]
+    NoRecord(&'static str),
+    /// A world's European knockouts' records and their ids out of step.
+    #[error("the world's {0} European knockouts' records and {1} ids do not match")]
+    KnockoutsOutOfStep(usize, usize),
+    /// A row of upstream's table of a world's European knockouts that does not read.
+    #[error("upstream's table of the European knockouts: a row that does not read: {0}")]
+    KnockoutRow(String),
     /// A team file of the world's own whose path is not a roster's (`teams/<NAME>.json`).
     #[error("upstream's team file {number} is {path}, not a roster in teams/")]
     NotARoster {

@@ -33,6 +33,8 @@ pub struct WorldSource {
     /// Its function that returns the fingerprint (upstream `World_DataFingerprint` answers
     /// with it in the world).
     pub fingerprint_function: &'static str,
+    /// What its tables' names begin with (`kWorld2627Cups`, `&kWorld2627_italianCup`).
+    pub prefix: &'static str,
 }
 
 /// World 2026-27.
@@ -40,6 +42,7 @@ pub const WORLD_2627: WorldSource = WorldSource {
     package: WORLD_2627_PACKAGE,
     tables: WORLD_DATA_SOURCE,
     fingerprint_function: "WorldData2627_DataFingerprint",
+    prefix: "kWorld2627",
 };
 
 /// Europe 1984-85 (D10).
@@ -47,6 +50,7 @@ pub const WORLD_8485: WorldSource = WorldSource {
     package: WORLD_8485_PACKAGE,
     tables: "src/world_data_8485.c",
     fingerprint_function: "WorldData8485_DataFingerprint",
+    prefix: "kWorld8485",
 };
 
 /// A world's package, downloaded and checked.

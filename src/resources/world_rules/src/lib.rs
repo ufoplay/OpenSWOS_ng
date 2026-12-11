@@ -7,8 +7,10 @@ pub mod calendar;
 pub mod competition_classes;
 pub mod continental_cups;
 pub mod country_details;
+pub mod cup_clubs;
 pub mod draws;
 pub mod europe;
+pub mod european_knockouts;
 pub mod file;
 pub mod finance;
 pub mod fixtures;
@@ -17,6 +19,7 @@ pub mod league_phases;
 pub mod league_playoffs;
 pub mod league_splits;
 pub mod match_rules;
+pub mod national_competitions;
 pub mod national_cups;
 pub mod national_seasons;
 pub mod rules;
@@ -39,10 +42,12 @@ pub use continental_cups::{
     TieLevel,
 };
 pub use country_details::{CountryDetail, CountryDetails};
+pub use cup_clubs::CupClubs;
 pub use draws::{
     BestPlaced, Draws, OwnDraw, Pattern, REGION_WEIGHTS, Ranking, RegionWeights, StageDraw,
 };
 pub use europe::{Europe, FirstSeasonFile};
+pub use european_knockouts::{EuropeanKnockouts, KNOCKOUT_CUPS, KnockoutPlaces};
 pub use file::{RulesFile, read, write};
 pub use finance::{CupPrizes, Finance, FinanceSettings};
 pub use fixtures::{CompetitionSchedule, Fixtures, Schedule};
@@ -54,6 +59,7 @@ pub use league_playoffs::{
 };
 pub use league_splits::{LeagueSplit, LeagueSplits, PointsRule, SplitGroup, SplitPair, SplitStage};
 pub use match_rules::{MatchRules, RuleSettings, StoppageEra};
+pub use national_competitions::{CompetitionCycle, CycleGroup, NationalCompetitions};
 pub use national_cups::{NationalCup, NationalCups};
 pub use national_seasons::{
     ContinentalCompetitions, GroupedCompetitions, NationalCycle, NationalFriendlies,

@@ -10,13 +10,14 @@ use super::bindings::{
     swos_amiga_data_imports_c, swos_amiga_ptr_imports_c, swos_amiga_strings_c,
     swos_data_bulk_imports_c, world_benches_c, world_data_c,
 };
+use super::classic_world;
 use super::stubs::{self, LIST_END};
 use crate::tables::{
     BakedBenches, BakedConti, BakedContiCup, BakedGroups, BakedLevelCup, BakedPlayoffs, BakedPool,
     BakedPromedio, BakedSplit, BakedStateContest, BakedStates, BakedSuperCup, BakedUefaSeeds,
     BakedWorld, CompetitionBase, CompetitionLists, CompiledNational, CompiledString, CountryEntry,
-    CupRecord, DefaultNames, DrawTables, FixtureSchedule, ListedRecord, TournamentRecord,
-    WorldCupEntry,
+    CupRecord, DefaultNames, DrawTables, FixtureSchedule, InstallError, ListedRecord,
+    TournamentRecord, WorldCupEntry,
 };
 
 /// The entries of `_countriesTable` (src/strings_data.c).
@@ -97,7 +98,7 @@ pub(crate) fn season_countries() -> Vec<u8> {
 /// Points `_fixtureSchedulePtrTable` at the original's round robins, as upstream's data
 /// section does (src/swos_amiga_ptr_imports.c): a world's install may have pointed its odd
 /// ones at its rounds.
-fn point_at_original_schedules() {
+pub(crate) fn point_at_original_schedules() {
     macro_rules! originals {
         ($($table:ident),+ $(,)?) => {
             [$((&raw const fixture_data_c::$table).cast::<u8>()),+]
@@ -134,7 +135,7 @@ fn point_at_original_schedules() {
 
 /// The round robins `_fixtureSchedulePtrTable` points at, each with whether it plays real
 /// rounds (`FixtureRounds_Real`).
-fn schedules() -> Vec<FixtureSchedule> {
+pub(crate) fn schedules() -> Vec<FixtureSchedule> {
     // SAFETY: a plain read of a global the lock's holder owns; each entry points at a table of
     // `teams * (teams - 1)` bytes (the original's, or `FixtureRounds_Install`'s rounds).
     let table = unsafe { swos_amiga_ptr_imports_c::_fixtureSchedulePtrTable };
@@ -353,13 +354,14 @@ pub(crate) fn competition_lists() -> CompetitionLists {
 /// leaves: the team files' bases, the countries' table, and its accessors' answers. The
 /// install writes 96/97's globals for good: the caller runs it once a process. Upstream's halt
 /// (a world past the global team numbers) is its reason code.
-pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
+pub(crate) fn install_world_2627() -> Result<BakedWorld, InstallError> {
     // SAFETY: a plain write to a global the lock's holder owns.
     unsafe { stubs::WORLD = stubs::WORLD_2627 };
     point_at_original_schedules();
     // SAFETY: the install writes upstream's tables within their sizes; its externs are the
     // compiled data's and the stubs.
-    super::halting(|| unsafe { world_data_c::WorldData2627_InstallBaked() })?;
+    super::halting(|| unsafe { world_data_c::WorldData2627_InstallBaked() })
+        .map_err(InstallError::Halted)?;
     let countries = (0..=u8::MAX)
         .filter_map(|number| country(usize::from(number)).map(|entry| (number, entry)))
         .collect();
@@ -398,6 +400,19 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
         .collect();
     // SAFETY: a plain read of a global the lock's holder owns.
     let league_phases = unsafe { stubs::LEAGUE_PHASES };
+    // SAFETY: the accessors answer their static tables, or null.
+    let (cup_clubs, europe_knockouts, nationals) = unsafe {
+        (
+            classic_world::cup_clubs(|country| world_data_c::WorldData2627_CupClubs(country)),
+            classic_world::knockouts(world_data_c::WorldData2627_EuropeKnockouts()),
+            classic_world::nationals(world_data_c::WorldData2627_Nationals()),
+        )
+    };
+    // (Their install, `WorldNationals_Install`, runs on Europe 1984-85's alone: the oracle's
+    // `World_Nationals`.)
+    if nationals.is_some() {
+        return Err(InstallError::Unread("national competitions"));
+    }
     Ok(BakedWorld {
         bases: team_file_bases().to_vec(),
         countries,
@@ -420,6 +435,9 @@ pub(crate) fn install_world_2627() -> Result<BakedWorld, u16> {
         super_cups: super_cups(),
         states: states(),
         conti: conti(),
+        cup_clubs,
+        europe_knockouts,
+        nationals: None,
     })
 }
 
@@ -703,6 +721,14 @@ pub(crate) fn benches() -> BakedBenches {
     }
 }
 
+/// No long benches (a world's other than World 2026-27's: src/long_bench.c `world_benches`).
+pub(crate) fn benches_of_none() -> BakedBenches {
+    BakedBenches {
+        divisions: Vec::new(),
+        titles: Vec::new(),
+    }
+}
+
 /// World 2026-27's UEFA coefficients' seeds, none outside a world.
 pub(crate) fn uefa_seeds() -> Option<BakedUefaSeeds> {
     // SAFETY: the accessor returns the static seeds (or null), whose arrays hold as many
@@ -740,22 +766,45 @@ pub(crate) fn league_groups() -> Vec<BakedGroups> {
             return Vec::new();
         }
         (0..usize::try_from(count).unwrap_or_default())
-            .map(|index| {
-                let league = leagues.add(index).read();
-                BakedGroups {
-                    country: league.country,
-                    levels: std::slice::from_raw_parts(league.level, usize::from(league.levels))
-                        .iter()
-                        .map(|level| (level.first, level.groups, level.sizes, text(level.name)))
-                        .collect(),
-                    clubs: std::slice::from_raw_parts(league.club, usize::from(league.clubs))
-                        .iter()
-                        .map(|club| (club.slot, club.base, club.area))
-                        .collect(),
-                }
-            })
+            .map(|index| baked_groups(&leagues.add(index).read()))
             .collect()
     }
+}
+
+/// A league's groups as upstream lists them (include/league_groups.h `LeagueGroups`).
+///
+/// # Safety
+///
+/// `league`'s arrays are null (a classic world's cup clubs have no levels) or hold as many levels
+/// and clubs as it states, each name a compiled string or null.
+pub(crate) unsafe fn baked_groups(league: &world_data_c::LeagueGroups) -> BakedGroups {
+    // SAFETY: the caller's.
+    unsafe {
+        BakedGroups {
+            country: league.country,
+            levels: array_at(league.level, usize::from(league.levels))
+                .iter()
+                .map(|level| (level.first, level.groups, level.sizes, text(level.name)))
+                .collect(),
+            clubs: array_at(league.club, usize::from(league.clubs))
+                .iter()
+                .map(|club| (club.slot, club.base, club.area))
+                .collect(),
+        }
+    }
+}
+
+/// The `count` entries at `entries`, none for null.
+///
+/// # Safety
+///
+/// `entries` is null, or `count` entries to read for the slice's life.
+unsafe fn array_at<'a, T>(entries: *const T, count: usize) -> &'a [T] {
+    if entries.is_null() {
+        return &[];
+    }
+    // SAFETY: the caller's.
+    unsafe { std::slice::from_raw_parts(entries, count) }
 }
 
 /// World 2026-27's off-file pools, in their order, none outside a world.
@@ -987,45 +1036,39 @@ unsafe fn name_text(name: *const c_char) -> Option<Vec<u8>> {
     (!name.is_null()).then(|| unsafe { CStr::from_ptr(name) }.to_bytes().to_vec())
 }
 
-/// World 2026-27's national and league cups, in their order, none outside a world.
+/// World 2026-27's national and league cups, in the order `WorldCups_Install` installs them.
 pub(crate) fn world_cups() -> Vec<WorldCupEntry> {
     let mut count = 0;
-    // SAFETY: the accessor writes its count and returns the static array of that many cups
-    // (or null). Each cup's record is a packed `CompetitionCup`, read unaligned; its names are
-    // static strings ended by a NUL; its `n` clubs start at the record's seed list, a list
-    // past the record's 32 continuing in the struct around it (`kWorld2627_englishCupExt`),
-    // as upstream reads them (src/world_cups.c `WorldCups_Install`).
+    // SAFETY: the accessor writes its count and returns the static array of that many cups (or
+    // null).
     unsafe {
         let cups = world_data_c::WorldData2627_Cups(&raw mut count);
-        if cups.is_null() {
-            return Vec::new();
-        }
+        world_cups_at(cups, count)
+    }
+}
+
+/// The `count` cups at `cups`, none for null.
+///
+/// # Safety
+///
+/// `cups` is null, or a world's static array of `count` cups (an accessor's).
+pub(crate) unsafe fn world_cups_at(
+    cups: *const world_data_c::WorldCup,
+    count: i32,
+) -> Vec<WorldCupEntry> {
+    if cups.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: the caller's; each cup's record is a packed `CompetitionCup` of `n` clubs, its
+    // names static strings; its arrays hold as many entries as its counts state.
+    unsafe {
         (0..usize::try_from(count).unwrap_or_default())
             .map(|index| {
                 let cup = cups.add(index).read();
-                let record = cup.record.cast::<world_data_c::CompetitionCup>();
-                let read = record.read_unaligned();
-                let header = read.header;
-                let seeds = (&raw const (*record).teamSeedList).cast::<world_data_c::TeamId>();
                 WorldCupEntry {
                     country: cup.country,
                     slot: cup.slot,
-                    record: CupRecord {
-                        comp: base(header.comp),
-                        num_rounds_override: header.numRoundsOverride,
-                        teams: header.teams,
-                        away_goals_mode: header.awayGoalsMode,
-                        subs_and_points_for_win: header.subsAndPointsForWin,
-                        round_string_base: header.roundStringBase,
-                        round_rule_flags: read.roundRuleFlags.to_vec(),
-                        names: read.name.map(|name| name_text(name)).to_vec(),
-                        team_seed_list: (0..usize::from(cup.n))
-                            .map(|club| {
-                                let team = seeds.add(club).read_unaligned();
-                                (team.countryNumber, team.teamOrdinal)
-                            })
-                            .collect(),
-                    },
+                    record: cup_record(cup.record.cast(), usize::from(cup.n)),
                     ties: cup.ties,
                     europe: cup.europe,
                     rounds: cup.rounds,
@@ -1048,6 +1091,43 @@ pub(crate) fn world_cups() -> Vec<WorldCupEntry> {
     }
 }
 
+/// The cup record at `record` with its first `clubs` clubs: the record read unaligned (the
+/// struct is packed), its names up to their NULs, its clubs from its seed list on, a list past
+/// the record's 32 continuing in the struct around it (`kWorld2627_englishCupExt`), as upstream
+/// reads them (src/world_cups.c `WorldCups_Install`, src/career_teams.c
+/// `Career_LoadWorldEuropeTmd`).
+///
+/// # Safety
+///
+/// `record` points at a compiled record whose struct holds `clubs` clubs from its seed list on.
+pub(crate) unsafe fn cup_record(
+    record: *const world_data_c::CompetitionCup,
+    clubs: usize,
+) -> CupRecord {
+    // SAFETY: the caller's.
+    unsafe {
+        let read = record.read_unaligned();
+        let header = read.header;
+        let seeds = (&raw const (*record).teamSeedList).cast::<world_data_c::TeamId>();
+        CupRecord {
+            comp: base(header.comp),
+            num_rounds_override: header.numRoundsOverride,
+            teams: header.teams,
+            away_goals_mode: header.awayGoalsMode,
+            subs_and_points_for_win: header.subsAndPointsForWin,
+            round_string_base: header.roundStringBase,
+            round_rule_flags: read.roundRuleFlags.to_vec(),
+            names: read.name.map(|name| name_text(name)).to_vec(),
+            team_seed_list: (0..clubs)
+                .map(|club| {
+                    let team = seeds.add(club).read_unaligned();
+                    (team.countryNumber, team.teamOrdinal)
+                })
+                .collect(),
+        }
+    }
+}
+
 /// `count` words at `words`, none for a null array.
 ///
 /// # Safety
@@ -1059,6 +1139,44 @@ unsafe fn words_at(words: *const u16, count: usize) -> Vec<u16> {
     }
     // SAFETY: the caller's.
     unsafe { std::slice::from_raw_parts(words, count).to_vec() }
+}
+
+/// The tournament record at `record`: read unaligned (the struct is packed), its names up to
+/// their NULs, its 32 clubs' list.
+///
+/// # Safety
+///
+/// `record` points at a compiled tournament.
+pub(crate) unsafe fn tournament_record(
+    record: *const world_data_c::CompetitionTournament,
+) -> TournamentRecord {
+    // SAFETY: the caller's.
+    unsafe {
+        let record = record.read_unaligned();
+        let header = record.header;
+        TournamentRecord {
+            comp: base(header.comp),
+            seeding_type: header.seedingType,
+            menu_state: header.menuState,
+            play_each_team: header.playEachTeam,
+            away_goals_mode: header.awayGoalsMode,
+            subs_and_points_for_win: header.subsAndPointsForWin,
+            round_string_base: header.roundStringBase,
+            rounds: header
+                .rounds
+                .iter()
+                .map(|round| [round.teamCount, round.groupCount, round.teamGroupCount])
+                .collect(),
+            reserved: header.reserved,
+            round_rule_flags: record.roundRuleFlags.to_vec(),
+            names: record.name.map(|name| name_text(name)).to_vec(),
+            team_seed_list: record
+                .teamSeedList
+                .iter()
+                .map(|team| (team.countryNumber, team.teamOrdinal))
+                .collect(),
+        }
+    }
 }
 
 /// The league-phase records of World 2026-27's European cups, none without them.
