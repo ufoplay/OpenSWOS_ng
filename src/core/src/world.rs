@@ -516,6 +516,13 @@ impl World {
             .find(|league| league.country == country.0)
     }
 
+    /// Its leagues with parallel groups (`rules/league_groups.json`; upstream
+    /// `World_LeagueGroups`), in their order.
+    #[must_use]
+    pub fn group_leagues(&self) -> &[GroupLeague] {
+        &self.league_groups
+    }
+
     /// Its off-file pools (`rules/team_pools.json`), in their order.
     #[must_use]
     pub fn team_pools(&self) -> &[TeamPool] {

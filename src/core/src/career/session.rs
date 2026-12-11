@@ -766,6 +766,7 @@ mod tests {
             cups: [true, false],
             message: ChairmanMessage::ImproveLeaguePosition,
             national: None,
+            fine: None,
         }
     }
 

@@ -21,6 +21,7 @@ use super::squads::{BTeamError, ExtrasCache, Replacements, WorldSquads};
 use super::state::{CareerState, CareerStateError};
 use super::world_hooks::WorldHookError;
 use super::world_money::{FairPlay, PrizeState};
+use crate::competition::league_groups::Entering;
 use crate::competition::league_phase::Cards;
 use crate::competition::level_cup::LevelCupSession;
 use crate::competition::slot_cups::SlotHolders;
@@ -30,7 +31,7 @@ use crate::world::World;
 
 /// A club's career (upstream `_gameType` 4, `GAME_TYPE_CAREER`): the play-off's titles go into
 /// its season's record only.
-const CAREER_GAME: u16 = 4;
+pub(crate) const CAREER_GAME: u16 = 4;
 
 /// What a world's components keep between a session's calls, never saved (upstream's statics a
 /// load leaves; [`WorldParts::session`](super::state::WorldParts::session)): the squads of 30's
@@ -63,6 +64,9 @@ pub struct WorldSession {
     /// The contest the European cups' slot plays (`_quaternaryCompetitionPtr`), as the season's
     /// start or a load set it and a world's writes changed it since.
     pub quaternary: Option<Quaternary>,
+    /// The slots the season's end lets enter its leagues with groups from below, until the next
+    /// season's start places them (`s_enter`).
+    pub entering: Entering,
 }
 
 /// The player's settings a world's career begins with: the Mod's money's switches (none in a

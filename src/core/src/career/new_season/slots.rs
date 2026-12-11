@@ -206,7 +206,7 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
             break;
         }
         let (other, contest) = placed_of(world, entry(at))?;
-        if !slotting.components.plays(state, other) {
+        if !slotting.components.plays(state, other)? {
             continue;
         }
         let name = into_slot(
@@ -236,7 +236,7 @@ pub(super) fn set_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool
         others[rank] = true;
     }
     if !others[1]
-        && let Some(contest) = slotting.components.state_contest(state)
+        && let Some(contest) = slotting.components.state_contest(state)?
     {
         let name = contest_into_slot(
             state,
@@ -318,7 +318,7 @@ pub(super) fn set_season_slots<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) 
             break;
         }
         let (other, contest) = placed_of(world, entry(at))?;
-        if !slotting.components.plays(state, other) {
+        if !slotting.components.plays(state, other)? {
             continue;
         }
         into_slot(
@@ -381,7 +381,7 @@ fn european<F: TeamFiles, S: Fn(u8) -> Option<u8>, N: Fn(u8) -> bool>(
     rng: &mut Rng,
 ) -> Result<Option<Quaternary>, NewSeasonError> {
     let (competition, tournament) = playing;
-    if let Some((built, index)) = slotting.components.season_tie(state)
+    if let Some((built, index)) = slotting.components.season_tie(state)?
         && select_built(
             state,
             (&mut *competition, &mut *tournament),

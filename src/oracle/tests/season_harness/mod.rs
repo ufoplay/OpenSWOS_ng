@@ -861,6 +861,11 @@ pub fn compare_career(
     // The career's scalars of the second generator ours' (the save writes them from it).
     let mut state = state;
     mask_slot_pointers(&mut theirs_career.scalars, &state.scalars);
+    // The slots' holders and the European cups' slot's contest the session keeps (upstream's
+    // pointers, never saved, not read here: the season's competitions in play are compared).
+    let session = &mut theirs_career.world.session;
+    session.holders = state.world.session.holders;
+    session.quaternary = state.world.session.quaternary;
     state.scalars.seed_2 = seed;
     state.scalars.rand_xor_index_2 = xor_index;
     state.scalars.rand_xor_key_2 = xor_key;

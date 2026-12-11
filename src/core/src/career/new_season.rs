@@ -18,6 +18,7 @@ use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_rng::Rng;
 use openswos_save_json_resource::SaveString;
 
+use super::auto_advance::Running;
 use super::calendar::{CalendarError, season_keys};
 use super::chairman::ChairmanMessage;
 use super::contest::PickError;
@@ -41,11 +42,14 @@ use super::season_money::{InPlay as MoneyInPlay, SeasonMoneyError, season_financ
 use super::season_review::update_nationality_call;
 use super::season_scratch::Scratch;
 use super::season_start::{SeasonStartError, StartPlay};
+use super::slot_cups::write_slot_cup;
 use super::slots::SlotError;
 use super::state::{CareerState, CareerStateError, POOL_RECORD_LEN};
 use super::team_file::TeamFiles;
+use super::world_new_season::WorldStartError;
 use crate::competition::league::split::Split;
 use crate::competition::running::RunningCompetition;
+use crate::competition::slot_cups::{LeagueCupHolder, PlayOffsHolder, SlotBuild, SlotHolders};
 use crate::competition::start::Pitch;
 use crate::competition::states::ContestSlot;
 use crate::competition::tournament::TournamentState;
@@ -159,31 +163,68 @@ pub struct NewSeasonWorld<'a, N> {
 /// without them ([`NoNewSeasonComponents`]).
 pub trait NewSeasonComponents {
     /// Last season's play-off decided, gone (`WorldPlayoff_Reset`).
-    fn reset_playoff(&mut self);
+    fn reset_playoff(&mut self, state: &mut CareerState);
     /// A league with groups side by side: the season's moves `scratch` made one level's, from the
-    /// season's table `table` (`LeagueGroups_Apply`).
-    fn league_groups(&mut self, table: &[u8], scratch: &mut Scratch);
+    /// season's table (`LeagueGroups_Apply`).
+    ///
+    /// # Errors
+    ///
+    /// [`NewSeasonError`] for a club past the tables.
+    fn league_groups(
+        &mut self,
+        state: &mut CareerState,
+        scratch: &mut Scratch,
+    ) -> Result<(), NewSeasonError>;
     /// Whether the club plays the cup `competition` this season (`WorldCups_Plays`: a world's
     /// cup only if the club is in it).
-    fn plays(&mut self, state: &CareerState, competition: CompetitionRef) -> bool;
+    ///
+    /// # Errors
+    ///
+    /// [`NewSeasonError`] for a cup's clubs past its data.
+    fn plays(
+        &mut self,
+        state: &CareerState,
+        competition: CompetitionRef,
+    ) -> Result<bool, NewSeasonError>;
     /// A classic world's cycle's hosts (`WorldNationals_Hosts`).
     fn hosts(&mut self, state: &mut CareerState);
     /// The career club's state contest for the league cup's slot, a world's state
     /// championship's (`States_SlotContest`), none.
-    fn state_contest(&mut self, state: &CareerState) -> Option<ContestSlot>;
+    ///
+    /// # Errors
+    ///
+    /// [`NewSeasonError`] for a template of no tournament's record.
+    fn state_contest(
+        &mut self,
+        state: &mut CareerState,
+    ) -> Result<Option<ContestSlot>, NewSeasonError>;
     /// The club's continental tie of the season, its contest (a world's component's own) and
     /// slot index (`UefaQual_SeasonTie`, else `Conti_SeasonTie`), none.
-    fn season_tie(&mut self, state: &CareerState) -> Option<(BuiltContest, u16)>;
-    /// The season's financial fair play before the money (`Ffp_SeasonStartBefore`) and after
-    /// it (`after`: `Ffp_SeasonStartAfter`).
-    fn financial_start(&mut self, state: &mut CareerState, after: bool);
+    ///
+    /// # Errors
+    ///
+    /// [`NewSeasonError`] for templates of no records.
+    fn season_tie(
+        &mut self,
+        state: &mut CareerState,
+    ) -> Result<Option<(BuiltContest, u16)>, NewSeasonError>;
+    /// The season's financial fair play before the money (`Ffp_SeasonStartBefore`).
+    fn fair_play_before(&mut self, state: &mut CareerState);
+    /// The season's financial fair play after the money (`Ffp_SeasonStartAfter`): the fine, the
+    /// chairman's memo's, none.
+    fn fair_play_after(&mut self, state: &mut CareerState) -> Option<i32>;
     /// The European term of the slot's index `index`: whether a world's prizes pay it
     /// (`UefaPrize_SkipSeasonStartTerm`), another confederation's tie's tier
     /// (`Conti_TrophyTier`).
-    fn european_term(&self, index: u16) -> (bool, Option<u16>);
+    fn european_term(&self, state: &CareerState, index: u16) -> (bool, Option<u16>);
     /// The season's start for a world's cups (`CupD_SeasonStart`, `SuperCup_SeasonStart`,
-    /// `CupRecord_SeasonStart`).
-    fn season_started(&mut self, state: &mut CareerState);
+    /// `CupRecord_SeasonStart`): the cups' contests built, in turn, for their slots.
+    ///
+    /// # Errors
+    ///
+    /// [`NewSeasonError`] for a level cup's step refused.
+    fn season_started(&mut self, state: &mut CareerState)
+    -> Result<Vec<SlotBuild>, NewSeasonError>;
 }
 
 /// A world without components of the season's start (World 1996-97): every cup played.
@@ -191,31 +232,49 @@ pub trait NewSeasonComponents {
 pub struct NoNewSeasonComponents;
 
 impl NewSeasonComponents for NoNewSeasonComponents {
-    fn reset_playoff(&mut self) {}
+    fn reset_playoff(&mut self, _: &mut CareerState) {}
 
-    fn league_groups(&mut self, _: &[u8], _: &mut Scratch) {}
+    fn league_groups(
+        &mut self,
+        _: &mut CareerState,
+        _: &mut Scratch,
+    ) -> Result<(), NewSeasonError> {
+        Ok(())
+    }
 
-    fn plays(&mut self, _: &CareerState, _: CompetitionRef) -> bool {
-        true
+    fn plays(&mut self, _: &CareerState, _: CompetitionRef) -> Result<bool, NewSeasonError> {
+        Ok(true)
     }
 
     fn hosts(&mut self, _: &mut CareerState) {}
 
-    fn state_contest(&mut self, _: &CareerState) -> Option<ContestSlot> {
+    fn state_contest(
+        &mut self,
+        _: &mut CareerState,
+    ) -> Result<Option<ContestSlot>, NewSeasonError> {
+        Ok(None)
+    }
+
+    fn season_tie(
+        &mut self,
+        _: &mut CareerState,
+    ) -> Result<Option<(BuiltContest, u16)>, NewSeasonError> {
+        Ok(None)
+    }
+
+    fn fair_play_before(&mut self, _: &mut CareerState) {}
+
+    fn fair_play_after(&mut self, _: &mut CareerState) -> Option<i32> {
         None
     }
 
-    fn season_tie(&mut self, _: &CareerState) -> Option<(BuiltContest, u16)> {
-        None
-    }
-
-    fn financial_start(&mut self, _: &mut CareerState, _: bool) {}
-
-    fn european_term(&self, _: u16) -> (bool, Option<u16>) {
+    fn european_term(&self, _: &CareerState, _: u16) -> (bool, Option<u16>) {
         (false, None)
     }
 
-    fn season_started(&mut self, _: &mut CareerState) {}
+    fn season_started(&mut self, _: &mut CareerState) -> Result<Vec<SlotBuild>, NewSeasonError> {
+        Ok(Vec::new())
+    }
 }
 
 /// The new season begun: the competitions in play, whether the cups' and the league cup's
@@ -230,6 +289,9 @@ pub struct NewSeason {
     pub message: ChairmanMessage,
     /// A national coach's season.
     pub national: Option<NationalSeason>,
+    /// Financial fair play's fine, the chairman's memo's before the message (upstream
+    /// `ffp_memo`), none.
+    pub fine: Option<i32>,
 }
 
 /// Why the new season cannot begin as upstream's.
@@ -280,6 +342,15 @@ pub enum NewSeasonError {
     /// A national coach's season.
     #[error(transparent)]
     National(#[from] NationalSeasonError),
+    /// A world's component.
+    #[error(transparent)]
+    World(Box<WorldStartError>),
+}
+
+impl From<WorldStartError> for NewSeasonError {
+    fn from(error: WorldStartError) -> Self {
+        Self::World(Box::new(error))
+    }
 }
 
 /// The career's new season (`InitializeNewSeason`), in upstream's order: the season's resets
@@ -320,8 +391,7 @@ where
 {
     let params = world.params;
     reset_season(state, params)?;
-    let table = state.scalars.diy_league_season_state_table.clone();
-    components.league_groups(&table, scratch);
+    components.league_groups(state, scratch)?;
     scratch.save(state);
     clear_board(state);
     begin_row(state)?;
@@ -335,7 +405,7 @@ where
         .ok_or(NewSeasonError::Entries(accum))? = 0;
     start_season_markets(state, params)?;
     reset_flags(state)?;
-    components.reset_playoff();
+    components.reset_playoff(state);
     let numbering = play.play.reader.numbering;
     let country = state.scalars.sel_team_number.to_be_bytes()[0];
     let national = if (world.national)(country) {
@@ -357,7 +427,15 @@ where
         components: &mut *components,
         game,
     };
-    let (in_play, cups) = set_slots(state, playing, &mut slotting, &entries, rng)?;
+    let (competition, tournament) = playing;
+    let (in_play, cups) = set_slots(
+        state,
+        (&mut *competition, &mut *tournament),
+        &mut slotting,
+        &entries,
+        rng,
+    )?;
+    slots_held(state, in_play, cups);
     let held = state.clone();
     let prices = move |number: u16| held_prices(&held, number);
     budget_ranks(state, world.splits, &prices)?;
@@ -375,16 +453,16 @@ where
     coach_name(state)?;
     fill_foreign_market(state, (params, world.pool), game, rng)?;
     fill_home_market(state, (params, numbering), &mut *squad, rng)?;
-    components.financial_start(state, false);
+    components.fair_play_before(state);
     let index = state.scalars.euro_cup_slot_index;
-    let (prizes_pay, conti_tier) = components.european_term(index);
+    let (prizes_pay, conti_tier) = components.european_term(state, index);
     let term = EuropeanTerm {
         playing: in_play.quaternary.is_some(),
         prizes_pay,
         conti_tier,
     };
     new_season_finances(state, params, (&mut *money, &mut *squad), term, rng)?;
-    components.financial_start(state, true);
+    let fine = components.fair_play_after(state);
     let held = state.clone();
     let prices = move |number: u16| held_prices(&held, number);
     let [secondary, tertiary] = cups;
@@ -394,7 +472,17 @@ where
         european: in_play.quaternary.is_some(),
     };
     season_finances(state, params, (money_in_play, world.splits), &prices)?;
-    components.season_started(state);
+    for build in components.season_started(state)? {
+        write_slot_cup(
+            state,
+            (&mut *competition, &mut *tournament),
+            (world.world, world.pitch),
+            (&mut *play, Running::default(), game),
+            &build,
+            rng,
+        )
+        .map_err(WorldStartError::from)?;
+    }
     let message = season_message(state, params);
     if state.scalars.staying_in_old_club == 0 {
         let mut roster = Roster {
@@ -412,6 +500,7 @@ where
         cups,
         message,
         national,
+        fine,
     })
 }
 
@@ -442,7 +531,7 @@ where
     let scalars = &mut state.scalars;
     scalars.retired = 0;
     scalars.current_division_index = division;
-    components.reset_playoff();
+    components.reset_playoff(state);
     let scalars = &mut state.scalars;
     scalars.team_selection_key_cache_count = 0;
     scalars.team_selection_key_cache_index = 0;
@@ -456,6 +545,7 @@ where
         game: Game::Season,
     };
     let cups = slots::set_season_slots(state, playing, &mut slotting, (&entries, division), rng)?;
+    slots_held(state, InPlay::default(), cups);
     let scalars = &mut state.scalars;
     scalars.season_finished = 0;
     scalars.career_finished = 0;
@@ -483,6 +573,27 @@ where
     scalars.view_random_phase = scalars.career_job_offer_phase_bias;
     init_teams(state, state.scalars.career_loaded_flag != 0)?;
     Ok(cups)
+}
+
+/// The slots' holders and the contest the European cups' slot plays as the season's slots
+/// `in_play`, `cups` left them, kept in the session (upstream `_diyCompetitionPtr`,
+/// `_tertiaryCompetitionPtr`, `_quaternaryCompetitionPtr`, cleared then set by the slots): a
+/// play-off in the play-offs' slot, a contest in the league cup's.
+fn slots_held(state: &mut CareerState, in_play: InPlay, [_, league_cup]: [bool; 2]) {
+    let session = &mut state.world.session;
+    session.holders = SlotHolders {
+        play_offs: if in_play.country.playoff.is_some() {
+            PlayOffsHolder::Other
+        } else {
+            PlayOffsHolder::Empty
+        },
+        league_cup: if league_cup {
+            LeagueCupHolder::Other
+        } else {
+            LeagueCupHolder::Empty
+        },
+    };
+    session.quaternary = in_play.quaternary;
 }
 
 /// The season's table of competitions (a club coach's country's, a national coach's pick
