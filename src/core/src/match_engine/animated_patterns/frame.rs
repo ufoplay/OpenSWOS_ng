@@ -50,7 +50,7 @@ const FADING_END: u16 = 225;
 /// See [`GREATEST_END`].
 const CHEERS_END: u16 = 300;
 
-/// The camera's y from which the bottom stand's team is the one in sight.
+/// The camera's y from which the bottom stand is the one in sight.
 const LOWER_HALF: i16 = 440;
 
 /// The camera's y below which the top stand is in sight, and from which the bottom one.
@@ -230,13 +230,17 @@ fn mood(state: &mut MatchState, rules: &MatchRules) -> Result<Option<u16>, Patte
     if counter == 0 {
         return Ok(Some(BALL_OUT_OF_PLAY));
     }
+    // The stand at the camera's half cheers when its fans' team scored. The top stand is fan
+    // group A, coloured with the bottom team unless the sides are swapped: the top half asks
+    // for the bottom team, the bottom half for the top one, a swap turns both round (SWOS2
+    // sub_12F720, swos.asm DrawAnimatedPatterns).
     let lower = state.camera.camera_y.whole() > LOWER_HALF;
-    let stand = if lower != rules.fans_sides_swapped {
-        TeamSide::Bottom
-    } else {
+    let fans = if lower != rules.fans_sides_swapped {
         TeamSide::Top
+    } else {
+        TeamSide::Bottom
     };
-    if state.ball.team_scored_game_ptr != Pointer::To(stand) {
+    if state.ball.team_scored_game_ptr != Pointer::To(fans) {
         return Ok(Some(BE_STILL));
     }
     Ok(Some(if counter < GREATEST_END {
@@ -487,6 +491,43 @@ mod tests {
             [NO_PATTERN; ANIMATED_PATTERNS_LEN]
         );
         assert_eq!(state.animation.anim_patterns_index, 0);
+    }
+
+    #[test]
+    fn the_stand_in_sight_cheers_its_fans_team_s_goal() {
+        let cheering = |camera_y: i16, swapped: bool, scored: TeamSide| {
+            let rules = MatchRules {
+                fans_sides_swapped: swapped,
+                ..MatchRules::default()
+            };
+            let mut state = MatchState::default();
+            state.camera.camera_y = Fixed::from_parts(camera_y, 0);
+            state.animation.patterns_goal_counter = 1;
+            state.ball.team_scored_game_ptr = Pointer::To(scored);
+            mood(&mut state, &rules)
+        };
+        let below = LOWER_HALF + 1;
+        assert_eq!(
+            cheering(below, false, TeamSide::Top),
+            Ok(Some(GREATEST_CHEERS))
+        );
+        assert_eq!(cheering(below, false, TeamSide::Bottom), Ok(Some(BE_STILL)));
+        assert_eq!(
+            cheering(LOWER_HALF, false, TeamSide::Bottom),
+            Ok(Some(GREATEST_CHEERS))
+        );
+        assert_eq!(
+            cheering(LOWER_HALF, false, TeamSide::Top),
+            Ok(Some(BE_STILL))
+        );
+        assert_eq!(
+            cheering(below, true, TeamSide::Bottom),
+            Ok(Some(GREATEST_CHEERS))
+        );
+        assert_eq!(
+            cheering(LOWER_HALF, true, TeamSide::Top),
+            Ok(Some(GREATEST_CHEERS))
+        );
     }
 
     #[test]
