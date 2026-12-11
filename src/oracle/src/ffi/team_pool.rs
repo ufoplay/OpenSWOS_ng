@@ -20,15 +20,7 @@ pub(crate) fn apply_to_file(setup: &ApplySetup) -> Applied {
     // SAFETY: plain writes to globals the lock's holder owns, then the functions over them: the
     // buffer holds the count word and its records.
     let pools = unsafe {
-        pool::TeamPool_Reset();
-        let states = (&raw mut pool::g_teamPool).as_mut().expect("a global");
-        for (state, set) in states.iter_mut().zip(&setup.pools) {
-            state.init = 1;
-            state.country = set.country;
-            state.queued = u8::try_from(set.queue.len()).expect("a queue");
-            state.queue[..set.queue.len()].copy_from_slice(&set.queue);
-            state.map.copy_from_slice(&set.map);
-        }
+        write_pools(&setup.pools);
         stubs::_gameType = setup.game;
         stubs::WORLD_2627_TABLES = true;
         stubs::ALLOCATES = true;
@@ -36,18 +28,50 @@ pub(crate) fn apply_to_file(setup: &ApplySetup) -> Applied {
         stubs::ALLOCATES = false;
         stubs::WORLD_2627_TABLES = false;
         stubs::_gameType = 0;
-        (&raw const pool::g_teamPool).as_ref().expect("a global")
+        read_pools()
     };
     Applied {
         records: buffer[COUNT_WORD..].as_chunks::<TEAM_RECORD>().0.to_vec(),
-        pools: pools
-            .iter()
-            .filter(|state| state.init != 0)
-            .map(|state| PoolSetup {
-                country: state.country,
-                queue: state.queue[..usize::from(state.queued)].to_vec(),
-                map: state.map.to_vec(),
-            })
-            .collect(),
+        pools,
     }
+}
+
+/// Upstream's pools reset (`TeamPool_Reset`), then the first ones started as `pools`, in their
+/// order (each map whole).
+///
+/// # Safety
+///
+/// The lock's holder owns the globals.
+pub(super) unsafe fn write_pools(pools: &[PoolSetup]) {
+    // SAFETY: the caller's.
+    unsafe {
+        pool::TeamPool_Reset();
+        let states = (&raw mut pool::g_teamPool).as_mut().expect("a global");
+        for (state, set) in states.iter_mut().zip(pools) {
+            state.init = 1;
+            state.country = set.country;
+            state.queued = u8::try_from(set.queue.len()).expect("a queue");
+            state.queue[..set.queue.len()].copy_from_slice(&set.queue);
+            state.map.copy_from_slice(&set.map);
+        }
+    }
+}
+
+/// Upstream's started pools, in their order.
+///
+/// # Safety
+///
+/// The lock's holder owns the globals.
+pub(super) unsafe fn read_pools() -> Vec<PoolSetup> {
+    // SAFETY: the caller's.
+    let states = unsafe { (&raw const pool::g_teamPool).as_ref().expect("a global") };
+    states
+        .iter()
+        .filter(|state| state.init != 0)
+        .map(|state| PoolSetup {
+            country: state.country,
+            queue: state.queue[..usize::from(state.queued)].to_vec(),
+            map: state.map.to_vec(),
+        })
+        .collect()
 }

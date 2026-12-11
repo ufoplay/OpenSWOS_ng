@@ -11,6 +11,8 @@ use std::sync::Mutex;
 
 use openswos_competition_save_resource::CompetitionKind;
 
+use crate::states::RANKING_LEN;
+
 /// The bytes upstream's last `WriteFile` wrote (the save the writer made).
 static WRITTEN: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 
@@ -190,13 +192,31 @@ macro_rules! zero_states {
     };
 }
 
-zero_states!(
-    g_stateSeasons,
-    g_stateRank0,
-    g_stateChampions,
-    g_contiMainCup,
-    RI_STATE,
-);
+zero_states!(g_contiMainCup);
+
+/// The state pools (src/state_pool.c `RI_STATE`, which the save writes and loads), as a test
+/// sets them: none by default.
+#[unsafe(no_mangle)]
+pub(crate) static mut RI_STATE: super::bindings::state_pool_c::StatePoolState =
+    // SAFETY: an integers-only record: all 0 is its none.
+    unsafe { std::mem::zeroed() };
+
+/// The season ends of the state championships simulated (src/states.c `g_stateSeasons`), as a
+/// test sets them: none by default.
+#[unsafe(no_mangle)]
+pub(crate) static mut g_stateSeasons: u16 = 0;
+
+/// Last season's champion of each state (src/states.c `g_stateChampions`), as a test sets them:
+/// none by default.
+#[unsafe(no_mangle)]
+pub(crate) static mut g_stateChampions: [u16; STATES] = [0; STATES];
+
+/// The played ranking (src/states.c `g_stateRank0`), as a test sets it: none by default.
+#[unsafe(no_mangle)]
+pub(crate) static mut g_stateRank0: [u8; RANKING_LEN] = [0; RANKING_LEN];
+
+/// A world's states (src/states.c's `g_stateChampions[13]`).
+const STATES: usize = 13;
 
 /// The stage titles the career club's division decided mid-season (src/world_playoff.c
 /// `g_worldStageTitle`, which the save writes and loads), as a test sets them: none by default.
@@ -236,7 +256,7 @@ fn saved_cups() -> Option<(i32, bool)> {
 const STAGE_TITLES: usize = 3;
 
 /// No state the career club plays (src/states.c's reset value).
-const NO_STATE: u8 = 0xFF;
+pub(crate) const NO_STATE: u8 = 0xFF;
 
 /// The state the career club plays (src/states.c `g_stateCup`): none, as a 96/97 career's
 /// (the writer saves the state pools once it is one).

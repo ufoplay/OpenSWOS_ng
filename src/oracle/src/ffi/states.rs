@@ -6,9 +6,7 @@ use super::bindings::competition_data_c as record;
 use super::bindings::diy_competition_c as diy;
 use super::bindings::state_pool_c as pools;
 use super::bindings::states_c;
-use super::bindings::team_pool_c as pool;
-use super::{league, play, stubs, tables, tournament};
-use crate::season_end::PoolSetup;
+use super::{league, play, stubs, tables, team_pool, tournament};
 use crate::states::{
     ContestHook, ContestLists, ContestRead, ContestRecord, ContestSetup, EngineSetup, HookRead,
     HookSetup, MERIT_LEN, RANKING_LEN, ROUND_LEN, SeasonEndSetup, SeasonEnded, StatePoolsSetup,
@@ -204,29 +202,11 @@ pub(crate) fn season_end(setup: &SeasonEndSetup) -> SeasonEnded {
         stubs::_isNationalSelector = 0;
         diy::_careerTeam.team.globalTeamNumber =
             i16::from_le_bytes(setup.career_global.to_le_bytes());
-        pool::TeamPool_Reset();
-        let states = (&raw mut pool::g_teamPool).as_mut().expect("a global");
-        for (state, set) in states.iter_mut().zip(&setup.team_pools) {
-            state.init = 1;
-            state.country = set.country;
-            state.queued = u8::try_from(set.queue.len()).expect("a queue");
-            state.queue[..set.queue.len()].copy_from_slice(&set.queue);
-            state.map.copy_from_slice(&set.map);
-        }
+        team_pool::write_pools(&setup.team_pools);
         stubs::WORLD_2627_TABLES = true;
         states_c::upstream_States_SeasonEnd(setup.country);
         stubs::WORLD_2627_TABLES = false;
-        let team_pools = (&raw const pool::g_teamPool)
-            .as_ref()
-            .expect("a global")
-            .iter()
-            .filter(|state| state.init != 0)
-            .map(|state| PoolSetup {
-                country: state.country,
-                queue: state.queue[..usize::from(state.queued)].to_vec(),
-                map: state.map.to_vec(),
-            })
-            .collect();
+        let team_pools = team_pool::read_pools();
         SeasonEnded {
             states: read_states(),
             team_pools,
@@ -302,7 +282,7 @@ unsafe fn contest_record(record: &record::CompetitionTournament) -> ContestRecor
 /// # Safety
 ///
 /// The lock's holder owns the globals.
-unsafe fn write_states(states: &StatesSetup) {
+pub(super) unsafe fn write_states(states: &StatesSetup) {
     // SAFETY: the caller's.
     unsafe {
         let state = (&raw mut pools::upstream_RI_STATE)
@@ -325,7 +305,7 @@ unsafe fn write_states(states: &StatesSetup) {
 /// # Safety
 ///
 /// The lock's holder owns the globals.
-unsafe fn read_states() -> StatesSetup {
+pub(super) unsafe fn read_states() -> StatesSetup {
     // SAFETY: the caller's.
     unsafe {
         let state = (&raw const pools::upstream_RI_STATE)

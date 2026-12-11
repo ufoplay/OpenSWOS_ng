@@ -30,6 +30,7 @@ pub(crate) mod math;
 pub(crate) mod national_cups;
 pub(crate) mod play;
 pub(crate) mod played;
+pub(crate) mod pools_save;
 pub(crate) mod rng;
 pub(crate) mod rules_library;
 pub(crate) mod running;

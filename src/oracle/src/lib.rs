@@ -48,6 +48,8 @@ pub mod play_off_save;
 #[cfg(not(oracle_unavailable))]
 pub mod played;
 #[cfg(not(oracle_unavailable))]
+pub mod pools_save;
+#[cfg(not(oracle_unavailable))]
 pub mod rng;
 #[cfg(not(oracle_unavailable))]
 pub mod rules_library;

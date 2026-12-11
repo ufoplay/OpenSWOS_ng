@@ -6,6 +6,7 @@
 pub mod competition;
 pub mod cups;
 pub mod play_offs;
+pub mod pools;
 pub mod records;
 pub mod slots;
 
@@ -493,7 +494,7 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
             usize::from(scalars.tmd_team_count),
             "tmd_teams",
         )?,
-        team_pools: None,
+        team_pools: pools::team_pools(&state.world.pools),
         world_cups: own.then(|| cups::cups(&state.world.cups)),
         world_cupd: world
             .level_cup
@@ -518,7 +519,7 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
         cup_pick_list,
         uefa_qualifying: None,
         league_stages: play_offs::league_stages(&state.world.stage_banks),
-        state_pools: None,
+        state_pools: pools::state_pools(&state.world.states),
         promedio: play_offs::promedio(&state.world.season_end.promedio),
         conti_holders: None,
         conti_edition: None,
@@ -566,6 +567,9 @@ pub enum LoadError {
         /// The byte.
         code: u8,
     },
+    /// A pooled country's state saved twice.
+    #[error("the team pools: a country's state twice")]
+    PoolTwice,
 }
 
 /// `list` grown with defaults to `len` (a list a save writes shorter than its storage: the
@@ -744,11 +748,11 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
             summary: cups::load_cup_record(save.cup_record.as_ref()),
             title_holders: cups::load_title_holders(save.euro_title_holders.as_ref()),
             first_season_cup: cups::load_first_season_cup(save.ic2026.as_ref())?,
-            pools: Default::default(),
+            pools: pools::load_team_pools(save.team_pools.as_deref())?,
             keepers: Default::default(),
             money: Default::default(),
             squads: Default::default(),
-            states: Default::default(),
+            states: pools::load_state_pools(save.state_pools.as_ref()),
         },
     };
     if let Some(rows) = &save.stage_standings {
