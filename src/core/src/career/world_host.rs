@@ -44,7 +44,7 @@ pub(crate) fn prizes<'w>(
 
 /// The career club's team word, none for a national team's manager (`_selTeamNumber`,
 /// `_isNationalSelector`).
-fn club_of(career: &CareerState) -> Option<u16> {
+pub(crate) fn club_of(career: &CareerState) -> Option<u16> {
     (career.scalars.is_national_selector == 0).then_some(career.scalars.sel_team_number)
 }
 

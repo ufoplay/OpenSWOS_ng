@@ -115,6 +115,22 @@ pub struct SlotCupsSeason<'s> {
     pub winners: &'s Winners,
 }
 
+/// A cup of the play-offs' slot's day, in upstream's order of steps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotCupKind {
+    /// The level cup (`CupD_Step`).
+    LevelCup,
+    /// The Super Cups (`SuperCup_Step`).
+    SuperCups,
+    /// The first season's cup (`Ic2026_Step`).
+    FirstSeasonCup,
+}
+
+impl SlotCupKind {
+    /// The day's steps, in upstream's order.
+    pub const DAY: &[Self] = &[Self::LevelCup, Self::SuperCups, Self::FirstSeasonCup];
+}
+
 /// A contest a cup built into one of the career's slots (upstream's
 /// `Career_SetCurrentCompetitionSlot`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -211,8 +227,8 @@ impl SlotCups<'_> {
 
     /// The calendar has played the entry of key `key` (`Career_AdvanceToNextTeamSelectionKeyCacheEntry`):
     /// the level cup's step, the Super Cups', the first season's cup's (drawn by `rng`, its
-    /// lines into `lines`), in turn; each sees the slot as those before left it. The contests
-    /// built, in turn, their slots' holders set.
+    /// lines into `lines`), in turn ([`Self::step`]); each sees the slot as those before left it.
+    /// The contests built, in turn, their slots' holders set.
     ///
     /// # Errors
     ///
@@ -224,33 +240,73 @@ impl SlotCups<'_> {
         key: u8,
         (rng, lines): (&mut Rng, &mut Vec<ResultLine>),
     ) -> Result<Vec<SlotBuild>, LevelCupError> {
+        let mut builds = Vec::new();
+        for &cup in SlotCupKind::DAY {
+            builds.extend(self.step(
+                cup,
+                (&mut *state, &mut *holders),
+                (career, season),
+                key,
+                (&mut *rng, &mut *lines),
+            )?);
+        }
+        Ok(builds)
+    }
+
+    /// Cup `cup`'s step of the day of key `key` (`CupD_Step`, `SuperCup_Step`, `Ic2026_Step`):
+    /// none for a cup the world does not play. The contests built, their slots' holders set;
+    /// the first season's cup's draws `rng`'s, its lines into `lines`.
+    ///
+    /// # Errors
+    ///
+    /// The level cup's [`LevelCupError`].
+    pub fn step(
+        &self,
+        cup: SlotCupKind,
+        (state, holders): (&mut SlotCupsState, &mut SlotHolders),
+        (career, season): (&SlotCupsCareer, &SlotCupsSeason<'_>),
+        key: u8,
+        (rng, lines): (&mut Rng, &mut Vec<ResultLine>),
+    ) -> Result<Vec<SlotBuild>, LevelCupError> {
         let week = u16::from(key);
         let mut builds = Vec::new();
-        if let Some(level_cup) = &self.level_cup {
-            let facts = Self::level_cup_career(state, *holders, career);
-            let built = level_cup.step(
-                &mut state.level_cup,
-                (season.session, season.offsets),
-                &facts,
-                week,
-            )?;
-            builds.extend(built.map(|build| holders.level_cup_built(build)));
-        }
-        if let Some(super_cups) = &self.super_cups {
-            let facts = Self::super_cup_career(state, *holders, career);
-            if let Some(cup) = super_cups.step(&mut state.super_cup, (&facts, season.winners), week)
-            {
-                holders.play_offs = PlayOffsHolder::SuperCup;
-                builds.push(SlotBuild::PlayOffs(cup));
+        match cup {
+            SlotCupKind::LevelCup => {
+                if let Some(level_cup) = &self.level_cup {
+                    let facts = Self::level_cup_career(state, *holders, career);
+                    let built = level_cup.step(
+                        &mut state.level_cup,
+                        (season.session, season.offsets),
+                        &facts,
+                        week,
+                    )?;
+                    builds.extend(built.map(|build| holders.level_cup_built(build)));
+                }
             }
-        }
-        if let Some(first_season_cup) = &self.first_season_cup {
-            let facts = Self::first_season_career(state, *holders, career);
-            if let Some(cup) =
-                first_season_cup.step(&mut state.first_season_cup, &facts, week, (rng, lines))
-            {
-                holders.play_offs = PlayOffsHolder::FirstSeasonCup;
-                builds.push(SlotBuild::PlayOffs(cup));
+            SlotCupKind::SuperCups => {
+                if let Some(super_cups) = &self.super_cups {
+                    let facts = Self::super_cup_career(state, *holders, career);
+                    if let Some(cup) =
+                        super_cups.step(&mut state.super_cup, (&facts, season.winners), week)
+                    {
+                        holders.play_offs = PlayOffsHolder::SuperCup;
+                        builds.push(SlotBuild::PlayOffs(cup));
+                    }
+                }
+            }
+            SlotCupKind::FirstSeasonCup => {
+                if let Some(first_season_cup) = &self.first_season_cup {
+                    let facts = Self::first_season_career(state, *holders, career);
+                    if let Some(cup) = first_season_cup.step(
+                        &mut state.first_season_cup,
+                        &facts,
+                        week,
+                        (rng, lines),
+                    ) {
+                        holders.play_offs = PlayOffsHolder::FirstSeasonCup;
+                        builds.push(SlotBuild::PlayOffs(cup));
+                    }
+                }
             }
         }
         Ok(builds)

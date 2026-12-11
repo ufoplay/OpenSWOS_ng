@@ -54,7 +54,7 @@ pub struct SlotStart<'a> {
 }
 
 /// Why a competition cannot be set into a slot as upstream's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum SeasonStartError {
     /// Upstream halts (`PanicHaltLoop`) with this reason.
     #[error("upstream halts with {0:#06x}")]

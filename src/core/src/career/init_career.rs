@@ -120,7 +120,7 @@ pub struct CareerOpening<'a> {
 }
 
 /// Why a career cannot begin as upstream's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum InitCareerError {
     /// The club taken on.
     #[error(transparent)]

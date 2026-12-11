@@ -280,7 +280,7 @@ pub struct EndRecords<'a> {
 }
 
 /// Why a country's season end cannot be played as upstream's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum SeasonEndError {
     /// Upstream halts (`PanicHaltLoop`) with this reason.
     #[error("upstream halts with {0:#06x}")]
@@ -401,17 +401,17 @@ fn own_competitions(
     world: &World,
     country: TeamFileNumber,
 ) -> Result<(LeagueRef, &[CupRef]), SeasonEndError> {
-    let no_league = SeasonEndError::NoLeague(country.0);
+    let no_league = || SeasonEndError::NoLeague(country.0);
     let table = world
         .country_tables()
         .iter()
         .find(|table| table.number == country)
-        .ok_or(no_league)?;
+        .ok_or_else(no_league)?;
     match &table.content {
         TableContent::Own { leagues, cups, .. } => {
-            Ok((*leagues.first().ok_or(no_league)?, cups.as_slice()))
+            Ok((*leagues.first().ok_or_else(no_league)?, cups.as_slice()))
         }
-        TableContent::Region(_) => Err(no_league),
+        TableContent::Region(_) => Err(no_league()),
     }
 }
 

@@ -106,7 +106,7 @@ pub fn slot4_link(world: &World, league: LeagueRef, division: u16) -> Option<Pla
 }
 
 /// Why the play-offs' caches cannot be rebuilt as upstream's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum PlayOffsError {
     /// A slot of the career's.
     #[error(transparent)]

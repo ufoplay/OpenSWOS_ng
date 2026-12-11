@@ -168,7 +168,7 @@ pub struct RecordPlay<'a, F, S> {
 }
 
 /// Why a record's competition cannot be advanced as upstream's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum FromRecordError {
     /// The second generator's save stack.
     #[error(transparent)]

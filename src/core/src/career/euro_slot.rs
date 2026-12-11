@@ -91,7 +91,7 @@ pub enum EuroContest<'a> {
 }
 
 /// Why a contest cannot be set into the European cups' slot as upstream's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum EuroSlotError {
     /// The slot's retired entries.
     #[error(transparent)]

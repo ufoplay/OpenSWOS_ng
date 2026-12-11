@@ -109,7 +109,7 @@ pub enum Shown {
 }
 
 /// Why a competition cannot be advanced as upstream's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum AdvanceError {
     /// The key cache holds no entry where its offset says (upstream reads past it).
     #[error("no key cache entry at {0}")]

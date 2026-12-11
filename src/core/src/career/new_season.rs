@@ -233,7 +233,7 @@ pub struct NewSeason {
 }
 
 /// Why the new season cannot begin as upstream's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum NewSeasonError {
     /// Upstream halts (`PanicHaltLoop`) with this reason.
     #[error("upstream halts with {0:#06x}")]

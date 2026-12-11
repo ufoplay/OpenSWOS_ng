@@ -318,7 +318,7 @@ proptest! {
                         &|_| None,
                     )
                 };
-                let outcome = advance(&mut ours, (game, &mut NoWorldMoney, &mut NoCalendarComponents), &mut fill, &mut Rng::default()).map(|()| 0);
+                let outcome = advance(&mut ours, (&mut RunningCompetition::default(), &mut TournamentState::default()), (game, &mut NoWorldMoney, &mut NoCalendarComponents), &mut fill, &mut Rng::default()).map(|()| 0);
                 (outcome, oracle.calendar_call(CalendarCall::Advance, career))
             }
             Call::Retire(slot) => (retire(&mut ours, *slot).map(|()| 0), oracle.calendar_call(CalendarCall::Retire(*slot), career)),

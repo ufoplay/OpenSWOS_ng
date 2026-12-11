@@ -30,11 +30,12 @@ use super::match_stats::Game;
 use super::season_record::SeasonRecordError;
 use super::squads::BTeamError;
 use super::state::CareerState;
+use super::world_calendar::WorldDayError;
 use crate::competition::cup::{round_name, stage_name};
 use crate::competition::league::PlayError;
 use crate::competition::national_cups::{NationalCup, round_name_index};
 use crate::competition::running::{
-    CUP_ROUND_LEGS, CUP_ROUND_PENALTIES, PHASE_START_MONTHS, PROG_TABLE,
+    CUP_ROUND_LEGS, CUP_ROUND_PENALTIES, PHASE_START_MONTHS, PROG_TABLE, RunningCompetition,
 };
 use crate::competition::slot::{SLOT_LEN, SlotBuffer};
 use crate::competition::tournament::TournamentState;
@@ -128,7 +129,7 @@ const RETIRED: u8 = 0xFF;
 const OVERFLOW: u16 = 0x8889;
 
 /// Why the calendar cannot move on as upstream's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum CalendarError {
     /// Upstream halts (`PanicHaltLoop`) with this reason.
     #[error("upstream halts with {0:#06x}")]
@@ -157,6 +158,15 @@ pub enum CalendarError {
     /// The B team's call-ups back.
     #[error(transparent)]
     BTeam(#[from] BTeamError),
+    /// A world's own components' day.
+    #[error(transparent)]
+    World(Box<WorldDayError>),
+}
+
+impl From<WorldDayError> for CalendarError {
+    fn from(error: WorldDayError) -> Self {
+        Self::World(Box::new(error))
+    }
 }
 
 /// What a world's own components do as a day of the calendar passes (upstream World 2026-27's;
@@ -177,10 +187,21 @@ pub trait CalendarComponents {
     /// [`CalendarError::Computer`] when a club's line-up names no record of it.
     fn computer_day(&mut self, state: &mut CareerState, rng: &mut Rng)
     -> Result<(), CalendarError>;
-    /// The day of key `key` played: a world's Serie D cup's rounds, Super Cups, qualifying and
-    /// other confederations' ties, play-offs (`CupD_Step`, `SuperCup_Step`, `UefaQual_Daily`,
-    /// `Conti_Daily`, `WorldPlayoff_Advance`).
-    fn day_played(&mut self, state: &mut CareerState, key: u8);
+    /// The day of key `key` played, the competition in play `playing` (the slots' writes go
+    /// through it): a world's level cup's rounds, Super Cups, first season's cup, qualifying and
+    /// other confederations' ties, play-offs (`CupD_Step`, `SuperCup_Step`, `Ic2026_Step`,
+    /// `UefaQual_Daily`, `Conti_Daily`, `WorldPlayoff_Advance`), drawn by `rng`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalendarError::World`] for a contest not written into its slot.
+    fn day_played(
+        &mut self,
+        state: &mut CareerState,
+        playing: (&mut RunningCompetition, &mut TournamentState),
+        key: u8,
+        rng: &mut Rng,
+    ) -> Result<(), CalendarError>;
 }
 
 /// World 1996-97's calendar: none of a world's own.
@@ -196,7 +217,15 @@ impl CalendarComponents for NoCalendarComponents {
         Ok(())
     }
 
-    fn day_played(&mut self, _: &mut CareerState, _: u8) {}
+    fn day_played(
+        &mut self,
+        _: &mut CareerState,
+        _: (&mut RunningCompetition, &mut TournamentState),
+        _: u8,
+        _: &mut Rng,
+    ) -> Result<(), CalendarError> {
+        Ok(())
+    }
 }
 
 /// The season's first and last keys (`InitializeNewSeason`'s walk): the first entry's key; the
@@ -559,8 +588,8 @@ pub fn update_finished(state: &mut CareerState) -> Result<(), CalendarError> {
 }
 
 /// The calendar's next day (`Career_AdvanceToNextTeamSelectionKeyCacheEntry`): the day just
-/// played told to the world's components (its computer clubs' countdown drawn by `rng`); in a
-/// career, the markets' backlogs and the offers'
+/// played told to the world's components (its computer clubs' countdown drawn by `rng`, its
+/// contests written into their slots through the competition in play `playing`); in a career, the markets' backlogs and the offers'
 /// countdown one more and the week's deductions ([`deduct_weeks`]); the slot's processing and
 /// the season's flag none; then the next entry not yet played the current one, else (past the
 /// last, or a stride no entry's) the season and the career finished, the season's record filled
@@ -571,6 +600,7 @@ pub fn update_finished(state: &mut CareerState) -> Result<(), CalendarError> {
 /// [`CalendarError`]'s: the state is left part changed, as upstream's halts leave it.
 pub fn advance<M: WorldMoney>(
     state: &mut CareerState,
+    playing: (&mut RunningCompetition, &mut TournamentState),
     (game, money, components): (Game, &mut M, &mut dyn CalendarComponents),
     fill: &mut dyn FnMut(&mut CareerState) -> Result<(), SeasonRecordError>,
     rng: &mut Rng,
@@ -580,7 +610,7 @@ pub fn advance<M: WorldMoney>(
     if state.scalars.team_selection_key_cache_count != 0 {
         let at = usize::from(state.scalars.team_selection_key_cache_offset);
         let key = byte(&state.scalars.team_selection_key_cache, at + SORT_KEY)?;
-        components.day_played(state, key);
+        components.day_played(state, playing, key, rng)?;
     }
     match game {
         Game::Career => {
@@ -899,6 +929,10 @@ mod tests {
         };
         advance(
             &mut state,
+            (
+                &mut RunningCompetition::default(),
+                &mut TournamentState::default(),
+            ),
             (Game::Season, &mut NoWorldMoney, &mut NoCalendarComponents),
             &mut fill,
             &mut Rng::default(),
@@ -911,6 +945,10 @@ mod tests {
         );
         advance(
             &mut state,
+            (
+                &mut RunningCompetition::default(),
+                &mut TournamentState::default(),
+            ),
             (Game::Season, &mut NoWorldMoney, &mut NoCalendarComponents),
             &mut fill,
             &mut Rng::default(),

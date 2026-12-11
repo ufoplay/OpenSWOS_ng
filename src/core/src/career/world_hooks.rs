@@ -40,7 +40,7 @@ const GRID_PLACES: usize = 64;
 
 /// Why a world's knockout component could not act as upstream's (kept in the session, the
 /// engine's hooks answering nothing).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum WorldHookError {
     /// The play-off's arrangement's calendar change.
     #[error(transparent)]
@@ -82,6 +82,17 @@ pub(crate) fn slot_cups<'a>(world: &'a World, pools: &'a TeamPools, seasons: u8)
         first_season_cup: simulated
             .and_then(|cups| cups.first_season_cup.as_ref())
             .map(|data| FirstSeasonCup { data }),
+    }
+}
+
+/// A cup's season record's lines `lines` frozen in the season shown's extra lines.
+pub(crate) fn freeze_lines(career: &mut CareerState, lines: Vec<ResultLine>) {
+    let season = usize::from(career.scalars.current_season_showing);
+    for ResultLine { name, code } in lines {
+        career
+            .world
+            .season_extras
+            .freeze(season, name.as_bytes(), code);
     }
 }
 
@@ -195,13 +206,7 @@ impl<X> CareerCupHooks for WorldComponents<'_, X> {
             sides,
             &mut lines,
         );
-        let season = usize::from(career.scalars.current_season_showing);
-        for ResultLine { name, code } in lines {
-            career
-                .world
-                .season_extras
-                .freeze(season, name.as_bytes(), code);
-        }
+        freeze_lines(career, lines);
         let club = career.scalars.sel_team_number;
         if let Some(contests) = self.world.qualifying_ties() {
             career

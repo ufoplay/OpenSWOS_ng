@@ -118,7 +118,7 @@ pub struct ResultWorld<'w, F, L, O, C, P, M> {
 }
 
 /// Why a career's match cannot be kept as upstream's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum MatchDayError {
     /// The club's players' form.
     #[error(transparent)]

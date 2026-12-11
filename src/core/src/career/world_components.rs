@@ -90,7 +90,7 @@ impl<X> Copy for WorldComponents<'_, X> {}
 
 impl<X: TeamExtras> WorldComponents<'_, X> {
     /// `run` with the world's squads of 30 over the session's copies, out of `state` meanwhile.
-    fn with_squads<T>(
+    pub(crate) fn with_squads<T>(
         &self,
         state: &mut CareerState,
         run: impl FnOnce(&mut WorldSquads<'_, X>, &mut CareerState) -> T,

@@ -348,6 +348,7 @@ fn day_on_ours(
         if day > 0 {
             advance(
                 &mut ours.state,
+                (&mut ours.competition, &mut ours.tournament),
                 (Game::Career, &mut NoWorldMoney, &mut NoCalendarComponents),
                 &mut |_| Ok(()),
                 &mut Rng::default(),
@@ -455,10 +456,10 @@ fn the_match_day_is_upstream_s() {
 
 /// The halt a refusal of ours is, if it is one.
 fn halt_of(error: &MatchDayError) -> Option<u16> {
-    match *error {
-        MatchDayError::Halt(code) => Some(code),
+    match error {
+        MatchDayError::Halt(code) => Some(*code),
         MatchDayError::Gate(gate) => match gate {
-            GateError::Halt(code) => Some(code),
+            GateError::Halt(code) => Some(*code),
             GateError::ValueDivisor
             | GateError::Price(_)
             | GateError::Round(_)
@@ -469,7 +470,7 @@ fn halt_of(error: &MatchDayError) -> Option<u16> {
             | GateError::State(_) => None,
         },
         MatchDayError::Calendar(calendar) => match calendar {
-            CalendarError::Halt(code) => Some(code),
+            CalendarError::Halt(code) => Some(*code),
             CalendarError::Past
             | CalendarError::Finance(_)
             | CalendarError::SeasonRecord(_)
@@ -477,6 +478,7 @@ fn halt_of(error: &MatchDayError) -> Option<u16> {
             | CalendarError::League(_)
             | CalendarError::Computer(_)
             | CalendarError::BTeam(_)
+            | CalendarError::World(_)
             | CalendarError::Endless => None,
         },
         MatchDayError::Form(_)
