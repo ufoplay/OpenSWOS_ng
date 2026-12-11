@@ -252,6 +252,24 @@ pub fn season_keys(state: &CareerState) -> Result<(u8, u8), CalendarError> {
     Ok((first, last))
 }
 
+/// Whether the season's calendar has a match of slot `slot` (`Career_SlotInCalendar`): its
+/// entries counted, each reached by the one before's stride.
+///
+/// # Errors
+///
+/// [`CalendarError::Past`] for a walk past the cache's bytes.
+pub fn slot_in_calendar(state: &CareerState, slot: u8) -> Result<bool, CalendarError> {
+    let cache = &state.scalars.team_selection_key_cache;
+    let mut at = 0;
+    for _ in 0..state.scalars.team_selection_key_cache_count {
+        if byte(cache, at + COMP_SLOT)? == slot {
+            return Ok(true);
+        }
+        at += usize::from(stride(cache, at)?);
+    }
+    Ok(false)
+}
+
 /// The byte at `at` of the cache.
 fn byte(cache: &[u8], at: usize) -> Result<u8, CalendarError> {
     cache.get(at).copied().ok_or(CalendarError::Past)
@@ -768,6 +786,32 @@ mod tests {
         state.scalars.team_selection_key_cache_index = 0;
         state.scalars.team_selection_key_cache_offset = 0;
         state
+    }
+
+    #[test]
+    fn a_slot_is_in_the_calendar_when_an_entry_counted_is_its() {
+        let mut state = state();
+        let [low, high] = ONE.to_le_bytes();
+        let cache = &mut state.scalars.team_selection_key_cache;
+        let second = usize::from(ONE);
+        for (at, slot) in [(0, 1), (second, 4)] {
+            cache[at + COMP_SLOT] = slot;
+            cache[at + STRIDE] = low;
+            cache[at + STRIDE + 1] = high;
+        }
+        assert_eq!(slot_in_calendar(&state, 4), Ok(false), "none counted");
+        state.scalars.team_selection_key_cache_count = 1;
+        assert_eq!(slot_in_calendar(&state, 1), Ok(true));
+        assert_eq!(slot_in_calendar(&state, 4), Ok(false), "past the count");
+        state.scalars.team_selection_key_cache_count = 2;
+        assert_eq!(slot_in_calendar(&state, 4), Ok(true));
+        assert_eq!(slot_in_calendar(&state, 2), Ok(false));
+        state.scalars.team_selection_key_cache.truncate(second);
+        assert_eq!(
+            slot_in_calendar(&state, 4),
+            Err(CalendarError::Past),
+            "an entry past the cache"
+        );
     }
 
     /// The keys of `state`'s entries, in order.

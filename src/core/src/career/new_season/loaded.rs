@@ -18,9 +18,11 @@ use crate::career::season_end::{InPlay, Quaternary};
 use crate::career::slots::{CareerSlot, SlotError};
 use crate::career::state::CareerState;
 use crate::career::team_file::TeamFiles;
+use crate::career::world_load::WorldLoadError;
 use crate::competition::league::{LeagueRules, PlayError, update_qualifiers};
 use crate::competition::running::RunningCompetition;
 use crate::competition::slot::SlotBuffer;
+use crate::competition::slot_cups::{LeagueCupHolder, PlayOffsHolder, SlotHolders};
 use crate::competition::tournament::TournamentState;
 use crate::world::{CompetitionRef, World};
 
@@ -56,17 +58,37 @@ const WORLD_TIES: std::ops::RangeInclusive<u16> = 4..=9;
 /// src/conti_season.c): none in a world without them ([`NoLoadComponents`]).
 pub trait LoadComponents {
     /// Whether the club plays the cup `competition` this season (`WorldCups_Plays`).
-    fn plays(&mut self, state: &CareerState, competition: CompetitionRef) -> bool;
+    ///
+    /// # Errors
+    ///
+    /// [`LoadError`] for a cup's clubs past its data.
+    fn plays(
+        &mut self,
+        state: &CareerState,
+        competition: CompetitionRef,
+    ) -> Result<bool, LoadError>;
     /// Whether the league cup's slot holds the career club's state contest, a world's state
-    /// championship's (`States_RestoreContest`).
-    fn state_contest(&mut self, state: &CareerState) -> bool;
+    /// championship's (`States_RestoreContest`, the slot's contest the state contests').
+    fn state_contest(&mut self, state: &CareerState) -> Result<bool, LoadError>;
     /// A world's slots under way restored (`WorldPlayoff_RestoreSlot`, `CupD_RestoreSlot`,
-    /// `SuperCup_RestoreSlot`).
-    fn restore_slots(&mut self, state: &CareerState);
+    /// `SuperCup_RestoreSlot`, `Ic2026_RestoreSlot`): the session's slots' holders.
+    ///
+    /// # Errors
+    ///
+    /// [`LoadError`] for a calendar read past its cache.
+    fn restore_slots(&mut self, state: &mut CareerState) -> Result<(), LoadError>;
     /// The contest a world's tie of the European cups' slot's index `index` plays, its
     /// component's own (`UefaQual_RestoreTie`, `Conti_RestoreTie`, `WorldPlayoff_GroupsRecord`),
     /// none.
-    fn restore_tie(&mut self, state: &CareerState, index: u16) -> Option<BuiltContest>;
+    ///
+    /// # Errors
+    ///
+    /// [`LoadError`] for templates of no records.
+    fn restore_tie(
+        &mut self,
+        state: &mut CareerState,
+        index: u16,
+    ) -> Result<Option<BuiltContest>, LoadError>;
 }
 
 /// A world without components of a loaded career's slots (World 1996-97): every cup played.
@@ -74,18 +96,24 @@ pub trait LoadComponents {
 pub struct NoLoadComponents;
 
 impl LoadComponents for NoLoadComponents {
-    fn plays(&mut self, _: &CareerState, _: CompetitionRef) -> bool {
-        true
+    fn plays(&mut self, _: &CareerState, _: CompetitionRef) -> Result<bool, LoadError> {
+        Ok(true)
     }
 
-    fn state_contest(&mut self, _: &CareerState) -> bool {
-        false
+    fn state_contest(&mut self, _: &CareerState) -> Result<bool, LoadError> {
+        Ok(false)
     }
 
-    fn restore_slots(&mut self, _: &CareerState) {}
+    fn restore_slots(&mut self, _: &mut CareerState) -> Result<(), LoadError> {
+        Ok(())
+    }
 
-    fn restore_tie(&mut self, _: &CareerState, _: u16) -> Option<BuiltContest> {
-        None
+    fn restore_tie(
+        &mut self,
+        _: &mut CareerState,
+        _: u16,
+    ) -> Result<Option<BuiltContest>, LoadError> {
+        Ok(None)
     }
 }
 
@@ -100,7 +128,7 @@ pub struct Loaded {
 }
 
 /// Why a loaded career's slots cannot be derived as upstream's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum LoadError {
     /// A slot of the state's.
     #[error(transparent)]
@@ -115,6 +143,15 @@ pub enum LoadError {
     /// A slot's team read past its image (upstream reads the memory past it).
     #[error("a slot's team past its image")]
     Past,
+    /// A world's component.
+    #[error(transparent)]
+    World(Box<WorldLoadError>),
+}
+
+impl From<WorldLoadError> for LoadError {
+    fn from(error: WorldLoadError) -> Self {
+        Self::World(Box::new(error))
+    }
 }
 
 /// A loaded career's slots (`RebuildPointersAfterLoad`'s): the league's slot loaded into the
@@ -200,7 +237,7 @@ pub fn restore_qualifiers<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
 ///
 /// [`LoadError`]'s.
 pub fn in_play(
-    state: &CareerState,
+    state: &mut CareerState,
     (world, country): (&World, u8),
     components: &mut dyn LoadComponents,
 ) -> Result<Loaded, LoadError> {
@@ -235,7 +272,7 @@ pub fn in_play(
         let Some((competition, contest)) = other else {
             continue;
         };
-        if !components.plays(state, competition) {
+        if !components.plays(state, competition)? {
             continue;
         }
         loaded.cups[rank] = true;
@@ -245,7 +282,7 @@ pub fn in_play(
             loaded.in_play.country.league_cup = contest.is_none();
         }
     }
-    if !loaded.cups[1] && components.state_contest(state) {
+    if !loaded.cups[1] && components.state_contest(state)? {
         loaded.cups[1] = true;
     }
     if let Some((CompetitionRef::League(league), _)) = primary
@@ -253,8 +290,25 @@ pub fn in_play(
     {
         loaded.in_play.country.playoff = Some(link.playoff);
     }
-    components.restore_slots(state);
+    let session = &mut state.world.session;
+    session.holders = SlotHolders {
+        play_offs: if loaded.in_play.country.playoff.is_some() {
+            PlayOffsHolder::Other
+        } else {
+            PlayOffsHolder::Empty
+        },
+        league_cup: if loaded.cups[1] {
+            LeagueCupHolder::Other
+        } else {
+            LeagueCupHolder::Empty
+        },
+    };
+    components.restore_slots(state)?;
+    if state.world.session.holders.league_cup != LeagueCupHolder::Empty {
+        loaded.cups[1] = true;
+    }
     loaded.in_play.quaternary = european(state, world, components)?;
+    state.world.session.quaternary = loaded.in_play.quaternary;
     Ok(loaded)
 }
 
@@ -278,7 +332,7 @@ fn competition_of(
 /// names its cup (`strPtr3`), the slot's type is the contest's record's and the club is among
 /// the slot's teams; none.
 fn european(
-    state: &CareerState,
+    state: &mut CareerState,
     world: &World,
     components: &mut dyn LoadComponents,
 ) -> Result<Option<Quaternary>, LoadError> {
@@ -306,7 +360,7 @@ fn european(
         world.copa().map(|(contest, _)| copy(contest)).transpose()?
     } else if WORLD_TIES.contains(&index) {
         components
-            .restore_tie(state, index)
+            .restore_tie(state, index)?
             .map(|built| (built_kind(&built), Quaternary::Built))
     } else {
         None
@@ -452,18 +506,24 @@ mod tests {
     struct Ties;
 
     impl LoadComponents for Ties {
-        fn plays(&mut self, _: &CareerState, _: CompetitionRef) -> bool {
-            false
+        fn plays(&mut self, _: &CareerState, _: CompetitionRef) -> Result<bool, LoadError> {
+            Ok(false)
         }
 
-        fn state_contest(&mut self, _: &CareerState) -> bool {
-            false
+        fn state_contest(&mut self, _: &CareerState) -> Result<bool, LoadError> {
+            Ok(false)
         }
 
-        fn restore_slots(&mut self, _: &CareerState) {}
+        fn restore_slots(&mut self, _: &mut CareerState) -> Result<(), LoadError> {
+            Ok(())
+        }
 
-        fn restore_tie(&mut self, _: &CareerState, index: u16) -> Option<BuiltContest> {
-            (index == TIE).then(tie)
+        fn restore_tie(
+            &mut self,
+            _: &mut CareerState,
+            index: u16,
+        ) -> Result<Option<BuiltContest>, LoadError> {
+            Ok((index == TIE).then(tie))
         }
     }
 
@@ -472,18 +532,24 @@ mod tests {
     struct StateContest;
 
     impl LoadComponents for StateContest {
-        fn plays(&mut self, _: &CareerState, _: CompetitionRef) -> bool {
-            true
+        fn plays(&mut self, _: &CareerState, _: CompetitionRef) -> Result<bool, LoadError> {
+            Ok(true)
         }
 
-        fn state_contest(&mut self, _: &CareerState) -> bool {
-            true
+        fn state_contest(&mut self, _: &CareerState) -> Result<bool, LoadError> {
+            Ok(true)
         }
 
-        fn restore_slots(&mut self, _: &CareerState) {}
+        fn restore_slots(&mut self, _: &mut CareerState) -> Result<(), LoadError> {
+            Ok(())
+        }
 
-        fn restore_tie(&mut self, _: &CareerState, _: u16) -> Option<BuiltContest> {
-            None
+        fn restore_tie(
+            &mut self,
+            _: &mut CareerState,
+            _: u16,
+        ) -> Result<Option<BuiltContest>, LoadError> {
+            Ok(None)
         }
     }
 
@@ -527,9 +593,9 @@ mod tests {
 
     #[test]
     fn a_country_of_no_table_has_none_in_play() {
-        let state = career_of(0x0A01, false);
+        let mut state = career_of(0x0A01, false);
         assert_eq!(
-            in_play(&state, (&world(), 0), &mut NoLoadComponents),
+            in_play(&mut state, (&world(), 0), &mut NoLoadComponents),
             Ok(Loaded::default())
         );
     }
@@ -537,28 +603,28 @@ mod tests {
     #[test]
     fn a_club_s_league_and_cups_are_its_country_s_table_s_the_world_plays() {
         let world = world();
-        let albania = career_of(ALBANIAN_CLUB, false);
-        let loaded = in_play(&albania, (&world, 0), &mut NoLoadComponents).expect("derived");
+        let mut albania = career_of(ALBANIAN_CLUB, false);
+        let loaded = in_play(&mut albania, (&world, 0), &mut NoLoadComponents).expect("derived");
         assert!(loaded.in_play.country.league && loaded.in_play.country.cup);
         assert!(!loaded.in_play.country.league_cup);
         assert_eq!(loaded.cups, [true, false]);
-        let unplayed = in_play(&albania, (&world, 0), &mut Ties).expect("derived");
+        let unplayed = in_play(&mut albania, (&world, 0), &mut Ties).expect("derived");
         assert_eq!(unplayed.cups, [false, false], "the world plays none");
         assert!(!unplayed.in_play.country.cup);
-        let england = career_of(ENGLISH_CLUB, false);
-        let loaded = in_play(&england, (&world, 0), &mut NoLoadComponents).expect("derived");
+        let mut england = career_of(ENGLISH_CLUB, false);
+        let loaded = in_play(&mut england, (&world, 0), &mut NoLoadComponents).expect("derived");
         assert!(loaded.in_play.country.league);
         assert_eq!(loaded.cups, [false, false], "its table ends");
         // No club: the save's country's table.
-        let none = career_of(NONE, false);
-        let loaded = in_play(&none, (&world, 0), &mut NoLoadComponents).expect("derived");
+        let mut none = career_of(NONE, false);
+        let loaded = in_play(&mut none, (&world, 0), &mut NoLoadComponents).expect("derived");
         assert_eq!(loaded.cups, [true, false], "Albania's");
     }
 
     #[test]
     fn a_world_s_state_championship_takes_the_league_cup_s_slot_none_holds() {
-        let albania = career_of(ALBANIAN_CLUB, false);
-        let loaded = in_play(&albania, (&world(), 0), &mut StateContest).expect("derived");
+        let mut albania = career_of(ALBANIAN_CLUB, false);
+        let loaded = in_play(&mut albania, (&world(), 0), &mut StateContest).expect("derived");
         assert_eq!(loaded.cups, [true, true]);
         assert!(
             !loaded.in_play.country.league_cup,
@@ -577,13 +643,13 @@ mod tests {
             CupPick::Empty,
             CupPick::Empty,
         ];
-        let loaded = in_play(&state, (&world(), 0), &mut NoLoadComponents).expect("derived");
+        let loaded = in_play(&mut state, (&world(), 0), &mut NoLoadComponents).expect("derived");
         assert_eq!(loaded.in_play.primary, Some(FRIENDLY));
         assert!(!loaded.in_play.country.league);
         assert_eq!(loaded.cups, [false, false]);
         state.contests.pick_list[0] = CupPick::Division;
         assert_eq!(
-            in_play(&state, (&world(), 0), &mut NoLoadComponents),
+            in_play(&mut state, (&world(), 0), &mut NoLoadComponents),
             Err(LoadError::Record),
             "a mark read as a competition"
         );
@@ -595,7 +661,8 @@ mod tests {
         let mut state = career_of(ENGLISH_CLUB, true);
         state.scalars.euro_cup_slot_index = TIE;
         CareerSlot::EuroCups.store(&mut state, &slot_of(CUP, true, &[OTHER, ENGLISH_CLUB]));
-        let quaternary = |state: &CareerState| european(state, &world, &mut Ties).expect("derived");
+        let quaternary =
+            |state: &CareerState| european(&mut state.clone(), &world, &mut Ties).expect("derived");
         assert_eq!(quaternary(&state), Some(Quaternary::Built));
         let mut unnamed = state.clone();
         unnamed.seasons[0].cup_3 = SaveString(Vec::new());

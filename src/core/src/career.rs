@@ -74,6 +74,7 @@ pub mod world_components;
 pub mod world_contest;
 pub mod world_hooks;
 pub mod world_host;
+pub mod world_load;
 pub mod world_money;
 pub mod world_new_season;
 pub mod world_season_end;
