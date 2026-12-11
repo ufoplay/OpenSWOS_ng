@@ -702,6 +702,20 @@ impl<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads> PlayOffs<R>
             Self::None => Ok(()),
         }
     }
+
+    fn contest_day(
+        &mut self,
+        state: &mut CareerState,
+        playing: Playing<'_>,
+        results: (&mut R, DayFlags),
+        key: u8,
+        rng: &mut Rng,
+    ) -> Result<(), PlayOffsError> {
+        match self {
+            Self::League(world) => world.contest_day(state, playing, results, key, rng),
+            Self::None => Ok(()),
+        }
+    }
 }
 
 #[cfg(test)]

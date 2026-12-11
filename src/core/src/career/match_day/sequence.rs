@@ -13,7 +13,7 @@ use super::slot::{
     play_after_match, put_back, ready, simulate_until_club, store,
 };
 use super::{ClubRecords, Day, MatchDayError};
-use crate::career::calendar::{CalendarComponents, CalendarError, advance, update_finished};
+use crate::career::calendar::{CalendarComponents, CalendarError, day, update_finished, walk};
 use crate::career::finances::WorldMoney;
 use crate::career::from_record::CareerLoads;
 use crate::career::match_stats::Game;
@@ -23,6 +23,7 @@ use crate::career::squad::{applies_random_status, build_unavailable, clear_statu
 use crate::career::state::CareerState;
 use crate::career::team_file::TeamFiles;
 use crate::career::trophies::Played;
+use crate::career::world_contest::CareerContest;
 use crate::competition::running::RunningCompetition;
 use crate::played::selector::MatchPlayer;
 
@@ -71,19 +72,35 @@ pub trait MenuDriver: MatchPlayer {
     fn cup(&mut self, menu: &CupMenu, competition: &RunningCompetition) -> CupCommand;
 }
 
-/// The play-offs' caches rebuilt at the league's end (`DIY_RebuildCompetitionAndTeamSelectionCaches`,
-/// [`rebuild_play_offs`] on the caller's world).
+/// The career's play-offs on the caller's world: at the league's end, the career club's
+/// contest, else the play-offs' caches rebuilt (`WorldPlayoff_CareerLeagueEnded`, then
+/// `DIY_RebuildCompetitionAndTeamSelectionCaches`: [`rebuild_play_offs`]); the club's play-off
+/// on the calendar's day (`WorldPlayoff_Advance`).
 pub trait PlayOffs<R> {
-    /// The rebuild.
+    /// The league's end.
     ///
     /// # Errors
     ///
-    /// [`rebuild_play_offs`]'s.
+    /// [`CareerContest::league_ended`]'s and [`rebuild_play_offs`]'s.
     fn rebuild(
         &mut self,
         state: &mut CareerState,
         playing: Playing<'_>,
         results: (&mut R, DayFlags),
+        rng: &mut Rng,
+    ) -> Result<(), PlayOffsError>;
+
+    /// The calendar's day of key `key`.
+    ///
+    /// # Errors
+    ///
+    /// [`CareerContest::day_played`]'s.
+    fn contest_day(
+        &mut self,
+        state: &mut CareerState,
+        playing: Playing<'_>,
+        results: (&mut R, DayFlags),
+        key: u8,
         rng: &mut Rng,
     ) -> Result<(), PlayOffsError>;
 }
@@ -98,16 +115,47 @@ impl<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads> PlayOffs<R>
         (results, flags): (&mut R, DayFlags),
         rng: &mut Rng,
     ) -> Result<(), PlayOffsError> {
+        let (competition, tournament) = playing;
+        let rebuild = CareerContest::new(
+            state,
+            (&mut *competition, &mut *tournament),
+            self,
+            (&mut *results, flags.running, flags.game),
+            rng,
+        )
+        .league_ended()?;
+        if !rebuild {
+            return Ok(());
+        }
         // An international advance shows no menu.
         let mut show = |_: &mut RunningCompetition, _| {};
         rebuild_play_offs(
             state,
-            playing,
+            (competition, tournament),
             self,
             (results, flags.running, flags.game),
             &mut show,
             rng,
         )
+    }
+
+    fn contest_day(
+        &mut self,
+        state: &mut CareerState,
+        playing: Playing<'_>,
+        (results, flags): (&mut R, DayFlags),
+        key: u8,
+        rng: &mut Rng,
+    ) -> Result<(), PlayOffsError> {
+        CareerContest::new(
+            state,
+            playing,
+            self,
+            (results, flags.running, flags.game),
+            rng,
+        )
+        .day_played(key)?;
+        Ok(())
     }
 }
 
@@ -130,20 +178,26 @@ pub struct DayCalls<'c, 'a, R> {
 }
 
 /// The calendar's world: the world's money, its components, the season's record at its end
-/// ([`advance`]'s).
+/// ([`day`]'s, [`walk`]'s).
 pub trait CalendarWorld {
-    /// The calendar's next day ([`advance`]).
+    /// The day just played told to the world's components ([`day`]): its key, none for none.
     ///
     /// # Errors
     ///
-    /// [`advance`]'s.
-    fn advance(
+    /// [`day`]'s.
+    fn day(
         &mut self,
         state: &mut CareerState,
         playing: Playing<'_>,
-        game: Game,
         rng: &mut Rng,
-    ) -> Result<(), CalendarError>;
+    ) -> Result<Option<u8>, CalendarError>;
+
+    /// The calendar walked on ([`walk`]).
+    ///
+    /// # Errors
+    ///
+    /// [`walk`]'s.
+    fn walk(&mut self, state: &mut CareerState, game: Game) -> Result<(), CalendarError>;
 }
 
 /// A calendar's world of the world's money, its components and the season's record.
@@ -157,21 +211,43 @@ pub struct Calendar<'c, M> {
 }
 
 impl<M: WorldMoney> CalendarWorld for Calendar<'_, M> {
-    fn advance(
+    fn day(
         &mut self,
         state: &mut CareerState,
         playing: Playing<'_>,
-        game: Game,
         rng: &mut Rng,
-    ) -> Result<(), CalendarError> {
-        advance(
-            state,
-            playing,
-            (game, &mut *self.money, &mut *self.components),
-            &mut *self.fill,
-            rng,
-        )
+    ) -> Result<Option<u8>, CalendarError> {
+        day(state, playing, &mut *self.components, rng)
     }
+
+    fn walk(&mut self, state: &mut CareerState, game: Game) -> Result<(), CalendarError> {
+        walk(state, (game, &mut *self.money), &mut *self.fill)
+    }
+}
+
+/// The calendar's next day (`Career_AdvanceToNextTeamSelectionKeyCacheEntry`): the world's
+/// components told of the day played ([`CalendarWorld::day`]), the career club's play-off's
+/// day last of them ([`PlayOffs::contest_day`]), then the calendar walked on.
+fn next_day<R>(
+    state: &mut CareerState,
+    (competition, tournament): Playing<'_>,
+    calls: &mut DayCalls<'_, '_, R>,
+    (results, flags): (&mut R, DayFlags),
+    rng: &mut Rng,
+) -> Result<(), MatchDayError> {
+    let key = calls
+        .calendar
+        .day(state, (&mut *competition, &mut *tournament), rng)?;
+    if let Some(key) = key {
+        calls.play_offs.contest_day(
+            state,
+            (competition, tournament),
+            (results, flags),
+            key,
+            rng,
+        )?;
+    }
+    Ok(calls.calendar.walk(state, flags.game)?)
 }
 
 /// The calendar's current entry's byte at `at`.
@@ -437,10 +513,11 @@ fn day_end<R: CareerLoads>(
             rng,
         )?;
     }
-    calls.calendar.advance(
+    next_day(
         state,
         (&mut *competition, &mut *tournament),
-        flags.game,
+        calls,
+        (&mut *results, flags),
         rng,
     )?;
     update_finished(state)?;
@@ -477,10 +554,11 @@ pub fn play_match_menu_loop<R: CareerLoads>(
             (&mut *results, flags),
             rng,
         )?;
-        calls.calendar.advance(
+        next_day(
             state,
             (&mut *competition, &mut *tournament),
-            flags.game,
+            calls,
+            (&mut *results, flags),
             rng,
         )?;
         if state.scalars.season_finished != 0 {
@@ -580,10 +658,11 @@ pub fn play_career_match<R: CareerLoads>(
             rng,
         )?;
     }
-    calls.calendar.advance(
+    next_day(
         state,
         (&mut *competition, &mut *tournament),
-        flags.game,
+        calls,
+        (&mut *results, flags),
         rng,
     )?;
     let mut days = 0;
@@ -596,10 +675,11 @@ pub fn play_career_match<R: CareerLoads>(
             (&mut *results, flags),
             rng,
         )?;
-        calls.calendar.advance(
+        next_day(
             state,
             (&mut *competition, &mut *tournament),
-            flags.game,
+            calls,
+            (&mut *results, flags),
             rng,
         )?;
     }
@@ -718,6 +798,17 @@ pub(super) mod tests {
             _: &mut Rng,
         ) -> Result<(), PlayOffsError> {
             self.0 += 1;
+            Ok(())
+        }
+
+        fn contest_day(
+            &mut self,
+            _: &mut CareerState,
+            _: Playing<'_>,
+            _: (&mut R, DayFlags),
+            _: u8,
+            _: &mut Rng,
+        ) -> Result<(), PlayOffsError> {
             Ok(())
         }
     }

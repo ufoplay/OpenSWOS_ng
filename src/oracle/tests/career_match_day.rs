@@ -637,6 +637,17 @@ impl<R> PlayOffs<R> for NoPlayOffs {
     ) -> Result<(), PlayOffsError> {
         Ok(())
     }
+
+    fn contest_day(
+        &mut self,
+        _: &mut CareerState,
+        _: (&mut RunningCompetition, &mut Stage),
+        _: (&mut R, DayFlags),
+        _: u8,
+        _: &mut openswos_rng::Rng,
+    ) -> Result<(), PlayOffsError> {
+        Ok(())
+    }
 }
 
 /// Ours' PLAY MATCH (or with `next` NEXT MATCH) on `days` days in turn on `ours` (the world's

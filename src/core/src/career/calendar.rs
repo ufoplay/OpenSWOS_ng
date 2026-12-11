@@ -588,12 +588,7 @@ pub fn update_finished(state: &mut CareerState) -> Result<(), CalendarError> {
 }
 
 /// The calendar's next day (`Career_AdvanceToNextTeamSelectionKeyCacheEntry`): the day just
-/// played told to the world's components (its computer clubs' countdown drawn by `rng`, its
-/// contests written into their slots through the competition in play `playing`); in a career, the markets' backlogs and the offers'
-/// countdown one more and the week's deductions ([`deduct_weeks`]); the slot's processing and
-/// the season's flag none; then the next entry not yet played the current one, else (past the
-/// last, or a stride no entry's) the season and the career finished, the season's record filled
-/// (`fill`: `Career_FillCurrentSeasonInfo`).
+/// played told to the world's components ([`day`]), then the calendar walked on ([`walk`]).
 ///
 /// # Errors
 ///
@@ -605,13 +600,51 @@ pub fn advance<M: WorldMoney>(
     fill: &mut dyn FnMut(&mut CareerState) -> Result<(), SeasonRecordError>,
     rng: &mut Rng,
 ) -> Result<(), CalendarError> {
+    day(state, playing, components, rng)?;
+    walk(state, (game, money), fill)
+}
+
+/// The day just played told to the world's components (`Career_AdvanceToNextTeamSelectionKeyCacheEntry`'s
+/// first steps): its B teams' call-ups back, its computer clubs' countdown (drawn by `rng`),
+/// then, the calendar's current entry's key known, its day (its contests written into their
+/// slots through the competition in play `playing`). The key, none for a calendar of no
+/// entries.
+///
+/// # Errors
+///
+/// [`CalendarError`]'s: the state is left part changed, as upstream's halts leave it.
+pub fn day(
+    state: &mut CareerState,
+    playing: (&mut RunningCompetition, &mut TournamentState),
+    components: &mut dyn CalendarComponents,
+    rng: &mut Rng,
+) -> Result<Option<u8>, CalendarError> {
     components.match_returned(state, rng)?;
     components.computer_day(state, rng)?;
-    if state.scalars.team_selection_key_cache_count != 0 {
-        let at = usize::from(state.scalars.team_selection_key_cache_offset);
-        let key = byte(&state.scalars.team_selection_key_cache, at + SORT_KEY)?;
-        components.day_played(state, playing, key, rng)?;
+    if state.scalars.team_selection_key_cache_count == 0 {
+        return Ok(None);
     }
+    let at = usize::from(state.scalars.team_selection_key_cache_offset);
+    let key = byte(&state.scalars.team_selection_key_cache, at + SORT_KEY)?;
+    components.day_played(state, playing, key, rng)?;
+    Ok(Some(key))
+}
+
+/// The calendar walked on after its day (`Career_AdvanceToNextTeamSelectionKeyCacheEntry`'s
+/// rest): in a career, the markets' backlogs and the offers' countdown one more and the week's
+/// deductions ([`deduct_weeks`]); the slot's processing and the season's flag none; then the
+/// next entry not yet played the current one, else (past the last, or a stride no entry's)
+/// the season and the career finished, the season's record filled (`fill`:
+/// `Career_FillCurrentSeasonInfo`).
+///
+/// # Errors
+///
+/// [`CalendarError`]'s: the state is left part changed, as upstream's halts leave it.
+pub fn walk<M: WorldMoney>(
+    state: &mut CareerState,
+    (game, money): (Game, &mut M),
+    fill: &mut dyn FnMut(&mut CareerState) -> Result<(), SeasonRecordError>,
+) -> Result<(), CalendarError> {
     match game {
         Game::Career => {
             let scalars = &mut state.scalars;

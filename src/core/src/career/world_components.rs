@@ -8,11 +8,12 @@
 
 use openswos_common::TeamFileNumber;
 use openswos_rng::Rng;
-use openswos_world_rules_resource::FinanceSettings;
+use openswos_world_rules_resource::{ContestNames, FinanceSettings};
 
 use super::init_career::CareerComponents;
 use super::params::CareerParams;
 use super::record_lines::write_record_lines;
+use super::season_end::Quaternary;
 use super::season_flow::FlowComponents;
 use super::season_record::RecordComponents;
 use super::squads::extras::TeamExtras;
@@ -24,7 +25,7 @@ use crate::competition::league_phase::Cards;
 use crate::competition::level_cup::LevelCupSession;
 use crate::competition::slot_cups::SlotHolders;
 use crate::competition::super_cup::SuperCups;
-use crate::competition::world_playoff::{StageTitles, TitlesRead};
+use crate::competition::world_playoff::{LevelNames, StageTitles, TitlesRead};
 use crate::world::World;
 
 /// A club's career (upstream `_gameType` 4, `GAME_TYPE_CAREER`): the play-off's titles go into
@@ -53,6 +54,15 @@ pub struct WorldSession {
     /// for its league phase's discipline (`LeaguePhase_GameStarting`'s match and its
     /// statistics), forgotten once read.
     pub played_cards: Option<((u16, u16), [Cards; 2])>,
+    /// The career club's knockout contest's names (`s_kName`, `s_kShort`: kept until the next
+    /// are), none before a build sets them.
+    pub knockout_names: Option<ContestNames>,
+    /// The group contests' names (`s_tieName`, `s_pName`), none before the session's first
+    /// ([`LevelNames::of`] the world's).
+    pub level_names: Option<LevelNames>,
+    /// The contest the European cups' slot plays (`_quaternaryCompetitionPtr`), as the season's
+    /// start or a load set it and a world's writes changed it since.
+    pub quaternary: Option<Quaternary>,
 }
 
 /// The player's settings a world's career begins with: the Mod's money's switches (none in a

@@ -55,6 +55,13 @@ pub enum WorldDayError {
     Template(#[from] TemplateError),
 }
 
+/// The contest the European cups' slot plays now kept in `state`'s session, when it changed.
+pub(crate) fn slot3_changed(state: &mut CareerState, changed: Option<Quaternary>) {
+    if let Some(quaternary) = changed {
+        state.world.session.quaternary = Some(quaternary);
+    }
+}
+
 /// `error` as the calendar's.
 fn world(error: impl Into<WorldDayError>) -> CalendarError {
     CalendarError::from(error.into())
@@ -62,8 +69,8 @@ fn world(error: impl Into<WorldDayError>) -> CalendarError {
 
 /// A world's calendar in a career's session: its components, the computer clubs' rules (the
 /// world's settings', the statuses kept), the records' play its contests are written with, the
-/// session's pitch, how the career's teams are held and the game. The contest the European
-/// cups' slot plays after the last change a day made, for the session's season in play.
+/// session's pitch, how the career's teams are held and the game. A change of the contest the
+/// European cups' slot plays is kept in the session (`_quaternaryCompetitionPtr`).
 pub struct WorldCalendar<'w, 'a, 'p, F, S, X> {
     /// The world's components.
     pub components: WorldComponents<'w, X>,
@@ -75,8 +82,6 @@ pub struct WorldCalendar<'w, 'a, 'p, F, S, X> {
     pub pitch: Pitch,
     /// How the career's teams are held, the game.
     pub flags: (Running, Game),
-    /// The contest the European cups' slot plays after a day changed it.
-    pub quaternary: Option<Quaternary>,
 }
 
 impl<'a, 'p, F: TeamFiles, S: Fn(u8) -> Option<u8>, X: TeamExtras>
@@ -171,7 +176,7 @@ impl<'a, 'p, F: TeamFiles, S: Fn(u8) -> Option<u8>, X: TeamExtras>
         };
         let changed = write_tie_step(state, playing, &mut self.placing(), (contests, &step), rng)
             .map_err(world)?;
-        self.quaternary = changed.or(self.quaternary);
+        slot3_changed(state, changed);
         Ok(())
     }
 
@@ -220,7 +225,7 @@ impl<'a, 'p, F: TeamFiles, S: Fn(u8) -> Option<u8>, X: TeamExtras>
             rng,
         );
         state.world.season_extras = extras;
-        self.quaternary = written.map_err(world)?.or(self.quaternary);
+        slot3_changed(state, written.map_err(world)?);
         Ok(())
     }
 }
@@ -322,7 +327,6 @@ mod tests {
                 start: &mut *placing.play,
                 pitch: Pitch::Seasonal,
                 flags: (Running::default(), Game::Career),
-                quaternary: None,
             };
             calendar.match_returned(state, rng)?;
             calendar.computer_day(state, rng)?;
@@ -335,7 +339,7 @@ mod tests {
                 key,
                 rng,
             )?;
-            Ok(calendar.quaternary)
+            Ok(state.world.session.quaternary)
         })
     }
 

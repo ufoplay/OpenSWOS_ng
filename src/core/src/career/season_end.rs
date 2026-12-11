@@ -17,6 +17,7 @@ mod update;
 use openswos_common::json::JsonByte;
 
 pub use copa::{CopaQualification, CopaWorld, expected_entrants, update_copa};
+pub(crate) use country::with_cup_record;
 pub use country::{
     CountryEnd, EndRecords, Finished, FinishedKind, NoSeasonEndComponents, Own, QUALIFIED_INDICES,
     SeasonEndComponents, SeasonEndError, end_country,

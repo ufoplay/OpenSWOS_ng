@@ -19,6 +19,7 @@ use super::selection::{Selecting, SelectionError, Spec, select_teams};
 use super::slots::{CareerSlot, SlotError};
 use super::state::{CareerState, CareerStateError};
 use super::team_file::TeamFiles;
+use super::world_contest::PlayOffDayError;
 use crate::competition::cup::{StartError, identities};
 use crate::competition::league::{LeagueRules, WorldDivision};
 use crate::competition::running::RunningCompetition;
@@ -135,6 +136,15 @@ pub enum PlayOffsError {
     /// A division the world does not resolve.
     #[error("a division of no record")]
     Record,
+    /// The career club's contest at the league's end or on the calendar's day.
+    #[error(transparent)]
+    Contest(Box<PlayOffDayError>),
+}
+
+impl From<PlayOffDayError> for PlayOffsError {
+    fn from(error: PlayOffDayError) -> Self {
+        Self::Contest(Box::new(error))
+    }
 }
 
 /// What the rebuild plays with: the world, the career's league (its current competition), the
@@ -230,7 +240,7 @@ pub fn rebuild_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         (&mut *world.play, world.friendly),
         (running, game),
         rng,
-        |_| {},
+        |_, _| {},
     )
 }
 
@@ -252,7 +262,7 @@ pub(crate) fn fill_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     (play, friendly): (&mut RecordPlay<'_, F, S>, Friendly<'_>),
     (running, game): (Running, Game),
     rng: &mut Rng,
-    made: impl FnOnce(&mut RunningCompetition),
+    made: impl FnOnce(&mut CareerState, &mut RunningCompetition),
 ) -> Result<(), PlayOffsError> {
     let selecting = Selecting {
         game,
@@ -270,7 +280,7 @@ pub(crate) fn fill_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         buffer.set_cup_team(place, number.to_be_bytes());
     }
     buffer.load(competition, tournament);
-    made(competition);
+    made(state, competition);
     let held = Held::new(state, running.career);
     identities(competition, &|bytes| held.loaded(bytes))?;
     let kind = competition.competition_type();
@@ -294,7 +304,7 @@ pub(crate) fn fill_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
 
 /// Division `division` of `league` advanced from its record, an international advance
 /// (`Career_AutoAdvanceInternationalCompetitionFixtures`).
-fn advance_division<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
+pub(crate) fn advance_division<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     state: &mut CareerState,
     playing: (&mut RunningCompetition, &mut TournamentState),
     (world, league, division): (&mut PlayOffsWorld<'_, '_, F, S>, LeagueRef, u16),

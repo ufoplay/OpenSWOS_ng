@@ -441,10 +441,25 @@ fn advance_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
             return Err(SeasonEndError::Halt(WRONG_RECORD));
         }
     }
+    with_cup_record(world, (cup, end.pitch), |record| {
+        advancing.advance(state, record)
+    })
+    .ok_or(SeasonEndError::Record)??;
+    Ok(())
+}
+
+/// `run` over cup `cup`'s record as an advance of it reads it on `pitch`
+/// (`Career_AutoAdvanceCupCompetitionFromRecord`): the record the world names in its stead, its
+/// teams its listed ones or its file's. None for a record that does not resolve.
+pub(crate) fn with_cup_record<T>(
+    world: &World,
+    (cup, pitch): (CupRef, Pitch),
+    run: impl FnOnce(&FromRecord<'_>) -> T,
+) -> Option<T> {
     let advanced = world.advanced_from(cup);
-    let resolved = WorldKnockout::resolve(world, CompetitionRef::Cup(advanced), Source::Record)
-        .map_err(|_| SeasonEndError::Record)?;
-    let start = resolved.start(end.pitch);
+    let resolved =
+        WorldKnockout::resolve(world, CompetitionRef::Cup(advanced), Source::Record).ok()?;
+    let start = resolved.start(pitch);
     let record = world.cup(advanced);
     let header = &record.record.comp;
     let listed = listed(record);
@@ -456,15 +471,11 @@ fn advance_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     } else {
         Spec::Listed(&listed)
     };
-    advancing.advance(
-        state,
-        &FromRecord {
-            start: RecordStart::Cup(&start),
-            spec,
-            comp_id: header.comp_id.byte(),
-        },
-    )?;
-    Ok(())
+    Some(run(&FromRecord {
+        start: RecordStart::Cup(&start),
+        spec,
+        comp_id: header.comp_id.byte(),
+    }))
 }
 
 /// A division's promotion play-off played (`processDiyLeagueQualificationEntry`'s automatic
