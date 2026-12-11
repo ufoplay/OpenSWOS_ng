@@ -8,6 +8,8 @@
 //! now and then another team, now and then nearly full), a country (European mostly), the second
 //! generator
 //! random: each halt, the qualification, the holders, the generator and the career after alike.
+//! Now and then in Europe 1984-85's knockouts (`WorldEurope_Active`: `qualify_knockouts` by its
+//! places table's, the competition under way's teams random; `enter_own_holders`).
 //! Cases ours refuses (a walk past the records, no entrant left, no entrant to swap: upstream
 //! reads past them or walks or draws forever) are left out.
 #![cfg(not(oracle_unavailable))]
@@ -20,7 +22,7 @@ use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::europe::{CUPS, Qualification};
 use openswos_core::career::european_entries::{
     Entrants, EntrantsError, EntrantsWorld, GRIDS, NONE, PRIMARY, SECONDARY, TMD_POOL,
-    draw_holders, qualify_country,
+    draw_holders, enter_own_holders, qualify_country, qualify_knockouts,
 };
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::sim::{CAREER_RECORD_LEN, RECORD_LEN};
@@ -124,6 +126,7 @@ proptest! {
             prop::option::weighted(0.05, records(TMD_POOL - 3..=TMD_POOL)),
         ),
         (club, accepted, rand2) in (team(), prop::option::weighted(0.2, team()), any::<(u8, u8, u8)>()),
+        knockouts in prop::option::weighted(0.3, -2_i16..20),
     ) {
         // Each country's continent, read before the oracle is held (its table's reader holds it).
         let european: Vec<bool> = (0..=u8::MAX)
@@ -198,10 +201,28 @@ proptest! {
         let mut entrants = Entrants { records: grids_set, primary, secondary, tertiary, holders };
         let mut rng = Rng::default();
         rng.secondary = Generator { seed, xor_index, xor_key };
-        let (call, outcome) = if draw {
-            (EntrantsCall::Draw, draw_holders(&mut ours, (&qualification, &entrants), &world, &mut rng))
-        } else {
-            (EntrantsCall::Qualify(country), qualify_country(&mut ours, (&mut qualification, &mut entrants), country, &world))
+        let table = oracle.european_knockout_places();
+        let (call, outcome) = match (knockouts, draw) {
+            (Some(_), true) => (
+                EntrantsCall::DrawKnockouts,
+                enter_own_holders(&mut ours, (&mut qualification, &entrants), CUP_CONTESTS),
+            ),
+            (Some(teams), false) => {
+                let places = table
+                    .iter()
+                    .find(|(listed, _)| *listed == country)
+                    .map(|(_, places)| *places)
+                    .filter(|_| european[usize::from(country)]);
+                let outcome = places.map_or(Ok(()), |places| {
+                    qualify_knockouts(&mut ours, (&mut qualification, &entrants), (&places, teams), CUP_CONTESTS)
+                });
+                (EntrantsCall::QualifyKnockouts(country, teams), outcome)
+            }
+            (None, true) => (EntrantsCall::Draw, draw_holders(&mut ours, (&qualification, &entrants), &world, &mut rng)),
+            (None, false) => (
+                EntrantsCall::Qualify(country),
+                qualify_country(&mut ours, (&mut qualification, &mut entrants), country, &world),
+            ),
         };
         let expected = match outcome {
             Ok(()) => Ok(()),

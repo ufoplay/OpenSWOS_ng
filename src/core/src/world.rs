@@ -18,6 +18,7 @@ mod draws;
 mod files;
 mod groups;
 mod ids;
+mod knockouts;
 mod national_cups;
 mod phases;
 mod playoffs;
@@ -40,9 +41,10 @@ use openswos_national_teams_json_resource::NationalTeams;
 use openswos_tmd_resource::TmdFileFormat;
 use openswos_world_package_resource::{BTeams, WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
-    Benches, ContinentalCups, CopaQualifying, Finance, FinanceSettings, FirstSeasonFile,
-    NationalSeasons, RegionWeights, RuleSettings, SeasonEnd, SimulatedCups, StateChampionships,
-    StateCountry, SuperCups, TieContest,
+    Benches, ContinentalCups, CopaQualifying, EuropeanKnockouts, Finance, FinanceSettings,
+    FirstSeasonFile, KNOCKOUT_CUPS, NationalCompetitions, NationalSeasons, RegionWeights,
+    RuleSettings, SeasonEnd, SimulatedCups, StateChampionships, StateCountry, SuperCups,
+    TieContest,
 };
 
 pub use classes::Source;
@@ -206,6 +208,13 @@ pub struct World {
     uefa_seeds: Option<UefaSeeds>,
     /// A national coach's seasons (`rules/national_seasons.json`), none for none.
     national_seasons: Option<NationalSeasons>,
+    /// Its European cups played as knockouts, each country's places
+    /// (`rules/european_knockouts.json`), none for none.
+    european_knockouts: Option<EuropeanKnockouts>,
+    /// Its national competitions' cycles (`rules/national_competitions.json`), none for none.
+    national_competitions: Option<NationalCompetitions>,
+    /// The clubs its countries' cups draw from (`rules/cup_clubs.json`), in their order.
+    cup_clubs: Vec<GroupLeague>,
     /// Its national teams (`competitions/national_teams.json`), none for none.
     national_teams: Option<NationalTeams>,
     /// Its B teams and their countries' call-up rules (`competitions/bteams.json`), none for
@@ -659,6 +668,59 @@ impl World {
         self.national_seasons.as_ref()
     }
 
+    /// Its European cups played as knockouts (`rules/european_knockouts.json`; upstream
+    /// `World_EuropeKnockouts`, a classic world's), none for a world without them: the original
+    /// qualification, or its league phases.
+    #[must_use]
+    pub fn european_knockouts(&self) -> Option<&EuropeanKnockouts> {
+        self.european_knockouts.as_ref()
+    }
+
+    /// `country`'s places in each European knockout cup (upstream `WorldEurope_Places`: the
+    /// first entry of the country's), none for a country of no entry or a world without them.
+    #[must_use]
+    pub fn knockout_places(&self, country: TeamFileNumber) -> Option<&[u8; KNOCKOUT_CUPS]> {
+        self.european_knockouts
+            .as_ref()?
+            .places
+            .iter()
+            .find(|entry| entry.country == country)
+            .map(|entry| &entry.places)
+    }
+
+    /// The competition ids of its European cups played as knockouts (`rules/season.json`'s
+    /// European cups', upstream `kWorld8485EuropeKO`'s records'), none for a world without
+    /// knockouts, or whose season end names not three European cups of its competitions.
+    #[must_use]
+    pub fn knockout_comp_ids(&self) -> Option<[u8; KNOCKOUT_CUPS]> {
+        self.european_knockouts.as_ref()?;
+        let cups = &self.season_end.european.as_ref()?.cups;
+        let [first, second, third] = cups.as_slice() else {
+            return None;
+        };
+        let comp_id = |id| {
+            self.competition(id)
+                .map(|competition| self.header(competition).comp_id.byte())
+        };
+        Some([comp_id(first)?, comp_id(second)?, comp_id(third)?])
+    }
+
+    /// Its national competitions' cycles (`rules/national_competitions.json`; upstream
+    /// `World_Nationals`, a classic world's), none for a world without them: the game's.
+    #[must_use]
+    pub fn national_competitions(&self) -> Option<&NationalCompetitions> {
+        self.national_competitions.as_ref()
+    }
+
+    /// The clubs `country`'s cups draw from (`rules/cup_clubs.json`; upstream `World_CupClubs`,
+    /// a classic world's: the first of the country's), none.
+    #[must_use]
+    pub fn cup_clubs(&self, country: TeamFileNumber) -> Option<&GroupLeague> {
+        self.cup_clubs
+            .iter()
+            .find(|clubs| clubs.country == country.0)
+    }
+
     /// Its national teams (`competitions/national_teams.json`), none for a world without its
     /// own.
     #[must_use]
@@ -1047,6 +1109,11 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         .map(|cups| national_cups::national_cups(rules.national_cups, (&ids, cups), problems));
     let uefa_seeds =
         uefa_seeds::uefa_seeds(rules.uefa_seeds, (&countries, &team_numbering), problems);
+    let european_knockouts = knockouts::european_knockouts(
+        package.rules.european_knockouts.as_ref(),
+        &countries,
+        problems,
+    );
     let (leagues, league_blocks) = (leagues?, league_blocks?);
     let (cups, tournaments) = (cups?, tournaments?);
     let unqualified = unqualified(
@@ -1127,6 +1194,14 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         national_cups: national_cups??,
         uefa_seeds: uefa_seeds?,
         national_seasons: package.rules.national_seasons.clone(),
+        european_knockouts: european_knockouts?,
+        national_competitions: package.rules.national_competitions.clone(),
+        cup_clubs: package
+            .rules
+            .cup_clubs
+            .as_ref()
+            .map(|file| file.countries.clone())
+            .unwrap_or_default(),
         national_teams: package
             .national_teams
             .as_ref()
@@ -1230,6 +1305,79 @@ mod tests {
         package.rules.benches = Some(benches.clone());
         let world = World::from_package(&package).expect("a valid world");
         assert_eq!(world.benches(), Some(&benches));
+    }
+
+    #[test]
+    fn a_classic_world_s_knockouts_nationals_and_cup_clubs_are_its_package_s() {
+        let mut package = package();
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.european_knockouts(), None);
+        assert_eq!(world.knockout_places(ENGLAND), None);
+        assert_eq!(world.national_competitions(), None);
+        assert_eq!(world.cup_clubs(ENGLAND), None);
+        let places = |country, places| rules_file::KnockoutPlaces { country, places };
+        let knockouts = rules_file::EuropeanKnockouts {
+            places: vec![places(ENGLAND, [1, 1, 4]), places(ENGLAND, [0, 0, 0])],
+        };
+        let nationals = rules_file::NationalCompetitions {
+            holder: 0x5000,
+            points_for_win: 2,
+            world_cup_teams: 24,
+            cycles: Vec::new(),
+        };
+        let clubs = rules_file::GroupLeague {
+            country: ENGLAND.0,
+            levels: Vec::new(),
+            clubs: Vec::new(),
+        };
+        package.rules.european_knockouts = Some(knockouts.clone());
+        package.rules.national_competitions = Some(nationals.clone());
+        package.rules.cup_clubs = Some(rules_file::CupClubs {
+            countries: vec![clubs.clone()],
+        });
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.european_knockouts(), Some(&knockouts));
+        assert_eq!(
+            world.knockout_places(ENGLAND),
+            Some(&[1, 1, 4]),
+            "the first"
+        );
+        assert_eq!(world.knockout_places(ALBANIA), None);
+        assert_eq!(world.national_competitions(), Some(&nationals));
+        assert_eq!(world.cup_clubs(ENGLAND), Some(&clubs));
+        assert_eq!(world.cup_clubs(ALBANIA), None);
+        assert_eq!(
+            world.knockout_comp_ids(),
+            None,
+            "no European cups end the season"
+        );
+        let european = rules_file::season::EuropeanEnd {
+            cups: vec![id("_euroCup"), id("_friendly"), id("_euroCup")],
+            seeds: vec![Vec::new(); KNOCKOUT_CUPS],
+        };
+        package
+            .rules
+            .season
+            .as_mut()
+            .expect("a season")
+            .end
+            .european = Some(european);
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.knockout_comp_ids(), Some([0, 5, 0]));
+
+        package.rules.european_knockouts = Some(rules_file::EuropeanKnockouts {
+            places: vec![
+                places(ENGLAND, [1, 1, 4]),
+                places(TeamFileNumber(5), [1, 0, 0]),
+            ],
+        });
+        assert_eq!(
+            problems(&package),
+            [
+                "rules/european_knockouts.json: places[1].country: country 5 is not a country of \
+              the world"
+            ]
+        );
     }
 
     #[test]

@@ -20,7 +20,7 @@ use super::market::season::start_markets;
 use super::new_season::{
     NewSeason, NewSeasonComponents, NewSeasonError, NewSeasonWorld, new_season,
 };
-use super::opening::FirstSeason;
+use super::opening::{ClubsOf, FirstSeason};
 use super::roster::WorldSquad;
 use super::season_scratch::{GLOBAL_TEAM_NUMBERS, Scratch};
 use super::season_start::StartPlay;
@@ -57,9 +57,13 @@ const STARTED_SLOTS: [CareerSlot; 4] = [
 /// 0).
 const BEFORE_FIRST: u16 = u16::MAX;
 
-/// A first season's club its team file holds not (`Career_LoadWorldEuropeTmd`: upstream halts
-/// with 0x3445).
+/// A first season's league-phase club its team file holds not (`Career_LoadWorldEuropeTmd`:
+/// upstream halts with 0x3445).
 pub const NO_FIRST_SEASON_CLUB: u16 = 0x3445;
+
+/// A first season's knockout club its team file holds not (`Career_LoadWorldEuropeTmd`: upstream
+/// halts with 0x3446).
+pub const NO_KNOCKOUT_CLUB: u16 = 0x3446;
 
 /// A world's components of a career's start and seasons (src/world_nationals.c,
 /// src/team_pool.c, src/world_cups.c and the rest `InitCareer` resets; src/world_playoff.c's
@@ -183,7 +187,13 @@ where
         FirstSeason::Records(records) => {
             first_season_pool(state, play.play.reader.numbering, records)?;
         }
-        FirstSeason::Clubs(clubs) => first_season_clubs(state, play.play.reader, clubs)?,
+        FirstSeason::Clubs(clubs, of) => {
+            let missing = match of {
+                ClubsOf::Knockouts => NO_KNOCKOUT_CLUB,
+                ClubsOf::LeaguePhases => NO_FIRST_SEASON_CLUB,
+            };
+            first_season_clubs(state, play.play.reader, (clubs, missing))?;
+        }
     }
     state.contests = opening.contests.clone();
     state.teams.file = None;
@@ -254,12 +264,13 @@ fn clear_records(state: &mut CareerState) {
 ///
 /// # Errors
 ///
-/// [`InitCareerError::TeamFile`]'s ([`NO_FIRST_SEASON_CLUB`] for a club its file holds not),
-/// [`InitCareerError::Entrants`]'s; the state is left part changed, as upstream's halts leave it.
+/// [`InitCareerError::TeamFile`]'s (the halt `missing` for a club its file holds not:
+/// [`NO_FIRST_SEASON_CLUB`], [`NO_KNOCKOUT_CLUB`]), [`InitCareerError::Entrants`]'s; the state is
+/// left part changed, as upstream's halts leave it.
 fn first_season_clubs<F: TeamFiles>(
     state: &mut CareerState,
     reader: &TeamReader<'_, F>,
-    clubs: &[u16],
+    (clubs, missing): (&[u16], u16),
 ) -> Result<(), InitCareerError> {
     state.teams.file = None;
     for &club in clubs {
@@ -274,7 +285,7 @@ fn first_season_clubs<F: TeamFiles>(
                     .find(|record| u16::from_be_bytes([record[0], record[1]]) == club)
             })
             .copied()
-            .ok_or(TeamFileError::Halt(NO_FIRST_SEASON_CLUB))?;
+            .ok_or(TeamFileError::Halt(missing))?;
         append_to_pool(state, &record)?;
     }
     state.teams.file = None;

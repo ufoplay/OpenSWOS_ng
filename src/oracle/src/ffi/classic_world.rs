@@ -5,7 +5,9 @@
 
 use std::ffi::CStr;
 
-use super::bindings::{competition_data_c, world_data_8485_c as world_8485, world_data_c};
+use super::bindings::{
+    competition_data_c, world_data_8485_c as world_8485, world_data_c, world_europe_c,
+};
 use super::stubs;
 use super::tables::{
     TEAM_FILES, baked_groups, benches_of_none, country, cup_record, national, schedules,
@@ -319,5 +321,104 @@ fn national_install() -> NationalInstall {
                 (&raw const competition_data_c::_europeanChampionships2).cast(),
             ),
         }
+    }
+}
+
+/// The career index's first three entries' records and sizes, and Europe's group's records:
+/// what `WorldEurope_Install` writes.
+type KnockoutGlobals = (
+    [(*mut competition_data_c::Competition, u16); KNOCKOUT_CUPS],
+    [*mut competition_data_c::Competition; EUROPE_TABLE_CUPS],
+);
+
+/// Europe's group's records (`QualifyingGroup.compCup[9]`).
+const EUROPE_TABLE_CUPS: usize = 9;
+
+/// `run` with Europe 1984-85's knockouts in play: the world its, its table installed
+/// (`WorldEurope_Install`: `WorldEurope_Active` true); then the world and what the install wrote
+/// put back (`WorldEurope_Active` false again, the world no more its). Its other tables are not
+/// installed: the oracle serves 96/97's on.
+///
+/// # Safety
+///
+/// The lock is held.
+pub(crate) unsafe fn with_knockouts<T>(run: impl FnOnce() -> T) -> T {
+    // SAFETY: plain reads and writes of the lock's holder's globals; upstream's install of its
+    // static table.
+    unsafe {
+        let contests = &raw mut competition_data_c::_careerContests;
+        let table = &raw mut competition_data_c::_europeTable;
+        let saved: KnockoutGlobals = (
+            std::array::from_fn(|at| {
+                let contest = (*contests)[at];
+                (contest.competition, contest.templateSize)
+            }),
+            std::array::from_fn(|at| (*table).compCup[at]),
+        );
+        let world = stubs::WORLD;
+        stubs::WORLD = stubs::WORLD_8485;
+        world_europe_c::WorldEurope_Install(world_8485::WorldData8485_EuropeKnockouts().cast());
+        let answer = run();
+        stubs::WORLD = world;
+        let (entries, cups) = saved;
+        for (at, (competition, size)) in entries.into_iter().enumerate() {
+            (*contests)[at].competition = competition;
+            (*contests)[at].templateSize = size;
+        }
+        (*table).compCup = cups;
+        answer
+    }
+}
+
+/// Europe 1984-85's knockouts' places (`kWorld8485EuropeKO`'s), each country's in each cup.
+pub(crate) fn knockout_places() -> Vec<(u8, [u8; KNOCKOUT_CUPS])> {
+    // SAFETY: its static table, read with the world its; the world put back.
+    unsafe {
+        let world = stubs::WORLD;
+        stubs::WORLD = stubs::WORLD_8485;
+        let places = knockouts(world_8485::WorldData8485_EuropeKnockouts().cast())
+            .map_or_else(Vec::new, |knockouts| knockouts.places);
+        stubs::WORLD = world;
+        places
+    }
+}
+
+/// Upstream's `hook` on the cup `cup` in Europe 1984-85's knockouts ([`with_knockouts`]): its
+/// grid after; the game's type and the second files put back.
+pub(crate) fn knockout_draw(
+    cup: &crate::european_knockouts::KnockoutCup,
+    hook: crate::european_knockouts::KnockoutHook,
+) -> Vec<u8> {
+    use super::bindings::diy_competition_c as diy;
+    use crate::european_knockouts::{KnockoutHook, PLACES};
+    assert_eq!(
+        (cup.cup_teams.len(), cup.grid.len()),
+        (PLACES, PLACES),
+        "a cup's places"
+    );
+    // SAFETY: plain writes and reads of the lock's holder's globals, within their arrays;
+    // upstream's hooks on them.
+    unsafe {
+        let game_type = stubs::_gameType;
+        stubs::_gameType = cup.game_type;
+        stubs::set_second_files(&cup.second_files);
+        let contest = &raw mut diy::_diyCompetitionStart;
+        let contest = &mut *contest;
+        contest.base.field_2E = cup.comp_id;
+        contest.base.__bindgen_anon_8.currentRoundIndex = cup.current_round;
+        contest.base.matchPairsPerRound = cup.pairs;
+        for (slot, &team) in contest.cupTeamIds.iter_mut().zip(&cup.cup_teams) {
+            *slot = u16::from_ne_bytes(team.to_be_bytes());
+        }
+        contest.teamGridPairings.copy_from_slice(&cup.grid);
+        with_knockouts(|| match hook {
+            KnockoutHook::DrawMade => world_europe_c::WorldEurope_DrawMade(cup.comp_id),
+            KnockoutHook::RoundPlayed => world_europe_c::WorldEurope_RoundPlayed(),
+        });
+        let after = &raw const diy::_diyCompetitionStart;
+        let grid = (*after).teamGridPairings.to_vec();
+        stubs::_gameType = game_type;
+        stubs::set_second_files(&[]);
+        grid
     }
 }

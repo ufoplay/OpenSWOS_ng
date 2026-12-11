@@ -4,8 +4,8 @@
 //! level cup `CupD_`, the Super Cups `SuperCup_`, the first season's cup `Ic2026_`), the UEFA
 //! qualifying ties (`UefaQual_`), the other confederations' cups (`Conti_`), the UEFA prizes
 //! (`UefaPrize_CupWon`), each acting on the career's state lent ([`CareerCupHooks`]) and only
-//! where the world's data has it. A classic world's European cups' draws (`WorldEurope_`) are
-//! Europe 1984-85's (M8 #7).
+//! where the world's data has it, and a classic world's European knockouts' draws
+//! (`WorldEurope_`: no tie of one country's clubs).
 
 use openswos_common::TeamFileNumber;
 use openswos_rng::Rng;
@@ -17,6 +17,7 @@ use super::state_hooks::CareerCupHooks;
 use super::world_components::WorldComponents;
 use super::world_host::prizes;
 use crate::competition::cup::{CupHooks, DecidedTie, TieSide};
+use crate::competition::european_knockouts::KnockoutCups;
 use crate::competition::first_season_cup::{FirstSeasonCup, ResultLine};
 use crate::competition::level_cup::LevelCup;
 use crate::competition::national_cups::NationalCupHooks;
@@ -146,6 +147,40 @@ impl<X> WorldComponents<'_, X> {
         Some(run(&mut hooks))
     }
 
+    /// The level cup's next round (`CupD_ArrangeNextRound`), laid out by its table in the cup's
+    /// grid; nothing in a world without it.
+    fn level_cup_round(&self, career: &mut CareerState, competition: &mut RunningCompetition) {
+        let parts = &mut career.world;
+        let Some(cup) = slot_cups(self.world, &parts.pools, parts.cups.seasons).level_cup else {
+            return;
+        };
+        let teams: Vec<u16> = (0..CUP_TEAMS)
+            .map(|place| u16::from_be_bytes(competition.cup_team(place)))
+            .collect();
+        let mut pairings: Vec<u8> = (0..GRID_PLACES)
+            .map(|place| competition.grid_pairing(place))
+            .collect();
+        let current = competition.current_round_index().cast_unsigned();
+        cup.arrange_next_round(
+            &mut parts.slot_cups.level_cup,
+            (competition.comp_id(), current),
+            &teams,
+            &mut pairings,
+        );
+        for (place, pairing) in pairings.into_iter().enumerate() {
+            competition.set_grid_pairing(place, pairing);
+        }
+    }
+
+    /// The world's European knockout cups, none for a world without them.
+    fn knockout_cups(&self) -> Option<KnockoutCups<impl Fn(u8) -> u8 + '_>> {
+        let numbering = self.world.team_numbering();
+        Some(KnockoutCups {
+            comp_ids: self.world.knockout_comp_ids()?,
+            file_country: |file| numbering.file_country(TeamFileNumber(file)).0,
+        })
+    }
+
     /// The world's national cups' hooks over the career's.
     fn national_cups<'s>(&self, career: &'s mut CareerState) -> NationalCupHooks<'s>
     where
@@ -159,7 +194,7 @@ impl<X> WorldComponents<'_, X> {
 }
 
 impl<X> CareerCupHooks for WorldComponents<'_, X> {
-    /// Upstream `WorldCups_CupMade`.
+    /// Upstream's order: `WorldCups_CupMade`, `WorldEurope_DrawMade`.
     fn cup_made(
         &mut self,
         career: &mut CareerState,
@@ -167,6 +202,9 @@ impl<X> CareerCupHooks for WorldComponents<'_, X> {
         rng: &mut Rng,
     ) {
         CupHooks::cup_made(&mut self.national_cups(career), competition, rng);
+        if let Some(cups) = self.knockout_cups() {
+            cups.draw_made(competition, career.scalars.game_type);
+        }
     }
 
     /// Upstream `WorldPlayoff_LevelWinner`.
@@ -224,7 +262,7 @@ impl<X> CareerCupHooks for WorldComponents<'_, X> {
 
     /// Upstream's order: `WorldPlayoff_ArrangeNextRound` (its calendar's changes made at once),
     /// `WorldCups_ArrangeNextRound`, `CupD_ArrangeNextRound` (the level cup's round laid out by
-    /// its table in the cup's grid).
+    /// its table in the cup's grid), `WorldEurope_RoundPlayed`.
     fn round_arranged(&mut self, career: &mut CareerState, competition: &mut RunningCompetition) {
         let changed = self.contest(career, 0, |hooks| {
             CupHooks::round_arranged(hooks, competition);
@@ -236,25 +274,9 @@ impl<X> CareerCupHooks for WorldComponents<'_, X> {
             }
         }
         CupHooks::round_arranged(&mut self.national_cups(career), competition);
-        let parts = &mut career.world;
-        let Some(cup) = slot_cups(self.world, &parts.pools, parts.cups.seasons).level_cup else {
-            return;
-        };
-        let teams: Vec<u16> = (0..CUP_TEAMS)
-            .map(|place| u16::from_be_bytes(competition.cup_team(place)))
-            .collect();
-        let mut pairings: Vec<u8> = (0..GRID_PLACES)
-            .map(|place| competition.grid_pairing(place))
-            .collect();
-        let current = competition.current_round_index().cast_unsigned();
-        cup.arrange_next_round(
-            &mut parts.slot_cups.level_cup,
-            (competition.comp_id(), current),
-            &teams,
-            &mut pairings,
-        );
-        for (place, pairing) in pairings.into_iter().enumerate() {
-            competition.set_grid_pairing(place, pairing);
+        self.level_cup_round(career, competition);
+        if let Some(cups) = self.knockout_cups() {
+            cups.round_played(competition, career.scalars.game_type);
         }
     }
 

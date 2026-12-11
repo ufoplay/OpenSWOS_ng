@@ -463,6 +463,106 @@ pub fn enter_holders(
     Ok(())
 }
 
+/// The cup's final's records a knockout cup winners' cup place looks at (slots 9 and 10).
+const CUP_FINAL: usize = 2;
+
+/// Whether `team` holds a cup or is in one of the cups' lists (`koTaken`).
+fn taken(
+    state: &CareerState,
+    (qualification, entrants): (&Qualification, &Entrants),
+    cups: [u8; CUPS],
+    team: u16,
+) -> bool {
+    let lists = &state.contests.team_lists;
+    entrants.holders.contains(&team)
+        || cups
+            .iter()
+            .zip(qualification.qualified)
+            .any(|(&contest, count)| {
+                let list = lists
+                    .get(usize::from(contest))
+                    .map_or(&[][..], Vec::as_slice);
+                listed(list, count, team)
+            })
+}
+
+/// The first of the `count` records from `first` whose club is not taken (`koNext`), none.
+fn next_free(
+    state: &CareerState,
+    (qualification, entrants): (&Qualification, &Entrants),
+    cups: [u8; CUPS],
+    (first, count): (usize, usize),
+) -> Result<Option<[u8; RECORD_LEN]>, EntrantsError> {
+    for at in first..first + count {
+        let record = *entrants.record(at)?;
+        if !taken(state, (qualification, entrants), cups, number_of(&record)) {
+            return Ok(Some(record));
+        }
+    }
+    Ok(None)
+}
+
+/// A classic world's country's entrants in its knockouts (`koQualify`, its places
+/// `WorldEurope_Places`): for each of its champions' cup places the league's first club not
+/// taken, for each cup winners' cup place the cup final's first (else the league's), for each
+/// UEFA Cup place the league's, each into its cup's list and the pool. The league's records are
+/// its first `league_teams` (nine at most). Faithful to the original: upstream counts them from
+/// the competition under way's teams (`_diyCompetitionStart.base.numTeams`), whichever of the
+/// country's it is. A club is taken when it holds a cup or is in a cup's list; a place no club
+/// is left for stays empty, and no holder is cleared (a holder plays its own cup).
+///
+/// # Errors
+///
+/// The pool's halts, a list too short: the state is left part changed, as upstream's halts
+/// leave it.
+pub fn qualify_knockouts(
+    state: &mut CareerState,
+    (qualification, entrants): (&mut Qualification, &Entrants),
+    (places, league_teams): (&[u8; CUPS], i16),
+    cups: [u8; CUPS],
+) -> Result<(), EntrantsError> {
+    let top = usize::try_from(league_teams).map_or(0, |teams| teams.min(PRIMARY));
+    let league = (0, top);
+    let cup_final = (CUP_FIRST, CUP_FINAL);
+    for (cup, &count) in places.iter().enumerate() {
+        for _ in 0..count {
+            let free = |range| next_free(state, (&*qualification, entrants), cups, range);
+            let record = match cup {
+                CUP_WINNERS => match free(cup_final)? {
+                    Some(record) => Some(record),
+                    None => free(league)?,
+                },
+                _ => free(league)?,
+            };
+            if let Some(record) = record {
+                enter(state, (qualification, cups[cup], cup), &record)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The title holders of a classic world's knockouts (`Career_DrawEuropeanCupTeamsAndCopyGrids`'
+/// knockouts branch): none swapped, each holder's record into its own cup's list and the pool.
+///
+/// # Errors
+///
+/// The pool's halts, a list too short: the state is left part changed, as upstream's halts
+/// leave it.
+pub fn enter_own_holders(
+    state: &mut CareerState,
+    (qualification, entrants): (&mut Qualification, &Entrants),
+    cups: [u8; CUPS],
+) -> Result<(), EntrantsError> {
+    for (cup, &holder) in entrants.holders.iter().enumerate() {
+        if holder != NONE {
+            let record = *entrants.record(HOLDERS + cup)?;
+            enter(state, (qualification, cups[cup], cup), &record)?;
+        }
+    }
+    Ok(())
+}
+
 /// The league's places cached (`DIY_CachePrimaryQualifiedTeamsGrid`: nine, fewer when the league
 /// has fewer teams).
 const PRIMARY_PLACES: u16 = 9;
@@ -676,6 +776,91 @@ mod tests {
             .take(usize::from(count))
             .map(|&bytes| u16::from_be_bytes(bytes))
             .collect()
+    }
+
+    /// Italy's knockout places `places`: none qualified yet.
+    fn knockout_qualification() -> Qualification {
+        Qualification {
+            eligible: [Vec::new(), Vec::new(), Vec::new()],
+            qualified: [0; CUPS],
+        }
+    }
+
+    #[test]
+    fn a_knockout_country_s_places_take_its_league_and_cup_final_clubs() {
+        let mut state = pool_state();
+        let mut qualification = knockout_qualification();
+        let mut entrants = italy();
+        // The cup's final's first is the league's champion: the cup winners' cup takes its other
+        // finalist; a holder (the league's third) is taken.
+        entrants.records[CUP_FIRST] = record(of(ITALY, 0), 1);
+        entrants.holders[UEFA] = of(ITALY, 2);
+        qualify_knockouts(
+            &mut state,
+            (&mut qualification, &entrants),
+            (&[1, 1, 3], 18),
+            [0, 1, 2],
+        )
+        .expect("qualified");
+        assert_eq!(qualification.qualified, [1, 1, 3]);
+        assert_eq!(list(&state, CHAMPIONS, 1), [of(ITALY, 0)]);
+        assert_eq!(list(&state, CUP_WINNERS, 1), [of(ITALY, 10)]);
+        assert_eq!(
+            list(&state, UEFA, 3),
+            [of(ITALY, 1), of(ITALY, 3), of(ITALY, 4)]
+        );
+        assert_eq!(state.scalars.tmd_team_count, 5, "each into the pool");
+        assert_eq!(entrants.holders[UEFA], of(ITALY, 2), "a holder kept");
+    }
+
+    #[test]
+    fn a_knockout_place_falls_back_on_the_league_and_may_stay_empty() {
+        let mut state = pool_state();
+        let mut qualification = knockout_qualification();
+        let mut entrants = italy();
+        // Both finalists are the league's first two.
+        entrants.records[CUP_FIRST] = record(of(ITALY, 0), 1);
+        entrants.records[CUP_FIRST + 1] = record(of(ITALY, 1), 1);
+        qualify_knockouts(
+            &mut state,
+            (&mut qualification, &entrants),
+            (&[1, 1, 2], 3),
+            [0, 1, 2],
+        )
+        .expect("qualified");
+        // The league of 3: its first the champions', its second the cup winners', its third
+        // the UEFA Cup's; nobody for the UEFA Cup's second place.
+        assert_eq!(qualification.qualified, [1, 1, 1]);
+        assert_eq!(list(&state, CUP_WINNERS, 1), [of(ITALY, 1)]);
+        assert_eq!(list(&state, UEFA, 1), [of(ITALY, 2)]);
+        let mut none = knockout_qualification();
+        let mut empty = pool_state();
+        qualify_knockouts(
+            &mut empty,
+            (&mut none, &entrants),
+            (&[1, 0, 1], -1),
+            [0, 1, 2],
+        )
+        .expect("qualified");
+        assert_eq!(
+            none.qualified, [0; CUPS],
+            "a competition of no teams: no league"
+        );
+    }
+
+    #[test]
+    fn a_knockout_holder_joins_its_own_cup() {
+        let mut state = pool_state();
+        let mut qualification = knockout_qualification();
+        let mut entrants = italy();
+        entrants.holders = [of(SPAIN, 0), NONE, of(ITALY, 7)];
+        entrants.records[HOLDERS] = record(of(SPAIN, 0), 1);
+        entrants.records[HOLDERS + UEFA] = record(of(ITALY, 7), 1);
+        enter_own_holders(&mut state, (&mut qualification, &entrants), [0, 1, 2]).expect("entered");
+        assert_eq!(qualification.qualified, [1, 0, 1]);
+        assert_eq!(list(&state, CHAMPIONS, 1), [of(SPAIN, 0)]);
+        assert_eq!(list(&state, UEFA, 1), [of(ITALY, 7)]);
+        assert_eq!(state.scalars.tmd_team_count, 2);
     }
 
     #[test]

@@ -2830,6 +2830,19 @@ pub(crate) fn european_entrants(call: crate::career::EntrantsCall) -> Result<(),
             EntrantsCall::Draw => {
                 super::halting(|| eurocups::Career_DrawEuropeanCupTeamsAndCopyGrids())
             }
+            EntrantsCall::QualifyKnockouts(country, teams) => {
+                super::classic_world::with_knockouts(|| {
+                    typed::_currentCompetitionIndex = country;
+                    let contest = &raw mut super::bindings::diy_competition_c::_diyCompetitionStart;
+                    (*contest).base.numTeams = teams;
+                    super::halting(|| {
+                        eurocups::Career_ProcessCompetitionForEuropeanCupQualification()
+                    })
+                })
+            }
+            EntrantsCall::DrawKnockouts => super::classic_world::with_knockouts(|| {
+                super::halting(|| eurocups::Career_DrawEuropeanCupTeamsAndCopyGrids())
+            }),
         }
     }
 }

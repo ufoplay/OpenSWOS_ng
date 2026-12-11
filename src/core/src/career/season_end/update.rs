@@ -13,7 +13,9 @@
 //! upstream's `lp` branch): each European country seen, the rounds' entrants listed before the
 //! check of the pool, the title holders joining after it (none drawn), 36 entrants a cup, the
 //! career club's possible opponents' records into the pool at the end. A classic world's
-//! knockouts are their component's (none of World 1996-97's). Every country's records go to a
+//! knockouts (`rules/european_knockouts.json`: upstream's `ko` branch) qualify each European
+//! country's clubs by its places, the holders each joining its own cup after the check of the
+//! pool (none drawn), each cup's entrants its record's teams. Every country's records go to a
 //! world's other confederations' cups first (`SeasonEndComponents::continental_country`), their
 //! next editions after the last country (`continental_season_end`).
 
@@ -31,8 +33,8 @@ use super::national::{Finals, NationalEnd, Qualifier, update_championship, updat
 use crate::career::auto_advance::{Running, Show};
 use crate::career::europe::{CUPS, EuropeWorld, EuropeanSeeds, prepare_qualification};
 use crate::career::european_entries::{
-    Entrants, EntrantsWorld, NONE, append_to_pool, draw_holders, enter_holders, enter_qualified,
-    qualify_country,
+    Entrants, EntrantsWorld, NONE, append_to_pool, draw_holders, enter_holders, enter_own_holders,
+    enter_qualified, qualify_country, qualify_knockouts,
 };
 use crate::career::from_record::{CareerLoads, RecordPlay};
 use crate::career::match_stats::Game;
@@ -234,6 +236,7 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
     let in_play = update.in_play;
     let national = state.scalars.is_national_selector != 0;
     let phases = world.league_phases().plays_any();
+    let knockouts = world.european_knockouts();
     if national {
         let championship = end
             .championship
@@ -379,15 +382,29 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
             rng,
         )?;
         components.continental_country(state, &entrants.records);
-        if !phases {
+        if phases {
+            if is_european(country.0) {
+                components.uefa_country(state, &entrants.records, entrants.holders)?;
+            }
+        } else if knockouts.is_some() {
+            let places = world
+                .knockout_places(country)
+                .filter(|_| is_european(country.0));
+            if let Some(places) = places {
+                qualify_knockouts(
+                    state,
+                    (&mut qualification, &*entrants),
+                    (places, competition.num_teams()),
+                    cup_contests,
+                )?;
+            }
+        } else {
             qualify_country(
                 state,
                 (&mut qualification, &mut *entrants),
                 country.0,
                 &entrants_world,
             )?;
-        } else if is_european(country.0) {
-            components.uefa_country(state, &entrants.records, entrants.holders)?;
         }
         copa_qualification.process(state, (&copa, &*entrants), country.0)?;
     }
@@ -402,13 +419,25 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
     components.continental_season_end(state, entrants);
 
     let copa_entrants = copa_qualification.qualified();
-    let (before, due, after) = match &filled {
-        Some(filled) => (
+    let (before, due, after) = match (&filled, knockouts) {
+        (Some(filled), _) => (
             u16::try_from(filled.entrants.len()).map_err(|_| SeasonEndError::Past)?,
             [PHASE_ENTRANTS; CUPS],
             PHASES_ENTRANTS,
         ),
-        None => (pooled, due, pooled),
+        (None, Some(knockouts)) => {
+            let places = knockouts
+                .places
+                .iter()
+                .flat_map(|entry| entry.places)
+                .fold(0_u16, |sum, places| sum.wrapping_add(u16::from(places)));
+            let holders = entrants
+                .holders
+                .iter()
+                .fold(0_u16, |sum, &holder| sum + u16::from(holder != NONE));
+            (places, due, places.wrapping_add(holders))
+        }
+        (None, None) => (pooled, due, pooled),
     };
     if state.scalars.tmd_team_count != before.wrapping_add(copa_entrants) {
         return Err(SeasonEndError::Halt(POOL_BEFORE_DRAW));
@@ -420,6 +449,9 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
             cup_contests,
             filled.keeps_conference_holder,
         )?,
+        None if knockouts.is_some() => {
+            enter_own_holders(state, (&mut qualification, &*entrants), cup_contests)?;
+        }
         None => draw_holders(state, (&qualification, &*entrants), &entrants_world, rng)?,
     }
     state.restore_selected()?;

@@ -6,6 +6,7 @@
 pub mod conti;
 pub mod cup;
 pub mod draw;
+pub mod european_knockouts;
 pub mod first_season_cup;
 pub mod league;
 pub mod league_groups;

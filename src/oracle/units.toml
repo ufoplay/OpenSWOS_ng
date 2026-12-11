@@ -1882,6 +1882,9 @@ variables = [
     # A classic world's national competitions' formats (`WorldNationals_Install`, M8 #7b).
     "_worldCup2",
     "_europeanChampionships2",
+    # Europe's group, whose cups a classic world's knockouts replace (`WorldEurope_Install`,
+    # M8 #7c).
+    "_europeTable",
     # A national coach's seasons' competitions by region (M7 #8d), the qualifying groups' and
     # the tours' names' tables.
     "_cupPickListEuropeWorldCupFriendly",

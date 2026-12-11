@@ -138,7 +138,7 @@ fn with_cup_season<T>(
     run(
         CountryClubs {
             groups: world.league_groups(cup.country),
-            cup_clubs: None,
+            cup_clubs: world.cup_clubs(cup.country),
         },
         &CupSeason {
             base: numbering.base(cup.country),

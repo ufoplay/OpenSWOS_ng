@@ -156,6 +156,12 @@ pub enum EntrantsCall {
     Qualify(u8),
     /// `Career_DrawEuropeanCupTeamsAndCopyGrids`.
     Draw,
+    /// `Career_ProcessCompetitionForEuropeanCupQualification` of a country in Europe 1984-85's
+    /// knockouts (`WorldEurope_Active`), the competition under way of so many teams
+    /// (`_diyCompetitionStart.base.numTeams`).
+    QualifyKnockouts(u8, i16),
+    /// `Career_DrawEuropeanCupTeamsAndCopyGrids` in Europe 1984-85's knockouts.
+    DrawKnockouts,
 }
 
 /// The season end's European entrants: the qualified teams' records, the league's numbers, the
@@ -1061,6 +1067,13 @@ impl Oracle {
     /// Upstream's halt's reason.
     pub fn career_european_entrants(&mut self, call: EntrantsCall) -> Result<(), u16> {
         ffi::career::european_entrants(call)
+    }
+
+    /// Europe 1984-85's knockouts' places (upstream `kWorld8485EuropeKO`'s, its baked install not
+    /// run): each country's in the three cups, in the table's order.
+    #[must_use]
+    pub fn european_knockout_places(&mut self) -> Vec<(u8, [u8; 3])> {
+        ffi::classic_world::knockout_places()
     }
 
     /// Upstream's national coach's season set up (`Career_SetCupPickList_ForSelectedRegion`) on

@@ -20,6 +20,8 @@ pub mod cups_save;
 #[cfg(not(oracle_unavailable))]
 pub mod draw;
 #[cfg(not(oracle_unavailable))]
+pub mod european_knockouts;
+#[cfg(not(oracle_unavailable))]
 mod ffi;
 #[cfg(not(oracle_unavailable))]
 pub mod first_season_cup;

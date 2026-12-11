@@ -2,8 +2,9 @@
 //! their templates make them (upstream `InitCareer`'s copies of `_careerContests`' records: each
 //! its record's teams' list, the two counts the career keeps its qualifiers' records'), and the
 //! first season's clubs (the European cups' `.TMD`s' records, `LoadSomeEuroCup`: the world's
-//! `rules/europe.json` names each cup's file, which the assembled package holds; in a world of
-//! league phases without it, their clubs, `Career_LoadWorldEuropeTmd`, M8 #6l14).
+//! `rules/europe.json` names each cup's file, which the assembled package holds; in a world
+//! without it, its European knockouts' clubs or its league phases', `Career_LoadWorldEuropeTmd`,
+//! M8 #6l14, #7c).
 
 use thiserror::Error;
 
@@ -22,9 +23,16 @@ pub enum OpeningError {
     /// A qualifier the career keeps a count of is no career contest's, or its record no cup's.
     #[error("the career's counted qualifier {0}: no cup's career contest")]
     Counted(String),
-    /// The world names no first season's clubs (no `rules/europe.json`, no league phase).
-    #[error("the world names no first season's clubs (rules/europe.json, a league phase)")]
+    /// The world names no first season's clubs (no `rules/europe.json`, no knockouts, no league
+    /// phase).
+    #[error(
+        "the world names no first season's clubs (rules/europe.json, its knockouts, a league phase)"
+    )]
     NoFirstSeason,
+    /// A European knockout cup, by id, no cup of a career contest that lists as many clubs as it
+    /// plays (upstream reads on past its list).
+    #[error("the knockout cup {0}: no career contest's cup listing the clubs it plays")]
+    Knockout(String),
     /// A league phase of competition id `0` no career contest of its clubs plays (upstream's
     /// own list is of its 36).
     #[error("league phase {0}: no career contest of its {LEAGUE_PHASE_CLUBS} clubs plays it")]
@@ -40,10 +48,19 @@ pub enum FirstSeason {
     /// The European cups' files' records, in their files' order, as they are (`LoadSomeEuroCup`:
     /// `rules/europe.json`'s files).
     Records(Vec<[u8; RECORD_LEN]>),
-    /// The clubs of the world's league phases, in their lists' order (`Career_LoadWorldEuropeTmd`:
-    /// `World_LeaguePhaseCups`' lists, each its first 36), each's record its team file's as the
-    /// career loads it.
-    Clubs(Vec<u16>),
+    /// The clubs of the world's European knockouts or league phases, in their lists' order
+    /// (`Career_LoadWorldEuropeTmd`), each's record its team file's as the career loads it.
+    Clubs(Vec<u16>, ClubsOf),
+}
+
+/// Whose clubs a world's first season's are ([`FirstSeason::Clubs`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClubsOf {
+    /// Its European knockouts' (`World_EuropeKnockouts`' cups: each its first as many as it
+    /// plays).
+    Knockouts,
+    /// Its league phases' (`World_LeaguePhaseCups`' lists: each its first 36).
+    LeaguePhases,
 }
 
 /// A world's career opening, as the career reads it ([`CareerOpening`]).
@@ -149,10 +166,15 @@ pub fn template_contests(world: &World) -> Result<Contests, OpeningError> {
 /// [`OpeningError::NoFirstSeason`], [`OpeningError::NoFile`], [`OpeningError::LeaguePhase`].
 fn first_season(world: &World) -> Result<FirstSeason, OpeningError> {
     let Some(files) = world.first_season_files() else {
+        if world.european_knockouts().is_some() {
+            return knockout_clubs(world)
+                .map(|clubs| FirstSeason::Clubs(clubs, ClubsOf::Knockouts));
+        }
         if !world.league_phases().plays_any() {
             return Err(OpeningError::NoFirstSeason);
         }
-        return league_phase_clubs(world).map(FirstSeason::Clubs);
+        return league_phase_clubs(world)
+            .map(|clubs| FirstSeason::Clubs(clubs, ClubsOf::LeaguePhases));
     };
     let mut records = Vec::new();
     for first in files {
@@ -162,6 +184,45 @@ fn first_season(world: &World) -> Result<FirstSeason, OpeningError> {
         records.extend_from_slice(clubs);
     }
     Ok(FirstSeason::Records(records))
+}
+
+/// The clubs of `world`'s European knockouts (upstream `World_EuropeKnockouts`' cups, the
+/// season end's European cups, `rules/season.json`): for each, in their order, the first of its
+/// list as many as it plays (its record's `teams`).
+///
+/// # Errors
+///
+/// [`OpeningError::NoFirstSeason`] when the season end names no European cups,
+/// [`OpeningError::Knockout`] for one that is no cup's, or lists fewer clubs.
+fn knockout_clubs(world: &World) -> Result<Vec<u16>, OpeningError> {
+    let european = world
+        .season_end()
+        .european
+        .as_ref()
+        .ok_or(OpeningError::NoFirstSeason)?;
+    let mut clubs = Vec::new();
+    for id in &european.cups {
+        let refused = || OpeningError::Knockout(id.as_str().to_owned());
+        let cup = match world.competition(id) {
+            Some(CompetitionRef::Cup(cup)) => world.cup(cup),
+            Some(
+                CompetitionRef::League(_)
+                | CompetitionRef::Tournament(_)
+                | CompetitionRef::Playoff(_),
+            )
+            | None => return Err(refused()),
+        };
+        let seeds = cup
+            .seeds
+            .get(..usize::from(cup.record.teams.byte()))
+            .ok_or_else(refused)?;
+        clubs.extend(
+            seeds
+                .iter()
+                .map(|team| u16::from_be_bytes([team.file.0, team.ordinal.0])),
+        );
+    }
+    Ok(clubs)
 }
 
 /// The clubs of `world`'s league phases (upstream `World_LeaguePhaseCups`' records' lists): for
@@ -311,13 +372,59 @@ mod tests {
             .collect();
         assert_eq!(
             data.opening(CLUB, TICK).first_season,
-            &FirstSeason::Clubs(clubs),
+            &FirstSeason::Clubs(clubs, ClubsOf::LeaguePhases),
             "each list's first 36"
         );
         let short = u8::try_from(LEAGUE_PHASE_CLUBS).expect("a byte") - 1;
         assert_eq!(
             OpeningData::of_world(&league_phase_world(short)),
             Err(OpeningError::LeaguePhase(0))
+        );
+    }
+
+    /// The fixture world playing its Cup Winners' Cup (its list `list`) as its three European
+    /// knockouts, a career contest.
+    fn knockout_world(list: &str) -> World {
+        let mut package = crate::fixture::package_with(&[
+            ("career.json", r#""count": 3"#, r#""count": 4"#),
+            (
+                "career.json",
+                r#"{"competition": null"#,
+                r#"{"competition": "_cupWinnersCup", "competition_copy": "_cupWinnersCupCopy"},
+            {"competition": null"#,
+            ),
+            (
+                "cups.json",
+                r#""team_seed_list": [{"country": "CN_ENGLAND", "ordinal": 0, "team": null}, {"country": 0, "ordinal": 1, "team": null}]"#,
+                list,
+            ),
+        ]);
+        let cup = openswos_competitions_json_resource::SymbolId("_cupWinnersCup".to_owned());
+        let rules = &mut package.rules;
+        rules.season.as_mut().expect("a season").end.european =
+            Some(openswos_world_rules_resource::season::EuropeanEnd {
+                cups: vec![cup.clone(), cup.clone(), cup],
+                seeds: vec![Vec::new(); 3],
+            });
+        rules.european_knockouts =
+            Some(openswos_world_rules_resource::EuropeanKnockouts { places: Vec::new() });
+        World::from_package(&package).expect("a valid world")
+    }
+
+    #[test]
+    fn a_world_of_knockouts_opens_with_their_clubs() {
+        let list = r#""team_seed_list": [{"country": "CN_ENGLAND", "ordinal": 0, "team": null}, {"country": 0, "ordinal": 1, "team": null}, {"country": 0, "ordinal": 2, "team": null}]"#;
+        let data = OpeningData::of_world(&knockout_world(list)).expect("an opening");
+        let clubs = [0x0800, 0x0001].repeat(3);
+        assert_eq!(
+            data.opening(CLUB, TICK).first_season,
+            &FirstSeason::Clubs(clubs, ClubsOf::Knockouts),
+            "each cup's first as many as it plays"
+        );
+        let short = r#""team_seed_list": [{"country": "CN_ENGLAND", "ordinal": 0, "team": null}]"#;
+        assert_eq!(
+            OpeningData::of_world(&knockout_world(short)),
+            Err(OpeningError::Knockout("_cupWinnersCup".to_owned()))
         );
     }
 }
