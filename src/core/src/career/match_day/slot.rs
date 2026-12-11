@@ -415,9 +415,10 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         if competition.competition_finished() != 0 {
             return Ok(());
         }
+        let copy_id = tournament.comp_id();
         next_round(
             competition,
-            &mut StateHooks::new(&mut *self.play.hooks, state),
+            &mut StateHooks::new(&mut *self.play.hooks, state, copy_id),
         )?;
         if state.scalars.career_loaded_flag == 0 {
             record_bracket(state, competition, tournament)?;

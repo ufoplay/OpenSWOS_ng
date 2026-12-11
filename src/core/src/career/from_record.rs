@@ -354,11 +354,12 @@ pub fn advance_from_record<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
         let loader = |bytes: TeamBytes| held.loaded(bytes);
         match record.start {
             RecordStart::Cup(start) => {
+                let copy_id = tournament.comp_id();
                 start_cup(
                     competition,
                     start,
                     loader,
-                    &mut StateHooks::new(&mut *play.hooks, state),
+                    &mut StateHooks::new(&mut *play.hooks, state, copy_id),
                     rng,
                 )?;
             }

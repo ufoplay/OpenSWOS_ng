@@ -70,4 +70,5 @@ pub mod trophies;
 pub mod uefa_qualifying;
 pub mod wages;
 pub mod world_components;
+pub mod world_hooks;
 pub mod world_money;

@@ -119,9 +119,10 @@ pub(super) fn edit_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         high,
     ]));
     if knockout && stage.round_complete() != 0 {
+        let copy_id = tournament.comp_id();
         next_round(
             advancing.competition,
-            &mut StateHooks::new(&mut *advancing.play.hooks, state),
+            &mut StateHooks::new(&mut *advancing.play.hooks, state, copy_id),
         )?;
     }
     Ok(())

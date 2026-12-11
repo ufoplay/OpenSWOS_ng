@@ -198,11 +198,12 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     let loader = |bytes| held.loaded(bytes);
     match start.record.start {
         RecordStart::Cup(cup) => {
+            let copy_id = tournament.comp_id();
             start_cup(
                 competition,
                 cup,
                 loader,
-                &mut StateHooks::new(&mut *play.play.hooks, state),
+                &mut StateHooks::new(&mut *play.play.hooks, state, copy_id),
                 rng,
             )?;
         }

@@ -18,6 +18,7 @@ use super::season_record::RecordComponents;
 use super::squads::extras::TeamExtras;
 use super::squads::{BTeamError, ExtrasCache, Replacements, WorldSquads};
 use super::state::{CareerState, CareerStateError};
+use super::world_hooks::WorldHookError;
 use super::world_money::{FairPlay, PrizeState};
 use crate::competition::level_cup::LevelCupSession;
 use crate::competition::slot_cups::SlotHolders;
@@ -44,6 +45,9 @@ pub struct WorldSession {
     pub level_cup: LevelCupSession,
     /// The places of the career club's play-off's round laid out (`s_pairs`).
     pub pairs: i32,
+    /// The first of its knockout components' failures in the engine, whose hooks answer
+    /// nothing (upstream reads past its memory, or halts).
+    pub failed: Option<WorldHookError>,
 }
 
 /// The player's settings a world's career begins with: the Mod's money's switches (none in a

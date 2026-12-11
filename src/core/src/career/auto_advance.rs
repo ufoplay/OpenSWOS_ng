@@ -379,19 +379,24 @@ fn play_cup<N, R: CareerSquads>(
     game: Game,
     rng: &mut Rng,
 ) -> Result<(), AdvanceError> {
+    let copy_id = tournament.comp_id();
     let played = decide_cup_match(
         competition,
         tournament,
-        (results, &mut StateHooks::new(&mut *play.hooks, state)),
+        (
+            results,
+            &mut StateHooks::new(&mut *play.hooks, state, copy_id),
+        ),
         rng,
     )?;
     let sides = [played.fixture.home, played.fixture.away];
     let decision = played.decision;
+    let copy_id = tournament.comp_id();
     record_cup_match(
         competition,
         tournament,
         &played,
-        &mut StateHooks::new(&mut *play.hooks, state),
+        &mut StateHooks::new(&mut *play.hooks, state, copy_id),
     )?;
     // Upstream mirrors the competition's month into the view's as a round ends short of the
     // cup's last month.
@@ -415,10 +420,14 @@ fn play_cup<N, R: CareerSquads>(
         (sides, CUP_MATCH, &stats),
         game,
     )?;
+    let copy_id = tournament.comp_id();
     end_cup_round(
         competition,
         tournament,
-        (play.teams, &mut StateHooks::new(&mut *play.hooks, state)),
+        (
+            play.teams,
+            &mut StateHooks::new(&mut *play.hooks, state, copy_id),
+        ),
         rng,
     )?;
     Ok(())
@@ -717,7 +726,8 @@ fn arranged(
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
     hooks: &mut dyn CareerCupHooks,
 ) -> Result<(), AdvanceError> {
-    next_round(competition, &mut StateHooks::new(hooks, state))?;
+    let copy_id = tournament.comp_id();
+    next_round(competition, &mut StateHooks::new(hooks, state, copy_id))?;
     if state.scalars.career_loaded_flag == 0 {
         record_bracket(state, competition, tournament)?;
     }

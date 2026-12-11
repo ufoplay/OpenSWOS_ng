@@ -629,12 +629,13 @@ impl<R: CareerSquads> Day<'_, '_, R> {
                 normal_time_alone(played)
             });
         }
+        let copy_id = tournament.comp_id();
         let played = decide_cup_match(
             competition,
             tournament,
             (
                 &mut *self.results,
-                &mut StateHooks::new(&mut *self.play.hooks, state),
+                &mut StateHooks::new(&mut *self.play.hooks, state, copy_id),
             ),
             self.rng,
         )?;
@@ -649,11 +650,12 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             league: false,
         };
         self.records(state, (competition, tournament), &game)?;
+        let copy_id = tournament.comp_id();
         record_cup_match(
             competition,
             tournament,
             &played,
-            &mut StateHooks::new(&mut *self.play.hooks, state),
+            &mut StateHooks::new(&mut *self.play.hooks, state, copy_id),
         )?;
         // Upstream mirrors the competition's month into the view's as a round ends short of
         // the cup's last month.
@@ -673,12 +675,13 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         };
         self.stats(state, competition, (sides, CUP_MATCH, &played_stats))?;
         let held = self.held;
+        let copy_id = tournament.comp_id();
         end_cup_round(
             competition,
             tournament,
             (
                 |bytes| held.loaded(bytes),
-                &mut StateHooks::new(&mut *self.play.hooks, state),
+                &mut StateHooks::new(&mut *self.play.hooks, state, copy_id),
             ),
             self.rng,
         )?;

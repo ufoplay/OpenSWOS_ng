@@ -44,11 +44,12 @@ pub trait CareerCupHooks {
         competition: &RunningCompetition,
         sides: (u16, u16),
     ) -> Option<TieSide>;
-    /// [`CupHooks::tie_decided`].
+    /// [`CupHooks::tie_decided`], the tournament under way's copy's id the second of
+    /// `competition` (`_diyFileBufferCopy.header.field_2E`).
     fn tie_decided(
         &mut self,
         career: &mut CareerState,
-        competition: &RunningCompetition,
+        competition: (&RunningCompetition, u8),
         tie: DecidedTie,
     );
     /// [`CupHooks::round_arranged`].
@@ -81,7 +82,7 @@ impl<H: CupHooks> CareerCupHooks for H {
     fn tie_decided(
         &mut self,
         _: &mut CareerState,
-        competition: &RunningCompetition,
+        (competition, _): (&RunningCompetition, u8),
         tie: DecidedTie,
     ) {
         CupHooks::tie_decided(self, competition, tie);
@@ -100,18 +101,29 @@ impl<H: CupHooks> CareerCupHooks for H {
     }
 }
 
-/// A world's knockout components lent the career's state for one of the engine's calls.
+/// A world's knockout components lent the career's state for one of the engine's calls, the
+/// tournament under way's copy's id.
 pub struct StateHooks<'h> {
     /// The components.
     hooks: &'h mut dyn CareerCupHooks,
     /// The career's state.
     career: &'h mut CareerState,
+    /// The tournament under way's copy's id (`_diyFileBufferCopy.header.field_2E`).
+    copy_id: u8,
 }
 
 impl<'h> StateHooks<'h> {
-    /// `hooks` lent `career`.
-    pub fn new(hooks: &'h mut dyn CareerCupHooks, career: &'h mut CareerState) -> Self {
-        Self { hooks, career }
+    /// `hooks` lent `career`, the tournament under way's copy's id `copy_id`.
+    pub fn new(
+        hooks: &'h mut dyn CareerCupHooks,
+        career: &'h mut CareerState,
+        copy_id: u8,
+    ) -> Self {
+        Self {
+            hooks,
+            career,
+            copy_id,
+        }
     }
 }
 
@@ -129,7 +141,8 @@ impl CupHooks for StateHooks<'_> {
     }
 
     fn tie_decided(&mut self, competition: &RunningCompetition, tie: DecidedTie) {
-        self.hooks.tie_decided(self.career, competition, tie);
+        self.hooks
+            .tie_decided(self.career, (competition, self.copy_id), tie);
     }
 
     fn round_arranged(&mut self, competition: &mut RunningCompetition) {
@@ -381,7 +394,12 @@ mod tests {
             Some(TieSide::Second)
         }
 
-        fn tie_decided(&mut self, career: &mut CareerState, _: &RunningCompetition, _: DecidedTie) {
+        fn tie_decided(
+            &mut self,
+            career: &mut CareerState,
+            _: (&RunningCompetition, u8),
+            _: DecidedTie,
+        ) {
             career.scalars.season_playing += 1;
         }
 
@@ -406,7 +424,7 @@ mod tests {
             Rng::default(),
         );
         let mut counting = Counting;
-        let mut hooks = StateHooks::new(&mut counting, &mut career);
+        let mut hooks = StateHooks::new(&mut counting, &mut career, 0);
         CupHooks::cup_made(&mut hooks, &mut competition, &mut rng);
         let tie = DecidedTie {
             first: 1,
@@ -432,7 +450,7 @@ mod tests {
         competition.set_match_pairs_per_round(2);
         let before = (career.clone(), competition.clone());
         let mut none = NoComponents;
-        let mut hooks = StateHooks::new(&mut none, &mut career);
+        let mut hooks = StateHooks::new(&mut none, &mut career, 0);
         CupHooks::cup_made(&mut hooks, &mut competition, &mut rng);
         CupHooks::round_arranged(&mut hooks, &mut competition);
         assert_eq!(
