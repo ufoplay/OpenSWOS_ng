@@ -133,6 +133,14 @@ impl WorldTournament {
         }
     }
 
+    /// The tournament with its header's country `country` in its template's stead: that
+    /// country's adjective before its name (none for none).
+    #[must_use]
+    pub fn with_country(mut self, world: &World, country: u8) -> Self {
+        self.prefix = world.adjective(TeamFileNumber(country)).map(<[u8]>::to_vec);
+        self
+    }
+
     /// Its record.
     #[must_use]
     pub fn record(&self) -> &TournamentRecord {

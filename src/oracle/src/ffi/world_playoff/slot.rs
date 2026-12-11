@@ -2,7 +2,9 @@
 //! `make_record`) or restored (`WorldPlayoff_RestoreSlot`) over the globals a test writes, read
 //! back from the static `s_rec`; the league's end (`WorldPlayoff_CareerLeagueEnded`) over a
 //! division's competition, the career's slot calls recorded by the level cup's stubs (renamed
-//! for this unit too). The globals put back after.
+//! for this unit too). M8 #6i9: a contest of groups set into the European cups' slot (the
+//! qualifying ties' stub's call recorded, the static `s_groups` read), a loaded career's
+//! (`WorldPlayoff_GroupsRecord`). The globals put back after.
 
 use std::ffi::{CStr, c_char, c_void};
 
@@ -15,14 +17,17 @@ use super::super::bindings::swos_data_typed_stubs_c as typed;
 use super::super::bindings::world_cups_c as cups;
 use super::super::bindings::world_data_c::CompetitionCup;
 use super::super::bindings::world_playoff_c as playoff;
-use super::super::{league_playoffs, level_cup, play, stubs};
+use super::super::conti_season::record_bytes;
+use super::super::{league_playoffs, level_cup, play, stubs, uefa_qual};
 use super::hooks::{read_state, write_state};
 use super::{
     EARLY_CUP_WINNER, EARLY_SEASONS, NAME_ROOM, SHORT_ROOM, contest_name, contest_short, early_of,
     placement_name, text_at, tie_name, write_text, zero,
 };
+use crate::conti_season::RecordBytes;
+use crate::uefa_qual::QualSelected;
 use crate::world_playoff_slot::{
-    CLUBS, HeldNames, LeagueEndAfter, LeagueEndSetup, SlotAfter, SlotRecord, SlotSetup,
+    CLUBS, GroupsAfter, HeldNames, LeagueEndAfter, LeagueEndSetup, SlotAfter, SlotRecord, SlotSetup,
 };
 
 unsafe extern "C" {
@@ -35,6 +40,25 @@ unsafe extern "C" {
     /// Its size in bytes.
     #[link_name = "oracle_static_size_world_playoff_s_rec"]
     fn record_size() -> usize;
+    /// The address of `s_groups` (`static CompetitionTournament`).
+    #[link_name = "oracle_static_world_playoff_s_groups"]
+    fn groups_address() -> *mut c_void;
+    /// Its size in bytes.
+    #[link_name = "oracle_static_size_world_playoff_s_groups"]
+    fn groups_size() -> usize;
+}
+
+/// The European cups' slot's index of a contest of groups (`GROUPS_INDEX`).
+const GROUPS_INDEX: u16 = 9;
+
+/// `s_groups` read.
+///
+/// # Safety
+///
+/// The lock's holder owns the unit's statics; its names null or C strings.
+unsafe fn read_groups() -> RecordBytes {
+    // SAFETY: the caller's: a tournament's record.
+    unsafe { record_bytes(groups_address().cast()) }
 }
 
 /// The career club's contest's record's address (`s_rec`).
@@ -135,8 +159,11 @@ unsafe fn read_record() -> SlotRecord {
 ///
 /// The lock's holder owns the unit's statics.
 unsafe fn zero_record() {
-    // SAFETY: the caller's; the static's bytes, integers and pointers, zero valid for each.
-    unsafe { std::ptr::write_bytes(record_address().cast::<u8>(), 0, record_size()) };
+    // SAFETY: the caller's; the statics' bytes, integers and pointers, zero valid for each.
+    unsafe {
+        std::ptr::write_bytes(record_address().cast::<u8>(), 0, record_size());
+        std::ptr::write_bytes(groups_address().cast::<u8>(), 0, groups_size());
+    }
 }
 
 /// The globals the record reads that a test sets, held to be put back.
@@ -244,6 +271,23 @@ pub(crate) fn record(setup: &SlotSetup, restore: bool) -> SlotAfter {
     }
 }
 
+/// See [`crate::Oracle::world_playoff_groups_record`].
+pub(crate) fn groups_record(setup: &SlotSetup) -> GroupsAfter {
+    // SAFETY: plain writes and reads of globals the lock's holder owns, put back after;
+    // upstream's function on them; the record's names the unit's strings, read before they are
+    // put back.
+    unsafe {
+        let held = set_up(setup);
+        let record = playoff::upstream_WorldPlayoff_GroupsRecord();
+        let after = GroupsAfter {
+            record: (!record.is_null()).then(|| record_bytes(record)),
+            names: names(),
+        };
+        put_back(held);
+        after
+    }
+}
+
 /// See [`crate::Oracle::world_playoff_league_end`].
 pub(crate) fn league_end(setup: &LeagueEndSetup) -> LeagueEndAfter {
     play::set_teams(&setup.teams);
@@ -263,6 +307,7 @@ pub(crate) fn league_end(setup: &LeagueEndSetup) -> LeagueEndAfter {
             stubs::_teamSelectionKeyCache[SORT_KEY_AT],
             glue::_teamSelectionKeyCacheOffset,
             flags::_competitionSlotUpdatedFlag,
+            typed::_quaternaryCompetitionPtr,
         );
         let [file, ordinal] = setup.club.to_be_bytes();
         diy::_careerTeam.team.countryNumber = file;
@@ -281,9 +326,20 @@ pub(crate) fn league_end(setup: &LeagueEndSetup) -> LeagueEndAfter {
         if setup.slot_taken {
             typed::_diyCompetitionPtr = (&raw mut ANOTHER).cast();
         }
+        typed::_quaternaryCompetitionPtr = if setup.euro_slot_taken {
+            (&raw mut ANOTHER).cast()
+        } else {
+            std::ptr::null_mut()
+        };
         let _ = level_cup::take_calls();
+        let _ = uefa_qual::take_selected();
         let result = playoff::upstream_WorldPlayoff_CareerLeagueEnded();
         let (set, retired) = level_cup::take_calls();
+        let selected = uefa_qual::take_selected();
+        let groups = selected
+            .iter()
+            .any(|&(contest, index)| contest == QualSelected::Other && index == GROUPS_INDEX)
+            .then(|| read_groups());
         let set: Vec<u16> = set.into_iter().map(|(slot, _)| slot).collect();
         let kept = (&raw const playoff::upstream_g_worldPlayoff)
             .as_ref()
@@ -296,6 +352,8 @@ pub(crate) fn league_end(setup: &LeagueEndSetup) -> LeagueEndAfter {
             record: set.contains(&PLAY_OFFS_SLOT).then(|| read_record()),
             retired,
             set,
+            groups,
+            selected: selected.into_iter().map(|(_, index)| index).collect(),
         };
         EARLY_SEASONS = Vec::new();
         EARLY_CUP_WINNER = 0;
@@ -308,6 +366,7 @@ pub(crate) fn league_end(setup: &LeagueEndSetup) -> LeagueEndAfter {
             stubs::_teamSelectionKeyCache[SORT_KEY_AT],
             glue::_teamSelectionKeyCacheOffset,
             flags::_competitionSlotUpdatedFlag,
+            typed::_quaternaryCompetitionPtr,
         ) = others;
         put_back(held);
         after

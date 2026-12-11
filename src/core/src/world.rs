@@ -161,6 +161,8 @@ pub struct World {
     /// The contests a career club plays of them, none for none
     /// (`rules/league_playoffs.json`'s `contests`).
     playoff_contests: Option<PlayoffContests>,
+    /// The tournament a career club's contest of groups is written over, none for none.
+    playoff_groups_template: Option<TournamentRef>,
     /// Its leagues with parallel groups (`rules/league_groups.json`), in their order.
     league_groups: Vec<GroupLeague>,
     /// Its off-file pools (`rules/team_pools.json`), in their order.
@@ -495,6 +497,13 @@ impl World {
     #[must_use]
     pub fn playoff_contests(&self) -> Option<&PlayoffContests> {
         self.playoff_contests.as_ref()
+    }
+
+    /// The tournament a career club's contest of groups is written over (upstream
+    /// src/world_playoff.c `groups_record`'s `_euroCup`), none in a world of no such contests.
+    #[must_use]
+    pub fn playoff_groups_template(&self) -> Option<TournamentRef> {
+        self.playoff_groups_template
     }
 
     /// `country`'s league with parallel groups, none for a chain of single divisions
@@ -966,6 +975,15 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
             problems,
         },
     );
+    let playoff_groups_template = playoffs::groups_template(
+        package.rules.league_playoffs.as_ref(),
+        &mut Resolver {
+            ids: &ids,
+            countries: &countries,
+            texts: &texts,
+            problems,
+        },
+    );
     let state_championships = state_championships::state_championships(
         package.rules.state_championships.as_ref(),
         &mut Resolver {
@@ -1045,6 +1063,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         splits: splits?,
         play_off_rules: play_off_rules?,
         playoff_contests: rules.league_playoffs.and_then(|file| file.contests.clone()),
+        playoff_groups_template: playoff_groups_template?,
         league_groups: league_groups?,
         team_pools: team_pools?,
         todays_names: package
@@ -1971,9 +1990,11 @@ mod tests {
             "no file: none"
         );
         assert!(world.playoff_contests().is_none());
+        assert!(world.playoff_groups_template().is_none());
         let contests = rules_file::PlayoffContests {
             knockout_id: 200,
             groups_id: 248,
+            groups_template: SymbolId("_euroCup".to_owned()),
             default_names: contest_names("PLAY-OFF"),
             group_play_out: contest_names("PLAY-OUT "),
             group_placement: contest_names("PLAY-OFF "),
@@ -1988,6 +2009,12 @@ mod tests {
         });
         let world = World::from_package(&package).expect("a valid world");
         assert_eq!(world.playoff_contests(), Some(&contests));
+        assert_eq!(
+            world
+                .playoff_groups_template()
+                .map(CompetitionRef::Tournament),
+            world.competition(&SymbolId("_euroCup".to_owned()))
+        );
         let rules = world.league_playoffs(TeamFileNumber(0)).expect("served");
         assert_eq!(world.play_off_rules().len(), 2);
         assert_eq!(rules.data().spec, Some(vec![2, 0]), "the last");

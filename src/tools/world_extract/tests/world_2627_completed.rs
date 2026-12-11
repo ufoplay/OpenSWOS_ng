@@ -568,6 +568,14 @@ fn play_off_rules(world: &World, baked: &BakedWorld) {
         "upstream's COMPID_worldPlayoff, COMPID_worldGroups"
     );
     assert_eq!(contests.upper_play_off.name, "PLAY-OFF SERIE B");
+    let template = world
+        .playoff_groups_template()
+        .expect("a contest of groups' template");
+    assert_eq!(
+        world.competition_id(CompetitionRef::Tournament(template)).0,
+        "_euroCup",
+        "groups_record's"
+    );
 }
 
 /// Each of `world`'s split divisions starts as its split states (its country's league, the

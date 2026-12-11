@@ -491,6 +491,7 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
             template,
             name,
             continental,
+            country,
         } => {
             let [count, ..] = record.stages;
             let count = i16::from(count.cast_signed());
@@ -503,15 +504,18 @@ pub(crate) fn select_built<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
             if !teams.contains(&club) {
                 return Ok(false);
             }
-            let resolved = WorldTournament::written_over(
+            let mut resolved = WorldTournament::written_over(
                 world,
                 *template,
                 record.clone(),
                 (name.as_bytes(), *continental),
             );
+            if let Some(country) = *country {
+                resolved = resolved.with_country(world, country);
+            }
             let start_of = resolved.start(pitch);
             let header = world.header(CompetitionRef::Tournament(*template));
-            let file = header.team_number.byte();
+            let file = country.unwrap_or_else(|| header.team_number.byte());
             let spec = if header.team_list_offset.byte() != 0 {
                 Spec::Listed(&teams)
             } else {

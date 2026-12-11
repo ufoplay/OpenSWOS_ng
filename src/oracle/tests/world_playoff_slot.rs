@@ -7,19 +7,23 @@
 //! slot 4 free or taken, a contest under way or a decided stage title's before.
 #![cfg(not(oracle_unavailable))]
 
+use openswos_competitions_json_resource::SymbolId;
 use openswos_core::competition::cup::CupRecord;
 use openswos_core::competition::league_playoffs::PlayoffRules;
 use openswos_core::competition::rules_library::{
-    KnockoutSeason, Knockouts, Levels, Promedio, RulesError, Winners, spec_at,
+    GroupShape, KnockoutSeason, Knockouts, Levels, Promedio, RulesError, Winners, group_shape_of,
+    spec_at,
 };
 use openswos_core::competition::running::{RunningCompetition, StandingsRow};
 use openswos_core::competition::table::{Line, TableTeams, TeamNumbers};
+use openswos_core::competition::tournament::{STAGES_BYTES, TournamentRecord};
 use openswos_core::competition::world_playoff::{
-    ContestCareer, ContestKind, ContestRecord, EarlyRow, EarlySeasons, Entrant, LeagueEnd,
-    LeagueEnded, LevelNames, PlayOff, PlayedHost, PlayoffState, RecordFacts, StageTitles, TableRow,
-    career_season, games,
+    ContestCareer, ContestKind, ContestRecord, EarlyRow, EarlySeasons, Entrant, GroupsRecord,
+    LeagueEnd, LeagueEnded, LevelNames, PlayOff, PlayedHost, PlayoffState, RecordFacts,
+    StageTitles, TableRow, career_season, games,
 };
 use openswos_oracle::Oracle;
+use openswos_oracle::conti_season::RecordBytes;
 use openswos_oracle::play::Teams;
 use openswos_oracle::season_end::SeasonTables;
 use openswos_oracle::world_playoff::{EarlySeason, EarlySetup};
@@ -44,6 +48,19 @@ const KNOCKOUT: u8 = 200;
 
 /// See [`KNOCKOUT`].
 const GROUPS: u8 = 248;
+
+/// A tournament's header's bytes (`CompTournamentHeader`).
+const TOURNAMENT_HEADER: usize = 34;
+
+/// A tournament's header's stages' first byte (`rounds`).
+const STAGES_AT: usize = 15;
+
+/// A tournament's header's country byte (`teamNumber`).
+const COUNTRY_AT: usize = 2;
+
+/// The European cups' slot (`Career_RetireSlotCalendarEntries`') and its index of a contest of
+/// groups (`GROUPS_INDEX`).
+const EURO_SLOT: (u8, u16) = (3, 9);
 
 /// The header play-off's type (`_div1Playoffs`' `type`: a cup's).
 const CUP_TYPE: i8 = 1;
@@ -76,6 +93,7 @@ fn contests() -> PlayoffContests {
     PlayoffContests {
         knockout_id: KNOCKOUT,
         groups_id: GROUPS,
+        groups_template: SymbolId("_euroCup".to_owned()),
         default_names: names("PLAY-OFF", "PLAY-OFF"),
         group_play_out: names("PLAY-OUT ", "PLAY-OUT"),
         group_placement: names("PLAY-OFF ", "PLAY-OFF"),
@@ -255,6 +273,54 @@ fn as_slot(contest: &ContestRecord) -> SlotRecord {
     }
 }
 
+/// A tournament's record as upstream lays it out, read as ours, and its header's country.
+fn tournament(bytes: &RecordBytes) -> (TournamentRecord, i8) {
+    let header = &bytes.header;
+    assert_eq!(header.len(), TOURNAMENT_HEADER, "a tournament's header");
+    let byte = |at: usize| header[at].cast_signed();
+    let record = TournamentRecord {
+        comp_id: header[0],
+        begin_month: byte(3),
+        end_month: byte(4),
+        seed_reorder: byte(8),
+        seeding_type: byte(9),
+        menu_state: byte(10),
+        play_each_team: byte(11),
+        away_goals_mode: byte(12),
+        substitutes: header[13],
+        stage_count: byte(14),
+        stages: header[STAGES_AT..STAGES_AT + STAGES_BYTES]
+            .try_into()
+            .expect("the stages"),
+        round_rules: bytes.round_rules,
+        seeds: bytes.seeds.clone(),
+    };
+    (record, byte(COUNTRY_AT))
+}
+
+/// The game's template of a contest of groups (`_euroCup`), read as ours.
+fn groups_template(oracle: &mut Oracle) -> TournamentRecord {
+    tournament(&oracle.conti_templates().0).0
+}
+
+/// Upstream's contest of groups' record and ours alike: its record, its country, its names.
+fn groups_alike(upstream: &RecordBytes, ours: &GroupsRecord) -> Result<(), TestCaseError> {
+    let (record, country) = tournament(upstream);
+    prop_assert_eq!(&record, &ours.record, "the record");
+    prop_assert_eq!(country, ours.country.cast_signed(), "its country");
+    let names = ours.names.clone().map(String::into_bytes);
+    prop_assert_eq!(&upstream.names, &names, "its names");
+    Ok(())
+}
+
+/// Play-off `play_off`'s group contest in `rules`, none for none.
+fn shape(rules: &PlayoffRules, play_off: u8) -> Option<GroupShape> {
+    spec_at(rules.league(), i32::from(play_off))
+        .ok()
+        .flatten()
+        .and_then(|spec| group_shape_of(spec).ok().flatten())
+}
+
 /// The header play-off's record as ours reads it.
 fn header(header: (i8, i8, i8)) -> CupRecord {
     CupRecord {
@@ -306,6 +372,9 @@ struct RecordCase {
     club_file: u8,
     names: (String, String, String, String),
 }
+
+/// The play-offs a league's spec may hold that a case looks among for a contest of groups.
+const PLAY_OFFS: u8 = 8;
 
 /// The kinds a record's case draws, none among them.
 const KINDS: [Option<ContestKind>; 8] = [
@@ -369,7 +438,23 @@ fn record_alike(case: &RecordCase) -> Result<(), TestCaseError> {
     let with_spec: Vec<usize> = (0..tables.playoffs.len())
         .filter(|&index| tables.playoffs[index].spec.is_some())
         .collect();
-    let index = with_spec[case.league % with_spec.len()];
+    // A contest of groups' case of a play-off that is one, when a league has one.
+    let grouped: Vec<(usize, u8)> = with_spec
+        .iter()
+        .flat_map(|&index| {
+            let rules = PlayoffRules::of(playoff_league(&tables, index), 0);
+            (0..PLAY_OFFS)
+                .filter(|&play_off| shape(&rules, play_off).is_some())
+                .map(|play_off| (index, play_off))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let (index, play_off) = match grouped.as_slice() {
+        [_, ..] if KINDS[case.kind] == Some(ContestKind::Groups) => {
+            grouped[case.league % grouped.len()]
+        }
+        _ => (with_spec[case.league % with_spec.len()], case.play_off),
+    };
     let data = playoff_league(&tables, index);
     let country = data.country;
     let rules = PlayoffRules::of(data, 0);
@@ -380,7 +465,7 @@ fn record_alike(case: &RecordCase) -> Result<(), TestCaseError> {
         rules: case.rules.0,
         final_rules: case.rules.1,
         country,
-        play_off: case.play_off,
+        play_off,
         first_game: case.part.0,
         part_end: case.part.1,
         week: case.week,
@@ -389,7 +474,7 @@ fn record_alike(case: &RecordCase) -> Result<(), TestCaseError> {
     for (entrant, &team) in state.entrants.iter_mut().zip(&case.teams) {
         entrant.team = team;
     }
-    let spec = spec_at(rules.league(), i32::from(case.play_off))
+    let spec = spec_at(rules.league(), i32::from(play_off))
         .map_err(|error| TestCaseError::fail(format!("{error}")))?;
     // A part starts at its end at the latest, as every build makes it: past it, upstream's
     // bracket shifts by a negative count and doubles forever.
@@ -440,6 +525,29 @@ fn record_alike(case: &RecordCase) -> Result<(), TestCaseError> {
         prop_assert_eq!(&restored.record, &as_slot(ours), "restored");
     }
     prop_assert_eq!(&restored.names, &held(&level_names, &names), "the names");
+    let template = groups_template(&mut oracle);
+    let groups = oracle.world_playoff_groups_record(&setup);
+    let mut names = knockout.clone();
+    let ours = state
+        .groups_slot(
+            &template,
+            (GROUPS, Some(&rules), &contests.default_names),
+            &mut names,
+        )
+        .map_err(|error| TestCaseError::fail(format!("{error}")))?;
+    prop_assert_eq!(
+        groups.record.is_some(),
+        ours.is_some(),
+        "a contest of groups"
+    );
+    if let (Some(upstream), Some(ours)) = (&groups.record, &ours) {
+        groups_alike(upstream, ours)?;
+    }
+    prop_assert_eq!(
+        &groups.names,
+        &held(&level_names, &names),
+        "the names after"
+    );
     Ok(())
 }
 
@@ -668,14 +776,14 @@ type GroupPlace = (u8, usize);
 /// state before (none, a decided contest of a stage, one under way), the world's seasons.
 #[derive(Debug, Clone)]
 struct EndCase {
-    league: (bool, usize),
+    league: (u8, usize),
     division: u8,
     clubs: usize,
     lines: Vec<(u16, u16, u16, u16)>,
     mine: Option<usize>,
     others: Vec<u8>,
     cup_winners: (Option<GroupPlace>, Option<GroupPlace>),
-    slot_taken: bool,
+    slot_taken: (bool, bool),
     key: u8,
     header: (i8, i8, i8),
     before: u8,
@@ -688,7 +796,7 @@ fn end_case() -> impl Strategy<Value = EndCase> {
     let winner = prop_oneof![1 => Just(None), 2 => (0..3u8, 0..14usize).prop_map(Some)];
     (
         (
-            (any::<bool>(), any::<usize>()),
+            (0..3u8, any::<usize>()),
             prop_oneof![6 => 0..8u8, 1 => any::<u8>()],
             prop_oneof![8 => 4..=24usize, 1 => 2..=34usize],
             vec((0..20u16, 0..60u16, 0..60u16, 0..4u16), 1..=26),
@@ -696,7 +804,10 @@ fn end_case() -> impl Strategy<Value = EndCase> {
             vec(prop_oneof![4 => 11..=24u8, 1 => 2..=26u8], 9),
         ),
         (winner.clone(), winner),
-        prop_oneof![9 => Just(false), 1 => Just(true)],
+        (
+            prop_oneof![9 => Just(false), 1 => Just(true)],
+            prop_oneof![9 => Just(false), 1 => Just(true)],
+        ),
         (any::<u8>(), (any::<i8>(), any::<i8>(), any::<i8>())),
         (
             prop_oneof![6 => Just(0u8), 2 => Just(1u8), 1 => Just(2u8)],
@@ -739,10 +850,16 @@ fn end_alike(case: &EndCase) -> Result<Option<(LeagueEnded, u8)>, TestCaseError>
     let tiered: Vec<usize> = (0..tables.playoffs.len())
         .filter(|&index| tables.playoffs[index].italy != 0)
         .collect();
-    let pool: Vec<usize> = if case.league.0 && !tiered.is_empty() {
-        tiered
-    } else {
-        (0..tables.playoffs.len()).collect()
+    let grouped: Vec<usize> = (0..tables.playoffs.len())
+        .filter(|&index| {
+            let rules = PlayoffRules::of(playoff_league(&tables, index), 0);
+            (0..PLAY_OFFS).any(|play_off| shape(&rules, play_off).is_some())
+        })
+        .collect();
+    let pool: Vec<usize> = match case.league.0 {
+        1 if !tiered.is_empty() => tiered,
+        2 if !grouped.is_empty() => grouped,
+        _ => (0..tables.playoffs.len()).collect(),
     };
     let index = pool[case.league.1 % pool.len()];
     let data = playoff_league(&tables, index);
@@ -840,7 +957,8 @@ fn end_alike(case: &EndCase) -> Result<Option<(LeagueEnded, u8)>, TestCaseError>
             .collect(),
         cup_winner: cup_winners.0,
         early_cup_winner: cup_winners.1,
-        slot_taken: case.slot_taken,
+        slot_taken: case.slot_taken.0,
+        euro_slot_taken: case.slot_taken.1,
         key: case.key,
     };
     let mut career = Career {
@@ -872,21 +990,22 @@ fn end_alike(case: &EndCase) -> Result<Option<(LeagueEnded, u8)>, TestCaseError>
         country,
         groups: groups.as_ref(),
         contests: &contests,
-        slot_taken: case.slot_taken,
+        slot_taken: case.slot_taken.0,
+        euro_slot_taken: case.slot_taken.1,
         key: case.key,
         header_begin: case.header.0.cast_unsigned(),
         cup_winner: cup_winners.0,
     };
     let mut state = before;
     let ended = match state.career_league_ended(&mut career, &end, &mut level_names) {
-        Ok(LeagueEnded::Groups(_))
-        | Err(CareerError::Rules(RulesError::Check(_) | RulesError::ContestTables)) => {
+        Err(CareerError::Rules(RulesError::Check(_) | RulesError::ContestTables)) => {
             return Ok(None);
         }
         Ok(ended) => ended,
         Err(error) => return Err(TestCaseError::fail(format!("{error:?}"))),
     };
     let after = oracle.world_playoff_league_end(&setup);
+    let template = groups_template(&mut oracle);
     drop(oracle);
     let result = i32::from(ended != LeagueEnded::None);
     prop_assert_eq!(after.result, result, "{:?}", ended);
@@ -919,6 +1038,28 @@ fn end_alike(case: &EndCase) -> Result<Option<(LeagueEnded, u8)>, TestCaseError>
     } else {
         prop_assert_eq!(after.record, None);
     }
+    if ended == LeagueEnded::Groups {
+        let shape = shape(&career.rules, state.play_off)
+            .ok_or_else(|| TestCaseError::fail("a contest of groups' shape"))?;
+        let ours = state.groups_record(&template, &shape, (GROUPS, &knockout));
+        let upstream = after
+            .groups
+            .as_ref()
+            .ok_or_else(|| TestCaseError::fail("upstream's into the slot"))?;
+        groups_alike(upstream, &ours)?;
+        let (slot, index) = EURO_SLOT;
+        prop_assert_eq!(
+            (&after.retired[..], &after.selected[..]),
+            (&[slot][..], &[index][..])
+        );
+        prop_assert!(after.set.is_empty(), "no slot 4");
+    } else {
+        prop_assert_eq!(&after.groups, &None);
+        prop_assert!(
+            after.selected.is_empty(),
+            "nothing into the European cups' slot"
+        );
+    }
     prop_assert_eq!(&after.state, &play_state(&state), "the state");
     prop_assert_eq!(&after.early, &early_setup(&state), "its early tables");
     Ok(Some((ended, ContestKind::byte(state.kind))))
@@ -936,7 +1077,7 @@ proptest! {
 #[test]
 fn some_ends_fill_slot_4_with_each_kind() {
     let mut runner = proptest::test_runner::TestRunner::deterministic();
-    let mut ends = [0; 3];
+    let mut ends = [0; 4];
     let mut kinds = [0; 8];
     for _ in 0..512 {
         let case = end_case().new_tree(&mut runner).expect("a case").current();
@@ -947,12 +1088,13 @@ fn some_ends_fill_slot_4_with_each_kind() {
                 ends[2] += 1;
                 kinds[usize::from(kind) % kinds.len()] += 1;
             }
-            Some((LeagueEnded::Groups(_), _)) | None => {}
+            Some((LeagueEnded::Groups, _)) => ends[3] += 1,
+            None => {}
         }
     }
     let filled = kinds.iter().filter(|&&count| count > 0).count();
     assert!(
         ends.iter().all(|&count| count > 0) && filled >= 4,
-        "none, kept, slot 4: {ends:?}; slot 4's kinds: {kinds:?}"
+        "none, kept, slot 4, groups: {ends:?}; slot 4's kinds: {kinds:?}"
     );
 }

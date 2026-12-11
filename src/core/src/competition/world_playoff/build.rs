@@ -146,7 +146,7 @@ pub enum ClubContest {
 }
 
 /// A row of a final table as a contest's table reads it (`LeagueStageRow`).
-fn contest_row(row: &TableRow) -> Row {
+pub(super) fn contest_row(row: &TableRow) -> Row {
     Row {
         team: row.row.team,
         glob: row.global,
@@ -985,9 +985,9 @@ pub(super) mod tests {
         );
     }
 
-    #[test]
-    fn a_group_contest_is_left_to_slot_3() {
-        // A title of two groups of two, then their winners' final (their placings).
+    /// A title of division 0's top four in two groups of two, then their winners' final (their
+    /// placings).
+    pub(in crate::competition::world_playoff) fn groups_spec() -> Vec<u8> {
         let mut spec = vec![TITLE, 4, 3, 0, 0, 0];
         for place in 1..=4 {
             spec.extend([0, 0, place, 0]);
@@ -995,7 +995,12 @@ pub(super) mod tests {
         spec.extend([2, 0x81, 0, 0, 0, 0, 0, 1, 0, 0]);
         spec.extend([2, 0x81, 0, 0, 0, 0, 2, 3, 0, 0]);
         spec.extend([1, 1, 0, 0, 0, 0, 0x40, 0x42]);
-        let mut career = Career::new(&[spec], &[], team(0, 0));
+        spec
+    }
+
+    #[test]
+    fn a_group_contest_is_left_to_slot_3() {
+        let mut career = Career::new(&[groups_spec()], &[], team(0, 0));
         let mut state = PlayoffState::default();
         let found = state
             .club_contest(&mut career, COUNTRY, 0, &table(0, 8))

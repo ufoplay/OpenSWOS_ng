@@ -9,6 +9,7 @@
 //! compared.
 
 use openswos_career_save_resource::CareerScalars;
+use openswos_competitions_json_resource::SymbolId;
 use openswos_core::career::calendar::change_later;
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::competition::cup::TieSide;
@@ -134,6 +135,7 @@ fn contests() -> PlayoffContests {
     PlayoffContests {
         knockout_id: KNOCKOUT,
         groups_id: GROUPS,
+        groups_template: SymbolId("_euroCup".to_owned()),
         default_names: names(),
         group_play_out: names(),
         group_placement: names(),

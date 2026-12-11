@@ -10,9 +10,10 @@ use openswos_world_rules_resource::{GroupLeague, PlayoffContests};
 use super::build::{ClubContest, ContestCareer};
 use super::fixed_tiers::{lower_play_off, upper_play_off, upper_play_out};
 use super::group_contests::{FinalPlaces, group_placement, group_tie, level_name};
+use super::groups::GroupsAt;
 use super::state::{ContestKind, EarlyRow, PlayoffState, STAGES, TableRow};
 use crate::competition::league::{CAREER_CLUB, PlayError, place_row};
-use crate::competition::rules_library::{ClubPlayOff, RulesError};
+use crate::competition::rules_library::RulesError;
 use crate::competition::running::RunningCompetition;
 use crate::competition::table::TableTeams;
 
@@ -72,6 +73,9 @@ pub struct LeagueEnd<'a> {
     /// The career's slot 4 holds another contest (`_diyCompetitionPtr`, no world's cup's
     /// decided tie giving way).
     pub slot_taken: bool,
+    /// The European cups' slot holds a contest (`_quaternaryCompetitionPtr`): no contest of
+    /// groups then.
+    pub euro_slot_taken: bool,
     /// The calendar's entry's key now (its `sortKey`).
     pub key: u8,
     /// The week the world's header play-off begins (`_div1Playoffs`' `beginMonth`).
@@ -89,9 +93,9 @@ pub enum LeagueEnded {
     Kept,
     /// A contest made, to put into slot 4 (`put_in_slot4`).
     Slot4,
-    /// A group contest, to build in slot 3 (`groups_playoff`: M8 #6i9): the play-off and its
-    /// other divisions.
-    Groups(ClubPlayOff),
+    /// A contest of groups made, to put into the European cups' slot (`groups_playoff`:
+    /// [`PlayoffState::groups_record`]).
+    Groups,
 }
 
 /// The first `clubs` places of `competition`'s final table (`read_table`: each place's team
@@ -174,8 +178,8 @@ impl PlayoffState {
     /// tier, the club 2nd to 11th of its group or the league cup's winner, its play-off (else,
     /// its groups' seasons simulated and kept, a group's play-out); elsewhere but the upper tier
     /// (17 clubs at least), a group's play-out, a group's placement play-off, else the play-off
-    /// of the spec the club is an entrant of ([`Self::club_contest`]: a group contest's for slot
-    /// 3); in the upper tier, its play-off, else its play-out. The names of a group's contest
+    /// of the spec the club is an entrant of ([`Self::club_contest`]; a contest of groups
+    /// [`Self::groups_play_off`]'s, for the European cups' slot); in the upper tier, its play-off, else its play-out. The names of a group's contest
     /// into `names` (its level's). A spec's contest of no week of its own, its league ended on
     /// or past the header play-off's first week, played from the week after the calendar's
     /// entry now.
@@ -260,7 +264,18 @@ impl PlayoffState {
                 match self.club_contest(career, end.country, division, &own)? {
                     ClubContest::None => return Ok(LeagueEnded::None),
                     ClubContest::Made => {}
-                    ClubContest::Groups(found) => return Ok(LeagueEnded::Groups(found)),
+                    ClubContest::Groups(found) => {
+                        let at = GroupsAt {
+                            euro_slot_taken: end.euro_slot_taken,
+                            key: end.key,
+                        };
+                        let own = (end.country, division, own.as_slice());
+                        return Ok(if self.groups_play_off(career, own, &found, at)? {
+                            LeagueEnded::Groups
+                        } else {
+                            LeagueEnded::None
+                        });
+                    }
                 }
             }
         } else if !upper_play_off(self, &places) && !upper_play_out(self, &places) {
@@ -275,6 +290,7 @@ impl PlayoffState {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use openswos_competitions_json_resource::SymbolId;
     use openswos_world_rules_resource::{ContestNames, FixedTiers as TiersData};
 
     use super::*;
@@ -303,6 +319,7 @@ pub(super) mod tests {
         PlayoffContests {
             knockout_id: 200,
             groups_id: 248,
+            groups_template: SymbolId("_euroCup".to_owned()),
             default_names: names("PLAY-OFF", "PLAY-OFF"),
             group_play_out: names("PLAY-OUT ", "PLAY-OUT"),
             group_placement: names("PLAY-OFF ", "PLAY-OFF"),
@@ -407,6 +424,7 @@ pub(super) mod tests {
             groups: None,
             contests: &contests,
             slot_taken: false,
+            euro_slot_taken: false,
             key: 0,
             header_begin: HEADER_BEGIN,
             cup_winner: 0,
@@ -477,6 +495,7 @@ pub(super) mod tests {
             groups: None,
             contests: &contests,
             slot_taken: false,
+            euro_slot_taken: false,
             key: 0,
             header_begin: HEADER_BEGIN,
             cup_winner: 0,

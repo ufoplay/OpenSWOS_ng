@@ -45,6 +45,10 @@ pub enum BuiltContest {
         name: String,
         /// Whether its suspensions are the continental track's.
         continental: bool,
+        /// Its header's country when its own, not the template's (a world's contest of groups:
+        /// upstream src/world_playoff.c `groups_record`'s `teamNumber`): the adjective before
+        /// its name, the file a list it does not state is drawn from.
+        country: Option<u8>,
     },
     /// A knockout written over a world's cup (a continental cup's knockout main round:
     /// `make_main`'s `s_knockout`).

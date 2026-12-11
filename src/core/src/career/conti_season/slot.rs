@@ -92,6 +92,7 @@ impl ContiContest {
                 template: templates.groups,
                 name,
                 continental: true,
+                country: None,
             },
             Self::Knockout {
                 record,
@@ -270,6 +271,7 @@ mod tests {
                 template: templates.groups,
                 name: "LONG".to_owned(),
                 continental: true,
+                country: None,
             }
         );
         let knockout = ContiContest::Knockout {

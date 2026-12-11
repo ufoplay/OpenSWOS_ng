@@ -1264,6 +1264,7 @@ functions = [
     "WorldPlayoff_ArrangeNextRound", "WorldPlayoff_RoundName", "WorldPlayoff_RoundSize",
     "WorldPlayoff_StageWins", "WorldPlayoff_RecordLines", "WorldPlayoff_TitleWon",
     "WorldPlayoff_IsTitleLine", "WorldPlayoff_RestoreSlot", "WorldPlayoff_CareerLeagueEnded",
+    "WorldPlayoff_GroupsRecord",
 ]
 renamed = [
     "WorldPlayoff_Reset", "WorldPlayoff_WinnerOf", "WorldPlayoff_ItalianResult",
@@ -1292,12 +1293,12 @@ variables = ["upstream_g_worldPlayoff", "upstream_g_worldStageTitle"]
 # #6i6a: the contest's first round, `first_round`; the round's places, `s_pairs`). Its titles in
 # the season record (M8 #6i7): their extra lines reach upstream's season_extra.c, renamed. Its
 # record for slot 4 (M8 #6i8: `make_record`, `s_rec`) and the league's end; the contest put into
-# its slot (and a group contest into slot 3) calls the career's functions renamed, the oracle's
-# recording them as the level cup's.
+# its slot (and a group contest into slot 3: M8 #6i9, `s_groups`) calls the career's functions
+# renamed, the oracle's recording them as the level cup's and the qualifying ties'.
 statics = [
     "group_tie", "group_placement", "c_playoff", "s_tieName", "s_pName", "k_games", "k_members",
     "k_build", "k_waiting", "k_club_res", "k_done", "s_pendStage", "k_make_ex", "spec_playoff",
-    "s_kName", "s_kShort", "first_round", "s_pairs", "make_record", "s_rec",
+    "s_kName", "s_kShort", "first_round", "s_pairs", "make_record", "s_rec", "s_groups",
 ]
 
 # The career's side of a tournament (`DIY_AdvanceToNextCompetitionSlot`: a stage's end and the

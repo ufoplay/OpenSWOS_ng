@@ -240,7 +240,7 @@ unsafe fn text(text: *mut c_char) -> Vec<u8> {
 /// # Safety
 ///
 /// `record` is a cup's or a tournament's record, its names null or strings.
-unsafe fn record_bytes(record: *const u8) -> RecordBytes {
+pub(crate) unsafe fn record_bytes(record: *const u8) -> RecordBytes {
     // SAFETY: the caller's; both records are plain-old-data, their header the first bytes.
     unsafe {
         let competition = record.cast::<glue::Competition>().read_unaligned();

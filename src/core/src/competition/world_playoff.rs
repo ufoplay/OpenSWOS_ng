@@ -8,12 +8,14 @@
 //! league's end or as a stage ends, and its next part); #6i6: the contest played as the game's
 //! cup (a level tie's winner, its decided ties, its next round arranged and sized, its rounds'
 //! names); #7: its titles in the season record; #8: the contest at the league's end, its record
-//! for slot 4 (and a loaded career's).
+//! for slot 4 (and a loaded career's); #9: a contest of groups, its record for the European
+//! cups' slot (and a loaded career's).
 
 mod build;
 mod cup_hooks;
 mod fixed_tiers;
 mod group_contests;
+mod groups;
 mod knockout;
 mod league_end;
 mod play;
@@ -29,6 +31,7 @@ pub use self::fixed_tiers::{EarlySeasons, lower_play_off, upper_play_off, upper_
 pub use self::group_contests::{
     FinalPlaces, NAME_BYTES, group_placement, group_tie, level_name, round_flags,
 };
+pub use self::groups::{GroupsAt, GroupsRecord};
 pub use self::knockout::{
     GAMES, GameRound, RESULT_FINALIST, RESULT_KNOCKED_OUT, RESULT_QUARTER_FINAL, RESULT_SEMI_FINAL,
     RESULT_WINNERS, game_rule, games, round_rule,

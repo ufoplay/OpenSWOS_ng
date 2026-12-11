@@ -261,6 +261,7 @@ fn main_of(oracle: &mut Oracle, index: usize) -> (BuiltContest, RecordBytes) {
             template,
             name,
             continental: true,
+            country: None,
         };
         return (built, bytes);
     }

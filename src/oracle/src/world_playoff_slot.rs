@@ -6,6 +6,7 @@
 //! leagues' rules and levels.
 
 use crate::Oracle;
+use crate::conti_season::RecordBytes;
 use crate::ffi;
 use crate::play::Teams;
 use crate::running::IMAGE_LEN;
@@ -109,6 +110,8 @@ pub struct LeagueEndSetup {
     pub early_cup_winner: u16,
     /// `_diyCompetitionPtr` another contest's.
     pub slot_taken: bool,
+    /// `_quaternaryCompetitionPtr` another contest's (the European cups' slot taken).
+    pub euro_slot_taken: bool,
     /// The calendar's entry's `sortKey`.
     pub key: u8,
 }
@@ -131,6 +134,20 @@ pub struct LeagueEndAfter {
     pub retired: Vec<u8>,
     /// The slots set.
     pub set: Vec<u16>,
+    /// `s_groups` when set into the European cups' slot (`GROUPS_INDEX`).
+    pub groups: Option<RecordBytes>,
+    /// The indices the European cups' slot was asked to take contests at, in turn.
+    pub selected: Vec<u16>,
+}
+
+/// What a loaded career's contest of groups gives back (`WorldPlayoff_GroupsRecord`): its
+/// record, none for none; the names held after.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupsAfter {
+    /// The record answered.
+    pub record: Option<RecordBytes>,
+    /// The names held.
+    pub names: HeldNames,
 }
 
 impl Oracle {
@@ -146,5 +163,12 @@ impl Oracle {
     #[must_use]
     pub fn world_playoff_league_end(&mut self, setup: &LeagueEndSetup) -> LeagueEndAfter {
         ffi::world_playoff::slot::league_end(setup)
+    }
+
+    /// Upstream's loaded career's contest of groups over `setup` (`WorldPlayoff_GroupsRecord`);
+    /// the globals put back after.
+    #[must_use]
+    pub fn world_playoff_groups_record(&mut self, setup: &SlotSetup) -> GroupsAfter {
+        ffi::world_playoff::slot::groups_record(setup)
     }
 }

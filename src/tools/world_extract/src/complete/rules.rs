@@ -497,6 +497,10 @@ const PLAYOFF_KNOCKOUT_ID: u8 = 200;
 /// A group contest's (include/comp_identity.h `COMPID_worldGroups`).
 const PLAYOFF_GROUPS_ID: u8 = 248;
 
+/// The tournament a contest of groups' record is written over (src/world_playoff.c
+/// `groups_record`'s `_euroCup`).
+const PLAYOFF_GROUPS_TEMPLATE: &str = "_euroCup";
+
 /// A play-off's names when its league names none (src/world_playoff.c `k_names`).
 const PLAYOFF_DEFAULT_NAMES: (&str, &str) = ("PLAY-OFF", "PLAY-OFF");
 
@@ -533,6 +537,7 @@ fn playoff_contests() -> PlayoffContests {
     PlayoffContests {
         knockout_id: PLAYOFF_KNOCKOUT_ID,
         groups_id: PLAYOFF_GROUPS_ID,
+        groups_template: SymbolId(PLAYOFF_GROUPS_TEMPLATE.to_owned()),
         default_names: contest_names(PLAYOFF_DEFAULT_NAMES),
         group_play_out: contest_names(GROUP_PLAY_OUT_NAMES),
         group_placement: contest_names(GROUP_PLACEMENT_NAMES),

@@ -8,6 +8,7 @@
 //! WINNERS page's titles); the contests a career club plays of them (their ids and names).
 //! Optional: a world without the file plays the original's play-offs.
 
+use openswos_competitions_json_resource::SymbolId;
 use serde::{Deserialize, Serialize};
 
 use crate::file::RulesFile;
@@ -33,6 +34,10 @@ pub struct PlayoffContests {
     pub knockout_id: u8,
     /// A contest of groups' id (`COMPID_worldGroups`).
     pub groups_id: u8,
+    /// The tournament a contest of groups' record is written over (`groups_record`'s
+    /// `_euroCup`: its substitutes, its points for a win, its stages' reserved byte, its
+    /// header's other bytes).
+    pub groups_template: SymbolId,
     /// A play-off's names when its league names none (`k_names`' default; a play-off's built
     /// before, after a load).
     pub default_names: ContestNames,
@@ -218,6 +223,7 @@ mod tests {
             contests: Some(PlayoffContests {
                 knockout_id: 200,
                 groups_id: 248,
+                groups_template: SymbolId("_euroCup".to_owned()),
                 default_names: names("PLAY-OFF", "PLAY-OFF"),
                 group_play_out: names("PLAY-OUT ", "PLAY-OUT"),
                 group_placement: names("PLAY-OFF ", "PLAY-OFF"),

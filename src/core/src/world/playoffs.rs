@@ -7,6 +7,7 @@
 use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_world_rules_resource::{LeaguePlayoffs, PlayoffLeague};
 
+use super::competitions::{Resolver, TournamentRef};
 use super::rules::{TeamNumbering, at};
 use crate::competition::league_playoffs::PlayoffRules;
 use crate::validation::{Field, Problem, Problems};
@@ -16,6 +17,23 @@ const ROUND_NAMES: usize = 12;
 
 /// The lines of a league's combined stage titles (`combined[32]`).
 const COMBINED_LINES: usize = 32;
+
+/// The tournament a career club's contest of groups is written over (the file's `contests`'
+/// `groups_template`), resolved: none for no file or no contests; `None` when it names no
+/// tournament (reported).
+pub(crate) fn groups_template(
+    file: Option<&LeaguePlayoffs>,
+    resolver: &mut Resolver<'_>,
+) -> Option<Option<TournamentRef>> {
+    let Some(contests) = file.and_then(|file| file.contests.as_ref()) else {
+        return Some(None);
+    };
+    resolver
+        .tournament(&contests.groups_template, || {
+            at::<LeaguePlayoffs>(&Field::key("contests").then("groups_template"))
+        })
+        .map(Some)
+}
 
 /// The leagues' play-off rules of `file` (none without one): `None` (each fault reported) when a
 /// league's counts are not its divisions' or its play-offs'.
