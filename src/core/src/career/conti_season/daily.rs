@@ -302,7 +302,9 @@ impl ContiSeason {
             }
             let slot = slot?;
             let (cup, round) = (usize::from(segment.cup), segment.round);
-            let id = if slot.comp_id == cups.main_comp_id && usize::from(self.main_cup) == cup {
+            // The tie is the main round's contest's (no other sets it): its cup's id, whatever
+            // slot 3's record reads (a knockout main round's contest reads 0).
+            let id = if usize::from(self.main_cup) == cup {
                 contest_id(cups, cup)
             } else {
                 slot.comp_id
@@ -531,6 +533,23 @@ mod tests {
         );
         assert_eq!(results(&season), vec![], "a group stage's main round");
         assert_eq!(season.main_tie, MainTie::None);
+
+        // A knockout main round's cup has no contest id, and slot 3's record reads 0.
+        let mut plain = cups.clone();
+        plain.cups[1].contest_id = None;
+        let mut season = ours();
+        season.main_cup = 1;
+        season.conti.segment = Some(segment((1, 0), RoundKind::Knockout, (true, false), vec![]));
+        season.main_tie = MainTie::Won;
+        let read_zero = SlotContest {
+            comp_id: 0,
+            winner: CLUB,
+        };
+        assert_eq!(
+            season.daily(&plain, (Some(CLUB), Some(read_zero)), (0, 0), templates),
+            None
+        );
+        assert_eq!(results(&season), vec![(1, 0, 1)], "its result reaches the cup");
     }
 
     #[test]

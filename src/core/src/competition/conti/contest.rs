@@ -114,8 +114,9 @@ impl Conti {
         let Some(main) = main_round(cups, cup) else {
             return false;
         };
-        let contest = contest_id(cups, cup);
-        if contest == 0 || contest != id {
+        // A knockout main round's cup has no contest id, 0: the caller passes only the main
+        // round's contest, with its id, 0 or not.
+        if contest_id(cups, cup) != id {
             return false;
         }
         let next = next.map(|next| main + usize::from(next));
@@ -426,8 +427,13 @@ mod tests {
         conti.edition.mark = EDITION_MARK;
         let mut plain = contest_cups();
         plain.cups[1].contest_id = None;
-        assert!(!conti.game_in(&plain, 0, (None, false)), "no contest");
+        assert!(!conti.game_in(&plain, CONTEST, (None, false)), "not its id");
         assert_eq!(results(&conti), vec![]);
+        assert!(
+            conti.game_in(&plain, 0, (None, false)),
+            "a knockout main round's: no contest id"
+        );
+        assert_ne!(results(&conti), vec![]);
     }
 
     #[test]
