@@ -29,6 +29,9 @@ const WORLD_1996_97_DIR: &str = "1996-97";
 /// World 2026-27's completed package, under the cache's [`WORLDS_DIR`].
 const WORLD_2026_27_DIR: &str = "2026-27";
 
+/// Europe 1984-85's completed package, under the cache's [`WORLDS_DIR`].
+const WORLD_1984_85_DIR: &str = "1984-85";
+
 /// A world package's identity file.
 const WORLD_INI: &str = "WORLD.ini";
 
@@ -112,12 +115,29 @@ pub fn cache_path() -> PathBuf {
 ///
 /// [`skip::Skip`] when the folder holds no package (no `WORLD.ini`).
 pub fn world_2026_27_completed_path() -> Result<PathBuf, skip::Skip> {
-    let path = cache_path().join(WORLDS_DIR).join(WORLD_2026_27_DIR);
+    completed_world(WORLD_2026_27_DIR, "World 2026-27", "world_complete_2627")
+}
+
+/// Europe 1984-85's completed package, as `just world_complete_8485` writes it:
+/// `<root>/target/cache/worlds/1984-85`; a skip while it is not there (made, as World
+/// 2026-27's, from the download and upstream's tables).
+///
+/// # Errors
+///
+/// [`skip::Skip`] when the folder holds no package (no `WORLD.ini`).
+pub fn world_1984_85_completed_path() -> Result<PathBuf, skip::Skip> {
+    completed_world(WORLD_1984_85_DIR, "Europe 1984-85", "world_complete_8485")
+}
+
+/// The completed package in the cache's folder `dir` of world `name`, which `just recipe`
+/// writes; a skip while it holds no package.
+fn completed_world(dir: &str, name: &str, recipe: &str) -> Result<PathBuf, skip::Skip> {
+    let path = cache_path().join(WORLDS_DIR).join(dir);
     if path.join(WORLD_INI).is_file() {
         Ok(path)
     } else {
         Err(skip::Skip::new(format!(
-            "no completed World 2026-27 in {} (just world_complete_2627)",
+            "no completed {name} in {} (just {recipe})",
             path.display()
         )))
     }
