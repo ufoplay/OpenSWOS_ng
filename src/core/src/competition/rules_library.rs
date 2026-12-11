@@ -60,8 +60,8 @@ pub use parallel_groups::{
     GROUP_LEVELS, GROUPS, GroupClub, GroupLevel, GroupMoves, PARALLEL, parallel_groups,
 };
 pub use season::{
-    KnockoutHost, KnockoutResult, KnockoutSeason, NO_CLUB, PROMEDIO_CLUBS, PlayedTie, Promedio,
-    PromedioClub, PromedioSeed, ResultKind, STAGE_TABLES, StageBank, WINNERS, Winners,
-    WinnersEntry, season_check,
+    KnockoutHost, KnockoutResult, KnockoutSeason, LAST_TIES, LEADER, NO_CLUB, PLAYED_IN,
+    PROMEDIO_CLUBS, PlayedTie, Promedio, PromedioClub, PromedioSeed, ResultKind, STAGE_TABLES,
+    StageBank, WINNER, WINNERS, Winners, WinnersEntry, season_check,
 };
 pub use table::{CLUBS, DIVISIONS, Levels, Row, RulesError, Tables};

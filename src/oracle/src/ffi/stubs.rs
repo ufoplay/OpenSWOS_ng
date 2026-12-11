@@ -667,10 +667,49 @@ pub(crate) extern "C-unwind" fn WorldPlayoff_PlayedTitle(
     0
 }
 
-/// A stage title decided mid-season (`WorldPlayoff_StageTitle`): none.
+/// Whether the career club's play-off answers the other units as upstream's (the SEASON
+/// WINNERS page's test, M8 #6j2): `WorldPlayoff_StageTitle` upstream's, not none.
+pub(crate) static mut PLAYOFF_ANSWERS: bool = false;
+
+/// A stage title decided mid-season (`WorldPlayoff_StageTitle`): none, upstream's renamed while
+/// a test asks ([`PLAYOFF_ANSWERS`]).
 #[unsafe(no_mangle)]
-pub(crate) extern "C-unwind" fn WorldPlayoff_StageTitle(_stage: i32) -> *const c_void {
+pub(crate) extern "C-unwind" fn WorldPlayoff_StageTitle(stage: i32) -> *const c_void {
+    // SAFETY: a plain read of a global the lock's holder owns; upstream's reads its own state.
+    unsafe {
+        if PLAYOFF_ANSWERS {
+            return super::bindings::world_playoff_c::upstream_WorldPlayoff_StageTitle(stage)
+                .cast();
+        }
+    }
     std::ptr::null()
+}
+
+/// Play-off `play_off`'s contest's tie `tie`'s winner (`WorldPlayoff_WinnerOf`): upstream's,
+/// renamed.
+///
+/// # Safety
+///
+/// `team` is a word to write.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn WorldPlayoff_WinnerOf(
+    play_off: i32,
+    tie: i32,
+    team: *mut u16,
+) -> i32 {
+    // SAFETY: the caller's; upstream's reads its own state.
+    unsafe { super::bindings::world_playoff_c::upstream_WorldPlayoff_WinnerOf(play_off, tie, team) }
+}
+
+/// The Italian rules' contest `k`'s winner (`WorldPlayoff_ItalianResult`): upstream's, renamed.
+///
+/// # Safety
+///
+/// `team` is a word to write.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C-unwind" fn WorldPlayoff_ItalianResult(k: i32, team: *mut u16) -> i32 {
+    // SAFETY: the caller's; upstream's reads its own state.
+    unsafe { super::bindings::world_playoff_c::upstream_WorldPlayoff_ItalianResult(k, team) }
 }
 
 /// A country's team file loaded (src/data_json.c, the career's; a pool's swaps read it too): the

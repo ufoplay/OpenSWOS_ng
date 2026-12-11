@@ -106,6 +106,17 @@ pub struct PromedioSeed {
     pub matches_one: u8,
 }
 
+/// The SEASON WINNERS page's entry types: the division the career club played in, a
+/// division's 1st, a play-off's winner; a title play-off's last ties' winners (with the
+/// play-off's number in the low bits).
+pub const PLAYED_IN: u8 = b'M';
+/// See [`PLAYED_IN`].
+pub const LEADER: u8 = b'L';
+/// See [`PLAYED_IN`].
+pub const WINNER: u8 = b'K';
+/// See [`PLAYED_IN`].
+pub const LAST_TIES: u8 = 0x80;
+
 /// An entry of the SEASON WINNERS page (`sr_winners_entry`): its type (`M` the division the
 /// career club played in, `L` a division's 1st, `K` a play-off's winner, 0x80 | play-off a
 /// title play-off's last ties' winners), its index, the team word.

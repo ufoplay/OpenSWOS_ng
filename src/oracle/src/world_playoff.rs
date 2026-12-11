@@ -21,7 +21,7 @@ pub const EARLY_DIVISIONS: usize = 9;
 /// An early table's rows at most (`WORLD_PLAYOFF_EARLY_ROWS`).
 pub const EARLY_ROWS: usize = 24;
 
-/// A stage title (`WorldStageTitle`; its club result and play-off zero).
+/// A stage title (`WorldStageTitle`; its club result zero).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct StageTitleSetup {
     /// `season`.
@@ -32,6 +32,8 @@ pub struct StageTitleSetup {
     pub teams: [u16; 2],
     /// `glob`.
     pub globals: [u16; 2],
+    /// `pidx1`.
+    pub play_off: u8,
 }
 
 /// The state the questions read (`g_worldPlayoff`'s, the rest zero; `g_worldStageTitle`;

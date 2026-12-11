@@ -21,6 +21,7 @@ use openswos_world_rules_resource::{
     ContestNames, FixedTiers, GroupClub, GroupLeague, GroupLevel, LeagueGroups, LeaguePhases,
     LeaguePlayoffs, PhaseContest, PlayOffTexts, PlayoffContests, PlayoffLeague, PromedioClub,
     SecondTeam, TeamPool, TeamPools, TieContest, UefaAssociation, UefaClub, UefaSeeds, WinnersLine,
+    WinnersSource,
 };
 use openswos_world_rules_resource::{DivisionBench, TitleBench};
 
@@ -567,6 +568,18 @@ fn league_playoffs(
                 country: league.country,
                 what,
             };
+            let winners = league
+                .winners
+                .iter()
+                .map(|(division, title, source)| {
+                    Ok(WinnersLine {
+                        division: *division,
+                        title: title.clone(),
+                        source: WinnersSource::try_from(source.as_str())
+                            .map_err(|_| refused("a SEASON WINNERS title's source not one"))?,
+                    })
+                })
+                .collect::<Result<_, ExtractError>>()?;
             let fixed_tiers = if league.italy != 0 {
                 Some(FixedTiers {
                     upper: league.serie_b,
@@ -628,15 +641,7 @@ fn league_playoffs(
                 second_leave_lowest: league.second_flags & SECOND_LEAVE_LOWEST != 0,
                 play_offs,
                 combined: league.combined.clone(),
-                winners: league
-                    .winners
-                    .iter()
-                    .map(|(division, title, source)| WinnersLine {
-                        division: *division,
-                        title: title.clone(),
-                        source: source.clone(),
-                    })
-                    .collect(),
+                winners,
                 promedio,
             })
         })
@@ -883,8 +888,8 @@ mod tests {
             records: vec![None],
             combined: None,
             winners: vec![
-                (0, None, "S2".to_owned()),
-                (0xFE, Some("STATE".to_owned()), "K0".to_owned()),
+                (0, None, "S22000".to_owned()),
+                (0xFE, Some("STATE".to_owned()), "K00".to_owned()),
             ],
         }
     }
@@ -1172,12 +1177,16 @@ mod tests {
                         WinnersLine {
                             division: 0,
                             title: None,
-                            source: "S2".to_owned(),
+                            source: WinnersSource::StageTable {
+                                table: 2,
+                                days: 0x20,
+                                index: 0,
+                            },
                         },
                         WinnersLine {
                             division: 0xFE,
                             title: Some("STATE".to_owned()),
-                            source: "K0".to_owned(),
+                            source: WinnersSource::PlayOff { play_off: 0 },
                         },
                     ],
                     promedio: vec![PromedioClub {

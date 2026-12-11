@@ -57,6 +57,7 @@ pub(crate) mod unpack;
 pub(crate) mod world_finance;
 pub(crate) mod world_playoff;
 pub(crate) mod world_rules;
+pub(crate) mod world_winners;
 
 use std::hint::black_box;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
@@ -647,6 +648,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/world_playoff_c.rs"));
     }
 
+    /// src/world_winners.c.
+    pub(crate) mod world_winners_c {
+        include!(concat!(env!("OUT_DIR"), "/world_winners_c.rs"));
+    }
+
     /// src/swos_globals.c (data): the career's European candidates' grids.
     pub(crate) mod swos_globals_c {
         include!(concat!(env!("OUT_DIR"), "/swos_globals_c.rs"));
@@ -755,6 +761,9 @@ pub(crate) fn reset() {
     black_box(stubs::CupD_ArrangeNextRound as extern "C-unwind" fn());
     black_box(stubs::WorldEurope_RoundPlayed as extern "C-unwind" fn());
     black_box(stubs::WorldPlayoff_RoundSize as extern "C-unwind" fn());
+    black_box(stubs::WorldPlayoff_StageTitle as extern "C-unwind" fn(_) -> _);
+    black_box(stubs::WorldPlayoff_WinnerOf as unsafe extern "C-unwind" fn(_, _, _) -> _);
+    black_box(stubs::WorldPlayoff_ItalianResult as unsafe extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::WorldCups_RoundStringIndex as extern "C-unwind" fn(_, _, _) -> _);
     black_box(stubs::WorldPlayoff_RoundName as extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::WorldPlayoff_CareerLeagueEnded as extern "C-unwind" fn() -> _);

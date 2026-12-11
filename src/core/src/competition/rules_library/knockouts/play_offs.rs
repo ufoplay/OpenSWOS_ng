@@ -15,7 +15,8 @@ use super::{
 };
 use crate::competition::rules_library::moves::MOVES;
 use crate::competition::rules_library::season::{
-    KnockoutResult, NO_CLUB, ResultKind, WINNERS, WinnersEntry,
+    KnockoutResult, LAST_TIES, LEADER, NO_CLUB, PLAYED_IN, ResultKind, WINNER, WINNERS,
+    WinnersEntry,
 };
 use crate::competition::rules_library::table::{CLUBS, RulesError};
 
@@ -52,17 +53,6 @@ const ENTRANT_POINTS_SHIFT: u32 = 16;
 const PLAY_OFF_SEED: u32 = 0x9E37_79B9;
 /// An entrant not known in a play-off's seed.
 const UNKNOWN_SEED: u32 = 0xFFFF;
-
-/// The SEASON WINNERS page's entry types: the division the career club played in, a
-/// division's 1st, a play-off's winner; a title play-off's last ties' winners (with the
-/// play-off's number in the low bits).
-const PLAYED_IN: u8 = b'M';
-/// See [`PLAYED_IN`].
-const LEADER: u8 = b'L';
-/// See [`PLAYED_IN`].
-const WINNER: u8 = b'K';
-/// See [`PLAYED_IN`].
-const LAST_TIES: u8 = 0x80;
 
 /// The last ties of a title play-off the page keeps (the MLS conference finals and final).
 const LAST_TIES_KEPT: usize = 3;

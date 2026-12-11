@@ -18,6 +18,7 @@ pub mod results;
 pub mod rules_library;
 pub mod running;
 pub mod schedule;
+pub mod season_winners;
 pub mod slot;
 pub mod slot_cup;
 pub mod slot_cups;

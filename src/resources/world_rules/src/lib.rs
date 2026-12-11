@@ -50,7 +50,7 @@ pub use league_groups::{GroupClub, GroupLeague, GroupLevel, LeagueGroups};
 pub use league_phases::{LeaguePhases, PhaseContest, TieContest};
 pub use league_playoffs::{
     ContestNames, FixedTiers, LeaguePlayoffs, PlayOffTexts, PlayoffContests, PlayoffLeague,
-    PromedioClub, SecondTeam, WinnersLine,
+    PromedioClub, SecondTeam, WinnersLine, WinnersSource, WinnersSourceError,
 };
 pub use league_splits::{LeagueSplit, LeagueSplits, PointsRule, SplitGroup, SplitPair, SplitStage};
 pub use match_rules::{MatchRules, RuleSettings, StoppageEra};

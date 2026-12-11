@@ -43,6 +43,18 @@ pub enum ItalianContest {
     LowerPlayOff = 3,
 }
 
+impl TryFrom<u8> for ItalianContest {
+    type Error = u8;
+
+    /// The contest of code `code` (dplay's 1 to 3); another code refused, itself.
+    fn try_from(code: u8) -> Result<Self, u8> {
+        [Self::UpperPlayOff, Self::UpperPlayOut, Self::LowerPlayOff]
+            .into_iter()
+            .find(|&contest| contest as u8 == code)
+            .ok_or(code)
+    }
+}
+
 impl ItalianContest {
     /// The contest's kind.
     #[must_use]

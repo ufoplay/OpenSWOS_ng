@@ -72,6 +72,7 @@ fn title() -> impl Strategy<Value = StageTitleSetup> {
             done,
             teams,
             globals,
+            play_off: 0,
         },
     )
 }

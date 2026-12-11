@@ -1251,6 +1251,20 @@ renamed = [
 ]
 variables = ["upstream_g_cupRecord"]
 
+# The SEASON WINNERS page's game side (M8 #6j2): the record's season and reset, renamed
+# `upstream_*` (the oracle's stubs of their names answer the other units: none); its sources'
+# readers (`this_season`, `last_season`, `last_known`), called through the oracle's accessors to
+# their addresses. The career club's play-off answers them as upstream's (the oracle's stubs of
+# `WorldPlayoff_WinnerOf`, `WorldPlayoff_ItalianResult` and, while a test asks,
+# `WorldPlayoff_StageTitle` call the renamed functions); the teams' records a test's clubs
+# (`GetTeamPointer`).
+[[unit]]
+path = "src/world_winners.c"
+functions = ["WorldWinners_SeasonDecided", "WorldWinners_Reset"]
+renamed = ["WorldWinners_SeasonDecided", "WorldWinners_Reset"]
+variables = []
+statics = ["this_season", "last_season", "last_known"]
+
 # The career club's own play-off (M8 #6i2: the season end's questions to it, the early tables
 # restored), compiled with its functions and its state renamed `upstream_*` (the stubs of their
 # names answer the other units): a test writes the state and asks upstream's

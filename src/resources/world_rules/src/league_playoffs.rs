@@ -13,6 +13,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::file::RulesFile;
 
+mod winners;
+
+pub use self::winners::{WinnersSource, WinnersSourceError};
+
 /// `rules/league_playoffs.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -155,7 +159,31 @@ pub struct WinnersLine {
     /// Its title, none for the contest's own name.
     pub title: Option<String>,
     /// Its source.
-    pub source: String,
+    #[serde(with = "source_text")]
+    pub source: WinnersSource,
+}
+
+/// A source as its text (`WinnersSource`'s codes).
+mod source_text {
+    use serde::{Deserialize, Deserializer, Serializer, de};
+
+    use super::WinnersSource;
+
+    /// Writes `source`'s text.
+    pub(super) fn serialize<S: Serializer>(
+        source: &WinnersSource,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(source)
+    }
+
+    /// Reads a source's text, refused when it is not one.
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<WinnersSource, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        WinnersSource::try_from(text.as_str()).map_err(de::Error::custom)
+    }
 }
 
 /// A club's promedio history at a new career: its ordinal in the league's team file, its
@@ -212,7 +240,11 @@ mod tests {
                 winners: vec![WinnersLine {
                     division: 0,
                     title: None,
-                    source: "S22000".to_owned(),
+                    source: WinnersSource::StageTable {
+                        table: 2,
+                        days: 0x20,
+                        index: 0,
+                    },
                 }],
                 promedio: vec![PromedioClub {
                     ordinal: 4,

@@ -206,8 +206,21 @@ unsafe fn zero() {
 
 /// See [`crate::Oracle::world_playoff_queries`].
 pub(crate) fn queries(state: &QueryState, queries: &[Query]) -> Vec<Answer> {
-    // SAFETY: plain writes and reads of globals the lock's holder owns, put back after;
-    // upstream's functions on them, their outputs live for each call.
+    with_state(state, || {
+        let answer = |&query: &Query| {
+            // SAFETY: upstream's functions on the state written, their outputs live for each
+            // call.
+            unsafe { ask(query) }
+        };
+        queries.iter().map(answer).collect()
+    })
+}
+
+/// `call`'s result with `state` written (`g_worldPlayoff`, `g_worldStageTitle`, the world's
+/// seasons; `World_Current` World 2026-27, its tables answering the play-offs' specs), the zero
+/// state and the globals put back after.
+pub(crate) fn with_state<R>(state: &QueryState, call: impl FnOnce() -> R) -> R {
+    // SAFETY: plain writes and reads of globals the lock's holder owns, put back after.
     unsafe {
         let held = (
             stubs::WORLD,
@@ -240,10 +253,10 @@ pub(crate) fn queries(state: &QueryState, queries: &[Query]) -> Vec<Answer> {
                 team: setup.teams,
                 glob: setup.globals,
                 clubResult: 0,
-                pidx1: 0,
+                pidx1: setup.play_off,
             };
         }
-        let answers = queries.iter().map(|&query| ask(query)).collect();
+        let answers = call();
         zero();
         (
             stubs::WORLD,
