@@ -6,8 +6,8 @@
 //! of 6, 3 at home), never a club of its own country, at most 2 of one country, on matchdays of
 //! 18 matches ([`draw`]); one table of 36 ([`rank`]). The draw's rules are checked by [`check`].
 //! In the engine (#9b6b), a contest the world plays so has its stage of 2 groups of 18 played as
-//! the league phase ([`stage_start`], [`pair`], [`after_result`], [`sort`], [`final_table`],
-//! [`seed_knockouts`], [`knockout_drawn`], [`stage_days`]).
+//! the league phase ([`stage_start`], [`pair`], [`all_played`], [`after_result`], [`sort`],
+//! [`final_table`], [`seed_knockouts`], [`knockout_drawn`], [`stage_days`]).
 
 mod draw;
 mod engine;
@@ -19,7 +19,8 @@ pub use draw::{Drawn, Relaxation, draw};
 pub(crate) use engine::testing;
 pub use engine::{
     Cards, CareerResult, NoPhaseHost, PhaseContests, PhaseError, PhaseHost, after_result,
-    final_table, knockout_drawn, pair, seed_knockouts, showing, sort, stage_days, stage_start,
+    all_played, final_table, knockout_drawn, pair, seed_knockouts, showing, sort, stage_days,
+    stage_start,
 };
 
 /// The clubs of a league phase (`LEAGUE_PHASE_CLUBS`).

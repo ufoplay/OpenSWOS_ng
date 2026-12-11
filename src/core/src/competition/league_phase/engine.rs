@@ -457,6 +457,19 @@ pub fn pair(
     )))
 }
 
+/// Whether every match of the league phase `competition` plays is played (upstream
+/// `LeaguePhase_AllPlayed`): no fixture left for a career's simulation to look for (past its
+/// draw the engine's own pairing gives a club against itself, then a row past the table); never
+/// unless `competition` plays a league phase of `contests`.
+#[must_use]
+pub fn all_played(competition: &RunningCompetition, contests: &PhaseContests) -> bool {
+    active(contests, competition).is_some_and(|format| {
+        let index = 2 * i32::from(competition.section_matches_progress())
+            + i32::from(competition.sub_round_counter());
+        usize::try_from(index).is_ok_and(|at| at >= format.matches())
+    })
+}
+
 /// A simulated club's cards' disciplinary points from `rng` (upstream `cards`, twice).
 fn simulated_points(rng: &mut Rng) -> i32 {
     let mut draw = |thresholds: &[u8]| {
@@ -1042,6 +1055,27 @@ mod tests {
             Err(PhaseError::MatchBeforeCalendar(-1))
         );
         assert_eq!(pair(&phase(1), &contests()), Ok(None));
+    }
+
+    #[test]
+    fn a_league_phase_is_all_played_past_its_draw_s_matches() {
+        let mut competition = phase(SIX);
+        competition.set_section_matches_progress(53);
+        competition.set_sub_round_counter(1);
+        assert!(!all_played(&competition, &contests()), "the 108th to play");
+        competition.set_sub_round_counter(2);
+        assert!(all_played(&competition, &contests()), "108 played");
+        let mut four = phase(FOUR);
+        four.set_section_matches_progress(54);
+        assert!(!all_played(&four, &contests()), "144 for four pots");
+        four.set_section_matches_progress(72);
+        assert!(all_played(&four, &contests()));
+        four.set_sub_round_counter(-1);
+        four.set_section_matches_progress(0);
+        assert!(!all_played(&four, &contests()), "before its first");
+        let mut other = phase(1);
+        other.set_section_matches_progress(72);
+        assert!(!all_played(&other, &contests()), "no league phase");
     }
 
     #[test]

@@ -29,7 +29,7 @@ use crate::competition::cup::{cup_fixture, next_round};
 use crate::competition::league::split::{Split, day_left};
 use crate::competition::league::{Components, LeagueRules, fixture};
 use crate::competition::league_phase::CLUBS as PHASE_CLUBS;
-use crate::competition::league_phase::PhaseContests;
+use crate::competition::league_phase::{PhaseContests, all_played};
 use crate::competition::results::Played;
 use crate::competition::running::{RunningCompetition, STANDINGS_ROWS, TeamBytes};
 use crate::competition::schedule::Schedule;
@@ -252,9 +252,9 @@ pub(super) type Playing<'p> = (&'p mut RunningCompetition, &'p mut TournamentSta
 impl<R: CareerLoads> Day<'_, '_, R> {
     /// A league's fixtures of the computer's teams simulated (`Career_AutoSimulateLeagueFixturesUntilHumanTeam`):
     /// a split's day without the career club played to its end ([`day_left`]; the calendar's
-    /// days its freeze tells again written, [`split_days`]), then stopped;
-    /// otherwise each next fixture ([`fixture`]) of two computer's teams, up to one of a team the
-    /// player controls.
+    /// days its freeze tells again written, [`split_days`]), then stopped; a league phase's
+    /// draw all played ([`all_played`]), stopped; otherwise each next fixture ([`fixture`]) of
+    /// two computer's teams, up to one of a team the player controls.
     fn league_until_club(
         &mut self,
         state: &mut CareerState,
@@ -292,6 +292,11 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                         }
                     }
                 }
+            }
+            // A league phase with its draw played: no fixture left to look for (the engine's
+            // own pairing past it gives a club against itself, then a row past the table).
+            if all_played(competition, self.play.phases) {
+                return Ok(());
             }
             let schedule = self.schedule(competition);
             let rules = LeagueRules {
@@ -700,6 +705,7 @@ pub(super) mod tests {
     use crate::competition::cup::play_tests::{ONE_LEG, started as cup_of};
     use crate::competition::league::PlayError;
     use crate::competition::league::split::SplitState;
+    use crate::competition::league_phase::Format;
     use crate::competition::schedule::Schedules;
     use crate::competition::slot::SLOT_LEN;
     use crate::competition::tournament::ResetNames;
@@ -924,6 +930,15 @@ pub(super) mod tests {
         results: &mut R,
         call: impl FnOnce(&mut DayPlay<'_>, &mut Counted, &mut R) -> T,
     ) -> (T, usize) {
+        on_day_in(NO_PHASES, results, call)
+    }
+
+    /// [`on_day_with`] in a world whose league phases are `phases`.
+    fn on_day_in<R, T>(
+        phases: &PhaseContests,
+        results: &mut R,
+        call: impl FnOnce(&mut DayPlay<'_>, &mut Counted, &mut R) -> T,
+    ) -> (T, usize) {
         let schedules: Schedules = schedules();
         let schedule = |size: u8| schedules.of_size(size).cloned();
         let mut host = Quiet;
@@ -932,7 +947,7 @@ pub(super) mod tests {
         let mut play = DayPlay {
             schedule: &schedule,
             splits: &[],
-            phases: NO_PHASES,
+            phases,
             host: &mut host,
             hooks: &mut hooks,
             stages: StageRules {
@@ -943,7 +958,7 @@ pub(super) mod tests {
                 },
                 own_draw: None,
                 splits: &[],
-                phases: NO_PHASES,
+                phases,
             },
             friendly: &none,
             tour: &none,
@@ -1102,6 +1117,37 @@ pub(super) mod tests {
             "{outcome:?}"
         );
         assert_eq!(records, LEAGUE_DAYS * 2, "every fixture played");
+    }
+
+    #[test]
+    fn a_league_phase_s_draw_all_played_leaves_no_fixture_to_simulate() {
+        let mut competition = started();
+        competition.set_match_pairs_per_round(2);
+        competition.set_total_matches_in_round(18);
+        competition.set_section_matches_progress(72);
+        let phases = PhaseContests::new(vec![(competition.comp_id(), Format::FourPots)]);
+        let mut state = career_of(
+            (&mut competition, None),
+            CareerSlot::Primary,
+            (LEAGUE_SELECTED, None, TeamControls::Computer),
+        );
+        let (mut playing, mut tournament) =
+            (RunningCompetition::default(), TournamentState::default());
+        let mut results = HomeWins(Squads {
+            selected: Vec::new(),
+            career: None,
+        });
+        let (outcome, records) = on_day_in(&phases, &mut results, |play, counted, results| {
+            simulate_until_club(
+                &mut state,
+                (&mut playing, &mut tournament),
+                (play, counted),
+                (results, flags()),
+                &mut Rng::default(),
+            )
+        });
+        assert!(outcome.is_ok(), "{outcome:?}");
+        assert_eq!(records, 0, "nothing left to simulate");
     }
 
     #[test]
