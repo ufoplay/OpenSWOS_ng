@@ -4,6 +4,7 @@
 //! map them.
 
 pub mod competition;
+pub mod play_offs;
 pub mod records;
 pub mod slots;
 
@@ -36,8 +37,11 @@ use super::state::{
     CareerState, Contests, CupPick, JOB_OFFER_LEN, Markets, ORIGINAL_JOB_OFFERS, PICK_LIST_LEN,
     Parked, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams, WorldParts,
 };
+use crate::competition::league_playoffs::season_end::SeasonEndState;
+use crate::competition::rules_library::Knockouts;
 use crate::competition::running::{NAME_LEN, NAME_POINTER, NAMED};
 use crate::competition::tournament::STATE_LEN;
+use crate::competition::world_playoff::UnknownKind;
 use crate::sim::{CAREER_RECORD_LEN, RECORD_LEN};
 
 /// The seasons' rows a save writes at least (`SAVE_SI_ENTRY_COUNT`; at most a career's most
@@ -486,10 +490,10 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
         world_cupd: None,
         world_supercup: None,
         cup_record: None,
-        world_playoff: None,
-        stage_titles: None,
+        world_playoff: play_offs::play_off(&state.world.play_off),
+        stage_titles: play_offs::stage_titles(&state.world.stage_titles),
         euro_title_holders: None,
-        season_winners: None,
+        season_winners: play_offs::season_winners(&state.world.season_end.winners),
         ic2026: None,
         retired_rows: None,
         season_extra_lines: None,
@@ -503,9 +507,9 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
         exact_continuation: None,
         cup_pick_list,
         uefa_qualifying: None,
-        league_stages: None,
+        league_stages: play_offs::league_stages(&state.world.stage_banks),
         state_pools: None,
-        promedio: None,
+        promedio: play_offs::promedio(&state.world.season_end.promedio),
         conti_holders: None,
         conti_edition: None,
         career_foreign_market_players: markets
@@ -541,6 +545,9 @@ pub enum LoadError {
     /// A slot's image.
     #[error(transparent)]
     Slot(#[from] SlotError),
+    /// The career club's play-off's kind.
+    #[error(transparent)]
+    PlayOff(#[from] UnknownKind),
 }
 
 /// `list` grown with defaults to `len` (a list a save writes shorter than its storage: the
@@ -704,7 +711,21 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
         },
         contests,
         seasons,
-        world: WorldParts::default(),
+        world: WorldParts {
+            play_off: play_offs::load_play_off(save.world_playoff.as_ref())?,
+            stage_titles: play_offs::load_stage_titles(save.stage_titles.as_ref()),
+            stage_banks: play_offs::load_league_stages(save.league_stages.as_deref()),
+            season_end: SeasonEndState {
+                knockouts: Knockouts::default(),
+                promedio: play_offs::load_promedio(save.promedio.as_ref()),
+                winners: play_offs::load_season_winners(save.season_winners.as_ref()),
+            },
+            pools: Default::default(),
+            keepers: Default::default(),
+            money: Default::default(),
+            squads: Default::default(),
+            states: Default::default(),
+        },
     };
     if let Some(rows) = &save.stage_standings {
         let mut primary = CareerSlot::Primary.buffer(&state)?;

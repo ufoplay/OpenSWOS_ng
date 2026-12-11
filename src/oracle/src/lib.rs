@@ -42,6 +42,8 @@ pub mod national_cups;
 #[cfg(not(oracle_unavailable))]
 pub mod play;
 #[cfg(not(oracle_unavailable))]
+pub mod play_off_save;
+#[cfg(not(oracle_unavailable))]
 pub mod played;
 #[cfg(not(oracle_unavailable))]
 pub mod rng;

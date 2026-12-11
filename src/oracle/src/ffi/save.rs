@@ -192,7 +192,6 @@ macro_rules! zero_states {
 
 zero_states!(
     g_worldSuperCup,
-    g_worldStageTitle,
     g_stateSeasons,
     g_stateRank0,
     g_stateChampions,
@@ -200,6 +199,17 @@ zero_states!(
     g_contiMainCup,
     RI_STATE,
 );
+
+/// The stage titles the career club's division decided mid-season (src/world_playoff.c
+/// `g_worldStageTitle`, which the save writes and loads), as a test sets them: none by default.
+#[unsafe(no_mangle)]
+pub(crate) static mut g_worldStageTitle: [super::bindings::world_playoff_c::WorldStageTitle;
+    STAGE_TITLES] =
+    // SAFETY: an integers-only record: all 0 is its none.
+    unsafe { std::mem::zeroed() };
+
+/// The stage titles a league holds (`g_worldStageTitle[3]`).
+const STAGE_TITLES: usize = 3;
 
 /// No state the career club plays (src/states.c's reset value).
 const NO_STATE: u8 = 0xFF;

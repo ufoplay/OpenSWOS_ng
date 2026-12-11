@@ -136,7 +136,7 @@ fn write_bank(bank: &BankSetup) {
 }
 
 /// `record` written as the SEASON WINNERS page's record (`g_leagueWinners`).
-fn write_record(record: &WinnersSetup) {
+pub(crate) fn write_record(record: &WinnersSetup) {
     // SAFETY: plain writes of a global the lock's holder owns.
     let kept = unsafe { (&raw mut playoffs::g_leagueWinners).as_mut() }.expect("a global");
     kept.season = record.season;
@@ -150,7 +150,7 @@ fn write_record(record: &WinnersSetup) {
 }
 
 /// The SEASON WINNERS page's record now.
-fn read_record() -> WinnersSetup {
+pub(crate) fn read_record() -> WinnersSetup {
     // SAFETY: a plain read of a global the lock's holder owns.
     let kept = unsafe { (&raw const playoffs::g_leagueWinners).as_ref() }.expect("a global");
     WinnersSetup {

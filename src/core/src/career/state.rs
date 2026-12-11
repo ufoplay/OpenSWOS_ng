@@ -15,9 +15,12 @@ use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 use super::selection::SELECTED_TEAMS;
 use super::squads::SquadsState;
 use super::world_money::MoneyState;
+use crate::competition::league_playoffs::StageBanks;
+use crate::competition::league_playoffs::season_end::SeasonEndState;
 use crate::competition::states::StatesState;
 use crate::competition::team_pool::TeamPools;
 use crate::competition::value::Prices;
+use crate::competition::world_playoff::{PlayoffState, StageTitles};
 use crate::sim::{
     CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, KeeperDraws, MatchTeam, RECORD_LEN,
 };
@@ -48,7 +51,9 @@ pub struct CareerState {
 
 /// A world's own parts of the career (World 2026-27's components' states; the save's world
 /// members): each pooled country's identities (`g_teamPool`), the keepers' injuries' generator
-/// (`g_gkInjurySeed`).
+/// (`g_gkInjurySeed`), the club money, the squads past the 16, the state championships; the
+/// career club's play-off and its stage titles, the leagues' stage tables, the season end's
+/// state.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WorldParts {
     /// The pools' identities.
@@ -61,6 +66,15 @@ pub struct WorldParts {
     pub squads: SquadsState,
     /// Its state championships.
     pub states: StatesState,
+    /// The career club's own play-off (`g_worldPlayoff`).
+    pub play_off: PlayoffState,
+    /// The stage titles its division decided mid-season (`g_worldStageTitle`).
+    pub stage_titles: StageTitles,
+    /// The leagues' stage tables (`g_leagueStages`).
+    pub stage_banks: StageBanks,
+    /// The season end's knockouts, the promedio's history and the SEASON WINNERS page's
+    /// record (`s_rules`, `g_promedio`, `g_leagueWinners`).
+    pub season_end: SeasonEndState,
 }
 
 /// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,

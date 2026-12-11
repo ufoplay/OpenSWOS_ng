@@ -26,6 +26,7 @@ use std::ffi::c_void;
 
 pub(crate) mod hooks;
 pub(crate) mod record;
+pub(crate) mod saved;
 pub(crate) mod slot;
 
 unsafe extern "C" {
@@ -303,6 +304,28 @@ unsafe fn ask(query: Query) -> Answer {
     Answer { result, words }
 }
 
+/// `early` written as `kept`'s early tables.
+fn write_early(kept: &mut playoff::WorldPlayoffState, early: &EarlySetup) {
+    kept.early = early.early;
+    kept.earlyDiv = early.divisions;
+    kept.earlyN = early.counts;
+    for (table, rows) in kept.earlyRow.iter_mut().zip(early.rows.iter()) {
+        for (row, setup) in table.iter_mut().zip(rows) {
+            let [team, played, won, drawn, lost, gf, ga, pts] = *setup;
+            *row = WorldPlayoffRow {
+                team,
+                played,
+                won,
+                drawn,
+                lost,
+                gf,
+                ga,
+                pts,
+            };
+        }
+    }
+}
+
 /// See [`crate::Oracle::world_playoff_restore`].
 pub(crate) fn restore(
     early: &EarlySetup,
@@ -321,24 +344,7 @@ pub(crate) fn restore(
         let kept = (&raw mut playoff::upstream_g_worldPlayoff)
             .as_mut()
             .expect("a global");
-        kept.early = early.early;
-        kept.earlyDiv = early.divisions;
-        kept.earlyN = early.counts;
-        for (table, rows) in kept.earlyRow.iter_mut().zip(early.rows.iter()) {
-            for (row, setup) in table.iter_mut().zip(rows) {
-                let [team, played, won, drawn, lost, gf, ga, pts] = *setup;
-                *row = WorldPlayoffRow {
-                    team,
-                    played,
-                    won,
-                    drawn,
-                    lost,
-                    gf,
-                    ga,
-                    pts,
-                };
-            }
-        }
+        write_early(kept, early);
         playoff::upstream_WorldPlayoff_RestoreEarlyTable(division);
         zero();
     }
