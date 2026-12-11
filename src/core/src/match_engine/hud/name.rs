@@ -6,7 +6,7 @@
 //! centred; the right corners less the name's width) and the release's view, as the screen the
 //! view the match is simulated in sees the camera. The draw list's cull reads its x.
 
-use super::super::camera::{render_camera_x, render_camera_y};
+use super::super::camera::render_camera_x;
 use super::super::game_types::PlayState;
 use super::super::portable::{Pointer, TeamSide};
 use super::super::records::TeamInfo;
@@ -234,7 +234,12 @@ fn place(
         _ => (TOP_LEFT_ROWS, None),
     };
     let row = if rules.dos_view { rows.1 } else { rows.0 };
-    let y = render_camera_y(state, rules.view)
+    // Against the game camera: y is match state, and the picture's origin may differ (a
+    // taller picture shows a bottom corner lower: the view's).
+    let y = state
+        .camera
+        .camera_y
+        .whole()
         .wrapping_add(NAME_DEPTH)
         .wrapping_add(row);
     let (margin, box_width) = rules.view.hud_box();

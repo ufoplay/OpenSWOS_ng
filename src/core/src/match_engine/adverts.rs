@@ -7,7 +7,7 @@
 //! view's; only a mode of the arcade blocks the adverts (`_blockAdvertisements`, never in a
 //! match).
 
-use super::camera::{render_camera_x, render_camera_y, sim_draw_camera_x};
+use super::camera::{render_camera_x, sim_draw_camera_x};
 use super::display::{DisplayError, init_display_sprites};
 use super::game_types::{GameState, PlayState};
 use super::random::rand;
@@ -289,9 +289,10 @@ pub fn spin_big_s_sprite(state: &mut MatchState, rules: &MatchRules) {
     let picture = (state.adverts.big_sindex >> 1)
         .cast_signed()
         .wrapping_add(S_PICTURE);
+    // The y against the game camera: match state, whatever the picture's origin.
     let camera = (
         render_camera_x(state, rules.view),
-        render_camera_y(state, rules.view),
+        state.camera.camera_y.whole(),
     );
     let lower = state.result.current_player_indicator_position == S_INDICATOR.0;
     let sprite = &mut state.sprites[SpriteId::BigS];

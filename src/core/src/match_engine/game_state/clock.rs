@@ -10,7 +10,7 @@
 use openswos_game_style::GameStyle;
 use thiserror::Error;
 
-use super::super::camera::{render_camera_x, render_camera_y};
+use super::super::camera::render_camera_x;
 use super::super::display::{DisplayError, init_display_sprites};
 use super::super::game_types::PlayState;
 use super::super::match_setup::{
@@ -322,7 +322,8 @@ pub fn update_time(
     let mut x = render_camera_x(state, rules.view)
         .wrapping_add(margin)
         .wrapping_add(CLOCK_X);
-    let mut y = render_camera_y(state, rules.view).wrapping_add(CLOCK_Y);
+    // Against the game camera: y is match state, and the picture's origin may differ.
+    let mut y = state.camera.camera_y.whole().wrapping_add(CLOCK_Y);
     if rules.dos_view {
         y = y.wrapping_sub(DOS_CLOCK_UP);
         x = x.wrapping_sub(DOS_CLOCK_LEFT);
