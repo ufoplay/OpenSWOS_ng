@@ -319,7 +319,7 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
             });
         }
     }
-    components.holders_ended(entrants.holders);
+    components.holders_ended(state, entrants.holders);
     let own_copa = copa
         .contest
         .is_some_and(|contest| in_play.quaternary == Some(Quaternary::Contest(contest)));
@@ -378,7 +378,7 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
             &mut *show,
             rng,
         )?;
-        components.continental_country(&entrants.records);
+        components.continental_country(state, &entrants.records);
         if !phases {
             qualify_country(
                 state,
@@ -387,19 +387,19 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
                 &entrants_world,
             )?;
         } else if is_european(country.0) {
-            components.uefa_country(&entrants.records, entrants.holders)?;
+            components.uefa_country(state, &entrants.records, entrants.holders)?;
         }
         copa_qualification.process(state, (&copa, &*entrants), country.0)?;
     }
     let filled = if phases {
         let club = (!national).then_some(state.scalars.sel_team_number);
-        let filled = components.uefa_fill(entrants.holders, club)?;
+        let filled = components.uefa_fill(state, entrants.holders, club)?;
         enter_qualified(state, &mut qualification, cup_contests, &filled.entrants)?;
         Some(filled)
     } else {
         None
     };
-    components.continental_season_end();
+    components.continental_season_end(state, entrants);
 
     let copa_entrants = copa_qualification.qualified();
     let (before, due, after) = match &filled {
@@ -430,9 +430,9 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
         return Err(SeasonEndError::Halt(ENTRANTS_AFTER_DRAW));
     }
     store_promotion(state)?;
-    components.cups_season_ended();
+    components.cups_season_ended(state);
     if phases {
-        for record in components.uefa_post() {
+        for record in components.uefa_post(state) {
             append_to_pool(state, &record)?;
         }
     }

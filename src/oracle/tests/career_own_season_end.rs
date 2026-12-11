@@ -67,10 +67,11 @@ const PLAYOFF_TEAMS: usize = 4;
 struct Quiet;
 
 impl SeasonEndComponents for Quiet {
-    fn begin(&mut self) {}
+    fn begin(&mut self, _: &mut openswos_core::career::state::CareerState) {}
 
     fn keep_table(
         &mut self,
+        _: &mut openswos_core::career::state::CareerState,
         _: &RunningCompetition,
         _: &dyn TableTeams,
         _: u16,
@@ -82,6 +83,7 @@ impl SeasonEndComponents for Quiet {
 
     fn restore_early_table(
         &mut self,
+        _: &mut openswos_core::career::state::CareerState,
         _: &mut RunningCompetition,
         _: &dyn TableTeams,
         _: u16,
@@ -89,9 +91,20 @@ impl SeasonEndComponents for Quiet {
         Ok(())
     }
 
-    fn table_ended(&mut self, _: TeamFileNumber) {}
+    fn table_ended(
+        &mut self,
+        _: &mut openswos_core::career::state::CareerState,
+        _: TeamFileNumber,
+    ) {
+    }
 
-    fn cup_ended(&mut self, _: TeamFileNumber, _: u16, _: u16) {}
+    fn cup_ended(
+        &mut self,
+        _: &mut openswos_core::career::state::CareerState,
+        _: TeamFileNumber,
+        _: (u16, u16),
+    ) {
+    }
 
     fn decide(
         &mut self,
@@ -106,29 +119,48 @@ impl SeasonEndComponents for Quiet {
         Ok(())
     }
 
-    fn holders_ended(&mut self, _: [u16; 3]) {}
+    fn holders_ended(&mut self, _: &mut openswos_core::career::state::CareerState, _: [u16; 3]) {}
 
     fn uefa_country(
         &mut self,
+        _: &mut openswos_core::career::state::CareerState,
         _: &[[u8; RECORD_LEN]],
         _: [u16; 3],
     ) -> Result<(), UefaQualifyingError> {
         Ok(())
     }
 
-    fn uefa_fill(&mut self, _: [u16; 3], _: Option<u16>) -> Result<Filled, UefaQualifyingError> {
+    fn uefa_fill(
+        &mut self,
+        _: &mut openswos_core::career::state::CareerState,
+        _: [u16; 3],
+        _: Option<u16>,
+    ) -> Result<Filled, UefaQualifyingError> {
         Ok(Filled::default())
     }
 
-    fn uefa_post(&mut self) -> Vec<[u8; RECORD_LEN]> {
+    fn uefa_post(
+        &mut self,
+        _: &mut openswos_core::career::state::CareerState,
+    ) -> Vec<[u8; RECORD_LEN]> {
         Vec::new()
     }
 
-    fn continental_country(&mut self, _: &[[u8; RECORD_LEN]]) {}
+    fn continental_country(
+        &mut self,
+        _: &mut openswos_core::career::state::CareerState,
+        _: &[[u8; RECORD_LEN]],
+    ) {
+    }
 
-    fn continental_season_end(&mut self) {}
+    fn continental_season_end(
+        &mut self,
+        _: &mut openswos_core::career::state::CareerState,
+        _: &openswos_core::career::european_entries::Entrants,
+    ) {
+    }
 
-    fn cups_season_ended(&mut self) {}
+    fn cups_season_ended(&mut self, _: &mut openswos_core::career::state::CareerState) {}
 }
 
 /// Cup `cup` prepared on ours: advanced from its record, its image in the slot `slot` names.

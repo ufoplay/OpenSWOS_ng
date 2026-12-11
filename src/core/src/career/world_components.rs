@@ -23,6 +23,7 @@ use super::world_hooks::WorldHookError;
 use super::world_money::{FairPlay, PrizeState};
 use crate::competition::league_groups::Entering;
 use crate::competition::league_phase::Cards;
+use crate::competition::league_playoffs::season_end::FinalTables;
 use crate::competition::level_cup::LevelCupSession;
 use crate::competition::slot_cups::SlotHolders;
 use crate::competition::super_cup::SuperCups;
@@ -67,6 +68,8 @@ pub struct WorldSession {
     /// The slots the season's end lets enter its leagues with groups from below, until the next
     /// season's start places them (`s_enter`).
     pub entering: Entering,
+    /// The final tables a country's season end gathers for its play-offs (`s_in`).
+    pub finals: FinalTables,
 }
 
 /// The player's settings a world's career begins with: the Mod's money's switches (none in a

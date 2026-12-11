@@ -86,7 +86,7 @@ pub struct Finished {
 /// 1996-97 plays none of them).
 pub trait SeasonEndComponents {
     /// The country's season end starts (`LeaguePlayoffs_Begin`).
-    fn begin(&mut self);
+    fn begin(&mut self, state: &mut CareerState);
     /// Division `division`'s table settled (`LeaguePlayoffs_KeepTable`).
     ///
     /// # Errors
@@ -94,6 +94,7 @@ pub trait SeasonEndComponents {
     /// A table past its order or of a team of no numbers.
     fn keep_table(
         &mut self,
+        state: &mut CareerState,
         competition: &RunningCompetition,
         teams: &dyn TableTeams,
         division: u16,
@@ -108,14 +109,15 @@ pub trait SeasonEndComponents {
     /// A row of a team of no numbers.
     fn restore_early_table(
         &mut self,
+        state: &mut CareerState,
         competition: &mut RunningCompetition,
         teams: &dyn TableTeams,
         division: u16,
     ) -> Result<(), PlayError>;
     /// The country's top division's table ended (`SuperCup_TableEnded`).
-    fn table_ended(&mut self, country: TeamFileNumber);
+    fn table_ended(&mut self, state: &mut CareerState, country: TeamFileNumber);
     /// Its national cup ended: its winner and finalist (`SuperCup_CupEnded`).
-    fn cup_ended(&mut self, country: TeamFileNumber, winner: u16, finalist: u16);
+    fn cup_ended(&mut self, state: &mut CareerState, country: TeamFileNumber, cup: (u16, u16));
     /// The country's moves decided (`LeaguePlayoffs_Decide` on the career's season offsets and
     /// the scratch's moves `scratch`, the title champions first in the qualifiers' grid of
     /// `entrants`, `auto_advance` whether the career's automatic advance runs;
@@ -133,7 +135,7 @@ pub trait SeasonEndComponents {
     ) -> Result<(), DecideError>;
     /// The European cups' holders before their next draw (`SuperCup_HoldersEnded`: the
     /// champions' cup's, the cup winners' cup's, the UEFA Cup's, none for none).
-    fn holders_ended(&mut self, holders: [u16; 3]);
+    fn holders_ended(&mut self, state: &mut CareerState, holders: [u16; 3]);
     /// A European country's season ended in a world with league phases (`UefaQual_Country`):
     /// the season end's qualified teams' records (its top 9, then its cup winner's), the cups'
     /// title holders.
@@ -143,6 +145,7 @@ pub trait SeasonEndComponents {
     /// The qualifying's.
     fn uefa_country(
         &mut self,
+        state: &mut CareerState,
         records: &[[u8; RECORD_LEN]],
         holders: [u16; 3],
     ) -> Result<(), UefaQualifyingError>;
@@ -155,21 +158,23 @@ pub trait SeasonEndComponents {
     /// The qualifying's.
     fn uefa_fill(
         &mut self,
+        state: &mut CareerState,
         holders: [u16; 3],
         club: Option<u16>,
     ) -> Result<Filled, UefaQualifyingError>;
     /// The season's update done in a world with league phases (`UefaQual_Post`): the records
     /// of the career club's possible opponents no list has, for the transfer market's pool.
-    fn uefa_post(&mut self) -> Vec<[u8; RECORD_LEN]>;
+    fn uefa_post(&mut self, state: &mut CareerState) -> Vec<[u8; RECORD_LEN]>;
     /// A country's season ended, before its European qualification (`Conti_Country`: a
     /// world's other confederations' cups' tables, every country's): the season end's qualified
     /// teams' records (its top 9, then its cup's winner's and finalist's).
-    fn continental_country(&mut self, records: &[[u8; RECORD_LEN]]);
+    fn continental_country(&mut self, state: &mut CareerState, records: &[[u8; RECORD_LEN]]);
     /// The countries' seasons ended, the European cups not yet drawn (`Conti_SeasonEnd`: a
-    /// world's other confederations' cups' next editions).
-    fn continental_season_end(&mut self);
+    /// world's other confederations' cups' next editions, of the season's seed and the
+    /// European holder of `entrants`).
+    fn continental_season_end(&mut self, state: &mut CareerState, entrants: &Entrants);
     /// The season's update done (`WorldCups_SeasonEnded`: a world's cups' next draw).
-    fn cups_season_ended(&mut self);
+    fn cups_season_ended(&mut self, state: &mut CareerState);
 }
 
 /// No world's components at a season's end (a world of none: World 1996-97's): each hook does
@@ -178,10 +183,11 @@ pub trait SeasonEndComponents {
 pub struct NoSeasonEndComponents;
 
 impl SeasonEndComponents for NoSeasonEndComponents {
-    fn begin(&mut self) {}
+    fn begin(&mut self, _: &mut CareerState) {}
 
     fn keep_table(
         &mut self,
+        _: &mut CareerState,
         _: &RunningCompetition,
         _: &dyn TableTeams,
         _: u16,
@@ -193,6 +199,7 @@ impl SeasonEndComponents for NoSeasonEndComponents {
 
     fn restore_early_table(
         &mut self,
+        _: &mut CareerState,
         _: &mut RunningCompetition,
         _: &dyn TableTeams,
         _: u16,
@@ -200,9 +207,9 @@ impl SeasonEndComponents for NoSeasonEndComponents {
         Ok(())
     }
 
-    fn table_ended(&mut self, _: TeamFileNumber) {}
+    fn table_ended(&mut self, _: &mut CareerState, _: TeamFileNumber) {}
 
-    fn cup_ended(&mut self, _: TeamFileNumber, _: u16, _: u16) {}
+    fn cup_ended(&mut self, _: &mut CareerState, _: TeamFileNumber, _: (u16, u16)) {}
 
     fn decide(
         &mut self,
@@ -214,29 +221,35 @@ impl SeasonEndComponents for NoSeasonEndComponents {
         Ok(())
     }
 
-    fn holders_ended(&mut self, _: [u16; 3]) {}
+    fn holders_ended(&mut self, _: &mut CareerState, _: [u16; 3]) {}
 
     fn uefa_country(
         &mut self,
+        _: &mut CareerState,
         _: &[[u8; RECORD_LEN]],
         _: [u16; 3],
     ) -> Result<(), UefaQualifyingError> {
         Ok(())
     }
 
-    fn uefa_fill(&mut self, _: [u16; 3], _: Option<u16>) -> Result<Filled, UefaQualifyingError> {
+    fn uefa_fill(
+        &mut self,
+        _: &mut CareerState,
+        _: [u16; 3],
+        _: Option<u16>,
+    ) -> Result<Filled, UefaQualifyingError> {
         Ok(Filled::default())
     }
 
-    fn uefa_post(&mut self) -> Vec<[u8; RECORD_LEN]> {
+    fn uefa_post(&mut self, _: &mut CareerState) -> Vec<[u8; RECORD_LEN]> {
         Vec::new()
     }
 
-    fn continental_country(&mut self, _: &[[u8; RECORD_LEN]]) {}
+    fn continental_country(&mut self, _: &mut CareerState, _: &[[u8; RECORD_LEN]]) {}
 
-    fn continental_season_end(&mut self) {}
+    fn continental_season_end(&mut self, _: &mut CareerState, _: &Entrants) {}
 
-    fn cups_season_ended(&mut self) {}
+    fn cups_season_ended(&mut self, _: &mut CareerState) {}
 }
 
 /// What a country's season end reads: the world, the country, the pitch its competitions play
@@ -658,7 +671,7 @@ pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     let comp_id = record.comp.comp_id.byte();
     let file = record.comp.team_number.byte();
     let divisions = record.divisions_count.byte();
-    components.begin();
+    components.begin(state);
     let mut gathered = Vec::new();
     for division in 0..divisions {
         let index = usize::from(division);
@@ -702,6 +715,7 @@ pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
             if end.own.league {
                 let held = Held::new(state, auto_advance);
                 components.restore_early_table(
+                    state,
                     advancing.competition,
                     &held,
                     u16::from(division),
@@ -721,7 +735,7 @@ pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         }
         scratch.count_moves(state, advancing.competition)?;
         let held = Held::new(state, auto_advance);
-        components.keep_table(advancing.competition, &held, u16::from(division))?;
+        components.keep_table(state, advancing.competition, &held, u16::from(division))?;
         gather_qualified(advancing.competition, &mut gathered)?;
         if gathered.len() > QUALIFIED_INDICES {
             return Err(SeasonEndError::Indices);
@@ -732,7 +746,7 @@ pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
             play_off(state, &mut advancing, (end, &playoff, &gathered), scratch)?;
         }
     }
-    components.table_ended(end.country);
+    components.table_ended(state, end.country);
     if let Some(&cup) = cups.first() {
         if end.own.cup {
             own_cup(state, &mut advancing, (end, cup), |state| {
@@ -752,7 +766,7 @@ pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
             state.park_selected();
         }
         let [winner, finalist, ..] = entrants.secondary;
-        components.cup_ended(end.country, winner, finalist);
+        components.cup_ended(state, end.country, (winner, finalist));
         if let Some(&league_cup) = cups.get(1) {
             if end.own.league_cup {
                 own_cup(state, &mut advancing, (end, league_cup), |state| {
@@ -840,12 +854,6 @@ mod tests {
         let mut none = NoSeasonEndComponents;
         let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
         let held = competition.clone();
-        none.begin();
-        assert_eq!(none.keep_table(&competition, &NoTeams, 0), Ok(()));
-        assert_eq!(
-            none.restore_early_table(&mut competition, &NoTeams, 0),
-            Ok(())
-        );
         let mut scratch = [OTHER.to_be_bytes()[0]; 2];
         let mut state = CareerState {
             scalars: CareerScalars::default(),
@@ -857,6 +865,16 @@ mod tests {
             seasons: Vec::new(),
             world: Default::default(),
         };
+        let career = state.clone();
+        none.begin(&mut state);
+        assert_eq!(
+            none.keep_table(&mut state, &competition, &NoTeams, 0),
+            Ok(())
+        );
+        assert_eq!(
+            none.restore_early_table(&mut state, &mut competition, &NoTeams, 0),
+            Ok(())
+        );
         let mut entrants = Entrants::fresh();
         let before = entrants.clone();
         assert_eq!(
@@ -871,6 +889,7 @@ mod tests {
         assert_eq!(entrants, before);
         assert_eq!(competition, held);
         assert_eq!(scratch, [OTHER.to_be_bytes()[0]; 2]);
+        assert_eq!(state, career);
     }
 
     #[test]
