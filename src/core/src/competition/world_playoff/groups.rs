@@ -495,6 +495,20 @@ mod tests {
         let record = state.groups_record(&template(), &shape, (GROUPS_ID, &default_names()));
         // Two groups of three meeting twice: 6 days; the knockouts' 2 + 1.
         assert_eq!(record.record.end_month, 19);
+        let four = GroupShape {
+            members: 4,
+            ..shape.clone()
+        };
+        let record = state.groups_record(&template(), &four, (GROUPS_ID, &default_names()));
+        // Groups of four meeting twice: a round robin's 3 days each time, 6; the knockouts' 3.
+        assert_eq!(record.record.end_month, 19);
+        let five = GroupShape {
+            members: 5,
+            ..shape.clone()
+        };
+        let record = state.groups_record(&template(), &five, (GROUPS_ID, &default_names()));
+        // Groups of five: a club rests each day, 5 days a meeting, 10; the knockouts' 3.
+        assert_eq!(record.record.end_month, 23);
     }
 
     #[test]

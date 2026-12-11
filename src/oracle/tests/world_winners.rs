@@ -122,12 +122,16 @@ fn contest(countries: Vec<u8>) -> impl Strategy<Value = QueryState> {
 
 /// A stage bank of `country`'s or another's: its tables' 1sts among a few clubs.
 fn bank(country: u8) -> impl Strategy<Value = BankSetup> {
+    // Mostly in use, its tables mostly of clubs, their 1sts among two clubs: a club 1st of two
+    // of them now and then (a title seed's double).
+    let count = || prop_oneof![3 => 1..3u8, 1 => Just(0u8)];
+    let leader = || prop::sample::select(WORDS[..2].to_vec());
     (
-        0..2u8,
+        prop_oneof![3 => Just(1u8), 1 => Just(0u8)],
         prop_oneof![3 => Just(country), 1 => any::<u8>()],
         any::<u8>(),
-        [0..3u8, 0..3u8, 0..3u8, 0..3u8],
-        [word(), word(), word(), word()],
+        [count(), count(), count(), count()],
+        [leader(), leader(), leader(), leader()],
     )
         .prop_map(|(used, key, fresh, counts, leaders)| {
             let mut tables = Box::new([[[0; 6]; CLUBS]; STAGE_TABLES]);
@@ -152,24 +156,24 @@ fn source() -> impl Strategy<Value = WinnersSource> {
     let play_off = prop_oneof![4 => 0..5u8, 1 => any::<u8>()];
     let days = prop_oneof![4 => 0..8u8, 1 => Just(u8::MAX)];
     prop_oneof![
-        (0..5u8, any::<u8>()).prop_map(|(matches, index)| WinnersSource::Table { matches, index }),
-        (0..16u8, days.clone(), any::<u8>())
+        1 => (0..5u8, any::<u8>()).prop_map(|(matches, index)| WinnersSource::Table { matches, index }),
+        1 => (0..16u8, days.clone(), any::<u8>())
             .prop_map(|(table, days, index)| { WinnersSource::StageTable { table, days, index } }),
-        play_off
+        1 => play_off
             .clone()
             .prop_map(|play_off| WinnersSource::PlayOff { play_off }),
-        (0..5u8, play_off.clone(), days).prop_map(|(stage, play_off, days)| {
+        1 => (0..5u8, play_off.clone(), days).prop_map(|(stage, play_off, days)| {
             WinnersSource::StageTitle {
                 stage,
                 play_off,
                 days,
             }
         }),
-        (0..4u8, play_off.clone())
+        3 => (0..4u8, play_off.clone())
             .prop_map(|(rule, play_off)| WinnersSource::TitleSeed { rule, play_off }),
-        (play_off, 0..34u8).prop_map(|(play_off, tie)| WinnersSource::Tie { play_off, tie }),
-        (0..5u8).prop_map(|contest| WinnersSource::Italian { contest }),
-        Just(WinnersSource::StateChampionship),
+        1 => (play_off, 0..34u8).prop_map(|(play_off, tie)| WinnersSource::Tie { play_off, tie }),
+        1 => (0..5u8).prop_map(|contest| WinnersSource::Italian { contest }),
+        1 => Just(WinnersSource::StateChampionship),
     ]
 }
 
@@ -549,4 +553,87 @@ proptest! {
         prop_assert_eq!(ours.last_known(seasons), theirs.known_after);
         prop_assert_eq!(ours, our_record(&theirs.record));
     }
+}
+
+#[test]
+fn a_title_seed_without_its_play_off_crowns_the_club_that_won_both_tournaments() {
+    let viewed = Viewed {
+        identities: vec![0, 1],
+        words: WORDS[..2].to_vec(),
+        played: vec![1, 1],
+        places: vec![0, 1],
+        count: 2,
+        progress: 4,
+        winner: NO_WINNER,
+    };
+    let contest = QueryState {
+        kind: 0,
+        count: 0,
+        country: 8,
+        play_off: 0,
+        season: 0,
+        winner: 0,
+        teams: [0; ENTRANTS],
+        winners: [NOC; ENTRANTS],
+        losers: [NOC; ENTRANTS],
+        titles: [StageTitleSetup::default(); 3],
+        seasons: 2,
+    };
+    let mut tables = Box::new([[[0; 6]; CLUBS]; STAGE_TABLES]);
+    for (table, leader) in tables
+        .iter_mut()
+        .zip([WORDS[2], WORDS[3], WORDS[4], WORDS[2]])
+    {
+        table[0][0] = leader;
+    }
+    let bank = BankSetup {
+        used: 1,
+        key: 8,
+        fresh: 0b1011,
+        counts: [2, 2, 0, 2],
+        tables,
+        kept_division: 0,
+        kept_count: 0,
+        kept: Box::new([[0; 6]; CLUBS]),
+    };
+    let sources = vec![
+        WinnersSource::TitleSeed {
+            rule: 1,
+            play_off: 0,
+        },
+        WinnersSource::TitleSeed {
+            rule: 2,
+            play_off: 0,
+        },
+    ];
+    let game: Game = (viewed, WORDS[0], WORDS[0], contest, bank, 8, sources);
+    // Rule 1: tables 0 and 3, one club 1st of both; rule 2: tables 0 and 1, not.
+    assert_eq!(
+        upstream_lines(&game),
+        [WinnerLine::Club(WORDS[2]), WinnerLine::ToBePlayed]
+    );
+    let (viewed, career, manager, contest, bank, country, sources) = game;
+    let competition = viewed.competition();
+    let (state, titles) = ours(&contest);
+    let banks = our_banks(&bank);
+    let teams = Clubs {
+        words: &viewed.words,
+        career,
+    };
+    let this_season = ThisSeason {
+        viewed: &competition,
+        teams: &teams,
+        country,
+        manager,
+        banks: &banks,
+        contest: &state,
+        spec: None,
+        titles: &titles,
+        seasons: contest.seasons,
+    };
+    let mine: Vec<WinnerLine> = sources
+        .iter()
+        .map(|&source| line(this_season.winner(source)))
+        .collect();
+    assert_eq!(mine, [WinnerLine::Club(WORDS[2]), WinnerLine::ToBePlayed]);
 }
