@@ -27,7 +27,7 @@ use super::state::{CareerState, CareerStateError, HeldTeam};
 use super::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost};
 use super::team_file::{TeamFiles, TeamReader};
 use crate::competition::cup::{CupStart, StartError as CupStartError, start_cup};
-use crate::competition::league::split::{Split, SplitState};
+use crate::competition::league::split::Split;
 use crate::competition::league::{DivisionStart, StartError as LeagueStartError, start_division};
 use crate::competition::league_phase::PhaseContests;
 use crate::competition::running::{RunningCompetition, TeamBytes};
@@ -161,8 +161,6 @@ pub struct RecordPlay<'a, F, S> {
     pub splits: &'a [Split],
     /// The contests the world plays as league phases.
     pub phases: &'a PhaseContests,
-    /// A split league's state.
-    pub split: &'a mut SplitState,
     /// The world around a league phase.
     pub host: &'a mut dyn CareerPhaseHost,
     /// The world's knockout components.
@@ -413,7 +411,6 @@ pub fn advance_from_record<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
             schedule: play.schedule,
             splits: play.splits,
             phases: play.phases,
-            split: &mut *play.split,
             host: &mut *play.host,
             names: &held,
             teams: &loader,

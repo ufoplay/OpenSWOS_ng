@@ -372,7 +372,7 @@ pub(crate) fn progress<F, S>(
         LEAGUE => record_league(
             state,
             (competition, tournament),
-            (&rules, (&mut *play.split, &mut *play.host), held),
+            (&rules, &mut *play.host, held),
             friendly,
         )?,
         CUP => record_bracket(state, competition, tournament)?,
@@ -390,7 +390,7 @@ pub(crate) fn progress<F, S>(
                 record_league(
                     state,
                     (competition, tournament),
-                    (&rules, (&mut *play.split, &mut *play.host), held),
+                    (&rules, &mut *play.host, held),
                     friendly,
                 )?;
                 reset_progress(competition);
@@ -409,7 +409,6 @@ pub(crate) mod tests {
     use crate::career::selection::SelectionWorld;
     use crate::career::team_file::TeamReader;
     use crate::competition::cup::NoComponents;
-    use crate::competition::league::split::SplitState;
     use crate::competition::schedule::Schedules;
     use crate::competition::slot::SLOT_LEN;
     use crate::competition::team_pool::TeamPools;
@@ -499,7 +498,6 @@ pub(crate) mod tests {
         };
         let schedules = Schedules::default();
         let schedule = |_: u8| None;
-        let mut split = SplitState::default();
         let mut host = Quiet;
         let mut hooks = NoComponents;
         let mut play = RecordPlay {
@@ -509,7 +507,6 @@ pub(crate) mod tests {
             schedule: &schedule,
             splits: &[],
             phases: NO_PHASES,
-            split: &mut split,
             host: &mut host,
             hooks: &mut hooks,
         };

@@ -136,7 +136,6 @@ fn flow_on_ours(ours: &mut Ours<'_, '_>, call: SeasonFlowCall) -> Result<(), Flo
         schedule: &schedule,
         splits: WORLD.splits(),
         phases: NO_PHASES,
-        split: &mut *ours.play.split,
         host: &mut *ours.play.host,
         hooks: &mut *ours.play.hooks,
         stages: StageRules {

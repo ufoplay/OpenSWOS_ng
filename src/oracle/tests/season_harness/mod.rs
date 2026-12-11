@@ -32,7 +32,6 @@ use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals,
 use openswos_core::career::team_file::{TeamFiles, TeamReader};
 use openswos_core::competition::cup::NoComponents;
 use openswos_core::competition::league::WorldDivision;
-use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
@@ -608,7 +607,6 @@ fn play_with<T>(
         second_file: no_second_file as fn(u8) -> Option<u8>,
     };
     let schedule = |size: u8| world.schedules().of_size(size).cloned();
-    let mut split = SplitState::default();
     let mut host = Quiet;
     let mut hooks = NoComponents;
     let mut play = RecordPlay {
@@ -618,7 +616,6 @@ fn play_with<T>(
         schedule: &schedule,
         splits: world.splits(),
         phases: NO_PHASES,
-        split: &mut split,
         host: &mut host,
         hooks: &mut hooks,
     };

@@ -481,7 +481,6 @@ fn a_season_game_begins_as_upstream_s() {
                     schedule: ours.play.schedule,
                     splits: ours.play.splits,
                     phases: ours.play.phases,
-                    split: &mut *ours.play.split,
                     host: &mut *ours.play.host,
                     hooks: &mut *ours.play.hooks,
                 };

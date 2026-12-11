@@ -53,7 +53,7 @@ use super::play_offs::PlayOffsError;
 use super::slots::SlotError;
 use super::squad::SquadError;
 use super::state::{CareerState, CareerStateError};
-use super::state_hooks::{StateHooks, StateHost};
+use super::state_hooks::{StateHooks, StateHost, with_split};
 use super::team_file::{TeamFiles, TeamReader};
 use crate::competition::cup::StartError;
 use crate::competition::cup::{
@@ -514,18 +514,20 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             splits: self.play.splits,
             phases: self.play.phases,
         };
-        let begun = begin_fixture(
-            competition,
-            tournament,
-            (
-                &rules,
-                &mut Components {
-                    split: &mut *self.play.split,
-                    phase: &mut StateHost::new(&mut *self.play.host, state),
-                },
-            ),
-            self.held,
-        )?;
+        let begun = with_split(state, |split, state| {
+            begin_fixture(
+                competition,
+                tournament,
+                (
+                    &rules,
+                    &mut Components {
+                        split,
+                        phase: &mut StateHost::new(&mut *self.play.host, state),
+                    },
+                ),
+                self.held,
+            )
+        })?;
         if let Some(line_up) = selector.played_line_up(competition, false, squad_changes) {
             let asked = MatchAsked {
                 game: league_game(competition)?,
@@ -558,7 +560,7 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         advance_result(
             competition,
             tournament,
-            (&rules, &mut *self.play.split),
+            (&rules, &mut state.world.split),
             &played,
         )?;
         // Upstream mirrors the competition's month into the view's as a phase ends.
@@ -575,18 +577,21 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             flags: u16::from(flags),
         };
         self.stats(state, competition, (sides, LEAGUE_MATCH, &played_stats))?;
-        let mut components = Components {
-            split: &mut *self.play.split,
-            phase: &mut StateHost::new(&mut *self.play.host, state),
-        };
-        record_result(
-            competition,
-            tournament,
-            (&rules, &mut components),
-            &played,
-            self.held,
-            self.rng,
-        )?;
+        let (held, rng) = (self.held, &mut *self.rng);
+        with_split(state, |split, state| {
+            let mut components = Components {
+                split,
+                phase: &mut StateHost::new(&mut *self.play.host, state),
+            };
+            record_result(
+                competition,
+                tournament,
+                (&rules, &mut components),
+                &played,
+                held,
+                rng,
+            )
+        })?;
         Ok(true)
     }
 

@@ -229,7 +229,7 @@ impl<X: TeamExtras> CareerComponents for WorldComponents<'_, X> {
             squads.reset_call_ups(&mut state.world.squads);
         });
         let parts = &mut state.world;
-        parts.stage_banks = Default::default();
+        parts.split.stages = Default::default();
         parts.season_end.promedio = Default::default();
         parts.stage_titles = Default::default();
         parts.season_end.winners.reset();

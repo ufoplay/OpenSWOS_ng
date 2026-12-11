@@ -20,9 +20,11 @@ use crate::career::from_record::{CareerLoads, Held};
 use crate::career::match_stats::Game;
 use crate::career::slots::CareerSlot;
 use crate::career::state::CareerState;
-use crate::career::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost};
+use crate::career::state_hooks::{
+    CareerCupHooks, CareerPhaseHost, StateHooks, StateHost, with_split,
+};
 use crate::competition::cup::{cup_fixture, next_round};
-use crate::competition::league::split::{Split, SplitState, day_left};
+use crate::competition::league::split::{Split, day_left};
 use crate::competition::league::{Components, LeagueRules, fixture};
 use crate::competition::league_phase::CLUBS as PHASE_CLUBS;
 use crate::competition::league_phase::PhaseContests;
@@ -106,8 +108,6 @@ pub struct DayPlay<'a> {
     pub splits: &'a [Split],
     /// The contests the world plays as league phases.
     pub phases: &'a PhaseContests,
-    /// A split league's state.
-    pub split: &'a mut SplitState,
     /// The world around a league phase.
     pub host: &'a mut dyn CareerPhaseHost,
     /// The world's knockout components.
@@ -282,7 +282,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
             if let Some(left) = day_left(
                 competition,
                 self.play.splits,
-                &mut *self.play.split,
+                &mut state.world.split,
                 self.held,
             )? {
                 let mut rest = true;
@@ -312,15 +312,17 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                 splits: self.play.splits,
                 phases: self.play.phases,
             };
-            let next = fixture(
-                competition,
-                (&rules, tournament.comp_id()),
-                &mut Components {
-                    split: &mut *self.play.split,
-                    phase: &mut StateHost::new(&mut *self.play.host, state),
-                },
-                self.held,
-            )?;
+            let next = with_split(state, |split, state| {
+                fixture(
+                    competition,
+                    (&rules, tournament.comp_id()),
+                    &mut Components {
+                        split,
+                        phase: &mut StateHost::new(&mut *self.play.host, state),
+                    },
+                    self.held,
+                )
+            })?;
             if !computers(state, row_sides(competition, (next.home(), next.away())))? {
                 return Ok(());
             }
@@ -492,7 +494,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
             record_league(
                 state,
                 (competition, tournament),
-                (&rules, (&mut *self.play.split, &mut *self.play.host), held),
+                (&rules, &mut *self.play.host, held),
                 friendly,
             )?;
             reset_progress(competition);
@@ -584,7 +586,6 @@ pub fn advance_slot<R: CareerLoads>(
             schedule: play.schedule,
             splits: play.splits,
             phases: play.phases,
-            split: &mut *play.split,
             host: &mut *play.host,
             names: &held,
             teams: &loader,
@@ -711,6 +712,7 @@ pub(super) mod tests {
     use crate::competition::cup::NoComponents;
     use crate::competition::cup::play_tests::{ONE_LEG, started as cup_of};
     use crate::competition::league::PlayError;
+    use crate::competition::league::split::SplitState;
     use crate::competition::schedule::Schedules;
     use crate::competition::slot::SLOT_LEN;
     use crate::competition::tournament::ResetNames;
@@ -949,7 +951,6 @@ pub(super) mod tests {
     ) -> (T, usize) {
         let schedules: Schedules = schedules();
         let schedule = |size: u8| schedules.of_size(size).cloned();
-        let mut split = SplitState::default();
         let mut host = Quiet;
         let mut hooks = NoComponents;
         let none = |_: &RunningCompetition| false;
@@ -958,7 +959,6 @@ pub(super) mod tests {
             schedule: &schedule,
             splits: &[],
             phases: NO_PHASES,
-            split: &mut split,
             host: &mut host,
             hooks: &mut hooks,
             stages: StageRules {

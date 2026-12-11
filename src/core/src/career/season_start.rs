@@ -262,7 +262,6 @@ pub(crate) mod tests {
     use crate::career::selection::{SelectionWorld, Spec, WEIGHTS};
     use crate::career::team_file::TeamReader;
     use crate::competition::cup::{NoComponents, WorldKnockout};
-    use crate::competition::league::split::SplitState;
     use crate::competition::schedule::Schedules;
     use crate::competition::slot::{SLOT_LEN, SlotBuffer};
     use crate::competition::start::Pitch;
@@ -315,7 +314,6 @@ pub(crate) mod tests {
         };
         let schedules = Schedules::default();
         let schedule = |_: u8| None;
-        let mut split = SplitState::default();
         let mut host = Quiet;
         let mut hooks = NoComponents;
         let mut play = RecordPlay {
@@ -325,7 +323,6 @@ pub(crate) mod tests {
             schedule: &schedule,
             splits: &[],
             phases: NO_PHASES,
-            split: &mut split,
             host: &mut host,
             hooks: &mut hooks,
         };

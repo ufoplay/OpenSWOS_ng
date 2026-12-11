@@ -22,11 +22,11 @@ use super::match_form::ClubSide;
 use super::match_stats::{Game, Played, Side, Sides as StatSides, StatsError, stats_after_match};
 use super::pool::{self, PoolError};
 use super::state::CareerState;
-use super::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost};
+use super::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost, with_split};
 use crate::competition::cup::{
     CupPlayError, decide_cup_match, end_cup_round, next_round, record_cup_match,
 };
-use crate::competition::league::split::{Split, SplitState};
+use crate::competition::league::split::Split;
 use crate::competition::league::{
     Components, LeagueRules, PlayError, advance_result, begin_result, record_result, sort_table,
 };
@@ -193,8 +193,6 @@ pub struct Play<'a, N> {
     pub splits: &'a [Split],
     /// The contests the world plays as league phases.
     pub phases: &'a PhaseContests,
-    /// A split league's state.
-    pub split: &'a mut SplitState,
     /// The world around a league phase.
     pub host: &'a mut dyn CareerPhaseHost,
     /// The teams' names, by their identity.
@@ -304,22 +302,29 @@ fn play_league<N: TableTeams, R: CareerSquads>(
 ) -> Result<(), AdvanceError> {
     let schedule = schedule_of(competition, play);
     let rules = league_rules(&schedule, (play.splits, play.phases));
-    let played = begin_result(
+    let played = with_split(state, |split, state| {
+        begin_result(
+            competition,
+            tournament,
+            (
+                &rules,
+                &mut Components {
+                    split,
+                    phase: &mut StateHost::new(&mut *play.host, state),
+                },
+            ),
+            &mut *results,
+            play.names,
+            &mut *rng,
+        )
+    })?;
+    let progress = competition.league_match_progress();
+    advance_result(
         competition,
         tournament,
-        (
-            &rules,
-            &mut Components {
-                split: &mut *play.split,
-                phase: &mut StateHost::new(&mut *play.host, state),
-            },
-        ),
-        results,
-        play.names,
-        rng,
+        (&rules, &mut state.world.split),
+        &played,
     )?;
-    let progress = competition.league_match_progress();
-    advance_result(competition, tournament, (&rules, &mut *play.split), &played)?;
     // Upstream mirrors the competition's month into the view's as a phase ends.
     if competition.league_match_progress() != progress {
         follow_competition_phase(state, competition, results);
@@ -346,18 +351,20 @@ fn play_league<N: TableTeams, R: CareerSquads>(
         (sides, LEAGUE_MATCH, &stats),
         game,
     )?;
-    let mut components = Components {
-        split: &mut *play.split,
-        phase: &mut StateHost::new(&mut *play.host, state),
-    };
-    record_result(
-        competition,
-        tournament,
-        (&rules, &mut components),
-        &played,
-        play.names,
-        rng,
-    )?;
+    with_split(state, |split, state| {
+        let mut components = Components {
+            split,
+            phase: &mut StateHost::new(&mut *play.host, state),
+        };
+        record_result(
+            competition,
+            tournament,
+            (&rules, &mut components),
+            &played,
+            play.names,
+            rng,
+        )
+    })?;
     Ok(())
 }
 
@@ -1147,14 +1154,12 @@ pub(crate) mod tests {
     fn with_play<T>(run: impl FnOnce(&mut Play<'_, Names>) -> T) -> T {
         let schedules = schedules();
         let schedule = |size: u8| schedules.of_size(size).cloned();
-        let mut split = SplitState::default();
         let mut host = Quiet;
         let mut hooks = NoComponents;
         let mut play = Play {
             schedule: &schedule,
             splits: &[],
             phases: NO_PHASES,
-            split: &mut split,
             host: &mut host,
             names: &(name as Names),
             teams: &teams,

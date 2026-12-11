@@ -30,6 +30,7 @@ use super::slots::CareerSlot;
 use super::state::{CareerState, CareerStateError};
 use super::team_file::{TeamFiles, TeamReader};
 use super::trophies::{Played, TrophyError, update_modifiers, update_reputation};
+use crate::career::state_hooks::with_split;
 use crate::competition::place::{PlaceError, Zones};
 use crate::competition::running::RunningCompetition;
 use crate::competition::tournament::TournamentState;
@@ -175,11 +176,13 @@ where
     if state.scalars.is_national_selector != 0 {
         let held = state.clone();
         let prices = move |number: u16| held_prices(&held, number);
-        let zones = Zones {
-            splits: play.splits,
-            state: &mut *play.split,
-        };
-        season_review(state, world.played, zones, &prices)?;
+        with_split(state, |split, state| {
+            let zones = Zones {
+                splits: play.splits,
+                state: split,
+            };
+            season_review(state, world.played, zones, &prices)
+        })?;
         if let Some(message) = maybe_not_renewed(state, rng) {
             post_match_update(state, playing, world, (play, results), (game, show), rng)?;
             return Ok(Finished::Sacked(message));
@@ -216,19 +219,23 @@ where
     state.scalars.retired = 1;
     let held = state.clone();
     let prices = move |number: u16| held_prices(&held, number);
-    let zones = Zones {
-        splits: play.splits,
-        state: &mut *play.split,
-    };
-    update_modifiers(state, world.played, zones, &prices)?;
+    with_split(state, |split, state| {
+        let zones = Zones {
+            splits: play.splits,
+            state: split,
+        };
+        update_modifiers(state, world.played, zones, &prices)
+    })?;
     update_reputation(state, world.played)?;
     let _score = update_confidence_score(state);
     maybe_offer(state, (world.params, world.reader), world.jobs, rng)?;
-    let zones = Zones {
-        splits: play.splits,
-        state: &mut *play.split,
-    };
-    push_confidence_history(state, zones, &prices)?;
+    with_split(state, |split, state| {
+        let zones = Zones {
+            splits: play.splits,
+            state: split,
+        };
+        push_confidence_history(state, zones, &prices)
+    })?;
     Ok(())
 }
 
@@ -282,17 +289,19 @@ where
 {
     let held = state.clone();
     let prices = move |number: u16| held_prices(&held, number);
-    let zones = Zones {
-        splits: play.splits,
-        state: &mut *play.split,
-    };
-    fill_current_season(
-        state,
-        (game, world.params, world.played),
-        (world.records, world.several),
-        zones,
-        &prices,
-    )?;
+    with_split(state, |split, state| {
+        let zones = Zones {
+            splits: play.splits,
+            state: split,
+        };
+        fill_current_season(
+            state,
+            (game, world.params, world.played),
+            (world.records, world.several),
+            zones,
+            &prices,
+        )
+    })?;
     remove_withdrawn(state)?;
     let wanted = offers_wanted(state, world.params, rng);
     for _ in 0..OFFER_TRIES {

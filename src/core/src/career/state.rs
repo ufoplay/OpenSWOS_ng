@@ -21,7 +21,7 @@ use super::squads::SquadsState;
 use super::uefa_qualifying::UefaQualifying;
 use super::world_components::WorldSession;
 use super::world_money::MoneyState;
-use crate::competition::league_playoffs::StageBanks;
+use crate::competition::league::split::SplitState;
 use crate::competition::league_playoffs::season_end::SeasonEndState;
 use crate::competition::national_cups::CupsState;
 use crate::competition::slot_cups::SlotCupsState;
@@ -80,8 +80,11 @@ pub struct WorldParts {
     pub play_off: PlayoffState,
     /// The stage titles its division decided mid-season (`g_worldStageTitle`).
     pub stage_titles: StageTitles,
-    /// The leagues' stage tables (`g_leagueStages`).
-    pub stage_banks: StageBanks,
+    /// Its split leagues' state: the leagues' stage tables (`g_leagueStages`, the only part
+    /// saved), the head-to-head points, the stage due, the career league's stage knockout due
+    /// (`s_pendStage`). A session's step lends it to the play apart
+    /// ([`state_hooks`](super::state_hooks)), the state's own then empty.
+    pub split: SplitState,
     /// The season end's knockouts, the promedio's history and the SEASON WINNERS page's
     /// record (`s_rules`, `g_promedio`, `g_leagueWinners`).
     pub season_end: SeasonEndState,

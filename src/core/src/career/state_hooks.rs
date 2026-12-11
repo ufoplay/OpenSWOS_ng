@@ -8,11 +8,24 @@ use openswos_rng::Rng;
 
 use super::state::CareerState;
 use crate::competition::cup::{CupHooks, DecidedTie, TieSide};
+use crate::competition::league::split::SplitState;
 use crate::competition::league_phase::{CLUBS, Cards, CareerResult, PhaseError, PhaseHost};
 use crate::competition::running::RunningCompetition;
 use crate::competition::states::ContestHost;
 use crate::competition::table::{Score, TableTeams};
 use crate::competition::tournament::TournamentState;
+
+/// `run` with the career's split leagues' state lent apart from `career`, put back after (the
+/// engine's league calls take both, the state lent to a host).
+pub fn with_split<T>(
+    career: &mut CareerState,
+    run: impl FnOnce(&mut SplitState, &mut CareerState) -> T,
+) -> T {
+    let mut split = std::mem::take(&mut career.world.split);
+    let ran = run(&mut split, career);
+    career.world.split = split;
+    ran
+}
 
 /// A world's knockout components, each call told the career's state `career`
 /// ([`CupHooks`]' calls).

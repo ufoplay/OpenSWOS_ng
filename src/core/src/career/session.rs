@@ -10,8 +10,8 @@
 //! teams' data (whose regions' files are the national teams', upstream's 0x50 to 0x55), the
 //! foreign pool, the career's params, the pitch, the text of several best scorers. A world's own
 //! components are none ([`NoComponents`], [`NoPhaseHost`], [`NoWorldSquad`], [`NoWorldMoney`],
-//! …): World 2026-27's come with M8 #6. A split league's state is fresh at each call (World
-//! 1996-97 splits none).
+//! …): World 2026-27's come with M8 #6. A split league's state is the career's
+//! ([`WorldParts::split`](super::state::WorldParts::split)), lent to each call.
 
 mod through;
 
@@ -57,8 +57,8 @@ use super::squad::{SquadError, applies_random_status};
 use super::state::{CareerState, POOL_RECORD_LEN};
 use super::team_file::{TeamFiles, TeamReader};
 use super::trophies::{Class, Played};
+use crate::career::state_hooks::with_split;
 use crate::competition::cup::NoComponents;
-use crate::competition::league::split::SplitState;
 use crate::competition::league_phase::NoPhaseHost;
 use crate::competition::place::{PlaceError, Searched, Zones, find_team};
 use crate::competition::running::RunningCompetition;
@@ -260,7 +260,7 @@ pub fn next_match<F: TeamFiles>(
     let second = second_file_of(world.world);
     let selection = selection_of(world.world, &second);
     let schedule = |size: u8| world.world.schedules().of_size(size).cloned();
-    let (mut split, mut host, mut hooks) = (SplitState::default(), NoPhaseHost, NoComponents);
+    let (mut host, mut hooks) = (NoPhaseHost, NoComponents);
     let mut offs_play = RecordPlay {
         reader: &reader,
         selection: &selection,
@@ -268,7 +268,6 @@ pub fn next_match<F: TeamFiles>(
         schedule: &schedule,
         splits: world.world.splits(),
         phases: world.world.league_phases(),
-        split: &mut split,
         host: &mut host,
         hooks: &mut hooks,
     };
@@ -321,27 +320,28 @@ pub fn after_match<F, W: WorldSquad>(
         numbering: world.world.team_numbering(),
         world: squad,
     };
-    let mut split = SplitState::default();
-    let zones = Zones {
-        splits: world.world.splits(),
-        state: &mut split,
-    };
     let held = state.clone();
     let prices = |number: u16| held_prices(&held, number);
     let [secondary, tertiary] = begun.cups;
-    update_after_match(
-        state,
-        &mut roster,
-        (
-            Others {
-                secondary,
-                tertiary,
-            },
-            tick,
-        ),
-        (zones, &prices),
-        rng,
-    )
+    with_split(state, |split, state| {
+        let zones = Zones {
+            splits: world.world.splits(),
+            state: split,
+        };
+        update_after_match(
+            state,
+            &mut roster,
+            (
+                Others {
+                    secondary,
+                    tertiary,
+                },
+                tick,
+            ),
+            (zones, &prices),
+            rng,
+        )
+    })
     .map_err(SessionError::from)
 }
 
@@ -541,7 +541,7 @@ fn selection_of<'a>(
 }
 
 /// `run` with the records' play of `world` (its reader, its selection, its round robins, its
-/// splits and league phases; a fresh split's state, no league phase's host, no knockout
+/// splits and league phases; no league phase's host, no knockout
 /// components).
 fn with_record_play<F: TeamFiles, T>(
     world: &CareerWorld<'_, F>,
@@ -551,7 +551,7 @@ fn with_record_play<F: TeamFiles, T>(
     let second = second_file_of(world.world);
     let selection = selection_of(world.world, &second);
     let schedule = |size: u8| world.world.schedules().of_size(size).cloned();
-    let (mut split, mut host, mut hooks) = (SplitState::default(), NoPhaseHost, NoComponents);
+    let (mut host, mut hooks) = (NoPhaseHost, NoComponents);
     let mut play = RecordPlay {
         reader: &reader,
         selection: &selection,
@@ -559,7 +559,6 @@ fn with_record_play<F: TeamFiles, T>(
         schedule: &schedule,
         splits: world.world.splits(),
         phases: world.world.league_phases(),
-        split: &mut split,
         host: &mut host,
         hooks: &mut hooks,
     };
@@ -567,20 +566,19 @@ fn with_record_play<F: TeamFiles, T>(
 }
 
 /// `run` with a day's play of `world` (its round robins, its splits and league phases, its
-/// texts' reset names, its national teams' friendly and tour; a fresh split's state, no league
+/// texts' reset names, its national teams' friendly and tour; no league
 /// phase's host, no knockout or match day components).
 fn with_day_play<F, T>(world: &CareerWorld<'_, F>, run: impl FnOnce(&mut DayPlay<'_>) -> T) -> T {
     let schedule = |size: u8| world.world.schedules().of_size(size).cloned();
     let friendly = |competition: &RunningCompetition| world.national.is_friendly(competition);
     let tour = |competition: &RunningCompetition| world.national.is_tour(competition);
-    let (mut split, mut host, mut hooks) = (SplitState::default(), NoPhaseHost, NoComponents);
+    let (mut host, mut hooks) = (NoPhaseHost, NoComponents);
     let mut components = NoMatchDayComponents;
     let texts = world.world.texts();
     let mut play = DayPlay {
         schedule: &schedule,
         splits: world.world.splits(),
         phases: world.world.league_phases(),
-        split: &mut split,
         host: &mut host,
         hooks: &mut hooks,
         stages: StageRules {
@@ -608,18 +606,19 @@ fn fill_record<F>(
     played: &Played,
 ) -> Result<(), SeasonRecordError> {
     let held = state.clone();
-    let mut split = SplitState::default();
-    let zones = Zones {
-        splits: world.world.splits(),
-        state: &mut split,
-    };
-    fill_current_season(
-        state,
-        (Game::Career, world.params, played),
-        (&NoRecordComponents, world.several),
-        zones,
-        &|number| held_prices(&held, number),
-    )
+    with_split(state, |split, state| {
+        let zones = Zones {
+            splits: world.world.splits(),
+            state: split,
+        };
+        fill_current_season(
+            state,
+            (Game::Career, world.params, played),
+            (&NoRecordComponents, world.several),
+            zones,
+            &|number| held_prices(&held, number),
+        )
+    })
 }
 
 /// Whether a club of a country and division of `world` plays outside its league.
@@ -636,7 +635,7 @@ fn jobs_of<'a>(world: &'a World, national: &'a NationalData) -> CareerJobs<'a> {
         hiring: national.hiring(),
         outside_league: Box::new(outside_of(world)),
         confidence: Box::new(|state: &CareerState| {
-            let mut split = SplitState::default();
+            let mut split = state.world.split.clone();
             let zones = Zones {
                 splits: world.splits(),
                 state: &mut split,
@@ -644,7 +643,7 @@ fn jobs_of<'a>(world: &'a World, national: &'a NationalData) -> CareerJobs<'a> {
             confidence_score(state, zones, &|number| held_prices(state, number))
         }),
         place: Box::new(|state: &CareerState, team: u16| {
-            let mut split = SplitState::default();
+            let mut split = state.world.split.clone();
             let zones = Zones {
                 splits: world.splits(),
                 state: &mut split,

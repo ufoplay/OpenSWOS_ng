@@ -46,6 +46,7 @@ use super::state::{
 };
 use super::uefa_qualifying::UefaQualifying;
 use super::world_components::WorldSession;
+use crate::competition::league::split::SplitState;
 use crate::competition::league_playoffs::season_end::SeasonEndState;
 use crate::competition::rules_library::Knockouts;
 use crate::competition::running::{NAME_LEN, NAME_POINTER, NAMED};
@@ -534,7 +535,7 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
             &state.world.coefficients,
             &state.world.qualifying.state,
         ),
-        league_stages: play_offs::league_stages(&state.world.stage_banks),
+        league_stages: play_offs::league_stages(&state.world.split.stages),
         state_pools: pools::state_pools(&state.world.states),
         promedio: play_offs::promedio(&state.world.season_end.promedio),
         conti_holders,
@@ -778,7 +779,10 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
         world: WorldParts {
             play_off: play_offs::load_play_off(save.world_playoff.as_ref())?,
             stage_titles: play_offs::load_stage_titles(save.stage_titles.as_ref()),
-            stage_banks: play_offs::load_league_stages(save.league_stages.as_deref()),
+            split: SplitState {
+                stages: play_offs::load_league_stages(save.league_stages.as_deref()),
+                ..SplitState::default()
+            },
             season_end: SeasonEndState {
                 knockouts: Knockouts::default(),
                 promedio: play_offs::load_promedio(save.promedio.as_ref()),

@@ -27,7 +27,6 @@ use openswos_core::career::state::{
     CareerState, Contests, Markets, SeasonTotals, Teams as CareerTeams,
 };
 use openswos_core::competition::cup::{CupPlayError, NoComponents, WorldKnockout, start_cup};
-use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::league::start_division;
 use openswos_core::competition::league::{PlayError, WorldDivision};
 use openswos_core::competition::league_phase::PhaseContests;
@@ -333,7 +332,6 @@ fn world_1996_97s_leagues_auto_advance_as_upstream_s() {
         let loader = england.loader();
         for advance in 0..ADVANCES {
             let what = format!("{id} {division}, advance {advance}");
-            let mut split = SplitState::default();
             let mut host = Quiet;
             let mut hooks = NoComponents;
             let names_of = name_of(&names);
@@ -341,7 +339,6 @@ fn world_1996_97s_leagues_auto_advance_as_upstream_s() {
                 schedule: &schedule as &dyn Fn(u8) -> Option<Schedule>,
                 splits: world.splits(),
                 phases: NO_PHASES,
-                split: &mut split,
                 host: &mut host,
                 names: &names_of,
                 teams: &*loader,
@@ -603,7 +600,6 @@ fn world_1996_97s_knockouts_auto_advance_as_upstream_s() {
                 break;
             }
             let what = format!("{id} ({:?}), advance {advance}", compiled.source);
-            let mut split = SplitState::default();
             let mut host = Quiet;
             let mut hooks = NoComponents;
             let no_names = |_: i32| -> Option<Vec<u8>> { None };
@@ -611,7 +607,6 @@ fn world_1996_97s_knockouts_auto_advance_as_upstream_s() {
                 schedule: &schedule as &dyn Fn(u8) -> Option<Schedule>,
                 splits: world.splits(),
                 phases: NO_PHASES,
-                split: &mut split,
                 host: &mut host,
                 names: &no_names,
                 teams: &cup_loader,
@@ -748,7 +743,6 @@ fn world_1996_97s_tournaments_auto_advance_as_upstream_s() {
                 break;
             }
             let what = format!("{id} ({:?}), advance {advance}", tournament.source);
-            let mut split = SplitState::default();
             let mut host = Quiet;
             let mut hooks = NoComponents;
             let names_of = name_of(&names);
@@ -756,7 +750,6 @@ fn world_1996_97s_tournaments_auto_advance_as_upstream_s() {
                 schedule: &schedule as &dyn Fn(u8) -> Option<Schedule>,
                 splits: &[],
                 phases: NO_PHASES,
-                split: &mut split,
                 host: &mut host,
                 names: &names_of,
                 teams: &*loader,

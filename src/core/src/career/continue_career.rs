@@ -36,6 +36,7 @@ use super::squads::BTeamError;
 use super::state::CareerState;
 use super::team_file::TeamFiles;
 use super::trophies::Played;
+use crate::career::state_hooks::with_split;
 use crate::competition::place::Zones;
 use crate::competition::running::RunningCompetition;
 use crate::competition::tournament::TournamentState;
@@ -154,17 +155,19 @@ where
     let said = if offer == NO_OFFER {
         let held = state.clone();
         let prices = move |number: u16| held_prices(&held, number);
-        let zones = Zones {
-            splits: world.season.splits,
-            state: &mut *play.play.split,
-        };
         let stage_titles = career.stage_titles(state);
-        Some(chairman_opinion(
-            state,
-            (world.season.params, world.played, stage_titles),
-            zones,
-            &prices,
-        )?)
+        Some(with_split(state, |split, state| {
+            let zones = Zones {
+                splits: world.season.splits,
+                state: split,
+            };
+            chairman_opinion(
+                state,
+                (world.season.params, world.played, stage_titles),
+                zones,
+                &prices,
+            )
+        })?)
     } else {
         (state.scalars.youre_sacked == 0).then_some(ChairmanMessage::Leaving { national })
     };
@@ -181,11 +184,13 @@ where
     if offer == NO_OFFER {
         let held = state.clone();
         let prices = move |number: u16| held_prices(&held, number);
-        let zones = Zones {
-            splits: world.season.splits,
-            state: &mut *play.play.split,
-        };
-        starting_balance(state, rng, zones, &prices)?;
+        with_split(state, |split, state| {
+            let zones = Zones {
+                splits: world.season.splits,
+                state: split,
+            };
+            starting_balance(state, rng, zones, &prices)
+        })?;
     } else {
         let funds = state.scalars.team_funds_accepted.cast_unsigned();
         next_club(state, (play.play.reader, &mut *squad), (offer, funds), rng)?;
