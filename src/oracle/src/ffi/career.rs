@@ -2308,6 +2308,24 @@ fn contest_entries() -> Vec<super::bindings::competition_data_c::CompetitionCare
         .collect()
 }
 
+/// The bytes `range` of career contest `contest`'s copy.
+pub(crate) fn copy_bytes(contest: usize, range: std::ops::Range<usize>) -> Vec<u8> {
+    let entries = contest_entries();
+    let entry = entries.get(contest).expect("a career contest");
+    assert!(
+        range.end <= usize::from(entry.templateSize),
+        "within the copy's template"
+    );
+    // SAFETY: a plain read of the lock's holder's record, within its template's size.
+    unsafe {
+        std::slice::from_raw_parts(
+            entry.competitionCopy.cast::<u8>().add(range.start),
+            range.len(),
+        )
+        .to_vec()
+    }
+}
+
 /// Where a contest's copy holds its team list (upstream `emit_comp_copy_teamlists`): past its
 /// text pointers by its byte 7's distance, to its template's end; none when that lies before its
 /// texts' end or past the record.

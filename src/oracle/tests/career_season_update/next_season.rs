@@ -231,6 +231,7 @@ fn check_next(oracle: &mut Oracle, index: usize, national: &[NationalTeam]) -> E
             },
             ..InPlay::default()
         },
+        cycles: None,
     };
     let params = CareerParams::default();
     let season = NewSeasonWorld {

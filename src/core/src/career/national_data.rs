@@ -8,10 +8,11 @@ use thiserror::Error;
 
 use openswos_competitions_json_resource::SymbolId;
 use openswos_world_rules_resource::{
-    Pick, PickList, PickMark, QualifyingCount, RegionCompetitions,
+    NationalCompetitions, Pick, PickList, PickMark, QualifyingCount, RegionCompetitions,
 };
 
 use super::national::NationalTeam;
+use super::national_cycles::NationalCycles;
 use super::national_season::{
     ContinentalPicks, DrawnContest, Friendlies, GROUPS, GroupedPicks, Groups, NationalWorld, Picks,
     QualifyingTeams, Region, RegionPicks, RegionQualifying, WorldCupQualifying,
@@ -100,6 +101,8 @@ pub struct NationalData {
     kinds: Vec<[u8; KIND_SEASONS]>,
     /// Each cycle's qualifying teams.
     cycles: [(u16, u16); CYCLES],
+    /// The world's own national competitions (none: the game's draws).
+    competitions: Option<NationalCompetitions>,
 }
 
 impl NationalData {
@@ -212,6 +215,7 @@ impl NationalData {
                 .byte(),
             kinds,
             cycles,
+            competitions: world.national_competitions().cloned(),
         })
     }
 
@@ -235,7 +239,26 @@ impl NationalData {
                 tour,
                 tours: &self.tours,
             },
+            cycles: self.cycles(),
         }
+    }
+
+    /// The world's own national competitions' cycles ([`NationalCycles`]), their groups the
+    /// World Cup's and the grouped region's championship's: none for a world without them or
+    /// without a grouped region.
+    #[must_use]
+    pub fn cycles(&self) -> Option<NationalCycles<'_>> {
+        let competitions = self.competitions.as_ref()?;
+        let championship = self.regions.iter().find_map(|region| match &region.picks {
+            RegionPicks::Grouped { groups, .. } => Some(groups.contests),
+            RegionPicks::Continental(_) => None,
+        })?;
+        let (_, world_cup) = self.world_cup;
+        Some(NationalCycles {
+            competitions,
+            world_cup_groups: world_cup.contests,
+            championship_groups: championship,
+        })
     }
 
     /// A national coach's new season's tables ([`NationalTables`]).

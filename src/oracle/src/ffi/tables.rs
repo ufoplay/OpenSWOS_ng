@@ -160,6 +160,14 @@ pub(crate) fn schedules() -> Vec<FixtureSchedule> {
         .collect()
 }
 
+/// Upstream's real rounds for odd sizes installed (`FixtureRounds_Install`), the round robins
+/// after.
+pub(crate) fn install_fixture_rounds() -> Vec<FixtureSchedule> {
+    // SAFETY: the install writes its own tables and `_fixtureSchedulePtrTable`'s odd entries.
+    unsafe { fixture_rounds_c::FixtureRounds_Install() };
+    schedules()
+}
+
 /// The original's round robins.
 pub(crate) fn original_schedules() -> Vec<FixtureSchedule> {
     point_at_original_schedules();

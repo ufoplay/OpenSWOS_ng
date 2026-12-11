@@ -16,6 +16,9 @@ openswos_career_save_resource = { workspace = true }
 # A competition save's kind (`Oracle::write_competition_save`).
 openswos_competition_save_resource = { workspace = true }
 openswos_save_json_resource = { workspace = true }
+# A classic world's national competitions, as a world's rules hold them
+# (`Oracle::classic_nationals`).
+openswos_world_rules_resource = { workspace = true }
 # Upstream's data files the oracle reads at its first lock (the appended contests).
 serde_json = { workspace = true }
 thiserror = { workspace = true }

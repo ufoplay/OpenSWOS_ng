@@ -21,7 +21,7 @@ pub use play::{
     record_result, season_moves, sort_table, update_qualifiers,
 };
 pub(super) use play::{CAREER_CLUB, keep_progress, place_row};
-pub use world_division::{ResolveError, WorldDivision};
+pub use world_division::{GroupRules, ResolveError, WorldDivision};
 
 use openswos_competitions_json_resource::{CompetitionType, Cup, League};
 use openswos_rng::Rng;

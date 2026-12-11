@@ -67,7 +67,7 @@ pub const KIND_SEASONS: usize = 20;
 pub const CYCLES: usize = 5;
 
 /// A season's cycle's seasons' shift (`>> 2`: four seasons a cycle).
-const CYCLE_SHIFT: u16 = 2;
+pub(super) const CYCLE_SHIFT: u16 = 2;
 
 /// The first national teams' file (`CN_EUROPE`, 80): the regions' kinds are by its offset.
 const FIRST_REGION: u8 = 80;

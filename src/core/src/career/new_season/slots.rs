@@ -901,8 +901,15 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         }
         (CompetitionType::League, _) => {
             let division = usize::from(placed.division);
-            let resolved = WorldDivision::resolve(world, placed.competition, source, division)
+            let mut resolved = WorldDivision::resolve(world, placed.competition, source, division)
                 .map_err(|_| NewSeasonError::Record)?;
+            // A world's national cycle's group: its copy's rules the fill's.
+            let filled = placed
+                .contest
+                .and_then(|contest| state.world.session.national_groups.get(&contest));
+            if let Some(&rules) = filled {
+                resolved = resolved.with_group(rules);
+            }
             let start_of = resolved.start(pitch);
             let [teams, ..] = start_of
                 .record

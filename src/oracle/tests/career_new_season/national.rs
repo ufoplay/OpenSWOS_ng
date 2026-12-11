@@ -4,15 +4,19 @@
 //! over the seasons of their regions' kinds, the regions' files synthetic, the contests' lists
 //! the national teams in turn: the competition, the
 //! tournament's state, the career, the chairman's message and both generators after alike; each
-//! halt alike.
+//! halt alike. Europe 1984-85's own cycles too (`World_Nationals`): its groups filled from the
+//! season's cycle, each coach one its cycle lists.
 
 use std::collections::BTreeMap;
 
 use openswos_core::career::national_data::NationalData;
 use openswos_core::career::season_start::SeasonStartError;
 use openswos_core::career::selection::SelectionError;
+use openswos_core::career::world_components::{CareerSettings, WorldComponents};
 use openswos_core::world::TableContent;
-use season_harness::{FileClubs, add_listed};
+use openswos_core::world::World;
+use openswos_world_rules_resource::{CompetitionCycle, CycleGroup};
+use season_harness::{FileClubs, add_listed, play_prepared_in, world_with};
 
 use super::*;
 
@@ -77,22 +81,58 @@ fn coaches_of(data: &NationalData, file: u8) -> Vec<NationalTeam> {
         .collect()
 }
 
-/// Ours' new season of a national coach, the world's national tables `data`.
+/// The coaches of `coaches` a season of `cycle` can play (all, of a world of no cycles): upstream
+/// reads no competition for a team of a grouped region its cycle lists in no group of each
+/// finals'.
+fn cycle_coaches(coaches: &[NationalTeam], cycle: Option<&CompetitionCycle>) -> Vec<NationalTeam> {
+    let Some(cycle) = cycle else {
+        return coaches.to_vec();
+    };
+    let file = |team: u16| team.to_be_bytes()[0];
+    let listed =
+        |groups: &[CycleGroup], team: u16| groups.iter().any(|group| group.teams.contains(&team));
+    let grouped = |team: u16| {
+        cycle
+            .world_cup_groups
+            .iter()
+            .chain(&cycle.championship_groups)
+            .flat_map(|group| &group.teams)
+            .any(|&listed| file(listed) == file(team))
+    };
+    coaches
+        .iter()
+        .filter(|coach| {
+            !grouped(coach.team)
+                || (listed(&cycle.world_cup_groups, coach.team)
+                    && listed(&cycle.championship_groups, coach.team))
+        })
+        .copied()
+        .collect()
+}
+
+/// Ours' new season of a national coach in `world`, its national tables `data`, its
+/// components' (World 1996-97's none).
 fn on_ours_national(
     ours: &mut Ours<'_, '_>,
-    data: &NationalData,
+    (world, data): (&World, &NationalData),
     scratch: &[u8],
 ) -> Result<NewSeason, NewSeasonError> {
     let params = CareerParams::default();
+    let mut components = WorldComponents {
+        world,
+        params: &params,
+        settings: CareerSettings::of_world(world),
+        extras: &(),
+    };
     let world = NewSeasonWorld {
-        world: &WORLD,
+        world,
         params: &params,
         pitch: Pitch::Seasonal,
         national: |country: u8| NATIONAL_FILES.contains(&country),
         national_teams: data.teams(),
         national_tables: Some(data.tables()),
         pool: &[],
-        splits: WORLD.splits(),
+        splits: world.splits(),
     };
     let friendly = |competition: &RunningCompetition| data.is_friendly(competition);
     let mut play = StartPlay {
@@ -111,7 +151,7 @@ fn on_ours_national(
             &mut play,
             &mut NoWorldSquad,
             &mut NoWorldMoney,
-            &mut NoNewSeasonComponents,
+            &mut components,
         ),
         (&mut scratch, Game::Career),
         &mut ours.rng,
@@ -133,26 +173,46 @@ fn halt_of(error: &NewSeasonError) -> Option<u16> {
 #[test]
 fn a_national_coach_s_new_season_begins_as_upstream_s() {
     let mut oracle = Oracle::lock();
-    let data = NationalData::of_world(&WORLD).expect("its national seasons");
+    national_seasons(&mut oracle, &WORLD, false);
+}
+
+#[test]
+fn a_classic_world_s_national_coach_s_new_season_begins_as_upstream_s() {
+    let mut oracle = Oracle::lock();
+    let classic = oracle.classic_nationals().expect("Europe 1984-85's");
+    // Its groups of an odd number of teams play real rounds, as its install makes them.
+    let world = world_with(&oracle.install_fixture_rounds(), Some(classic));
+    national_seasons(&mut oracle, &world, true);
+}
+
+/// The national coaches' new seasons of `world` on both sides, Europe 1984-85 upstream's world
+/// played if `classic`.
+fn national_seasons(oracle: &mut Oracle, world: &World, classic: bool) {
+    let data = NationalData::of_world(world).expect("its national seasons");
+    let cycles = data.cycles();
+    assert_eq!(cycles.is_some(), classic, "its own cycles");
     let scratch = vec![0; GLOBAL_TEAM_NUMBERS];
     let mut halted = 0;
     for (at, &file) in COACHES.iter().enumerate() {
-        let coaches = coaches_of(&data, file);
-        assert!(!coaches.is_empty(), "file {file:#04x}'s coaches");
+        let all = coaches_of(&data, file);
         for season in 0..SEASONS {
             let index = at * SEASONS + season;
+            let showing = u16::try_from(season).expect("a season");
+            let cycle = cycles.as_ref().and_then(|cycles| cycles.cycle(showing));
+            let coaches = cycle_coaches(&all, cycle);
+            assert!(!coaches.is_empty(), "file {file:#04x}'s coaches");
             let coach = coaches[season % coaches.len()];
             let club = coach.team;
             let setting = Setting {
                 files: national_files(&data, coach.club_file),
                 index,
                 club,
-                contests: national_contests(&mut oracle, &data),
+                contests: national_contests(oracle, &data),
                 adjust: no_adjust,
             };
-            reset_primary(&mut oracle);
-            let (outcome, played) = play_prepared(
-                &mut oracle,
+            reset_primary(oracle);
+            let (outcome, played) = play_prepared_in(
+                (&mut *oracle, world),
                 &setting,
                 |ours| {
                     prepare(ours, index);
@@ -160,31 +220,29 @@ fn a_national_coach_s_new_season_begins_as_upstream_s() {
                     scalars.is_national_selector = NATIONAL_SELECTOR;
                     // A national team plays no division.
                     scalars.career_team_league = 0;
-                    scalars.current_season_showing = u16::try_from(season).expect("a season");
+                    scalars.current_season_showing = showing;
                 },
-                |ours| on_ours_national(ours, &data, &scratch),
+                |ours| on_ours_national(ours, (world, &data), &scratch),
             );
             let id = format!("case {index} (file {file:#04x}, season {season})");
+            oracle.play_classic_nationals(classic);
+            let upstream = oracle.career_new_season(&scratch);
+            oracle.play_classic_nationals(false);
             if let Some(code) = outcome.as_ref().err().and_then(halt_of) {
-                assert_eq!(
-                    oracle.career_new_season(&scratch).err(),
-                    Some(code),
-                    "{id}: upstream's halt"
-                );
+                assert_eq!(upstream.err(), Some(code), "{id}: upstream's halt");
                 halted += 1;
                 continue;
             }
             let begun = outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
-            let (advanced, shown) = oracle
-                .career_new_season(&scratch)
-                .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
+            let (advanced, shown) =
+                upstream.unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
             assert_eq!(
                 shown,
                 vec![(begun.message.code(), Vec::new())],
                 "{id}: the chairman's message"
             );
             let primary = played.rng.primary;
-            compare(&mut oracle, &id, played, advanced);
+            compare(oracle, &id, played, advanced);
             assert_eq!(
                 oracle.rand_state(),
                 RandState {

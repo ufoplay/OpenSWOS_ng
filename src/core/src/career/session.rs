@@ -540,6 +540,7 @@ pub fn next_season<F: TeamFiles + TeamExtras>(
         national,
         pitch: world.pitch,
         in_play: in_season.in_play,
+        cycles: world.national.cycles(),
     };
     let next_world = NextSeasonWorld {
         update: &update,

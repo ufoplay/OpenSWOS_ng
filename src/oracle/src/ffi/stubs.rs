@@ -318,12 +318,27 @@ pub(crate) unsafe extern "C-unwind" fn World_Promedio(
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn World_Nationals()
 -> *const super::bindings::world_data_8485_c::WorldNationals {
+    // SAFETY: plain reads and writes of globals the lock's holder owns, the world put back; the
+    // accessor answers its static table while the world is its.
+    unsafe {
+        if NATIONALS_8485 {
+            let world = WORLD;
+            WORLD = WORLD_8485;
+            let nationals = super::bindings::world_data_8485_c::WorldData8485_Nationals();
+            WORLD = world;
+            return nationals;
+        }
+    }
     // SAFETY: the accessor answers its static table, or null.
     world_8485(
         || unsafe { super::bindings::world_data_8485_c::WorldData8485_Nationals() },
         std::ptr::null(),
     )
 }
+
+/// Whether [`World_Nationals`] answers Europe 1984-85's national competitions whatever the world
+/// played (a test of them over World 1996-97's tables switches it on).
+pub(crate) static mut NATIONALS_8485: bool = false;
 
 /// A classic world's European knockouts (src/world_baked.c `World_EuropeKnockouts`): Europe
 /// 1984-85's while it is the world played ([`WORLD_8485`]), else none.

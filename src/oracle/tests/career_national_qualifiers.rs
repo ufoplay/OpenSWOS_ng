@@ -23,22 +23,26 @@ use openswos_core::career::auto_advance::Shown;
 use openswos_core::career::from_record::FromRecordError;
 use openswos_core::career::from_record::{FromRecord, RecordStart, advance_from_record};
 use openswos_core::career::match_stats::Game;
+use openswos_core::career::national_cycles::NationalCycles;
+use openswos_core::career::national_season::GROUPS;
 use openswos_core::career::season_end::{
     Finals, NationalEnd, Qualifier, SeasonEndError, update_championship, update_world_cup,
 };
 use openswos_core::career::selection::SelectionError;
 use openswos_core::career::selection::Spec;
 use openswos_core::career::state::Contests;
-use openswos_core::competition::league::WorldDivision;
+use openswos_core::competition::league::{StartError, WorldDivision};
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::SLOT_LEN;
 use openswos_core::competition::slot::SlotBuffer;
 use openswos_core::competition::start::Pitch;
 use openswos_core::competition::tournament::{TournamentState, WorldTournament};
-use openswos_core::world::{CompetitionRef, Source};
+use openswos_core::world::{CompetitionRef, Source, World};
 use openswos_oracle::Oracle;
+use openswos_world_rules_resource::NationalCompetitions;
 use season_harness::{
-    CLUB, Ours, SEASONAL, Setting, WORLD, add_listed, compare, play_prepared, session_flags,
+    CLUB, Ours, SEASONAL, Setting, WORLD, add_listed, compare, play_prepared_in, session_flags,
+    world_with,
 };
 
 /// The European Championship's finals' copy's career contest, its eight groups' and the teams
@@ -204,6 +208,21 @@ const WINNER: u16 = 0x5021;
 /// The championship's qualified team, the World Cup's host.
 const QUALIFIED: [u16; 2] = [0x5030, 0x5031];
 
+/// A classic world's cases' seasons (its cycles': the first, the second, the third, past the
+/// last) and World Cup hosts (another continent's, none, the case's holder, a European), by the
+/// case's turn of [`FLAGS`].
+const CLASSIC: [(u16, u16); 4] = [(0, 0x5308), (5, 0xFFFF), (9, 0x5031), (14, 0x5017)];
+
+/// Upstream's halt for a league of no real rounds.
+const NOT_ROUNDS: u16 = 0x1313;
+
+/// A club's team, the holder now and then in a classic world's case (a coach hired in a World
+/// Cup's season took his primary competition's winner).
+const CLUB_HOLDER: u16 = 0x0A05;
+
+/// The national teams' files (upstream's 0x50 to 0x55).
+const NATIONAL_FILES: std::ops::RangeInclusive<u8> = 0x50..=0x55;
+
 /// Whether ours refuses for a reason upstream draws on forever for.
 fn legitimate(error: &SeasonEndError) -> bool {
     matches!(
@@ -223,6 +242,27 @@ fn adjust(scalars: &mut CareerScalars, index: usize) {
     let mut slot = vec![0; SLOT_LEN];
     slot[WINNER_AT..WINNER_AT + 2].copy_from_slice(&WINNER.to_le_bytes());
     scalars.primary_competition_context = slot;
+}
+
+/// The scalars of a classic world's case `index`: [`adjust`]'s, the World Cup's host its
+/// turn's ([`CLASSIC`]), the holder a club's in its odd turns.
+fn adjust_classic(scalars: &mut CareerScalars, index: usize) {
+    adjust(scalars, index);
+    let turn = index / FLAGS.len();
+    (_, scalars.world_cup_qualifying_team) = CLASSIC[turn % CLASSIC.len()];
+    if turn % 2 == 1 {
+        scalars.world_cup_host_team = CLUB_HOLDER;
+    }
+}
+
+/// Upstream's halt that ours' refusal `error` stands for: a group of a size whose round robin
+/// plays no real rounds (a cycle's group of four the holder or the host is listed in).
+fn halt_of(error: &SeasonEndError) -> Option<u16> {
+    matches!(
+        error,
+        SeasonEndError::Advance(FromRecordError::DivisionStart(StartError::NotRounds(_)))
+    )
+    .then_some(NOT_ROUNDS)
 }
 
 /// The contests' lists of case `index`: each qualifier's its own national teams (turned by the
@@ -341,16 +381,32 @@ fn prepare_own(ours: &mut Ours<'_, '_>, qualifier: &Qualifier) {
 /// Case `index` of `call` (0 the championship's, 1 the World Cup's) on both sides, the career's
 /// own the qualifier `own` names (its slot prepared on ours, [`prepare_own`]), each side alike
 /// after: whether ours updated it (not refused).
-fn check(oracle: &mut Oracle, call: u8, (index, own): (usize, Option<&Qualifier>)) -> bool {
-    let world = &*WORLD;
+fn check(
+    (oracle, world): (&mut Oracle, &World),
+    call: u8,
+    (index, own, classic): (usize, Option<&Qualifier>, Option<&NationalCompetitions>),
+) -> bool {
     let (contests, files) = contests(index);
     let setting = Setting {
         files,
         index,
         club: CLUB,
         contests,
-        adjust,
+        adjust: if classic.is_some() {
+            adjust_classic
+        } else {
+            adjust
+        },
     };
+    let groups = |qualifiers: &[Qualifier]| -> [u8; GROUPS] {
+        std::array::from_fn(|at| u8::try_from(qualifiers[at].contest).expect("a contest"))
+    };
+    let cycles = classic.map(|competitions| NationalCycles {
+        competitions,
+        world_cup_groups: groups(&WORLD_CUP.1),
+        championship_groups: groups(&CHAMPIONSHIP.1),
+    });
+    let national = |file: u8| NATIONAL_FILES.contains(&file);
     let end = NationalEnd {
         world,
         championship: Finals {
@@ -363,13 +419,22 @@ fn check(oracle: &mut Oracle, call: u8, (index, own): (usize, Option<&Qualifier>
         },
         pitch: Pitch::Seasonal,
         own: own.map(|qualifier| qualifier.contest),
+        cycles,
+        national: &national,
     };
     let prepare = |ours: &mut Ours<'_, '_>| {
+        if classic.is_some() {
+            // The season the case's turn's (after the harness's own), the matches' too.
+            let (season, _) = CLASSIC[index / FLAGS.len() % CLASSIC.len()];
+            ours.state.scalars.current_season_showing = season;
+            ours.simulation.session.day.season = season;
+            ours.preparation.session.day.season = season;
+        }
         if let Some(qualifier) = own {
             prepare_own(ours, qualifier);
         }
     };
-    let (outcome, played) = play_prepared(oracle, &setting, prepare, |ours| {
+    let (outcome, played) = play_prepared_in((oracle, world), &setting, prepare, |ours| {
         let shown = &mut ours.shown;
         let mut show = |_: &mut RunningCompetition, menu| shown.push(menu);
         let update = if call == 0 {
@@ -392,17 +457,29 @@ fn check(oracle: &mut Oracle, call: u8, (index, own): (usize, Option<&Qualifier>
         own.map(|qualifier| qualifier.contest)
     );
     if let Err(error) = outcome {
+        if let Some(code) = halt_of(&error) {
+            oracle.play_classic_nationals(classic.is_some());
+            let halted = oracle.update_national(
+                call,
+                (session_flags(season_harness::running(index)), SEASONAL),
+                own.map(|qualifier| qualifier.contest),
+            );
+            oracle.play_classic_nationals(false);
+            assert_eq!(halted.err(), Some(code), "{id}: upstream's halt");
+            return false;
+        }
         assert!(legitimate(&error), "{id}: refused: {error}");
         return false;
     }
     let flags = session_flags(season_harness::running(index));
-    let advanced = oracle
-        .update_national(
-            call,
-            (flags, SEASONAL),
-            own.map(|qualifier| qualifier.contest),
-        )
-        .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
+    oracle.play_classic_nationals(classic.is_some());
+    let advanced = oracle.update_national(
+        call,
+        (flags, SEASONAL),
+        own.map(|qualifier| qualifier.contest),
+    );
+    oracle.play_classic_nationals(false);
+    let advanced = advanced.unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
     compare(oracle, &id, played, advanced);
     true
 }
@@ -417,7 +494,7 @@ fn the_finals_qualifiers_update_as_upstreams() {
             &WORLD_CUP.1
         };
         let updated = (0..2 * FLAGS.len())
-            .filter(|&index| check(&mut oracle, call, (index, None)))
+            .filter(|&index| check((&mut oracle, &WORLD), call, (index, None, None)))
             .count();
         assert!(updated > FLAGS.len(), "call {call}: {updated} updated");
         // A qualifier the career's own in its finals' season: groups, regions' tournaments.
@@ -429,9 +506,27 @@ fn the_finals_qualifiers_update_as_upstreams() {
         for (turn, &pick) in picks.iter().enumerate() {
             let index = FLAGS.len() * turn + seasons[turn % seasons.len()];
             assert!(
-                check(&mut oracle, call, (index, Some(&qualifiers[pick]))),
+                check(
+                    (&mut oracle, &WORLD),
+                    call,
+                    (index, Some(&qualifiers[pick]), None)
+                ),
                 "call {call}: own qualifier {pick} refused"
             );
         }
+    }
+}
+
+#[test]
+fn a_classic_world_s_cycle_qualifies_as_upstream_s() {
+    let mut oracle = Oracle::lock();
+    let classic = oracle.classic_nationals().expect("Europe 1984-85's");
+    // Its groups of an odd number of teams play real rounds, as its install makes them.
+    let world = world_with(&oracle.install_fixture_rounds(), None);
+    for call in 0..2 {
+        let updated = (0..CLASSIC.len() * FLAGS.len())
+            .filter(|&index| check((&mut oracle, &world), call, (index, None, Some(&classic))))
+            .count();
+        assert!(updated > FLAGS.len(), "call {call}: {updated} updated");
     }
 }

@@ -31,6 +31,7 @@ pub mod match_form;
 pub mod match_stats;
 pub mod mod_rules;
 pub mod national;
+pub mod national_cycles;
 pub mod national_data;
 pub mod national_season;
 pub mod national_squad;

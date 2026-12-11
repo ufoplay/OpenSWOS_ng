@@ -496,7 +496,52 @@ pub fn play_prepared<T>(
     prepare: impl FnOnce(&mut Ours<'_, '_>),
     ours: impl FnOnce(&mut Ours<'_, '_>) -> T,
 ) -> (T, Played) {
-    play_with(oracle, setting, None, prepare, ours)
+    play_with((oracle, &WORLD), setting, None, prepare, ours)
+}
+
+/// [`play_prepared`] in `world` (World 1996-97's but its round robins: its records play its
+/// schedules).
+pub fn play_prepared_in<T>(
+    (oracle, world): (&mut Oracle, &World),
+    setting: &Setting,
+    prepare: impl FnOnce(&mut Ours<'_, '_>),
+    ours: impl FnOnce(&mut Ours<'_, '_>) -> T,
+) -> (T, Played) {
+    play_with((oracle, world), setting, None, prepare, ours)
+}
+
+/// World 1996-97 playing round robins `schedules` (upstream's, as the oracle's table has them),
+/// its own national competitions `nationals` if any.
+pub fn world_with(
+    schedules: &[openswos_oracle::tables::FixtureSchedule],
+    nationals: Option<openswos_world_rules_resource::NationalCompetitions>,
+) -> World {
+    let mut files = PackageFiles::read_dir(&world_1996_97_path()).expect("the committed package");
+    files
+        .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
+        .expect("a safe path");
+    let mut package = WorldPackage::from_files(&files)
+        .expect("the package opens")
+        .package;
+    package
+        .rules
+        .fixtures
+        .as_mut()
+        .expect("its round robins")
+        .schedules = schedules
+        .iter()
+        .map(|schedule| openswos_world_rules_resource::Schedule {
+            teams: schedule.teams,
+            rounds: schedule.rounds,
+            pairs: schedule
+                .pairs
+                .iter()
+                .map(|&(home, away)| [home, away])
+                .collect(),
+        })
+        .collect();
+    package.rules.national_competitions = nationals;
+    World::from_package(&package).expect("a valid world")
 }
 
 /// [`play_prepared`] of the career `carried` (a step of ours before, alike upstream's): its
@@ -508,18 +553,17 @@ pub fn play_continued<T>(
     prepare: impl FnOnce(&mut Ours<'_, '_>),
     ours: impl FnOnce(&mut Ours<'_, '_>) -> T,
 ) -> (T, Played) {
-    play_with(oracle, setting, Some(carried), prepare, ours)
+    play_with((oracle, &WORLD), setting, Some(carried), prepare, ours)
 }
 
 /// [`play_prepared`], of the career `carried` when given ([`play_continued`]).
 fn play_with<T>(
-    oracle: &mut Oracle,
+    (oracle, world): (&mut Oracle, &World),
     setting: &Setting,
     carried: Option<&Played>,
     prepare: impl FnOnce(&mut Ours<'_, '_>),
     ours: impl FnOnce(&mut Ours<'_, '_>) -> T,
 ) -> (T, Played) {
-    let world = &*WORLD;
     let index = setting.index;
     let fields = oracle.career_scalar_fields();
     let records = oracle.compiled_tactics();

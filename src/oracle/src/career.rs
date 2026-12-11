@@ -1076,6 +1076,34 @@ impl Oracle {
         ffi::classic_world::knockout_places()
     }
 
+    /// Europe 1984-85's national competitions (upstream `kWorld8485Nationals`, its baked install
+    /// not run).
+    #[must_use]
+    pub fn classic_nationals(
+        &mut self,
+    ) -> Option<openswos_world_rules_resource::NationalCompetitions> {
+        ffi::classic_world::classic_nationals()
+    }
+
+    /// Europe 1984-85's national competitions played while `on` (`World_Nationals` answering
+    /// them; the world played and its tables left), none else.
+    pub fn play_classic_nationals(&mut self, on: bool) {
+        ffi::classic_world::play_classic_nationals(on);
+    }
+
+    /// Upstream's real rounds for leagues of an odd number of clubs installed
+    /// (`FixtureRounds_Install`, as a classic world's install runs it; for the process: its flag
+    /// stays set), the round robins after.
+    pub fn install_fixture_rounds(&mut self) -> Vec<crate::tables::FixtureSchedule> {
+        ffi::tables::install_fixture_rounds()
+    }
+
+    /// The bytes `range` of career contest `contest`'s copy, within its template's size.
+    #[must_use]
+    pub fn career_copy_bytes(&mut self, contest: usize, range: std::ops::Range<usize>) -> Vec<u8> {
+        ffi::career::copy_bytes(contest, range)
+    }
+
     /// Upstream's national coach's season set up (`Career_SetCupPickList_ForSelectedRegion`) on
     /// the career's globals: the tour's region (its copy's name's index among the tours' names),
     /// none for another name.

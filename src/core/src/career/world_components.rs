@@ -10,6 +10,7 @@ use openswos_common::TeamFileNumber;
 use openswos_world_rules_resource::{ContestNames, FinanceSettings};
 
 use super::init_career::CareerComponents;
+use super::national_cycles::GroupCopies;
 use super::params::CareerParams;
 use super::record_lines::write_record_lines;
 use super::season_end::Quaternary;
@@ -69,6 +70,9 @@ pub struct WorldSession {
     pub entering: Entering,
     /// The final tables a country's season end gathers for its play-offs (`s_in`).
     pub finals: FinalTables,
+    /// The qualifying groups' copies' rules a world's national cycles set (upstream's copies'
+    /// bytes a fill or a refresh writes: `WorldNationals_FillWorldCupGroups`, …).
+    pub national_groups: GroupCopies,
 }
 
 /// The player's settings a world's career begins with: the Mod's money's switches (none in a
@@ -262,9 +266,12 @@ impl<X> CareerComponents for WorldComponents<'_, X> {
     /// replacements as the settings say (nobody gone, nobody called up: the world's squad's), the
     /// league stages and the promedio, the stage titles, the SEASON
     /// WINNERS page, the other confederations' cups, the keepers' generator, the state
-    /// championships. A classic world's World Cup holder (`WorldNationals_CareerStart`) is
-    /// Europe 1984-85's (M8 #7).
+    /// championships; a world's own national competitions' World Cup holder
+    /// (`WorldNationals_CareerStart`).
     fn career_started(&mut self, state: &mut CareerState) {
+        if let Some(nationals) = self.world.national_competitions() {
+            state.scalars.world_cup_host_team = nationals.holder;
+        }
         let settings = self.settings;
         let parts = &mut state.world;
         parts.pools = Default::default();
@@ -440,6 +447,32 @@ mod tests {
         }
         .career_started(&mut state);
         assert_eq!(state.world.money, kept);
+    }
+
+    #[test]
+    fn a_world_s_own_holder_holds_the_world_cup_at_the_start() {
+        let mut package = package();
+        package.rules.national_competitions =
+            Some(openswos_world_rules_resource::NationalCompetitions {
+                holder: 0x5017,
+                points_for_win: 2,
+                world_cup_teams: 24,
+                cycles: Vec::new(),
+            });
+        let params = CareerParams::default();
+        let mut state = career();
+        state.scalars.world_cup_host_team = 0x5214;
+        for (package, holder) in [(crate::fixture::package(), 0x5214), (package, 0x5017)] {
+            let world = World::from_package(&package).expect("a valid world");
+            WorldComponents {
+                world: &world,
+                params: &params,
+                settings: settings(None),
+                extras: &NoExtras,
+            }
+            .career_started(&mut state);
+            assert_eq!(state.scalars.world_cup_host_team, holder);
+        }
     }
 
     #[test]

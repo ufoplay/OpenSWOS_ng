@@ -16,6 +16,7 @@ use thiserror::Error;
 use super::calendar::season_keys;
 use super::conti_season::{MainRecords, TemplateError};
 use super::euro_slot::BuiltContest;
+use super::national_cycles::season_cycle;
 use super::new_season::{NewSeasonComponents, NewSeasonError};
 use super::season_scratch::Scratch;
 use super::slot_cups::SlotCupError;
@@ -134,8 +135,19 @@ impl<X> NewSeasonComponents for WorldComponents<'_, X> {
         }
     }
 
-    /// Upstream `WorldNationals_Hosts`: a classic world's (M8 #7), none here.
-    fn hosts(&mut self, _: &mut CareerState) {}
+    /// Upstream `WorldNationals_Hosts`: a world's own national competitions' season's cycle's
+    /// World Cup's and European Championship's hosts, over the game's.
+    fn hosts(&mut self, state: &mut CareerState) {
+        let scalars = &mut state.scalars;
+        let cycle = self
+            .world
+            .national_competitions()
+            .and_then(|nationals| season_cycle(nationals, scalars.current_season_showing));
+        if let Some(cycle) = cycle {
+            scalars.world_cup_qualifying_team = cycle.world_cup_host;
+            scalars.euro_championship_qual_team = cycle.championship_host;
+        }
+    }
 
     /// Upstream `States_SlotContest`: the contest of the state that holds the career club, its
     /// country's (none for a national team's manager).
@@ -280,6 +292,48 @@ mod tests {
             extras: &(),
         };
         run(&mut components)
+    }
+
+    #[test]
+    fn a_world_s_own_cycle_names_the_season_s_hosts() {
+        use openswos_world_rules_resource::{CompetitionCycle, NationalCompetitions};
+        let cycle = |hosts: (u16, u16)| CompetitionCycle {
+            world_cup_host: hosts.0,
+            championship_host: hosts.1,
+            world_cup_groups: Vec::new(),
+            championship_groups: Vec::new(),
+            direct: Vec::new(),
+        };
+        let mut package = package();
+        package.rules.national_competitions = Some(NationalCompetitions {
+            holder: 0x5017,
+            points_for_win: 2,
+            world_cup_teams: 24,
+            cycles: vec![cycle((0x5308, 0x5011)), cycle((0x5017, 0x502B))],
+        });
+        let world = World::from_package(&package).expect("a valid world");
+        let mut state = career();
+        let hosts = |state: &CareerState| {
+            let scalars = &state.scalars;
+            (
+                scalars.world_cup_qualifying_team,
+                scalars.euro_championship_qual_team,
+            )
+        };
+        for (season, expected) in [
+            (3, (0x5308, 0x5011)),
+            (4, (0x5017, 0x502B)),
+            (19, (0x5017, 0x502B)),
+        ] {
+            state.scalars.current_season_showing = season;
+            with_components(&world, |components| components.hosts(&mut state));
+            assert_eq!(hosts(&state), expected, "season {season}");
+        }
+        // A world without its own keeps the game's.
+        let world = World::from_package(&crate::fixture::package()).expect("a valid world");
+        state.scalars.world_cup_qualifying_team = 1;
+        with_components(&world, |components| components.hosts(&mut state));
+        assert_eq!(hosts(&state).0, 1);
     }
 
     #[test]

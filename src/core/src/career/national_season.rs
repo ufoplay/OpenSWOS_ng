@@ -19,6 +19,7 @@ use thiserror::Error;
 use openswos_rng::Rng;
 
 use super::national::NationalTeam;
+use super::national_cycles::{NationalCycles, NationalFinals};
 use super::state::{CareerState, Contests, CupPick, PICK_LIST_LEN};
 use super::team_file::{TeamFileError, TeamFiles, TeamReader, load_team_file};
 use crate::competition::value::{Prices, average_price};
@@ -86,7 +87,7 @@ const PICK_SCANNED: usize = 64;
 
 /// The career contests' count the grouped region's last World Cup group's teams are kept in
 /// ([`Contests::dynamic`]'s first), and the region's qualification's whose teams the hosts count.
-const GROUPED_COUNT: usize = 0;
+pub(super) const GROUPED_COUNT: usize = 0;
 
 /// See [`GROUPED_COUNT`].
 const REGION_COUNT: usize = 1;
@@ -250,6 +251,9 @@ pub struct NationalWorld<'a> {
     pub world_cup: WorldCupQualifying<'a>,
     /// The friendlies.
     pub friendlies: Friendlies<'a>,
+    /// The world's own national competitions, whose cycles' qualifying groups are filled in the
+    /// draws' stead (none: the groups drawn).
+    pub cycles: Option<NationalCycles<'a>>,
 }
 
 /// The season set up: the tour's region, by its index among the world's tours (its name the
@@ -424,12 +428,23 @@ fn season<F: TeamFiles>(
         hosts,
     } = choose(state, world, rng)?;
     if kind & WORLD_QUALIFYING != 0 {
-        world_cup_groups(state, (&world.world_cup, reader), (team, hosts), rng)?;
+        world_cup_groups(
+            state,
+            (&world.world_cup, world.cycles, reader),
+            (team, hosts),
+            rng,
+        )?;
     }
     if let RegionPicks::Grouped { groups, .. } = &region.picks
         && kind & CHAMPIONSHIP_QUALIFYING != 0
     {
-        championship_groups(state, (region.file, groups, reader), (team, hosts), rng)?;
+        let filled = match world.cycles {
+            Some(cycles) => cycles.fill(state, NationalFinals::Championship)?,
+            None => false,
+        };
+        if !filled {
+            championship_groups(state, (region.file, groups, reader), (team, hosts), rng)?;
+        }
     }
     friendlies(state, world, team, rng)
 }
@@ -679,7 +694,7 @@ fn sorted<F: TeamFiles>(
 }
 
 /// Team `team` written in contest `contest`'s team list at `place`.
-fn write(
+pub(super) fn write(
     contests: &mut Contests,
     contest: u8,
     place: usize,
@@ -701,7 +716,8 @@ fn more(teams: i16) -> usize {
 }
 
 /// The World Cup's qualifying groups set up (`setupWorldCupQualifyingGroups`): the grouped
-/// region's last group's teams its hosts counted (kept as its copy's count); its groups filled
+/// region's last group's teams its hosts counted (kept as its copy's count); a world's own
+/// cycle's groups ([`NationalCycles::fill`]), else its groups filled
 /// from its file sorted ([`sorted`]), a column at a time, the last group's past its teams
 /// skipped, to its places' end: a draw of the second generator's bits naming the group whose
 /// first the coach's team is (a team of the region not a host's: that group the season's first
@@ -709,25 +725,24 @@ fn more(teams: i16) -> usize {
 /// region's qualification ([`fill_region`]).
 fn world_cup_groups<F: TeamFiles>(
     state: &mut CareerState,
-    (qualifying, reader): (&WorldCupQualifying<'_>, &TeamReader<'_, F>),
+    (qualifying, cycles, reader): (
+        &WorldCupQualifying<'_>,
+        Option<NationalCycles<'_>>,
+        &TeamReader<'_, F>,
+    ),
     (team, hosts): (u16, Hosts),
     rng: &mut Rng,
 ) -> Result<(), NationalSeasonError> {
     let groups = &qualifying.groups;
     let last = hosts_count(groups.last, qualifying.file, hosts);
     state.contests.dynamic[GROUPED_COUNT] = last.to_le_bytes()[0];
-    let mut sorted = sorted(state, reader, qualifying.file, rng)?;
-    let chosen = usize::from((rng.rand2() & WORLD_GROUP_MASK) >> WORLD_GROUP_SHIFT);
-    let places = groups_places(groups.size, last)?;
-    let placed = !hosts.of_world_cup(team) && team.to_be_bytes()[0] == qualifying.file;
-    fill_groups(
-        &mut state.contests,
-        (groups, last, places),
-        (chosen, placed.then_some(team)),
-        |sorted_team| sorted_team == team,
-        |drawn| hosts.of_world_cup(drawn),
-        &mut sorted,
-    )?;
+    let filled = match cycles {
+        Some(cycles) => cycles.fill(state, NationalFinals::WorldCup)?,
+        None => false,
+    };
+    if !filled {
+        drawn_groups(state, (qualifying, last, reader), (team, hosts), rng)?;
+    }
     for region in qualifying.regions {
         let teams = match region.teams {
             QualifyingTeams::Fixed(teams) => i16::from(teams),
@@ -740,6 +755,29 @@ fn world_cup_groups<F: TeamFiles>(
         fill_region(state, (region, teams, reader), (team, hosts), rng)?;
     }
     Ok(())
+}
+
+/// The grouped region's World Cup's groups drawn (see [`world_cup_groups`]), its last's teams
+/// `last`.
+fn drawn_groups<F: TeamFiles>(
+    state: &mut CareerState,
+    (qualifying, last, reader): (&WorldCupQualifying<'_>, i16, &TeamReader<'_, F>),
+    (team, hosts): (u16, Hosts),
+    rng: &mut Rng,
+) -> Result<(), NationalSeasonError> {
+    let groups = &qualifying.groups;
+    let mut sorted = sorted(state, reader, qualifying.file, rng)?;
+    let chosen = usize::from((rng.rand2() & WORLD_GROUP_MASK) >> WORLD_GROUP_SHIFT);
+    let places = groups_places(groups.size, last)?;
+    let placed = !hosts.of_world_cup(team) && team.to_be_bytes()[0] == qualifying.file;
+    fill_groups(
+        &mut state.contests,
+        (groups, last, places),
+        (chosen, placed.then_some(team)),
+        |sorted_team| sorted_team == team,
+        |drawn| hosts.of_world_cup(drawn),
+        &mut sorted,
+    )
 }
 
 /// The places of qualifying groups of `size` teams but the last's `last`: none refused.
@@ -1401,6 +1439,7 @@ mod tests {
                 },
                 tours: &[OTHER],
             },
+            cycles: None,
         }
     }
 

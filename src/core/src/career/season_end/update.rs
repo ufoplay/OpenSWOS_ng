@@ -38,6 +38,7 @@ use crate::career::european_entries::{
 };
 use crate::career::from_record::{CareerLoads, RecordPlay};
 use crate::career::match_stats::Game;
+use crate::career::national_cycles::NationalCycles;
 use crate::career::season_record::store_promotion;
 use crate::career::season_scratch::Scratch;
 use crate::career::state::CareerState;
@@ -95,6 +96,8 @@ pub struct SeasonUpdate<'a, N> {
     pub pitch: Pitch,
     /// The career's competitions in play.
     pub in_play: InPlay,
+    /// The world's own national competitions' cycles (none: the finals' qualifiers').
+    pub cycles: Option<NationalCycles<'a>>,
 }
 
 /// What the season update keeps between seasons: the European cups' seed groups (their order
@@ -264,6 +267,8 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
             },
             pitch: update.pitch,
             own: in_play.primary,
+            cycles: update.cycles,
+            national: &update.national,
         };
         let [file, _] = state.scalars.sel_team_number.to_be_bytes();
         let plays_championship = end

@@ -23,6 +23,7 @@ use openswos_career_save_resource::CareerScalars;
 use openswos_common::TeamFileNumber;
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::national::NationalTeam;
+use openswos_core::career::national_cycles::NationalCycles;
 use openswos_core::career::national_data::NationalData;
 use openswos_core::career::national_season::{
     ContinentalPicks, DrawnContest, Friendlies, GROUPS, GroupedPicks, Groups, NationalSeasonError,
@@ -39,6 +40,7 @@ use openswos_oracle::Oracle;
 use openswos_oracle::career::NationalTables;
 use openswos_oracle::rng::RandState;
 use openswos_rng::{Generator, Rng};
+use openswos_world_rules_resource::NationalCompetitions;
 use proptest::prelude::*;
 
 /// The national teams' files: Europe's, Africa's, South America's, North America's, Asia's,
@@ -394,6 +396,7 @@ fn the_world_s_national_seasons_are_upstream_s() {
             tour,
             tours: &REGIONS,
         },
+        cycles: None,
     };
     let data = NationalData::of_world(&squad_names::WORLD).expect("its national seasons");
     assert_eq!(data.world(), expected, "the national season's world");
@@ -406,79 +409,274 @@ fn the_world_s_national_seasons_are_upstream_s() {
     assert_eq!(data.hiring(), hiring, "the seasons they hire in");
 }
 
+/// A case's draws: the regions' files, the coach's season and his team's prices, the contests'
+/// lists' bytes, counts and picks, both generators' states.
+type SeasonCase = (
+    Vec<(u8, Vec<[u8; RECORD_LEN]>)>,
+    (CareerScalars, Vec<u8>),
+    (Vec<u8>, [u8; 2], [CupPick; 5]),
+    ((u8, u8, u8), (u8, u8, u8)),
+);
+
+/// A drawn file's records.
+type Records = Vec<[u8; RECORD_LEN]>;
+
+/// The regions' files of the six drawn.
+fn filed(files: (Records, Records, Records, Records, Records, Records)) -> Vec<(u8, Records)> {
+    let (europe, africa, south, north, asia, oceania) = files;
+    REGIONS
+        .into_iter()
+        .zip([europe, africa, south, north, asia, oceania])
+        .collect()
+}
+
+/// The groups' copies' rules' bytes: a win's points, the first division's teams and promoted
+/// (`pointsForWin`, `divisions[0].teams`, `.promoted`).
+const RULES_AT: [usize; 3] = [11, 13, 14];
+
+/// A national coach's season on both sides, a world's own `cycles` (Europe 1984-85's on
+/// upstream's, played while the call runs) if any: the tour's region or the halt, both
+/// generators, the career after, the groups' copies' rules alike.
+fn season_case(
+    (filed, (scalars, prices), (bytes, dynamic, pick_list), (rand, rand2)): SeasonCase,
+    cycles: Option<&NationalCompetitions>,
+) -> Result<(), TestCaseError> {
+    let mut oracle = Oracle::lock();
+    let fields = oracle.career_scalar_fields();
+    // World 1996-97's data (upstream's tables: `the_world_s_national_seasons_are_upstream_s`).
+    let data = NationalData::of_world(&squad_names::WORLD).expect("its national seasons");
+    let numbering = squad_names::WORLD.team_numbering().clone();
+    let bases = (0..TEAM_FILES)
+        .map(|file| numbering.base(TeamFileNumber(u8::try_from(file).expect("a file"))))
+        .collect();
+    oracle.set_world_team_files(filed.clone(), bases);
+    let mut drawn_bytes = bytes.into_iter().cycle();
+    let team_lists: Vec<Vec<u8>> = oracle
+        .career_contest_list_lengths()
+        .into_iter()
+        .map(|len| drawn_bytes.by_ref().take(len.unwrap_or_default()).collect())
+        .collect();
+    let mut club = [0; CAREER_RECORD_LEN];
+    club[..2].copy_from_slice(&scalars.sel_team_number.to_be_bytes());
+    let mut coach = MatchTeam::selected(club.first_chunk().expect("a record"));
+    for (slot, &price) in prices.iter().enumerate() {
+        coach.set_price(slot, price.cast_signed());
+    }
+    club[..RECORD_LEN].copy_from_slice(coach.image());
+    let drawn_state = CareerState {
+        scalars,
+        club: Box::new(club),
+        season: SeasonTotals::default(),
+        markets: Markets::default(),
+        teams: Teams::default(),
+        contests: Contests {
+            team_lists,
+            dynamic,
+            pick_list,
+        },
+        seasons: Vec::new(),
+        world: Default::default(),
+    };
+    load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
+    let ((seed, xor_index, xor_key), (seed2, xor_index2, xor_key2)) = (rand, rand2);
+    oracle.set_rand_state(RandState {
+        seed,
+        xor_index,
+        xor_key,
+    });
+    oracle.set_rand2_state(RandState {
+        seed: seed2,
+        xor_index: xor_index2,
+        xor_key: xor_key2,
+    });
+    let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
+    let mut national_world = data.world();
+    national_world.cycles =
+        cycles.map(|competitions| national_cycles(&national_world, competitions));
+    let files = Files(filed);
+    let reader = TeamReader {
+        files: &files,
+        numbering: &numbering,
+        game: Game::Career,
+        auto_advance: false,
+    };
+    let mut rng = Rng::default();
+    rng.primary = Generator {
+        seed,
+        xor_index,
+        xor_key,
+    };
+    rng.secondary = Generator {
+        seed: seed2,
+        xor_index: xor_index2,
+        xor_key: xor_key2,
+    };
+    let mut ours = state.clone();
+    let expected = match set_up_season(&mut ours, (&national_world, &reader), &mut rng) {
+        Ok(season) => Ok(Some(season.tour)),
+        Err(NationalSeasonError::Halt(code)) => Err(code),
+        Err(error) => {
+            prop_assert!(legitimate(error), "refused: {}", error);
+            return Ok(());
+        }
+    };
+    let ok = expected.is_ok();
+    oracle.play_classic_nationals(cycles.is_some());
+    let upstream = oracle.career_national_season();
+    oracle.play_classic_nationals(false);
+    prop_assert_eq!(upstream, expected, "the tour or the halt");
+    if ok {
+        let Generator {
+            seed,
+            xor_index,
+            xor_key,
+        } = rng.primary;
+        prop_assert_eq!(
+            oracle.rand_state(),
+            RandState {
+                seed,
+                xor_index,
+                xor_key
+            },
+            "the first generator"
+        );
+        let Generator {
+            seed,
+            xor_index,
+            xor_key,
+        } = rng.secondary;
+        prop_assert_eq!(
+            oracle.rand2_state(),
+            RandState {
+                seed,
+                xor_index,
+                xor_key
+            },
+            "the second generator"
+        );
+        ours.scalars.seed_2 = seed;
+        ours.scalars.rand_xor_index_2 = xor_index;
+        ours.scalars.rand_xor_key_2 = xor_key;
+        let groups = std::mem::take(&mut ours.world.session.national_groups);
+        prop_assert_eq!(
+            !groups.is_empty(),
+            cycles.is_some() && groups_filled(&state.scalars),
+            "groups filled"
+        );
+        for (&contest, rules) in &groups {
+            let bytes = RULES_AT.map(|at| oracle.career_copy_bytes(contest, at..at + 1)[0]);
+            prop_assert_eq!(
+                bytes,
+                [rules.points, rules.teams.cast_unsigned(), rules.places],
+                "contest {}'s rules",
+                contest
+            );
+        }
+        prop_assert_eq!(
+            read(&mut oracle, &fields).map_err(TestCaseError::fail)?,
+            ours,
+            "the career after"
+        );
+    }
+    Ok(())
+}
+
+/// Whether a season of `scalars` fills a cycle's groups: a World Cup's qualifying's, or the
+/// championship's of a coach of the grouped region.
+fn groups_filled(scalars: &CareerScalars) -> bool {
+    let kind = scalars.some_team_flags;
+    kind & WORLD_QUALIFYING != 0
+        || (kind & CHAMPIONSHIP_QUALIFYING != 0
+            && scalars.sel_team_number.to_be_bytes()[0] == EUROPE)
+}
+
+/// The cycles of `competitions` over `world`'s groups.
+fn national_cycles<'a>(
+    world: &NationalWorld<'_>,
+    competitions: &'a NationalCompetitions,
+) -> NationalCycles<'a> {
+    let championship = world
+        .regions
+        .iter()
+        .find_map(|region| match &region.picks {
+            RegionPicks::Grouped { groups, .. } => Some(groups.contests),
+            RegionPicks::Continental(_) => None,
+        })
+        .expect("the grouped region");
+    NationalCycles {
+        competitions,
+        world_cup_groups: world.world_cup.groups.contests,
+        championship_groups: championship,
+    }
+}
+
+/// A classic world's coach's season: of the cycle's teams mostly (the first cycle's groups'),
+/// the hosts the season's cycle's mostly, a qualifying season mostly, its season any of five
+/// cycles.
+fn classic_scalars(
+    teams: Vec<u16>,
+    cycles: Vec<(u16, u16)>,
+) -> impl Strategy<Value = CareerScalars> {
+    (
+        scalars(),
+        prop::sample::select(teams),
+        prop::bool::weighted(0.85),
+        0..20u16,
+        prop_oneof![3 => Just(WORLD_QUALIFYING), 3 => Just(CHAMPIONSHIP_QUALIFYING), 1 => Just(WORLD_QUALIFYING | CHAMPIONSHIP_QUALIFYING), 1 => any::<u8>()],
+        prop::bool::weighted(0.8),
+    )
+        .prop_map(move |(mut scalars, team, his, season, kind, hosts)| {
+            if his {
+                scalars.sel_team_number = team;
+            }
+            scalars.current_season_showing = season;
+            scalars.some_team_flags = kind;
+            if hosts {
+                let at = usize::from(season >> 2).min(cycles.len() - 1);
+                (scalars.world_cup_qualifying_team, scalars.euro_championship_qual_team) = cycles[at];
+            }
+            scalars
+        })
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(1024))]
 
     #[test]
     fn a_national_coach_s_season_is_upstream_s(
         files in (file(0), file(1), file(2), file(3), file(4), file(5)),
-        (scalars, prices) in (scalars(), prop::collection::vec(prop_oneof![10 => 0..50u8, 1 => any::<u8>()], VALUED_PLAYERS)),
-        (bytes, dynamic, pick_list) in (prop::collection::vec(any::<u8>(), 4096), any::<[u8; 2]>(), prop::array::uniform5(pick())),
-        (rand, rand2) in any::<((u8, u8, u8), (u8, u8, u8))>(),
+        coach in (scalars(), prop::collection::vec(prop_oneof![10 => 0..50u8, 1 => any::<u8>()], VALUED_PLAYERS)),
+        contests in (prop::collection::vec(any::<u8>(), 4096), any::<[u8; 2]>(), prop::array::uniform5(pick())),
+        rands in any::<((u8, u8, u8), (u8, u8, u8))>(),
     ) {
-        let mut oracle = Oracle::lock();
-        let fields = oracle.career_scalar_fields();
-        // World 1996-97's data (upstream's tables: `the_world_s_national_seasons_are_upstream_s`).
-        let data = NationalData::of_world(&squad_names::WORLD).expect("its national seasons");
-        let (europe, africa, south, north, asia, oceania) = files;
-        let filed: Vec<(u8, Vec<[u8; RECORD_LEN]>)> = REGIONS.into_iter().zip([europe, africa, south, north, asia, oceania]).collect();
-        let numbering = squad_names::WORLD.team_numbering().clone();
-        let bases = (0..TEAM_FILES).map(|file| numbering.base(TeamFileNumber(u8::try_from(file).expect("a file")))).collect();
-        oracle.set_world_team_files(filed.clone(), bases);
-        let mut drawn_bytes = bytes.into_iter().cycle();
-        let team_lists: Vec<Vec<u8>> = oracle
-            .career_contest_list_lengths()
-            .into_iter()
-            .map(|len| drawn_bytes.by_ref().take(len.unwrap_or_default()).collect())
-            .collect();
-        let mut club = [0; CAREER_RECORD_LEN];
-        club[..2].copy_from_slice(&scalars.sel_team_number.to_be_bytes());
-        let mut coach = MatchTeam::selected(club.first_chunk().expect("a record"));
-        for (slot, &price) in prices.iter().enumerate() {
-            coach.set_price(slot, price.cast_signed());
-        }
-        club[..RECORD_LEN].copy_from_slice(coach.image());
-        let drawn_state = CareerState {
-            scalars,
-            club: Box::new(club),
-            season: SeasonTotals::default(),
-            markets: Markets::default(),
-            teams: Teams::default(),
-            contests: Contests { team_lists, dynamic, pick_list }, seasons: Vec::new(),
-            world: Default::default(),
-        };
-        load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
-        let ((seed, xor_index, xor_key), (seed2, xor_index2, xor_key2)) = (rand, rand2);
-        oracle.set_rand_state(RandState { seed, xor_index, xor_key });
-        oracle.set_rand2_state(RandState { seed: seed2, xor_index: xor_index2, xor_key: xor_key2 });
-        let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
-        let national_world = data.world();
-        let files = Files(filed);
-        let reader = TeamReader { files: &files, numbering: &numbering, game: Game::Career, auto_advance: false };
-        let mut rng = Rng::default();
-        rng.primary = Generator { seed, xor_index, xor_key };
-        rng.secondary = Generator { seed: seed2, xor_index: xor_index2, xor_key: xor_key2 };
-        let mut ours = state.clone();
-        let expected = match set_up_season(&mut ours, (&national_world, &reader), &mut rng) {
-            Ok(season) => Ok(Some(season.tour)),
-            Err(NationalSeasonError::Halt(code)) => Err(code),
-            Err(error) => {
-                prop_assert!(legitimate(error), "refused: {}", error);
-                return Ok(());
-            }
-        };
-        let ok = expected.is_ok();
-        prop_assert_eq!(oracle.career_national_season(), expected, "the tour or the halt");
-        if ok {
-            let Generator { seed, xor_index, xor_key } = rng.primary;
-            prop_assert_eq!(oracle.rand_state(), RandState { seed, xor_index, xor_key }, "the first generator");
-            let Generator { seed, xor_index, xor_key } = rng.secondary;
-            prop_assert_eq!(oracle.rand2_state(), RandState { seed, xor_index, xor_key }, "the second generator");
-            ours.scalars.seed_2 = seed;
-            ours.scalars.rand_xor_index_2 = xor_index;
-            ours.scalars.rand_xor_key_2 = xor_key;
-            prop_assert_eq!(read(&mut oracle, &fields).map_err(TestCaseError::fail)?, ours, "the career after");
-        }
+        season_case((filed(files), coach, contests, rands), None)?;
+    }
+}
+
+/// Europe 1984-85's national competitions (upstream's table, read once).
+static CLASSIC: std::sync::LazyLock<NationalCompetitions> = std::sync::LazyLock::new(|| {
+    Oracle::lock()
+        .classic_nationals()
+        .expect("Europe 1984-85's")
+});
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    #[test]
+    fn a_classic_world_s_season_fills_its_cycle_s_groups_as_upstream_s(
+        files in (file(0), file(1), file(2), file(3), file(4), file(5)),
+        coach in (
+            classic_scalars(
+                CLASSIC.cycles.iter().flat_map(|cycle| cycle.world_cup_groups.iter().chain(&cycle.championship_groups)).flat_map(|group| group.teams.clone()).collect(),
+                CLASSIC.cycles.iter().map(|cycle| (cycle.world_cup_host, cycle.championship_host)).collect(),
+            ),
+            prop::collection::vec(prop_oneof![10 => 0..50u8, 1 => any::<u8>()], VALUED_PLAYERS),
+        ),
+        contests in (prop::collection::vec(any::<u8>(), 4096), any::<[u8; 2]>(), prop::array::uniform5(pick())),
+        rands in any::<((u8, u8, u8), (u8, u8, u8))>(),
+    ) {
+        season_case((filed(files), coach, contests, rands), Some(&CLASSIC))?;
     }
 }
 

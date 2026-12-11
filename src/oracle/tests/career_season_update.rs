@@ -336,6 +336,7 @@ fn check(oracle: &mut Oracle, index: usize) -> Ended {
             },
             ..InPlay::default()
         },
+        cycles: None,
     };
     let prepare = |ours: &mut Ours<'_, '_>| prepare_update(ours, index, own_league);
     let (outcome, played) = play_prepared(oracle, &setting, prepare, |ours| {

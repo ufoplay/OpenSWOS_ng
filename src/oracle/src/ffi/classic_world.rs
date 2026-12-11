@@ -5,6 +5,8 @@
 
 use std::ffi::CStr;
 
+use openswos_world_rules_resource::{CompetitionCycle, CycleGroup, NationalCompetitions};
+
 use super::bindings::{
     competition_data_c, world_data_8485_c as world_8485, world_data_c, world_europe_c,
 };
@@ -421,4 +423,49 @@ pub(crate) fn knockout_draw(
         stubs::set_second_files(&[]);
         grid
     }
+}
+
+/// Europe 1984-85's national competitions (`kWorld8485Nationals`'s), its baked install not run,
+/// as a world's rules hold them.
+pub(crate) fn classic_nationals() -> Option<NationalCompetitions> {
+    // SAFETY: its static table, read with the world its; the world put back.
+    let baked = unsafe {
+        let world = stubs::WORLD;
+        stubs::WORLD = stubs::WORLD_8485;
+        let nationals = nationals(world_8485::WorldData8485_Nationals().cast());
+        stubs::WORLD = world;
+        nationals
+    }?;
+    let groups = |groups: &[BakedNationalGroup]| -> Vec<CycleGroup> {
+        groups
+            .iter()
+            .map(|group| CycleGroup {
+                places: group.places,
+                teams: group.teams.clone(),
+            })
+            .collect()
+    };
+    Some(NationalCompetitions {
+        holder: baked.holder,
+        points_for_win: baked.points,
+        world_cup_teams: baked.world_cup_teams,
+        cycles: baked
+            .cycles
+            .iter()
+            .map(|cycle| CompetitionCycle {
+                world_cup_host: cycle.world_cup_host,
+                championship_host: cycle.championship_host,
+                world_cup_groups: groups(&cycle.world_cup_groups),
+                championship_groups: groups(&cycle.championship_groups),
+                direct: cycle.direct.clone(),
+            })
+            .collect(),
+    })
+}
+
+/// Europe 1984-85's national competitions played (`World_Nationals` answering them) while `on`,
+/// World 1996-97's none else; the world played and its tables left.
+pub(crate) fn play_classic_nationals(on: bool) {
+    // SAFETY: a plain write to a global the lock's holder owns.
+    unsafe { stubs::NATIONALS_8485 = on };
 }

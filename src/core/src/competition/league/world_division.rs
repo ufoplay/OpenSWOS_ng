@@ -32,6 +32,19 @@ pub struct WorldDivision {
     continental: bool,
 }
 
+/// A qualifying group's copy's rules as a world's national cycle sets them: a win's points
+/// (`header.pointsForWin`), the teams it qualifies (`divisions[0].promoted`), its teams
+/// (`divisions[0].teams`, a signed byte).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct GroupRules {
+    /// A win's points.
+    pub points: u8,
+    /// The teams it qualifies.
+    pub places: u8,
+    /// Its teams.
+    pub teams: i8,
+}
+
 /// Why a world has no such division.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ResolveError {
@@ -114,6 +127,18 @@ impl WorldDivision {
         self
     }
 
+    /// The division with a qualifying group's copy's rules in its record's stead (a world's
+    /// national cycle's: upstream's copy's `pointsForWin`, its division's teams and promoted
+    /// bytes).
+    #[must_use]
+    pub fn with_group(mut self, rules: GroupRules) -> Self {
+        self.record.points_for_win = rules.points.cast_signed();
+        let [count, promoted, ..] = &mut self.record.divisions[self.division];
+        *count = rules.teams;
+        *promoted = rules.places.cast_signed();
+        self
+    }
+
     /// What [`start_division`](super::start_division) takes for it, on the session's `pitch`.
     #[must_use]
     pub fn start(&self, pitch: Pitch) -> DivisionStart<'_> {
@@ -155,6 +180,26 @@ mod tests {
         division: usize,
     ) -> Result<WorldDivision, ResolveError> {
         WorldDivision::resolve(world, competition(world, id), source, division)
+    }
+
+    #[test]
+    fn a_group_s_rules_are_its_cycle_s() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let division =
+            resolved(&world, "_albanianLeague", Source::CareerCopy, 0).expect("resolved");
+        let [_, _, rest @ ..] = division.record.divisions[0];
+        let rules = GroupRules {
+            points: 7,
+            places: 1,
+            teams: 5,
+        };
+        let group = division.with_group(rules);
+        let record = group.start(Pitch::Seasonal).record;
+        assert_eq!(record.points_for_win, 7);
+        assert_eq!(
+            record.divisions[0],
+            [5, 1, rest[0], rest[1], rest[2], rest[3]]
+        );
     }
 
     #[test]
