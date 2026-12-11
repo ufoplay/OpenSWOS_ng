@@ -99,6 +99,10 @@ pub struct Session<'a> {
     pub statuses_apply: bool,
     /// Whether the career's manager selects a national team (`_isNationalSelector`).
     pub national_selector: bool,
+    /// The career team's number when a competition's copy of it plays as it (upstream
+    /// `CareerTeam_Is`: a national team in its competitions): that copy's players' values are
+    /// the career team's ([`strength`]); none.
+    pub career_copy: Option<u16>,
     /// The day the match is played on.
     pub day: Day,
 }
@@ -255,12 +259,17 @@ fn clamped(value: i16) -> i16 {
     value.clamp(0, MAX_STRENGTH)
 }
 
+/// A match's two sides' squads, the home side's first, and the career team when it plays in
+/// neither (a side may be the copy of it a competition plays with: upstream `CareerTeam_Is`).
+pub type MatchSquads<'s> = ([&'s mut MatchTeam; 2], Option<&'s mut MatchTeam>);
+
 /// The simulated result of `setup` between `home` and `away` in `competition` (upstream
 /// `CalculateViewResult`), drawn by `rng`: a computer club's unavailable starters out for the
 /// match ([`field_available`], its order back after it), each side's stand-ins ([`stand_ins`]),
 /// its players' status buckets ([`status_buckets`]), cards and injuries ([`after_match`]), its
 /// first-choice keeper's injury ([`keeper_after_sim`], drawn by `keepers`); each side's
-/// strength ([`strength`], the bench its most substitutes) moved by its rank by price
+/// strength ([`strength`], the bench its most substitutes; the career team `career`'s players
+/// for a side that is the session's copy of it) moved by its rank by price
 /// ([`price_rank`], its teams found by `teams`) unless the computer plays both, its form
 /// ([`form`]) added; the difference, the home side 2 up on its own ground, at most 23 either
 /// way, draws the goals; each goal a scorer. The players' statuses are checked in the
@@ -273,7 +282,7 @@ fn clamped(value: i16) -> i16 {
 pub fn simulate(
     competition: &RunningCompetition,
     setup: &MatchSetup,
-    [home, away]: [&mut MatchTeam; 2],
+    ([home, away], mut career): MatchSquads<'_>,
     teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
     session: &Session<'_>,
     keepers: &mut KeeperDraws,
@@ -313,8 +322,24 @@ pub fn simulate(
     keeper_after_sim(home, rules.status.training, &mut roll);
     keeper_after_sim(away, rules.status.training, &mut roll);
     let (_, bench) = setup.substitutes;
-    let mut home_strength = strength(home, bench, session.tactics, &rules.status)?;
-    let mut away_strength = strength(away, bench, session.tactics, &rules.status)?;
+    let copies = [
+        home.plays_as_career(session.career_copy),
+        away.plays_as_career(session.career_copy),
+    ];
+    let mut home_strength = strength(
+        home,
+        career.as_deref_mut().filter(|_| copies[0]),
+        bench,
+        session.tactics,
+        &rules.status,
+    )?;
+    let mut away_strength = strength(
+        away,
+        career.filter(|_| copies[1]),
+        bench,
+        session.tactics,
+        &rules.status,
+    )?;
     if !(home.controls() == COMPUTER && away.controls() == COMPUTER) {
         let home_rank = price_rank(competition, home, &teams, session.national_selector)?;
         home_strength = scaled(home_strength, home_rank);

@@ -349,6 +349,7 @@ impl Variant {
             mod_rules: ModRules::NONE,
             statuses_apply: self.statuses_apply,
             national_selector: false,
+            career_copy: None,
             day: Day {
                 season,
                 seed,

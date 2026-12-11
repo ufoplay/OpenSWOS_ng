@@ -17,6 +17,13 @@ use crate::sim::{
     TACTICS_SLOTS, TeamFields, TeamSetup,
 };
 
+/// A career's game (`GAME_TYPE_CAREER`).
+const CAREER_GAME: u16 = 4;
+
+/// The globals a copy of the career club sets, kept while a call on one runs: `_gameType`,
+/// `_selTeamNumber`, `_currentTeamNumber`.
+static mut KEPT: Option<(u16, u16, u16)> = None;
+
 /// The bytes before a player's record in the team's (`sizeof(TeamFile)`).
 const HEADER_LEN: usize = 76;
 
@@ -51,6 +58,25 @@ fn set(setup: &TeamSetup) -> *mut u8 {
             sim::_currentMatchPlayers = line_up;
             scalars::_careerNumPlayers = players;
         }
+        if let Some(squad) = &setup.squad {
+            KEPT = Some((
+                stubs::_gameType,
+                stubs::_selTeamNumber,
+                stubs::_currentTeamNumber,
+            ));
+            assert!(
+                setup.career.is_none(),
+                "a selected team copies the career club"
+            );
+            let career = (&raw mut diy::_careerTeam).cast::<u8>();
+            career.copy_from_nonoverlapping(squad.record.as_ptr(), squad.record.len());
+            sim::_currentMatchPlayers = squad.line_up;
+            scalars::_careerNumPlayers = squad.players;
+            let number = u16::from_be_bytes([setup.team[0], setup.team[1]]);
+            stubs::_gameType = CAREER_GAME;
+            stubs::_selTeamNumber = number;
+            stubs::_currentTeamNumber = !number;
+        }
         COMPILED = tactics::_teamTacticsTable;
         let records = &raw mut TACTICS;
         for (slot, record) in setup.tactics.iter().enumerate() {
@@ -64,16 +90,31 @@ fn set(setup: &TeamSetup) -> *mut u8 {
     team
 }
 
-/// The record after a call, the tactics table as compiled again.
-fn team_after(setup: &TeamSetup) -> Vec<u8> {
+/// The record after a call and the career club's when the team is its copy, the tactics table
+/// as compiled again, the globals a copy sets as they were.
+fn team_after(setup: &TeamSetup) -> (Vec<u8>, Option<Vec<u8>>) {
     let mut after = vec![0; setup.team.len()];
-    // SAFETY: a plain read of the record just written and used; a plain write of the table
-    // kept by `set`.
+    // SAFETY: plain reads of the records just written and used; plain writes of the table and
+    // the globals kept by `set`.
     unsafe {
         team_address(setup).copy_to_nonoverlapping(after.as_mut_ptr(), after.len());
         tactics::_teamTacticsTable = COMPILED;
+        if let Some(kept) = (&raw mut KEPT).replace(None) {
+            (
+                stubs::_gameType,
+                stubs::_selTeamNumber,
+                stubs::_currentTeamNumber,
+            ) = kept;
+        }
+        let squad = setup.squad.as_ref().map(|squad| {
+            let mut record = vec![0; squad.record.len()];
+            (&raw const diy::_careerTeam)
+                .cast::<u8>()
+                .copy_to_nonoverlapping(record.as_mut_ptr(), record.len());
+            record
+        });
+        (after, squad)
     }
-    after
 }
 
 /// The tactics records the compiled table points at.
@@ -105,9 +146,11 @@ pub(crate) fn player_price(setup: &TeamSetup, slot: u16, number: u16) -> Reckone
             number,
         )
     };
+    let (team, squad) = team_after(setup);
     Reckoned {
         answer,
-        team: team_after(setup),
+        team,
+        squad,
     }
 }
 
@@ -117,9 +160,11 @@ pub(crate) fn match_value(setup: &TeamSetup, place: u16) -> Reckoned<u32> {
     // SAFETY: the team is set; the caller checks the place's record is within it.
     let answer =
         unsafe { sim::UpdatePlayerPositionAndReturnRole(team.cast::<TeamFileEx>().cast(), place) };
+    let (team, squad) = team_after(setup);
     Reckoned {
         answer,
-        team: team_after(setup),
+        team,
+        squad,
     }
 }
 
@@ -129,9 +174,12 @@ pub(crate) fn strength(setup: &TeamSetup, substitutes: u16) -> Reckoned<(u16, u1
     // SAFETY: the team is set; the caller checks every place's record is within it.
     unsafe {
         let strength = sim::ComputeOldPlayerSkillForViewResult(team.cast(), substitutes);
+        let answer = (strength, sim::_teamSkillCurrent);
+        let (team, squad) = team_after(setup);
         Reckoned {
-            answer: (strength, sim::_teamSkillCurrent),
-            team: team_after(setup),
+            answer,
+            team,
+            squad,
         }
     }
 }
@@ -257,7 +305,8 @@ pub(crate) fn status_buckets(setup: &TeamSetup, buckets: &BucketSetup) -> Vec<u8
             .map_or(std::ptr::null_mut(), |table| table.as_mut_ptr());
         sim::InitPlayerRemapTableForTeam(team.cast(), table);
     }
-    team_after(setup)
+    let (team, _) = team_after(setup);
+    team
 }
 
 /// A selected team's record `image`, read through bindgen's `TeamFileEx`.

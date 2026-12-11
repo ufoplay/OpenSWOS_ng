@@ -189,6 +189,7 @@ fn ours(
         mod_rules: mod_rules(setup.world),
         statuses_apply: setup.statuses_apply,
         national_selector: setup.national_selector,
+        career_copy: None,
         day: Day {
             season: setup.day.season,
             seed: setup.day.seed,
@@ -220,7 +221,7 @@ fn ours(
     let (score, mut simulated) = simulate(
         &competition,
         &match_setup,
-        [&mut home, &mut away],
+        ([&mut home, &mut away], None),
         loader(&setup.teams, &setup.career_team),
         &session,
         &mut keepers,

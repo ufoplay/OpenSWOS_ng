@@ -27,7 +27,7 @@ pub use mod_rules::{
     keeper_injury, restore_order,
 };
 pub use play::{Simulation, Squads};
-pub use result::{Session, Simulated, extra_time, penalties, simulate};
+pub use result::{MatchSquads, Session, Simulated, extra_time, penalties, simulate};
 pub use stand_ins::{NONE, StandIns, stand_ins};
 pub use standing::{Day, Form, form, price_rank};
 pub use status::{

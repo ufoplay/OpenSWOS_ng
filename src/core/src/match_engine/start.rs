@@ -100,6 +100,10 @@ pub struct StartTeam {
     /// Its file's record and its players' (`TeamFileEx`, `_gameTeam1`, `_gameTeam2`): its
     /// players' match values reckoned for the match.
     pub file: MatchTeam,
+    /// The career team when `file` is the copy of it a competition plays with (upstream
+    /// `CareerTeam_Is`: a national team in its competitions): its line-up's players' match
+    /// values reckoned on it, kept in its records (the caller's to put back); none.
+    pub squad: Option<MatchTeam>,
     /// The file index of the player each line-up place takes ([`TeamSource::order`]).
     pub order: [u8; LINE_UP],
     /// The players marked when picked ([`TeamSource::picked`]).
@@ -230,6 +234,7 @@ pub fn set_up_teams(
     for team in &mut start.teams {
         let (_, skills_sum) = strength_and_sum(
             &mut team.file,
+            team.squad.as_mut(),
             start.counted_bench,
             start.set_up.tactics,
             &values,
@@ -502,6 +507,7 @@ mod tests {
             let record = file(computer);
             StartTeam {
                 file: MatchTeam::selected(&record),
+                squad: None,
                 order: std::array::from_fn(|at| u8::try_from(at).expect("16")),
                 picked: [NONE_PICKED; 2],
                 name: *b"TEAM\0\0\0\0\0\0\0\0\0\0\0\0\0",

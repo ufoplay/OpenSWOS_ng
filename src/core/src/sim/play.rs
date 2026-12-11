@@ -13,7 +13,7 @@ use openswos_rng::Rng;
 
 use super::countdown::countdown;
 use super::mod_rules::KeeperDraws;
-use super::result::{Session, Simulated, extra_time, penalties, simulate};
+use super::result::{MatchSquads, Session, Simulated, extra_time, penalties, simulate};
 use super::team::{CAREER_LINE_UP, MatchTeam};
 use super::value::SimError;
 use crate::competition::results::{MatchResults, MatchSetup, Played, Sides};
@@ -44,8 +44,9 @@ impl Squads {
         .ok_or(SimError::NoSquad(identity))
     }
 
-    /// The two sides' squads, the home side's first.
-    fn pair(&mut self, sides: Sides) -> Result<[&mut MatchTeam; 2], SimError> {
+    /// The two sides' squads, the home side's first; the career club's when it plays in neither
+    /// (a side may be the copy of it a competition plays with: upstream `CareerTeam_Is`).
+    fn pair(&mut self, sides: Sides) -> Result<MatchSquads<'_>, SimError> {
         let Self { selected, career } = self;
         match (usize::try_from(sides.home), usize::try_from(sides.away)) {
             (Ok(home), Ok(away)) => {
@@ -60,15 +61,15 @@ impl Squads {
                 let [home, away] = selected
                     .get_disjoint_mut([home, away])
                     .expect("two squads within the selected teams");
-                Ok([home, away])
+                Ok(([home, away], career.as_mut()))
             }
             (Err(_), Ok(_)) => {
                 let (career, away) = with_career(career, sides.home, selected, sides.away)?;
-                Ok([career, away])
+                Ok(([career, away], None))
             }
             (Ok(_), Err(_)) => {
                 let (career, home) = with_career(career, sides.away, selected, sides.home)?;
-                Ok([home, career])
+                Ok(([home, career], None))
             }
             (Err(_), Err(_)) => Err(SimError::SameSquad(sides.home)),
         }
@@ -204,7 +205,8 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> MatchResults for Simulation<'_, L> 
         rng: &mut Rng,
     ) -> Result<Score, SimError> {
         if let Some(score) = self.cached.normal_time.take() {
-            for team in self.squads.pair(sides)? {
+            let (pair, _) = self.squads.pair(sides)?;
+            for team in pair {
                 team.set_match_flags(team.match_flags() & !SIMULATED_FLAG);
             }
             return Ok(score);
@@ -214,7 +216,7 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> MatchResults for Simulation<'_, L> 
         session.day.phase = self
             .view_phase
             .unwrap_or_else(|| competition.view_random_phase());
-        let [home, away] = self.squads.pair(sides)?;
+        let ([home, away], career) = self.squads.pair(sides)?;
         countdown([&mut *home, &mut *away], &session.rules, rng)?;
         for team in [&mut *home, &mut *away] {
             team.set_match_flags(team.match_flags() & !SIMULATED_FLAG);
@@ -222,7 +224,7 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> MatchResults for Simulation<'_, L> 
         let (score, simulated) = simulate(
             competition,
             setup,
-            [home, away],
+            ([home, away], career),
             &self.teams,
             &session,
             &mut self.keepers,
@@ -237,7 +239,7 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> MatchResults for Simulation<'_, L> 
             return Ok(score);
         }
         let simulated = self.last.as_mut().ok_or(SimError::NoNormalTime)?;
-        let [home, away] = self.squads.pair(sides)?;
+        let ([home, away], _) = self.squads.pair(sides)?;
         extra_time(simulated, [home, away], self.session.tactics, rng)
     }
 
@@ -264,7 +266,7 @@ mod tests {
     use crate::sim::standing::Day;
     use crate::sim::status::{ComputerStatuses, GameType, SimRules};
     use crate::sim::tables::AREAS;
-    use crate::sim::team::{PLAYERS, RECORD_LEN};
+    use crate::sim::team::{CAREER_RECORD_LEN, CareerLineUp, PLAYERS, RECORD_LEN};
     use crate::sim::value::StatusRules;
 
     /// Tactics whose player `n` (1 to 10) always stands in column 7, row 11 - `n`.
@@ -331,6 +333,7 @@ mod tests {
             mod_rules: ModRules::NONE,
             statuses_apply: true,
             national_selector: false,
+            career_copy: None,
             day: Day {
                 season: 1996,
                 seed: 7,
@@ -364,7 +367,7 @@ mod tests {
         let simulated = simulate(
             &competition,
             &SETUP,
-            [&mut home, &mut away],
+            ([&mut home, &mut away], None),
             no_teams,
             &day,
             &mut KeeperDraws::default(),
@@ -394,7 +397,7 @@ mod tests {
             simulate(
                 &competition,
                 &SETUP,
-                [&mut home, &mut away],
+                ([&mut home, &mut away], None),
                 no_teams,
                 &day,
                 &mut KeeperDraws::default(),
@@ -422,6 +425,60 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_of_the_career_club_is_valued_on_the_club_s_players() {
+        let tactics = [rows()];
+        let orders = formation_orders(&tactics);
+        let session = Session {
+            tactics: &tactics,
+            orders: &orders,
+            rules: SimRules {
+                status: StatusRules {
+                    mode: 0,
+                    training: false,
+                    no_injuries_cards: false,
+                },
+                game: GameType::Competition,
+                computer: ComputerStatuses {
+                    cards: false,
+                    injuries: false,
+                },
+            },
+            mod_rules: ModRules::NONE,
+            statuses_apply: true,
+            national_selector: false,
+            career_copy: None,
+            day: Day {
+                season: 0,
+                seed: 0,
+                phase: 0,
+            },
+        };
+        let mut copy = squad(1);
+        copy.set_values_dirty(1);
+        let order = std::array::from_fn(|place| u8::try_from(place).expect("32"));
+        let club = MatchTeam::career(&[0; CAREER_RECORD_LEN], CareerLineUp { order, players: 16 });
+        let squads = Squads {
+            selected: vec![squad(0), copy],
+            career: Some(club.clone()),
+        };
+        let competition = RunningCompetition::default();
+        let club_after = |career_copy| {
+            let session = Session {
+                career_copy,
+                ..session
+            };
+            let mut simulation = Simulation::new(squads.clone(), session, no_teams);
+            let sides = Sides { home: 1, away: 0 };
+            let score = simulation.normal_time(&competition, sides, &SETUP, &mut Rng::default());
+            assert!(score.is_ok(), "{score:?}");
+            simulation.squads.career.expect("the club")
+        };
+        assert_eq!(club_after(None), club, "a selected team of its own");
+        let copied = club_after(Some(squads.selected[1].number()));
+        assert_eq!(copied.match_value(0), 1, "the club's keeper valued");
+    }
+
+    #[test]
     fn the_sides_must_name_two_squads() {
         let tactics = [rows()];
         let orders = formation_orders(&tactics);
@@ -443,6 +500,7 @@ mod tests {
             mod_rules: ModRules::NONE,
             statuses_apply: true,
             national_selector: false,
+            career_copy: None,
             day: Day {
                 season: 0,
                 seed: 0,
@@ -496,6 +554,7 @@ mod tests {
             mod_rules: ModRules::NONE,
             statuses_apply: true,
             national_selector: false,
+            career_copy: None,
             day: Day {
                 season: 0,
                 seed: 0,

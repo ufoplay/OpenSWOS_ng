@@ -396,6 +396,7 @@ pub(crate) fn results<'a>(
         mod_rules,
         statuses_apply: false,
         national_selector: false,
+        career_copy: None,
         day: Day {
             season: 0,
             seed: 0,

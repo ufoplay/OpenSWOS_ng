@@ -6,7 +6,10 @@
 //! (`ComputeOldPlayerSkillForViewResult`) alike, the record after byte for byte; any nearness
 //! (`CountNearnessFactor`) and any availability (`IsPlayerInjured`) alike; every team of a
 //! real team file (England's 93, `assets/TEAM/TEAM.008`), as a selected team and as the career
-//! club, its values and strength alike with upstream's compiled tactics. Cases the port refuses
+//! club, its values and strength alike with upstream's compiled tactics; a selected team that is
+//! the copy of the career club a competition plays with (src/teams.c `CareerTeam_Is`), its values
+//! and strength alike, on the career club's line-up and players, both records after alike. Cases
+//! the port refuses
 //! (where upstream reads past its records, tables or memory) are not run. Without upstream's
 //! checkout the oracle is not built and these tests are not either (`tests/available.rs` says
 //! so).
@@ -23,7 +26,7 @@ use openswos_core::sim::{
     unavailable,
 };
 use openswos_oracle::Oracle;
-use openswos_oracle::sim::{CAREER_LINE_UP, Status, TeamSetup};
+use openswos_oracle::sim::{CAREER_LINE_UP, SquadSetup, Status, TeamSetup};
 use openswos_tac_resource::PlayerSpots;
 use openswos_team_resource::TeamFileFormat;
 use openswos_test_utils::assets_path;
@@ -108,6 +111,7 @@ proptest! {
         let setup = TeamSetup {
             team: record,
             career: None,
+            squad: None,
             tactics: records,
             status: Status { mode: 0, training: false, testers_rule: false },
         };
@@ -125,13 +129,14 @@ proptest! {
         let mut team = core_team(&record, career);
         let ours = match_value(
             &mut team,
+            None,
             usize::from(place),
             &core_tactics(&records),
             &core_status(status),
         );
         prop_assume!(ours.is_ok(), "{:?}", ours);
         let value = ours.expect("reckoned");
-        let setup = TeamSetup { team: record, career, tactics: records, status };
+        let setup = TeamSetup { team: record, career, squad: None, tactics: records, status };
         let theirs = Oracle::lock().match_value(&setup, place);
         prop_assert_eq!(u32::from(value.role) << 16 | u32::from(value.value), theirs.answer);
         prop_assert_eq!(team.image(), &theirs.team[..]);
@@ -145,14 +150,49 @@ proptest! {
         status in status(),
     ) {
         let mut team = core_team(&record, career);
-        let ours = strength(&mut team, substitutes, &core_tactics(&records), &core_status(status));
+        let ours = strength(&mut team, None, substitutes, &core_tactics(&records), &core_status(status));
         prop_assume!(ours.is_ok(), "{:?}", ours);
-        let setup = TeamSetup { team: record, career, tactics: records, status };
+        let setup = TeamSetup { team: record, career, squad: None, tactics: records, status };
         let theirs = Oracle::lock().team_strength(&setup, substitutes);
         let (strength, current) = theirs.answer;
         prop_assert_eq!(ours, Ok(strength));
         prop_assert_eq!(current, strength, "the strength upstream keeps");
         prop_assert_eq!(team.image(), &theirs.team[..]);
+    }
+
+    #[test]
+    fn a_copy_of_the_career_club_plays_at_its_squad_s_values(
+        record in record(RECORD_LEN, 16),
+        (career, line_up, players) in (
+            record(CAREER_RECORD_LEN, u8::try_from(CAREER_LINE_UP).expect("32")),
+            vec(prop_oneof![19 => 0..32u8, 1 => any::<u8>()], CAREER_LINE_UP),
+            any::<u16>(),
+        ),
+        place in 0..=20u16,
+        substitutes in prop_oneof![9 => 0..=5u16, 1 => any::<u16>()],
+        records in tactics(),
+        status in status(),
+    ) {
+        let line_up: [u8; CAREER_LINE_UP] = line_up.try_into().expect("32 places");
+        let teams = || (core_team(&record, None), core_team(&career, Some((line_up, players))));
+        let squad = SquadSetup { record: career.clone(), line_up, players };
+        let setup = TeamSetup { team: record.clone(), career: None, squad: Some(squad), tactics: records.clone(), status };
+        let (tactics, rules) = (core_tactics(&records), core_status(status));
+        let (mut team, mut club) = teams();
+        // Refused where upstream reads past its records or tables: not compared.
+        if let Ok(value) = match_value(&mut team, Some(&mut club), usize::from(place), &tactics, &rules) {
+            let theirs = Oracle::lock().match_value(&setup, place);
+            prop_assert_eq!(u32::from(value.role) << 16 | u32::from(value.value), theirs.answer);
+            prop_assert_eq!(team.image(), &theirs.team[..]);
+            prop_assert_eq!(Some(club.image().to_vec()), theirs.squad);
+        }
+        let (mut team, mut club) = teams();
+        if let Ok(ours) = strength(&mut team, Some(&mut club), substitutes, &tactics, &rules) {
+            let theirs = Oracle::lock().team_strength(&setup, substitutes);
+            prop_assert_eq!(ours, theirs.answer.0);
+            prop_assert_eq!(team.image(), &theirs.team[..]);
+            prop_assert_eq!(Some(club.image().to_vec()), theirs.squad);
+        }
     }
 
     #[test]
@@ -213,12 +253,13 @@ fn a_real_team_file_s_teams_play_at_upstream_s_values() {
                 let setup = TeamSetup {
                     team: record.clone(),
                     career,
+                    squad: None,
                     tactics: records.clone(),
                     status,
                 };
                 for place in 0..LINE_UP_LEN {
                     let mut ours = core_team(&record, career);
-                    let value = match_value(&mut ours, place, &tactics, &core_status(status))
+                    let value = match_value(&mut ours, None, place, &tactics, &core_status(status))
                         .unwrap_or_else(|error| panic!("team {index}, place {place}: {error}"));
                     let theirs = oracle.match_value(&setup, u16::try_from(place).expect("16"));
                     assert_eq!(
@@ -233,8 +274,9 @@ fn a_real_team_file_s_teams_play_at_upstream_s_values() {
                     );
                 }
                 let mut ours = core_team(&record, career);
-                let ours_strength = strength(&mut ours, BENCH, &tactics, &core_status(status))
-                    .unwrap_or_else(|error| panic!("team {index}: {error}"));
+                let ours_strength =
+                    strength(&mut ours, None, BENCH, &tactics, &core_status(status))
+                        .unwrap_or_else(|error| panic!("team {index}: {error}"));
                 let theirs = oracle.team_strength(&setup, BENCH);
                 assert_eq!(ours_strength, theirs.answer.0, "team {index}'s strength");
                 assert_eq!(ours.image(), &theirs.team[..], "team {index}");

@@ -19,7 +19,7 @@ use super::season_extra::SeasonExtras;
 use super::selection::SELECTED_TEAMS;
 use super::squads::SquadsState;
 use super::uefa_qualifying::UefaQualifying;
-use super::world_components::WorldSession;
+use super::world_components::{CAREER_GAME, WorldSession};
 use super::world_money::MoneyState;
 use crate::competition::league::split::SplitState;
 use crate::competition::league_playoffs::season_end::SeasonEndState;
@@ -255,6 +255,9 @@ pub enum HeldTeam {
     /// A record of the team file loaded.
     File(usize),
 }
+
+/// A selected team's number when none is (`_selTeamNumber` 0xFFFF).
+const NO_TEAM: u16 = u16::MAX;
 
 /// The bytes of a foreign market player's record (`sizeof(MarketPlayer)`: his team's number,
 /// his place in it, a pad byte, his player record).
@@ -518,6 +521,19 @@ impl CareerState {
         Ok(())
     }
 
+    /// The career team's number when a competition's copy of it plays as it (upstream
+    /// src/teams.c `CareerTeam_Is` past its pointer test: a national team is its file's record
+    /// in its competitions): a career's game (`_gameType`), a team selected (`_selTeamNumber`)
+    /// that is not the menus' current one (`_currentTeamNumber`, whose record is `_currentTeam`);
+    /// none.
+    #[must_use]
+    pub fn career_copy(&self) -> Option<u16> {
+        let scalars = &self.scalars;
+        let team = scalars.sel_team_number;
+        (scalars.game_type == CAREER_GAME && team != NO_TEAM && team != scalars.current_team_number)
+            .then_some(team)
+    }
+
     /// Whether upstream's `GetPlayer` reaches the club's players (`GetPlayer(_selTeamNumber, …)`)
     /// in the menus' current team: when it is the club (`_currentTeamNumber`); else in the club's
     /// record.
@@ -664,6 +680,23 @@ mod tests {
             seasons: vec![SeasonInformation::default(); 2],
             world: Default::default(),
         }
+    }
+
+    #[test]
+    fn a_career_s_selected_team_not_the_menus_current_is_the_one_its_copy_plays_as() {
+        let mut state = state();
+        state.scalars.game_type = CAREER_GAME;
+        state.scalars.sel_team_number = 0x5004;
+        state.scalars.current_team_number = 0x0A02;
+        assert_eq!(state.career_copy(), Some(0x5004));
+        state.scalars.current_team_number = 0x5004;
+        assert_eq!(state.career_copy(), None, "the menus' current team");
+        state.scalars.current_team_number = 0x0A02;
+        state.scalars.sel_team_number = NO_TEAM;
+        assert_eq!(state.career_copy(), None, "none selected");
+        state.scalars.sel_team_number = 0x5004;
+        state.scalars.game_type = CAREER_GAME - 1;
+        assert_eq!(state.career_copy(), None, "a season's game");
     }
 
     #[test]

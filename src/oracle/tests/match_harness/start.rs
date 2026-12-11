@@ -179,6 +179,7 @@ pub fn start_team(record: &[u8; TEAM_RECORD], pick: u16, name: [u8; TEAM_NAME]) 
     order.copy_from_slice(&record[LINE_UP_AT..LINE_UP_AT + places]);
     StartTeam {
         file: MatchTeam::selected(record),
+        squad: None,
         order,
         picked: [pick, NONE_PICKED],
         name,

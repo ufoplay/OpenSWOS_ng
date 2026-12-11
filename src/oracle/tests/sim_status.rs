@@ -103,6 +103,7 @@ proptest! {
         let setup = TeamSetup {
             team: record,
             career,
+            squad: None,
             tactics: vec![[0; TACTICS_LEN]; TACTICS_SLOTS],
             status,
         };
@@ -184,6 +185,7 @@ proptest! {
         let setup = TeamSetup {
             team: record,
             career,
+            squad: None,
             tactics: vec![[0; TACTICS_LEN]; TACTICS_SLOTS],
             status,
         };
@@ -310,6 +312,7 @@ fn a_real_team_file_s_teams_stand_and_take_their_buckets_as_upstream_s() {
                 &TeamSetup {
                     team: image.to_vec(),
                     career: None,
+                    squad: None,
                     tactics: vec![[0; TACTICS_LEN]; TACTICS_SLOTS],
                     status,
                 },

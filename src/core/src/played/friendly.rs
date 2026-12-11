@@ -283,6 +283,7 @@ fn start_team(record: &[u8; RECORD_LEN], extras: &[(u16, [u8; PLAYER_LEN])]) -> 
     };
     StartTeam {
         file,
+        squad: None,
         order,
         picked: [NONE_PICKED; 2],
         name,

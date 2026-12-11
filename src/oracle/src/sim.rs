@@ -6,7 +6,9 @@
 //! and goalkeepers (`GetNumberOfAvailablePlayers`, `GetNumberOfAvailableSubstitutes`), the status
 //! buckets a match gives its players (`InitPlayerRemapTableForTeam`), each from an image of the
 //! team's record: a selected team's in `_selectedTeams[0]`, the career club's in `_careerTeam`
-//! with its line-up (`_currentMatchPlayers`, `_careerNumPlayers`). The session's tactics are the
+//! with its line-up (`_currentMatchPlayers`, `_careerNumPlayers`); a selected team may be the copy
+//! of the career club a competition plays with (src/teams.c `CareerTeam_Is`: the career club in
+//! `_careerTeam`, a career's game, the team's number `_selTeamNumber`). The session's tactics are the
 //! setup's, each slot of `_teamTacticsTable` pointed at its record for the call. A status
 //! bucket's draws come from the second generator: set it with [`Oracle::set_rand2_state`] first.
 
@@ -35,6 +37,18 @@ pub struct Status {
     pub testers_rule: bool,
 }
 
+/// The career club a selected team is the copy of (upstream `CareerTeam_Is`): its record, its
+/// line-up and players.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SquadSetup {
+    /// The career club's record (1,292 bytes).
+    pub record: Vec<u8>,
+    /// Its line-up (`_currentMatchPlayers`).
+    pub line_up: [u8; CAREER_LINE_UP],
+    /// Its players (`_careerNumPlayers`).
+    pub players: u16,
+}
+
 /// A team and its session: the record, the career club's line-up, the tactics, the status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeamSetup {
@@ -42,6 +56,9 @@ pub struct TeamSetup {
     pub team: Vec<u8>,
     /// The career club's line-up and players: `Some` for the career club.
     pub career: Option<([u8; CAREER_LINE_UP], u16)>,
+    /// The career club a selected team is the copy of: `_careerTeam`, a career's game
+    /// (`_gameType` 4), the team's number `_selTeamNumber`, another `_currentTeamNumber`.
+    pub squad: Option<SquadSetup>,
     /// The session's tactics, each slot's record.
     pub tactics: Vec<[u8; TACTICS_LEN]>,
     /// The status.
@@ -55,6 +72,8 @@ pub struct Reckoned<T> {
     pub answer: T,
     /// The record after.
     pub team: Vec<u8>,
+    /// The career club's record after, when the team is its copy ([`TeamSetup::squad`]).
+    pub squad: Option<Vec<u8>>,
 }
 
 /// A player's record's fields, as the C reads them (`PlayerFile`).

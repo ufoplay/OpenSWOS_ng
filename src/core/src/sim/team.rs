@@ -165,6 +165,21 @@ impl MatchTeam {
         self.career.is_some()
     }
 
+    /// Its team's number, its file first (`countryNumber`, `teamOrdinal`: `PACK_BE_U16`).
+    #[must_use]
+    pub fn number(&self) -> u16 {
+        u16::from_be_bytes([self.country(), self.ordinal()])
+    }
+
+    /// Whether it is the copy of the career team a competition plays with, the career team's
+    /// number `copy` (upstream src/teams.c `CareerTeam_Is` past its pointer test: a national
+    /// team is its file's record in its competitions, its players and their order the career
+    /// team's): a selected team of that number.
+    #[must_use]
+    pub fn plays_as_career(&self, copy: Option<u16>) -> bool {
+        !self.is_career() && copy == Some(self.number())
+    }
+
     /// The player records its image holds.
     #[must_use]
     pub fn records(&self) -> usize {
@@ -329,6 +344,28 @@ mod tests {
     /// An image whose byte `n` is `n` modulo 251.
     fn image<const N: usize>() -> [u8; N] {
         std::array::from_fn(|index| u8::try_from(index % 251).expect("a byte"))
+    }
+
+    #[test]
+    fn a_selected_team_of_the_career_s_number_plays_as_its_copy() {
+        let mut team = MatchTeam::selected(&[0; RECORD_LEN]);
+        team.set_country(0x50);
+        team.set_ordinal(4);
+        assert_eq!(team.number(), 0x5004);
+        assert!(team.plays_as_career(Some(0x5004)));
+        assert!(!team.plays_as_career(Some(0x5005)));
+        assert!(!team.plays_as_career(None));
+        let line_up = CareerLineUp {
+            order: [0; CAREER_LINE_UP],
+            players: 0,
+        };
+        let mut career = MatchTeam::career(&[0; CAREER_RECORD_LEN], line_up);
+        career.set_country(0x50);
+        career.set_ordinal(4);
+        assert!(
+            !career.plays_as_career(Some(0x5004)),
+            "the career team itself"
+        );
     }
 
     #[test]

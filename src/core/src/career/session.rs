@@ -268,9 +268,9 @@ pub fn resume<F: TeamFiles>(
     checked(parts.state, outcome)
 }
 
-/// The results ready for a day of the career: the session's day and national selector the
-/// career's (its season shown, its seed, `_isNationalSelector`: upstream's simulation reads the
-/// globals), the keepers' injuries' generator the career's (kept with it after each step), a
+/// The results ready for a day of the career: the session's day, national selector and copy of
+/// the career team the career's (its season shown, its seed, `_isNationalSelector`,
+/// [`CareerState::career_copy`]: upstream's simulation reads the globals), the keepers' injuries' generator the career's (kept with it after each step), a
 /// simulated match's statuses applying as the career's competitions in play `played`
 /// say (`ShouldApplyRandomPlayerStatusAfterSim`, asked at the day's start).
 ///
@@ -288,6 +288,7 @@ pub fn ready_results(
     session.day.season = scalars.current_season_showing;
     session.day.seed = scalars.new_random_seed_copy;
     session.national_selector = scalars.is_national_selector != 0;
+    session.career_copy = state.career_copy();
     session.statuses_apply = applies_random_status(state, played)?;
     Ok(())
 }
@@ -883,6 +884,7 @@ mod tests {
             mod_rules: ModRules::NONE,
             statuses_apply: false,
             national_selector: false,
+            career_copy: None,
             day: Day {
                 season: 0,
                 seed: 0,

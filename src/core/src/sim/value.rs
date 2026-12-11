@@ -315,11 +315,23 @@ pub fn player_price_and_sum(
     place: usize,
     tactics: &[TeamTactics],
 ) -> Result<(i16, u16), SimError> {
-    if slot >= team.records() {
+    price_and_sum(team, team, slot, place, tactics)
+}
+
+/// As [`player_price_and_sum`], the player's record `players`' (`team`'s, or the career team's
+/// when `team` is the copy of it a competition plays with), the tactics and controls `team`'s.
+fn price_and_sum(
+    team: &MatchTeam,
+    players: &MatchTeam,
+    slot: usize,
+    place: usize,
+    tactics: &[TeamTactics],
+) -> Result<(i16, u16), SimError> {
+    if slot >= players.records() {
         return Err(SimError::RecordPastTeam(slot));
     }
-    let position = usize::from(role(team.position_and_face(slot)));
-    let skills = u32::from_be_bytes(team.skills(slot)) & SKILL_NIBBLES;
+    let position = usize::from(role(players.position_and_face(slot)));
+    let skills = u32::from_be_bytes(players.skills(slot)) & SKILL_NIBBLES;
     let skills = skills + SKILL_ONE;
     let tactics = team_tactics(team, tactics)?;
     let spots = place
@@ -382,7 +394,7 @@ pub fn player_price_and_sum(
         step.min(MAX_PRICE)
     };
     let [step, _] = step.to_le_bytes();
-    let price = team.price(slot).cast_unsigned();
+    let price = players.price(slot).cast_unsigned();
     let above = step.wrapping_sub(price);
     if above.cast_signed() < 0 {
         return Ok((i16::from(step), sum));
@@ -409,7 +421,10 @@ fn place_slot(team: &MatchTeam, place: usize) -> Result<usize, SimError> {
 /// values are; else a goalkeeper's price in goal, a substitute's price, an outfield player's
 /// price for his place in the tactics ([`player_price`]), 0 for a player out of his place
 /// (an outfield player in goal, a goalkeeper outfield); at least 1; for a team the computer
-/// does not play, 1 on loan and 0 unavailable ([`unavailable`]).
+/// does not play, 1 on loan and 0 unavailable ([`unavailable`]). When `team` is the copy of
+/// the career team a competition plays with (upstream `CareerTeam_Is`), `squad` is the career
+/// team: its line-up and players are the place's and his record (the value kept in it), the
+/// copy's record gives the rest (whether its values are kept, its controls, its tactics).
 ///
 /// # Errors
 ///
@@ -417,15 +432,17 @@ fn place_slot(team: &MatchTeam, place: usize) -> Result<usize, SimError> {
 /// cannot be reckoned.
 pub fn match_value(
     team: &mut MatchTeam,
+    squad: Option<&mut MatchTeam>,
     place: usize,
     tactics: &[TeamTactics],
     rules: &StatusRules,
 ) -> Result<MatchValue, SimError> {
-    let slot = place_slot(team, place)?;
-    let position_and_face = team.position_and_face(slot);
+    let players: &MatchTeam = squad.as_deref().unwrap_or(team);
+    let slot = place_slot(players, place)?;
+    let position_and_face = players.position_and_face(slot);
     let role = role(position_and_face);
     if team.values_dirty() == 0 {
-        let value = i16::from(team.match_value(slot)).cast_unsigned();
+        let value = i16::from(players.match_value(slot)).cast_unsigned();
         return Ok(MatchValue {
             role,
             value,
@@ -438,12 +455,12 @@ pub fn match_value(
         if in_goal && role != GOALKEEPER {
             None
         } else {
-            Some(i16::from(team.price(slot)))
+            Some(i16::from(players.price(slot)))
         }
     } else if role == GOALKEEPER {
         None
     } else {
-        let (price, sum) = player_price_and_sum(team, slot, place, tactics)?;
+        let (price, sum) = price_and_sum(team, players, slot, place, tactics)?;
         skills_sum = Some(sum);
         Some(price)
     };
@@ -455,7 +472,7 @@ pub fn match_value(
                 if position_and_face & ON_LOAN != 0 {
                     value = 1;
                 }
-                if unavailable(team.cards_injuries(slot), rules) {
+                if unavailable(players.cards_injuries(slot), rules) {
                     value = 0;
                 }
             }
@@ -463,7 +480,9 @@ pub fn match_value(
         }
     };
     let [low, _] = value.to_le_bytes();
-    team.set_match_value(slot, low.cast_signed());
+    squad
+        .unwrap_or(team)
+        .set_match_value(slot, low.cast_signed());
     Ok(MatchValue {
         role,
         value: value.cast_unsigned(),
@@ -475,7 +494,8 @@ pub fn match_value(
 /// `ComputeOldPlayerSkillForViewResult`), its `substitutes` on the bench counted: the
 /// substitutes' values, each weighing 4 (a goalkeeper 1), averaged, rounded; plus the eleven's,
 /// over 15; halved when no goalkeeper is in goal; divided by one more for each outfield player
-/// of no value. Every value is reckoned again ([`match_value`]), then kept.
+/// of no value. Every value is reckoned again ([`match_value`], the career team `squad`'s
+/// players when `team` is the copy of it a competition plays with), then kept.
 ///
 /// # Errors
 ///
@@ -483,11 +503,12 @@ pub fn match_value(
 /// (more than a signed word holds: upstream divides by 0).
 pub fn strength(
     team: &mut MatchTeam,
+    squad: Option<&mut MatchTeam>,
     substitutes: u16,
     tactics: &[TeamTactics],
     rules: &StatusRules,
 ) -> Result<u16, SimError> {
-    strength_and_sum(team, substitutes, tactics, rules).map(|(strength, _)| strength)
+    strength_and_sum(team, squad, substitutes, tactics, rules).map(|(strength, _)| strength)
 }
 
 /// As [`strength`], with the areas' sum of the last price reckoned (upstream's
@@ -498,6 +519,7 @@ pub fn strength(
 /// As [`strength`].
 pub fn strength_and_sum(
     team: &mut MatchTeam,
+    mut squad: Option<&mut MatchTeam>,
     substitutes: u16,
     tactics: &[TeamTactics],
     rules: &StatusRules,
@@ -513,7 +535,7 @@ pub fn strength_and_sum(
                 role,
                 value,
                 skills_sum,
-            } = match_value(team, place, tactics, rules)?;
+            } = match_value(team, squad.as_deref_mut(), place, tactics, rules)?;
             last_sum = skills_sum.or(last_sum);
             let (scaled, weighs) = if role == GOALKEEPER {
                 (value, 1)
@@ -534,7 +556,7 @@ pub fn strength_and_sum(
             role,
             value,
             skills_sum,
-        } = match_value(team, place, tactics, rules)?;
+        } = match_value(team, squad.as_deref_mut(), place, tactics, rules)?;
         last_sum = skills_sum.or(last_sum);
         if value == 0 && role != GOALKEEPER {
             divisor += 1;
@@ -542,6 +564,8 @@ pub fn strength_and_sum(
         sum = sum.wrapping_add(value);
     }
     let mut strength = sum / STRENGTH_DIVISOR;
+    // Faithful to the original: the keeper's role is the copy's own (its line-up, its record),
+    // the career team's only for the career team itself (a test of its pointer alone).
     let keeper = place_slot(team, KEEPER_PLACE)?;
     if role(team.position_and_face(keeper)) != GOALKEEPER {
         strength >>= 1;
@@ -560,6 +584,50 @@ mod tests {
         training: false,
         no_injuries_cards: false,
     };
+
+    #[test]
+    fn a_copy_of_the_career_team_values_its_players_by_its_own_header() {
+        use super::super::team::{CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, RECORD_LEN};
+        let mut copy = MatchTeam::selected(&[0; RECORD_LEN]);
+        copy.set_values_dirty(1);
+        copy.set_price(9, 3);
+        let mut order: [u8; CAREER_LINE_UP] =
+            std::array::from_fn(|place| u8::try_from(place).expect("32"));
+        order[FIRST_SUBSTITUTE] = 20;
+        let mut club =
+            MatchTeam::career(&[0; CAREER_RECORD_LEN], CareerLineUp { order, players: 21 });
+        club.set_controls(COMPUTER);
+        club.set_price(20, 9);
+        let value = |copy: &mut MatchTeam, club: &mut MatchTeam| {
+            match_value(copy, Some(club), FIRST_SUBSTITUTE, &[], &INJURIES).map(|value| value.value)
+        };
+        let before = copy.clone();
+        assert_eq!(
+            value(&mut copy, &mut club),
+            Ok(9),
+            "the club's record of its line-up's"
+        );
+        assert_eq!(club.match_value(20), 9, "kept in the club's record");
+        assert_eq!(copy, before, "the copy's left");
+        club.set_position_and_face(20, ON_LOAN);
+        assert_eq!(
+            value(&mut copy, &mut club),
+            Ok(1),
+            "the copy's controls: a human's"
+        );
+        copy.set_values_dirty(0);
+        club.set_match_value(20, 5);
+        assert_eq!(
+            value(&mut copy, &mut club),
+            Ok(5),
+            "the copy's values kept: the club's"
+        );
+        copy.set_values_dirty(1);
+        let strength = strength(&mut copy, Some(&mut club), 0, &[], &INJURIES);
+        assert_eq!(copy.values_dirty(), 0, "the copy's values kept after");
+        assert_eq!(club.match_value(0), 1, "the club's keeper valued");
+        assert!(strength.is_ok(), "{strength:?}");
+    }
 
     #[test]
     fn a_player_is_out_by_his_injuries_his_cards_or_his_bucket_as_the_mode_says() {
