@@ -28,7 +28,7 @@ const PER_MILLE: u32 = 1000;
 const STRENGTH_SCALE: u32 = 16;
 
 /// The bracket's ties kept at most (`NBR`).
-pub(super) const BRACKET_TIES: usize = 320;
+pub const BRACKET_TIES: usize = 320;
 
 /// The Mod's generator (`below`, `ebelow`): the C library's linear congruence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

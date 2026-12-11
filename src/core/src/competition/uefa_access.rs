@@ -35,6 +35,7 @@ mod state;
 use thiserror::Error;
 
 pub use access_list::place_colours;
+pub use rounds::BRACKET_TIES;
 pub use season::season;
 pub use state::{MARK, QualifyingState, Resolution, Tie};
 

@@ -11,7 +11,7 @@ use openswos_career_save_resource::{
     CupMatch, CupRecord, EuroTitleHolders, Ic2026, WorldCupD, WorldCups, WorldSuperCup,
 };
 
-use super::LoadError;
+use super::{LoadError, flag};
 use crate::career::cup_record::{
     CONTI_MATCHES, CupSummary, EURO_MATCHES, SummaryMatch, SummaryRow, TABLE_ROWS,
 };
@@ -32,19 +32,6 @@ const FIRST_WON: u8 = 1;
 
 /// See [`FIRST_WON`].
 const SECOND_WON: u8 = 2;
-
-/// A flag's byte: 0 or 1, `what`'s.
-///
-/// # Errors
-///
-/// [`LoadError::Code`] for another.
-fn flag(byte: u8, what: &'static str) -> Result<bool, LoadError> {
-    match byte {
-        0 => Ok(false),
-        1 => Ok(true),
-        code => Err(LoadError::Code { what, code }),
-    }
-}
 
 /// The world's seasons and its national cups' state `cups` as the save's `world_cups`: the
 /// places' list without its trailing zeros past the first file's slots.

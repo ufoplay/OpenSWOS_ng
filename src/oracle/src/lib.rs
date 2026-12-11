@@ -90,6 +90,8 @@ pub mod uefa_access;
 pub mod uefa_coef;
 #[cfg(not(oracle_unavailable))]
 pub mod uefa_qual;
+#[cfg(not(oracle_unavailable))]
+pub mod uefa_save;
 pub mod unpack;
 #[cfg(not(oracle_unavailable))]
 pub mod world_finance;

@@ -10,6 +10,7 @@ pub mod play_offs;
 pub mod pools;
 pub mod records;
 pub mod slots;
+pub mod uefa;
 
 use thiserror::Error;
 
@@ -40,6 +41,7 @@ use super::state::{
     CareerState, Contests, CupPick, JOB_OFFER_LEN, Markets, ORIGINAL_JOB_OFFERS, PICK_LIST_LEN,
     Parked, SeasonTotals, TRANSFER_OFFER_LEN, TRANSFER_OFFERS, Teams, WorldParts,
 };
+use super::uefa_qualifying::UefaQualifying;
 use crate::competition::league_playoffs::season_end::SeasonEndState;
 use crate::competition::rules_library::Knockouts;
 use crate::competition::running::{NAME_LEN, NAME_POINTER, NAMED};
@@ -510,7 +512,7 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
         ic2026: cups::first_season_cup(&state.world.first_season_cup),
         retired_rows: None,
         season_extra_lines: None,
-        uefa_coef: None,
+        uefa_coef: uefa::uefa_coef(&state.world.coefficients),
         uefa_prizes: None,
         ffp: None,
         cpu_replacements: None,
@@ -519,7 +521,10 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
         world_rules: None,
         exact_continuation: None,
         cup_pick_list,
-        uefa_qualifying: None,
+        uefa_qualifying: uefa::uefa_qualifying(
+            &state.world.coefficients,
+            &state.world.qualifying.state,
+        ),
         league_stages: play_offs::league_stages(&state.world.stage_banks),
         state_pools: pools::state_pools(&state.world.states),
         promedio: play_offs::promedio(&state.world.season_end.promedio),
@@ -572,6 +577,19 @@ pub enum LoadError {
     /// A pooled country's state saved twice.
     #[error("the team pools: a country's state twice")]
     PoolTwice,
+}
+
+/// A flag's byte: 0 or 1, `what`'s.
+///
+/// # Errors
+///
+/// [`LoadError::Code`] for another.
+fn flag(byte: u8, what: &'static str) -> Result<bool, LoadError> {
+    match byte {
+        0 => Ok(false),
+        1 => Ok(true),
+        code => Err(LoadError::Code { what, code }),
+    }
 }
 
 /// `list` grown with defaults to `len` (a list a save writes shorter than its storage: the
@@ -751,6 +769,12 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
             title_holders: cups::load_title_holders(save.euro_title_holders.as_ref()),
             first_season_cup: cups::load_first_season_cup(save.ic2026.as_ref())?,
             conti: conti::load_conti(save.conti_holders.as_ref(), save.conti_edition.as_ref()),
+            coefficients: uefa::load_uefa_coef(save.uefa_coef.as_ref()),
+            qualifying: {
+                let mut qualifying = UefaQualifying::new();
+                qualifying.state = uefa::load_uefa_qualifying(save.uefa_qualifying.as_ref())?;
+                qualifying
+            },
             pools: pools::load_team_pools(save.team_pools.as_deref())?,
             keepers: Default::default(),
             money: Default::default(),

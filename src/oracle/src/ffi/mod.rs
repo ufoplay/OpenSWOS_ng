@@ -56,6 +56,7 @@ pub(crate) mod tournament;
 pub(crate) mod uefa_access;
 pub(crate) mod uefa_coef;
 pub(crate) mod uefa_qual;
+pub(crate) mod uefa_save;
 pub(crate) mod unpack;
 pub(crate) mod world_finance;
 pub(crate) mod world_playoff;

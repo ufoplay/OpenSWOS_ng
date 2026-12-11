@@ -16,6 +16,7 @@ use super::conti_season::ContiSeason;
 use super::cup_record::CupSummary;
 use super::selection::SELECTED_TEAMS;
 use super::squads::SquadsState;
+use super::uefa_qualifying::UefaQualifying;
 use super::world_money::MoneyState;
 use crate::competition::first_season_cup::FirstSeasonCupState;
 use crate::competition::league_playoffs::StageBanks;
@@ -25,7 +26,7 @@ use crate::competition::national_cups::CupsState;
 use crate::competition::states::StatesState;
 use crate::competition::super_cup::SuperCupState;
 use crate::competition::team_pool::TeamPools;
-use crate::competition::uefa_coef::Holders;
+use crate::competition::uefa_coef::{Coefficients, Holders};
 use crate::competition::value::Prices;
 use crate::competition::world_playoff::{PlayoffState, StageTitles};
 use crate::sim::{
@@ -99,6 +100,10 @@ pub struct WorldParts {
     /// Its other confederations' cups (`CT_ST`, `CT_ED`, `g_contiMainCup` and the engine's
     /// session state).
     pub conti: ContiSeason,
+    /// Its UEFA coefficients (`g_uefaCoef`).
+    pub coefficients: Coefficients,
+    /// Its UEFA qualifying rounds (`g_uqState` and the season end's session state).
+    pub qualifying: UefaQualifying,
 }
 
 /// The career's contests' copies as the career changes them (upstream `_careerContests`' copies,
