@@ -55,6 +55,10 @@ const WORLD_ODD_TOURNAMENT_GROUPS: bool = true;
 /// America, Asia, Oceania; upstream save_format_json.c `kNationalFiles`).
 const NATIONAL_FILES: std::ops::RangeInclusive<u8> = 80..=85;
 
+/// Whether a world's career saves name the national teams' files' sizes: yes, in every world
+/// but 96/97 (upstream src/save_format_json.c `save_national_ok`, `national_file_sizes`).
+const SAVES_NATIONAL_FILES: bool = true;
+
 /// The national teams a world of today renames as their files load, and their names today
 /// (upstream src/teams.c `LoadTeamFile`'s `kToday`: every world but 96/97 from 2019 on).
 const TODAYS_NAMES: [(&str, &str); 4] = [
@@ -267,6 +271,7 @@ pub(super) fn world_2627(
                 })
                 .collect(),
             squad_numbers: baked.squad_numbers,
+            national_files: SAVES_NATIONAL_FILES,
             todays_names: Some(todays_names()),
         }),
         season: Some(Season {

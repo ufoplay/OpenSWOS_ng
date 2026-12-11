@@ -40,6 +40,10 @@ pub(crate) const OWN_COUNTRY_FIRST: bool = true;
 /// src/world_baked.c, `World_SquadNumbers` answers 0 outside a world).
 const SQUAD_NUMBERS: bool = false;
 
+/// Whether 96/97's career saves name the national teams' files' sizes: not in 96/97 (upstream
+/// src/save_format_json.c `save_national_ok`, every other world).
+const NATIONAL_FILES: bool = false;
+
 /// The European cups' first season's clubs' files, in the order a new career loads them
 /// (src/career_init.c `InitCareer`'s `LoadSomeEuroCup` calls; src/career_teams.c's names,
 /// `_aDataEurocupTmd`, `_aDataEurocwcTmd`, `_aDataUefacupTmd`): each cup by its record's id,
@@ -131,6 +135,7 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
             bases,
             second_files: Vec::new(),
             squad_numbers: SQUAD_NUMBERS,
+            national_files: NATIONAL_FILES,
             // 96/97's names are its era's.
             todays_names: None,
         }),

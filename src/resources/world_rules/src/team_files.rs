@@ -30,6 +30,11 @@ pub struct TeamFiles {
     /// Whether careers and matches keep the players' own squad numbers (upstream
     /// `World_SquadNumbers`): not in 96/97.
     pub squad_numbers: bool,
+    /// Whether a career's save names the national teams' files' sizes, and one made with others
+    /// is refused (upstream src/save_format_json.c `national_file_sizes`, `save_national_ok`):
+    /// not in 96/97 (written only when true).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub national_files: bool,
     /// The national teams renamed as their files load, in a world of today: none in 96/97.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub todays_names: Option<TodaysNames>,
@@ -67,6 +72,15 @@ pub struct SecondFile {
     pub file: TeamFileNumber,
 }
 
+/// Whether `value` is false (a flag not written).
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if"
+)]
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
 impl RulesFile for TeamFiles {
     const FILE_NAME: &'static str = "team_files.json";
 }
@@ -91,9 +105,19 @@ mod tests {
                     file: TeamFileNumber(197)
                 }],
                 squad_numbers: true,
+                national_files: false,
                 todays_names: None,
             }
         );
+        assert_eq!(write(&files), text.as_bytes());
+    }
+
+    #[test]
+    fn the_national_files_flag_is_written_when_on() {
+        let text = "{\n  \"bases\": [],\n  \"second_files\": [],\n  \"squad_numbers\": false,\n  \
+                    \"national_files\": true\n}\n";
+        let files: TeamFiles = read(text.as_bytes()).expect("team files");
+        assert!(files.national_files);
         assert_eq!(write(&files), text.as_bytes());
     }
 

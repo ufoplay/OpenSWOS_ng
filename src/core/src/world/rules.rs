@@ -33,6 +33,8 @@ pub struct TeamNumbering {
     pub second_files: Vec<SecondFile>,
     /// Whether players keep their own squad numbers.
     pub squad_numbers: bool,
+    /// Whether a career's save names the national teams' files' sizes.
+    pub national_files: bool,
 }
 
 impl TeamNumbering {
@@ -102,6 +104,7 @@ impl TeamNumbering {
             bases: [0; TEAM_FILES],
             second_files,
             squad_numbers: false,
+            national_files: false,
         }
     }
 
@@ -317,6 +320,7 @@ pub(crate) fn team_numbering(
         bases,
         second_files: files.second_files.clone(),
         squad_numbers: files.squad_numbers,
+        national_files: files.national_files,
     })
 }
 
@@ -495,6 +499,7 @@ mod tests {
             bases,
             second_files,
             squad_numbers: false,
+            national_files: false,
             todays_names: None,
         }
     }

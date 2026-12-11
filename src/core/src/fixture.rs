@@ -319,6 +319,7 @@ pub(crate) fn rules() -> Rules {
                 .collect(),
             second_files: Vec::new(),
             squad_numbers: false,
+            national_files: false,
             todays_names: None,
         }),
         season: Some(Season {

@@ -104,6 +104,8 @@ pub struct Career {
     /// save's, as upstream's writer reads `_currentCompetitionPtr`, which a season's start
     /// sets and a sacking or a retirement leaves).
     pub country: Option<u8>,
+    /// The SWOS 96/97 Mod's rules it played, which its save names.
+    pub rules: ModRules,
 }
 
 /// The career `options` asks for, of `game`'s world, played.
@@ -201,6 +203,7 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
         ending,
         said,
         country,
+        rules: options.mod_rules,
     })
 }
 

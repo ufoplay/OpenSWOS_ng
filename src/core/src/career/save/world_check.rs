@@ -44,6 +44,13 @@ pub fn national_files(numbering: &TeamNumbering) -> [i32; NATIONAL_FILES] {
     sizes
 }
 
+/// The national teams' files' sizes a save of a world names, none in a world that names none
+/// (its numbering's [`TeamNumbering::national_files`]).
+#[must_use]
+pub fn saved_national_files(numbering: &TeamNumbering) -> Option<[i32; NATIONAL_FILES]> {
+    numbering.national_files.then(|| national_files(numbering))
+}
+
 /// Whether a save of world tag `tag` and national teams' files' sizes `files` (its `world` and
 /// `national_files`) loads in `world` (`save_world_ok`, then `save_national_ok`), a save naming
 /// no world or no national teams' files made in `unnamed` with its files.
@@ -164,5 +171,21 @@ mod tests {
     fn the_national_files_sizes_are_their_numbers() {
         let world = World::from_package(&package()).expect("a valid world");
         assert_eq!(national_files(world.team_numbering()), [10; NATIONAL_FILES]);
+    }
+
+    #[test]
+    fn a_world_s_saves_name_the_national_files_sizes_only_where_it_says() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let mut numbering = world.team_numbering().clone();
+        assert_eq!(
+            saved_national_files(&numbering),
+            None,
+            "the fixture's: none"
+        );
+        numbering.national_files = true;
+        assert_eq!(
+            saved_national_files(&numbering),
+            Some(national_files(&numbering))
+        );
     }
 }
