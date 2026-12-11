@@ -21,6 +21,8 @@ use crate::career::selection::Spec;
 use crate::career::slots::CareerSlot;
 use crate::career::state::{CareerState, CupPick};
 use crate::career::team_file::TeamFiles;
+use crate::career::world_contest::enter_world_cup;
+use crate::career::world_new_season::WorldStartError;
 use crate::competition::cup::WorldKnockout;
 use crate::competition::league::WorldDivision;
 use crate::competition::running::RunningCompetition;
@@ -752,6 +754,19 @@ fn contest_into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     Ok(SaveString(start_of.name.to_vec()))
 }
 
+/// The teams record `competition` lists, as their words (a knockout's, a tournament's).
+fn record_seeds(world: &World, competition: CompetitionRef) -> Vec<u16> {
+    let seeds = match competition {
+        CompetitionRef::Cup(cup) => world.cup(cup).seeds.as_slice(),
+        CompetitionRef::Tournament(tournament) => world.tournament(tournament).seeds.as_slice(),
+        CompetitionRef::League(_) | CompetitionRef::Playoff(_) => &[],
+    };
+    seeds
+        .iter()
+        .map(|team| u16::from_be_bytes([team.file.0, team.ordinal.0]))
+        .collect()
+}
+
 fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     state: &mut CareerState,
     playing: (&mut RunningCompetition, &mut TournamentState),
@@ -767,17 +782,27 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     } else {
         Source::Record
     };
-    let list: Vec<u16> = placed
-        .contest
-        .and_then(|contest| state.contests.team_lists.get(contest))
-        .map(|list| {
-            let (pairs, _) = list.as_chunks::<2>();
-            pairs.iter().map(|&pair| u16::from_be_bytes(pair)).collect()
-        })
-        .unwrap_or_default();
     let listed = header.team_list_offset.byte() != 0;
     let file = header.team_number.byte();
     let comp_id = header.comp_id.byte();
+    let list: Vec<u16> = match placed.contest {
+        Some(contest) => state
+            .contests
+            .team_lists
+            .get(contest)
+            .map(|list| {
+                let (pairs, _) = list.as_chunks::<2>();
+                pairs.iter().map(|&pair| u16::from_be_bytes(pair)).collect()
+            })
+            .unwrap_or_default(),
+        None => record_seeds(world, placed.competition),
+    };
+    // A world's cup's record lists this season's clubs (`WorldCups_Entrants`).
+    let entered = match (placed.contest, placed.competition) {
+        (None, CompetitionRef::Cup(cup)) if listed => enter_world_cup(world, state, cup)
+            .map_err(|error| NewSeasonError::from(WorldStartError::from(error)))?,
+        (Some(_) | None, _) => None,
+    };
     let states = slot.buffer(state)?.tournament();
     let kept = [
         states.slot_state_a(),
@@ -817,10 +842,10 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
             let start_of = resolved.start(pitch);
             let teams = i16::from(start_of.record.teams);
             let listed_teams = taken(teams);
-            let spec = if listed {
-                Spec::Listed(&listed_teams)
-            } else {
-                Spec::Cup { file, teams }
+            let spec = match &entered {
+                Some((cup, clubs)) => Spec::WorldCup { clubs, cup },
+                None if listed => Spec::Listed(&listed_teams),
+                None => Spec::Cup { file, teams },
             };
             start(
                 &FromRecord {

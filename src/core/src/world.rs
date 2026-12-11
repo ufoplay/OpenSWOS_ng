@@ -2311,6 +2311,11 @@ mod tests {
         );
         assert_eq!(phases.format(2), Some(Format::SixPots));
         assert_eq!(phases.format(1), None);
+        assert_eq!(
+            phases.ids().collect::<Vec<_>>(),
+            [0, 2, 0],
+            "in their order"
+        );
         package.rules.league_phases = Some(rules_file::LeaguePhases {
             contests: vec![contest(0, 5)],
             qualifying_ties: Vec::new(),

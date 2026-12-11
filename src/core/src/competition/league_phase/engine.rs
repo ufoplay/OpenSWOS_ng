@@ -116,6 +116,11 @@ impl PhaseContests {
             .find(|&&(id, _)| id == competition)
             .map(|&(_, format)| format)
     }
+
+    /// The contests' competition ids, in their order.
+    pub fn ids(&self) -> impl Iterator<Item = u8> + '_ {
+        self.0.iter().map(|&(id, _)| id)
+    }
 }
 
 /// A club's cards in a match played (upstream `TeamStatisticsData`'s `bookings`,

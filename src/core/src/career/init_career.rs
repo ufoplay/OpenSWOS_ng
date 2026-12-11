@@ -12,7 +12,7 @@ use openswos_rng::Rng;
 use openswos_tac_resource::TeamTactics;
 
 use super::career_start::{CareerStartError, start_variables, take_club};
-use super::european_entries::TMD_POOL;
+use super::european_entries::{EntrantsError, TMD_POOL, append_to_pool};
 use super::finances::WorldMoney;
 use super::job_offers::JobOfferError;
 use super::job_offers::generate::starting_balance;
@@ -20,12 +20,13 @@ use super::market::season::start_markets;
 use super::new_season::{
     NewSeason, NewSeasonComponents, NewSeasonError, NewSeasonWorld, new_season,
 };
+use super::opening::FirstSeason;
 use super::roster::WorldSquad;
 use super::season_scratch::{GLOBAL_TEAM_NUMBERS, Scratch};
 use super::season_start::StartPlay;
 use super::slots::{CareerSlot, SlotError};
 use super::state::{CareerState, Contests};
-use super::team_file::TeamFiles;
+use super::team_file::{TeamFileError, TeamFiles, TeamReader, load_team_file_as_is};
 use crate::competition::running::RunningCompetition;
 use crate::competition::tournament::TournamentState;
 use crate::sim::{MatchTeam, RECORD_LEN};
@@ -56,6 +57,10 @@ const STARTED_SLOTS: [CareerSlot; 4] = [
 /// 0).
 const BEFORE_FIRST: u16 = u16::MAX;
 
+/// A first season's club its team file holds not (`Career_LoadWorldEuropeTmd`: upstream halts
+/// with 0x3445).
+pub const NO_FIRST_SEASON_CLUB: u16 = 0x3445;
+
 /// A world's components of a career's start and seasons (src/world_nationals.c,
 /// src/team_pool.c, src/world_cups.c and the rest `InitCareer` resets; src/world_playoff.c's
 /// stage titles): none in a world without them ([`NoCareerComponents`]). Its squads' are the
@@ -67,10 +72,6 @@ pub trait CareerComponents {
     /// `LeaguePlayoffs_ResetStages`, `WorldPlayoff_ResetStageTitles`, `WorldWinners_Reset`,
     /// `Conti_Reset`, `WorldRules_NewCareer`, `States_Reset`).
     fn career_started(&mut self, state: &mut CareerState);
-    /// A world's own first season's foreign clubs in the transfer market's pool
-    /// (`Career_LoadWorldEuropeTmd`): whether it holds any (then the European cups' are not
-    /// loaded).
-    fn own_first_season(&mut self, state: &mut CareerState) -> bool;
     /// The stage titles the career's club won this season in a league in zones
     /// (`WorldPlayoff_StageWins`: the Apertura's, the Clausura's), the chairman's opinion's.
     fn stage_titles(&self, state: &CareerState) -> i16;
@@ -82,10 +83,6 @@ pub struct NoCareerComponents;
 
 impl CareerComponents for NoCareerComponents {
     fn career_started(&mut self, _: &mut CareerState) {}
-
-    fn own_first_season(&mut self, _: &mut CareerState) -> bool {
-        false
-    }
 
     fn stage_titles(&self, _: &CareerState) -> i16 {
         0
@@ -102,7 +99,7 @@ pub struct CareerOpening<'a> {
     /// The game's tick (`_currentTick`).
     pub tick: u16,
     /// The first season's transfer market's pool.
-    pub first_season: &'a [[u8; RECORD_LEN]],
+    pub first_season: &'a FirstSeason,
     /// The career's contests' copies, as their templates.
     pub contests: &'a Contests,
 }
@@ -125,6 +122,12 @@ pub enum InitCareerError {
     /// The new season.
     #[error(transparent)]
     NewSeason(#[from] NewSeasonError),
+    /// A first season's club's team file.
+    #[error(transparent)]
+    TeamFile(#[from] TeamFileError),
+    /// A first season's club in the transfer market's pool.
+    #[error(transparent)]
+    Entrants(#[from] EntrantsError),
 }
 
 /// A new career (`InitCareer`), in upstream's order: the World Cup's host the career's first,
@@ -176,8 +179,11 @@ where
         (opening.team, balance.cast_signed()),
     )?;
     state.scalars.tmd_team_count = 0;
-    if !career.own_first_season(state) {
-        first_season_pool(state, play.play.reader.numbering, opening.first_season)?;
+    match opening.first_season {
+        FirstSeason::Records(records) => {
+            first_season_pool(state, play.play.reader.numbering, records)?;
+        }
+        FirstSeason::Clubs(clubs) => first_season_clubs(state, play.play.reader, clubs)?,
     }
     state.contests = opening.contests.clone();
     state.teams.file = None;
@@ -239,6 +245,40 @@ fn clear_records(state: &mut CareerState) {
     scalars.qualifying_stage_2_pending_flag0 = 0;
     scalars.qualifying_stage_2_pending_flag1 = 0;
     scalars.won_invitation_tournament = 0;
+}
+
+/// The first season's clubs `clubs` appended to the transfer market's pool
+/// (`Career_LoadWorldEuropeTmd`): each's team file loaded as it is (none loaded before, whose
+/// clubs would be on this season's divisions), its record appended ([`append_to_pool`]); none
+/// loaded after.
+///
+/// # Errors
+///
+/// [`InitCareerError::TeamFile`]'s ([`NO_FIRST_SEASON_CLUB`] for a club its file holds not),
+/// [`InitCareerError::Entrants`]'s; the state is left part changed, as upstream's halts leave it.
+fn first_season_clubs<F: TeamFiles>(
+    state: &mut CareerState,
+    reader: &TeamReader<'_, F>,
+    clubs: &[u16],
+) -> Result<(), InitCareerError> {
+    state.teams.file = None;
+    for &club in clubs {
+        load_team_file_as_is(state, reader, club.to_be_bytes()[0])?;
+        let record = state
+            .teams
+            .file
+            .as_ref()
+            .and_then(|file| {
+                file.records
+                    .iter()
+                    .find(|record| u16::from_be_bytes([record[0], record[1]]) == club)
+            })
+            .copied()
+            .ok_or(TeamFileError::Halt(NO_FIRST_SEASON_CLUB))?;
+        append_to_pool(state, &record)?;
+    }
+    state.teams.file = None;
+    Ok(())
 }
 
 /// The first season's clubs `records` appended to the transfer market's pool

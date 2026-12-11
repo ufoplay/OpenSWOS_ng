@@ -25,11 +25,12 @@ use crate::career::selection::Spec;
 use crate::career::state::{CareerState, CareerStateError};
 use crate::career::team_file::TeamFiles;
 use crate::career::uefa_qualifying::{Filled, UefaQualifyingError};
+use crate::career::world_contest::enter_world_cup;
 use crate::competition::cup::{CupPlayError, WorldKnockout};
 use crate::competition::league::PlayError;
 use crate::competition::league::WorldDivision;
 use crate::competition::league_playoffs::season_end::DecideError;
-use crate::competition::national_cups::league_cup_europe;
+use crate::competition::national_cups::{CupsError, league_cup_europe};
 use crate::competition::running::RunningCompetition;
 use crate::competition::slot::{SLOT_LEN, SlotBuffer};
 use crate::competition::start::Pitch;
@@ -326,6 +327,9 @@ pub enum SeasonEndError {
     /// The qualified teams' caches.
     #[error(transparent)]
     Entrants(#[from] EntrantsError),
+    /// A world's cup's clubs.
+    #[error(transparent)]
+    Cups(#[from] CupsError),
     /// The divisions' scratch.
     #[error(transparent)]
     Scratch(#[from] ScratchError),
@@ -454,41 +458,57 @@ fn advance_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
             return Err(SeasonEndError::Halt(WRONG_RECORD));
         }
     }
-    with_cup_record(world, (cup, end.pitch), |record| {
+    with_cup_record(world, state, (cup, end.pitch), |state, record| {
         advancing.advance(state, record)
-    })
+    })?
     .ok_or(SeasonEndError::Record)??;
     Ok(())
 }
 
 /// `run` over cup `cup`'s record as an advance of it reads it on `pitch`
 /// (`Career_AutoAdvanceCupCompetitionFromRecord`): the record the world names in its stead, its
-/// teams its listed ones or its file's. None for a record that does not resolve.
+/// teams its listed ones (a world's cup's this season's clubs, [`enter_world_cup`]) or its
+/// file's. None for a record that does not resolve.
+///
+/// # Errors
+///
+/// [`CupsError`] for a world's cup's clubs past its data.
 pub(crate) fn with_cup_record<T>(
     world: &World,
+    state: &mut CareerState,
     (cup, pitch): (CupRef, Pitch),
-    run: impl FnOnce(&FromRecord<'_>) -> T,
-) -> Option<T> {
+    run: impl FnOnce(&mut CareerState, &FromRecord<'_>) -> T,
+) -> Result<Option<T>, CupsError> {
     let advanced = world.advanced_from(cup);
-    let resolved =
-        WorldKnockout::resolve(world, CompetitionRef::Cup(advanced), Source::Record).ok()?;
+    let Ok(resolved) = WorldKnockout::resolve(world, CompetitionRef::Cup(advanced), Source::Record)
+    else {
+        return Ok(None);
+    };
     let start = resolved.start(pitch);
     let record = world.cup(advanced);
     let header = &record.record.comp;
     let listed = listed(record);
-    let spec = if header.team_list_offset.byte() == 0 {
-        Spec::Cup {
+    let entered = if header.team_list_offset.byte() == 0 {
+        None
+    } else {
+        enter_world_cup(world, state, advanced)?
+    };
+    let spec = match &entered {
+        Some((cup, clubs)) => Spec::WorldCup { clubs, cup },
+        None if header.team_list_offset.byte() == 0 => Spec::Cup {
             file: header.team_number.byte(),
             teams: i16::from(record.record.teams.byte().cast_signed()),
-        }
-    } else {
-        Spec::Listed(&listed)
+        },
+        None => Spec::Listed(&listed),
     };
-    Some(run(&FromRecord {
-        start: RecordStart::Cup(&start),
-        spec,
-        comp_id: header.comp_id.byte(),
-    }))
+    Ok(Some(run(
+        state,
+        &FromRecord {
+            start: RecordStart::Cup(&start),
+            spec,
+            comp_id: header.comp_id.byte(),
+        },
+    )))
 }
 
 /// A division's promotion play-off played (`processDiyLeagueQualificationEntry`'s automatic
@@ -824,9 +844,12 @@ fn finished<F, S, R>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::career::roster::tests::career;
     use crate::career::state::{Contests, Markets, SeasonTotals, Teams};
+    use crate::competition::national_cups::CupsState;
     use crate::competition::running::IMAGE_LEN;
     use crate::competition::tournament::STATE_LEN;
+    use crate::fixture::package_of_cups;
     use crate::sim::CAREER_RECORD_LEN;
     use openswos_career_save_resource::CareerScalars;
 
@@ -918,5 +941,28 @@ mod tests {
             None,
             "a league's own"
         );
+    }
+
+    #[test]
+    fn a_world_s_cup_is_advanced_from_this_season_s_clubs() {
+        let world = World::from_package(&package_of_cups()).expect("a valid world");
+        let [cup] = world.national_cups() else {
+            panic!("one cup");
+        };
+        let mut state = career();
+        let spec = with_cup_record(
+            &world,
+            &mut state,
+            (cup.cup, Pitch::Seasonal),
+            |_, record| match record.spec {
+                Spec::WorldCup { clubs, cup } => Some((clubs.to_vec(), cup.cup)),
+                Spec::Listed(_)
+                | Spec::Division { .. }
+                | Spec::Cup { .. }
+                | Spec::Tournament { .. } => None,
+            },
+        );
+        assert_eq!(spec, Ok(Some(Some((cup.real.clone(), cup.cup)))));
+        assert_ne!(state.world.cups, CupsState::default(), "its clubs kept");
     }
 }

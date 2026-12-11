@@ -22,9 +22,12 @@ use openswos_test_utils::{assets_path, tactics_path};
 use openswos_world_package_resource::{WorldIdentity, WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
     Calendar, CompetitionClasses, CompetitionSchedule, CountryDetail, CountryDetails, Draws,
-    Fixtures, REGION_WEIGHTS, RegionWeights, Rules, Schedule, Season, SeasonEnd, Strings,
-    TeamFiles,
+    Fixtures, NationalCup as RulesNationalCup, NationalCups, REGION_WEIGHTS, RegionWeights, Rules,
+    Schedule, Season, SeasonEnd, Strings, TeamFiles,
 };
+
+use crate::competition::national_cups::{CupSlot, NationalCup};
+use crate::world::CupRef;
 
 /// Albania's number.
 pub(crate) const ALBANIA: TeamFileNumber = TeamFileNumber(0);
@@ -174,6 +177,49 @@ pub(crate) const NUMBERS_A_FILE: u16 = 10;
 /// The small world's round robins, no world's: 2 clubs the away club first (the sizes it
 /// plays: Albania's league, the friendly), 3 clubs in real rounds; its friendly plays its own
 /// 2 clubs' the home club first. Odd-sized tournament groups refused.
+/// The package with a world's cup: the cup winners' cup, Albania's league cup of its first two
+/// listed clubs (one tie) from its first division.
+pub(crate) fn package_of_cups() -> WorldPackage {
+    let mut package = package();
+    package.rules.national_cups = Some(NationalCups {
+        cups: vec![RulesNationalCup {
+            id: "_cupWinnersCup".to_owned(),
+            country: 0,
+            slot: 2,
+            clubs: 2,
+            ties: 1,
+            europe: false,
+            rounds: 2,
+            flips: vec![0],
+            quotas: vec![[0, 2, 0]],
+            order1: None,
+            numbered_from: None,
+        }],
+    });
+    package
+}
+
+/// A world's cup of `clubs` clubs in a bracket of `bracket`: England's, of no real list, levels
+/// nor draws of its own.
+pub(crate) fn national_cup(clubs: u8, bracket: u8) -> NationalCup {
+    NationalCup {
+        cup: CupRef(0),
+        comp_id: 0,
+        bracket,
+        real: Vec::new(),
+        country: ENGLAND,
+        slot: CupSlot::National,
+        clubs,
+        ties: 0,
+        europe: false,
+        rounds: 0,
+        flips: Vec::new(),
+        quotas: Vec::new(),
+        order1: None,
+        numbered_from: None,
+    }
+}
+
 pub(crate) fn fixtures() -> Fixtures {
     let schedule = |teams: u8, pairs: Vec<[u8; 2]>| Schedule {
         teams,

@@ -2,7 +2,7 @@
 //! from it is a valid package, written as stated, every team its derived ids and checksum.
 //! Skipped without `OPENSWOS_GAME_DIR`.
 
-use openswos_core::career::opening::OpeningData;
+use openswos_core::career::opening::{FirstSeason, OpeningData};
 use openswos_core::sim::RECORD_LEN;
 use openswos_core::world::World;
 use openswos_test_utils::data::{find_ignoring_case, game_dir};
@@ -55,7 +55,10 @@ fn world_1996_97_assembles_from_the_pc_game() {
         .expect("the game's file");
         expected.extend(std::fs::read(path).expect("the game's file"));
     }
-    let first_season = opening.opening(0, 0).first_season.concat();
+    let FirstSeason::Records(records) = opening.opening(0, 0).first_season else {
+        panic!("the European cups' files' records");
+    };
+    let first_season = records.concat();
     assert_eq!(first_season.len(), FIRST_SEASON_CLUBS * RECORD_LEN);
     assert_eq!(first_season, expected, "the game's records");
 }

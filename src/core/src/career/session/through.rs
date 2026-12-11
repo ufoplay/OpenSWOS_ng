@@ -13,8 +13,10 @@ use crate::career::from_record::{FromRecord, FromRecordError, RecordStart, advan
 use crate::career::match_stats::Game;
 use crate::career::selection::Spec;
 use crate::career::team_file::TeamFiles;
+use crate::career::world_contest::enter_world_cup;
 use crate::competition::cup::{RecordError as KnockoutError, WorldKnockout};
 use crate::competition::league::{ResolveError, WorldDivision};
+use crate::competition::national_cups::CupsError;
 use crate::competition::tournament::{RecordError as TournamentError, WorldTournament};
 use crate::world::{CompetitionRef, Source};
 
@@ -36,6 +38,9 @@ pub enum ThroughError {
     /// Its advance.
     #[error(transparent)]
     Advance(#[from] FromRecordError),
+    /// A world's cup's clubs.
+    #[error(transparent)]
+    Cups(#[from] CupsError),
 }
 
 /// The world's competition `competition` (a league's division `division`) played through from
@@ -77,6 +82,14 @@ pub fn play_through<F: TeamFiles>(
             .take(usize::try_from(count).unwrap_or(0))
             .collect()
     };
+    // A world's cup's record lists this season's clubs (`WorldCups_Entrants`).
+    let entered = match competition {
+        CompetitionRef::Cup(cup) if listed => enter_world_cup(world.world, parts.state, cup)?,
+        CompetitionRef::Cup(_)
+        | CompetitionRef::Tournament(_)
+        | CompetitionRef::League(_)
+        | CompetitionRef::Playoff(_) => None,
+    };
     let mut advance = |record: &FromRecord<'_>| -> Result<(), ThroughError> {
         let running = Running {
             season_update: true,
@@ -100,10 +113,10 @@ pub fn play_through<F: TeamFiles>(
             let start = resolved.start(world.pitch);
             let teams = i16::from(start.record.teams);
             let listed_teams = listed_of(teams);
-            let spec = if listed {
-                Spec::Listed(&listed_teams)
-            } else {
-                Spec::Cup { file, teams }
+            let spec = match &entered {
+                Some((cup, clubs)) => Spec::WorldCup { clubs, cup },
+                None if listed => Spec::Listed(&listed_teams),
+                None => Spec::Cup { file, teams },
             };
             advance(&FromRecord {
                 start: RecordStart::Cup(&start),

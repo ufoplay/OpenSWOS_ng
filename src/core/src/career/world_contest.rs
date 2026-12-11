@@ -30,7 +30,8 @@ use crate::competition::league::PlayError;
 use crate::competition::league_playoffs::PlayoffRules;
 use crate::competition::league_playoffs::season_end::SeasonEndState;
 use crate::competition::national_cups::{
-    CareerClub, CountryClubs, CupSeason, CupSlot, CupsError, league_cup_winner, plays,
+    CareerClub, CountryClubs, CupSeason, CupSlot, CupsError, NationalCup, enter, league_cup_winner,
+    plays,
 };
 use crate::competition::rules_library::{KnockoutSeason, Knockouts, Levels, RulesError};
 use crate::competition::running::RunningCompetition;
@@ -41,7 +42,7 @@ use crate::competition::world_playoff::{
     ContestCareer, EarlySeasons, LeagueEnd, LeagueEnded, LevelNames, PlayOff, PlayedHost,
     PlayoffState, RecordFacts, TableRow, career_season, final_table,
 };
-use crate::world::World;
+use crate::world::{CupRef, World};
 
 /// Why the career could not answer a contest's build as upstream's.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -118,21 +119,14 @@ fn club_country(world: &World, state: &CareerState) -> TeamFileNumber {
         .file_country(TeamFileNumber(state.club[0]))
 }
 
-/// Whether the career club plays the world's cup `index` this season (`WorldCups_Plays`): it is
-/// among its clubs, read in `world` over the career's state.
-///
-/// # Errors
-///
-/// [`CupsError`] for a cup's clubs past its data.
-pub(crate) fn plays_world_cup(
+/// `run` with the career's view of the world's cup `cup` (`entrants`' reads: its country's
+/// groups, this season's table, the career club).
+fn with_cup_season<T>(
     world: &World,
     state: &CareerState,
-    index: usize,
-) -> Result<bool, CupsError> {
-    let cups = world.national_cups();
-    let Some(cup) = cups.get(index) else {
-        return Ok(false);
-    };
+    cup: &NationalCup,
+    run: impl FnOnce(CountryClubs<'_>, &CupSeason<'_>, CareerClub) -> T,
+) -> T {
     let numbering = world.team_numbering();
     let table: Vec<i8> = state
         .scalars
@@ -141,9 +135,7 @@ pub(crate) fn plays_world_cup(
         .map(|offset| offset.cast_signed())
         .collect();
     let scalars = &state.scalars;
-    plays(
-        (cups, &state.world.cups),
-        index,
+    run(
         CountryClubs {
             groups: world.league_groups(cup.country),
             cup_clubs: None,
@@ -159,6 +151,50 @@ pub(crate) fn plays_world_cup(
             game: scalars.game_type,
         },
     )
+}
+
+/// Whether the career club plays the world's cup `index` this season (`WorldCups_Plays`): it is
+/// among its clubs, read in `world` over the career's state.
+///
+/// # Errors
+///
+/// [`CupsError`] for a cup's clubs past its data.
+pub(crate) fn plays_world_cup(
+    world: &World,
+    state: &CareerState,
+    index: usize,
+) -> Result<bool, CupsError> {
+    let cups = world.national_cups();
+    let Some(cup) = cups.get(index) else {
+        return Ok(false);
+    };
+    with_cup_season(world, state, cup, |clubs, season, career| {
+        plays((cups, &state.world.cups), index, clubs, season, career)
+    })
+}
+
+/// The world's cup of record `record`, its clubs this season written into its record
+/// (`WorldCups_Entrants`, upstream's `cup_of` the record): read in `world` over the career's
+/// state, kept with the career's cups ([`enter`]); none of a record no world's cup's.
+///
+/// # Errors
+///
+/// [`CupsError`] for a cup's clubs past its data.
+pub(crate) fn enter_world_cup<'w>(
+    world: &'w World,
+    state: &mut CareerState,
+    record: CupRef,
+) -> Result<Option<(&'w NationalCup, Vec<u16>)>, CupsError> {
+    let cups = world.national_cups();
+    let Some((index, cup)) = cups.iter().enumerate().find(|(_, cup)| cup.cup == record) else {
+        return Ok(None);
+    };
+    let mut kept = std::mem::take(&mut state.world.cups);
+    let entered = with_cup_season(world, state, cup, |clubs, season, career| {
+        enter((cups, &mut kept), index, clubs, season, career)
+    });
+    state.world.cups = kept;
+    Ok(Some((cup, entered?)))
 }
 
 /// The career as a contest's build reads it: the career, the competition in play another
@@ -423,16 +459,21 @@ impl<'c, 'w, 'p, F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>
         let (state, play, rng) = (&mut *self.state, &mut *self.world.play, &mut *self.rng);
         state.park_selected();
         let mut show = |_: &mut RunningCompetition, _| {};
-        with_cup_record(world, (cups[index].cup, self.world.pitch), |record| {
-            advance_from_record(
-                state,
-                (competition, tournament),
-                (record, play),
-                (results, international, game),
-                &mut show,
-                rng,
-            )
-        })
+        with_cup_record(
+            world,
+            state,
+            (cups[index].cup, self.world.pitch),
+            |state, record| {
+                advance_from_record(
+                    state,
+                    (competition, tournament),
+                    (record, play),
+                    (results, international, game),
+                    &mut show,
+                    rng,
+                )
+            },
+        )?
         .ok_or(ContestError::Record)??;
         state.restore_selected()?;
         Ok(())
@@ -546,7 +587,7 @@ mod tests {
     use crate::career::play_offs::tests::NoFiles;
     use crate::career::play_offs::tests::with_world;
     use crate::career::roster::tests::career;
-    use crate::fixture::package;
+    use crate::fixture::{package, package_of_cups};
     use crate::sim::Squads;
 
     /// `run` over a career contest of `state` in `world`.
@@ -603,6 +644,30 @@ mod tests {
         );
         state.world.session.knockout_names = None;
         assert_eq!(state, before);
+    }
+
+    #[test]
+    fn a_world_s_cup_s_record_lists_this_season_s_clubs() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let mut state = career();
+        let before = state.clone();
+        assert_eq!(
+            enter_world_cup(&world, &mut state, CupRef(0)),
+            Ok(None),
+            "no world's cup"
+        );
+        assert_eq!(state, before);
+        let world = World::from_package(&package_of_cups()).expect("a valid world");
+        let [cup] = world.national_cups() else {
+            panic!("one cup");
+        };
+        let entered = enter_world_cup(&world, &mut state, cup.cup).expect("entered");
+        assert_eq!(
+            entered,
+            Some((cup, cup.real.clone())),
+            "the first season's: its real list"
+        );
+        assert_ne!(state.world.cups, before.world.cups, "its clubs kept");
     }
 
     #[test]

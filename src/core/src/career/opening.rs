@@ -2,12 +2,14 @@
 //! their templates make them (upstream `InitCareer`'s copies of `_careerContests`' records: each
 //! its record's teams' list, the two counts the career keeps its qualifiers' records'), and the
 //! first season's clubs (the European cups' `.TMD`s' records, `LoadSomeEuroCup`: the world's
-//! `rules/europe.json` names each cup's file, which the assembled package holds).
+//! `rules/europe.json` names each cup's file, which the assembled package holds; in a world of
+//! league phases without it, their clubs, `Career_LoadWorldEuropeTmd`, M8 #6l14).
 
 use thiserror::Error;
 
 use super::init_career::CareerOpening;
 use super::state::{Contests, CupPick};
+use crate::competition::league_phase::CLUBS as LEAGUE_PHASE_CLUBS;
 use crate::sim::RECORD_LEN;
 use crate::world::{CompetitionRef, World};
 
@@ -20,19 +22,35 @@ pub enum OpeningError {
     /// A qualifier the career keeps a count of is no career contest's, or its record no cup's.
     #[error("the career's counted qualifier {0}: no cup's career contest")]
     Counted(String),
-    /// The world names no first season's clubs (no `rules/europe.json`).
-    #[error("the world names no first season's clubs (rules/europe.json)")]
+    /// The world names no first season's clubs (no `rules/europe.json`, no league phase).
+    #[error("the world names no first season's clubs (rules/europe.json, a league phase)")]
     NoFirstSeason,
+    /// A league phase of competition id `0` no career contest of its clubs plays (upstream's
+    /// own list is of its 36).
+    #[error("league phase {0}: no career contest of its {LEAGUE_PHASE_CLUBS} clubs plays it")]
+    LeaguePhase(u8),
     /// A first season's file the package does not hold (your copy of the game's).
     #[error("the first season's file {0} is not in the package (the assembled one holds it)")]
     NoFile(String),
 }
 
+/// A world's first season's clubs, the transfer market's pool's at a career's start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FirstSeason {
+    /// The European cups' files' records, in their files' order, as they are (`LoadSomeEuroCup`:
+    /// `rules/europe.json`'s files).
+    Records(Vec<[u8; RECORD_LEN]>),
+    /// The clubs of the world's league phases, in their lists' order (`Career_LoadWorldEuropeTmd`:
+    /// `World_LeaguePhaseCups`' lists, each its first 36), each's record its team file's as the
+    /// career loads it.
+    Clubs(Vec<u16>),
+}
+
 /// A world's career opening, as the career reads it ([`CareerOpening`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpeningData {
-    /// The first season's clubs' records, in their files' order.
-    first_season: Vec<[u8; RECORD_LEN]>,
+    /// The first season's clubs.
+    first_season: FirstSeason,
     /// The career contests' copies, as their templates.
     contests: Contests,
 }
@@ -123,16 +141,19 @@ pub fn template_contests(world: &World) -> Result<Contests, OpeningError> {
     })
 }
 
-/// The first season's clubs' records: each file the world names, in its order, its records as
-/// they are.
+/// The first season's clubs: each file the world names, in its order, its records as they are;
+/// else the world's league phases' clubs ([`league_phase_clubs`]).
 ///
 /// # Errors
 ///
-/// [`OpeningError::NoFirstSeason`], [`OpeningError::NoFile`].
-fn first_season(world: &World) -> Result<Vec<[u8; RECORD_LEN]>, OpeningError> {
-    let files = world
-        .first_season_files()
-        .ok_or(OpeningError::NoFirstSeason)?;
+/// [`OpeningError::NoFirstSeason`], [`OpeningError::NoFile`], [`OpeningError::LeaguePhase`].
+fn first_season(world: &World) -> Result<FirstSeason, OpeningError> {
+    let Some(files) = world.first_season_files() else {
+        if !world.league_phases().plays_any() {
+            return Err(OpeningError::NoFirstSeason);
+        }
+        return league_phase_clubs(world).map(FirstSeason::Clubs);
+    };
     let mut records = Vec::new();
     for first in files {
         let clubs = world
@@ -140,7 +161,38 @@ fn first_season(world: &World) -> Result<Vec<[u8; RECORD_LEN]>, OpeningError> {
             .ok_or_else(|| OpeningError::NoFile(first.file.clone()))?;
         records.extend_from_slice(clubs);
     }
-    Ok(records)
+    Ok(FirstSeason::Records(records))
+}
+
+/// The clubs of `world`'s league phases (upstream `World_LeaguePhaseCups`' records' lists): for
+/// each league phase's competition id, in their order, the first career contest playing it, the
+/// first 36 of its record's list.
+///
+/// # Errors
+///
+/// [`OpeningError::LeaguePhase`] for a league phase no career contest of 36 clubs plays.
+fn league_phase_clubs(world: &World) -> Result<Vec<u16>, OpeningError> {
+    let mut clubs = Vec::new();
+    for id in world.league_phases().ids() {
+        let seeds = world
+            .career()
+            .iter()
+            .filter_map(|contest| contest.competition)
+            .find(|&competition| world.header(competition).comp_id.byte() == id)
+            .and_then(|competition| match competition {
+                CompetitionRef::Cup(cup) => Some(&world.cup(cup).seeds),
+                CompetitionRef::Tournament(tournament) => Some(&world.tournament(tournament).seeds),
+                CompetitionRef::League(_) | CompetitionRef::Playoff(_) => None,
+            })
+            .and_then(|seeds| seeds.get(..LEAGUE_PHASE_CLUBS))
+            .ok_or(OpeningError::LeaguePhase(id))?;
+        clubs.extend(
+            seeds
+                .iter()
+                .map(|team| u16::from_be_bytes([team.file.0, team.ordinal.0])),
+        );
+    }
+    Ok(clubs)
 }
 
 #[cfg(test)]
@@ -212,7 +264,10 @@ mod tests {
         let opening = data.opening(CLUB, TICK);
         let bytes = eurocup();
         let (records, _) = bytes.as_chunks::<RECORD_LEN>();
-        assert_eq!(opening.first_season, records);
+        assert_eq!(
+            opening.first_season,
+            &FirstSeason::Records(records.to_vec())
+        );
         assert_eq!((opening.team, opening.tick), (CLUB, TICK));
         assert_eq!(
             OpeningData::of_world(&world_with(true, false)),
@@ -222,6 +277,47 @@ mod tests {
         assert_eq!(
             OpeningData::of_world(&world_with(false, true)),
             Err(OpeningError::NoFirstSeason)
+        );
+    }
+
+    /// The fixture world, its European Cup (competition id 0) a league phase's, its list of
+    /// `listed` clubs of England's file.
+    fn league_phase_world(listed: u8) -> World {
+        let seeds: Vec<String> = (0..listed)
+            .map(|ordinal| format!(r#"{{"country": 8, "ordinal": {ordinal}, "team": null}}"#))
+            .collect();
+        let list = format!(r#""team_seed_list": [{}]"#, seeds.join(", "));
+        let mut package = crate::fixture::package_with(&[(
+            "tournaments.json",
+            r#""team_seed_list": [{"country": "CN_ALBANIA", "ordinal": 0, "team": "TIRANA"}]"#,
+            &list,
+        )]);
+        package.rules.league_phases = Some(openswos_world_rules_resource::LeaguePhases {
+            contests: vec![openswos_world_rules_resource::PhaseContest {
+                competition: 0,
+                pots: 4,
+            }],
+            qualifying_ties: Vec::new(),
+        });
+        World::from_package(&package).expect("a valid world")
+    }
+
+    #[test]
+    fn a_world_of_league_phases_opens_with_their_clubs() {
+        let longest = u8::try_from(LEAGUE_PHASE_CLUBS).expect("a byte") + 1;
+        let data = OpeningData::of_world(&league_phase_world(longest)).expect("an opening");
+        let clubs = (0..LEAGUE_PHASE_CLUBS)
+            .map(|ordinal| u16::from_be_bytes([8, u8::try_from(ordinal).expect("a byte")]))
+            .collect();
+        assert_eq!(
+            data.opening(CLUB, TICK).first_season,
+            &FirstSeason::Clubs(clubs),
+            "each list's first 36"
+        );
+        let short = u8::try_from(LEAGUE_PHASE_CLUBS).expect("a byte") - 1;
+        assert_eq!(
+            OpeningData::of_world(&league_phase_world(short)),
+            Err(OpeningError::LeaguePhase(0))
         );
     }
 }

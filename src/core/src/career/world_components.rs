@@ -272,14 +272,6 @@ impl<X> CareerComponents for WorldComponents<'_, X> {
         parts.states = Default::default();
     }
 
-    /// None here: a world's own first season's clubs are the caller's opening's
-    /// ([`CareerOpening::first_season`](super::init_career::CareerOpening::first_season): its
-    /// league phases' clubs' records as their team files hold them,
-    /// `Career_LoadWorldEuropeTmd`), appended as the European cups' are.
-    fn own_first_season(&mut self, _: &mut CareerState) -> bool {
-        false
-    }
-
     fn stage_titles(&self, state: &CareerState) -> i16 {
         let wins = state
             .world
@@ -401,15 +393,14 @@ mod tests {
     fn no_stage_title_without_a_play_off() {
         let world = World::from_package(&package()).expect("a valid world");
         let params = CareerParams::default();
-        let mut state = career();
-        let mut components = WorldComponents {
+        let state = career();
+        let components = WorldComponents {
             world: &world,
             params: &params,
             settings: settings(None),
             extras: &NoExtras,
         };
         assert_eq!(components.stage_titles(&state), 0);
-        assert!(!components.own_first_season(&mut state));
     }
 
     #[test]

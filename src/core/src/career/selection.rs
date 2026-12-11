@@ -19,6 +19,7 @@ use openswos_rng::Rng;
 use super::match_stats::Game;
 use super::state::CareerState;
 use super::team_file::{TeamFileError, TeamFiles, TeamReader, load_team_file};
+use crate::competition::national_cups::NationalCup;
 use crate::sim::RECORD_LEN;
 
 /// The teams the competitions' selection holds (`SELECTED_TEAMS_MAX`).
@@ -69,6 +70,15 @@ const DIVISION_COUNT: u16 = 0x8885;
 pub enum Spec<'a> {
     /// The record's listed teams (`spec[7]` not none): as many as it counts.
     Listed(&'a [u16]),
+    /// A world's cup's record (`spec[7]` not none, `WorldCups_Entrants`): its season's clubs
+    /// listed in its stead, its bracket past them padded once they are placed
+    /// ([`padded`](crate::competition::national_cups::padded)).
+    WorldCup {
+        /// Its season's clubs.
+        clubs: &'a [u16],
+        /// The cup.
+        cup: &'a NationalCup,
+    },
     /// A league's division (`spec[7]` none, a league): its team file's clubs of the division,
     /// as many as the division counts (`(int8)spec[13 + division * 6]`).
     Division {
@@ -194,7 +204,9 @@ pub fn select_teams<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     rng: &mut Rng,
 ) -> Result<Vec<u16>, SelectionError> {
     match spec {
-        Spec::Listed(teams) => listed(state, reader, teams, selecting),
+        Spec::Listed(teams) | Spec::WorldCup { clubs: teams, .. } => {
+            listed(state, reader, teams, selecting)
+        }
         Spec::Division {
             file,
             division,
@@ -472,6 +484,7 @@ mod tests {
     use crate::career::roster::tests::{career, fixed, numbering};
     use crate::career::state::HeldTeam;
     use crate::competition::team_pool::TeamPools;
+    use crate::fixture::national_cup;
 
     /// Whether `held` is a selected team's place.
     fn is_selected(held: Option<HeldTeam>) -> bool {
@@ -622,6 +635,40 @@ mod tests {
             let selected: Vec<u16> = state.teams.selected.iter().map(number_of).collect();
             assert_eq!(selected, [0x2A09, 0x0E02]);
             assert!(is_selected(state.cached_team(0x0E02, false)));
+        });
+    }
+
+    #[test]
+    fn a_world_s_cup_s_clubs_are_selected_as_listed_ones() {
+        with(None, |reader, world| {
+            let teams = [0x0E02, 0x0E20];
+            let cup = national_cup(2, 4);
+            let mut listed = state();
+            let mut entered = state();
+            let as_listed = select_teams(
+                &mut listed,
+                (reader, world),
+                Spec::Listed(&teams),
+                LOADED,
+                &mut fixed(0),
+            )
+            .expect("selected");
+            let as_entered = select_teams(
+                &mut entered,
+                (reader, world),
+                Spec::WorldCup {
+                    clubs: &teams,
+                    cup: &cup,
+                },
+                LOADED,
+                &mut fixed(0),
+            )
+            .expect("selected");
+            assert_eq!(
+                as_entered, as_listed,
+                "its clubs only: the bracket padded later"
+            );
+            assert_eq!(entered, listed);
         });
     }
 

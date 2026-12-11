@@ -11,14 +11,14 @@ use super::from_record::{FromRecord, Held, RecordPlay, RecordStart};
 use super::match_stats::Game;
 use super::play_offs::progress;
 use super::pool::{self, PoolError};
-use super::selection::{Selecting, SelectionError, select_teams};
+use super::selection::{Selecting, SelectionError, Spec, select_teams};
 use super::slots::{CareerSlot, SlotError};
 use super::state::{CareerState, CareerStateError};
 use super::state_hooks::{StateHooks, StateHost};
 use super::team_file::TeamFiles;
 use crate::competition::cup::{StartError as CupStartError, start_cup};
 use crate::competition::league::{StartError as LeagueStartError, start_division};
-use crate::competition::national_cups::NationalCup;
+use crate::competition::national_cups::{NationalCup, padded};
 use crate::competition::running::RunningCompetition;
 use crate::competition::tournament::{
     StartError as TournamentStartError, TournamentState, start_tournament,
@@ -192,6 +192,9 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 _ => tournament.set_team(place, bytes),
             }
         }
+        if let Spec::WorldCup { cup, .. } = start.record.spec {
+            padded(competition, cup);
+        }
         pool::apply_all(state, game)?;
     }
     let held = Held::new(state, false);
@@ -260,14 +263,14 @@ pub(crate) mod tests {
     use crate::career::auto_advance::tests::{NO_PHASES, Quiet};
     use crate::career::calendar::KEY_CACHE_LEN;
     use crate::career::roster::tests::{career, numbering};
-    use crate::career::selection::{SelectionWorld, Spec, WEIGHTS};
+    use crate::career::selection::{SelectionWorld, WEIGHTS};
     use crate::career::team_file::TeamReader;
     use crate::competition::cup::{NoComponents, WorldKnockout};
     use crate::competition::schedule::Schedules;
     use crate::competition::slot::{SLOT_LEN, SlotBuffer};
     use crate::competition::start::Pitch;
     use crate::competition::team_pool::TeamPools;
-    use crate::fixture::package;
+    use crate::fixture::{national_cup, package};
     use crate::sim::RECORD_LEN;
     use crate::world::{Source, World};
 
@@ -531,6 +534,43 @@ pub(crate) mod tests {
         assert_ne!(
             state.scalars.team_selection_key_cache, unselected.scalars.team_selection_key_cache,
             "its days in the calendar"
+        );
+    }
+
+    #[test]
+    fn a_world_s_cup_s_bracket_past_its_clubs_is_its_first_s() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let resolved = play_off(&world);
+        let start = resolved.start(Pitch::Seasonal);
+        let teams = u8::try_from(start.record.teams).expect("teams");
+        let mut state = empty_slots();
+        let club = [state.club[0], state.club[1]];
+        let clubs = [u16::from_be_bytes(club)];
+        let cup = national_cup(1, teams);
+        let listed = FromRecord {
+            start: RecordStart::Cup(&start),
+            spec: Spec::Listed(&clubs),
+            comp_id: start.record.comp_id,
+        };
+        assert!(
+            set(&mut state.clone(), CareerSlot::Secondary, &listed, false).is_err(),
+            "a bracket of no teams past its listed one"
+        );
+        let record = FromRecord {
+            spec: Spec::WorldCup {
+                clubs: &clubs,
+                cup: &cup,
+            },
+            ..listed
+        };
+        set(&mut state, CareerSlot::Secondary, &record, false).expect("the cup set");
+        let stored = CareerSlot::Secondary
+            .buffer(&state)
+            .expect("the slot")
+            .competition();
+        assert!(
+            (0..usize::from(teams)).all(|place| stored.cup_team(place) == club),
+            "its places past its club its club"
         );
     }
 

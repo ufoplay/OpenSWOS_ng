@@ -30,6 +30,7 @@ use crate::competition::cup::{CupStart, StartError as CupStartError, start_cup};
 use crate::competition::league::split::Split;
 use crate::competition::league::{DivisionStart, StartError as LeagueStartError, start_division};
 use crate::competition::league_phase::PhaseContests;
+use crate::competition::national_cups::padded;
 use crate::competition::running::{RunningCompetition, TeamBytes};
 use crate::competition::schedule::{Schedule, Schedules};
 use crate::competition::start::LoadedTeam;
@@ -347,6 +348,9 @@ pub fn advance_from_record<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
             RecordStart::Tournament(_) => tournament.set_team(place, bytes),
             RecordStart::Division(_) => competition.set_league_team(place, bytes),
         }
+    }
+    if let Spec::WorldCup { cup, .. } = record.spec {
+        padded(competition, cup);
     }
     pool::apply_settled(state, game)?;
     let held = Held::new(state, running.career);

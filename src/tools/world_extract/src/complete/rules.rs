@@ -12,7 +12,7 @@ use openswos_oracle::tables::{
 use openswos_team_json_resource::TeamJsonDocument;
 use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{
-    Benches, Calendar, CompetitionClasses, CountryDetails, CupPrizes, Draws, Finance,
+    Benches, Calendar, CompetitionClasses, CountryDetails, CupPrizes, Draws, EuropeanEnd, Finance,
     FinanceSettings, Fixtures, LeagueSplits, MatchRules, NationalSeasons, RuleSettings, Rules,
     RulesFile, Season, SeasonEnd, SecondFile, StoppageEra, Strings, TeamFiles, TodaysName,
     TodaysNames,
@@ -37,6 +37,15 @@ use crate::schedules::schedules;
 /// The year World 2026-27's first season starts (upstream src/world.c
 /// `kFirstYear[WORLD_2627]`: a `static` table the oracle cannot link).
 pub(crate) const FIRST_YEAR_2627: u16 = 2026;
+
+/// World 2026-27's European cups: its league phases' records, its career index's first three
+/// (upstream `kWorld2627LeaguePhases`, `_euroCupCopy`'s, `_cupWinnersCupCopy`'s, `_uefaCupCopy`'s
+/// contests).
+const EUROPEAN_CUPS: [&str; 3] = [
+    "_uefaChampionsLeague",
+    "_uefaEuropaLeague",
+    "_uefaConferenceLeague",
+];
 
 /// Whether a world's tournaments may have odd-sized groups: yes, in every world but 96/97
 /// (upstream diy_competition.c `InitDIYLeagueFromRecord` refuses them in 96/97 alone).
@@ -272,8 +281,13 @@ pub(super) fn world_2627(
                 // Its other confederations' cups take the Copa's place (conti_season.c
                 // `Conti_ReplacesCopa`).
                 copa: None,
-                // Its European cups play league phases, its components' (league_phase.c).
-                european: None,
+                // Its European cups play league phases (league_phase.c), their qualification the
+                // components'; the original's seed groups are still drawn (upstream's compiled
+                // tables, the same in every world: `Career_PrepareEuropeanCupQualificationState`).
+                european: base_end.european.as_ref().map(|base| EuropeanEnd {
+                    cups: EUROPEAN_CUPS.map(|cup| SymbolId(cup.to_owned())).to_vec(),
+                    seeds: base.seeds.clone(),
+                }),
                 // Its finals' qualifiers as `base`'s (upstream's compiled lists, which name 96/97's
                 // copies: the world keeps them).
                 championship: base_end.championship.clone(),
@@ -1045,8 +1059,15 @@ mod tests {
         let end = &rules.season.as_ref().expect("its season").end;
         assert_eq!(
             (&end.european, &end.championship, &end.world_cup),
-            (&None, &None, &Some(base_finals())),
-            "its own European cups, the base's finals"
+            (
+                &Some(EuropeanEnd {
+                    cups: EUROPEAN_CUPS.map(id).to_vec(),
+                    seeds: Vec::new(),
+                }),
+                &None,
+                &Some(base_finals())
+            ),
+            "its own European cups, the base's seed groups and finals"
         );
         let fixtures = rules.fixtures.expect("fixtures");
         assert!(fixtures.odd_tournament_groups);
