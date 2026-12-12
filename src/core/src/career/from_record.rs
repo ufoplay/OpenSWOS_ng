@@ -33,7 +33,7 @@ use crate::competition::league::{DivisionStart, StartError as LeagueStartError, 
 use crate::competition::league_phase::PhaseContests;
 use crate::competition::national_cups::padded;
 use crate::competition::running::{RunningCompetition, TeamBytes};
-use crate::competition::schedule::{Schedule, Schedules};
+use crate::competition::schedule::{RoundRobin, Schedules};
 use crate::competition::start::LoadedTeam;
 use crate::competition::table::{TableTeams, TeamNumbers};
 use crate::competition::tournament::{
@@ -158,7 +158,7 @@ pub struct RecordPlay<'a, F, S> {
     /// The world's round robins (a division's start).
     pub schedules: &'a Schedules,
     /// The round robin of a league's groups of a size.
-    pub schedule: &'a dyn Fn(u8) -> Option<Schedule>,
+    pub schedule: RoundRobin<'a>,
     /// The world's splits.
     pub splits: &'a [Split],
     /// The contests the world plays as league phases.

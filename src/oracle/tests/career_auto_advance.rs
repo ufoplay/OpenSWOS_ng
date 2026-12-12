@@ -329,7 +329,7 @@ fn world_1996_97s_leagues_auto_advance_as_upstream_s() {
         let running = running(index);
         let mut our_tournament = TournamentState::from_image(&state_image);
         let mut their_state = Box::new(state_image);
-        let schedule = |size: u8| world.schedules().of(competition, size).cloned();
+        let schedule = |running: &RunningCompetition| world.round_robin(running).cloned();
         let loader = england.loader();
         for advance in 0..ADVANCES {
             let what = format!("{id} {division}, advance {advance}");
@@ -337,7 +337,7 @@ fn world_1996_97s_leagues_auto_advance_as_upstream_s() {
             let mut hooks = NoComponents;
             let names_of = name_of(&names);
             let mut play = Play {
-                schedule: &schedule as &dyn Fn(u8) -> Option<Schedule>,
+                schedule: &schedule,
                 splits: world.splits(),
                 phases: NO_PHASES,
                 host: &mut host,
@@ -595,7 +595,7 @@ fn world_1996_97s_knockouts_auto_advance_as_upstream_s() {
         let running = running(index);
         let mut our_tournament = TournamentState::default();
         let mut their_state = Box::new([0; STATE_LEN]);
-        let schedule = |_: u8| -> Option<Schedule> { None };
+        let schedule = |_: &RunningCompetition| -> Option<Schedule> { None };
         let cup_loader = loader(&teams, &career_team);
         for advance in 0..ADVANCES {
             if ours.competition_finished() != 0 {
@@ -606,7 +606,7 @@ fn world_1996_97s_knockouts_auto_advance_as_upstream_s() {
             let mut hooks = NoComponents;
             let no_names = |_: i32| -> Option<Vec<u8>> { None };
             let mut play = Play {
-                schedule: &schedule as &dyn Fn(u8) -> Option<Schedule>,
+                schedule: &schedule,
                 splits: world.splits(),
                 phases: NO_PHASES,
                 host: &mut host,
@@ -717,8 +717,7 @@ fn world_1996_97s_tournaments_auto_advance_as_upstream_s() {
             .unwrap_or_else(|error| panic!("{id}: {error:?}"));
         let (mut our_tournament, mut ours, mut rng) = (both.state, both.competition, both.rng);
         let start = both.resolved.start(Pitch::Seasonal);
-        let competition = tournament.competition;
-        let schedule = |size: u8| world.schedules().of(competition, size).cloned();
+        let schedule = |running: &RunningCompetition| world.round_robin(running).cloned();
         let variant = variant(index);
         oracle.set_simulation(&variant.oracle_session(&england, &records));
         let mut simulation = Simulation::new(
@@ -750,7 +749,7 @@ fn world_1996_97s_tournaments_auto_advance_as_upstream_s() {
             let mut hooks = NoComponents;
             let names_of = name_of(&names);
             let mut play = Play {
-                schedule: &schedule as &dyn Fn(u8) -> Option<Schedule>,
+                schedule: &schedule,
                 splits: &[],
                 phases: NO_PHASES,
                 host: &mut host,

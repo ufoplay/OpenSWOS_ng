@@ -33,7 +33,7 @@ use crate::competition::league_phase::CLUBS as PHASE_CLUBS;
 use crate::competition::league_phase::{PhaseContests, all_played};
 use crate::competition::results::Played;
 use crate::competition::running::{RunningCompetition, STANDINGS_ROWS, TeamBytes};
-use crate::competition::schedule::Schedule;
+use crate::competition::schedule::RoundRobin;
 use crate::competition::slot::SlotBuffer;
 use crate::competition::tournament::{Advance, StageRules, TournamentState, next_stage};
 use crate::played::selector::{MatchAsked, MatchPlayer, Selector};
@@ -88,7 +88,7 @@ impl MatchPlayer for Simulated {
 /// is its play-offs' rebuild's ([`PlayOffs::rebuild`](super::PlayOffs::rebuild)).
 pub struct DayPlay<'a> {
     /// The round robin of a league's groups of a size (the world's, or the competition's own).
-    pub schedule: &'a dyn Fn(u8) -> Option<Schedule>,
+    pub schedule: RoundRobin<'a>,
     /// The world's splits.
     pub splits: &'a [Split],
     /// The contests the world plays as league phases.
@@ -698,7 +698,7 @@ pub(super) mod tests {
     use super::super::{DECIDED, DayMatch, PLAYED};
     use super::*;
     use crate::career::auto_advance::tests::{
-        HomeWins, NO_PHASES, Quiet, TWO_KNOCKOUTS_TEAMS, schedules, started, two_knockouts,
+        HomeWins, NO_PHASES, Quiet, TWO_KNOCKOUTS_TEAMS, by_size, schedules, started, two_knockouts,
     };
     use crate::career::calendar::{KEY_CACHE_LEN, build};
     use crate::career::cup_record::HeardMatch;
@@ -945,7 +945,7 @@ pub(super) mod tests {
         call: impl FnOnce(&mut DayPlay<'_>, &mut Counted, &mut R) -> T,
     ) -> (T, usize) {
         let schedules: Schedules = schedules();
-        let schedule = |size: u8| schedules.of_size(size).cloned();
+        let schedule = by_size(&schedules);
         let mut host = Quiet;
         let mut hooks = NoComponents;
         let none = |_: &RunningCompetition| false;

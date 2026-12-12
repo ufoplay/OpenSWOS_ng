@@ -130,7 +130,7 @@ fn flow_on_ours(ours: &mut Ours<'_, '_>, call: SeasonFlowCall) -> Result<(), Flo
         records: &Base,
         several: SEVERAL,
     };
-    let schedule = |size: u8| WORLD.schedules().of_size(size).cloned();
+    let schedule = |competition: &RunningCompetition| WORLD.round_robin(competition).cloned();
     let none = |_: &RunningCompetition| false;
     let mut play = DayPlay {
         schedule: &schedule,

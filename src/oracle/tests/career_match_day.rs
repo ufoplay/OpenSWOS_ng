@@ -318,7 +318,7 @@ fn day_on_ours(
         money: &mut money,
         rules,
     };
-    let schedule = |size: u8| WORLD.schedules().of_size(size).cloned();
+    let schedule = |competition: &RunningCompetition| WORLD.round_robin(competition).cloned();
     let none = |_: &RunningCompetition| false;
     let mut play = DayPlay {
         schedule: &schedule,
@@ -684,7 +684,7 @@ fn play_match_on_ours(
         money: &mut money,
         rules,
     };
-    let schedule = |size: u8| WORLD.schedules().of_size(size).cloned();
+    let schedule = |competition: &RunningCompetition| WORLD.round_robin(competition).cloned();
     let none = |_: &RunningCompetition| false;
     let mut play = DayPlay {
         schedule: &schedule,

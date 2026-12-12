@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::competition::running::RunningCompetition;
 use crate::world::CompetitionRef;
 
 /// A match of a round robin: its two clubs, by their places among the clubs that play it.
@@ -69,6 +70,10 @@ impl Schedule {
     }
 }
 
+/// The round robin a running competition's groups play, the world's
+/// ([`World::round_robin`](crate::world::World::round_robin)).
+pub type RoundRobin<'a> = &'a dyn Fn(&RunningCompetition) -> Option<Schedule>;
+
 /// The world's round robins: one of each size it plays, and those some competitions play
 /// instead of their size's.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -93,6 +98,11 @@ impl Schedules {
     #[must_use]
     pub fn of_size(&self, teams: u8) -> Option<&Schedule> {
         self.sizes.get(&teams)
+    }
+
+    /// The competitions that play their own round robin.
+    pub(crate) fn own(&self) -> impl Iterator<Item = CompetitionRef> + '_ {
+        self.own.keys().copied()
     }
 
     /// The round robin `competition` plays with `teams` clubs (upstream
@@ -154,6 +164,7 @@ mod tests {
             "its size's"
         );
         assert!(schedules.of(cup, 3).is_none(), "its own is of 2 clubs");
+        assert_eq!(schedules.own().collect::<Vec<_>>(), [cup]);
         assert!(schedules.of(league, 5).is_none(), "no size of 5");
     }
 }

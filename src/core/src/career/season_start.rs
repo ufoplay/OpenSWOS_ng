@@ -332,7 +332,7 @@ pub(crate) mod tests {
             second_file: no_second as fn(u8) -> Option<u8>,
         };
         let schedules = Schedules::default();
-        let schedule = |_: u8| None;
+        let schedule = |_: &RunningCompetition| None;
         let mut host = Quiet;
         let mut hooks = NoComponents;
         let mut play = RecordPlay {

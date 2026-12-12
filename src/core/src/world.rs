@@ -71,7 +71,8 @@ use crate::competition::league::split::Split;
 use crate::competition::league_phase::PhaseContests;
 use crate::competition::league_playoffs::PlayoffRules;
 use crate::competition::national_cups::NationalCup;
-use crate::competition::schedule::Schedules;
+use crate::competition::running::RunningCompetition;
+use crate::competition::schedule::{Schedule, Schedules};
 use crate::competition::tournament::OwnDraw;
 use crate::competition::uefa_access::CUPS;
 use crate::competition::uefa_coef::{CoefWorld, UefaSeeds};
@@ -459,6 +460,22 @@ impl World {
             .iter()
             .find(|&&(competition, _)| self.header(competition).comp_id.byte() == comp_id)
             .map_or(Class::Other, |&(_, class)| class)
+    }
+
+    /// The round robin the groups of `competition`, running, play (upstream
+    /// `getCurrentFixtureTeamPtrs`): its record's own, by its id, when the world gives it one
+    /// (the European Championships'), else its groups' size's; none without one of their size.
+    #[must_use]
+    pub fn round_robin(&self, competition: &RunningCompetition) -> Option<&Schedule> {
+        let teams = u8::try_from(competition.total_matches_in_round()).ok()?;
+        let own = self
+            .schedules
+            .own()
+            .find(|&own| self.header(own).comp_id.byte() == competition.comp_id());
+        match own {
+            Some(own) => self.schedules.of(own, teams),
+            None => self.schedules.of_size(teams),
+        }
     }
 
     /// Whether `competition`, played from `source`, is a national teams' competition: its

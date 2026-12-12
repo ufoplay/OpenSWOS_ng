@@ -8,6 +8,7 @@ use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_competitions_json_resource::{Continent, SymbolId};
 use openswos_core::World;
 use openswos_core::career::season_end::division_playoff;
+use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::schedule::{Pair, Schedule};
 use openswos_core::world::{CompetitionRef, GroupEntry, LeagueLink, TableContent};
 
@@ -16,6 +17,9 @@ const FIRST_SCHEDULE: u8 = 2;
 
 /// The largest (`_fixtureSchedule24Teams`).
 const LAST_SCHEDULE: u8 = 24;
+
+/// An id of no competition of the world's.
+const NO_COMPETITION: u8 = 255;
 
 /// The European Championships' groups' clubs.
 const EURO_GROUP: u8 = 4;
@@ -331,5 +335,18 @@ fn its_rules_are_upstreams_compiled_tables() {
         Some(Pair { home: 0, away: 1 }),
         "`_fixtureSchedule4Teams`"
     );
+    // A running competition's, by its record's id and its groups' size.
+    let mut running = RunningCompetition::default();
+    running.set_total_matches_in_round(i16::from(EURO_GROUP));
+    running.set_comp_id(world.header(euro).comp_id.byte());
+    assert_eq!(
+        world.round_robin(&running),
+        schedules.of(euro, EURO_GROUP),
+        "the Championships' own"
+    );
+    running.set_comp_id(NO_COMPETITION);
+    assert_eq!(world.round_robin(&running), schedules.of_size(EURO_GROUP));
+    running.set_total_matches_in_round(i16::from(LAST_SCHEDULE) + 1);
+    assert_eq!(world.round_robin(&running), None, "none of its size");
     assert!(!world.odd_tournament_groups());
 }

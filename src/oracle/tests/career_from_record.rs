@@ -376,7 +376,7 @@ fn check(env: &mut Env<'_>, case: &Case<'_>) -> bool {
         tournament_weights: &weights.tournament,
         second_file: |_: u8| None,
     };
-    let schedule = |size: u8| world.schedules().of_size(size).cloned();
+    let schedule = |competition: &RunningCompetition| world.round_robin(competition).cloned();
     let splits: Vec<Split> = case
         .splits
         .iter()

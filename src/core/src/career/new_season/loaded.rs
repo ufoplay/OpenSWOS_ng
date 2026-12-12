@@ -231,8 +231,7 @@ pub fn restore_qualifiers<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     if !played {
         return Ok(false);
     }
-    let size = u8::try_from(competition.total_matches_in_round()).ok();
-    let schedule = size.and_then(|size| (play.schedule)(size));
+    let schedule = (play.schedule)(competition);
     let rules = LeagueRules {
         schedule: schedule.as_ref(),
         splits: play.splits,

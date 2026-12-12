@@ -35,7 +35,7 @@ use crate::competition::league::{
 use crate::competition::league_phase::PhaseContests;
 use crate::competition::results::MatchResults;
 use crate::competition::running::{RunningCompetition, TeamBytes};
-use crate::competition::schedule::Schedule;
+use crate::competition::schedule::{RoundRobin, Schedule};
 use crate::competition::start::LoadedTeam;
 use crate::competition::table::TableTeams;
 use crate::competition::tournament::{
@@ -193,7 +193,7 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> CareerSquads for Simulation<'_, L> 
 /// names and loads, the cups' hooks, the stages' rules.
 pub struct Play<'a, N> {
     /// The round robin of a league's groups of a size (the world's, or the competition's own).
-    pub schedule: &'a dyn Fn(u8) -> Option<Schedule>,
+    pub schedule: RoundRobin<'a>,
     /// The world's splits.
     pub splits: &'a [Split],
     /// The contests the world plays as league phases.
@@ -547,10 +547,9 @@ fn league_rules<'r>(
     }
 }
 
-/// The round robin of `competition`'s groups' size, as `play` gives it.
+/// The round robin of `competition`'s groups, as `play` gives it.
 fn schedule_of<N>(competition: &RunningCompetition, play: &Play<'_, N>) -> Option<Schedule> {
-    let size = u8::try_from(competition.total_matches_in_round()).ok();
-    size.and_then(|size| (play.schedule)(size))
+    (play.schedule)(competition)
 }
 
 /// The league's menu shown (`ShowDiyLeaguesTournamentMenu`: its table sorted first,
@@ -1179,6 +1178,16 @@ pub(crate) mod tests {
         Ok(shown)
     }
 
+    /// Each running competition's round robin, its groups' size's of `schedules`.
+    pub(crate) fn by_size(
+        schedules: &Schedules,
+    ) -> impl Fn(&RunningCompetition) -> Option<Schedule> + '_ {
+        |competition| {
+            let size = u8::try_from(competition.total_matches_in_round()).ok()?;
+            schedules.of_size(size).cloned()
+        }
+    }
+
     /// The tests' teams' names.
     type Names = fn(i32) -> Option<Vec<u8>>;
 
@@ -1186,7 +1195,7 @@ pub(crate) mod tests {
     /// names and loads, no cup's components, the reset names.
     fn with_play<T>(run: impl FnOnce(&mut Play<'_, Names>) -> T) -> T {
         let schedules = schedules();
-        let schedule = |size: u8| schedules.of_size(size).cloned();
+        let schedule = by_size(&schedules);
         let mut host = Quiet;
         let mut hooks = NoComponents;
         let mut play = Play {

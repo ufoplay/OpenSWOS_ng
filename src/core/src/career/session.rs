@@ -354,7 +354,7 @@ pub fn next_match<F: TeamFiles + TeamExtras>(
     };
     let second = second_file_of(world.world);
     let selection = selection_of(world.world, &second);
-    let schedule = |size: u8| world.world.schedules().of_size(size).cloned();
+    let schedule = |competition: &RunningCompetition| world.world.round_robin(competition).cloned();
     let components = world.components();
     let (mut host, mut hooks) = (components, components);
     let mut offs_play = RecordPlay {
@@ -670,7 +670,7 @@ fn with_record_play<F: TeamFiles + TeamExtras, T>(
     let reader = reader_of(world);
     let second = second_file_of(world.world);
     let selection = selection_of(world.world, &second);
-    let schedule = |size: u8| world.world.schedules().of_size(size).cloned();
+    let schedule = |competition: &RunningCompetition| world.world.round_robin(competition).cloned();
     let components = world.components();
     let (mut host, mut hooks) = (components, components);
     let mut play = RecordPlay {
@@ -694,7 +694,7 @@ fn with_day_play<F: TeamExtras, T>(
     world: &CareerWorld<'_, F>,
     run: impl FnOnce(&mut DayPlay<'_>) -> T,
 ) -> T {
-    let schedule = |size: u8| world.world.schedules().of_size(size).cloned();
+    let schedule = |competition: &RunningCompetition| world.world.round_robin(competition).cloned();
     let friendly = |competition: &RunningCompetition| world.national.is_friendly(competition);
     let tour = |competition: &RunningCompetition| world.national.is_tour(competition);
     let components = world.components();

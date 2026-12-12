@@ -50,8 +50,7 @@ pub(super) fn sort<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     advancing: &mut Advancing<'_, '_, F, S, R>,
 ) -> Result<(), SeasonEndError> {
     let competition = &mut *advancing.competition;
-    let size = u8::try_from(competition.total_matches_in_round()).ok();
-    let schedule = size.and_then(|size| (advancing.play.schedule)(size));
+    let schedule = (advancing.play.schedule)(competition);
     let rules = LeagueRules {
         schedule: schedule.as_ref(),
         splits: advancing.play.splits,

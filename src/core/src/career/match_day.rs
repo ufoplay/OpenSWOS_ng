@@ -435,10 +435,9 @@ struct Day<'m, 'a, R> {
 }
 
 impl<R: CareerSquads> Day<'_, '_, R> {
-    /// The round robin of `competition`'s groups' size.
+    /// The round robin of `competition`'s groups.
     fn schedule(&self, competition: &RunningCompetition) -> Option<Schedule> {
-        let size = u8::try_from(competition.total_matches_in_round()).ok();
-        size.and_then(|size| (self.play.schedule)(size))
+        (self.play.schedule)(competition)
     }
 
     /// The career's records of `game`: heard ([`ClubRecords::match_heard`]), the club's record

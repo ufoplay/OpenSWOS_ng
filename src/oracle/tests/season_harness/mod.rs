@@ -688,7 +688,7 @@ fn play_with<T>(
         tournament_weights: &weights.tournament,
         second_file: no_second_file as fn(u8) -> Option<u8>,
     };
-    let schedule = |size: u8| world.schedules().of_size(size).cloned();
+    let schedule = |competition: &RunningCompetition| world.round_robin(competition).cloned();
     let mut host = Quiet;
     let mut hooks = NoComponents;
     let mut play = RecordPlay {
