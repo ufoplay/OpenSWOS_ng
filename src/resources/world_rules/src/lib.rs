@@ -64,7 +64,7 @@ pub use national_cups::{NationalCup, NationalCups};
 pub use national_seasons::{
     ContinentalCompetitions, GroupedCompetitions, NationalCycle, NationalFriendlies,
     NationalRegion, NationalSeasons, PICKS, Pick, PickList, PickMark, QualifyingCount,
-    RegionCompetitions, RegionQualifying, WorldCupQualifying,
+    RegionCompetitions, RegionQualifying, RegionTour, WorldCupQualifying,
 };
 pub use rules::{Rules, RulesError, RulesFileKind};
 pub use season::{

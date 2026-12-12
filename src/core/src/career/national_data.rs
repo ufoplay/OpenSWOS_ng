@@ -15,7 +15,7 @@ use super::national::NationalTeam;
 use super::national_cycles::NationalCycles;
 use super::national_season::{
     ContinentalPicks, DrawnContest, Friendlies, GROUPS, GroupedPicks, Groups, NationalWorld, Picks,
-    QualifyingTeams, Region, RegionPicks, RegionQualifying, WorldCupQualifying,
+    QualifyingTeams, Region, RegionPicks, RegionQualifying, RegionTour, WorldCupQualifying,
 };
 use super::new_season::{CYCLES, KIND_SEASONS, NationalTables};
 use super::state::CupPick;
@@ -91,8 +91,8 @@ pub struct NationalData {
     qualifications: Vec<RegionQualifying>,
     /// The friendly, the invitation tournament, the tour.
     friendlies: [DrawnContest; 3],
-    /// The regions a tour is of.
-    tours: Vec<u8>,
+    /// The tours one is drawn among.
+    tours: Vec<RegionTour>,
     /// The friendly's competition's id (its record's `compId`).
     friendly_comp_id: u8,
     /// The tour's competition's id (its record's `compId`).
@@ -204,7 +204,14 @@ impl NationalData {
                 resolver.drawn(&friendlies.invitation)?,
                 resolver.drawn(&friendlies.tour)?,
             ],
-            tours: friendlies.tours.iter().map(|file| file.0).collect(),
+            tours: friendlies
+                .tours
+                .iter()
+                .map(|tour| RegionTour {
+                    file: tour.file.0,
+                    name: tour.name.as_bytes().to_vec(),
+                })
+                .collect(),
             friendly_comp_id: world
                 .header(resolver.record(&friendlies.friendly)?)
                 .comp_id

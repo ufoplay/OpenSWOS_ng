@@ -46,6 +46,20 @@ impl HeldNames {
         })
     }
 
+    /// A career contest's copy's names: its record's table `names`
+    /// ([`of_table`](Self::of_table)), the first the copy's own `name` when the career gave it
+    /// one (a tour's).
+    #[must_use]
+    pub fn of_copy(names: &[NameBytes], name: Option<&[u8]>) -> Option<Self> {
+        match name {
+            Some(long) => Some(Self {
+                long: long.to_vec(),
+                short: names.get(1).cloned().flatten(),
+            }),
+            None => Self::of_table(names),
+        }
+    }
+
     /// A built record's names, `long` and `short` (upstream's `name[0]`, `name[1]`).
     #[must_use]
     pub fn of_pair(long: &str, short: &str) -> Self {
@@ -187,6 +201,14 @@ mod tests {
         assert_eq!(single.short, None);
         assert_eq!(HeldNames::of_table(&[None, Some(b"C.".to_vec())]), None);
         assert_eq!(HeldNames::of_table(&[]), None);
+        // A copy the career names: its short name its record's still.
+        let copy = [None, Some(b"TOUR".to_vec())];
+        assert_eq!(
+            HeldNames::of_copy(&copy, Some(b"ASIAN TOUR")),
+            Some(HeldNames::of_pair("ASIAN TOUR", "TOUR"))
+        );
+        assert_eq!(HeldNames::of_copy(&copy, None), None);
+        assert_eq!(HeldNames::of_copy(&table, None), Some(names.clone()));
         let pair = HeldNames::of_pair("TIE", "T.");
         assert_eq!(
             (pair.long, pair.short),

@@ -502,12 +502,30 @@
     "invitation": "_invitationTournamentCopy",
     "tour": "_tourCopy",
     "tours": [
-      80,
-      81,
-      82,
-      83,
-      84,
-      85
+      {
+        "file": 80,
+        "name": "EUROPEAN TOUR"
+      },
+      {
+        "file": 81,
+        "name": "AFRICAN TOUR"
+      },
+      {
+        "file": 82,
+        "name": "SOUTH AMERICAN TOUR"
+      },
+      {
+        "file": 83,
+        "name": "NORTH AMERICAN TOUR"
+      },
+      {
+        "file": 84,
+        "name": "ASIAN TOUR"
+      },
+      {
+        "file": 85,
+        "name": "OCEANIA TOUR"
+      }
     ]
   },
   "cycles": [

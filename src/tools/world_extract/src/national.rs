@@ -18,7 +18,7 @@ use openswos_oracle::tables::CompiledNational;
 use openswos_world_rules_resource::{
     ContinentalCompetitions, GroupedCompetitions, NationalCycle, NationalFriendlies,
     NationalRegion, NationalSeasons, PICKS, Pick, PickList, PickMark, QualifyingCount,
-    RegionCompetitions, RegionQualifying, WorldCupQualifying,
+    RegionCompetitions, RegionQualifying, RegionTour, WorldCupQualifying,
 };
 
 use crate::error::ExtractError;
@@ -78,8 +78,8 @@ const QUALIFICATIONS: [(&str, u8, QualifyingCount); 5] = [
 /// (`setupFriendlyCupTeams`, `setupInvitationTournamentTeams`, `setupTourCupTeams`).
 const FRIENDLIES: [&str; 3] = ["_friendlyCopy", "_invitationTournamentCopy", "_tourCopy"];
 
-/// The regions a tour is of, in the order of the tours' names (`_tourStringTable`: the
-/// European, African, South American, North American, Asian and Oceania tours).
+/// The regions a tour is of, in the order of the tours' names (`_tourStringTable`: the draw's
+/// region is its first file's, `randRegion + 0x50`).
 const TOURS: [u8; 6] = [0x50, 0x51, 0x52, 0x53, 0x54, 0x55];
 
 /// A list's saved ids of the marks (upstream's oracle's: the end -1, the division's mark -2,
@@ -223,7 +223,14 @@ pub(crate) fn national(
             friendly,
             invitation,
             tour,
-            tours: TOURS.map(TeamFileNumber).to_vec(),
+            tours: TOURS
+                .into_iter()
+                .zip(&compiled.tours)
+                .map(|(file, name)| RegionTour {
+                    file: TeamFileNumber(file),
+                    name: name.clone(),
+                })
+                .collect(),
         },
         cycles: compiled
             .cycles

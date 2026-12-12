@@ -1272,6 +1272,7 @@ pub(crate) fn national() -> CompiledNational {
             championship_groups: tables.championship_groups,
             kinds,
             cycles,
+            tours: tables.tours,
         }
     }
 }

@@ -26,7 +26,7 @@ pub type PickList = [Pick; PICKS];
 ///   "regions": [{"file": 80, "season_kinds": [64, 128], "competitions": {"grouped": {…}}}],
 ///   "world_cup": {"file": 80, "groups": ["_worldCupQualifyingGroup1Copy"], "regions": []},
 ///   "friendlies": {"friendly": "_friendlyCopy", "invitation": "_invitationTournamentCopy",
-///                  "tour": "_tourCopy", "tours": [80, 81, 82, 83, 84, 85]},
+///                  "tour": "_tourCopy", "tours": [{"file": 80, "name": "EUROPEAN TOUR"}]},
 ///   "cycles": [{"world_cup": null, "championship": 20485}]
 /// }
 /// ```
@@ -179,8 +179,7 @@ pub enum QualifyingCount {
 }
 
 /// The friendlies: the friendly's, the invitation tournament's and the tour's career contests'
-/// copies, the regions a tour is of (their national teams' files, in the order of the tours'
-/// names: `_tourStringTable`).
+/// copies, the tours one is drawn among (`_tourStringTable`'s order).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NationalFriendlies {
@@ -190,8 +189,18 @@ pub struct NationalFriendlies {
     pub invitation: SymbolId,
     /// The tour's copy.
     pub tour: SymbolId,
-    /// The regions a tour is of.
-    pub tours: Vec<TeamFileNumber>,
+    /// The tours one is drawn among.
+    pub tours: Vec<RegionTour>,
+}
+
+/// A region's tour: its national teams' file, the name the tour's copy is given for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegionTour {
+    /// The region's national teams' file.
+    pub file: TeamFileNumber,
+    /// Its name (upstream `_tourStringTable`'s).
+    pub name: String,
 }
 
 /// A cycle's qualifying teams: the World Cup's (none: upstream's -1) and the championship's.
@@ -233,7 +242,8 @@ mod tests {
               {{"file": 85, "contest": "_oceaniaCopy", "teams": "hosts"}},
               {{"file": 82, "contest": "_southCopy", "teams": "record"}}]}},
             "friendlies": {{"friendly": "_friendlyCopy", "invitation": "_inviteCopy",
-              "tour": "_tourCopy", "tours": [80, 81]}},
+              "tour": "_tourCopy", "tours": [{{"file": 80, "name": "EUROPEAN TOUR"}},
+                {{"file": 81, "name": "AFRICAN TOUR"}}]}},
             "cycles": [{{"world_cup": null, "championship": 20485}},
               {{"world_cup": 20480, "championship": 1}}]}}"#
         );
@@ -267,6 +277,13 @@ mod tests {
             panic!("two cycles");
         };
         assert_eq!(first.world_cup, None);
+        let [_, africa] = seasons.friendlies.tours.as_slice() else {
+            panic!("two tours");
+        };
+        assert_eq!(
+            (africa.file, africa.name.as_str()),
+            (TeamFileNumber(81), "AFRICAN TOUR")
+        );
         let written = write(&seasons);
         let again: NationalSeasons = read(&written).expect("written");
         assert_eq!(again, seasons);

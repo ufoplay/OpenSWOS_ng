@@ -448,8 +448,9 @@ upstream's result in every world it runs in:
 - the Euro qualifying draw placing the coach's team in 7 of its 8 groups
   (career_season.c:1284-1341);
 - an odd career league refused (0x1313);
-- a record whose name table has no first name named with the default division name: the
-  tour's is PREMIER DIVISION (diy_competition.c `comp_name_table`, M5 #4b2);
+- a record whose name table has no first name named with the default division name
+  (diy_competition.c `comp_name_table`, M5 #4b2): the tour's is PREMIER DIVISION until a
+  national coach's season names its copy after the region drawn (`setupTourCupTeams`);
 - the gate wrapping at 16 bits (career_status.c:1370);
 - the seed tables shuffled in place, which makes them career state, saved;
 - a cup primary played through the league path (career_season.c:1666-1680);

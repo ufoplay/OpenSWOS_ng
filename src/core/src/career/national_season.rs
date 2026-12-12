@@ -225,8 +225,28 @@ pub struct DrawnContest {
     pub teams: i8,
 }
 
-/// The friendlies: the friendly, the invitation tournament, the tour and the regions a tour is
-/// of (their national teams' files, in the order of the tours' names: `_tourStringTable`).
+/// A region's tour: the region's national teams' file, its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegionTour {
+    /// The region's national teams' file.
+    pub file: u8,
+    /// The name the tour's copy is given (upstream `_tourStringTable`'s).
+    pub name: Vec<u8>,
+}
+
+/// The name a national coach's season gives its tour's copy (upstream's pointer in the copy,
+/// `_tourCopy`'s `name[0]`, which no save keeps): the contest, by its index in the career index,
+/// and the name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TourName {
+    /// The tour's contest.
+    pub contest: u8,
+    /// Its name.
+    pub name: Vec<u8>,
+}
+
+/// The friendlies: the friendly, the invitation tournament, the tour and the tours one is drawn
+/// among.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Friendlies<'a> {
     /// The friendly (`_friendlyCopy`).
@@ -235,8 +255,8 @@ pub struct Friendlies<'a> {
     pub invitation: DrawnContest,
     /// The tour (`_tourCopy`).
     pub tour: DrawnContest,
-    /// The regions a tour is of.
-    pub tours: &'a [u8],
+    /// The tours one is drawn among, in upstream's `_tourStringTable`'s order.
+    pub tours: &'a [RegionTour],
 }
 
 /// What a national coach's season reads of the world.
@@ -256,9 +276,7 @@ pub struct NationalWorld<'a> {
     pub cycles: Option<NationalCycles<'a>>,
 }
 
-/// The season set up: the tour's region, by its index among the world's tours (its name the
-/// world's of that index; upstream points the tour's copy's name at it, which the save does not
-/// keep).
+/// The season set up: the tour's region, by its index among the world's tours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NationalSeason {
     /// The tour's region.
@@ -889,8 +907,8 @@ fn championship_groups<F: TeamFiles>(
 /// The friendlies' teams (`setupFriendlyCupTeams`, `setupInvitationTournamentTeams`,
 /// `setupTourCupTeams`): the coach's team the first of each; the friendly's and the invitation
 /// tournament's others drawn within his team's average price's band ([`draw_teams`]); the tour's
-/// region drawn by the first generator among the world's, its others of the region, within the
-/// tour's prices.
+/// region drawn by the first generator among the world's, its copy named after it
+/// ([`TourName`]), its others of the region, within the tour's prices.
 fn friendlies(
     state: &mut CareerState,
     world: &NationalWorld<'_>,
@@ -921,10 +939,14 @@ fn friendlies(
     )?;
     let tours = u32::try_from(cups.tours.len()).expect("few tours");
     let tour = usize::try_from((u32::from(rng.rand()) * tours) >> DRAW_SHIFT).expect("a tour");
-    let region = *cups.tours.get(tour).ok_or(NationalSeasonError::NoTour)?;
+    let region = cups.tours.get(tour).ok_or(NationalSeasonError::NoTour)?;
+    state.world.session.tour = Some(TourName {
+        contest: cups.tour.index,
+        name: region.name.clone(),
+    });
     draw_teams(
         contests,
-        (cups.tour, TOUR_PRICES, Some(region)),
+        (cups.tour, TOUR_PRICES, Some(region.file)),
         (national, team),
         rng,
     )?;
@@ -1408,6 +1430,12 @@ mod tests {
         assert_eq!(contests.pick_list[0], CupPick::Contest(22));
     }
 
+    /// The other region's tour.
+    static OTHER_S_TOUR: [RegionTour; 1] = [RegionTour {
+        file: OTHER,
+        name: Vec::new(),
+    }];
+
     /// A world of the grouped region and another: groups of 2 (the last 2), the other's
     /// qualifications, the friendly (31), the invitation (32), the tour (33), each of the coach's
     /// team alone, tours of the other region.
@@ -1437,7 +1465,7 @@ mod tests {
                     index: 33,
                     teams: 1,
                 },
-                tours: &[OTHER],
+                tours: &OTHER_S_TOUR,
             },
             cycles: None,
         }
@@ -1765,6 +1793,11 @@ mod tests {
             skill: 40,
         }));
         let mut world = world(&regions, &[], &national);
+        let tours = [
+            (GROUPED, b"THE GROUPED TOUR".to_vec()),
+            (OTHER, b"THE OTHER TOUR".to_vec()),
+        ]
+        .map(|(file, name)| RegionTour { file, name });
         world.friendlies = Friendlies {
             friendly: DrawnContest {
                 index: 31,
@@ -1778,7 +1811,7 @@ mod tests {
                 index: 33,
                 teams: 3,
             },
-            tours: &[GROUPED, OTHER],
+            tours: &tours,
         };
         let mut state = career();
         let coach = u16::from_be_bytes([OTHER, 9]);
@@ -1806,8 +1839,13 @@ mod tests {
         assert!(!friendly.contains(&0x5103), "{friendly:x?}");
         assert_eq!(teams(32)[0], coach);
         assert_ne!(teams(32)[1], coach);
-        // The tour's: of its region.
+        // The tour's: of its region, named after it.
         let region = [GROUPED, OTHER][season.tour];
+        let named = TourName {
+            contest: 33,
+            name: tours[season.tour].name.clone(),
+        };
+        assert_eq!(state.world.session.tour, Some(named));
         let tour = teams(33);
         assert_eq!(tour[0], coach);
         assert!(
@@ -1844,7 +1882,11 @@ mod tests {
             index: 33,
             teams: 2,
         };
-        world.friendlies.tours = &[GROUPED];
+        let tours = [RegionTour {
+            file: GROUPED,
+            name: Vec::new(),
+        }];
+        world.friendlies.tours = &tours;
         for seed in 0..16 {
             let mut state = career();
             state.contests.team_lists = vec![vec![0; 8]; 34];

@@ -11,6 +11,7 @@ use openswos_world_rules_resource::{ContestNames, FinanceSettings};
 
 use super::init_career::CareerComponents;
 use super::national_cycles::GroupCopies;
+use super::national_season::TourName;
 use super::params::CareerParams;
 use super::record_lines::write_record_lines;
 use super::retired_rows::SlotNames;
@@ -76,6 +77,9 @@ pub struct WorldSession {
     pub national_groups: GroupCopies,
     /// The names of the contests the career's slots hold (upstream's held pointers'
     /// `comp_name_table`), which a slot's retired calendar rows keep.
+    /// The name the national coach's season gave its tour's copy, none before one
+    /// (`_tourCopy`'s `name[0]`).
+    pub tour: Option<TourName>,
     pub slot_names: SlotNames,
 }
 

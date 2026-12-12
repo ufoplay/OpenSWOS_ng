@@ -107,6 +107,7 @@ mod tests {
                 championship_groups: [0; 8],
                 kinds: Vec::new(),
                 cycles: Vec::new(),
+                tours: Default::default(),
             },
             world_cup: record(vec![[24, 6, 4]], vec![0, 20], 2),
             championship: record(vec![[8, 2, 4], [4, 0, 4]], vec![0, 0, 20, 20, 0, 0], 2),

@@ -27,11 +27,12 @@ use openswos_core::career::national_cycles::NationalCycles;
 use openswos_core::career::national_data::NationalData;
 use openswos_core::career::national_season::{
     ContinentalPicks, DrawnContest, Friendlies, GROUPS, GroupedPicks, Groups, NationalSeasonError,
-    NationalWorld, Picks, QualifyingTeams, Region, RegionPicks, RegionQualifying,
+    NationalWorld, Picks, QualifyingTeams, Region, RegionPicks, RegionQualifying, RegionTour,
     WorldCupQualifying, restore_pick_list, set_up_season,
 };
 use openswos_core::career::state::{CareerState, Contests, CupPick, Markets, SeasonTotals, Teams};
 use openswos_core::career::team_file::{TeamFiles, TeamReader};
+use openswos_core::career::world_components::WorldSession;
 use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::competition::value::VALUED_PLAYERS;
 use openswos_core::sim::{CAREER_RECORD_LEN, MatchTeam, RECORD_LEN};
@@ -382,6 +383,10 @@ fn the_world_s_national_seasons_are_upstream_s() {
         .collect();
     let drawn = &national[..usize::from(tables.drawn)];
     let [friendly, invitation, tour] = world.friendlies;
+    let tours = REGIONS.map(|file| RegionTour {
+        file,
+        name: tables.tours[usize::from(file - EUROPE)].as_bytes().to_vec(),
+    });
     let expected = NationalWorld {
         national: drawn,
         regions: &world.regions,
@@ -394,7 +399,7 @@ fn the_world_s_national_seasons_are_upstream_s() {
             friendly,
             invitation,
             tour,
-            tours: &REGIONS,
+            tours: &tours,
         },
         cycles: None,
     };
@@ -557,7 +562,19 @@ fn season_case(
         ours.scalars.seed_2 = seed;
         ours.scalars.rand_xor_index_2 = xor_index;
         ours.scalars.rand_xor_key_2 = xor_key;
-        let groups = std::mem::take(&mut ours.world.session.national_groups);
+        let session = std::mem::take(&mut ours.world.session);
+        let WorldSession {
+            national_groups: groups,
+            tour,
+            ..
+        } = session;
+        let region = upstream.ok().flatten().expect("the tour's region");
+        let tours = data.world().friendlies.tours;
+        prop_assert_eq!(
+            tour.map(|tour| tour.name),
+            Some(tours[region].name.clone()),
+            "the tour's name"
+        );
         prop_assert_eq!(
             !groups.is_empty(),
             cycles.is_some() && groups_filled(&state.scalars),

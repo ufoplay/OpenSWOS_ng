@@ -2575,7 +2575,7 @@ pub(crate) fn national_tables() -> crate::career::NationalTables {
     let ids = |table: [*mut data::Competition; 5]| table.map(|pointer| pick_id(pointer, &entries));
     let groups =
         |table: [*mut data::Competition; 8]| table.map(|pointer| pick_id(pointer, &entries));
-    // SAFETY: plain reads of tables the lock's holder owns.
+    // SAFETY: plain reads of tables the lock's holder owns; a tour's name is a compiled string.
     unsafe {
         let picks = vec![
             ids(data::_cupPickListEuropeWorldCupFriendly),
@@ -2615,11 +2615,14 @@ pub(crate) fn national_tables() -> crate::career::NationalTables {
             ids(data::_cupPickOceaniaOceaniaCupFinalist),
             ids(data::_cupPickOceaniaOceaniaCupNonFinalist),
             ids(data::_cupPickOceaniaOceaniaCupFriendly),
+        let names = data::_tourStringTable;
+        let tours = names.map(|name| CStr::from_ptr(name).to_string_lossy().into_owned());
             ids(data::_cupPickOceaniaInviteFriendly),
         ];
         let [drawn] = imports::_natTeamsRandLimit2;
         crate::career::NationalTables {
             picks,
+            tours,
             world_groups: groups(data::_worldCupQualifyingGroupsTable),
             championship_groups: groups(data::_ecQualifyingGroupsTable),
             drawn,

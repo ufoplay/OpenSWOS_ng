@@ -815,7 +815,12 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         states.slot_state_b(),
         states.slot_state_c(),
     ];
-    let names = HeldNames::of_table(world.names(placed.competition));
+    // A national coach's tour's copy: its name the region's the season drew.
+    let tour = state.world.session.tour.as_ref();
+    let tour_name = tour
+        .filter(|tour| placed.contest == Some(usize::from(tour.contest)))
+        .map(|tour| tour.name.clone());
+    let names = HeldNames::of_copy(world.names(placed.competition), tour_name.as_deref());
     let mut start = |record: &FromRecord<'_>,
                      state: &mut CareerState,
                      playing: (&mut RunningCompetition, &mut TournamentState),
@@ -917,6 +922,9 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 .and_then(|contest| state.world.session.national_groups.get(&contest));
             if let Some(&rules) = filled {
                 resolved = resolved.with_group(rules);
+            }
+            if let Some(name) = tour_name {
+                resolved = resolved.with_name(name);
             }
             let start_of = resolved.start(pitch);
             let [teams, ..] = start_of

@@ -129,7 +129,8 @@ pub type ContestRecords = (Vec<Vec<u8>>, [u8; 2], [i32; 5]);
 /// regions' competitions' lists (Europe's eight in `setCupPickList_Europe`'s order, then South
 /// America's, Africa's, Asia's, North America's and Oceania's six each in
 /// `setCupPickListCommon`'s), the World Cup's and the European Championship's qualifying groups,
-/// the national teams the friendlies are drawn among (`_natTeamsRandLimit2`).
+/// the national teams the friendlies are drawn among (`_natTeamsRandLimit2`), the tours' names
+/// (`_tourStringTable`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NationalTables {
     /// The regions' competitions' lists.
@@ -140,6 +141,8 @@ pub struct NationalTables {
     pub championship_groups: [i32; 8],
     /// The national teams drawn among.
     pub drawn: u16,
+    /// The tours' names, by the regions' files from 0x50.
+    pub tours: [String; 6],
 }
 
 /// A competition's teams selected: the competition under way and the tournament's state after.

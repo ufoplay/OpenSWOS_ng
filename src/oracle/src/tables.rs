@@ -635,6 +635,8 @@ pub struct CompiledNational {
     /// Each cycle's World Cup's qualifying team and championship's
     /// (`_seasonCycleNationalFlagsA`, `…B`).
     pub cycles: Vec<(i16, u16)>,
+    /// The tours' names, by the regions' files from 0x50 (`_tourStringTable`).
+    pub tours: [String; 6],
 }
 
 /// A national coach's seasons as upstream compiles them.

@@ -139,6 +139,14 @@ impl WorldDivision {
         self
     }
 
+    /// The division named `name` in its record's stead (a career copy's name, which the career
+    /// sets: upstream's copy's `name[0]`).
+    #[must_use]
+    pub fn with_name(mut self, name: Vec<u8>) -> Self {
+        self.name = Some(name);
+        self
+    }
+
     /// What [`start_division`](super::start_division) takes for it, on the session's `pitch`.
     #[must_use]
     pub fn start(&self, pitch: Pitch) -> DivisionStart<'_> {
@@ -180,6 +188,19 @@ mod tests {
         division: usize,
     ) -> Result<WorldDivision, ResolveError> {
         WorldDivision::resolve(world, competition(world, id), source, division)
+    }
+
+    #[test]
+    fn a_copy_s_name_is_the_career_s() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let division =
+            resolved(&world, "_albanianLeague", Source::CareerCopy, 0).expect("resolved");
+        let named = division.clone().with_name(b"AFRICAN TOUR".to_vec());
+        assert_eq!(
+            named.start(Pitch::Seasonal).name,
+            Some(&b"AFRICAN TOUR"[..])
+        );
+        assert_eq!(named.record, division.record, "the record its own");
     }
 
     #[test]
