@@ -3,7 +3,7 @@
 //! (`national_offer`), accepted at its end (`at_hub`; a sacked manager's first offer too), his
 //! squad called up (`national_callups`), on both sides, compared.
 
-use openswos_core::career::autopilot::{OfferRow, national_call_ups, offer_row, take_offer};
+use openswos_core::career::autopilot::{OfferRow, consider_offers, national_call_ups, take_offer};
 use openswos_core::career::job_offers::{self, JobOfferError, Queue};
 use openswos_core::career::state::CareerState;
 use openswos_core::career::team_file::team_pointer;
@@ -74,14 +74,8 @@ fn consider_on_ours(
     params: &CareerParams,
     rows: &mut Vec<OfferRow>,
 ) -> Result<(), JobOfferError> {
-    let reader = ours.play.reader;
-    job_offers::fill_names(&mut ours.state, reader)?;
-    while let Some(row) = offer_row(&ours.state, false)? {
-        team_pointer(&mut ours.state, reader, row.team)?;
-        job_offers::show(&mut ours.state, params, (row.team, row.funds))?;
-        rows.push(row);
-    }
-    job_offers::remove_withdrawn(&mut ours.state)
+    *rows = consider_offers(&mut ours.state, ours.play.reader, params)?;
+    Ok(())
 }
 
 /// Which offer is accepted at a season's end's hub.

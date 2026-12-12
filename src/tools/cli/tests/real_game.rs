@@ -94,6 +94,7 @@ fn a_club_s_season_is_played_reported_and_saved() {
             .expect("no setting changed"),
         settings: CareerSettings::of_world(game.data.world()),
         exact: false,
+        national_job: false,
     };
     let mut career = play(&game, &options).expect("a season played");
     assert_eq!(career.ending, Ending::Seasons);
@@ -175,6 +176,7 @@ fn a_career_loaded_exactly_plays_on_as_it_would_have() {
             .expect("no setting changed"),
         settings: CareerSettings::of_world(game.data.world()),
         exact: true,
+        national_job: false,
     };
     let mut ends = Vec::new();
     let mut straight = play_saving(&game, &options, &mut |ended, saving| {
@@ -253,6 +255,7 @@ fn a_career_s_last_season_retires_its_manager() {
             .expect("no setting changed"),
         settings: CareerSettings::of_world(game.data.world()),
         exact: false,
+        national_job: false,
     };
     let career = play(&game, &options).expect("a career played");
     assert_eq!(career.ending, Ending::Retired);

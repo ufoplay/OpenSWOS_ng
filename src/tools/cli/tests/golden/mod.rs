@@ -51,6 +51,7 @@ pub fn golden_career(world: &Path, country: &str, club: &str) {
             .expect("no setting changed"),
         settings: CareerSettings::of_world(game.data.world()),
         exact: false,
+        national_job: false,
     };
     let mut career = play(&game, &options).unwrap_or_else(|error| panic!("{id}: {error}"));
     assert_eq!(

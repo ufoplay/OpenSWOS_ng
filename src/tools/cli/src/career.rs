@@ -11,7 +11,8 @@ use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_career_save_resource::{CareerSave, ExactContinuation};
 use openswos_core::career::auto_advance::{Show, Shown};
 use openswos_core::career::autopilot::{
-    Autopilot, HubAction, club_simulated, hub_action, pinned_generators, take_offer,
+    Autopilot, HubAction, club_simulated, consider_offers, hub_action, national_call_ups,
+    pinned_generators, take_offer,
 };
 use openswos_core::career::career_start::{load_user_tactics, seed_by_clock};
 use openswos_core::career::chairman::ChairmanMessage;
@@ -19,6 +20,7 @@ use openswos_core::career::continue_career::retire;
 use openswos_core::career::europe::EuropeanSeeds;
 use openswos_core::career::european_entries::Entrants;
 use openswos_core::career::from_record::Loads;
+use openswos_core::career::job_offers::generate::TestNationalJob;
 use openswos_core::career::match_stats;
 use openswos_core::career::new_season::loaded::Loaded;
 use openswos_core::career::new_season::primary_country;
@@ -94,6 +96,10 @@ pub struct CareerOptions {
     /// Whether its save keeps, and a save loaded gives back, the career's random state and
     /// clocks (upstream's `[career] exact_continuation`), so that it plays on exactly.
     pub exact: bool,
+    /// Whether the manager's own national team offers him its job as soon as offers come, and he
+    /// takes it: the test switch of upstream's golden national coaches' careers
+    /// (`SWOS_TEST_NATIONAL_JOB`), not the game's.
+    pub national_job: bool,
 }
 
 /// What the chairman told the manager, in turn: each message and the season it came in.
@@ -193,6 +199,7 @@ pub fn play_saving(
     at_end: &mut AtSeasonEnd<'_>,
 ) -> Result<Career, CliError> {
     let files = game.files();
+    let national_job = options.national_job.then(TestNationalJob::default);
     let world = CareerWorld {
         world: game.data.world(),
         params: &game.params,
@@ -202,7 +209,7 @@ pub fn play_saving(
         files: &files,
         pitch: options.game.pitch,
         several: SEVERAL,
-        test_national: None,
+        test_national: national_job.as_ref(),
     };
     let mut seeds = EuropeanSeeds::of_world(world.world).ok_or(CliError::NoSeeds)?;
     // The game's own formations whatever upstream's CPU tactics option says: its career's
@@ -280,6 +287,7 @@ pub fn play_saving(
         counted,
         seasons: 0,
         sackings: 0,
+        national_offer: NationalOffer::default(),
         said,
         country: primary_country(&state, world.world, fallback),
     };
@@ -356,6 +364,20 @@ struct Run<'a, 'f> {
     at_end: &'a mut AtSeasonEnd<'f>,
 }
 
+/// How far the national team's offer of upstream's golden national coaches' careers is
+/// (`SWOS_TEST_NATIONAL_JOB`): each step the autopilot's once (its `considered`,
+/// `s_nationalTaken`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum NationalOffer {
+    /// Not seen yet.
+    #[default]
+    Awaited,
+    /// Considered at the season's hub.
+    Considered,
+    /// Accepted at the season's end's hub.
+    Accepted,
+}
+
 /// The career's hubs as the autopilot plays them: the season's competitions in play, the
 /// country of a career of no club, the seasons ended, the sackings, the chairman's messages,
 /// the primary competition's country.
@@ -371,6 +393,8 @@ struct Hubs {
     seasons: usize,
     /// The sackings.
     sackings: usize,
+    /// How far the golden careers' national team's offer is.
+    national_offer: NationalOffer,
     /// The chairman's messages.
     said: Vec<Said>,
     /// The country of the competition the primary slot plays, as the season started.
@@ -397,7 +421,13 @@ impl Hubs {
             club_simulated(parts.state);
             let played = session::played_of(parts.state, world.world, &self.season)
                 .map_err(SessionError::from)?;
-            match hub_action(parts.state, world.params) {
+            let action = hub_action(parts.state, world.params);
+            if matches!(action, HubAction::NextMatch | HubAction::FinishSeason)
+                && self.national_coach_at_hub(parts, world)?
+            {
+                continue;
+            }
+            match action {
                 HubAction::NextMatch => {
                     session::next_match(parts, world, (&played, &mut Autopilot))?;
                     let rng = &mut *parts.rng;
@@ -421,13 +451,7 @@ impl Hubs {
                     if self.season_ended(parts, run)? && self.seasons >= options.seasons {
                         return Ok(Ending::Seasons);
                     }
-                    let reader = TeamReader {
-                        files: world.files,
-                        numbering: world.world.team_numbering(),
-                        game: match_stats::Game::Career,
-                        auto_advance: false,
-                    };
-                    take_offer(parts.state, &reader)?;
+                    take_offer(parts.state, &reader_of(world))?;
                 }
                 HubAction::ContinueCareer => {
                     let ended = self.season_ended(parts, run)?;
@@ -436,6 +460,13 @@ impl Hubs {
                     }
                     if ended && self.seasons >= options.seasons {
                         return Ok(Ending::Seasons);
+                    }
+                    if self.national_offer != NationalOffer::Accepted
+                        && national_job_offered(parts.state, world)
+                    {
+                        self.national_offer = NationalOffer::Accepted;
+                        take_offer(parts.state, &reader_of(world))?;
+                        continue;
                     }
                     self.counted = false;
                     let mut season_end = WorldSeasonEnd {
@@ -458,6 +489,26 @@ impl Hubs {
             }
         }
         Err(CliError::Runaway(days))
+    }
+
+    /// What the autopilot does at the season's hub before its action, for a national coach or
+    /// the one the golden careers make (`national_offer`, `national_callups`): his nation's
+    /// offer considered, his squad short of its places called up. Whether the hub comes again.
+    fn national_coach_at_hub<F: TeamFiles + TeamExtras + PoolSources>(
+        &mut self,
+        parts: &mut CareerParts<'_, '_>,
+        world: &CareerWorld<'_, F>,
+    ) -> Result<bool, CliError> {
+        let reader = reader_of(world);
+        if self.national_offer == NationalOffer::Awaited && national_job_offered(parts.state, world)
+        {
+            self.national_offer = NationalOffer::Considered;
+            consider_offers(parts.state, &reader, world.params)?;
+            return Ok(true);
+        }
+        let tactics = parts.results.session.tactics;
+        let called_up = national_call_ups(parts.state, (&reader, world.world), tactics)?;
+        Ok(called_up != 0)
     }
 
     /// The season whose end's hub the career is at counted, once, `run`'s season's end done with
@@ -489,6 +540,25 @@ impl Hubs {
             message,
         }));
     }
+}
+
+/// The reader of a career's hub's teams: `world`'s files, no automatic advance running.
+fn reader_of<'a, F>(world: &CareerWorld<'a, F>) -> TeamReader<'a, F> {
+    TeamReader {
+        files: world.files,
+        numbering: world.world.team_numbering(),
+        game: match_stats::Game::Career,
+        auto_advance: false,
+    }
+}
+
+/// Whether a club's coach of a golden national coach's career (`world`'s switch on) has job
+/// offers.
+fn national_job_offered<F>(state: &CareerState, world: &CareerWorld<'_, F>) -> bool {
+    let scalars = &state.scalars;
+    world.test_national.is_some()
+        && scalars.is_national_selector == 0
+        && (scalars.num_new_job_offers != 0 || scalars.num_job_offers != 0)
 }
 
 /// The results of a career's matches: the session's tactics `tactics` and their formations'

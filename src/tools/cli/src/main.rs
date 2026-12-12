@@ -101,6 +101,11 @@ struct CareerArgs {
     /// `[career] exact_continuation`).
     #[arg(long)]
     exact: bool,
+    /// The manager's own national team offers him its job as soon as offers come, and he takes
+    /// it: the test switch of upstream's golden national coaches' careers
+    /// (`SWOS_TEST_NATIONAL_JOB`).
+    #[arg(long)]
+    national_job: bool,
     /// The seasons to play: the career stops at the last one's end.
     #[arg(long, default_value_t = 1)]
     seasons: usize,
@@ -290,6 +295,7 @@ fn career(args: &CareerArgs) -> Result<(), ArgsError> {
         mod_rules,
         settings: CareerSettings::changed(world, &args.settings).map_err(CliError::from)?,
         exact: args.exact,
+        national_job: args.national_job,
     };
     let mut career = play_saving(&game, &options, &mut |ended, saving| {
         args.save_seasons.as_ref().map_or(Ok(()), |folder| {

@@ -2,6 +2,7 @@
 
 use openswos_career_save_resource::CareerSaveError;
 use openswos_core::Invalid;
+use openswos_core::career::call_up::CallUpError;
 use openswos_core::career::career_start::CareerStartError;
 use openswos_core::career::job_offers::JobOfferError;
 use openswos_core::career::national_data::NationalDataError;
@@ -68,6 +69,9 @@ pub enum CliError {
     /// A sacked manager's next job refused.
     #[error("the job offers: {0}")]
     JobOffer(#[from] JobOfferError),
+    /// A national squad's call-ups refused.
+    #[error("the call-ups: {0}")]
+    CallUp(#[from] CallUpError),
     /// The manager's retirement refused.
     #[error("the retirement: {0}")]
     Retirement(#[from] CareerStartError),

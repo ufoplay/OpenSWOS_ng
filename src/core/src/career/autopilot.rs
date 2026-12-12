@@ -15,7 +15,7 @@ use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_tac_resource::TeamTactics;
 
 use super::call_up::{CallUpError, Picked, add_picked, may_call_up};
-use super::job_offers::{JobOfferError, Queue, accept, fill_names, listed, remove_withdrawn};
+use super::job_offers::{JobOfferError, Queue, accept, fill_names, listed, remove_withdrawn, show};
 use super::params::CareerParams;
 use super::state::CareerState;
 use super::team_file::{TeamFiles, TeamReader, peek_file, peek_in, team_pointer};
@@ -181,6 +181,31 @@ pub fn offer_row(state: &CareerState, season_end: bool) -> Result<Option<OfferRo
                 funds,
             })
     }))
+}
+
+/// The job offers considered at the season's hub (upstream's autopilot at `national_offer`, JOB
+/// OFFERS, then at `JobOffersInit`): the new offers' names filled ([`fill_names`]), each one it
+/// opens ([`offer_row`]) shown, its club's team read ([`show`]), the withdrawn ones removed
+/// ([`remove_withdrawn`]): none accepted, which the season's end's hub alone lets. The offers it
+/// opened, in turn.
+///
+/// # Errors
+///
+/// A [`JobOfferError`]; the state is left part changed.
+pub fn consider_offers<F: TeamFiles>(
+    state: &mut CareerState,
+    reader: &TeamReader<'_, F>,
+    params: &CareerParams,
+) -> Result<Vec<OfferRow>, JobOfferError> {
+    fill_names(state, reader)?;
+    let mut opened = Vec::new();
+    while let Some(row) = offer_row(state, false)? {
+        team_pointer(state, reader, row.team)?;
+        show(state, params, (row.team, row.funds))?;
+        opened.push(row);
+    }
+    remove_withdrawn(state)?;
+    Ok(opened)
 }
 
 /// The first job offered taken at the season's end's hub (upstream's autopilot at `at_hub`, JOB
@@ -469,6 +494,34 @@ mod tests {
         }
 
         fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
+    }
+
+    #[test]
+    fn offers_considered_are_shown_and_the_withdrawn_ones_removed() {
+        /// The shared career's selected team, read without a file.
+        const CLUB: u16 = 0x0A02;
+        let numbering = numbering(false);
+        let reader = TeamReader {
+            files: &NoFiles,
+            numbering: &numbering,
+            game: Game::Career,
+            auto_advance: false,
+        };
+        let mut state = with_offers(&[offer(0x0A05, b"W\0", 0), offer(CLUB, b"B\0", 9)], &[]);
+        state.scalars.team_no_offer_accepted = NO_OFFER;
+        let opened =
+            consider_offers(&mut state, &reader, &CareerParams::default()).expect("considered");
+        assert_eq!(
+            opened.iter().map(|row| row.team).collect::<Vec<_>>(),
+            [CLUB]
+        );
+        let scalars = &state.scalars;
+        assert_eq!(
+            (scalars.num_new_job_offers, scalars.num_job_offers),
+            (0, 1),
+            "shown, the withdrawn one removed"
+        );
+        assert_eq!(scalars.team_no_offer_accepted, NO_OFFER, "none accepted");
     }
 
     #[test]
