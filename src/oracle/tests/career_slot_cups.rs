@@ -26,7 +26,6 @@ use openswos_core::career::round_names::engine_names;
 use openswos_core::career::season_start::StartPlay;
 use openswos_core::career::slot_cups::{SlotCupError, write_slot_cup};
 use openswos_core::career::state::Contests;
-use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::slot_cup::{ONE_MATCH_PENALTIES, SlotCup, TWO_LEGS_PENALTIES};
 use openswos_core::competition::slot_cups::SlotBuild;
 use openswos_core::competition::start::Pitch;
@@ -224,11 +223,9 @@ fn prepare(ours: &mut Ours<'_, '_>, index: usize, build: &SlotBuild) {
 
 /// `build` written on ours.
 fn write_on_ours(ours: &mut Ours<'_, '_>, build: &SlotBuild) -> Result<(), SlotCupError> {
-    let none = |_: &RunningCompetition| false;
     let mut play = StartPlay {
         play: &mut *ours.play,
         round_names: &engine_names,
-        friendly: &none,
     };
     write_slot_cup(
         &mut ours.state,

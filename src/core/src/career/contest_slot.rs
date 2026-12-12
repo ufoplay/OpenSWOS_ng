@@ -178,7 +178,7 @@ pub fn write_contest<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         state,
         (competition, tournament),
         (buffer, &record.teams),
-        (&mut *play.play, play.friendly),
+        &mut *play.play,
         (running, game),
         rng,
         |state, competition| {
@@ -249,7 +249,6 @@ mod tests {
             let mut play = StartPlay {
                 play: &mut *play_offs.play,
                 round_names: &engine_names,
-                friendly: play_offs.friendly,
             };
             write_contest(
                 &mut state,

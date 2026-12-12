@@ -150,13 +150,11 @@ pub enum DaySequence {
 /// A calendar record of a slot's competition (src/diy_competition.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalendarRecord {
-    /// A league's fixtures (`DIY_RecordLeagueFixtureResultAndAdvanceProgress`), the friendly's
-    /// name its own when it is; with `reset`, as a tournament's first stage of a league
+    /// A league's fixtures (`DIY_RecordLeagueFixtureResultAndAdvanceProgress`); with `reset`, as
+    /// a tournament's first stage of a league
     /// (`DIY_PostLoadCompetitionDispatch`: its slot's format a league's, the fixtures recorded,
     /// its progress reset after, `diy_ResetCompetitionStatsAndProgress`).
     League {
-        /// Whether the competition is named the friendly.
-        friendly: bool,
         /// Whether its progress is reset after.
         reset: bool,
     },

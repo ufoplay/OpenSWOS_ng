@@ -90,14 +90,12 @@ pub enum SeasonStartError {
 }
 
 /// What the records' starts play with: the records' play, the contests' own rounds' names (the
-/// calendar's), whether a competition's name is the friendly's.
+/// calendar's).
 pub struct StartPlay<'a, 'p, F, S> {
     /// The records' play.
     pub play: &'a mut RecordPlay<'p, F, S>,
     /// The contests' own rounds' names.
     pub round_names: RoundNames<'a>,
-    /// Whether a competition's name is the friendly's.
-    pub friendly: &'a dyn Fn(&RunningCompetition) -> bool,
 }
 
 /// The type of `record`'s competition.
@@ -293,7 +291,7 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         state,
         (competition, &*tournament),
         kind,
-        (&mut *play.play, &held, play.friendly),
+        (&mut *play.play, &held),
     )?;
     Ok(())
 }
@@ -377,11 +375,9 @@ pub(crate) mod tests {
             hooks: &mut hooks,
             wages: &CareerParams::default(),
         };
-        let none = |_: &RunningCompetition| false;
         let mut start = StartPlay {
             play: &mut play,
             round_names: &engine_names,
-            friendly: &none,
         };
         f(&mut start)
     }

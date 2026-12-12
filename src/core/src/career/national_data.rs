@@ -93,8 +93,6 @@ pub struct NationalData {
     friendlies: [DrawnContest; 3],
     /// The tours one is drawn among.
     tours: Vec<RegionTour>,
-    /// The friendly's competition's id (its record's `compId`).
-    friendly_comp_id: u8,
     /// The tour's competition's id (its record's `compId`).
     tour_comp_id: u8,
     /// Each region's season kinds, by the regions' files from [`FIRST_REGION`].
@@ -212,10 +210,6 @@ impl NationalData {
                     name: tour.name.as_bytes().to_vec(),
                 })
                 .collect(),
-            friendly_comp_id: world
-                .header(resolver.record(&friendlies.friendly)?)
-                .comp_id
-                .byte(),
             tour_comp_id: world
                 .header(resolver.record(&friendlies.tour)?)
                 .comp_id
@@ -288,14 +282,6 @@ impl NationalData {
     #[must_use]
     pub fn job_offer_pick(&self) -> u16 {
         self.job_offer_pick
-    }
-
-    /// Whether `competition` is the friendly (upstream's `namePtr == _aFriendly`: a
-    /// competition started from the friendly's record, of its id), whose calendar rows mark
-    /// the coach's side.
-    #[must_use]
-    pub fn is_friendly(&self, competition: &RunningCompetition) -> bool {
-        competition.comp_id() == self.friendly_comp_id
     }
 
     /// Whether `competition` is a tour (upstream `Career_IsTourName`: its name one of the regions'
@@ -541,21 +527,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_friendly_is_known_by_its_record_s_id() {
-        let world = world_1996_97();
-        let data = NationalData::of_world(&world).expect("its national seasons");
-        let friendly = world
-            .competition(&SymbolId("_friendly".to_owned()))
-            .expect("the friendly");
-        let mut competition =
-            RunningCompetition::from_image(&[0; crate::competition::running::IMAGE_LEN]);
-        competition.set_comp_id(world.header(friendly).comp_id.byte());
-        assert!(data.is_friendly(&competition));
-        competition.set_comp_id(competition.comp_id().wrapping_add(1));
-        assert!(!data.is_friendly(&competition));
-    }
-
-    #[test]
     fn a_tour_is_known_by_its_record_s_id() {
         let world = world_1996_97();
         let data = NationalData::of_world(&world).expect("its national seasons");
@@ -569,7 +540,6 @@ pub(crate) mod tests {
             RunningCompetition::from_image(&[0; crate::competition::running::IMAGE_LEN]);
         competition.set_comp_id(tour);
         assert!(data.is_tour(&competition));
-        assert!(!data.is_friendly(&competition));
         competition.set_comp_id(friendly);
         assert!(!data.is_tour(&competition));
     }

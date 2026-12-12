@@ -265,10 +265,14 @@ fn league_entry(
 /// from its slot's first entry (a tournament's stage, of the stage's round), each fixture
 /// ([`fixture`]) walked past ([`advance`]; the view's phase the competition's as a phase ends),
 /// a fixture of a team the player controls recorded
-/// into the day's entry (its marker the player's side, but in a league each opponent once,
-/// neither a friendly's (`friendly`) nor a league phase's; its teams' numbers); at a day's end,
-/// the next entry of the league's while its cycles run. The caller resets its progress after
-/// ([`reset_progress`]).
+/// into the day's entry (its marker the player's side, but in a league each opponent once, not
+/// a league phase's; its teams' numbers); at a day's end, the next entry of the league's while
+/// its cycles run. The caller resets its progress after ([`reset_progress`]).
+///
+/// Faithful to the original: a friendly's sides are not marked. Upstream's asm marks them, and
+/// its C asks for the name's pointer (`namePtr == _aFriendly`), but every competition's names
+/// are its data files' (src/save_format_json.c `dj_intern_names`: the translations' texts), so
+/// that no competition's name is that pointer in the game.
 ///
 /// # Errors
 ///
@@ -280,15 +284,9 @@ pub fn record_league(
     state: &mut CareerState,
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
     (rules, host, teams): (&LeagueRules<'_>, &mut dyn CareerPhaseHost, &impl TableTeams),
-    friendly: bool,
 ) -> Result<(), CalendarError> {
     state.world.split.walking = true;
-    let walked = walk_league(
-        state,
-        (competition, tournament),
-        (rules, host, teams),
-        friendly,
-    );
+    let walked = walk_league(state, (competition, tournament), (rules, host, teams));
     state.world.split.walking = false;
     walked
 }
@@ -298,7 +296,6 @@ fn walk_league(
     state: &mut CareerState,
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
     (rules, host, teams): (&LeagueRules<'_>, &mut dyn CareerPhaseHost, &impl TableTeams),
-    friendly: bool,
 ) -> Result<(), CalendarError> {
     if competition.min_substitutes() == 0 {
         return Ok(());
@@ -350,8 +347,7 @@ fn walk_league(
         let first = number_and_controls(team_of(state, sides[0])?)?;
         let second = number_and_controls(team_of(state, sides[1])?)?;
         if first.1 != COMPUTER || second.1 != COMPUTER {
-            let marked = friendly
-                || competition.play_each_team() != ONCE
+            let marked = competition.play_each_team() != ONCE
                 || league_phase::showing(rules.phases, competition);
             let player = if first.1 == COMPUTER {
                 PLAYER_SECOND
@@ -658,7 +654,6 @@ mod tests {
     fn walk(
         state: &mut CareerState,
         competition: &mut RunningCompetition,
-        friendly: bool,
     ) -> Result<(), CalendarError> {
         let schedules = schedules();
         let schedule: Option<Schedule> = schedules.of_size(LEAGUE_TEAMS).cloned();
@@ -671,7 +666,6 @@ mod tests {
             state,
             (competition, &TournamentState::default()),
             (&rules, &mut NoPhaseHost, &NoTeams),
-            friendly,
         );
         assert!(!state.world.split.walking, "the walk's mark cleared");
         walked
@@ -681,7 +675,7 @@ mod tests {
     fn a_league_s_walk_records_the_club_s_fixture_each_day() {
         let mut competition = league_of_four();
         let mut state = calendar_of(&mut competition, LEAGUE_SLOT, (LEAGUE_SELECTED, None));
-        walk(&mut state, &mut competition, false).expect("walked");
+        walk(&mut state, &mut competition).expect("walked");
         let days = entries(&state);
         assert_eq!(days.len(), LEAGUE_DAYS);
         let club = CLUB.to_be_bytes();
@@ -722,16 +716,14 @@ mod tests {
     }
 
     #[test]
-    fn a_league_each_opponent_once_marks_a_friendly_s_sides_only() {
-        for friendly in [false, true] {
-            let mut competition = league_of_four();
-            competition.set_play_each_team(ONCE);
-            let mut state = calendar_of(&mut competition, LEAGUE_SLOT, (LEAGUE_SELECTED, None));
-            walk(&mut state, &mut competition, friendly).expect("walked");
-            let at = entries(&state)[0];
-            let (marker, ..) = recorded(&state, at);
-            assert_eq!(marker != NO_MARKER, friendly);
-        }
+    fn a_league_each_opponent_once_marks_no_sides() {
+        let mut competition = league_of_four();
+        competition.set_play_each_team(ONCE);
+        let mut state = calendar_of(&mut competition, LEAGUE_SLOT, (LEAGUE_SELECTED, None));
+        walk(&mut state, &mut competition).expect("walked");
+        let at = entries(&state)[0];
+        let (marker, ..) = recorded(&state, at);
+        assert_eq!(marker, NO_MARKER);
     }
 
     #[test]
@@ -741,12 +733,12 @@ mod tests {
         let mut done = competition.clone();
         done.set_min_substitutes(0);
         let mut after = state.clone();
-        walk(&mut after, &mut done, false).expect("nothing");
+        walk(&mut after, &mut done).expect("nothing");
         assert_eq!(after, state);
         let mut other = competition.clone();
         other.set_comp_slot(CUP_SLOT);
         assert_eq!(
-            walk(&mut state.clone(), &mut other, false),
+            walk(&mut state.clone(), &mut other),
             Err(CalendarError::Halt(NO_LEAGUE_ENTRY))
         );
     }

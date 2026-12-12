@@ -135,11 +135,9 @@ fn on_ours_national(
         pool: &[],
         splits: world.splits(),
     };
-    let friendly = |competition: &RunningCompetition| data.is_friendly(competition);
     let mut play = StartPlay {
         play: &mut *ours.play,
         round_names: &engine_names,
-        friendly: &friendly,
     };
     let mut scratch = Scratch {
         moves: scratch.to_vec(),

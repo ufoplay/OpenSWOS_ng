@@ -149,7 +149,6 @@ fn flow_on_ours(ours: &mut Ours<'_, '_>, call: SeasonFlowCall) -> Result<(), Flo
             phases: NO_PHASES,
         },
         wages: &params,
-        friendly: &none,
         tour: &none,
     };
     let shown = &mut ours.shown;

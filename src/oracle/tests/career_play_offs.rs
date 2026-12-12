@@ -202,13 +202,11 @@ fn the_play_offs_caches_rebuild_as_upstream_s() {
                 |ours| {
                     let shown = &mut ours.shown;
                     let mut show = |_: &mut RunningCompetition, menu: Shown| shown.push(menu);
-                    let none = |_: &RunningCompetition| false;
                     let mut world = PlayOffsWorld {
                         world: &WORLD,
                         league: league(),
                         pitch: Pitch::Seasonal,
                         play: &mut *ours.play,
-                        friendly: &none,
                     };
                     let before = cup_teams(&ours.state);
                     rebuild_play_offs(

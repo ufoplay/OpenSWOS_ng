@@ -263,11 +263,9 @@ fn check_next(oracle: &mut Oracle, index: usize, national: &[NationalTeam]) -> E
     let (outcome, played) = play_prepared(oracle, &setting, prepare, |ours| {
         let shown = &mut ours.shown;
         let mut show = |_: &mut RunningCompetition, menu| shown.push(menu);
-        let none = |_: &RunningCompetition| false;
         let mut play = StartPlay {
             play: &mut *ours.play,
             round_names: &engine_names,
-            friendly: &none,
         };
         next_season(
             &mut ours.state,

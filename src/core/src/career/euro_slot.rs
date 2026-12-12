@@ -284,7 +284,6 @@ pub(crate) mod tests {
             let mut play = StartPlay {
                 play: &mut *play_offs.play,
                 round_names: &engine_names,
-                friendly: play_offs.friendly,
             };
             let mut placing = Placing {
                 world,

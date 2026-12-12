@@ -109,7 +109,7 @@ pub fn write_slot_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 state,
                 (competition, tournament),
                 (buffer, &cup.teams),
-                (&mut *play.play, play.friendly),
+                &mut *play.play,
                 (running, game),
                 rng,
                 |_, _| {},
@@ -171,7 +171,6 @@ mod tests {
             let mut play = StartPlay {
                 play: &mut *play_offs.play,
                 round_names: &engine_names,
-                friendly: play_offs.friendly,
             };
             write_slot_cup(
                 &mut state,

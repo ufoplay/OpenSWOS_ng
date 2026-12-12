@@ -269,11 +269,9 @@ pub fn english_career(ours: &mut Ours<'_, '_>, index: usize) {
         },
         comp_id: league_record.comp.comp_id.byte(),
     };
-    let none = |_: &RunningCompetition| false;
     let mut play = StartPlay {
         play: &mut *ours.play,
         round_names: &engine_names,
-        friendly: &none,
     };
     set_slot(
         &mut ours.state,

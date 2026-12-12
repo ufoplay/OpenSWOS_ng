@@ -25,7 +25,6 @@ use openswos_core::career::slots::CareerSlot;
 use openswos_core::career::state::Contests;
 use openswos_core::competition::cup::WorldKnockout;
 use openswos_core::competition::league::WorldDivision;
-use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::slot::SLOT_LEN;
 use openswos_core::competition::start::Pitch;
 use openswos_core::sim::RECORD_LEN;
@@ -121,11 +120,9 @@ fn set_on_ours(ours: &mut Ours<'_, '_>, cup: bool) -> Result<(), SeasonStartErro
         },
         comp_id: record.comp.comp_id.byte(),
     };
-    let none = |_: &RunningCompetition| false;
     let mut play = StartPlay {
         play: &mut *ours.play,
         round_names: &engine_names,
-        friendly: &none,
     };
     set_slot(
         &mut ours.state,

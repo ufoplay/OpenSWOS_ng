@@ -5,9 +5,11 @@
 //! record and reset of a league stage, `DIY_RecordCupBracketProgress`), the career's held teams
 //! its loads.
 
+use std::ffi::CStr;
+
+use super::bindings::career_comp_copies_c as copies;
 use super::bindings::career_teams_c as teams;
 use super::bindings::diy_competition_c as diy;
-use super::bindings::swos_amiga_strings_c as strings;
 use super::bindings::swos_competition_slots_c as slots;
 use super::bindings::swos_data_typed_stubs_c as typed;
 use super::league::image;
@@ -149,35 +151,25 @@ pub(crate) fn season_flow(
 }
 
 /// Upstream's calendar record `record` of slot `slot` loaded
-/// (`Career_LoadCompetitionSlotStateFromBuffer`; a friendly's league its name upstream's
-/// `_aFriendly`; a league reset after its walk the tournament's first stage a league's, its
-/// record and reset `DIY_PostLoadCompetitionDispatch`'s): the competition and the tournament's
-/// state after, no menus; or its halt.
+/// (`Career_LoadCompetitionSlotStateFromBuffer`; a league reset after its walk the tournament's
+/// first stage a league's, its record and reset `DIY_PostLoadCompetitionDispatch`'s): the
+/// competition and the tournament's state after, no menus; or its halt.
 pub(crate) fn record(slot: usize, record: CalendarRecord) -> Result<Advanced, u16> {
     set_up();
     let buffer = slot_buffers()[slot];
-    // SAFETY: upstream's slot load on its own slot's buffer, then the name pointer written
-    // within the competition under way.
+    // SAFETY: upstream's slot load on its own slot's buffer.
     unsafe {
         teams::Career_LoadCompetitionSlotStateFromBuffer(buffer);
-        if let CalendarRecord::League { friendly: true, .. } = record {
-            let name = (&raw mut strings::_aFriendly).cast::<u8>().addr();
-            (&raw mut diy::_diyCompetitionStart)
-                .cast::<u8>()
-                .add(NAME_POINTER.start)
-                .cast::<usize>()
-                .write_unaligned(name);
-        }
     }
     let halt = super::halting(|| {
         // SAFETY: upstream's functions on the globals set, the tournament's first stage written
         // within it.
         unsafe {
             match record {
-                CalendarRecord::League { reset: false, .. } => {
+                CalendarRecord::League { reset: false } => {
                     diy::DIY_RecordLeagueFixtureResultAndAdvanceProgress();
                 }
-                CalendarRecord::League { reset: true, .. } => {
+                CalendarRecord::League { reset: true } => {
                     diy::_diyFileBufferCopy.slots[0].isLeagueFormat = 1;
                     diy::DIY_PostLoadCompetitionDispatch();
                 }
@@ -607,12 +599,32 @@ fn slot3(rec: *mut u8, index: u16) -> Result<Advanced, u16> {
     outcome.map(|()| (image(), read(), Vec::new()))
 }
 
-/// Upstream's new season (`InitializeNewSeason`) on the career's globals, the divisions'
-/// scratch `scratch` (`_diyLeagueScratchBuffer`, the season update's): the competition, the
-/// tournament's state and no menus after, the chairman's messages shown; or its halt.
+/// The friendly's name, as the game's data files give it (src/save_format_json.c
+/// `dj_intern_names`: a text of its own, not upstream's `_aFriendly`, which its C compares the
+/// name's pointer with).
+static FRIENDLY: &CStr = c"FRIENDLY";
+
+/// The friendly's career copy named by its data files ([`FRIENDLY`]).
+fn name_friendly() {
+    // SAFETY: a write of a global the lock's holder owns, where its record holds the name,
+    // unaligned; upstream only reads the name.
+    unsafe {
+        (&raw mut copies::_friendlyCopy)
+            .cast::<u8>()
+            .add(std::mem::offset_of!(diy::CompetitionCup, name))
+            .cast::<*const std::ffi::c_char>()
+            .write_unaligned(FRIENDLY.as_ptr());
+    }
+}
+
+/// Upstream's new season (`InitializeNewSeason`) on the career's globals, the friendly named as
+/// in the game ([`name_friendly`]), the divisions' scratch `scratch` (`_diyLeagueScratchBuffer`,
+/// the season update's): the competition, the tournament's state and no menus after, the
+/// chairman's messages shown; or its halt.
 pub(crate) fn new_season(scratch: &[u8]) -> Result<(Advanced, crate::play::Messages), u16> {
     use super::bindings::swos_data_bulk_imports_c as bulk;
     set_up();
+    name_friendly();
     super::career::clear_shown();
     // SAFETY: a plain write of a global the lock's holder owns, within its array.
     unsafe {

@@ -148,7 +148,7 @@ impl From<PlayOffDayError> for PlayOffsError {
 }
 
 /// What the rebuild plays with: the world, the career's league (its current competition), the
-/// session's pitch, the records' play, whether a competition is named the friendly.
+/// session's pitch, the records' play.
 pub struct PlayOffsWorld<'a, 'p, F, S> {
     /// The world.
     pub world: &'a World,
@@ -158,8 +158,6 @@ pub struct PlayOffsWorld<'a, 'p, F, S> {
     pub pitch: Pitch,
     /// The records' play.
     pub play: &'a mut RecordPlay<'p, F, S>,
-    /// Whether a competition's name is the friendly's.
-    pub friendly: &'a dyn Fn(&RunningCompetition) -> bool,
 }
 
 /// A link record's division and its team's index (its two big-endian longs).
@@ -237,7 +235,7 @@ pub fn rebuild_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         state,
         (competition, tournament),
         (buffer, &teams),
-        (&mut *world.play, world.friendly),
+        &mut *world.play,
         (running, game),
         rng,
         |_, _| {},
@@ -259,7 +257,7 @@ pub(crate) fn fill_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     state: &mut CareerState,
     (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
     (mut buffer, teams): (SlotBuffer, &[u16]),
-    (play, friendly): (&mut RecordPlay<'_, F, S>, Friendly<'_>),
+    play: &mut RecordPlay<'_, F, S>,
     (running, game): (Running, Game),
     rng: &mut Rng,
     made: impl FnOnce(&mut CareerState, &mut RunningCompetition),
@@ -288,7 +286,7 @@ pub(crate) fn fill_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         state,
         (&mut *competition, &*tournament),
         kind,
-        (&mut *play, &held, friendly),
+        (&mut *play, &held),
     )?;
     buffer.store(competition, tournament);
     let league = CareerSlot::Primary.buffer(state)?.tournament();
@@ -353,9 +351,6 @@ pub(crate) fn advance_division<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerL
     Ok(())
 }
 
-/// Whether a competition's name is the friendly's.
-pub(crate) type Friendly<'a> = &'a dyn Fn(&RunningCompetition) -> bool;
-
 /// The competition's matches to come in the calendar (`DIY_UpdateCompetitionProgressOrAdvanceSlot`),
 /// by its block's type word `kind`: a league's fixtures ([`record_league`]), a cup's round
 /// ([`record_bracket`]); a tournament's current stage at its first round's start: a knockout's
@@ -368,7 +363,7 @@ pub(crate) fn progress<F, S>(
     state: &mut CareerState,
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
     kind: i16,
-    (play, held, friendly): (&mut RecordPlay<'_, F, S>, &Held, Friendly<'_>),
+    (play, held): (&mut RecordPlay<'_, F, S>, &Held),
 ) -> Result<(), CalendarError> {
     let schedule = (play.schedule)(competition);
     let rules = LeagueRules {
@@ -376,13 +371,11 @@ pub(crate) fn progress<F, S>(
         splits: play.splits,
         phases: play.phases,
     };
-    let friendly = friendly(competition);
     match kind {
         LEAGUE => record_league(
             state,
             (competition, tournament),
             (&rules, &mut *play.host, held),
-            friendly,
         )?,
         CUP => record_bracket(state, competition, tournament)?,
         _ => {
@@ -400,7 +393,6 @@ pub(crate) fn progress<F, S>(
                     state,
                     (competition, tournament),
                     (&rules, &mut *play.host, held),
-                    friendly,
                 )?;
                 reset_progress(competition);
             }
@@ -522,13 +514,11 @@ pub(crate) mod tests {
             hooks: &mut hooks,
             wages: &CareerParams::default(),
         };
-        let none = |_: &RunningCompetition| false;
         let mut play_offs = PlayOffsWorld {
             world,
             league: england(world),
             pitch: Pitch::Seasonal,
             play: &mut play,
-            friendly: &none,
         };
         f(&mut play_offs)
     }
@@ -595,14 +585,14 @@ pub(crate) mod tests {
                 &mut state,
                 (&mut cup.clone(), &stage),
                 CUP,
-                (&mut *play_offs.play, &held, play_offs.friendly),
+                (&mut *play_offs.play, &held),
             )
             .expect("recorded");
             progress(
                 &mut later,
                 (&mut cup.clone(), &TournamentState::default()),
                 CUP,
-                (&mut *play_offs.play, &held, play_offs.friendly),
+                (&mut *play_offs.play, &held),
             )
             .expect("recorded");
         });

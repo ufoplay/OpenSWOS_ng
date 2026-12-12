@@ -6,7 +6,7 @@
 //! its slot the career's league's, the club (a coach's, of no offer to come) one of its clubs by
 //! the case, its calendar built and its club's fixtures recorded in it; the season shown a
 //! career's, its matches simulated (upstream's loader the career's held teams). The league's
-//! record on its own, a friendly's now and then, its progress reset after now and then; a match
+//! record on its own, its progress reset after now and then; a match
 //! day up to the club's match, on after it, or both, a day or more in turn (the calendar moved on
 //! between): the competition, the tournament's state, the menus, the career and both generators
 //! after alike.
@@ -200,7 +200,6 @@ fn prepare(ours: &mut Ours<'_, '_>, index: usize, recorded: bool) {
             &mut ours.state,
             (&mut competition, &TournamentState::default()),
             (&rules, &mut NoPhaseHost, &NoTeams),
-            false,
         )
         .expect("the league's fixtures recorded");
     }
@@ -242,7 +241,7 @@ fn assert_primary_alike(oracle: &Oracle, id: &str, ours: Generator) {
 fn the_league_s_calendar_records_as_upstream_s() {
     let mut oracle = Oracle::lock();
     for index in 0..CASES {
-        let (friendly, reset) = (index % 3 == 1, index % 2 == 0);
+        let reset = index % 2 == 0;
         reset_primary(&mut oracle);
         let (outcome, played) = play_prepared(
             &mut oracle,
@@ -266,7 +265,6 @@ fn the_league_s_calendar_records_as_upstream_s() {
                     &mut ours.state,
                     (&mut ours.competition, &ours.tournament),
                     (&rules, &mut NoPhaseHost, &NoTeams),
-                    friendly,
                 );
                 if reset && recorded.is_ok() {
                     reset_progress(&mut ours.competition);
@@ -277,7 +275,7 @@ fn the_league_s_calendar_records_as_upstream_s() {
         let id = format!("record {index}");
         outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
         let advanced = oracle
-            .career_record(0, CalendarRecord::League { friendly, reset })
+            .career_record(0, CalendarRecord::League { reset })
             .unwrap_or_else(|code| panic!("{id}: upstream halts with {code:#06x}"));
         let primary_after = played.rng.primary;
         compare(&mut oracle, &id, played, advanced);
@@ -338,7 +336,6 @@ fn day_on_ours(
             phases: NO_PHASES,
         },
         wages: &params,
-        friendly: &none,
         tour: &none,
     };
     let flags = DayFlags {
@@ -704,7 +701,6 @@ fn play_match_on_ours(
             phases: NO_PHASES,
         },
         wages: &params,
-        friendly: &none,
         tour: &none,
     };
     let flags = DayFlags {

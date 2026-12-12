@@ -373,7 +373,6 @@ impl<'c, 'w, 'p, F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>
         let mut play = StartPlay {
             play: &mut *self.world.play,
             round_names: &round_names,
-            friendly: self.world.friendly,
         };
         write_contest(
             self.state,
@@ -417,7 +416,6 @@ impl<'c, 'w, 'p, F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>
         let mut play = StartPlay {
             play: &mut *self.world.play,
             round_names: &round_names,
-            friendly: self.world.friendly,
         };
         let mut placing = Placing {
             world,

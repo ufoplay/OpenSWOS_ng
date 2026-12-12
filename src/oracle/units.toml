@@ -1780,7 +1780,7 @@ variables = ["_countriesTable"]
 [[data]]
 path = "src/swos_amiga_strings.c"
 # The names a league's, a cup's and a tournament's resets write first; a cup's and a
-# tournament's when its record names none; the friendly's, a league's calendar's (M7 #8k).
+# tournament's when its record names none.
 variables = [
     "_aDiyLeague",
     "_aDiyCup",
@@ -1788,7 +1788,6 @@ variables = [
     "_aCup_0",
     "_aLeague_1",
     "_aEuropeanTour",
-    "_aFriendly",
 ]
 
 [[data]]
@@ -1965,12 +1964,14 @@ variables = [
 [[data]]
 path = "src/career_comp_copies.c"
 # The career's contests' copies the season changes (M7 #8b): the two whose team counts it sets;
-# the tour's, whose name a national coach's season points at its region's (#8d); the European
+# the tour's, whose name a national coach's season points at its region's (#8d); the friendly's,
+# whose name the game's data files give (`dj_intern_names`); the European
 # cups', whose league phases' lists a world's qualifying ties rewrite (M8 #6g2b).
 variables = [
     "_worldCupQualifyingGroup8Copy",
     "_oceaniaWorldCupQualificationCopy",
     "_tourCopy",
+    "_friendlyCopy",
     "_euroCupCopy",
     "_cupWinnersCupCopy",
     "_uefaCupCopy",

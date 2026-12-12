@@ -247,11 +247,9 @@ fn on_ours(
         pool: &[],
         splits: WORLD.splits(),
     };
-    let none = |_: &RunningCompetition| false;
     let mut play = StartPlay {
         play: &mut *ours.play,
         round_names: &engine_names,
-        friendly: &none,
     };
     let mut scratch = Scratch {
         moves: scratch.to_vec(),

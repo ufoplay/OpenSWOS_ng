@@ -243,12 +243,10 @@ pub fn begin<F: TeamFiles + TeamExtras>(
     let components = world.components();
     let mut money = world.money();
     let outcome = with_record_play(world, |play| {
-        let friendly = |competition: &RunningCompetition| world.national.is_friendly(competition);
         let round_names = round_names(world.world);
         let mut start = StartPlay {
             play,
             round_names: &round_names,
-            friendly: &friendly,
         };
         let (mut season, mut career) = (components, components);
         components.with_squads(parts.state, |squad, state| {
@@ -328,7 +326,7 @@ pub fn next_match<F: TeamFiles + TeamExtras>(
     (played, driver): (&Played, &mut dyn MenuDriver),
 ) -> Result<(), SessionError> {
     ready_results(parts.state, parts.results, played)?;
-    let (params, national) = (world.params, world.national);
+    let params = world.params;
     let rules = parts.results.session.rules.status;
     let mod_rules = parts.results.session.mod_rules;
     let offers = OfferWorld {
@@ -348,7 +346,6 @@ pub fn next_match<F: TeamFiles + TeamExtras>(
         money: &mut money,
         rules,
     };
-    let friendly = |competition: &RunningCompetition| national.is_friendly(competition);
     let mut fill = |state: &mut CareerState| fill_record(state, world, played);
     let flags = DayFlags {
         running: Running::default(),
@@ -380,7 +377,6 @@ pub fn next_match<F: TeamFiles + TeamExtras>(
     let mut start = StartPlay {
         play: &mut calendar_play,
         round_names: &round_names,
-        friendly: &friendly,
     };
     let mut calendar_components = WorldCalendar {
         components,
@@ -401,7 +397,6 @@ pub fn next_match<F: TeamFiles + TeamExtras>(
             league,
             pitch: world.pitch,
             play: &mut offs_play,
-            friendly: &friendly,
         }),
         None => DayPlayOffs::None,
     };
@@ -577,13 +572,10 @@ pub fn next_season<F: TeamFiles + TeamExtras>(
     let components = world.components();
     let mut money = world.money();
     let outcome = with_record_play(world, |play| {
-        // A national coach's season starts its friendly, whose fixtures mark his side.
-        let friendly = |competition: &RunningCompetition| world.national.is_friendly(competition);
         let round_names = round_names(world.world);
         let mut start = StartPlay {
             play,
             round_names: &round_names,
-            friendly: &friendly,
         };
         let records = UpdateRecords {
             seeds,
@@ -692,14 +684,13 @@ fn with_record_play<F: TeamFiles + TeamExtras, T>(
 }
 
 /// `run` with a day's play of `world` (its round robins, its splits and league phases, its
-/// texts' reset names, its national teams' friendly and tour; its components the league phases'
+/// texts' reset names, its national teams' tour; its components the league phases'
 /// host and the knockouts' hooks).
 fn with_day_play<F: TeamExtras, T>(
     world: &CareerWorld<'_, F>,
     run: impl FnOnce(&mut DayPlay<'_>) -> T,
 ) -> T {
     let schedule = |competition: &RunningCompetition| world.world.round_robin(competition).cloned();
-    let friendly = |competition: &RunningCompetition| world.national.is_friendly(competition);
     let tour = |competition: &RunningCompetition| world.national.is_tour(competition);
     let components = world.components();
     let (mut host, mut hooks) = (components, components);
@@ -721,7 +712,6 @@ fn with_day_play<F: TeamExtras, T>(
             phases: world.world.league_phases(),
         },
         wages: &components,
-        friendly: &friendly,
         tour: &tour,
     };
     run(&mut play)
@@ -1078,23 +1068,21 @@ mod tests {
     }
 
     #[test]
-    fn a_day_knows_the_national_teams_friendly_and_tour() {
+    fn a_day_knows_the_national_teams_tour() {
         with_world(&NoFiles, |career_world| {
             let world = career_world.world;
             let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
-            for (id, friendly, tour) in [
-                ("_friendly", true, false),
-                ("_tour", false, true),
-                ("_englishLeague", false, false),
+            for (id, tour) in [
+                ("_friendly", false),
+                ("_tour", true),
+                ("_englishLeague", false),
             ] {
                 let record = world
                     .competition(&SymbolId(id.to_owned()))
                     .expect("a record");
                 competition.set_comp_id(world.header(record).comp_id.byte());
-                let known = with_day_play(career_world, |play| {
-                    ((play.friendly)(&competition), (play.tour)(&competition))
-                });
-                assert_eq!(known, (friendly, tour), "{id}");
+                let known = with_day_play(career_world, |play| (play.tour)(&competition));
+                assert_eq!(known, tour, "{id}");
             }
         });
     }

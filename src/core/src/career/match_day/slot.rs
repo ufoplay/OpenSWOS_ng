@@ -82,8 +82,8 @@ impl MatchPlayer for Simulated {
 
 /// What a match day plays with: the round robin of a league's groups of a size, the world's
 /// splits and league phases, a split's state, the phases' host, the cups' hooks, the
-/// tournaments' stages' rules, whether a competition's name is the friendly's or a tour's
-/// (upstream compares its name's pointer: `_aFriendly`, `Career_IsTourName`). A world's own
+/// tournaments' stages' rules, whether a competition's name is a tour's (upstream compares its
+/// name's pointer: `Career_IsTourName`). A world's own
 /// say at the league's end (`WorldPlayoff_CareerLeagueEnded`, `CupD_InSlot4`, `SuperCup_InSlot4`)
 /// is its play-offs' rebuild's ([`PlayOffs::rebuild`](super::PlayOffs::rebuild)).
 pub struct DayPlay<'a> {
@@ -101,8 +101,6 @@ pub struct DayPlay<'a> {
     pub stages: StageRules<'a>,
     /// The career club's players' wages.
     pub wages: &'a dyn ClubWages,
-    /// Whether a competition's name is the friendly's.
-    pub friendly: &'a dyn Fn(&RunningCompetition) -> bool,
     /// Whether a competition's name is a tour's.
     pub tour: &'a dyn Fn(&RunningCompetition) -> bool,
 }
@@ -486,12 +484,10 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                 splits: self.play.splits,
                 phases: self.play.phases,
             };
-            let friendly = (self.play.friendly)(competition);
             record_league(
                 state,
                 (competition, tournament),
                 (&rules, &mut *self.play.host, held),
-                friendly,
             )?;
             reset_progress(competition);
         } else {
@@ -953,7 +949,6 @@ pub(super) mod tests {
                 phases,
             },
             wages: &CareerParams::default(),
-            friendly: &none,
             tour: &none,
         };
         let mut counted = Counted(0);

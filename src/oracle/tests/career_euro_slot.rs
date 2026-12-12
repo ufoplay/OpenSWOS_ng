@@ -31,7 +31,6 @@ use openswos_core::career::season_end::Quaternary;
 use openswos_core::career::season_start::StartPlay;
 use openswos_core::career::state::Contests;
 use openswos_core::competition::cup::CupRecord;
-use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::slot_cup::{BuiltCup, SlotCup};
 use openswos_core::competition::start::Pitch;
 use openswos_core::competition::tournament::{STAGES_BYTES, SeedRoom, TournamentRecord};
@@ -313,11 +312,9 @@ fn into_slot_on_ours(
     ours: &mut Ours<'_, '_>,
     (built, index): &(BuiltContest, u16),
 ) -> Result<Option<Quaternary>, EuroSlotError> {
-    let none = |_: &RunningCompetition| false;
     let mut play = StartPlay {
         play: &mut *ours.play,
         round_names: &engine_names,
-        friendly: &none,
     };
     let mut placing = Placing {
         world: &WORLD,

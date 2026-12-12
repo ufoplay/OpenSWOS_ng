@@ -33,7 +33,6 @@ use openswos_core::career::slots::CareerSlot;
 use openswos_core::career::state::{
     Contests, CupPick, MARKET_PLAYER_LEN, ORIGINAL_FOREIGN_POOL, POOL_RECORD_LEN, POOL_RECORDS,
 };
-use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_core::competition::start::Pitch;
 use openswos_core::sim::RECORD_LEN;
@@ -309,11 +308,9 @@ fn a_new_career_begins_as_upstream_s() {
                     pool: &pool,
                     splits: WORLD.splits(),
                 };
-                let none = |_: &RunningCompetition| false;
                 let mut play = StartPlay {
                     play: &mut *ours.play,
                     round_names: &engine_names,
-                    friendly: &none,
                 };
                 let opening = data.opening(club, tick);
                 init_career(
@@ -486,11 +483,9 @@ fn a_season_game_begins_as_upstream_s() {
                     hooks: &mut *ours.play.hooks,
                     wages: &params,
                 };
-                let none = |_: &RunningCompetition| false;
                 let mut play = StartPlay {
                     play: &mut record_play,
                     round_names: &engine_names,
-                    friendly: &none,
                 };
                 season_game(
                     &mut ours.state,
