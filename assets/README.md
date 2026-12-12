@@ -15,7 +15,7 @@ Only the tests read these files. The files the game loads (upstream's GPL data: 
 - Synthetic fixtures for edge cases.
 - The expected outputs of the tests (sidecars, files written from a fixture).
 - The known answers of data that may not be committed, holding none of it: the SHA-256 of
-  each file of the completed World 2026-27.
+  each file of the completed World 2026-27, of each of upstream's golden careers' saves.
 
 ## What must never be committed
 
@@ -50,3 +50,5 @@ Every committed file is listed here: where it comes from and under which license
 | `TAC/01_442DOS.TAC.json` | Written by `openswos_tac_resource`'s tests (`OPENSWOS_BLESS=1`), reviewed | The expected decoded model |
 | `WORLD_2026_27/completion.json` | Written by `openswos_world_extract`'s `tests/world_2627_digests.rs` (`OPENSWOS_BLESS=1`) from World 2026-27 completed at the upstream pin (`just world_complete_2627`): each file's path and SHA-256, reviewed | Digests only, none of the package's data (which is the SWOS 96/97 Mod's: never committed); the known answer of the re-extraction test (docs/PLAN.md M4 #5e) |
 | `WORLD_1984_85/completion.json` | Written by `openswos_world_extract`'s `tests/world_8485_digests.rs` (`OPENSWOS_BLESS=1`) from Europe 1984-85 completed at the upstream pin (`just world_complete_8485`): each file's path and SHA-256, reviewed | Digests only, none of the package's data (the SWOS 96/97 Mod's classic world: never committed); the known answer of its re-extraction test (docs/PLAN.md M8 #7b) |
+| `UPSTREAM_SAVES/digests.json` | Written by `openswos_cli`'s `tests/upstream_saves.rs` (`just upstream_saves_record`) from the saves upstream's own program wrote for its golden careers (tests/career_golden_careers.txt, 44 careers of six seasons' ends) at the upstream pin, its clock pinned by `pins.patch` | Digests only, none of the saves (which hold the worlds' data: never committed); the known answer of the CLI's golden careers |
+| `UPSTREAM_SAVES/pins.patch` | Ours, to upstream's `src/career_autopilot.c`, `src/career_status.c` and `src/menus.c` at the pin: under `SWOS_PIN_TICK` the three things a career reads of the menus' frames' clock are fixed | GPL-3.0-or-later, as upstream |

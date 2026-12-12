@@ -1,0 +1,38 @@
+diff --git a/src/career_autopilot.c b/src/career_autopilot.c
+index 5c4ec0d..e809d03 100644
+--- a/src/career_autopilot.c
++++ b/src/career_autopilot.c
+@@ -870,7 +870,8 @@ void CareerAutopilot_Tick(void)
+             say("[golden] screenshot %d (tick %u)\n", (int)shots, (unsigned)_currentTick);
+         }
+     }
+-    _currentTick++;                     /* the clock the game's seeds read, once per pass */
++    if (!getenv("SWOS_PIN_TICK"))
++        _currentTick++;                 /* the clock the game's seeds read, once per pass */
+     if (s_menuMode) {
+         menu_path_step(menu);
+         return;
+diff --git a/src/career_status.c b/src/career_status.c
+index 4193fac..9d117e7 100644
+--- a/src/career_status.c
++++ b/src/career_status.c
+@@ -1556,6 +1556,7 @@ performance_warning_active:
+ 
+ random_escalate:
+     /* 50% chance to escalate or re-issue warning */
++    { extern char *getenv(const char *); if (getenv("SWOS_PIN_TICK")) goto issue_improve_league_soon; }
+     if ((_currentGameTick & 0x04) == 0) {
+ issue_improve_league_soon:
+         setPerformanceWarningCooldown();
+diff --git a/src/menus.c b/src/menus.c
+index a0ff627..fda42f5 100644
+--- a/src/menus.c
++++ b/src/menus.c
+@@ -287,6 +287,7 @@ void SetDefaultNameAndSurname(void)
+      * pulling values from mid-pointer. Drop the byte math and index the
+      * `void *[6]` arrays directly. */
+     idx = _currentGameTick & 0xFF;
++    { extern char *getenv(const char *); if (getenv("SWOS_PIN_TICK")) idx = 0; }
+     idx = (uint16_t)((idx * 6) >> 8);
+ 
+     StringCopy((uint8_t *)_defaultNamesTable[idx], _managerNameBuffer);

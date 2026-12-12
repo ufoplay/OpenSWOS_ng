@@ -678,6 +678,8 @@ dependencies = [
  "openswos_test_utils",
  "openswos_world_extract",
  "openswos_world_package_resource",
+ "serde_json",
+ "sha2",
  "tempfile",
  "thiserror",
 ]

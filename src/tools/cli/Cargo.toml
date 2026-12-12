@@ -31,6 +31,8 @@ thiserror = { workspace = true }
 [dev-dependencies]
 openswos_test_utils = { workspace = true }
 openswos_world_extract = { path = "../world_extract" }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]

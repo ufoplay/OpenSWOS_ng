@@ -9,7 +9,7 @@ use golden::golden;
 use openswos_test_utils::world_2026_27_completed_path;
 
 golden! {
-    world: world_2026_27_completed_path;
+    world: world_2026_27_completed_path, switch: None;
     ita2627_napoli: "ITALY", "NAPOLI";
     ita2627_ravenna: "ITALY", "RAVENNA";
     ita2627_ligorna: "ITALY", "LIGORNA";

@@ -33,3 +33,9 @@ upstream_status:
 [group('upstream')]
 upstream_check:
   {{UPSTREAM_TOOL}} check
+
+
+# Records upstream's golden careers' saves' digests (assets/UPSTREAM_SAVES) from a folder of them, e.g.: just upstream_saves_record ~/saves (src/tools/cli/tests/upstream_saves.rs says how to write them)
+[group('upstream')]
+upstream_saves_record folder:
+  OPENSWOS_UPSTREAM_SAVES="{{folder}}" cargo test -p openswos_cli --test upstream_saves -- --ignored
