@@ -18,13 +18,14 @@ use openswos_core::career::conti_season::{
 };
 use openswos_core::career::season_extra::SeasonExtras;
 use openswos_core::career::state::CareerState;
-use openswos_core::competition::cup::{CupRecord, WorldKnockout};
+use openswos_core::competition::cup::CupRecord;
 use openswos_core::competition::running::{RunningCompetition, StandingsRow};
 use openswos_core::competition::start::Pitch;
 use openswos_core::competition::table::{Line, TableTeams, TeamNumbers};
 use openswos_core::competition::tournament::{
     ROUND_RULES, SEEDS, STAGES_BYTES, TournamentRecord, TournamentState,
 };
+use openswos_core::world::WorldKnockout;
 use openswos_oracle::conti_season::{
     Calendar, RecordBytes, SeasonAfter, SeasonCall, SeasonReply, SeasonStatics,
 };

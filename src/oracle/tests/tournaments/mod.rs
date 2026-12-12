@@ -13,9 +13,9 @@ use openswos_competitions_json_resource::{
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::start::{LoadedTeam, Pitch};
 use openswos_core::competition::tournament::{
-    STAGES, SeedRoom, StartError, TEAMS, TournamentRecord, TournamentState, WorldTournament,
-    start_tournament,
+    STAGES, SeedRoom, StartError, TEAMS, TournamentRecord, TournamentState, start_tournament,
 };
+use openswos_core::world::WorldTournament;
 use openswos_core::world::{CompetitionRef, Source, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::cup::SelectedTeam;

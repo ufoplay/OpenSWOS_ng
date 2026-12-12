@@ -1,0 +1,29 @@
+[package]
+name = "openswos_match_engine"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+description = "The OpenSWOS_ng match engine: a match played a frame at a time, bit-exact with the original"
+readme = "readme.md"
+
+[features]
+# The helpers the other crates' tests build on.
+testing = []
+
+[dependencies]
+openswos_common = { workspace = true }
+openswos_competition = { workspace = true }
+openswos_game_style = { workspace = true }
+openswos_hil_resource = { workspace = true }
+openswos_math = { workspace = true }
+openswos_rng = { workspace = true }
+openswos_sim = { workspace = true }
+openswos_tac_resource = { workspace = true }
+openswos_team_resource = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

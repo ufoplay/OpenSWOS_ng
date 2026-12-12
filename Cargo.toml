@@ -1,15 +1,21 @@
 [workspace]
 # One crate per file format under src/resources (docs/PLAN.md §4).
 members = [
+    "src/career",
     "src/common",
+    "src/competition",
     "src/core",
     "src/game_style",
+    "src/match_engine",
     "src/math",
     "src/oracle",
+    "src/played",
     "src/resources/*",
     "src/rng",
+    "src/sim",
     "src/test_utils",
     "src/tools/*",
+    "src/world",
 ]
 resolver = "3"
 
@@ -23,12 +29,18 @@ repository = "https://github.com/ufoplay/OpenSWOS_ng"
 
 [workspace.dependencies]
 # Core
+openswos_career = { path = "src/career", version = "0.1.0" }
 openswos_common = { path = "src/common", version = "0.1.0" }
+openswos_competition = { path = "src/competition", version = "0.1.0" }
 openswos_core = { path = "src/core", version = "0.1.0" }
 openswos_game_style = { path = "src/game_style", version = "0.1.0" }
+openswos_match_engine = { path = "src/match_engine", version = "0.1.0" }
 openswos_math = { path = "src/math", version = "0.1.0" }
+openswos_played = { path = "src/played", version = "0.1.0" }
 openswos_rng = { path = "src/rng", version = "0.1.0" }
+openswos_sim = { path = "src/sim", version = "0.1.0" }
 openswos_test_utils = { path = "src/test_utils" }
+openswos_world = { path = "src/world", version = "0.1.0" }
 
 # Resources
 openswos_career_params_json_resource = { path = "src/resources/career_params_json", version = "0.1.0" }

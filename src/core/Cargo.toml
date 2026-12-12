@@ -10,30 +10,23 @@ description = "The OpenSWOS_ng game logic: match engine, competitions and career
 readme = "readme.md"
 
 [dependencies]
-openswos_career_params_json_resource = { workspace = true }
-openswos_career_save_resource = { workspace = true }
-openswos_competition_save_resource = { workspace = true }
-openswos_common = { workspace = true }
-openswos_competitions_json_resource = { workspace = true }
-openswos_game_style = { workspace = true }
-openswos_hil_resource = { workspace = true }
-openswos_math = { workspace = true }
-openswos_national_teams_json_resource = { workspace = true }
-openswos_poolplyr_resource = { workspace = true }
-openswos_save_json_resource = { workspace = true }
-openswos_rng = { workspace = true }
-openswos_tac_resource = { workspace = true }
-openswos_tactics_json_resource = { workspace = true }
-openswos_tmd_resource = { workspace = true }
-openswos_team_json_resource = { workspace = true }
-openswos_team_resource = { workspace = true }
-openswos_world_package_resource = { workspace = true }
-openswos_world_rules_resource = { workspace = true }
-thiserror = { workspace = true }
-uuid = { workspace = true }
+openswos_career = { workspace = true }
+openswos_competition = { workspace = true }
+openswos_match_engine = { workspace = true }
+openswos_played = { workspace = true }
+openswos_sim = { workspace = true }
+openswos_world = { workspace = true }
 
 [dev-dependencies]
+openswos_common = { workspace = true }
+openswos_competitions_json_resource = { workspace = true }
+openswos_poolplyr_resource = { workspace = true }
+openswos_tac_resource = { workspace = true }
+openswos_tactics_json_resource = { workspace = true }
+openswos_team_json_resource = { workspace = true }
+openswos_team_resource = { workspace = true }
 openswos_test_utils = { workspace = true }
+openswos_world_package_resource = { workspace = true }
 
 [lints]
 workspace = true

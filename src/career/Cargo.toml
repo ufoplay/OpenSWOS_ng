@@ -1,0 +1,41 @@
+[package]
+name = "openswos_career"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+description = "The OpenSWOS_ng career: its state, its saves and the units that move it on"
+readme = "readme.md"
+
+[dependencies]
+openswos_career_params_json_resource = { workspace = true }
+openswos_career_save_resource = { workspace = true }
+openswos_common = { workspace = true }
+openswos_competition = { workspace = true }
+openswos_competition_save_resource = { workspace = true }
+openswos_competitions_json_resource = { workspace = true }
+openswos_match_engine = { workspace = true }
+openswos_national_teams_json_resource = { workspace = true }
+openswos_played = { workspace = true }
+openswos_rng = { workspace = true }
+openswos_save_json_resource = { workspace = true }
+openswos_sim = { workspace = true }
+openswos_tac_resource = { workspace = true }
+openswos_team_json_resource = { workspace = true }
+openswos_team_resource = { workspace = true }
+openswos_world = { workspace = true }
+openswos_world_package_resource = { workspace = true }
+openswos_world_rules_resource = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+openswos_competition = { workspace = true, features = ["testing"] }
+openswos_test_utils = { workspace = true }
+openswos_tmd_resource = { workspace = true }
+openswos_world = { workspace = true, features = ["testing"] }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

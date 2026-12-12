@@ -12,6 +12,7 @@ use openswos_core::career::session::{SessionError, ThroughError};
 use openswos_core::match_engine::game_loop::FrameError;
 use openswos_core::played::PlayedError;
 use openswos_core::played::friendly::FriendlyError;
+use openswos_core::sim::user_tactics::ShortTactics;
 use openswos_core::world::NoSetting;
 use openswos_hil_resource::JsonHilError;
 use openswos_poolplyr_resource::PoolFileError;
@@ -75,6 +76,9 @@ pub enum CliError {
     /// The manager's retirement refused.
     #[error("the retirement: {0}")]
     Retirement(#[from] CareerStartError),
+    /// The session's tactics cannot take the career's own.
+    #[error(transparent)]
+    UserTactics(#[from] ShortTactics),
     /// The career's state gives no save.
     #[error("the career's save: {0}")]
     Save(#[from] SaveError),

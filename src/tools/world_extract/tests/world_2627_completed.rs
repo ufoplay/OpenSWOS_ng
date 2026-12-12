@@ -8,9 +8,7 @@ use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_competitions_json_resource::{Continent, SymbolId};
 use openswos_core::World;
 use openswos_core::competition::league::split::{SPLIT_MAGIC, SplitState};
-use openswos_core::competition::league::{
-    Components, LeagueRules, WorldDivision, play_result, start_division,
-};
+use openswos_core::competition::league::{Components, LeagueRules, play_result, start_division};
 use openswos_core::competition::league_phase::{CLUBS, Cards, CareerResult, Format, PhaseHost};
 use openswos_core::competition::results::{MatchResults, MatchSetup, Sides};
 use openswos_core::competition::rules_library::league_check;
@@ -21,6 +19,7 @@ use openswos_core::competition::states::ContestHost;
 use openswos_core::competition::table::{Score, TableTeams, TeamNumbers};
 use openswos_core::competition::tournament::TournamentState;
 use openswos_core::sim::SimError;
+use openswos_core::world::WorldDivision;
 use openswos_core::world::{CompetitionRef, LeagueLink, Source, TableContent};
 use openswos_oracle::tables::{BakedWorld, world_2627};
 use openswos_rng::Rng;

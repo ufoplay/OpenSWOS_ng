@@ -424,7 +424,7 @@ proptest! {
         };
         let drawn = drawn(world, &case);
         let read = TitlesRead {
-            world,
+            leagues: world.play_off_rules(),
             club: CLUB,
             country: drawn.country,
             seasons: SEASONS,
@@ -448,7 +448,7 @@ proptest! {
         prop_assert_eq!(i32::from(drawn.state.title_won(&read)), theirs.result, "a title won");
         let (country, line) = drawn.line.clone();
         let theirs = oracle.world_playoff_record(&setup, &RecordOp::IsTitleLine(country, line.clone()));
-        prop_assert_eq!(i32::from(is_title_line(world, country, &line)), theirs.result, "a title's line");
+        prop_assert_eq!(i32::from(is_title_line(world.play_off_rules(), country, &line)), theirs.result, "a title's line");
         let RecordAfter { rows, extras, .. } = oracle.world_playoff_record(&setup, &RecordOp::RecordLines);
         let won = case.super_cups;
         let lines = drawn.state.record_lines(

@@ -632,6 +632,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
+name = "openswos_career"
+version = "0.1.0"
+dependencies = [
+ "openswos_career_params_json_resource",
+ "openswos_career_save_resource",
+ "openswos_common",
+ "openswos_competition",
+ "openswos_competition_save_resource",
+ "openswos_competitions_json_resource",
+ "openswos_match_engine",
+ "openswos_national_teams_json_resource",
+ "openswos_played",
+ "openswos_rng",
+ "openswos_save_json_resource",
+ "openswos_sim",
+ "openswos_tac_resource",
+ "openswos_team_json_resource",
+ "openswos_team_resource",
+ "openswos_test_utils",
+ "openswos_tmd_resource",
+ "openswos_world",
+ "openswos_world_package_resource",
+ "openswos_world_rules_resource",
+ "thiserror",
+ "uuid",
+]
+
+[[package]]
 name = "openswos_career_params_json_resource"
 version = "0.1.0"
 dependencies = [
@@ -695,6 +723,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "openswos_competition"
+version = "0.1.0"
+dependencies = [
+ "openswos_common",
+ "openswos_competitions_json_resource",
+ "openswos_rng",
+ "openswos_team_resource",
+ "openswos_world_rules_resource",
+ "thiserror",
+]
+
+[[package]]
 name = "openswos_competition_save_resource"
 version = "0.1.0"
 dependencies = [
@@ -726,28 +766,21 @@ dependencies = [
 name = "openswos_core"
 version = "0.1.0"
 dependencies = [
- "openswos_career_params_json_resource",
- "openswos_career_save_resource",
+ "openswos_career",
  "openswos_common",
- "openswos_competition_save_resource",
+ "openswos_competition",
  "openswos_competitions_json_resource",
- "openswos_game_style",
- "openswos_hil_resource",
- "openswos_math",
- "openswos_national_teams_json_resource",
+ "openswos_match_engine",
+ "openswos_played",
  "openswos_poolplyr_resource",
- "openswos_rng",
- "openswos_save_json_resource",
+ "openswos_sim",
  "openswos_tac_resource",
  "openswos_tactics_json_resource",
  "openswos_team_json_resource",
  "openswos_team_resource",
  "openswos_test_utils",
- "openswos_tmd_resource",
+ "openswos_world",
  "openswos_world_package_resource",
- "openswos_world_rules_resource",
- "thiserror",
- "uuid",
 ]
 
 [[package]]
@@ -767,6 +800,22 @@ dependencies = [
  "openswos_test_utils",
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "openswos_match_engine"
+version = "0.1.0"
+dependencies = [
+ "openswos_common",
+ "openswos_competition",
+ "openswos_game_style",
+ "openswos_hil_resource",
+ "openswos_math",
+ "openswos_rng",
+ "openswos_sim",
+ "openswos_tac_resource",
+ "openswos_team_resource",
  "thiserror",
 ]
 
@@ -818,6 +867,26 @@ dependencies = [
  "serde_json",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "openswos_played"
+version = "0.1.0"
+dependencies = [
+ "openswos_common",
+ "openswos_competition",
+ "openswos_game_style",
+ "openswos_hil_resource",
+ "openswos_match_engine",
+ "openswos_rng",
+ "openswos_save_json_resource",
+ "openswos_sim",
+ "openswos_tac_resource",
+ "openswos_team_resource",
+ "openswos_test_utils",
+ "openswos_world",
+ "openswos_world_rules_resource",
+ "thiserror",
 ]
 
 [[package]]
@@ -873,6 +942,19 @@ dependencies = [
  "openswos_common",
  "openswos_test_utils",
  "proptest",
+]
+
+[[package]]
+name = "openswos_sim"
+version = "0.1.0"
+dependencies = [
+ "openswos_common",
+ "openswos_competition",
+ "openswos_rng",
+ "openswos_tac_resource",
+ "openswos_team_resource",
+ "openswos_world_rules_resource",
+ "thiserror",
 ]
 
 [[package]]
@@ -978,6 +1060,29 @@ dependencies = [
  "thiserror",
  "toml",
  "toml_edit",
+]
+
+[[package]]
+name = "openswos_world"
+version = "0.1.0"
+dependencies = [
+ "openswos_common",
+ "openswos_competition",
+ "openswos_competitions_json_resource",
+ "openswos_game_style",
+ "openswos_national_teams_json_resource",
+ "openswos_poolplyr_resource",
+ "openswos_sim",
+ "openswos_tac_resource",
+ "openswos_tactics_json_resource",
+ "openswos_team_json_resource",
+ "openswos_team_resource",
+ "openswos_test_utils",
+ "openswos_tmd_resource",
+ "openswos_world_package_resource",
+ "openswos_world_rules_resource",
+ "thiserror",
+ "uuid",
 ]
 
 [[package]]

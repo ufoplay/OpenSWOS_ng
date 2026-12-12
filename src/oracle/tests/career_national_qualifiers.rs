@@ -31,12 +31,14 @@ use openswos_core::career::season_end::{
 use openswos_core::career::selection::SelectionError;
 use openswos_core::career::selection::Spec;
 use openswos_core::career::state::Contests;
-use openswos_core::competition::league::{StartError, WorldDivision};
+use openswos_core::competition::league::StartError;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::SLOT_LEN;
 use openswos_core::competition::slot::SlotBuffer;
 use openswos_core::competition::start::Pitch;
-use openswos_core::competition::tournament::{TournamentState, WorldTournament};
+use openswos_core::competition::tournament::TournamentState;
+use openswos_core::world::WorldDivision;
+use openswos_core::world::WorldTournament;
 use openswos_core::world::{CompetitionRef, Source, World};
 use openswos_oracle::Oracle;
 use openswos_world_rules_resource::NationalCompetitions;

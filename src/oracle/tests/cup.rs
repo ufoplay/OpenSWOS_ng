@@ -27,14 +27,15 @@ use openswos_competitions_json_resource::{
     CompetitionHeader, CompetitionType, Cup, CupKind, Playoff, RoundRules, SymbolId,
 };
 use openswos_core::competition::cup::{
-    CupFixture, CupHooks, CupPlayError, CupRecord, CupStart, StartError, TieSide, WorldKnockout,
-    decide, next_round, play_cup_match, round_name, stage_name, start_cup,
+    CupFixture, CupHooks, CupPlayError, CupRecord, CupStart, StartError, TieSide, decide,
+    next_round, play_cup_match, round_name, stage_name, start_cup,
 };
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::start::{LoadedTeam, Pitch};
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::played::selector::{FixtureError, Outcome, Selector, play_cup_fixture};
 use openswos_core::sim::{Simulation, formation_orders};
+use openswos_core::world::WorldKnockout;
 use openswos_core::world::{CompetitionRef, Source, TableContent, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::cup::{CompiledCupSetup, CupSetup, KnockoutBytes, Layout, SelectedTeam};

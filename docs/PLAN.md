@@ -108,7 +108,13 @@ OpenSWOS_ng/
     ├── math/               # openswos_math — 68k arithmetic, directions and steps (math68k.c)
     ├── game_style/         # openswos_game_style — trait GameStyle and the styles (dos_gameplay.c)
     ├── resources/<fmt>/    # openswos_<fmt>_resource — one crate per file format
-    ├── core/               # openswos_core
+    ├── competition/        # openswos_competition — leagues, cups, tournaments: the generic engine
+    ├── sim/                # openswos_sim — results of matches nobody plays, the teams they read
+    ├── match_engine/       # openswos_match_engine — a match played a frame at a time
+    ├── world/              # openswos_world — World and GameData, typed and validated
+    ├── played/             # openswos_played — a fixture played by the match engine
+    ├── career/             # openswos_career — the career, its saves
+    ├── core/               # openswos_core — the facade over the six above
     ├── test_utils/         # publish = false; includes the download cache (§6)
     ├── oracle/             # publish = false; test-only; compiles upstream C; the ONLY crate with unsafe (D3)
     └── tools/
@@ -128,9 +134,15 @@ target/cache/               # all temporary data lives under target/ (`cargo cle
 - `common`, `rng` and `math` have no workspace dependencies; `game_style` depends on `math`.
 - `resources/*` depend on `common` (a resource may also depend on another resource for a
   shared record such as `TeamFile`).
-- `core` depends on `common`, `rng`, `math`, `game_style` and `resources/*`. `rng`, `math`
-  and `game_style` follow `core`'s rules (no globals, no floats, no hash-ordered
-  collections).
+- The game logic is six crates in layers, each using only those before it: `competition`,
+  `sim`, then `match_engine` and `world` (neither knows the other), `played`, `career`. They
+  depend on `common`, `rng`, `math`, `game_style` and `resources/*`. `core` re-exports them
+  (`openswos_core::career` is `openswos_career`): the front ends, the tools and the oracle use
+  it. In this plan "core" means the six together.
+- The six, `rng`, `math` and `game_style` follow the same rules (no globals, no floats, no
+  hash-ordered collections).
+- A crate's `testing` feature holds the fixtures other crates' tests build on; only
+  `[dev-dependencies]` turn it on.
 - `test_utils` appears only in `[dev-dependencies]` (and in `world_extract`). `oracle` is
   never shipped: the differential tests live in its own `tests/` and depend on the port
   (§7.3), and `world_extract` links it to read upstream's compiled tables (§5.2).
@@ -146,7 +158,7 @@ target/cache/               # all temporary data lives under target/ (`cargo cle
 - The `Importer`/`Exporter` traits (infinitier naming), and the base error types
   (`thiserror`).
 
-### `core` (module map)
+### The game logic (module map)
 
 The RNG (`Rand`/`Rand2`, the save stack: random.c), the math (68k arithmetic, the sine
 and angle tables, `CalculateDeltaXAndY`: math68k.c) and the game styles (trait `GameStyle`
@@ -155,23 +167,25 @@ and its implementations: `ApplyGameStyle`, dos_gameplay.c) are the crates `opens
 first user, the sprites.
 
 ```
-core/src/
-  world/                the typed, validated World built from a world package: countries,
-                        clubs, competitions, stages, outcomes, calendar, season-end steps,
-                        access lists, coefficients, career rules, national teams, limits
-  data/                 GameData = World + rosters + pool + tactics
-  competition/          the generic engine: leagues/divisions, cups, tournaments, groups,
+competition/src/        the generic engine: leagues/divisions, cups, tournaments, groups,
                         play-offs/outs, splits, league phase; fixtures, tie-breakers,
                         deciders, draws, pyramid moves, access lists
                         (competition_data.c, diy_competition.c, fixture_*.c, league_*.c,
                          uefa_*.c, world_*.c, the rules library)
-  sim/                  results of matches nobody plays, predictions (match_sim.c, match_prediction.c)
-  match_engine/         state (from the sim_state.c SIM tier), step, game state machine &
+sim/src/                results of matches nobody plays, predictions (match_sim.c, match_prediction.c)
+match_engine/src/       state (from the sim_state.c SIM tier), step, game state machine &
                         timers, ball physics, players, control/passing/shooting, AI,
                         goalkeeper, tackles/fouls/cards/injuries, referee, restarts,
                         bench/subs/tactics, camera & on-screen, crowd/advert RNG
                         consumers, statistics, highlights ring
-  career/               setup, calendar & season loop, finances, transfers & pool, job
+world/src/              the typed, validated World built from a world package: countries,
+                        clubs, competitions, stages, outcomes, calendar, season-end steps,
+                        access lists, coefficients, career rules, national teams, limits
+  resolved/             a world's competitions as the competition engine starts them
+  data/                 GameData = World + rosters + pool + tactics
+played/src/             a fixture played by the match engine: its set-up, its line-ups, its
+                        result kept for the competition; the friendly; the highlights
+career/src/             setup, calendar & season loop, finances, transfers & pool, job
                         offers, board & chairman, records/trophies, autopilot (test driver)
                         — every parameter comes from the world
   save/                 core state <-> OpenSWOS save models (D4)
@@ -223,8 +237,8 @@ cast_sign_loss = "deny"
 cast_possible_wrap = "deny"
 ```
 
-On top of those: `core` adds `#![deny(clippy::float_arithmetic)]` and
-`clippy::disallowed_types` for `HashMap`/`HashSet`. `resources` and `common` add
+On top of those: the game logic's crates add `#![deny(clippy::float_arithmetic)]`, and
+`src/clippy.toml` disallows `HashMap`/`HashSet` (`clippy::disallowed_types`) everywhere. `resources` and `common` add
 `#![deny(clippy::indexing_slicing)]`, because they parse untrusted bytes.
 
 ### 5.2 Rules are data: world packages (D6, D7)

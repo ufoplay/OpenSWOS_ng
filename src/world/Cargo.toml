@@ -1,0 +1,40 @@
+[package]
+name = "openswos_world"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+description = "The OpenSWOS_ng worlds: a world package and its game data, typed and validated"
+readme = "readme.md"
+
+[features]
+# The helpers the other crates' tests build on.
+testing = ["dep:openswos_test_utils"]
+
+[dependencies]
+openswos_common = { workspace = true }
+openswos_competition = { workspace = true }
+openswos_competitions_json_resource = { workspace = true }
+openswos_game_style = { workspace = true }
+openswos_national_teams_json_resource = { workspace = true }
+openswos_poolplyr_resource = { workspace = true }
+openswos_sim = { workspace = true }
+openswos_tac_resource = { workspace = true }
+openswos_tactics_json_resource = { workspace = true }
+openswos_team_json_resource = { workspace = true }
+openswos_team_resource = { workspace = true }
+openswos_test_utils = { workspace = true, optional = true }
+openswos_tmd_resource = { workspace = true }
+openswos_world_package_resource = { workspace = true }
+openswos_world_rules_resource = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+openswos_competition = { workspace = true, features = ["testing"] }
+openswos_test_utils = { workspace = true }
+
+[lints]
+workspace = true

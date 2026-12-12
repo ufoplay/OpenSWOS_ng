@@ -27,9 +27,9 @@ use openswos_core::career::params::CareerParams;
 use openswos_core::career::state::{
     CareerState, Contests, Markets, SeasonTotals, Teams as CareerTeams,
 };
-use openswos_core::competition::cup::{CupPlayError, NoComponents, WorldKnockout, start_cup};
+use openswos_core::competition::cup::{CupPlayError, NoComponents, start_cup};
+use openswos_core::competition::league::PlayError;
 use openswos_core::competition::league::start_division;
-use openswos_core::competition::league::{PlayError, WorldDivision};
 use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::schedule::Schedule;
@@ -37,6 +37,8 @@ use openswos_core::competition::start::LoadedTeam;
 use openswos_core::competition::start::Pitch;
 use openswos_core::competition::tournament::{ResetNames, STATE_LEN, StageRules, TournamentState};
 use openswos_core::sim::{CAREER_RECORD_LEN, Simulation, formation_orders};
+use openswos_core::world::WorldDivision;
+use openswos_core::world::WorldKnockout;
 use openswos_core::world::{CompetitionRef, Source, TableContent, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::career::{ScalarKind, ScalarValue};

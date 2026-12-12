@@ -33,12 +33,12 @@ use openswos_core::competition::league::{LeagueRules, PlayError, play_result};
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::schedule::Schedule;
 use openswos_core::competition::start::{LoadedTeam, Pitch};
-use openswos_core::competition::tournament::WorldTournament;
 use openswos_core::competition::tournament::{
     Advance, LoadError, NextStageError, ResetNames, STAGES, STATE_LEN, StageRules, TEAMS,
     TournamentStart, TournamentState, next_stage, start_tournament,
 };
 use openswos_core::sim::{Simulation, formation_orders};
+use openswos_core::world::WorldTournament;
 use openswos_core::world::{Source as WorldSource, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::cup::SelectedTeam;

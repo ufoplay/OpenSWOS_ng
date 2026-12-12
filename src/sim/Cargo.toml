@@ -1,0 +1,25 @@
+[package]
+name = "openswos_sim"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+description = "The OpenSWOS_ng simulated results: the matches nobody plays, and the teams and players they read"
+readme = "readme.md"
+
+[dependencies]
+openswos_common = { workspace = true }
+openswos_competition = { workspace = true }
+openswos_rng = { workspace = true }
+openswos_tac_resource = { workspace = true }
+openswos_team_resource = { workspace = true }
+openswos_world_rules_resource = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+openswos_competition = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

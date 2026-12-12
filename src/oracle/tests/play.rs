@@ -28,8 +28,7 @@ use given::Given;
 use openswos_competitions_json_resource::SymbolId;
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::league::{
-    LeagueRules, Moves, PlayError, WorldDivision, play_result, season_moves, start_division,
-    update_qualifiers,
+    LeagueRules, Moves, PlayError, play_result, season_moves, start_division, update_qualifiers,
 };
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition, STANDINGS_ROWS};
 use openswos_core::competition::schedule::Schedule;
@@ -39,6 +38,7 @@ use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::played::PlayedError;
 use openswos_core::played::selector::{FixtureError, Outcome, play_league_fixture};
 use openswos_core::sim::{PLAYERS as PLAYERS_HELD, Simulation, formation_orders};
+use openswos_core::world::WorldDivision;
 use openswos_core::world::{CompetitionRef, Source, TableContent, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::draw::Prices;

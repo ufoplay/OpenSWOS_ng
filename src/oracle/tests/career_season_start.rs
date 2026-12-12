@@ -23,11 +23,11 @@ use openswos_core::career::season_start::{SeasonStartError, SlotStart, StartPlay
 use openswos_core::career::selection::{SELECTED_TEAMS, Spec};
 use openswos_core::career::slots::CareerSlot;
 use openswos_core::career::state::Contests;
-use openswos_core::competition::cup::WorldKnockout;
-use openswos_core::competition::league::WorldDivision;
 use openswos_core::competition::slot::SLOT_LEN;
 use openswos_core::competition::start::Pitch;
 use openswos_core::sim::RECORD_LEN;
+use openswos_core::world::WorldDivision;
+use openswos_core::world::WorldKnockout;
 use openswos_core::world::{CompetitionRef, Source, TableContent};
 use openswos_oracle::Oracle;
 use openswos_oracle::league::CompiledRecord;

@@ -19,7 +19,9 @@ starting a task.
 - **No magic numbers.** Every literal other than `0`/`1` is a `const` with a doc comment
   giving its meaning, unit and upstream provenance. Checked during review.
 - **Idiomatic port.** Enums with `TryFrom<u8>` instead of ints, exhaustive matches (no
-  `_` arm on enums), newtypes. In `core` and its foundations (`rng`, `math`, `game_style`): no globals, no floats, no
+  `_` arm on enums), newtypes. In the game logic (`competition`, `sim`,
+  `match_engine`, `world`, `played`, `career`: "core", re-exported by `openswos_core`) and its
+  foundations (`rng`, `math`, `game_style`): no globals, no floats, no
   `HashMap`/`HashSet`.
 - **Bit-exact with upstream.** Integer widths mirror the C and wrap only where the C wraps.
   RNG call order is preserved. Quirks are kept and commented `Faithful to the original:`.

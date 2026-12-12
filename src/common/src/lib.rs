@@ -5,6 +5,7 @@
 pub mod byte_enum;
 pub mod bytes;
 pub mod format;
+pub mod image;
 pub mod json;
 pub mod name;
 pub mod nationality;

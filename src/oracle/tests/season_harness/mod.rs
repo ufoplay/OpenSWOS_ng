@@ -34,7 +34,6 @@ use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals,
 use openswos_core::career::team_file::{TeamFiles, TeamReader};
 use openswos_core::career::world_money::MoneyState;
 use openswos_core::competition::cup::NoComponents;
-use openswos_core::competition::league::WorldDivision;
 use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
@@ -42,6 +41,7 @@ use openswos_core::competition::start::Pitch;
 use openswos_core::competition::team_pool::{PoolSources, TeamPools};
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::sim::{PLAYER_LEN, RECORD_LEN, Simulation, Squads, formation_orders};
+use openswos_core::world::WorldDivision;
 use openswos_core::world::{CompetitionRef, Source, TEAM_FILES, TableContent, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::play::Advanced;

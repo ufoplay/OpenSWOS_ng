@@ -17,12 +17,11 @@ use openswos_competitions_json_resource::{
     CompetitionHeader, CompetitionType, Cup, CupKind, Division, League, RoundRules, SymbolId,
 };
 use openswos_core::competition::league::split::Split;
-use openswos_core::competition::league::{
-    DivisionStart, LeagueRecord, StartError, WorldDivision, start_division,
-};
+use openswos_core::competition::league::{DivisionStart, LeagueRecord, StartError, start_division};
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::schedule::Schedules;
 use openswos_core::competition::start::{LoadedTeam, Pitch};
+use openswos_core::world::WorldDivision;
 use openswos_core::world::{CompetitionRef, Source, TableContent, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::draw::Prices;

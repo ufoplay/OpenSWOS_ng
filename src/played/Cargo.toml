@@ -1,0 +1,34 @@
+[package]
+name = "openswos_played"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+description = "The OpenSWOS_ng fixtures played by the match engine instead of simulated"
+readme = "readme.md"
+
+[dependencies]
+openswos_common = { workspace = true }
+openswos_competition = { workspace = true }
+openswos_game_style = { workspace = true }
+openswos_hil_resource = { workspace = true }
+openswos_match_engine = { workspace = true }
+openswos_rng = { workspace = true }
+openswos_save_json_resource = { workspace = true }
+openswos_sim = { workspace = true }
+openswos_tac_resource = { workspace = true }
+openswos_team_resource = { workspace = true }
+openswos_world = { workspace = true }
+openswos_world_rules_resource = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+openswos_competition = { workspace = true, features = ["testing"] }
+openswos_match_engine = { workspace = true, features = ["testing"] }
+openswos_test_utils = { workspace = true }
+openswos_world = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

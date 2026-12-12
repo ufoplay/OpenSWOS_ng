@@ -1,0 +1,25 @@
+[package]
+name = "openswos_competition"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+description = "The OpenSWOS_ng competition engine: leagues, cups and tournaments, as a loaded world states them"
+readme = "readme.md"
+
+[features]
+# The helpers the other crates' tests build on.
+testing = []
+
+[dependencies]
+openswos_common = { workspace = true }
+openswos_competitions_json_resource = { workspace = true }
+openswos_rng = { workspace = true }
+openswos_team_resource = { workspace = true }
+openswos_world_rules_resource = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

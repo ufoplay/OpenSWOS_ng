@@ -22,7 +22,6 @@ use openswos_career_save_resource::CareerScalars;
 use openswos_common::TeamFileNumber;
 use openswos_core::career::career_start::{
     CareerStartError, next_club, pool_from_club, start_variables, take_club, team_league,
-    user_tactics,
 };
 use openswos_core::career::european_entries::TMD_POOL;
 use openswos_core::career::options::GameOptions;
@@ -31,6 +30,7 @@ use openswos_core::career::selection::SELECTED_TEAMS;
 use openswos_core::career::state::{
     CareerState, Contests, MARKET_PLAYER_LEN, Markets, ORIGINAL_FOREIGN_POOL, SeasonTotals, Teams,
 };
+use openswos_core::sim::user_tactics::user_tactics;
 use openswos_core::sim::{CAREER_RECORD_LEN, RECORD_LEN};
 use openswos_oracle::Oracle;
 use openswos_oracle::career::ClubCall;

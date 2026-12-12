@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 
 use openswos_competitions_json_resource::SymbolId;
 use openswos_core::competition::states::{ENTRIES, POOLS, PoolsState, StatesState};
-use openswos_core::world::World;
+use openswos_core::world::{ContestSlot, World};
 use openswos_oracle::Oracle;
 use openswos_oracle::states::{ContestRecord, ContestSetup};
 use openswos_test_utils::world_1996_97_path;
@@ -172,8 +172,7 @@ fn career_team(case: &Case, states: &StateCountry) -> u16 {
 
 /// Our record of the contest of state `state`, as upstream's bytes.
 fn ours(world: &World, states: &StateCountry, career: &StatesState, state: u8) -> ContestRecord {
-    let slot = career
-        .contest_slot(world, states, state)
+    let slot = ContestSlot::resolve(world, career, states, state)
         .expect("the template's record")
         .expect("the world's state contests");
     let record = slot.tournament.record();

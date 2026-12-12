@@ -30,12 +30,12 @@ use openswos_core::career::season_scratch::{GLOBAL_TEAM_NUMBERS, Scratch, Scratc
 use openswos_core::career::selection::Spec;
 use openswos_core::career::state::Contests;
 use openswos_core::career::uefa_qualifying::{Filled, UefaQualifyingError};
-use openswos_core::competition::cup::WorldKnockout;
 use openswos_core::competition::league::PlayError;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::start::Pitch;
 use openswos_core::competition::table::TableTeams;
 use openswos_core::sim::RECORD_LEN;
+use openswos_core::world::WorldKnockout;
 use openswos_core::world::{CompetitionRef, Source};
 use openswos_oracle::Oracle;
 use openswos_oracle::play::OwnRecords;
