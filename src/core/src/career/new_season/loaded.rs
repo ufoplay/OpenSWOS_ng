@@ -136,10 +136,13 @@ pub struct Loaded {
 impl Loaded {
     /// These competitions, a season's start's or a load's, as `state`'s season plays them now:
     /// the contest of the European cups' slot the one a world's season has moved it on to
-    /// since (the session's, upstream's `_quaternaryCompetitionPtr`).
+    /// since, the league cup's slot in play once a world's cup has joined it (the session's,
+    /// upstream's `_quaternaryCompetitionPtr` and `_tertiaryCompetitionPtr`).
     #[must_use]
     pub fn now(mut self, state: &CareerState) -> Self {
-        self.in_play.quaternary = state.world.session.quaternary;
+        let session = &state.world.session;
+        self.in_play.quaternary = session.quaternary;
+        self.cups[1] = session.holders.league_cup != LeagueCupHolder::Empty;
         self
     }
 }
@@ -762,6 +765,18 @@ mod tests {
         );
         state.world.session.quaternary = None;
         assert_eq!(begun.now(&state).in_play.quaternary, None);
+    }
+
+    #[test]
+    fn the_league_cup_s_slot_is_in_play_once_a_cup_joined_it() {
+        let begun = Loaded {
+            in_play: InPlay::default(),
+            cups: [true, false],
+        };
+        let mut state = career();
+        assert_eq!(begun.now(&state).cups, [true, false]);
+        state.world.session.holders.league_cup = LeagueCupHolder::LevelCup;
+        assert_eq!(begun.now(&state).cups, [true, true]);
     }
 
     #[test]

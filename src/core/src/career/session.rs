@@ -419,8 +419,8 @@ pub fn next_match<F: TeamFiles + TeamExtras>(
 }
 
 /// The career `state` after its match (`UpdateCareerAfterMatch`) at tick `tick`, its season's
-/// competitions in play `begun`'s, the world's squads `squad` (told of the club's records
-/// leaving), the generators `rng`.
+/// competitions in play `season` (its start's, read as they are now: [`Loaded::now`]), the
+/// world's squads `squad` (told of the club's records leaving), the generators `rng`.
 ///
 /// # Errors
 ///
@@ -438,7 +438,7 @@ pub fn after_match<F, W: WorldSquad>(
     };
     let held = state.clone();
     let prices = |number: u16| held_prices(&held, number);
-    let [secondary, tertiary] = season.cups;
+    let [secondary, tertiary] = season.now(state).cups;
     with_split(state, |split, state| {
         let zones = Zones {
             splits: world.world.splits(),
@@ -852,6 +852,7 @@ mod tests {
     use crate::career::season_end::Quaternary;
     use crate::competition::running::IMAGE_LEN;
     use crate::competition::slot::SLOT_LEN;
+    use crate::competition::slot_cups::LeagueCupHolder;
     use crate::competition::team_pool::TeamPools;
     use crate::competition::tournament::STATE_LEN;
     use crate::sim::{
@@ -970,7 +971,8 @@ mod tests {
         assert_eq!(played.tertiary, None);
         assert_eq!(played.european, None);
         state.scalars.tertiary_competition_context.clear();
-        none.cups = [true, true];
+        // The league cup's slot joined since its start.
+        state.world.session.holders.league_cup = LeagueCupHolder::LevelCup;
         assert!(played_of(&state, &world, &none).is_err(), "no slot");
     }
 
