@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use openswos_common::{Exporter, TeamFileNumber};
+use openswos_common::{BugFixes, Exporter, TeamFileNumber};
 use openswos_core::GameData;
 use openswos_core::World;
 use openswos_core::career::game_files::GameFiles;
@@ -35,30 +35,37 @@ pub struct Game {
     pub opening: OpeningData,
     /// The pool's records, as the career holds them.
     pub pool: Vec<[u8; POOL_RECORD_LEN]>,
+    /// The original's bugs the game is played without.
+    pub fixes: BugFixes,
 }
 
 impl Game {
     /// The game of the world package in folder `world`, with the built-in tactics of folder
-    /// `tactics`.
+    /// `tactics`, without the original's bugs `fixes`.
     ///
     /// # Errors
     ///
     /// A [`CliError`]: a package that does not open, a world or game data not valid, a world
     /// of no pool, a world whose national teams' data or career opening does not hold.
-    pub fn open(world: &Path, tactics: &Path) -> Result<Self, CliError> {
-        Self::of_package(&WorldPackage::open_dir(world)?.package, tactics)
+    pub fn open(world: &Path, tactics: &Path, fixes: BugFixes) -> Result<Self, CliError> {
+        Self::of_package(&WorldPackage::open_dir(world)?.package, tactics, fixes)
     }
 
-    /// The game of the world package `package`, with the built-in tactics of folder `tactics`.
+    /// The game of the world package `package`, with the built-in tactics of folder `tactics`,
+    /// without the original's bugs `fixes`.
     ///
     /// # Errors
     ///
     /// As [`Game::open`], but for the package, which is open.
-    pub fn of_package(package: &WorldPackage, tactics: &Path) -> Result<Self, CliError> {
+    pub fn of_package(
+        package: &WorldPackage,
+        tactics: &Path,
+        fixes: BugFixes,
+    ) -> Result<Self, CliError> {
         let pool = package.pool.clone().ok_or(CliError::NoPool)?;
         let records = pool_records(&pool)?;
         let params = CareerParams::of(package.career_params.as_ref());
-        let world = World::from_package(package)?;
+        let world = World::with_fixes(package, fixes)?;
         let data = GameData::new(world, &package.teams, pool, read_folder(tactics)?)?;
         let national = NationalData::of_world(data.world())?;
         let opening = OpeningData::of_world(data.world())?;
@@ -68,6 +75,7 @@ impl Game {
             national,
             opening,
             pool: records,
+            fixes,
         })
     }
 
@@ -196,7 +204,7 @@ mod tests {
     fn a_folder_of_no_package_is_refused() {
         let dir = tempfile::tempdir().expect("a folder");
         assert!(matches!(
-            Game::open(dir.path(), &assets_path()),
+            Game::open(dir.path(), &assets_path(), BugFixes::default()),
             Err(CliError::Package(_))
         ));
     }

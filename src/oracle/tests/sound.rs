@@ -7,7 +7,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::game_types::GameState;
 use openswos_core::match_engine::rules::{MatchRules, StoppageEra};
 use openswos_core::match_engine::sound::{
@@ -147,7 +147,7 @@ proptest! {
         state.flow.penalties_state = shoot_out;
         state.clock.current_game_tick = tick;
         state.unregistered.audio_flag = if gated { AUDIO_GATE } else { 0 };
-        let rules = MatchRules { training, fixed_random: fixed, stoppage: None::<StoppageEra>, ..MatchRules::default() };
+        let rules = MatchRules { training, fixed_random: fixed, stoppage: None::<StoppageEra>, ..upstream_rules() };
         let setting = Setting { rules: rules.clone(), ..Setting::default() };
         for index in 0..u8::try_from(SOUND_FUNCTIONS.len()).expect("24") {
             let mut after = alike_answer(&mut oracle, (&state, &setting), MatchFn::Sound(index), |state| {

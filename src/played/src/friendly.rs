@@ -14,6 +14,7 @@
 //! changes, and seats each club's players past its 16 after its own: a club's own order is the
 //! pre-match screen's (the view's), its record's line-up then its players past it without one.
 
+use openswos_common::BugFixes;
 use openswos_game_style::GameStyle;
 use openswos_tac_resource::TeamTactics;
 use openswos_team_resource::layout::team_at;
@@ -85,6 +86,8 @@ pub struct Friendly<'a> {
     pub stoppage: Option<StoppageEra>,
     /// The world's long bench, none in a world without benches.
     pub long_bench: Option<FriendlyBench<'a>>,
+    /// The original's bugs the match is played without.
+    pub fixes: BugFixes,
 }
 
 /// A friendly's long bench: the world's bench and each club's players past its 16.
@@ -146,7 +149,10 @@ pub fn kick_off_friendly(friendly: &Friendly<'_>) -> Result<(Match, Pitch), Frie
         .map(|record| i16::from(record[team_at::TACTICS].cast_signed()).cast_unsigned());
     state.teams.pl1_tactics = top_tactics;
     state.teams.pl2_tactics = bottom_tactics;
-    let mut rules = MatchRules::default();
+    let mut rules = MatchRules {
+        fixes: friendly.fixes,
+        ..MatchRules::default()
+    };
     friendly.game.set_up_match(&mut state, &mut rules);
     rules.max_subs = bench.changes;
     rules.bench_size = bench.named;
@@ -312,7 +318,7 @@ mod tests {
     fn session_table() -> Vec<TeamTactics> {
         PresetTactics::new(tactics())
             .expect("every preset")
-            .session_table(Release::Amiga, CpuTactics::Normal)
+            .session_table(Release::Amiga, CpuTactics::Normal, BugFixes::default())
     }
 
     /// The records of England's clubs `CLUBS`.
@@ -349,6 +355,7 @@ mod tests {
             mod_rules: ModRules::NONE,
             stoppage: None,
             long_bench: None,
+            fixes: BugFixes::default(),
         }
     }
 
@@ -503,5 +510,23 @@ mod tests {
             kick_off_friendly(&friendly(&teams, short)),
             Err(FriendlyError::Tactics(1))
         ));
+    }
+
+    #[test]
+    fn a_friendly_is_played_without_the_bugs_it_is_told() {
+        let teams = clubs();
+        let tactics = session_table();
+        for fixes in [
+            BugFixes::default(),
+            BugFixes::UPSTREAM_RIGS,
+            BugFixes::empty(),
+        ] {
+            let told = Friendly {
+                fixes,
+                ..friendly(&teams, &tactics)
+            };
+            let (game, _) = kick_off_friendly(&told).expect("kicked off");
+            assert_eq!(game.set_up.rules.fixes, fixes);
+        }
     }
 }

@@ -6,7 +6,7 @@
 
 pub mod start;
 
-use openswos_common::ByteReader;
+use openswos_common::{BugFixes, ByteReader};
 use openswos_core::match_engine::ids::FrameArray;
 use openswos_core::match_engine::kit_variants::KitRule;
 use openswos_core::match_engine::player_positioning::TacticsTable;
@@ -322,11 +322,20 @@ pub struct WorldSetting {
     pub stoppage_rule: bool,
 }
 
+/// The rules upstream plays a match by when it is called with no tweak: the original's bugs but
+/// those it fixes without one.
+pub fn upstream_rules() -> MatchRules {
+    MatchRules {
+        fixes: BugFixes::UPSTREAM_RIGS,
+        ..MatchRules::default()
+    }
+}
+
 impl Default for Setting {
     fn default() -> Self {
         Self {
             style: &Amiga50Hz,
-            rules: MatchRules::default(),
+            rules: upstream_rules(),
             cpu_cards_by_world: false,
             world: WorldSetting::default(),
             display_local_ignored: false,
@@ -492,7 +501,7 @@ pub fn match_setup(state: &MatchState, setting: &Setting) -> MatchSetup {
             TWEAK_STRONGER_KEEPERS
         } else {
             0
-        } | if rules.contest_own_ratings {
+        } | if rules.fixes.contains(BugFixes::CONTEST_RATINGS) {
             TWEAK_CONTEST_OWN_RATINGS
         } else {
             0
@@ -561,7 +570,7 @@ pub fn match_setup(state: &MatchState, setting: &Setting) -> MatchSetup {
         }),
         highlights: (rules.auto_save_highlights, rules.auto_replays),
         online: rules.online,
-        fire_hold_lockout: rules.fire_hold_lockout,
+        fire_hold_lockout: !rules.fixes.contains(BugFixes::FIRE_HOLD),
         extended_kits: rules.kit_rule == KitRule::Extended,
         fans_sides_swapped: rules.fans_sides_swapped,
         form: setting.form,

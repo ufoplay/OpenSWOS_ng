@@ -10,7 +10,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::game_state::{
     copy_player_name_lengths, reset_result_sprites, reset_time, show_result, update_time,
 };
@@ -185,7 +185,7 @@ proptest! {
             name_widths: NameWidths { game: widths, team1: team1_width, ..NameWidths::default() },
             second_leg,
             view,
-            ..MatchRules::default()
+            ..upstream_rules()
         };
         let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let ours = OURS[function];
@@ -275,7 +275,7 @@ proptest! {
         }
         state.result.copy_time_sprite = u16::from(copy);
         state.result.current_player_indicator_position = indicator;
-        let rules = MatchRules { game_length, second_leg, dos_view, view, fixed_random: fixed, ..MatchRules::default() };
+        let rules = MatchRules { game_length, second_leg, dos_view, view, fixed_random: fixed, ..upstream_rules() };
         let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let ours = OURS[4];
         if !ours(&mut state.clone(), style, &rules) {

@@ -58,7 +58,7 @@ The sections the game itself reads, typed; their defaults are the game's (upstre
 
 | section | settings |
 |---|---|
-| `[gameplay]` | the style (`amiga`, `dos`, `xbox`, `amiga60`, `moon`), the original's fire-hold bug, the computer's tactics |
+| `[gameplay]` | the style (`amiga`, `dos`, `xbox`, `amiga60`, `moon`), the original's fire-hold bug, the computer's tactics, whether the original's bugs are fixed |
 | `[replays]` | a dated copy of every match, the viewer's frame box, its starting speed |
 | `[career]` | saves that keep the random state and the clocks (`exact_continuation`, off) |
 | `[testing]` | no cards nor injuries (upstream's default build has it) |
@@ -82,6 +82,13 @@ its comments verbatim, its spellings (an unset option writes the game's default:
 `seasonal`, `true`/`false`). `Settings::save` saves as the game does, given what it read from
 the file (the baseline): a setting the same there keeps the file's value, even one the game
 ignored. `Settings::fresh_file` is the file the game writes when there is none.
+
+**This port's own setting**: `[gameplay] fix_original_bugs` (docs/PLAN.md D13). Optional:
+without it, or `true`, the original's bugs are fixed; `false` plays them all. It is no row of
+upstream's table, so a file holds it only once it is set; upstream ignores it and leaves it in
+the file. `Settings::bug_fixes` gives the bugs fixed, a flag each: all of them but those
+upstream's own settings bring back one by one (`[gameplay] fire_hold_lockout=true`, `[tweaks]
+contest_own_ratings=false`, `[tweaks] league_rules_2020=false`).
 
 The view's sections (`[video]`, `[audio]`, `[input]`, `[graphics]`), netplay's (`[netplay]`,
 `[chat]`) and the arcade's (`[arcade]`) are not typed: they stay in the file as read and a

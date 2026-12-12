@@ -8,7 +8,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::kit_variants::KitRule;
 use openswos_core::match_engine::kits::{FileKit, FileKits, in_game_kits};
 use openswos_core::match_engine::rules::MatchRules;
@@ -102,7 +102,7 @@ proptest! {
         let ours = in_game_kits(&top, &bottom, (chosen, kit_rule));
         let function = MatchFn::Kits(bytes(&top), bytes(&bottom), chosen);
         let setting = Setting {
-            rules: MatchRules { kit_rule, ..MatchRules::default() },
+            rules: MatchRules { kit_rule, ..upstream_rules() },
             ..Setting::default()
         };
         alike_answer(&mut oracle, (&state, &setting), function, |state| {

@@ -8,7 +8,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, match_setup, random_state, state_extra};
+use match_harness::{Setting, match_setup, random_state, state_extra, upstream_rules};
 use openswos_common::Exporter;
 use openswos_core::match_engine::highlight::{HilScenes, MAX_SCENES, SCENE_LEN};
 use openswos_core::match_engine::rules::MatchRules;
@@ -124,7 +124,7 @@ proptest! {
             .expect("a surface");
         let setting = Setting {
             style,
-            rules: MatchRules { pitch: surface, ..MatchRules::default() },
+            rules: MatchRules { pitch: surface, ..upstream_rules() },
             ..Setting::default()
         };
         let names = [names.0, names.1];

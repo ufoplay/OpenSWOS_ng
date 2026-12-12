@@ -15,7 +15,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state, tactics};
+use match_harness::{Setting, alike_answer, random_state, tactics, upstream_rules};
 use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::state::{MatchState, Shape};
 use openswos_core::match_engine::team_set_up::{
@@ -138,7 +138,7 @@ fn rules(
         bench_size,
         training,
         no_injuries_cards,
-        ..MatchRules::default()
+        ..upstream_rules()
     };
     let set_up = TeamSetUp {
         cards_track,

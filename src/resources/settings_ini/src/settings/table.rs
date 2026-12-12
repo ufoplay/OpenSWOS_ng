@@ -133,6 +133,22 @@ fn or_default(text: &[u8], default: &str) -> Vec<u8> {
     }
 }
 
+/// The one setting of this port's own: whether the original's bugs are fixed. It is no row of
+/// upstream's table: the file holds it only once it was set. Upstream ignores it and leaves it
+/// in the file.
+pub(crate) const FIX_ORIGINAL_BUGS: Definition = Definition {
+    section: "gameplay",
+    key: "fix_original_bugs",
+    key_match: KeyMatch::IgnoreCase,
+    comment: Some(comments::GAMEPLAY_FIX_ORIGINAL_BUGS),
+    read: |settings, value| {
+        if let Some(on) = parse_bool(value) {
+            settings.gameplay.fix_original_bugs = Some(on);
+        }
+    },
+    write: |settings| bool_text(settings.gameplay.fix_original_bugs.unwrap_or(true)),
+};
+
 /// The game's settings, in upstream's table order.
 pub(crate) const DEFINITIONS: [Definition; 38] = [
     flag!(

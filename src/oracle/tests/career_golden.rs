@@ -17,7 +17,7 @@ mod simulated;
 
 use golden_harness::career::{Run, Went, golden_career};
 use golden_harness::{Golden, Lockstep, TICK, begin_on_ours, empty_lists, prepare, reset_primary};
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_core::career::job_offers::generate::TestNationalJob;
 use openswos_core::career::national_data::NationalData;
 use openswos_core::career::state::{CareerState, CupPick};
@@ -115,7 +115,7 @@ fn the_session_s_tactics_are_upstream_s_as_the_game_starts_them() {
     let mut oracle = Oracle::lock();
     let presets = PresetTactics::new(read_folder(&tactics_path()).expect("the built-in tactics"))
         .expect("every preset");
-    let ours = presets.session_table(Release::Amiga, CpuTactics::Normal);
+    let ours = presets.session_table(Release::Amiga, CpuTactics::Normal, BugFixes::UPSTREAM_RIGS);
     let mut theirs = core_tactics(&oracle.compiled_tactics());
     theirs.truncate(ours.len());
     // Upstream's start's `InitUserTactics` (a retired career's tactics begin them again).

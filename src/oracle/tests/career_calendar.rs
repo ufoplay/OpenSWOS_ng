@@ -14,6 +14,7 @@ mod career_harness;
 
 use career_harness::{load, read};
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
+use openswos_common::BugFixes;
 use openswos_core::career::calendar::{
     CalendarError, KEY_CACHE_LEN, NoCalendarComponents, advance, build, current_element,
     insert_sorted, list, list_element, retire, update_finished,
@@ -321,7 +322,7 @@ proptest! {
             Call::Finished => (update_finished(&mut ours).map(|()| 0), oracle.calendar_call(CalendarCall::Finished, career)),
             Call::Advance => {
                 let params = CareerParams::default();
-                let played = Played { current: Class::Other, secondary: None, tertiary: None, european: None, conti_tier: None };
+                let played = Played { current: Class::Other, secondary: None, tertiary: None, european: None, conti_tier: None, fixes: BugFixes::UPSTREAM_RIGS };
                 let mut fill = |state: &mut CareerState| {
                     let mut split = SplitState::default();
                     fill_current_season(

@@ -6,6 +6,7 @@
 //! competition, the tournament's state, the menus shown, the career and both generators after
 //! alike.
 
+use openswos_common::BugFixes;
 use openswos_core::career::match_day::DayPlay;
 use openswos_core::career::new_season::loaded::Loaded;
 use openswos_core::career::season_end::InPlay;
@@ -116,6 +117,7 @@ fn flow_on_ours(ours: &mut Ours<'_, '_>, call: SeasonFlowCall) -> Result<(), Flo
         tertiary: None,
         european: None,
         conti_tier: None,
+        fixes: BugFixes::UPSTREAM_RIGS,
     };
     // The league its only competition in play (upstream's pointers none: the league's slot).
     let loaded = Loaded {

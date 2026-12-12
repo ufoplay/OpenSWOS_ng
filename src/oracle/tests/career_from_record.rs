@@ -22,7 +22,7 @@ use std::sync::LazyLock;
 
 use career_harness::{load, read};
 use openswos_career_save_resource::CareerScalars;
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_core::career::auto_advance::{AdvanceError, Running, Shown};
 use openswos_core::career::from_record::{
     FromRecord, FromRecordError, RecordPlay, RecordStart, advance_from_record,
@@ -69,7 +69,7 @@ static WORLD: LazyLock<World> = LazyLock::new(|| {
         .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
         .expect("a safe path");
     let opened = WorldPackage::from_files(&files).expect("the package opens");
-    World::from_package(&opened.package).expect("a valid world")
+    World::with_fixes(&opened.package, BugFixes::UPSTREAM_RIGS).expect("a valid world")
 });
 
 /// The session's pitch (upstream's seasonal type).

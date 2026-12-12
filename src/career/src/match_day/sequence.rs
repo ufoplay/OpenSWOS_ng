@@ -687,6 +687,7 @@ pub fn play_career_match<R: CareerLoads>(
 
 #[cfg(test)]
 pub(super) mod tests {
+    use openswos_common::BugFixes;
     use openswos_team_resource::TeamControls;
 
     use super::*;
@@ -817,6 +818,7 @@ pub(super) mod tests {
         tertiary: None,
         european: None,
         conti_tier: None,
+        fixes: BugFixes::all(),
     };
 
     /// `call` on a sequence's calls of the league of four's day, the club the player's; the

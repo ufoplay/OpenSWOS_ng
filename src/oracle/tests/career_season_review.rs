@@ -20,7 +20,7 @@ use career_harness::{load, read};
 use class_harness::{class_of, id};
 use openswos_career_params_json_resource::CareerParamsJsonFormat;
 use openswos_career_save_resource::CareerScalars;
-use openswos_common::Importer;
+use openswos_common::{BugFixes, Importer};
 use openswos_core::career::national::NationalTeam;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::season_review::{
@@ -157,6 +157,7 @@ proptest! {
             tertiary: ids[2].map(class_of),
             european: ids[3].map(class_of),
             conti_tier: None,
+            fixes: BugFixes::UPSTREAM_RIGS,
         };
         let numbering = squad_names::WORLD.team_numbering().clone();
         let mut ours = state.clone();

@@ -19,6 +19,7 @@ use crate::season_harness::{
 };
 use crate::sim_setup::core_tactics;
 use career_harness::told::Told;
+use openswos_common::BugFixes;
 use openswos_core::career::auto_advance::Shown;
 use openswos_core::career::autopilot::{Autopilot, HubAction, club_simulated, hub_action};
 use openswos_core::career::game_files::GameFiles;
@@ -119,7 +120,7 @@ fn first_season_world(data: &Path) -> (World, Vec<(String, Vec<u8>)>) {
         loaded.push((format!("data/{}", first.file.to_ascii_lowercase()), bytes));
     }
     let opened = WorldPackage::from_files(&files).expect("the package opens");
-    let world = World::from_package(&opened.package).expect("a valid world");
+    let world = World::with_fixes(&opened.package, BugFixes::UPSTREAM_RIGS).expect("a valid world");
     (world, loaded)
 }
 
@@ -238,7 +239,7 @@ impl Golden {
         let package = WorldPackage::open_dir(path)
             .expect("the package opens")
             .package;
-        let world = World::from_package(&package).expect("a valid world");
+        let world = World::with_fixes(&package, BugFixes::UPSTREAM_RIGS).expect("a valid world");
         let pool = package.pool.clone().expect("its pool");
         let tactics = read_folder(&tactics_path()).expect("the built-in tactics");
         let data =

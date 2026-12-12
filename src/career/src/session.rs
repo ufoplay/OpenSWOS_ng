@@ -22,7 +22,7 @@
 
 mod through;
 
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_rng::Rng;
 use openswos_tac_resource::TeamTactics;
 use thiserror::Error;
@@ -78,7 +78,7 @@ use openswos_world::{LeagueRef, TableContent, World};
 pub use through::{ThroughError, play_through};
 
 /// What a career plays with of its world: the world, the career's params, the player's settings,
-/// its national teams' data, the foreign pool's records, its team files (their players past
+/// the original's bugs it is played without, its national teams' data, the foreign pool's records, its team files (their players past
 /// their 16 too), the pitch its competitions play on, the text a tie of three or more best
 /// scorers gives (upstream `_aSeveral`, the game's).
 pub struct CareerWorld<'a, F> {
@@ -88,6 +88,8 @@ pub struct CareerWorld<'a, F> {
     pub params: &'a CareerParams,
     /// The player's settings.
     pub settings: CareerSettings,
+    /// The original's bugs the career is played without.
+    pub fixes: BugFixes,
     /// The national teams' data.
     pub national: &'a NationalData,
     /// The foreign pool's records.
@@ -204,12 +206,16 @@ type CareerJobs<'a> = JobWorld<'a, Outside<'a>, Confidence<'a>, Place<'a>>;
 /// `_secondaryCompetitionPtr`, … that `Career_SetCurrentCompetitionSlot` sets): each slot's
 /// competition's by its record's id in `world` ([`World::class_of`]), the primary's always, the
 /// others' when in play; the trophy tier of another confederation's cup in the European cups'
-/// slot (`Conti_TrophyTier`).
+/// slot (`Conti_TrophyTier`). Their trophies are counted without the original's bugs `fixes`.
 ///
 /// # Errors
 ///
 /// [`SlotError`] for a slot of the state's not a slot's.
-pub fn played_of(state: &CareerState, world: &World, season: &Loaded) -> Result<Played, SlotError> {
+pub fn played_of(
+    state: &CareerState,
+    (world, fixes): (&World, BugFixes),
+    season: &Loaded,
+) -> Result<Played, SlotError> {
     let class = |slot: CareerSlot| -> Result<Class, SlotError> {
         Ok(world.class_of(slot.buffer(state)?.competition().comp_id()))
     };
@@ -225,6 +231,7 @@ pub fn played_of(state: &CareerState, world: &World, season: &Loaded) -> Result<
             .conti
             .trophy_tier(state.scalars.euro_cup_slot_index)
             .map(u16::from),
+        fixes,
     })
 }
 
@@ -952,7 +959,7 @@ mod tests {
         let mut state = slotted();
         state.world.session.quaternary = begun().in_play.quaternary;
         // A club's league: no class of the world's.
-        let played = played_of(&state, &world, &begun()).expect("its slots");
+        let played = played_of(&state, (&world, BugFixes::default()), &begun()).expect("its slots");
         assert_eq!(played.current, Class::Other);
         assert_eq!(played.secondary, Some(Class::Other));
         assert_eq!(played.tertiary, None);
@@ -965,7 +972,7 @@ mod tests {
         none.cups = [true, false];
         // Its European cup's slot left since its start.
         state.world.session.quaternary = None;
-        let played = played_of(&state, &world, &none).expect("its slots");
+        let played = played_of(&state, (&world, BugFixes::default()), &none).expect("its slots");
         assert_eq!(played.current, Class::ChampionshipQualifier(1));
         assert_eq!(played.secondary, Some(Class::Friendly));
         assert_eq!(played.tertiary, None);
@@ -973,7 +980,10 @@ mod tests {
         state.scalars.tertiary_competition_context.clear();
         // The league cup's slot joined since its start.
         state.world.session.holders.league_cup = LeagueCupHolder::LevelCup;
-        assert!(played_of(&state, &world, &none).is_err(), "no slot");
+        assert!(
+            played_of(&state, (&world, BugFixes::default()), &none).is_err(),
+            "no slot"
+        );
     }
 
     #[test]
@@ -981,7 +991,7 @@ mod tests {
         let world = world_1996_97();
         let mut state = slotted();
         state.scalars.euro_cup_slot_index = MAIN_INDEX;
-        let played = played_of(&state, &world, &begun()).expect("its slots");
+        let played = played_of(&state, (&world, BugFixes::default()), &begun()).expect("its slots");
         assert_eq!(
             played.conti_tier,
             state.world.conti.trophy_tier(MAIN_INDEX).map(u16::from)
@@ -996,7 +1006,8 @@ mod tests {
         state.scalars.new_random_seed_copy = SEED;
         state.scalars.is_national_selector = 0;
         let mut simulation = results();
-        let played = played_of(&state, &world_1996_97(), &begun()).expect("its slots");
+        let played = played_of(&state, (&world_1996_97(), BugFixes::default()), &begun())
+            .expect("its slots");
         ready_results(&state, &mut simulation, &played).expect("ready");
         let session = simulation.session;
         assert_eq!((session.day.season, session.day.seed), (SEASON, SEED));
@@ -1120,6 +1131,7 @@ mod tests {
             world: &world,
             params: &params,
             settings: CareerSettings::of_world(&world),
+            fixes: BugFixes::default(),
             national: &national,
             pool: &[],
             files,

@@ -9,7 +9,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::game_types::{GameState, PlayState};
 use openswos_core::match_engine::goalkeeper::{
     check_if_goalkeeper_claimed_the_ball, goalkeeper_claimed_the_ball, goalkeeper_deflected_ball,
@@ -152,7 +152,7 @@ proptest! {
         info.player_number = i16::from(human);
         info.goalkeeper_diving_right = i16::from(diving.0);
         info.goalkeeper_diving_left = i16::from(diving.1);
-        let rules = MatchRules { stronger_keepers: stronger, fixed_random: fixed, ..MatchRules::default() };
+        let rules = MatchRules { stronger_keepers: stronger, fixed_random: fixed, ..upstream_rules() };
         let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let (slot, ball, side) = (goalkeeper.slot(), SpriteId::Ball.slot(), code(team));
         if should_goalkeeper_dive(&mut state.clone(), (&rules, style), goalkeeper, team).is_ok() {
@@ -219,7 +219,7 @@ proptest! {
         state.penalties.playing_penalties = 0;
         state.bench.penalty = 0;
         state.clock.current_game_tick = tick;
-        let rules = MatchRules { stronger_keepers: stronger, ..MatchRules::default() };
+        let rules = MatchRules { stronger_keepers: stronger, ..upstream_rules() };
         let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let call = MatchFn::ShouldGoalkeeperDive(goalkeeper.slot(), SpriteId::Ball.slot(), code(team));
         alike_answer(&mut oracle, (&state, &setting), call, |state| {

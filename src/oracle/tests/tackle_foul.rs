@@ -7,7 +7,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::portable::{Pointer, TeamSide};
 use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::sprites::SpriteId;
@@ -69,7 +69,7 @@ fn case(max_cards: i16) -> impl Strategy<Value = Case> {
                     cards_track,
                     cpu_cards,
                     no_injuries_cards,
-                    ..MatchRules::default()
+                    ..upstream_rules()
                 },
                 by_world,
                 player,

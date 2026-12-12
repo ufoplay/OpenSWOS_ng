@@ -16,6 +16,7 @@
 mod classes;
 mod competitions;
 pub mod continental_cups;
+mod corrections;
 mod countries;
 pub mod data;
 mod draws;
@@ -43,8 +44,7 @@ pub mod fixture;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use openswos_common::Exporter;
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, Exporter, TeamFileNumber};
 use openswos_competitions_json_resource::{CompetitionHeader, Continent, SymbolId};
 use openswos_national_teams_json_resource::NationalTeams;
 use openswos_tmd_resource::TmdFileFormat;
@@ -249,14 +249,25 @@ pub struct World {
 }
 
 impl World {
-    /// The world `package` describes.
+    /// The world `package` describes, every one of the original's bugs fixed
+    /// ([`World::with_fixes`]).
     ///
     /// # Errors
     ///
     /// [`Invalid`], with every problem the package has.
     pub fn from_package(package: &WorldPackage) -> Result<Self, Invalid> {
+        Self::with_fixes(package, BugFixes::default())
+    }
+
+    /// The world `package` describes, its leagues as its `rules/corrections.json` corrects them
+    /// or, without [`BugFixes::LEAGUES`] in `fixes`, as its competition files give them.
+    ///
+    /// # Errors
+    ///
+    /// [`Invalid`], with every problem the package has.
+    pub fn with_fixes(package: &WorldPackage, fixes: BugFixes) -> Result<Self, Invalid> {
         let mut problems = Problems::default();
-        let world = build(package, &mut problems);
+        let world = build(package, fixes, &mut problems);
         problems.finish(world)
     }
 
@@ -1068,7 +1079,7 @@ fn named(
 }
 
 /// The world, or `None` with the problems reported.
-fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
+fn build(package: &WorldPackage, fixes: BugFixes, problems: &mut Problems) -> Option<World> {
     let files = files::pick(package, problems);
     let rules = rules::pick(&package.rules, problems);
     let (files, rules) = (files?, rules?);
@@ -1081,7 +1092,15 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         texts: &texts,
         problems,
     };
-    let leagues = competitions::leagues(&files, &mut resolver);
+    let leagues = competitions::leagues(&files, &mut resolver).map(|leagues| {
+        let corrections = package.rules.corrections.as_ref();
+        let corrected = corrections::corrected(&leagues, corrections, &mut resolver);
+        if fixes.contains(BugFixes::LEAGUES) {
+            corrected
+        } else {
+            leagues
+        }
+    });
     let cups = competitions::cups(&files, &mut resolver);
     let tournaments = competitions::tournaments(&files, &mut resolver);
     let playoffs = competitions::playoffs(&files, &mut resolver);

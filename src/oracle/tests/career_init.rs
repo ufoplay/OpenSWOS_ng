@@ -17,7 +17,7 @@ mod simulated;
 mod squad_names;
 
 use openswos_career_save_resource::SeasonInformation;
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_core::career::european_entries::TMD_POOL;
 use openswos_core::career::finances::NoWorldMoney;
 use openswos_core::career::init_career::{NoCareerComponents, init_career};
@@ -168,7 +168,7 @@ fn first_season_world() -> (Vec<Vec<[u8; RECORD_LEN]>>, World) {
         first_season.push(clubs);
     }
     let opened = WorldPackage::from_files(&files).expect("the package opens");
-    let world = World::from_package(&opened.package).expect("a valid world");
+    let world = World::with_fixes(&opened.package, BugFixes::UPSTREAM_RIGS).expect("a valid world");
     (first_season, world)
 }
 

@@ -6,6 +6,7 @@ use crate::benches::Benches;
 use crate::calendar::Calendar;
 use crate::competition_classes::CompetitionClasses;
 use crate::continental_cups::ContinentalCups;
+use crate::corrections::Corrections;
 use crate::country_details::CountryDetails;
 use crate::cup_clubs::CupClubs;
 use crate::draws::Draws;
@@ -91,11 +92,13 @@ pub enum RulesFileKind {
     CupClubs,
     /// `transfer_market.json`.
     TransferMarket,
+    /// `corrections.json`.
+    Corrections,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -124,6 +127,7 @@ impl RulesFileKind {
         Self::NationalCompetitions,
         Self::CupClubs,
         Self::TransferMarket,
+        Self::Corrections,
     ];
 
     /// Its file name in `rules/`.
@@ -158,6 +162,7 @@ impl RulesFileKind {
             Self::NationalCompetitions => NationalCompetitions::FILE_NAME,
             Self::CupClubs => CupClubs::FILE_NAME,
             Self::TransferMarket => TransferMarket::FILE_NAME,
+            Self::Corrections => Corrections::FILE_NAME,
         }
     }
 
@@ -237,6 +242,8 @@ pub struct Rules {
     pub cup_clubs: Option<CupClubs>,
     /// `transfer_market.json` (optional: none, the original's bids).
     pub transfer_market: Option<TransferMarket>,
+    /// `corrections.json` (optional: none, the competitions as their files give them).
+    pub corrections: Option<Corrections>,
 }
 
 impl Rules {
@@ -309,6 +316,7 @@ impl Rules {
             RulesFileKind::TransferMarket => {
                 self.transfer_market = Some(read(bytes).map_err(error)?);
             }
+            RulesFileKind::Corrections => self.corrections = Some(read(bytes).map_err(error)?),
         }
         Ok(())
     }
@@ -353,6 +361,7 @@ impl Rules {
             RulesFileKind::NationalCompetitions => self.national_competitions.as_ref().map(write),
             RulesFileKind::CupClubs => self.cup_clubs.as_ref().map(write),
             RulesFileKind::TransferMarket => self.transfer_market.as_ref().map(write),
+            RulesFileKind::Corrections => self.corrections.as_ref().map(write),
         }
     }
 }

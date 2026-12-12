@@ -11,7 +11,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::game_types::PlayState;
 use openswos_core::match_engine::portable::{Pointer, SpritesTableSlot, TeamSide};
 use openswos_core::match_engine::rules::MatchRules;
@@ -217,7 +217,7 @@ proptest! {
                 record.injuries_bitfield = injuries;
             }
         }
-        let rules = MatchRules { training, game_length, card_chance, more_fouls, cpu_cards, fixed_random: fixed, ..MatchRules::default() };
+        let rules = MatchRules { training, game_length, card_chance, more_fouls, cpu_cards, fixed_random: fixed, ..upstream_rules() };
         let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let calls: [(u8, SpriteId, TeamSide); 7] = [
             (WEAK, player, team),
@@ -307,7 +307,7 @@ proptest! {
                 record.injuries_bitfield = injuries;
             }
         }
-        let rules = MatchRules { training, game_length, fixed_random: draw, ..MatchRules::default() };
+        let rules = MatchRules { training, game_length, fixed_random: draw, ..upstream_rules() };
         let setting = Setting { rules: rules.clone(), ..Setting::default() };
         prop_assume!(player_tackled(&mut state.clone(), &rules, victim, team).is_ok());
         alike_answer(&mut oracle, (&state, &setting), MatchFn::Tackle(TACKLED, victim.slot(), code(team)), |state| {
@@ -370,7 +370,7 @@ proptest! {
         p.x = Fixed::from_parts(victim_x.wrapping_add(offset.0), 0);
         p.y = Fixed::from_parts(victim_y.wrapping_add(offset.1), 0);
         p.tackle_state = TackleState::Begun;
-        let rules = MatchRules { card_chance, cpu_cards: true, fixed_random: fixed, ..MatchRules::default() };
+        let rules = MatchRules { card_chance, cpu_cards: true, fixed_random: fixed, ..upstream_rules() };
         let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let foul = |state: &mut MatchState| player_tackling_test_foul(state, (&rules, style), player, team);
         prop_assume!(foul(&mut state.clone()).is_ok());
@@ -417,7 +417,7 @@ fn every_injury_s_severity_is_upstream_s() {
         }
     }
     state.bench.team1_num_allowed_injuries = 1;
-    let rules = MatchRules::default();
+    let rules = upstream_rules();
     let setting = Setting {
         rules: rules.clone(),
         ..Setting::default()

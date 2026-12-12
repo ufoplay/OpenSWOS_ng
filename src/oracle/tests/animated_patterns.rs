@@ -9,7 +9,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::animated_patterns::draw_animated_patterns;
 use openswos_core::match_engine::game_types::{GameState, PlayState};
 use openswos_core::match_engine::portable::{Pointer, TeamSide, TileSlot};
@@ -114,7 +114,7 @@ proptest! {
             view,
             fixed_random: fixed,
             fans_sides_swapped: swapped,
-            ..MatchRules::default()
+            ..upstream_rules()
         };
         let setting = Setting { rules: rules.clone(), ..Setting::default() };
         if draw_animated_patterns(&mut state.clone(), &rules).is_err() {

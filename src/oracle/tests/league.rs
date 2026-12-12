@@ -11,8 +11,8 @@ mod splits;
 
 use std::sync::LazyLock;
 
-use openswos_common::Nibble;
 use openswos_common::json::JsonByte;
+use openswos_common::{BugFixes, Nibble};
 use openswos_competitions_json_resource::{
     CompetitionHeader, CompetitionType, Cup, CupKind, Division, League, RoundRules, SymbolId,
 };
@@ -95,7 +95,7 @@ static WORLD: LazyLock<World> = LazyLock::new(|| {
         .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
         .expect("a safe path");
     let opened = WorldPackage::from_files(&files).expect("the package opens");
-    World::from_package(&opened.package).expect("a valid world")
+    World::with_fixes(&opened.package, BugFixes::UPSTREAM_RIGS).expect("a valid world")
 });
 
 /// World 1996-97's round robins (the original's tables, the ones the oracle's C reads).

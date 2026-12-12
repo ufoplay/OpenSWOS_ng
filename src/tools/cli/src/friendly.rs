@@ -114,10 +114,11 @@ pub fn play_match(game: &Game, options: &MatchOptions) -> Result<MatchPlayed, Cl
         game.team(&first.0, &first.1)?,
         game.team(&second.0, &second.1)?,
     ];
-    let tactics = game
-        .data
-        .tactics()
-        .session_table(options.style.formations(), options.cpu_tactics);
+    let tactics = game.data.tactics().session_table(
+        options.style.formations(),
+        options.cpu_tactics,
+        game.fixes,
+    );
     let fixture = friendly_game(options.pitch.globals(), options.substitutes)?;
     let [top, bottom] = &records;
     let friendly = Friendly {
@@ -144,6 +145,7 @@ pub fn play_match(game: &Game, options: &MatchOptions) -> Result<MatchPlayed, Cl
             .stoppage(&options.mod_rules, GameType::NoCompetition, false),
         // A world's long bench is the session's (M8 #6l).
         long_bench: None,
+        fixes: game.fixes,
     };
     let (mut played, pitch) = kick_off_friendly(&friendly)?;
     let frames = play_within(&mut played, |_| [PlayerInput::default(); 2], MOST_FRAMES)?

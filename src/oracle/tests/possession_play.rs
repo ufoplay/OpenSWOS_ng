@@ -10,7 +10,8 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
+use openswos_common::BugFixes;
 use openswos_core::match_engine::ball_possession::{
     calculate_if_player_wins_ball, do_pass, player_kicking_ball, update_player_shot_chance_table,
     update_player_speed,
@@ -278,7 +279,8 @@ proptest! {
             info.goalkeeper_saved_comment_timer = saved;
             info.ball_control_turn_timer = turn_timer;
         }
-        let rules = MatchRules { contest_own_ratings: own_ratings, fixed_random: fixed, ..MatchRules::default() };
+        let mut rules = MatchRules { fixed_random: fixed, ..upstream_rules() };
+        rules.fixes.set(BugFixes::CONTEST_RATINGS, own_ratings);
         let setting = Setting { rules: rules.clone(), ..Setting::default() };
         let (slot, side) = (player.slot(), code(team));
         let plays: [(u8, &Ours); 4] = [

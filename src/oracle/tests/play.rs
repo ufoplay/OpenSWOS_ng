@@ -15,6 +15,7 @@ mod simulated;
 mod phase_host;
 mod stand_in;
 
+use openswos_common::BugFixes;
 use openswos_core::competition::codes::Groups;
 use openswos_core::competition::league::Components;
 use openswos_core::competition::league_phase::PhaseContests;
@@ -90,7 +91,7 @@ static WORLD: LazyLock<World> = LazyLock::new(|| {
         .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
         .expect("a safe path");
     let opened = WorldPackage::from_files(&files).expect("the package opens");
-    World::from_package(&opened.package).expect("a valid world")
+    World::with_fixes(&opened.package, BugFixes::UPSTREAM_RIGS).expect("a valid world")
 });
 
 /// The round robin a league of `comp_id` plays with `teams` a group, as upstream picks it: the

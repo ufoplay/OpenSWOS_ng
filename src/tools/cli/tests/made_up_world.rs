@@ -13,7 +13,7 @@ use openswos_cli::manager::Manager;
 use openswos_cli::report::report;
 use openswos_cli::save::{read_save, save_bytes, write_save};
 use openswos_cli::season::{Outcome, SeasonOptions, play_season};
-use openswos_common::{Importer, TeamFileNumber, TeamId};
+use openswos_common::{BugFixes, Importer, TeamFileNumber, TeamId};
 use openswos_core::World;
 use openswos_core::career::chairman::ChairmanMessage;
 use openswos_core::career::options::GameOptions;
@@ -176,8 +176,14 @@ fn first_season(world: &World, made: &[Team]) -> BTreeMap<String, TmdFile> {
         .collect()
 }
 
-/// World 1996-97 with made-up clubs, and a pool of the players of its clubs outside the leagues.
+/// World 1996-97 with made-up clubs as the game is played: the original's bugs fixed.
 fn game() -> Game {
+    game_of(BugFixes::default())
+}
+
+/// World 1996-97 with made-up clubs, and a pool of the players of its clubs outside the leagues,
+/// without the original's bugs `fixes`.
+fn game_of(fixes: BugFixes) -> Game {
     let mut files = PackageFiles::read_dir(&world_1996_97_path()).expect("the committed package");
     files
         .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
@@ -214,7 +220,7 @@ fn game() -> Game {
     package.first_season = first_season(&world, &made);
     package.teams = teams;
     package.pool = Some(PoolFile { players: pool });
-    Game::of_package(&package, &tactics_path()).expect("the made-up world opens")
+    Game::of_package(&package, &tactics_path(), fixes).expect("the made-up world opens")
 }
 
 /// A career of `seasons` seasons beginning at `start`.
@@ -428,4 +434,33 @@ fn a_friendly_is_played_alike_each_time() {
     assert_eq!(goals, [result.normal_time.home, result.normal_time.away]);
     let again = play_match(&game, &options).expect("the friendly played again");
     assert_eq!((again.result, again.frames), (played.result, played.frames));
+}
+
+/// The leagues corrected: each one's id, its country and the games each of its top division's
+/// clubs plays, corrected and as the original has them.
+const CORRECTED: [(&str, u8, [u16; 2]); 3] = [
+    ("_israeliLeague", 19, [30, 45]),
+    ("_italianLeague", 20, [34, 34]),
+    ("_scottishLeague", 33, [27, 36]),
+];
+
+#[test]
+fn the_original_s_leagues_are_played_when_asked() {
+    for (fixes, which) in [(BugFixes::default(), 0), (BugFixes::empty(), 1)] {
+        let game = game_of(fixes);
+        for (id, country, games) in CORRECTED {
+            let Outcome::Table(table) = season(&game, id, 0) else {
+                panic!("{id}: a league's table");
+            };
+            let played = games[which];
+            assert!(
+                table.iter().all(|standing| standing.line.played == played),
+                "{id}: {played} games each"
+            );
+            let club = u16::from_be_bytes([country, 0]);
+            let career = play(&game, &options(&game, CareerStart::New(club), 2))
+                .unwrap_or_else(|error| panic!("{id}: {error}"));
+            assert_eq!(career.seasons, 2, "{id}");
+        }
+    }
 }

@@ -23,6 +23,7 @@ openswos_hil_resource = { workspace = true }
 openswos_poolplyr_resource = { workspace = true }
 openswos_rng = { workspace = true }
 openswos_save_json_resource = { workspace = true }
+openswos_settings_ini_resource = { workspace = true }
 openswos_tac_resource = { workspace = true }
 openswos_tactics_json_resource = { workspace = true }
 openswos_world_package_resource = { workspace = true }

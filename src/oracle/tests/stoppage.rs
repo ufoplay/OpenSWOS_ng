@@ -7,7 +7,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, WorldSetting, alike_answer, random_state};
+use match_harness::{Setting, WorldSetting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::rules::{MatchRules, StoppageEra};
 use openswos_core::match_engine::state::{MatchState, Shape};
 use openswos_core::match_engine::stoppage::{
@@ -159,7 +159,7 @@ proptest! {
         }
         let era = era(world, training);
         let setting = Setting {
-            rules: MatchRules { stoppage: era, training, ..MatchRules::default() },
+            rules: MatchRules { stoppage: era, training, ..upstream_rules() },
             world,
             ..Setting::default()
         };

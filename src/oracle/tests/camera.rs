@@ -8,7 +8,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::camera::{
     move_camera, set_camera_coordinates, sim_draw_camera_x, sim_draw_camera_y, sim_draw_height,
 };
@@ -142,7 +142,7 @@ proptest! {
         let mut state = random_state(&mut oracle, seed, Shape::default());
         state.camera.camera_x = camera_x;
         state.camera.camera_y = camera_y;
-        let setting = Setting { rules: MatchRules { view, ..MatchRules::default() }, ..Setting::default() };
+        let setting = Setting { rules: MatchRules { view, ..upstream_rules() }, ..Setting::default() };
         alike_answer(&mut oracle, (&state, &setting), MatchFn::SimDrawCameraX, |state| {
             i64::from(sim_draw_camera_x(state, view))
         })?;
@@ -221,7 +221,7 @@ proptest! {
         state.sprites[SpriteId::Goal1Top].on_screen = i16::from(shown1);
         state.sprites[SpriteId::Goal2Bottom].image_index = image2;
         state.sprites[SpriteId::Goal2Bottom].on_screen = i16::from(shown2);
-        let rules = MatchRules { view, training, ..MatchRules::default() };
+        let rules = MatchRules { view, training, ..upstream_rules() };
         let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         alike_answer(&mut oracle, (&state, &setting), MatchFn::MoveCamera, |state| {
             move_camera(state, &rules, style).expect("pointers and directions");

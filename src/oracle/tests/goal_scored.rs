@@ -10,7 +10,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_common::FixedName;
 use openswos_core::match_engine::goal_scored::goal_scored;
 use openswos_core::match_engine::portable::{Pointer, TeamSide};
@@ -213,7 +213,7 @@ proptest! {
                 }),
             };
         }
-        let rules = MatchRules { scorer_font: scorer_font(font), ..MatchRules::default() };
+        let rules = MatchRules { scorer_font: scorer_font(font), ..upstream_rules() };
         let setting = Setting { rules: rules.clone(), ..Setting::default() };
         let ours = |state: &mut MatchState| goal_scored(state, &rules, team, Pointer::To(scorer));
         if ours(&mut state.clone()).is_err() {

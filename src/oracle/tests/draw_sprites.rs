@@ -10,7 +10,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::display::{DisplayError, DrawQueue, draw_sprites};
 use openswos_core::match_engine::portable::{Pointer, RingByte};
 use openswos_core::match_engine::rules::{MatchRules, PICTURES, Picture, SimView};
@@ -108,7 +108,7 @@ proptest! {
         state.highlights.goal_base_ptr = Pointer::To(RingByte(0));
         state.highlights.next_goal_ptr = Pointer::To(RingByte(end));
         state.highlights.current_hil_ptr = Pointer::To(RingByte(current * 4));
-        let mut rules = MatchRules { view, ..MatchRules::default() };
+        let mut rules = MatchRules { view, ..upstream_rules() };
         for (&slot, &picture) in SHOWN.iter().zip(&pictures) {
             rules.pictures.0[usize::try_from(slot).expect("a slot")] = picture;
         }

@@ -11,6 +11,9 @@ Types and traits shared by the other OpenSWOS_ng crates:
 - `TeamId` (`TeamFileNumber` + `TeamOrdinal`), `Nationality` (players', national
   teams', managers'), `Position` and `Tactics` (the engine's 18 tactic slots, named by
   team records and tactics files).
+- `BugFixes`: which of the original's bugs are fixed, a flag each, all of them by default
+  (docs/PLAN.md D13). `BugFixes::UPSTREAM_RIGS` is what the port is compared with upstream
+  under.
 - `Nibble`: half a byte, as records pack two values into one.
 - `byte_enum!`: the conversions between a fieldless enum and its byte code; another byte is
   refused.

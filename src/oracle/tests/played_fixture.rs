@@ -18,7 +18,7 @@ use match_harness::start::{
     SUBSTITUTES, TACTICS_AT, TEAM_NAME_AT, pitch, record, start_team,
 };
 use match_harness::{
-    Setting, WorldSetting, alike_states, match_setup, state_extra, upstream_state,
+    Setting, WorldSetting, alike_states, match_setup, state_extra, upstream_rules, upstream_state,
 };
 use openswos_common::{ByteWriter, Importer};
 use openswos_core::match_engine::form::{FormRoll, GameTeam};
@@ -27,7 +27,7 @@ use openswos_core::match_engine::input::{Controls, PlayerInput};
 use openswos_core::match_engine::keys::KeyQueue;
 use openswos_core::match_engine::player_positioning::TacticsTable;
 use openswos_core::match_engine::player_sprites::Faces;
-use openswos_core::match_engine::rules::{MatchRules, SecondLeg};
+use openswos_core::match_engine::rules::SecondLeg;
 use openswos_core::match_engine::start::{
     PitchChoice, PitchFans, TeamsStart, set_up_teams, stadium, start_sequence,
 };
@@ -158,7 +158,7 @@ proptest! {
         state.teams.pl1_tactics = records[0][TACTICS_AT].into();
         state.teams.pl2_tactics = records[1][TACTICS_AT].into();
         let game = FixtureGame { random_picture, pitch: choice, ..game };
-        let mut rules = MatchRules::default();
+        let mut rules = upstream_rules();
         game.set_up_match(&mut state, &mut rules);
         let (table, tactics_records) = built_in_tactics();
         let style: &'static dyn GameStyle = if dos { &Dos70Hz } else { &Amiga50Hz };

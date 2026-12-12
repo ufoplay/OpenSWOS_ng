@@ -2,6 +2,7 @@
 // This crate parses untrusted bytes: every access is checked.
 #![deny(clippy::indexing_slicing)]
 
+pub mod bug_fixes;
 pub mod byte_enum;
 pub mod bytes;
 pub mod code_enum;
@@ -16,6 +17,7 @@ pub mod shared;
 pub mod tactics;
 pub mod team_id;
 
+pub use bug_fixes::BugFixes;
 pub use bytes::{ByteReader, ByteWriter, ReadError};
 pub use format::{Exporter, Importer};
 pub use name::{FixedName, NameError, until_nul};

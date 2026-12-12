@@ -2,6 +2,7 @@
 //! leaving, each frame his animation, his walk and his booking, and the card or the shirt
 //! number shown over the booked player.
 
+use openswos_common::BugFixes;
 use openswos_game_style::{GameStyle, Release};
 use openswos_math::Fixed;
 use openswos_math::{Point, calculate_delta};
@@ -364,7 +365,8 @@ pub fn update_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(
 /// The card or the shirt number over the booked player as the referee books him (upstream
 /// `UpdateBookedPlayerNumberSprite`), by the booking's timer through its card's table: hidden
 /// otherwise; at the table's end the referee leaves, a red card sends the player away, the
-/// booking ends. The DOS release's second yellow ends sooner, its table running past its end.
+/// booking ends. The DOS original's second yellow ends sooner, its table running past its end
+/// ([`BugFixes::SECOND_YELLOW`]).
 ///
 /// # Errors
 ///
@@ -395,10 +397,16 @@ pub fn update_booked_player_number_sprite(
     let table: &[i8] = match which {
         CardShown::Yellow => &YELLOW_TABLE,
         CardShown::Red => &RED_TABLE,
-        CardShown::None | CardShown::SecondYellow | CardShown::Other(_) => match style.release() {
-            Release::Dos => &DOS_SECOND_YELLOW_TABLE,
-            Release::Amiga => &SECOND_YELLOW_TABLE,
-        },
+        CardShown::None | CardShown::SecondYellow | CardShown::Other(_) => {
+            if rules.fixes.contains(BugFixes::SECOND_YELLOW) {
+                &SECOND_YELLOW_TABLE
+            } else {
+                match style.release() {
+                    Release::Dos => &DOS_SECOND_YELLOW_TABLE,
+                    Release::Amiga => &SECOND_YELLOW_TABLE,
+                }
+            }
+        }
     };
     let entry = *table
         .get(usize::from(step))
@@ -597,5 +605,48 @@ mod tests {
             (state.referee.which_card, state.referee.booked_player),
             (CardShown::None, Pointer::Null)
         );
+    }
+
+    #[test]
+    fn dos_shows_a_second_yellow_as_long_as_the_amiga() {
+        // Whether the booking goes on at `step` in `style`, `fixes` fixed.
+        let goes_on = |step: u16, style: &dyn GameStyle, fixes: BugFixes| {
+            let mut state = MatchState::default();
+            state.referee.which_card = CardShown::SecondYellow;
+            state.referee.ref_state = RefereeState::Booking;
+            state.referee.booked_player = Pointer::To(SpriteId::Team2Player4);
+            state.unregistered.last_team_booked = Pointer::To(TeamSide::Bottom);
+            let team = &mut state.teams.bottom_team_data;
+            team.in_game_team = Pointer::To(TeamSide::Bottom);
+            let player = &mut state.sprites[SpriteId::Team2Player4];
+            player.player_state = u8::from(PlayerState::Booked);
+            player.player_ordinal = 4;
+            state.referee.ref_timer = step << CARD_STEP_SHIFT;
+            let rules = MatchRules {
+                fixes,
+                ..MatchRules::default()
+            };
+            assert_eq!(
+                update_booked_player_number_sprite(&mut state, &rules, style),
+                Ok(())
+            );
+            state.referee.ref_state == RefereeState::Booking
+        };
+        let step_of = |ends: fn(&i8) -> bool, table: &[i8]| {
+            let step = table.iter().position(ends).expect("an end");
+            u16::try_from(step).expect("46 steps")
+        };
+        let end = step_of(|&entry| entry < 0, &SECOND_YELLOW_TABLE);
+        let dos_end = step_of(|&entry| entry < 0, &DOS_SECOND_YELLOW_TABLE);
+        assert!(dos_end < end);
+        let (amiga, dos) = (openswos_game_style::Amiga50Hz, openswos_game_style::Dos70Hz);
+        let original = BugFixes::all() - BugFixes::SECOND_YELLOW;
+        assert!(goes_on(dos_end, &dos, BugFixes::default()));
+        assert!(!goes_on(end, &dos, BugFixes::default()));
+        assert!(!goes_on(dos_end, &dos, original), "the bytes behind it");
+        for fixes in [BugFixes::default(), original] {
+            assert!(goes_on(dos_end, &amiga, fixes));
+            assert!(!goes_on(end, &amiga, fixes));
+        }
     }
 }

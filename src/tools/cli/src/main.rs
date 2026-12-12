@@ -5,11 +5,12 @@
 //! --away-country ENGLAND --away CHELSEA`
 //! (`just world_extract_9697` assembles World 1996-97 there from your copy of the game).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use openswos_cli::career::{CareerOptions, CareerStart, play_saving};
+use openswos_cli::config::bug_fixes;
 use openswos_cli::error::CliError;
 use openswos_cli::friendly::{
     FriendlyPitch, MatchOptions, match_report, play_match, write_highlights,
@@ -86,6 +87,11 @@ struct CareerArgs {
     /// The built-in tactics' folder.
     #[arg(long, default_value = "data/tactics")]
     tactics: PathBuf,
+    /// The game's settings file (SWOS.ini), read for `[gameplay] fix_original_bugs`: false plays
+    /// the original's bugs (and for upstream's own settings of some of them). Without it they
+    /// are fixed.
+    #[arg(long)]
+    config: Option<PathBuf>,
     /// The club's country, as the world names it (e.g. ENGLAND).
     #[arg(long, required_unless_present = "load")]
     country: Option<String>,
@@ -152,6 +158,11 @@ struct SeasonArgs {
     /// The built-in tactics' folder.
     #[arg(long, default_value = "data/tactics")]
     tactics: PathBuf,
+    /// The game's settings file (SWOS.ini), read for `[gameplay] fix_original_bugs`: false plays
+    /// the original's bugs (and for upstream's own settings of some of them). Without it they
+    /// are fixed.
+    #[arg(long)]
+    config: Option<PathBuf>,
     /// The competition's id in the world (e.g. _englishLeague, _englishCup).
     #[arg(long)]
     competition: String,
@@ -178,6 +189,11 @@ struct MatchArgs {
     /// The built-in tactics' folder.
     #[arg(long, default_value = "data/tactics")]
     tactics: PathBuf,
+    /// The game's settings file (SWOS.ini), read for `[gameplay] fix_original_bugs`: false plays
+    /// the original's bugs (and for upstream's own settings of some of them). Without it they
+    /// are fixed.
+    #[arg(long)]
+    config: Option<PathBuf>,
     /// The home club's country, as the world names it (e.g. ENGLAND).
     #[arg(long)]
     home_country: String,
@@ -258,7 +274,7 @@ fn main() -> ExitCode {
 /// `openswos career`.
 fn career(args: &CareerArgs) -> Result<(), ArgsError> {
     let style = style(args.style.as_deref())?;
-    let game = Game::open(&args.world, &args.tactics)?;
+    let game = game(&args.world, &args.tactics, args.config.as_deref())?;
     let manager = Manager {
         name: name(&args.name, NAME)?,
         surname: name(&args.surname, SURNAME)?,
@@ -319,7 +335,7 @@ fn season_file(ended: usize) -> String {
 /// `openswos season`.
 fn season(args: &SeasonArgs) -> Result<(), ArgsError> {
     let style = style(args.style.as_deref())?;
-    let game = Game::open(&args.world, &args.tactics)?;
+    let game = game(&args.world, &args.tactics, args.config.as_deref())?;
     let options = SeasonOptions {
         competition: args.competition.clone(),
         division: args.division,
@@ -340,7 +356,7 @@ fn season(args: &SeasonArgs) -> Result<(), ArgsError> {
 /// `openswos match`.
 fn friendly(args: &MatchArgs) -> Result<(), ArgsError> {
     let style = style(args.style.as_deref())?;
-    let game = Game::open(&args.world, &args.tactics)?;
+    let game = game(&args.world, &args.tactics, args.config.as_deref())?;
     let options = GameOptions {
         game_length: args.length,
         ..GameOptions::default()
@@ -419,6 +435,12 @@ fn setting(text: &str) -> Result<(String, bool), String> {
         (true, _) => return Err(format!("{text}: not from_squad or invented")),
     };
     Ok((key.to_owned(), on))
+}
+
+/// The game of the world in folder `world`, with the tactics of folder `tactics`, played as the
+/// settings file `config` says.
+fn game(world: &Path, tactics: &Path, config: Option<&Path>) -> Result<Game, CliError> {
+    Game::open(world, tactics, bug_fixes(config)?)
 }
 
 /// The game style of id `id`; the game's default for none.
@@ -503,6 +525,7 @@ mod tests {
         assert_eq!(args.nationality, "ENGLAND");
         assert!(!args.ms && !args.coach);
         assert_eq!((args.save, args.save_seasons), (None, None));
+        assert_eq!(args.config, None);
     }
 
     #[test]

@@ -372,6 +372,7 @@ pub fn rules() -> Rules {
         national_competitions: None,
         cup_clubs: None,
         transfer_market: None,
+        corrections: None,
     }
 }
 

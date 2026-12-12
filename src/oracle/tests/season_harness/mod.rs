@@ -16,7 +16,7 @@ use crate::phase_host::Quiet;
 use crate::sim_setup::core_tactics;
 use crate::simulated::{england, variant};
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_core::career::auto_advance::{Running, Shown};
 use openswos_core::career::european_entries::{Entrants, GRIDS, TMD_POOL};
 use openswos_core::career::from_record::{
@@ -70,7 +70,7 @@ pub static WORLD: LazyLock<World> = LazyLock::new(|| {
         .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
         .expect("a safe path");
     let opened = WorldPackage::from_files(&files).expect("the package opens");
-    World::from_package(&opened.package).expect("a valid world")
+    World::with_fixes(&opened.package, BugFixes::UPSTREAM_RIGS).expect("a valid world")
 });
 
 /// The session's pitch (upstream's seasonal type).
@@ -555,7 +555,7 @@ pub fn world_with(
         })
         .collect();
     package.rules.national_competitions = nationals;
-    World::from_package(&package).expect("a valid world")
+    World::with_fixes(&package, BugFixes::UPSTREAM_RIGS).expect("a valid world")
 }
 
 /// [`play_prepared`] of the career `carried` (a step of ours before, alike upstream's): its

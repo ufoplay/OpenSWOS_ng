@@ -6,6 +6,7 @@ pub mod benches;
 pub mod calendar;
 pub mod competition_classes;
 pub mod continental_cups;
+pub mod corrections;
 pub mod country_details;
 pub mod cup_clubs;
 pub mod draws;
@@ -42,6 +43,7 @@ pub use continental_cups::{
     ForcedPlaces, ForcedRound, GuestClub, HolderOf, HolderPlace, RankedClub, RoundKind, Route,
     TieLevel,
 };
+pub use corrections::{Corrections, DivisionCorrection, LeagueCorrection};
 pub use country_details::{CountryDetail, CountryDetails};
 pub use cup_clubs::CupClubs;
 pub use draws::{

@@ -12,6 +12,7 @@ mod states_harness;
 
 use std::sync::LazyLock;
 
+use openswos_common::BugFixes;
 use openswos_competitions_json_resource::SymbolId;
 use openswos_core::competition::states::{ENTRIES, POOLS, PoolsState, StatesState};
 use openswos_core::world::{ContestSlot, World};
@@ -122,7 +123,7 @@ static WORLD: LazyLock<(World, StateCountry)> = LazyLock::new(|| {
         template: SymbolId("_euroCup".to_owned()),
         countries: vec![states.clone()],
     });
-    let world = World::from_package(&opened.package).expect("a valid world");
+    let world = World::with_fixes(&opened.package, BugFixes::UPSTREAM_RIGS).expect("a valid world");
     (world, states)
 });
 

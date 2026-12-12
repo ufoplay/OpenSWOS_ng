@@ -4,6 +4,7 @@
 //! the computer plays.
 
 use super::kit_variants::KitRule;
+use openswos_common::BugFixes;
 pub use openswos_sim::StoppageEra;
 
 /// The rules a match is played by.
@@ -42,10 +43,10 @@ pub struct MatchRules {
     /// The stronger keepers tweak: the Amiga's goalkeepers reach a step further (`[tweaks]
     /// stronger_goalkeeper_ai`, `TWEAK_STRONGER_GOALKEEPER_AI`; `GameStyle::dive_deltas`).
     pub stronger_keepers: bool,
-    /// The contest own ratings tweak: a contested ball rates each side by its man at it, not
-    /// the original's rating of this side by the opponent's man's place in its record (`[tweaks]
-    /// contest_own_ratings`, `TWEAK_CONTEST_OWN_RATINGS`; never online).
-    pub contest_own_ratings: bool,
+    /// The original's bugs the match is played without, offline and online alike (upstream's
+    /// `[tweaks] contest_own_ratings`, never online there, and `[gameplay] fire_hold_lockout`
+    /// are two of them).
+    pub fixes: BugFixes,
     /// Whether the computer plays the game's first team (`_team1Computer`, set at kick-off from
     /// `_gameTeam1`'s controls): with both teams the computer's, the computer dismisses the
     /// breaks' results.
@@ -88,10 +89,6 @@ pub struct MatchRules {
     /// An online match: no goal's replay, a loop of its own the session cannot roll back
     /// (`NetplayMatch_IsLive`).
     pub online: bool,
-    /// The original's fire hold lockout: the computer's header or tackle spends the first
-    /// player's fire hold, as the Amiga's shared tail does (`_gOriginalFireHoldLockout`,
-    /// `[gameplay] fire_hold_lockout`; upstream fixes it by default).
-    pub fire_hold_lockout: bool,
     /// The stands' fans swapped: the bottom stand the game's first team's (`_fansSidesSwapped`,
     /// set as the pitch is loaded by the first team's name's first byte).
     pub fans_sides_swapped: bool,

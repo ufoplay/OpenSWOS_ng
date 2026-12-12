@@ -14,12 +14,11 @@ mod match_harness;
 
 use match_harness::start::{CONTROLS, SUBSTITUTES, TACTICS_AT, pitch};
 use match_harness::{
-    Setting, WorldSetting, alike_states, match_setup, state_extra, upstream_state,
+    Setting, WorldSetting, alike_states, match_setup, state_extra, upstream_rules, upstream_state,
 };
-use openswos_common::{ByteWriter, Importer};
+use openswos_common::{BugFixes, ByteWriter, Importer};
 use openswos_core::data::{CpuTactics, PresetTactics};
 use openswos_core::match_engine::input::PlayerInput;
-use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::start::StartError;
 use openswos_core::match_engine::state::{Generators, MatchState, Shape, Tiers};
 use openswos_core::played::friendly::{Friendly, FriendlyError, kick_off_friendly};
@@ -72,7 +71,7 @@ fn england() -> Vec<[u8; RECORD_LEN]> {
 fn session_tactics() -> (Vec<TeamTactics>, [[u8; TACTICS_RECORD]; TACTICS_SLOTS]) {
     let presets = PresetTactics::new(read_folder(&tactics_path()).expect("the built-in tactics"))
         .expect("every preset");
-    let table = presets.session_table(Release::Amiga, CpuTactics::Normal);
+    let table = presets.session_table(Release::Amiga, CpuTactics::Normal, BugFixes::UPSTREAM_RIGS);
     let records = std::array::from_fn(|slot| {
         let mut writer = ByteWriter::new();
         table.get(slot).expect("a slot").write(&mut writer);
@@ -117,6 +116,7 @@ proptest! {
             mod_rules: ModRules::NONE,
             stoppage: None,
             long_bench: None,
+            fixes: BugFixes::UPSTREAM_RIGS,
         };
         let kicked = kick_off_friendly(&friendly);
         prop_assume!(
@@ -130,7 +130,7 @@ proptest! {
         state.clock.play_game = 1;
         state.teams.pl1_tactics = u16::from(teams[0][TACTICS_AT]);
         state.teams.pl2_tactics = u16::from(teams[1][TACTICS_AT]);
-        let mut rules = MatchRules::default();
+        let mut rules = upstream_rules();
         game.set_up_match(&mut state, &mut rules);
         rules.game_length = SHORTEST;
         rules.auto_replays = replays;

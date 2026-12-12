@@ -1,0 +1,25 @@
+{
+  "leagues": [
+    {
+      "league": "_israeliLeague",
+      "rounds": 2
+    },
+    {
+      "league": "_italianLeague",
+      "divisions": [
+        {
+          "division": 0,
+          "relegated": 3
+        },
+        {
+          "division": 1,
+          "promoted": 3
+        }
+      ]
+    },
+    {
+      "league": "_scottishLeague",
+      "rounds": 3
+    }
+  ]
+}

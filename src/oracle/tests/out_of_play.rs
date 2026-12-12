@@ -10,7 +10,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_common::FixedName;
 use openswos_core::match_engine::game_timers::check_if_ball_out_of_play;
 use openswos_core::match_engine::game_types::PlayState;
@@ -160,7 +160,7 @@ proptest! {
         state.result.team2_total_goals = goals.1;
         state.penalties.playing_penalties = shoot_out;
         state.flow.penalties_state = shoot_out_state;
-        let rules = MatchRules { fixed_random: fixed, ..MatchRules::default() };
+        let rules = MatchRules { fixed_random: fixed, ..upstream_rules() };
         let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let ours = |state: &mut MatchState| check_if_ball_out_of_play(state, style, &rules);
         if ours(&mut state.clone()).is_err() {

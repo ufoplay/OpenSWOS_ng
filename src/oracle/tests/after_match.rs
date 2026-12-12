@@ -18,7 +18,7 @@
 mod match_harness;
 mod world_setup;
 
-use match_harness::{Setting, WorldSetting, alike_answer, random_state};
+use match_harness::{Setting, WorldSetting, alike_answer, random_state, upstream_rules};
 use openswos_common::{ByteReader, ByteWriter};
 use openswos_core::match_engine::end::{
     MatchEnd, TeamPlaces, accumulate_goals, apply_player_status, count_down, keeper_after_match,
@@ -249,7 +249,7 @@ proptest! {
             training,
             fixed_random: fixed,
             bench_places: places.map_or(BenchPlaces::default(), BenchPlaces),
-            ..MatchRules::default()
+            ..upstream_rules()
         };
         // The keepers' step is a world's: every rule on when none is drawn.
         let world = world.or((step == AfterMatch::Keepers).then_some(KeeperWorld { rules: ALL_RULES, seed: 0 }));

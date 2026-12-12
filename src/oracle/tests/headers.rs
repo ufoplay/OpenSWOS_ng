@@ -8,14 +8,13 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::headers::{
     attempt_static_header, player_attempting_jump_header, player_hitting_jump_header,
     player_hitting_static_header, set_jump_header_hit_anim_table, set_static_header_direction,
 };
 use openswos_core::match_engine::ids::AnimTable;
 use openswos_core::match_engine::portable::{Pointer, TeamSide};
-use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
 use openswos_core::match_engine::state::{MatchState, Shape};
 use openswos_game_style::{GameStyle, STYLES};
@@ -115,7 +114,7 @@ proptest! {
                 record.heading = skill;
             }
         }
-        let rules = MatchRules::default();
+        let rules = upstream_rules();
         let setting = Setting { style, rules, ..Setting::default() };
         let (slot, side) = (player.slot(), code(team));
         let calls: [(MatchFn, &Ours); 6] = [

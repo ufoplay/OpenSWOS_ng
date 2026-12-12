@@ -9,7 +9,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::adverts::{
     init_advertisements, manage_advertisements, set_advertisements_visible, spin_big_s_sprite,
     update_corner_flag_sprite,
@@ -150,7 +150,7 @@ proptest! {
         mostly_hidden(&mut state);
         state.sprites[SpriteId::Advert0].visible = i16::from(visible);
         state.result.current_player_indicator_position = indicator;
-        let rules = MatchRules { training, fixed_random: fixed, view, ..MatchRules::default() };
+        let rules = MatchRules { training, fixed_random: fixed, view, ..upstream_rules() };
         let setting = Setting { rules: rules.clone(), display_local_ignored: true, ..Setting::default() };
         let ours = OURS[function];
         if !ours(&mut state.clone(), &rules) {

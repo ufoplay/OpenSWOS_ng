@@ -12,7 +12,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state, tactics};
+use match_harness::{Setting, alike_answer, random_state, tactics, upstream_rules};
 use openswos_core::match_engine::form::{FormRoll, GameTeam};
 use openswos_core::match_engine::highlight::SCENE_LEN;
 use openswos_core::match_engine::match_setup::{KickOff, SetUpDraws, init_game_restore_teams};
@@ -224,7 +224,7 @@ proptest! {
             }),
             training,
             fixed_random: fixed,
-            ..MatchRules::default()
+            ..upstream_rules()
         };
         let style: &'static dyn GameStyle = if dos { &Dos70Hz } else { &Amiga50Hz };
         let run = |state: &mut MatchState| {

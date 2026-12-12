@@ -23,7 +23,7 @@ mod squad_names;
 mod stand_in;
 
 use openswos_career_save_resource::SeasonInformation;
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_core::career::auto_advance::{Running, Shown};
 use openswos_core::career::calendar::{
     CalendarError, NoCalendarComponents, advance, build, record_league, reset_progress,
@@ -715,6 +715,7 @@ fn play_match_on_ours(
         tertiary: None,
         european: None,
         conti_tier: None,
+        fixes: BugFixes::UPSTREAM_RIGS,
     };
     let mut calendar_money = NoWorldMoney;
     let mut calendar_components = NoCalendarComponents;

@@ -5,6 +5,8 @@
 //! beating him by his skill against the keeper's, a penalty's guess), else his chase; his catch
 //! and his claim, or the ball his to play.
 
+use openswos_common::BugFixes;
+
 use super::super::ball_physics::{
     calculate_ball_next_ground, player_record, update_ball_variables,
     update_ball_with_controlling_goalkeeper,
@@ -528,14 +530,9 @@ fn shot_at_goal(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
     if them.fire_pressed == 0 || (them.player_has_ball == 0 && them.pass_kick_timer < SHOT_TIMER) {
         return Ok(Keeper::SaveAttempt.into());
     }
-    let finishing = match them.last_heading_tackling_player {
-        Pointer::Null => 0,
-        Pointer::Sentinel => return Err(PlayersError::SentinelPlayer),
-        // Faithful to the original: the finisher's skill is that of his place in the keeper's
-        // team.
-        Pointer::To(finisher) => i16::from(skills(frame, finisher)?.0),
-    };
-    let skill = finishing.wrapping_sub(i16::from(skills(frame, frame.player)?.1));
+    let finishing = finishing(frame, opponents)?;
+    let keeping = skills(frame, (frame.player, frame.team))?.1;
+    let skill = i16::from(finishing).wrapping_sub(i16::from(keeping));
     let index = skill.wrapping_add(SKILL_OFFSET);
     let chance = usize::try_from(index)
         .ok()
@@ -561,9 +558,33 @@ fn shot_at_goal(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
     dive_at(frame, (dive, BEATEN_VARIANT, dive))
 }
 
-/// The finishing and goalkeeping skills of `player`'s place in the team's record.
-fn skills(frame: &Frame<'_>, player: SpriteId) -> Result<(i8, i8), PlayersError> {
-    let (record, place) = player_record(frame.state, player, frame.team)?;
+/// The finishing the keeper is up against in his duel with `opponents`' man: that of their man
+/// on the ball, else of the last of them to kick, head or tackle it; none without one. The
+/// original always takes the latter, and reads the finishing of the player at his place in the
+/// keeper's own team ([`BugFixes::KEEPER_DUEL`]).
+fn finishing(frame: &Frame<'_>, opponents: TeamSide) -> Result<i8, PlayersError> {
+    let them = frame.state.teams.info(opponents);
+    let last = them.last_heading_tackling_player;
+    let (finisher, record) = if !frame.rules.fixes.contains(BugFixes::KEEPER_DUEL) {
+        (last, frame.team)
+    } else if them.player_has_ball != 0 && them.controlled_player != Pointer::Null {
+        (them.controlled_player, opponents)
+    } else {
+        (last, opponents)
+    };
+    match finisher {
+        Pointer::Null => Ok(0),
+        Pointer::Sentinel => Err(PlayersError::SentinelPlayer),
+        Pointer::To(finisher) => Ok(skills(frame, (finisher, record))?.0),
+    }
+}
+
+/// The finishing and goalkeeping skills of `player`'s place in `team`'s record.
+fn skills(
+    frame: &Frame<'_>,
+    (player, team): (SpriteId, TeamSide),
+) -> Result<(i8, i8), PlayersError> {
+    let (record, place) = player_record(frame.state, player, team)?;
     let game = frame.state.teams.in_game(record);
     let player = &game.players[place];
     Ok((player.finishing, player.goalie_skill))
@@ -727,9 +748,13 @@ fn out_of_box(frame: &mut Frame<'_>) -> Step {
 
 #[cfg(test)]
 mod tests {
+    use openswos_game_style::Amiga50Hz;
+
     use super::*;
     use crate::ids::AnimTable;
     use crate::player_anim::set_player_animation_table;
+    use crate::player_positioning::tests::tactics_of;
+    use crate::rules::MatchRules;
     use crate::state::MatchState;
 
     #[test]
@@ -758,5 +783,82 @@ mod tests {
         assert_eq!(halfway_to_middle(MIDDLE.0), MIDDLE.0);
         assert_eq!(halfway_to_middle(MIDDLE.0 + 2), MIDDLE.0 + 1);
         assert_eq!(halfway_to_middle(MIDDLE.0 - 3), MIDDLE.0 - 2);
+    }
+
+    /// The finishing of each team's player by place: the keeper's team's, the attackers'.
+    const KEEPER_S_TEAM: i8 = 1;
+
+    /// See [`KEEPER_S_TEAM`].
+    const ATTACKERS: i8 = 5;
+
+    /// The finishing of the attackers' ninth player.
+    const STRIKER: i8 = 7;
+
+    /// The finishing the top team's keeper is up against, the bottom team's `last` the last to
+    /// play the ball and its ninth player on it or not (`on_ball`), under `fixes`.
+    fn up_against(
+        last: Pointer<SpriteId>,
+        on_ball: bool,
+        fixes: BugFixes,
+    ) -> Result<i8, PlayersError> {
+        let mut state = MatchState::default();
+        for team in [TeamSide::Top, TeamSide::Bottom] {
+            state.teams.info_mut(team).in_game_team = Pointer::To(team);
+        }
+        for player in &mut state.teams.top_team_in_game.players {
+            player.finishing = KEEPER_S_TEAM;
+        }
+        for player in &mut state.teams.bottom_team_in_game.players {
+            player.finishing = ATTACKERS;
+        }
+        state.teams.bottom_team_in_game.players[8].finishing = STRIKER;
+        for (player, ordinal) in [(SpriteId::Team2Player9, 9), (SpriteId::Team2Player4, 4)] {
+            state.sprites[player].player_ordinal = ordinal;
+        }
+        let them = &mut state.teams.bottom_team_data;
+        them.last_heading_tackling_player = last;
+        them.controlled_player = Pointer::To(SpriteId::Team2Player9);
+        them.player_has_ball = i16::from(on_ball);
+        let rules = MatchRules {
+            fixes,
+            ..MatchRules::default()
+        };
+        let table = [SpriteId::Goalie1];
+        let tactics = tactics_of(|_, _| 0);
+        let frame = Frame {
+            state: &mut state,
+            style: &Amiga50Hz,
+            rules: &rules,
+            tactics: &tactics,
+            team: TeamSide::Top,
+            player: SpriteId::Goalie1,
+            table: &table,
+            countdown: 10,
+        };
+        finishing(&frame, TeamSide::Bottom)
+    }
+
+    #[test]
+    fn a_keeper_is_up_against_the_man_who_shoots() {
+        let passer = Pointer::To(SpriteId::Team2Player4);
+        let fixed = BugFixes::default();
+        assert_eq!(up_against(passer, true, fixed), Ok(STRIKER), "on the ball");
+        assert_eq!(up_against(passer, false, fixed), Ok(ATTACKERS), "just shot");
+        assert_eq!(up_against(Pointer::Null, true, fixed), Ok(STRIKER));
+        assert_eq!(up_against(Pointer::Null, false, fixed), Ok(0), "nobody");
+        assert_eq!(
+            up_against(Pointer::Sentinel, false, fixed),
+            Err(PlayersError::SentinelPlayer)
+        );
+    }
+
+    #[test]
+    fn the_original_s_keeper_is_up_against_his_own_team_mate() {
+        let passer = Pointer::To(SpriteId::Team2Player4);
+        let original = BugFixes::all() - BugFixes::KEEPER_DUEL;
+        for on_ball in [true, false] {
+            assert_eq!(up_against(passer, on_ball, original), Ok(KEEPER_S_TEAM));
+            assert_eq!(up_against(Pointer::Null, on_ball, original), Ok(0));
+        }
     }
 }

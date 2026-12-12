@@ -3,6 +3,7 @@
 //! the club's; World 1996-97 from its committed package.
 #![allow(dead_code)]
 
+use openswos_common::BugFixes;
 use openswos_core::sim::{PLAYER_LEN, RECORD_LEN};
 use openswos_core::world::World;
 use openswos_test_utils::world_1996_97_path;
@@ -38,7 +39,7 @@ pub static WORLD: LazyLock<World> = LazyLock::new(|| {
         .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
         .expect("a safe path");
     let opened = WorldPackage::from_files(&files).expect("the package opens");
-    World::from_package(&opened.package).expect("a valid world")
+    World::with_fixes(&opened.package, BugFixes::UPSTREAM_RIGS).expect("a valid world")
 });
 
 /// A name: one to three words of two to six capitals (now and then of up to eleven, or past a

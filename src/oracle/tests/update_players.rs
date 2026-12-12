@@ -10,7 +10,8 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, bounded, random_state, tactics};
+use match_harness::{Setting, alike_answer, bounded, random_state, tactics, upstream_rules};
+use openswos_common::BugFixes;
 use openswos_core::match_engine::game_types::{GameState, PlayState, PlayerState};
 use openswos_core::match_engine::input::Controls as InputControls;
 use openswos_core::match_engine::player_positioning::{
@@ -1250,7 +1251,7 @@ fn scene(oracle: &mut Oracle, case: &Case) -> Scene {
         pictures: pictures(*widths),
         tackle_controlled_player: *tackle_controlled,
         no_teammate_tackles: *no_teammate,
-        ..MatchRules::default()
+        ..upstream_rules()
     };
     let setting = Setting {
         style,
@@ -1347,7 +1348,7 @@ fn check_controls(case: &Case, controls: Controls) -> Result<(), TestCaseError> 
     state.controls.pl2_fire_counter = counter_edge(counter).cast_unsigned();
     state.clock.frame_count = frames;
     state.flow.team_switch_counter = counter;
-    rules.fire_hold_lockout = lockout;
+    rules.fixes.set(BugFixes::FIRE_HOLD, !lockout);
     setting.rules = rules.clone();
     let controls = inputs.map(InputControls);
     let ours = |state: &mut MatchState| {

@@ -478,6 +478,8 @@ pub(super) fn world(
                 countries: groups.leagues,
             }),
         transfer_market: Some(TRANSFER_MARKET),
+        // Upstream corrects World 1996-97's leagues alone (`TeamDb_ApplyLeagueTweaks`).
+        corrections: None,
     })
 }
 
@@ -1235,6 +1237,7 @@ mod tests {
             national_competitions: None,
             cup_clubs: None,
             transfer_market: None,
+            corrections: None,
         }
     }
 

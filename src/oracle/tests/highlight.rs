@@ -9,7 +9,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::highlight::{
     HilScenes, Record, handle_instant_replay_state_switch, save_coordinates, save_highlight_scene,
 };
@@ -207,7 +207,7 @@ proptest! {
         let mut state = random_state(&mut oracle, seed, Shape::default());
         with_ring(&mut state, ring, contents.as_deref());
         state.replay.replay_state = replay.into();
-        let rules = MatchRules { view, ..MatchRules::default() };
+        let rules = MatchRules { view, ..upstream_rules() };
         if handle_instant_replay_state_switch(&mut state.clone(), &rules).is_err() {
             return Ok(());
         }

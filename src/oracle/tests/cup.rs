@@ -21,8 +21,8 @@ use openswos_core::competition::cup::NoComponents;
 use std::sync::LazyLock;
 
 use given::Given;
-use openswos_common::Nibble;
 use openswos_common::json::JsonByte;
+use openswos_common::{BugFixes, Nibble};
 use openswos_competitions_json_resource::{
     CompetitionHeader, CompetitionType, Cup, CupKind, Playoff, RoundRules, SymbolId,
 };
@@ -119,7 +119,7 @@ static WORLD: LazyLock<World> = LazyLock::new(|| {
         .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
         .expect("a safe path");
     let opened = WorldPackage::from_files(&files).expect("the package opens");
-    World::from_package(&opened.package).expect("a valid world")
+    World::with_fixes(&opened.package, BugFixes::UPSTREAM_RIGS).expect("a valid world")
 });
 
 /// A name: ASCII letters and spaces, up to past the 35 the buffer takes.

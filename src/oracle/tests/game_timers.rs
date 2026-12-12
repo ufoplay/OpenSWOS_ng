@@ -12,7 +12,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::animated_patterns::reset_animated_patterns_for_both_teams;
 use openswos_core::match_engine::game_timers::update_game_timers_and_camera_break_mode;
 use openswos_core::match_engine::game_types::{GameState, PlayState, PlayerState};
@@ -176,7 +176,7 @@ proptest! {
         {
             *slot = TileSlot(tile);
         }
-        let rules = MatchRules { training, ..MatchRules::default() };
+        let rules = MatchRules { training, ..upstream_rules() };
         let setting = Setting { rules: rules.clone(), ..Setting::default() };
         both(&mut oracle, (&state, &setting), MatchFn::ResetAnimatedPatterns, |state| {
             reset_animated_patterns_for_both_teams(state, &rules);
@@ -202,7 +202,7 @@ proptest! {
         (state.flow.stats_team1_goals, state.flow.stats_team2_goals) = goals;
         let style: &'static dyn GameStyle = if dos { &Dos70Hz } else { &Amiga50Hz };
         let view = SimView { width, ..SimView::default() };
-        let rules = MatchRules { training, view, ..MatchRules::default() };
+        let rules = MatchRules { training, view, ..upstream_rules() };
         let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         both(&mut oracle, (&state, &setting), MatchFn::GameOver, |state| {
             game_over(state, style, &rules).is_ok()
@@ -389,7 +389,7 @@ fn check(case: Case) -> Result<(), TestCaseError> {
         auto_save_highlights: save,
         auto_replays: replays,
         online,
-        ..MatchRules::default()
+        ..upstream_rules()
     };
     let setting = Setting {
         style,

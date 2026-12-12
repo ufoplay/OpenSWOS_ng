@@ -678,6 +678,7 @@ mod tests {
 
     use super::*;
     use crate::roster::tests::career;
+    use openswos_common::BugFixes;
     use openswos_competition::league::split::SplitState;
     use openswos_competition::running::{IMAGE_LEN, RunningCompetition};
     use openswos_competition::tournament::STATE_LEN;
@@ -920,6 +921,7 @@ mod tests {
             tertiary: None,
             european: None,
             conti_tier: None,
+            fixes: BugFixes::default(),
         }
     }
 

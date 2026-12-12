@@ -23,6 +23,7 @@ later.
 | D10 | **Europe 1984-85 is in scope** (2026-11-21): upstream's third world, the SWOS 96/97 Mod's classic world, is a third downloaded package, fetched, verified and completed as World 2026-27 is, once World 1996-97 and World 2026-27 play (docs/WORLD_INVENTORY.md §3.1). |
 | D11 | **World 1996-97 reproduces upstream's 96/97 path**, OpenSWOS's Copa Libertadores included (2026-11-21). The Copa is data (its record and its qualification rule), so a package without it is the pure original (docs/WORLD_INVENTORY.md §3.2). |
 | D12 | **The career params are a world's** (2026-11-21): each package carries `rules/career_params.json` in upstream's schema; World 1996-97's is upstream's file, and the completed worlds carry the same (docs/WORLD_INVENTORY.md §3.3). |
+| D13 | **The original's bugs are fixed by default** (2026-12-12), whether or not upstream fixes them, each behind a switch of its own (`openswos_common::BugFixes`). One optional line of the settings file, `[gameplay] fix_original_bugs=false`, plays them all again. Upstream's own settings of three of them are read too (§5.5). |
 
 ---
 
@@ -397,9 +398,29 @@ pub const LEFT_TOUCHLINE_X: GameUnits = GameUnits(81);
 - 68k semantics (DIVS truncation, ASR, sign extension, SWAP…) live in `openswos_math`,
   with tests.
 - RNG call order is behaviour, including the crowd, advert and animation consumers (§3).
-- **Quirks are preserved.** Original bugs stay, commented `Faithful to the original:` with
-  a reference. If a quirk depends on the world, it becomes a named behaviour component or
-  rule (§5.2), never a world check.
+- **Quirks are preserved.** What the original does oddly stays, commented `Faithful to the
+  original:` with a reference. If a quirk depends on the world, it becomes a named behaviour
+  component or rule (§5.2), never a world check.
+- **Bugs are fixed, each with a switch (D13).** A bug that spoils play is a flag of
+  `BugFixes`: the code asks for its own flag and plays the original's way without it, so both
+  are tested. The flags reach the logic with the match's rules (`MatchRules::fixes`), the
+  friendly (`Friendly::fixes`), the career's world (`CareerWorld::fixes`) and the world's
+  loading (`World::with_fixes`; `World::from_package` fixes all).
+
+  | Flag | The bug | Upstream |
+  |---|---|---|
+  | `KEEPER_DUEL` | The goalkeeper's duel reads the finishing of his own team-mate, not of the attacker in front of him, and rates the last man to head or tackle | kept |
+  | `AI_KICK_ON` | The computer's man kicks on only with the goal to one side of him | kept |
+  | `OWN_GOAL_MARK` | "(OG)" only beside a scorer's last goal | kept |
+  | `SECOND_YELLOW` | DOS: the second yellow card is read past its table's end | kept |
+  | `TOUR_TROPHIES` | A career's trophies: the wrong competition is tested for being a tour | kept |
+  | `CONTEST_RATINGS` | A contested ball rates one side by the opponent's place in its record | fixed off line only (`[tweaks] contest_own_ratings`) |
+  | `FIRE_HOLD` | The computer's header or tackle spends the player's fire button | fixed (`[gameplay] fire_hold_lockout`) |
+  | `FORMATIONS` | The players of four preset formations change sides | fixed on the Amiga's styles, always |
+  | `LEAGUES` | Three leagues' rounds and relegation (the world's `rules/corrections.json`) | fixed (`[tweaks] league_rules_2020`) |
+
+  The port is compared with upstream under what its rigs play: `BugFixes::UPSTREAM_RIGS`
+  (they turn every tweak off), and so are the golden careers.
 
 ### 5.6 Lossless resources
 

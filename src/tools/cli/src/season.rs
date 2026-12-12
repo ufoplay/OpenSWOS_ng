@@ -85,6 +85,7 @@ pub fn play_season(game: &Game, options: &SeasonOptions) -> Result<Outcome, CliE
         world: game.data.world(),
         params: &game.params,
         settings: CareerSettings::of_world(game.data.world()),
+        fixes: game.fixes,
         national: &game.national,
         pool: &game.pool,
         files: &files,
@@ -98,10 +99,10 @@ pub fn play_season(game: &Game, options: &SeasonOptions) -> Result<Outcome, CliE
         .ok_or_else(|| CliError::NoCompetition(options.competition.clone()))?;
     // The game's own formations: a season played through unattended, as upstream's test rigs
     // and autopilot play it (`TacticsExpert_MatchBegin`).
-    let table = game
-        .data
-        .tactics()
-        .session_table(options.formations, CpuTactics::Normal);
+    let table =
+        game.data
+            .tactics()
+            .session_table(options.formations, CpuTactics::Normal, game.fixes);
     let orders = formation_orders(&table);
     let mut results = results(&table, &orders, options.mod_rules);
     let mut state = CareerState::fresh();

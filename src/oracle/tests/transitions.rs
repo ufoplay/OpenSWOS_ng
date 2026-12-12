@@ -10,7 +10,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::game_init::init_teams_data;
 use openswos_core::match_engine::match_setup::{
     end_first_extra_time, end_first_half, end_of_game, first_half_just_ended, go_to_halftime,
@@ -147,7 +147,7 @@ proptest! {
             fixed_random: fixed,
             team1_controls: team1,
             team2_controls: team2,
-            ..MatchRules::default()
+            ..upstream_rules()
         };
         let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let ours = OURS[function];

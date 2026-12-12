@@ -13,7 +13,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state, tactics};
+use match_harness::{Setting, alike_answer, random_state, tactics, upstream_rules};
 use openswos_core::match_engine::bench::{
     BenchSetUp, bench_check_controls, draw_bench_and_subs_menu,
 };
@@ -113,13 +113,14 @@ fn record() -> impl Strategy<Value = [u8; TEAM_RECORD]> {
     })
 }
 
-/// A player of a game record as drawn: skipped, his position, injured, his cards, his flags.
+/// A player of a game record as drawn: skipped, his position (the eight of a team's record, its
+/// 3 bits, or a negative one: none), injured, his cards, his flags.
 type Player = (bool, i8, bool, i8, i8);
 
 fn player() -> impl Strategy<Value = Player> {
     (
         prop::bool::weighted(0.1),
-        prop_oneof![8 => 0i8..8, 1 => Just(-1i8), 1 => any::<i8>()],
+        prop_oneof![8 => 0i8..8, 1 => Just(-1i8), 1 => i8::MIN..0],
         prop::bool::weighted(0.2),
         prop_oneof![6 => Just(0i8), 2 => Just(1i8), 2 => Just(2i8), 1 => any::<i8>()],
         prop_oneof![4 => Just(0i8), 1 => any::<i8>()],
@@ -402,7 +403,7 @@ proptest! {
             bench_taps_off: taps_off,
             opponent_squad,
             ai_injury_subs,
-            ..MatchRules::default()
+            ..upstream_rules()
         };
         // The bench's drawing pass first, as the frame runs it: the menu leaving or not, the
         // camera about the bench, the view's widths; the cursor and the teams' formations within

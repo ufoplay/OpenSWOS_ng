@@ -18,6 +18,7 @@ mod slot_harness;
 use career_harness::{load, read};
 use class_harness::{class_of, id};
 use openswos_career_save_resource::CareerScalars;
+use openswos_common::BugFixes;
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::trophies::{
     Class, Played, TrophyError, update_modifiers, update_reputation,
@@ -196,6 +197,7 @@ proptest! {
             tertiary: ids[2].map(class_of),
             european: ids[3].map(class_of),
             conti_tier: u16::try_from(tier).ok(),
+            fixes: BugFixes::UPSTREAM_RIGS,
         };
         let mut ours = state.clone();
         let outcome = if reputation {
@@ -257,7 +259,7 @@ proptest! {
         let state = read(&mut oracle, &fields).map_err(TestCaseError::fail)?;
         let teams: Vec<([u8; 2], [u8; RECORD])> = league.numbers.iter().copied().filter(|number| number[0] != CLUB_COUNTRY).zip(records).collect();
         let prices = |number: u16| Some(loaded(&teams, number));
-        let played = Played { current: class_of(id), secondary: None, tertiary: None, european: None, conti_tier: None };
+        let played = Played { current: class_of(id), secondary: None, tertiary: None, european: None, conti_tier: None, fixes: BugFixes::UPSTREAM_RIGS };
         let mut ours = state.clone();
         let mut split = SplitState::default();
         update_modifiers(&mut ours, &played, Zones { splits: &[], state: &mut split }, &prices).map_err(|error| TestCaseError::fail(error.to_string()))?;

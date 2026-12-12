@@ -17,6 +17,7 @@ mod career_harness;
 
 use career_harness::{load, read};
 use openswos_career_save_resource::CareerScalars;
+use openswos_common::BugFixes;
 use openswos_core::career::squad::{
     MajorSlot, SquadError, allows_random_status, allows_squad_changes,
     allows_squad_changes_outside, applies_random_status, build_unavailable, clear_status_buckets,
@@ -159,6 +160,7 @@ proptest! {
             tertiary: None,
             european: None,
             conti_tier: None,
+            fixes: BugFixes::UPSTREAM_RIGS,
         };
         let mut ours = state.clone();
         let statuses = applies_random_status(&state, &played).map_err(|error| TestCaseError::fail(error.to_string()))?;

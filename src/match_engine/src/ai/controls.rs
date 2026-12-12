@@ -7,6 +7,7 @@
 //! The original's branches are its labels; their names are kept in the docs. What the original
 //! guards behind `_deadVarAlways0`, always 0 and outside the match state, is left out.
 
+use openswos_common::BugFixes;
 use openswos_game_style::{GameStyle, Release};
 use openswos_math::{Point, calculate_delta};
 
@@ -22,6 +23,10 @@ use super::{
 };
 use crate::directions::{DIRECTION_MASK, EIGHTH, NO_DIRECTION, full_of, nearest_eighth};
 use crate::pitch::{BOTTOM_GOAL_Y, MIDDLE_X, TOP_GOAL_Y};
+
+/// A step anticlockwise, as a difference of two directions: -1 within their mask, its bits all
+/// set.
+const ANTICLOCKWISE: i16 = DIRECTION_MASK;
 
 /// The speed the goal's direction is measured at (`CalculateDeltaXAndY`'s; only the direction is
 /// read).
@@ -383,7 +388,7 @@ pub fn set_controls_direction(
     }
     let aim = aim(state, style, team, player);
     if state.in_play() {
-        in_play(state, style, aim)
+        in_play(state, (style, rules), aim)
     } else {
         out_of_play(state, style, rules, aim)
     }
@@ -718,7 +723,11 @@ fn turn_step(state: &mut MatchState, aim: Aim) {
 /// The controls in play: a spun ball's turn (in a shoot-out even without a controlled man);
 /// the attack's aim kept; with a controlled man, his play by whether a man of his side is near
 /// the ball.
-fn in_play(state: &mut MatchState, style: &dyn GameStyle, aim: Aim) -> Result<(), AiError> {
+fn in_play(
+    state: &mut MatchState,
+    (style, rules): (&dyn GameStyle, &MatchRules),
+    aim: Aim,
+) -> Result<(), AiError> {
     let shoot_out = state.penalties.playing_penalties != 0 || state.bench.penalty != 0;
     if shoot_out && state.teams.info(aim.team).spin_timer >= 0 {
         return spin(state, aim.team);
@@ -731,7 +740,7 @@ fn in_play(state: &mut MatchState, style: &dyn GameStyle, aim: Aim) -> Result<()
     if held.spin_timer >= 0 {
         spin(state, aim.team)
     } else if held.pl_very_close_to_ball != 0 || held.pl_close_to_ball != 0 {
-        near_the_ball(state, aim, player)
+        near_the_ball(state, rules, aim, player)
     } else {
         no_one_near(state, style, aim, player)
     }
@@ -740,7 +749,12 @@ fn in_play(state: &mut MatchState, style: &dyn GameStyle, aim: Aim) -> Result<()
 /// A man of the side near the ball (`theres_a_player_near`): his shot, else a kick at the goal
 /// within its range and aim (not facing sideways deep in the attack; a long one now and then),
 /// the computer not waiting to kick; else the fallback.
-fn near_the_ball(state: &mut MatchState, aim: Aim, player: SpriteId) -> Result<(), AiError> {
+fn near_the_ball(
+    state: &mut MatchState,
+    rules: &MatchRules,
+    aim: Aim,
+    player: SpriteId,
+) -> Result<(), AiError> {
     if decide_whether_to_trigger_fire(state, player, aim.team, aim.facing) {
         return Ok(());
     }
@@ -766,7 +780,7 @@ fn near_the_ball(state: &mut MatchState, aim: Aim, player: SpriteId) -> Result<(
         && turned <= aimed
         && turned > -aimed;
     if !kicks {
-        return fallback(state, aim, player);
+        return fallback(state, rules, aim, player);
     }
     let waiting = state.ai.ai_resume_play_timer != 0;
     let held = state.teams.info_mut(aim.team);
@@ -815,7 +829,12 @@ fn marking(state: &MatchState, pointer: Pointer<SpriteId>) -> Result<Option<Mark
 /// The man near the ball does not kick (`no_fire_fallback_flow`): still looking, the look's
 /// next frame; near the goal, a turn; else by the opponents' marking (their controlled man,
 /// else the one they pass to): a look for a team-mate or a kick on.
-fn fallback(state: &mut MatchState, aim: Aim, player: SpriteId) -> Result<(), AiError> {
+fn fallback(
+    state: &mut MatchState,
+    rules: &MatchRules,
+    aim: Aim,
+    player: SpriteId,
+) -> Result<(), AiError> {
     let held = state.teams.info_mut(aim.team);
     if held.field_84 != 0 {
         held.field_84 = held.field_84.wrapping_sub(1);
@@ -847,7 +866,7 @@ fn fallback(state: &mut MatchState, aim: Aim, player: SpriteId) -> Result<(), Ai
         }
         Some(Marking::Close) => {
             if aim.goal_distance > CLOSE_MARKED_KICK {
-                kick_on_or_look(state, aim, player);
+                kick_on_or_look(state, rules, aim, player);
                 return Ok(());
             }
         }
@@ -855,7 +874,7 @@ fn fallback(state: &mut MatchState, aim: Aim, player: SpriteId) -> Result<(), Ai
             if state.ai.ai_rand.cast_signed() <= LOOSE_MARKED_DRAWS
                 && aim.goal_distance > LOOSE_MARKED_KICK
             {
-                kick_on_or_look(state, aim, player);
+                kick_on_or_look(state, rules, aim, player);
                 return Ok(());
             }
             if state.clock.current_game_tick & LOOK_TICKS != 0 {
@@ -914,11 +933,13 @@ fn turn_to_goal(state: &mut MatchState, aim: Aim, player: SpriteId) {
 }
 
 /// A kick on at once (`decide_immediate_turn_or_gate`) when the goal is at his facing or a step
-/// clockwise of it: else a look begun. Faithful to the original: its test of a step
-/// anticlockwise follows the mask and is never met.
-fn kick_on_or_look(state: &mut MatchState, aim: Aim, player: SpriteId) {
+/// to either side of it: else a look begun. The original takes only the step clockwise: its
+/// test of the other, against -1, follows the mask and is never met
+/// ([`BugFixes::AI_KICK_ON`]).
+fn kick_on_or_look(state: &mut MatchState, rules: &MatchRules, aim: Aim, player: SpriteId) {
     let off = eighth(aim.goal_angle).wrapping_sub(aim.facing) & DIRECTION_MASK;
-    if off == 0 || off == 1 {
+    let anticlockwise = off == ANTICLOCKWISE && rules.fixes.contains(BugFixes::AI_KICK_ON);
+    if off == 0 || off == 1 || anticlockwise {
         kick_on(state, aim);
     } else {
         start_looking(state, aim, player);
@@ -1381,6 +1402,42 @@ mod tests {
                 team.current_allowed_direction
             ),
             (0, 1, LEFT)
+        );
+    }
+
+    #[test]
+    fn a_man_kicks_on_with_the_goal_a_step_to_either_side_of_him() {
+        // Whether the man facing `facing` kicks on, the goal dead right of him, under `fixes`.
+        let kicks = |facing: i16, fixes: BugFixes| {
+            let mut state = playing();
+            let aim = Aim {
+                team: TeamSide::Top,
+                player: Some(SpriteId::Team1Player9),
+                facing,
+                goal_distance: i32::MAX,
+                goal_angle: full_of(RIGHT).to_le_bytes()[0],
+            };
+            let rules = MatchRules {
+                fixes,
+                ..MatchRules::default()
+            };
+            kick_on_or_look(&mut state, &rules, aim, SpriteId::Team1Player9);
+            state.teams.top_team_data.normal_fire != 0
+        };
+        for fixes in [BugFixes::default(), BugFixes::empty()] {
+            assert!(kicks(RIGHT, fixes), "at his facing");
+            assert!(kicks(UP_RIGHT, fixes), "a step clockwise");
+            for far in [UP, DOWN, DOWN_LEFT, LEFT, UP_LEFT] {
+                assert!(!kicks(far, fixes), "{far}");
+            }
+        }
+        assert!(
+            kicks(DOWN_RIGHT, BugFixes::default()),
+            "a step anticlockwise"
+        );
+        assert!(
+            !kicks(DOWN_RIGHT, BugFixes::all() - BugFixes::AI_KICK_ON),
+            "the original never takes it"
         );
     }
 }

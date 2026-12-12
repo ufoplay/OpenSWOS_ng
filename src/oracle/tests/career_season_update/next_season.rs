@@ -5,6 +5,7 @@
 //! the update's finishes told, the seed groups' orders, the career and both generators after
 //! alike; each halt alike.
 
+use openswos_common::BugFixes;
 use openswos_core::career::continue_career::{NextSeasonError, NextSeasonWorld, next_season};
 use openswos_core::career::finances::NoWorldMoney;
 use openswos_core::career::init_career::NoCareerComponents;
@@ -252,6 +253,7 @@ fn check_next(oracle: &mut Oracle, index: usize, national: &[NationalTeam]) -> E
         tertiary: None,
         european: None,
         conti_tier: None,
+        fixes: BugFixes::UPSTREAM_RIGS,
     };
     let next = NextSeasonWorld {
         update: &update,

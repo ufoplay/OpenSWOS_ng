@@ -10,7 +10,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::game_types::{PlayState, PlayerState};
 use openswos_core::match_engine::hud::{mark_player, update_controlled_player_numbers};
 use openswos_core::match_engine::ids::AnimTable;
@@ -117,7 +117,7 @@ proptest! {
         state.flow.foul_ycoordinate = foul_y;
         state.camera.camera_y = state.camera.camera_y.with_whole(camera_y);
         state.sprites[SpriteId::Referee].direction = direction;
-        let rules = MatchRules { view: SimView { height, ..SimView::default() }, fixed_random: fixed, ..MatchRules::default() };
+        let rules = MatchRules { view: SimView { height, ..SimView::default() }, fixed_random: fixed, ..upstream_rules() };
         let setting = Setting { rules: rules.clone(), ..Setting::default() };
         if activate_referee(&mut state.clone(), &rules).is_ok() {
             alike_answer(&mut oracle, (&state, &setting), MatchFn::ActivateReferee, |state| {
@@ -212,7 +212,7 @@ proptest! {
         if booked_state {
             player.player_state = u8::from(PlayerState::Booked);
         }
-        let rules = MatchRules { shirt_numbers_made: made, ..MatchRules::default() };
+        let rules = MatchRules { shirt_numbers_made: made, ..upstream_rules() };
         let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         prop_assume!(update_booked_player_number_sprite(&mut state.clone(), &rules, style).is_ok());
         alike_answer(&mut oracle, (&state, &setting), MatchFn::UpdateBookedPlayerNumberSprite, |state| {
@@ -264,7 +264,7 @@ proptest! {
                 state.sprites[SpriteId::at_slot(slot).expect("a player")].player_state = u8::from(PlayerState::Normal);
             }
         }
-        let rules = MatchRules { training, shirt_numbers_made: made, ..MatchRules::default() };
+        let rules = MatchRules { training, shirt_numbers_made: made, ..upstream_rules() };
         let setting = Setting { rules: rules.clone(), ..Setting::default() };
         alike_answer(&mut oracle, (&state, &setting), MatchFn::UpdateControlledPlayerNumbers, |state| {
             update_controlled_player_numbers(state, &rules).expect("the records");

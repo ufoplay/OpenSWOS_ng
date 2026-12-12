@@ -205,6 +205,7 @@ pub fn play_saving(
         world: game.data.world(),
         params: &game.params,
         settings: options.settings,
+        fixes: game.fixes,
         national: &game.national,
         pool: &game.pool,
         files: &files,
@@ -215,10 +216,10 @@ pub fn play_saving(
     let mut seeds = EuropeanSeeds::of_world(world.world).ok_or(CliError::NoSeeds)?;
     // The game's own formations whatever upstream's CPU tactics option says: its career's
     // autopilot plays them (`TacticsExpert_MatchBegin`).
-    let mut table = game
-        .data
-        .tactics()
-        .session_table(options.formations, CpuTactics::Normal);
+    let mut table =
+        game.data
+            .tactics()
+            .session_table(options.formations, CpuTactics::Normal, game.fixes);
     let mut state = match &options.start {
         CareerStart::New(_) => {
             let mut state = CareerState::fresh();
@@ -420,7 +421,7 @@ impl Hubs {
         let days = MOST_DAYS * options.seasons.max(1);
         for _ in 0..days {
             club_simulated(parts.state);
-            let played = session::played_of(parts.state, world.world, &self.season)
+            let played = session::played_of(parts.state, (world.world, world.fixes), &self.season)
                 .map_err(SessionError::from)?;
             let action = hub_action(parts.state, world.params);
             if matches!(action, HubAction::NextMatch | HubAction::FinishSeason)

@@ -18,7 +18,7 @@ use match_harness::start::{
 };
 use match_harness::{
     Setting, WorldSetting, alike_states, kick_off_base, match_setup, random_state, state_extra,
-    tactics, upstream_state, within_span,
+    tactics, upstream_rules, upstream_state, within_span,
 };
 use openswos_core::match_engine::form::{FormRoll, GameTeam};
 use openswos_core::match_engine::game_loop::{FrameResult, Match, MatchSetUp};
@@ -94,7 +94,7 @@ proptest! {
         let rules = MatchRules {
             max_subs: min_subs,
             bench_size: max_subs,
-            ..MatchRules::default()
+            ..upstream_rules()
         };
         let set_up = TeamSetUp {
             cards_track: 0,

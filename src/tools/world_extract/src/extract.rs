@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use openswos_common::json::JsonByte;
 use openswos_common::{Exporter, TeamFileNumber};
 use openswos_competitions_json_resource::{CompetitionsFile, Continent, SymbolId};
 use openswos_oracle::tables::{self, CountryEntry};
@@ -15,8 +16,8 @@ use openswos_world_package_resource::{
     WorldIni, WorldIniFormat, WorldPackage,
 };
 use openswos_world_rules_resource::{
-    Calendar, CountryDetail, CountryDetails, Europe, FirstSeasonFile, Fixtures, Rules, Season,
-    SeasonEnd, TeamFiles,
+    Calendar, Corrections, CountryDetail, CountryDetails, DivisionCorrection, Europe,
+    FirstSeasonFile, Fixtures, LeagueCorrection, Rules, Season, SeasonEnd, TeamFiles,
 };
 
 use crate::assemble::identity;
@@ -57,6 +58,18 @@ const FIRST_SEASON: [(&str, &str); 3] = [
 /// Whether a tournament's groups may be odd-sized in 96/97: no (upstream diy_competition.c
 /// `InitDIYLeagueFromRecord` panics 0x1313 in 96/97 only).
 const ODD_TOURNAMENT_GROUPS: bool = false;
+
+/// How many times Israel's clubs meet, corrected (src/teamdb.c `TeamDb_ApplyLeagueTweaks` #5:
+/// "Israel: twice"; the original's three).
+const ISRAEL_ROUNDS: u8 = 2;
+
+/// How many clubs Italy's Serie A and Serie B exchange, corrected (#6: "Italy: 3 down, 3 up";
+/// the original's four).
+const ITALY_EXCHANGED: u8 = 3;
+
+/// How many times Scotland's clubs meet, corrected (#7: "Scotland: three times"; the original's
+/// four).
+const SCOTLAND_ROUNDS: u8 = 3;
 
 /// World 1996-97's committed package, extracted from the upstream checkout in `checkout`:
 /// its competition files and career params, and its rules.
@@ -203,7 +216,41 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
         cup_clubs: None,
         // The original's bids.
         transfer_market: None,
+        corrections: Some(corrections()),
     })
+}
+
+/// SWOS 2020's rules of 96/97's leagues, which upstream plays by default (src/teamdb.c
+/// `TeamDb_ApplyLeagueTweaks`, its `league_rules_2020`). Its Greek ones are what upstream's data
+/// already holds: the league from October, the cup from September to June.
+fn corrections() -> Corrections {
+    let league = |id: &str, rounds: Option<u8>, divisions| LeagueCorrection {
+        league: SymbolId(id.to_owned()),
+        rounds: rounds.map(JsonByte::from),
+        divisions,
+    };
+    Corrections {
+        leagues: vec![
+            league("_israeliLeague", Some(ISRAEL_ROUNDS), Vec::new()),
+            league(
+                "_italianLeague",
+                None,
+                vec![
+                    DivisionCorrection {
+                        division: 0,
+                        promoted: None,
+                        relegated: Some(JsonByte::from(ITALY_EXCHANGED)),
+                    },
+                    DivisionCorrection {
+                        division: 1,
+                        promoted: Some(JsonByte::from(ITALY_EXCHANGED)),
+                        relegated: None,
+                    },
+                ],
+            ),
+            league("_scottishLeague", Some(SCOTLAND_ROUNDS), Vec::new()),
+        ],
+    }
 }
 
 /// The numbers of the countries `package`'s `countries.json` lists, each once, in order.

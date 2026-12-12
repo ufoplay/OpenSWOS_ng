@@ -23,6 +23,12 @@ pub(crate) const GAMEPLAY_STYLE: &str = concat!(
     "; gravity. Online, the game plays the HOST's style.\n",
 );
 
+/// The comment before `[gameplay] fix_original_bugs`, this port's own.
+pub(crate) const GAMEPLAY_FIX_ORIGINAL_BUGS: &str = concat!(
+    "; fix_original_bugs: true | false -- (OpenSWOS_ng) false plays the original game with\n",
+    "; its bugs, online and off line alike. Default true (fixed), as without this line.",
+);
+
 /// The comment before `[replays] auto_save`.
 pub(crate) const REPLAYS_AUTO_SAVE: &str = concat!(
     "; auto_save: true | false — every match is recorded to LATEST.SRP in the save\n",

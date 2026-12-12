@@ -4,7 +4,7 @@
 //! (`rules::ScorerFont`, the view's metrics); drawing the rows is the view's
 //! (`HWSprite_LoadFromSpriteGraphics`, `Text2Sprite`'s glyphs), as are the mods' events.
 
-use openswos_common::ByteWriter;
+use openswos_common::{BugFixes, ByteWriter};
 use openswos_hil_resource::{
     PLAYER_GAME_LEN, TEAM_GAME_LEN, TEAM_GAME_PLAYERS, TeamGame, WordOrder,
 };
@@ -76,9 +76,11 @@ const TIME_CHARS: usize = 4;
 const SHIFT_FROM: usize = 6;
 
 /// A goal's text after its time: the last one's and the others', by its type (normal, penalty,
-/// own goal: upstream `firstGoalScoredTable`, `alreadyScoredTable`). Faithful to the original:
-/// an own goal not the scorer's last has no "(OG)".
-const AFTER_TIME: [[&[u8]; 3]; 2] = [[b"", b"(PEN)", b"(OG)"], [b",", b"(PEN),", b","]];
+/// own goal: upstream `firstGoalScoredTable`, `alreadyScoredTable`), each own goal marked.
+const AFTER_TIME: [[&[u8]; 3]; 2] = [[b"", b"(PEN)", b"(OG)"], [b",", b"(PEN),", b"(OG),"]];
+
+/// The original's: an own goal not the scorer's last has no "(OG)" ([`BugFixes::OWN_GOAL_MARK`]).
+const ORIGINAL_AFTER_TIME: [[&[u8]; 3]; 2] = [AFTER_TIME[0], [b",", b"(PEN),", b","]];
 
 /// Why a goal cannot be counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -141,10 +143,15 @@ fn c_string(bytes: &[u8]) -> &[u8] {
 /// # Errors
 ///
 /// [`GoalError::UnknownGoalType`] when its type is none of the three.
-fn goal_text(goal: &GoalInfo, last: bool) -> Result<Vec<u8>, GoalError> {
+fn goal_text(goal: &GoalInfo, last: bool, fixes: BugFixes) -> Result<Vec<u8>, GoalError> {
+    let texts = if fixes.contains(BugFixes::OWN_GOAL_MARK) {
+        &AFTER_TIME
+    } else {
+        &ORIGINAL_AFTER_TIME
+    };
     let after = usize::try_from(goal.goal_type)
         .ok()
-        .and_then(|kind| AFTER_TIME[usize::from(!last)].get(kind))
+        .and_then(|kind| texts[usize::from(!last)].get(kind))
         .ok_or(GoalError::UnknownGoalType(goal.goal_type))?;
     let template: Vec<u8> = goal.time.iter().chain(*after).copied().collect();
     let mut start = 1;
@@ -352,7 +359,7 @@ pub fn goal_scored(
         record: scorers_side,
         place,
     };
-    list_scorer(state, &rules.scorer_font, &listed)
+    list_scorer(state, rules, &listed)
 }
 
 /// A scorer to list: his team (the game's first or second), his key, his goal, his record and
@@ -368,9 +375,10 @@ struct Listed {
 /// Scorer `listed` found or given a slot of his team's, his goal recorded, his rows measured.
 fn list_scorer(
     state: &mut MatchState,
-    font: &ScorerFont,
+    rules: &MatchRules,
     listed: &Listed,
 ) -> Result<(), GoalError> {
+    let font = &rules.scorer_font;
     let (slots, rows) = if listed.first {
         (&mut state.result.team1_scorers, TEAM1_ROWS)
     } else {
@@ -434,7 +442,7 @@ fn list_scorer(
     let mut x = name_width.wrapping_add(NAME_GAP);
     let mut goal = 0;
     loop {
-        let text = goal_text(&goals[goal], goal + 1 == total)?;
+        let text = goal_text(&goals[goal], goal + 1 == total, rules.fixes)?;
         if let Some(width) = fits(font, x, &text)? {
             fitted = width;
             x = width;
@@ -527,12 +535,22 @@ mod tests {
 
     #[test]
     fn a_goal_s_text_drops_leading_zeros_and_marks_its_type() {
-        let text = |goal: &GoalInfo, last| goal_text(goal, last).expect("a type");
+        let text =
+            |goal: &GoalInfo, last| goal_text(goal, last, BugFixes::default()).expect("a type");
         assert_eq!(text(&goal(NORMAL_GOAL, 0, b"045"), true), b"45");
         assert_eq!(text(&goal(NORMAL_GOAL, 0, b"045"), false), b"45,");
         assert_eq!(text(&goal(PENALTY_GOAL, 0, b"005"), true), b"5(PEN)");
         assert_eq!(text(&goal(OWN_GOAL, 0, b"090"), true), b"90(OG)");
-        assert_eq!(text(&goal(OWN_GOAL, 0, b"090"), false), b"90,", "no (OG)");
+        assert_eq!(text(&goal(OWN_GOAL, 0, b"090"), false), b"90(OG),");
+        assert_eq!(
+            goal_text(
+                &goal(OWN_GOAL, 0, b"090"),
+                false,
+                BugFixes::all() - BugFixes::OWN_GOAL_MARK
+            ),
+            Ok(b"90,".to_vec()),
+            "the original marks the last alone"
+        );
         assert_eq!(text(&goal(NORMAL_GOAL, 0, b"000"), true), b"0");
         assert_eq!(text(&goal(PENALTY_GOAL, 2, b"045"), false), b"45+2(PEN),");
         assert_eq!(
@@ -546,7 +564,7 @@ mod tests {
             "added, up to a NUL"
         );
         assert_eq!(
-            goal_text(&goal(3, 0, b"045"), true),
+            goal_text(&goal(3, 0, b"045"), true, BugFixes::default()),
             Err(GoalError::UnknownGoalType(3))
         );
     }
@@ -681,5 +699,34 @@ mod tests {
             goal_scored(&mut state, &rules, 1, scorer),
             Err(GoalError::PastRecord(17))
         );
+    }
+
+    #[test]
+    fn each_own_goal_s_mark_widens_its_row() {
+        // The width of the row of a scorer of two own goals under `fixes`.
+        let width = |fixes: BugFixes| {
+            let mut state = scoring(b"SMITH");
+            let rules = MatchRules {
+                scorer_font: font(200),
+                fixes,
+                ..MatchRules::default()
+            };
+            for _ in 0..2 {
+                assert_eq!(
+                    goal_scored(
+                        &mut state,
+                        &rules,
+                        SECOND_TEAM,
+                        Pointer::To(SpriteId::Team1Player9)
+                    ),
+                    Ok(())
+                );
+            }
+            state.result.team2_scorer_sprites_widths[0]
+        };
+        // "SMITH" (25) and its gap (5), "45," (15) and "45(OG)" (30).
+        assert_eq!(width(BugFixes::empty()), 75);
+        // "(OG)" (20) on the first too.
+        assert_eq!(width(BugFixes::default()), 95);
     }
 }

@@ -11,7 +11,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_core::match_engine::game_types::PlayState;
 use openswos_core::match_engine::hud::set_current_player_name;
 use openswos_core::match_engine::portable::{Pointer, TeamSide};
@@ -115,7 +115,7 @@ proptest! {
         state.bench.pl_ordinals_table.copy_from_slice(&table);
         state.camera.camera_x = state.camera.camera_x.with_whole(camera_x);
         let view = SimView { width, ..SimView::default() };
-        let rules = MatchRules { dos_view, view, ..MatchRules::default() };
+        let rules = MatchRules { dos_view, view, ..upstream_rules() };
         let setting = Setting { rules: rules.clone(), ..Setting::default() };
         if set_current_player_name(&mut state.clone(), &rules).is_err() {
             return Ok(());

@@ -15,7 +15,7 @@ use openswos_cli::report::report;
 use openswos_cli::save::{read_save, save_bytes, write_save};
 use openswos_cli::season::{Outcome, SeasonOptions, Standing, play_season};
 use openswos_common::json::TrailingNewline;
-use openswos_common::{Exporter, FixedName, Importer};
+use openswos_common::{BugFixes, Exporter, FixedName, Importer};
 use openswos_core::career::chairman::ChairmanMessage;
 use openswos_core::career::opening::template_contests;
 use openswos_core::career::options::GameOptions;
@@ -71,7 +71,7 @@ fn world_1996_97(game: &std::path::Path) -> (tempfile::TempDir, Game) {
     let out = tempfile::tempdir().expect("a folder");
     let dir = out.path().join("1996-97");
     assemble_9697(game, Some(&dir)).expect("World 1996-97 assembled");
-    let opened = Game::open(&dir, &tactics_path()).expect("the world opens");
+    let opened = Game::open(&dir, &tactics_path(), BugFixes::default()).expect("the world opens");
     (out, opened)
 }
 

@@ -9,7 +9,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state, tactics};
+use match_harness::{Setting, alike_answer, random_state, tactics, upstream_rules};
 use openswos_core::match_engine::form::{FormRoll, GameTeam, apply_team_tactics};
 use openswos_core::match_engine::portable::TeamSide;
 use openswos_core::match_engine::rules::MatchRules;
@@ -119,7 +119,7 @@ proptest! {
             day: Day { season: day.0, seed: day.1, phase: 0 },
             random_seed,
         };
-        let rules = MatchRules { fixed_random: fixed, ..MatchRules::default() };
+        let rules = MatchRules { fixed_random: fixed, ..upstream_rules() };
         if apply_team_tactics(&mut state.clone(), (&rules, &table), &form, team).is_err() {
             return Ok(());
         }

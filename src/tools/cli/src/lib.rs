@@ -5,6 +5,7 @@
 //! reported, its highlights written.
 
 pub mod career;
+pub mod config;
 pub mod error;
 pub mod friendly;
 pub mod game;

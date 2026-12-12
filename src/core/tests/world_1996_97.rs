@@ -4,7 +4,7 @@
 
 mod common;
 
-use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
+use openswos_common::{BugFixes, TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_competitions_json_resource::{Continent, SymbolId};
 use openswos_core::World;
 use openswos_core::career::season_end::division_playoff;
@@ -349,4 +349,43 @@ fn its_rules_are_upstreams_compiled_tables() {
     running.set_total_matches_in_round(i16::from(LAST_SCHEDULE) + 1);
     assert_eq!(world.round_robin(&running), None, "none of its size");
     assert!(!world.odd_tournament_groups());
+}
+
+/// The rounds of league `id`, and its divisions' clubs promoted and relegated.
+fn league_rules(world: &World, id: &str) -> (u8, Vec<(u8, u8)>) {
+    let league = world
+        .leagues()
+        .iter()
+        .find(|league| league.record.id.as_str() == id)
+        .expect("a league of the world");
+    let exchanged = league.record.divisions.iter();
+    (
+        league.record.rounds.byte(),
+        exchanged
+            .map(|division| (division.promoted.byte(), division.relegated.byte()))
+            .collect(),
+    )
+}
+
+#[test]
+fn three_leagues_are_corrected_unless_the_original_s_are_asked_for() {
+    let fixed = world();
+    let original = BugFixes::all() - BugFixes::LEAGUES;
+    let original = World::with_fixes(&common::package(), original).expect("a valid world");
+    let (israel, italy, scotland) = ("_israeliLeague", "_italianLeague", "_scottishLeague");
+    assert_eq!(league_rules(&fixed, israel).0, 2);
+    assert_eq!(league_rules(&original, israel).0, 3);
+    assert_eq!(league_rules(&fixed, italy), (2, vec![(0, 3), (3, 0)]));
+    assert_eq!(league_rules(&original, italy), (2, vec![(0, 4), (4, 0)]));
+    assert_eq!(league_rules(&fixed, scotland).0, 3);
+    assert_eq!(league_rules(&original, scotland).0, 4);
+    assert_eq!(
+        league_rules(&fixed, scotland).1,
+        league_rules(&original, scotland).1
+    );
+    for (fixed, original) in fixed.leagues().iter().zip(original.leagues()) {
+        let id = original.record.id.as_str();
+        let corrected = [israel, italy, scotland].contains(&id);
+        assert_eq!(fixed != original, corrected, "{id}");
+    }
 }

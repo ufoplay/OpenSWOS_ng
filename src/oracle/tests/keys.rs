@@ -11,7 +11,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state, tactics};
+use match_harness::{Setting, alike_answer, random_state, tactics, upstream_rules};
 use openswos_core::match_engine::game_types::{GameState, PlayState};
 use openswos_core::match_engine::input::{Controls, PlayerInput};
 use openswos_core::match_engine::keys::{KEYCODES, KeyQueue, KeyRequest, get_key, main_keys_check};
@@ -129,7 +129,7 @@ proptest! {
             state.flow.game_state = u16::from(u8::from(GameState::ResultAfterTheGame));
         }
         let (table, records) = tactics(seed);
-        let rules = MatchRules { fixed_random: fixed, ..MatchRules::default() };
+        let rules = MatchRules { fixed_random: fixed, ..upstream_rules() };
         if main_keys_check(&mut state.clone(), (&rules, &table), key).is_err() {
             return Ok(());
         }

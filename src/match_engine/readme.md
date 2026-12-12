@@ -155,8 +155,11 @@ Today the state's records and their encoding:
   records or tables, or an unset width (a name wider than its row).
 - `rules`: what a match is played by and does not change in play (`MatchRules`: the
   competition's suspensions' track, whether the computer's sides are booked, the testers'
-  rule); `tackle_foul`: a booking, a sending-off (the card states' tables, a competition's
-  track's own), a player sent away; refused where upstream reads past its tables or records.
+  rule, `fixes`: the original's bugs it is played without, the goalkeeper's duel, the computer's
+  kick at the goal, the "(OG)" marks, the DOS second yellow card, the contested ball and the
+  fire button; docs/PLAN.md §5.5); `tackle_foul`: a booking, a sending-off (the card states'
+  tables, a competition's track's own), a player sent away; refused where upstream reads past
+  its tables or records.
   Its `tackles`: the ball tackled, a tackler down, a player tackled and injured, the foul test
   and its cards and restart, a goalkeeper's catch, a tackle begun.
 - `goalkeeper`: the goalkeepers (upstream's goalkeeper.c): whether one dives, his deflection,

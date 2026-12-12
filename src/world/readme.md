@@ -3,7 +3,9 @@
 `World::from_package` turns a world package (`openswos_world_package_resource`) into a
 typed, valid world: its identity, its countries, its competitions with the tables that tie
 them together, and the rules it reads so far. The rules upstream hardcodes join it as their
-files come (docs/WORLD_INVENTORY.md §4; M4 #5c, M5, M7).
+files come (docs/WORLD_INVENTORY.md §4; M4 #5c, M5, M7). Its leagues are corrected as
+`rules/corrections.json` says (docs/PLAN.md D13); `World::with_fixes` loads it with the
+original's when asked (without `BugFixes::LEAGUES`).
 
 | part | from | what it is |
 |---|---|---|
@@ -77,7 +79,9 @@ player's.
 ## The game data (`data`)
 
 `GameData::new(world, teams, pool, tactics)`: the world with its rosters (the package's
-`teams/*.json`), the transfer pool and the built-in tactics.
+`teams/*.json`), the transfer pool and the built-in tactics. A session's table of them
+(`PresetTactics::session_table`) keeps the players of four formations on their own sides in
+every style (`BugFixes::FORMATIONS`, docs/PLAN.md D13), or takes the release's own.
 
 - `Rosters`: every team typed, with the ids its JSON states, found by identity
   (`TeamId`: upstream `TeamDb_Team`) or by id (`TeamDb_ByUuid`). A team whose stated checksum

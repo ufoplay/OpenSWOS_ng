@@ -13,6 +13,9 @@ mod table;
 mod tweaks;
 mod values;
 
+use openswos_common::BugFixes;
+
+use self::table::Definition;
 use crate::file::IniFile;
 use crate::writer::{SectionIntro, Setting, SettingsTable};
 
@@ -56,6 +59,9 @@ pub struct GameplaySettings {
     pub fire_hold_lockout: bool,
     /// The computer's formations.
     pub cpu_tactics: CpuTactics,
+    /// Whether the original's bugs are fixed, this port's own setting; `None`: not in the file,
+    /// and they are ([`Settings::bug_fixes`]).
+    pub fix_original_bugs: Option<bool>,
 }
 
 /// `[replays]`: the match recordings.
@@ -196,6 +202,7 @@ impl Settings {
         for value in file.read().values {
             if let Some(definition) = table::DEFINITIONS
                 .iter()
+                .chain([&table::FIX_ORIGINAL_BUGS])
                 .find(|definition| definition.matches(&value.section, &value.name))
             {
                 (definition.read)(&mut settings, &value.value);
@@ -204,25 +211,58 @@ impl Settings {
         settings
     }
 
+    /// The original's bugs that are fixed: all of them, unless the player asks for the
+    /// original's with `[gameplay] fix_original_bugs`, or for one of those upstream has a
+    /// setting of its own for (`[gameplay] fire_hold_lockout`, `[tweaks] contest_own_ratings`
+    /// and `league_rules_2020`). Online matches and off line ones are played alike.
+    #[must_use]
+    pub fn bug_fixes(&self) -> BugFixes {
+        if self.gameplay.fix_original_bugs == Some(false) {
+            return BugFixes::empty();
+        }
+        let mut fixes = BugFixes::all();
+        fixes.set(BugFixes::FIRE_HOLD, !self.gameplay.fire_hold_lockout);
+        let tweak = |tweak| self.tweaks.contains(tweak);
+        fixes.set(
+            BugFixes::CONTEST_RATINGS,
+            tweak(Tweaks::CONTEST_OWN_RATINGS),
+        );
+        fixes.set(BugFixes::LEAGUES, tweak(Tweaks::LEAGUE_RULES_2020));
+        fixes
+    }
+
     /// Upstream's table of these settings (`settings_build`), in its order, none kept.
     #[must_use]
     pub fn table(&self) -> Vec<Setting> {
         table::DEFINITIONS
             .iter()
-            .map(|definition| Setting {
-                section: definition.section.to_owned(),
-                key: definition.key.to_owned(),
-                comment: definition.comment.map(str::to_owned),
-                value: (definition.write)(self),
-                keep: false,
-            })
+            .map(|definition| self.row(definition))
             .collect()
+    }
+
+    /// What a file of these settings holds: upstream's table, then this port's own setting once
+    /// it was set.
+    fn rows(&self) -> Vec<Setting> {
+        let own = self.gameplay.fix_original_bugs;
+        let own = own.map(|_| self.row(&table::FIX_ORIGINAL_BUGS));
+        self.table().into_iter().chain(own).collect()
+    }
+
+    /// `definition`'s row of the table.
+    fn row(&self, definition: &Definition) -> Setting {
+        Setting {
+            section: definition.section.to_owned(),
+            key: definition.key.to_owned(),
+            comment: definition.comment.map(str::to_owned),
+            value: (definition.write)(self),
+            keep: false,
+        }
     }
 
     /// A fresh file of these settings (`settings_write_full`).
     #[must_use]
     pub fn fresh_file(&self) -> IniFile {
-        let settings = self.table();
+        let settings = self.rows();
         SettingsTable {
             settings: &settings,
             intros: &SECTION_INTROS,
@@ -240,7 +280,7 @@ impl Settings {
         file: Option<&IniFile>,
         baseline: Option<&mut SaveBaseline>,
     ) -> Option<IniFile> {
-        let mut settings = self.table();
+        let mut settings = self.rows();
         if let Some(baseline) = baseline.as_deref() {
             match &baseline.saved {
                 Some(saved) => {
@@ -249,7 +289,7 @@ impl Settings {
                     }
                 }
                 None => {
-                    for (now, was) in settings.iter_mut().zip(baseline.read.table()) {
+                    for (now, was) in settings.iter_mut().zip(baseline.read.rows()) {
                         now.keep = now.value == was.value;
                     }
                 }
@@ -562,5 +602,75 @@ mod tests {
                 .map(|file| Settings::read(&file).gameplay.style),
             Some(GameplayStyle::Amiga)
         );
+    }
+
+    #[test]
+    fn the_original_s_bugs_are_fixed_unless_the_file_asks_for_them() {
+        for text in [
+            "",
+            "[gameplay]\nstyle=dos\n",
+            "[gameplay]\nfix_original_bugs=true\n",
+            "[gameplay]\nfix_original_bugs=maybe\n",
+        ] {
+            let settings = Settings::read(&file(text));
+            assert_eq!(settings.bug_fixes(), BugFixes::all(), "{text}");
+        }
+        let fresh = Settings::read(&Settings::default().fresh_file());
+        assert_eq!(fresh.bug_fixes(), BugFixes::all(), "a file of upstream's");
+        // One entry turns every fix off, whatever upstream's own settings say.
+        for text in [
+            "[gameplay]\nfix_original_bugs=false\n",
+            "[GAMEPLAY]\nFix_Original_Bugs=Off\n[tweaks]\ncontest_own_ratings=true\n",
+        ] {
+            let settings = Settings::read(&file(text));
+            assert_eq!(settings.bug_fixes(), BugFixes::empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn upstream_s_own_settings_bring_one_bug_back_each() {
+        for (text, bug) in [
+            ("[gameplay]\nfire_hold_lockout=true\n", BugFixes::FIRE_HOLD),
+            (
+                "[tweaks]\ncontest_own_ratings=false\n",
+                BugFixes::CONTEST_RATINGS,
+            ),
+            ("[tweaks]\nleague_rules_2020=false\n", BugFixes::LEAGUES),
+        ] {
+            let settings = Settings::read(&file(text));
+            assert_eq!(settings.bug_fixes(), BugFixes::all() - bug, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_file_holds_this_port_s_setting_only_once_it_is_set() {
+        let holds = |file: &IniFile| {
+            String::from_utf8_lossy(file.as_bytes()).contains("fix_original_bugs=")
+        };
+        let fresh = Settings::default().fresh_file();
+        assert!(!holds(&fresh));
+        let read = Settings::read(&fresh);
+        let mut baseline = SaveBaseline::new(read.clone());
+        let mut original = read.clone();
+        original.gameplay.fix_original_bugs = Some(false);
+        let saved = original
+            .save(Some(&fresh), Some(&mut baseline))
+            .expect("the setting written");
+        assert_eq!(Settings::read(&saved), original);
+        // Fixed again, the file says so; read again, it is left alone.
+        let mut fixed = read.clone();
+        fixed.gameplay.fix_original_bugs = Some(true);
+        let saved = fixed
+            .save(Some(&saved), Some(&mut baseline))
+            .expect("the setting written");
+        assert!(holds(&saved));
+        assert_eq!(Settings::read(&saved).bug_fixes(), BugFixes::all());
+        let read = Settings::read(&saved);
+        let mut baseline = SaveBaseline::new(read.clone());
+        assert_eq!(read.save(Some(&saved), Some(&mut baseline)), None);
+        // A fresh file of it holds it, in its section.
+        let fresh = original.fresh_file();
+        assert!(holds(&fresh));
+        assert_eq!(Settings::read(&fresh).bug_fixes(), BugFixes::empty());
     }
 }

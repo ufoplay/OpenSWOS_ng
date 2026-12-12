@@ -3,6 +3,7 @@
 //! shot's skill), a contest for the ball between the two sides' men at it, a player's speed, a
 //! team's shot-chance table. The contest log (`ContestLog_*`) writes nothing the match reads.
 
+use openswos_common::BugFixes;
 use openswos_hil_resource::TeamGame;
 use openswos_math::{PERCENT, low_word, shift_left_16};
 
@@ -397,10 +398,10 @@ fn contest_rating(
 }
 
 /// The contest for the ball when `player` of `team` reaches it while the opponents' man has it:
-/// the side whose man rates higher (upstream's rating of this team taken from the opponent's
-/// man's place in this team's record, unless the contest own ratings tweak rates the man at the
-/// ball) wins it by a draw against the difference's chance, else the other; none when the
-/// opponents have no man. The winner's lock on the ball returned, `None` without a contest.
+/// the side whose man rates higher wins it by a draw against the difference's chance, else the
+/// other; none when the opponents have no man. The winner's lock on the ball returned, `None`
+/// without a contest. The original rates this team by the opponent's man's place in this team's
+/// record, not by its own man at the ball ([`BugFixes::CONTEST_RATINGS`]).
 fn contest(
     state: &mut MatchState,
     rules: &MatchRules,
@@ -420,7 +421,7 @@ fn contest(
         Pointer::Sentinel => return Err(PossessionError::SentinelPlayer),
         Pointer::To(theirs) => theirs,
     };
-    let rated = if rules.contest_own_ratings {
+    let rated = if rules.fixes.contains(BugFixes::CONTEST_RATINGS) {
         player
     } else {
         theirs
@@ -796,6 +797,47 @@ mod tests {
         assert_eq!(
             state.teams.top_team_data.shot_chance_table,
             Pointer::To(ShotChance::Outfield)
+        );
+    }
+
+    #[test]
+    fn a_contest_rates_the_man_at_the_ball() {
+        // Who wins the ball with a draw of 18, the man at it as bad as they come and the player
+        // at his opponent's place in his team as good, under `fixes`, online or not.
+        let top_wins = |fixes: BugFixes, online: bool| {
+            let mut state = the_game();
+            let (ours, theirs) = (SpriteId::Team1Player4, SpriteId::Team2Player6);
+            let them = &mut state.teams.bottom_team_data;
+            them.player_has_ball = 1;
+            them.current_allowed_direction = 0;
+            them.controlled_player = Pointer::To(theirs);
+            let team_mate = &mut state.teams.top_team_in_game.players[5];
+            (team_mate.tackling, team_mate.ball_control) = (7, 7);
+            let holder = &mut state.teams.bottom_team_in_game.players[5];
+            (holder.tackling, holder.ball_control) = (3, 3);
+            let rules = MatchRules {
+                fixed_random: Some(18),
+                fixes,
+                online,
+                ..MatchRules::default()
+            };
+            assert_eq!(
+                calculate_if_player_wins_ball(&mut state, &rules, 0, ours, TeamSide::Top),
+                Ok(())
+            );
+            state.teams.top_team_data.won_the_ball_timer != 0
+        };
+        let original = BugFixes::all() - BugFixes::CONTEST_RATINGS;
+        for online in [false, true] {
+            assert_ne!(
+                top_wins(BugFixes::default(), online),
+                top_wins(original, online),
+                "online: {online}"
+            );
+        }
+        assert_eq!(
+            top_wins(BugFixes::default(), false),
+            top_wins(BugFixes::default(), true)
         );
     }
 }

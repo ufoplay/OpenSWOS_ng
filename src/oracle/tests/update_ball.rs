@@ -10,7 +10,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, random_state};
+use match_harness::{Setting, alike_answer, random_state, upstream_rules};
 use openswos_common::FixedName;
 use openswos_core::match_engine::ball_physics::{do_goalkeeper_sprites, update_ball};
 use openswos_core::match_engine::game_types::PlayState;
@@ -270,7 +270,7 @@ fn check(case: Case) -> Result<(), TestCaseError> {
     let rules = MatchRules {
         pitch,
         fixed_random: fixed,
-        ..MatchRules::default()
+        ..upstream_rules()
     };
     let setting = Setting {
         style,

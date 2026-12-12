@@ -230,6 +230,7 @@ mod tests {
     use super::*;
     use crate::state::{Contests, Markets, SeasonTotals, Teams};
     use openswos_career_save_resource::CareerScalars;
+    use openswos_common::BugFixes;
     use openswos_sim::{CAREER_RECORD_LEN, PLAYER_LEN};
     use openswos_team_resource::layout::{player_at, team_at};
 
@@ -278,6 +279,7 @@ mod tests {
             tertiary: None,
             european: None,
             conti_tier: None,
+            fixes: BugFixes::default(),
         }
     }
 

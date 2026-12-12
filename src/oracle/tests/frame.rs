@@ -14,7 +14,9 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, kick_off_base, random_state, tactics, within_span};
+use match_harness::{
+    Setting, alike_answer, kick_off_base, random_state, tactics, upstream_rules, within_span,
+};
 use openswos_core::match_engine::form::{FormRoll, GameTeam};
 use openswos_core::match_engine::game_loop::{FrameResult, Match, MatchSetUp};
 use openswos_core::match_engine::highlight::HilScenes;
@@ -253,7 +255,7 @@ proptest! {
         let (table, tactics_records) = tactics(seed);
         state.teams.pl1_tactics %= 18;
         state.teams.pl2_tactics %= 18;
-        let rules = MatchRules { game_length, training, ..MatchRules::default() };
+        let rules = MatchRules { game_length, training, ..upstream_rules() };
         let style: &'static dyn GameStyle = if dos { &Dos70Hz } else { &Amiga50Hz };
         let set_up = MatchSetUp { rules, form: form.clone(), faces, tactics: table };
         let Ok(mut game) = Match::kick_off(state, style, set_up, (&kick_off, KeyQueue::default())) else {

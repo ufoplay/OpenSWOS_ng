@@ -150,7 +150,8 @@ default. The sources are upstream files. The
 
 | file | holds | 96/97 | 2026-27 | 1984-85 |
 |---|---|---|---|---|
-| `season.json` | `end.countries` (the season end's order), `end.own_country_first`, `end.steps` (§7); `start.slots`, `start.continental_order`; `league_tweaks` | competition_data.c `_careerCompetitionIdRemapTable` (65); the original's steps; tweaks apply | `kWorld2627SeasonCountries` (91); tweaks don't | `kWorld8485SeasonCountries` (32); tweaks don't |
+| `season.json` | `end.countries` (the season end's order), `end.own_country_first`, `end.steps` (§7); `start.slots`, `start.continental_order` | competition_data.c `_careerCompetitionIdRemapTable` (65); the original's steps | `kWorld2627SeasonCountries` (91) | `kWorld8485SeasonCountries` (32) |
+| `corrections.json` | the leagues' corrections, played unless the original's bugs are asked for (docs/PLAN.md D13): each league's rounds, its divisions' promoted and relegated | teamdb.c `TeamDb_ApplyLeagueTweaks` (Israel, Italy, Scotland; its Greek ones are in the data already) | absent | absent |
 | `strings.json` | `symbols` (the texts of the compiled strings the records' names name), `league_reset_name`, `division_names` (M5 #4b2), `cup_reset_name`, `cup_name` (M5 #4c), `tournament_reset_name`, `tournament_name` (M5 #4d1), `cup_round_names` (M5 #6) | string_symbols.c `_stringSymbols`; swos_amiga_strings.c `_aDiyLeague`, `_aDiyCup`, `_aCup_0`, `_aDiyTournament`, `_aLeague_1`; swos_amiga_ptr_imports.c `_divisionStringTable` | as 96/97 (its names name no other symbol) | as 96/97 |
 | `competition_classes.json` | `national_teams` (no country before their names), `continental` (the suspensions' track), each a competition's id or a career copy's name (M5 #4b2) | swos_amiga_ptr_imports.c `_nationalTeamCompetitionsAndQualifications1`, `_europeanCupsandNationalTeamCompetitionsAndQualifications`; the Copa (diy_competition.c `continental_record`'s ids) | as 96/97; the Super Cup's tie (249) while `SuperCup_UefaTie` (M5 #9) | as 96/97 |
 | `fixtures.json` | `schedules` (each size's round robin: its pairs in playing order, whether it plays real rounds), `competition_schedules` (competitions that play their own), `odd_tournament_groups` (M5 #1) | the original's tables (`_fixtureSchedulePtrTable`); the European Championships' own (`_euroChampFixtureData`); odd groups refused (panic 0x1313) | the tables after `FixtureRounds_Install` (odd sizes 5 to 23 as rounds with a rest day); the same competitions'; allowed | the same as 2026-27 |
@@ -443,7 +444,8 @@ upstream's result in every world it runs in:
   - transfer_market.c:5695 compares the raw country byte where line 754 maps the file;
   - `CupD_Member` has no caller.
 
-**Faithful to the original, kept in World 1996-97:**
+**Faithful to the original, kept in World 1996-97** (the bugs that are fixed, each with a
+switch, are docs/PLAN.md §5.5's):
 
 - the CWC pick's walk past its 3 slots (career_eurocups.c:213-233);
 - the Euro qualifying draw placing the coach's team in 7 of its 8 groups

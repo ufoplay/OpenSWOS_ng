@@ -19,7 +19,7 @@ use match_harness::start::{
     CAREER, COUNTRY, DIY, FIRE, GAME_LENGTHS, GAME_TYPES, MONTHS, ORDINAL, PICTURE_SHIFT,
     STADIUM_BLANKS, SUBSTITUTES, TEAM_NAME_AT, c_layout, pitch, record, start_team, stick,
 };
-use match_harness::{Setting, WorldSetting, alike_answer, random_state, tactics};
+use match_harness::{Setting, WorldSetting, alike_answer, random_state, tactics, upstream_rules};
 use openswos_core::competition::value::selected_teams_average;
 use openswos_core::match_engine::input::Controls;
 use openswos_core::match_engine::rules::MatchRules;
@@ -77,7 +77,7 @@ proptest! {
             bench_size: max_subs,
             training,
             no_injuries_cards,
-            ..MatchRules::default()
+            ..upstream_rules()
         };
         let career = game_type == CAREER;
         let selected_teams = &selected[..usize::from(count)];

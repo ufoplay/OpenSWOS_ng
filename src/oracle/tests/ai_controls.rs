@@ -14,7 +14,7 @@
 
 mod match_harness;
 
-use match_harness::{Setting, alike_answer, bound_sprites, bounded, random_state};
+use match_harness::{Setting, alike_answer, bound_sprites, bounded, random_state, upstream_rules};
 use openswos_core::match_engine::ai::set_controls_direction;
 use openswos_core::match_engine::game_types::{PlayState, PlayerState};
 use openswos_core::match_engine::portable::{Pointer, SpritesTableSlot, TeamSide};
@@ -663,7 +663,7 @@ fn check(case: Case) -> Result<(), TestCaseError> {
         fixed_random: fixed,
         team1_computer: computers.0,
         team2_computer: computers.1,
-        ..MatchRules::default()
+        ..upstream_rules()
     };
     let setting = Setting {
         style,

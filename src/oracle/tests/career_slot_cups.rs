@@ -19,7 +19,7 @@ mod squad_names;
 
 use std::sync::LazyLock;
 
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_competitions_json_resource::SymbolId;
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::round_names::engine_names;
@@ -113,7 +113,7 @@ static SLOT_WORLD: LazyLock<World> = LazyLock::new(|| {
         first_season_cup: None,
         slot_header: Some(SymbolId("_div1Playoffs".to_owned())),
     });
-    World::from_package(&opened.package).expect("a valid world")
+    World::with_fixes(&opened.package, BugFixes::UPSTREAM_RIGS).expect("a valid world")
 });
 
 /// The club of case `index`: one of the top division's.

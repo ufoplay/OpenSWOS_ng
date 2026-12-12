@@ -12,6 +12,7 @@ use thiserror::Error;
 
 use super::gate::{GateError, gate_base};
 use super::state::CareerState;
+use openswos_common::BugFixes;
 use openswos_competition::place::{PlaceError, ROW_LEN, Searched, Zones, find_team};
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
@@ -22,7 +23,8 @@ pub use openswos_world::Class;
 
 /// The competitions in play: the current one's class (`_currentCompetitionPtr`, the league's
 /// slot's), the secondary's, the tertiary's and the European cups' when in play, and
-/// a world's other confederation's tie's trophy tier (`Conti_TrophyTier`: none for -1).
+/// a world's other confederation's tie's trophy tier (`Conti_TrophyTier`: none for -1); with
+/// the original's bugs their trophies are counted without.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Played {
     /// The current competition's.
@@ -35,6 +37,8 @@ pub struct Played {
     pub european: Option<Class>,
     /// The other confederation's tie's trophy tier.
     pub conti_tier: Option<u16>,
+    /// The original's bugs the trophies are counted without.
+    pub fixes: BugFixes,
 }
 
 /// The European cups' slot index of another confederation's tie, of its main cup.
@@ -247,11 +251,16 @@ fn winners(state: &mut CareerState, played: &Played) -> Result<(), TrophyError> 
     }
     scalars.minor_trophy_bonus_active = 0;
     if let Some(secondary) = played.secondary {
-        // Faithful to the original: the current competition, not the secondary, is the tour
-        // tested.
+        // A tour's trophy is none; the original tests the current competition for being one,
+        // not the secondary.
+        let tour = if played.fixes.contains(BugFixes::TOUR_TROPHIES) {
+            secondary
+        } else {
+            current
+        };
         if winner(&scalars.competition_context)?
             && secondary != Class::Friendly
-            && current != Class::Tour
+            && tour != Class::Tour
         {
             match secondary {
                 Class::Invitation => scalars.won_invitation_tournament = 1,
@@ -463,6 +472,7 @@ mod tests {
             tertiary: Some(Class::Other),
             european: Some(Class::Other),
             conti_tier: None,
+            fixes: BugFixes::default(),
         }
     }
 
@@ -571,5 +581,31 @@ mod tests {
             state.scalars.national_selector_reputation_points, 49,
             "at most 49"
         );
+    }
+
+    #[test]
+    fn a_tour_won_is_no_trophy_and_a_cup_beside_a_tour_is_one() {
+        // Whether the second competition's win counts, the classes the two's, under `fixes`.
+        let counts = |current: Class, secondary: Class, fixes: BugFixes| {
+            let mut state = state();
+            state.scalars.competition_context = league(CLUB, 20);
+            let played = Played {
+                secondary: Some(secondary),
+                fixes,
+                ..played(current)
+            };
+            winners(&mut state, &played).expect("its slots");
+            state.scalars.minor_trophy_bonus_active == 1
+        };
+        let original = BugFixes::all() - BugFixes::TOUR_TROPHIES;
+        for fixes in [BugFixes::default(), original] {
+            assert!(counts(Class::Other, Class::Other, fixes));
+            assert!(!counts(Class::Other, Class::Friendly, fixes));
+            assert!(!counts(Class::Tour, Class::Tour, fixes));
+        }
+        assert!(counts(Class::Tour, Class::Other, BugFixes::default()));
+        assert!(!counts(Class::Other, Class::Tour, BugFixes::default()));
+        assert!(!counts(Class::Tour, Class::Other, original));
+        assert!(counts(Class::Other, Class::Tour, original));
     }
 }

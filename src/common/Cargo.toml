@@ -10,6 +10,7 @@ description = "Common types and traits shared by the OpenSWOS_ng crates"
 readme = "readme.md"
 
 [dependencies]
+bitflags = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

@@ -4,6 +4,7 @@
 
 use crate::season_harness::finishes;
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_common::BugFixes;
 use openswos_core::career::continue_career::retire;
 use openswos_core::career::europe::EuropeanSeeds;
 use openswos_core::career::new_season::primary_country;
@@ -83,8 +84,12 @@ pub fn golden_career(
     let (mut season, mut day, mut sackings) = (0, 0, 0);
     let (mut considered, mut taken) = (false, false);
     for _ in 0..MOST_DAYS * run.seasons {
-        let classes = session::played_of(&carried.state, &golden.world, &begun.competitions())
-            .expect("the season's slots");
+        let classes = session::played_of(
+            &carried.state,
+            (&golden.world, BugFixes::UPSTREAM_RIGS),
+            &begun.competitions(),
+        )
+        .expect("the season's slots");
         let at = format!("{name}, season {season}");
         let action = hub_action(&carried.state, &params);
         // Upstream's autopilot's national coach's steps at the hubs (`national_offer`,

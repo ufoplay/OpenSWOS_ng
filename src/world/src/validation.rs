@@ -197,6 +197,14 @@ pub enum Problem {
         /// What it should name.
         expected: Expected,
     },
+    /// A correction of a division its league does not have.
+    #[error("no division {division}: the league has {count}")]
+    NoDivision {
+        /// The division, 0 the top one.
+        division: u8,
+        /// The league's divisions.
+        count: usize,
+    },
     /// A country number the world does not have.
     #[error("country {} is not a country of the world", .0.0)]
     UnknownCountry(TeamFileNumber),

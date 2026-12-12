@@ -5,6 +5,7 @@
 //! human's stick read into its direction and fire (a tap a quick pass, a hold a kick), the
 //! bench's menu clearing them, its players' frame; a header or a tackle spending the fire's hold.
 
+use openswos_common::BugFixes;
 use openswos_game_style::{GameStyle, Release};
 use thiserror::Error;
 
@@ -109,8 +110,8 @@ fn controls_cleared(state: &mut MatchState, team: TeamSide) {
 }
 
 /// The computer's team: but with its controls reset, its players' frame; its header or tackle
-/// spent. Faithful to the original: with the fire hold's lockout the first player's hold is
-/// spent too, the computer's tail being his (`_gOriginalFireHoldLockout`).
+/// spent. The original spends the first player's hold too, the computer's tail being his
+/// (`_gOriginalFireHoldLockout`, [`BugFixes::FIRE_HOLD`]).
 fn computer(
     state: &mut MatchState,
     (style, rules): (&dyn GameStyle, &MatchRules),
@@ -125,7 +126,7 @@ fn computer(
     let held = state.teams.info_mut(team);
     if held.header_or_tackle != 0 {
         held.header_or_tackle = 0;
-        if rules.fire_hold_lockout {
+        if !rules.fixes.contains(BugFixes::FIRE_HOLD) {
             state.controls.pl1_fire_counter = 0;
         }
     }
@@ -212,7 +213,13 @@ fn spend_hold(state: &mut MatchState, player: Player) {
 
 #[cfg(test)]
 mod tests {
+    use openswos_game_style::Amiga50Hz;
+
     use super::*;
+    use crate::game_types::PlayState;
+    use crate::player_positioning::tests::tactics_of;
+    use crate::portable::{Pointer, SpritesTableSlot};
+    use crate::sprites::{SpriteId, TEAM_PLAYERS};
 
     #[test]
     fn a_tap_passes_and_a_hold_kicks() {
@@ -222,5 +229,46 @@ mod tests {
         assert_eq!(fire_kind(TAP_POLLS + 1), (0, HELD, true));
         assert_eq!(fire_kind(-TAP_POLLS), (0, 0, false));
         assert_eq!(fire_kind(-TAP_POLLS - 1), (0, HELD, true));
+    }
+
+    #[test]
+    fn the_computer_s_tackle_leaves_the_first_player_s_fire_alone() {
+        /// The frames the first player has held his fire.
+        const HOLD: u16 = 7;
+        // The first player's hold after the computer's tackle, under `fixes`.
+        let hold = |fixes: BugFixes| {
+            let mut state = MatchState::default();
+            for (team, slot, other) in [
+                (TeamSide::Top, 0, TeamSide::Bottom),
+                (TeamSide::Bottom, TEAM_PLAYERS, TeamSide::Top),
+            ] {
+                let held = state.teams.info_mut(team);
+                held.in_game_team = Pointer::To(team);
+                held.sprites_table = Pointer::To(SpritesTableSlot(slot));
+                held.opponents_team = Pointer::To(other);
+            }
+            for slot in 0..2 * TEAM_PLAYERS {
+                let sprite = &mut state.sprites[SpriteId::at_slot(slot).expect("a player")];
+                sprite.player_ordinal = i16::try_from(slot % TEAM_PLAYERS + 1).expect("11");
+                sprite.team_number = i16::try_from(slot / TEAM_PLAYERS + 1).expect("2");
+                sprite.ball_distance = i32::MAX;
+            }
+            state.flow.game_state_pl = PlayState::InProgress.word();
+            state.teams.bottom_team_data.header_or_tackle = 1;
+            state.controls.pl1_fire_counter = HOLD;
+            let rules = MatchRules {
+                fixes,
+                ..MatchRules::default()
+            };
+            let tactics = tactics_of(|_, _| 0);
+            assert_eq!(
+                computer(&mut state, (&Amiga50Hz, &rules), &tactics, TeamSide::Bottom),
+                Ok(())
+            );
+            assert_eq!(state.teams.bottom_team_data.header_or_tackle, 0, "spent");
+            state.controls.pl1_fire_counter
+        };
+        assert_eq!(hold(BugFixes::default()), HOLD);
+        assert_eq!(hold(BugFixes::all() - BugFixes::FIRE_HOLD), 0, "spent too");
     }
 }

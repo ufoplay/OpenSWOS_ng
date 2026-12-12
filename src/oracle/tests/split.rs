@@ -20,6 +20,7 @@ mod splits;
 
 mod phase_host;
 
+use openswos_common::BugFixes;
 use openswos_core::career::calendar::{CalendarError, DayTeam, rewrite_split_days};
 use openswos_core::competition::league::Components;
 use openswos_core::competition::league::split::SplitDays;
@@ -158,7 +159,7 @@ static WORLD: LazyLock<World> = LazyLock::new(|| {
         .insert("WORLD.ini", WORLD_INI.as_bytes().to_vec())
         .expect("a safe path");
     let opened = WorldPackage::from_files(&files).expect("the package opens");
-    World::from_package(&opened.package).expect("a valid world")
+    World::with_fixes(&opened.package, BugFixes::UPSTREAM_RIGS).expect("a valid world")
 });
 
 /// A split league's case: its country, division and clubs, the world's splits (the division's

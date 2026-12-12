@@ -10,6 +10,7 @@ use openswos_cli::career::{CareerOptions, CareerStart, Ending, play, play_saving
 use openswos_cli::game::Game;
 use openswos_cli::manager::Manager;
 use openswos_cli::save::{read_save, save_bytes, write_save};
+use openswos_common::BugFixes;
 use openswos_core::career::options::GameOptions;
 use openswos_core::career::world_components::CareerSettings;
 use openswos_game_style::Release;
@@ -44,7 +45,8 @@ pub(crate) fn golden_career(
     let known = known
         .get(name)
         .unwrap_or_else(|| panic!("{name}: no saves known"));
-    let game = Game::open(world, &tactics_path()).expect("the world opens");
+    let game =
+        Game::open(world, &tactics_path(), BugFixes::UPSTREAM_RIGS).expect("the world opens");
     let number = game
         .club(country, club)
         .unwrap_or_else(|error| panic!("{name}: {error}"));

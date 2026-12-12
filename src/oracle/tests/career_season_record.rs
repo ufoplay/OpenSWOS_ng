@@ -19,6 +19,7 @@ mod slot_harness;
 use career_harness::{load, read};
 use class_harness::{class_of, id};
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
+use openswos_common::BugFixes;
 use openswos_core::career::job_offers::{Queue, accept};
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::params::CareerParams;
@@ -412,6 +413,7 @@ proptest! {
             tertiary: ids[2].map(class_of),
             european: ids[3].map(class_of),
             conti_tier: u16::try_from(tier).ok(),
+            fixes: BugFixes::UPSTREAM_RIGS,
         };
         let game = if season_game { Game::Season } else { Game::Career };
         let mut ours = state.clone();
