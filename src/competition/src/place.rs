@@ -14,16 +14,8 @@ use super::running::{RunningCompetition, TeamBytes};
 use super::slot::SlotBuffer;
 use super::tournament::TournamentState;
 use super::value::{Prices, average_price};
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_math::low_word;
-
-/// A competition's type (`competitionType`): a league.
-const LEAGUE: i16 = 0;
-
-/// A competition's type: a cup.
-const CUP: i16 = 1;
-
-/// A competition's type: a tournament.
-const TOURNAMENT: i16 = 2;
 
 /// A standings row's bytes, which a league's places by standing count in.
 const ROW_LEN: u32 = 18;
@@ -122,13 +114,13 @@ pub fn find_team(
         Searched::Slot(slot) => {
             let tournament = slot.tournament();
             (
-                tournament.competition_type(),
+                tournament.kind(),
                 tournament.competition_finished(),
                 tournament.current_round_index(),
             )
         }
         Searched::Working { tournament, .. } => (
-            tournament.competition_type(),
+            tournament.kind(),
             tournament.competition_finished(),
             tournament.current_round_index(),
         ),
@@ -139,15 +131,15 @@ pub fn find_team(
         group_stage: false,
     };
     let place = match header_type {
-        CUP => {
+        Some(CompetitionType::Cup) => {
             found.group_stage = finished != 0;
             cup_search(&competition_view(searched)?, team, &mut found)?
         }
-        TOURNAMENT => {
+        Some(CompetitionType::Tournament) => {
             found.group_stage = round != 0;
             tournament_search(searched, team, ranked, &mut found, prices)?
         }
-        _ => {
+        Some(CompetitionType::League) | None => {
             let competition = competition_view(searched)?;
             found.group_stage = competition.min_substitutes() == 0;
             league_search(&competition, team, zones)?
@@ -358,10 +350,10 @@ pub fn dearer_teams(
         Searched::Slot(slot) => slot.tournament(),
         Searched::Working { tournament, .. } => tournament.clone(),
     };
-    let teams = match tournament.competition_type() {
-        LEAGUE => Teams::League(competition_view(searched)?),
-        CUP => Teams::Cup(competition_view(searched)?),
-        _ => Teams::Tournament(tournament.clone()),
+    let teams = match tournament.kind() {
+        Some(CompetitionType::League) => Teams::League(competition_view(searched)?),
+        Some(CompetitionType::Cup) => Teams::Cup(competition_view(searched)?),
+        Some(CompetitionType::Tournament) | None => Teams::Tournament(tournament.clone()),
     };
     let own = price(team)?;
     let zoned = match (&teams, zones) {
@@ -427,9 +419,9 @@ mod tests {
     use crate::tournament::STATE_LEN;
 
     /// A slot of `kind` whose teams are numbers 1 to 4, in order.
-    fn slot_of(kind: i16, set: impl Fn(&mut RunningCompetition)) -> SlotBuffer {
+    fn slot_of(kind: CompetitionType, set: impl Fn(&mut RunningCompetition)) -> SlotBuffer {
         let mut competition = RunningCompetition::default();
-        competition.set_competition_type(kind);
+        competition.set_kind(kind);
         competition.set_num_teams(4);
         for at in 0..4u8 {
             let index = usize::from(at);
@@ -455,7 +447,7 @@ mod tests {
 
     #[test]
     fn a_league_s_place_is_its_standing() {
-        let slot = slot_of(LEAGUE, |_| {});
+        let slot = slot_of(CompetitionType::League, |_| {});
         assert_eq!(find(&slot, 3).map(|found| found.place), Ok(2));
         assert_eq!(find(&slot, 9), Err(PlaceError::Halt(NOT_FOUND_HALT)));
         let national = find_team(Searched::Slot(&slot), 9, (true, false), None, &prices);
@@ -465,7 +457,7 @@ mod tests {
 
     #[test]
     fn a_cup_s_place_is_its_bracket_s() {
-        let slot = slot_of(CUP, |cup| cup.set_match_pairs_per_round(1));
+        let slot = slot_of(CompetitionType::Cup, |cup| cup.set_match_pairs_per_round(1));
         let found = find(&slot, 1).expect("found");
         assert_eq!(
             (found.place, found.found_index),
@@ -478,7 +470,7 @@ mod tests {
             (2, true),
             "the knockout's"
         );
-        let finished = slot_of(CUP, |cup| {
+        let finished = slot_of(CompetitionType::Cup, |cup| {
             cup.set_competition_finished(1);
             cup.set_result_code(2);
         });
@@ -496,7 +488,7 @@ mod tests {
 
     #[test]
     fn the_dearer_teams_are_counted_but_the_team() {
-        let slot = slot_of(LEAGUE, |_| {});
+        let slot = slot_of(CompetitionType::League, |_| {});
         let count = dearer_teams(Searched::Slot(&slot), 2, None, &prices);
         assert_eq!(count, Ok(2));
         let missing = |number: u16| (number != 4).then_some([0; 16]);
@@ -519,7 +511,7 @@ mod tests {
             find_team(working, 1, (false, false), None, &prices),
             Err(PlaceError::Working)
         );
-        tournament.set_competition_type(TOURNAMENT);
+        tournament.set_kind(CompetitionType::Tournament);
         tournament.set_team(0, [0, 1]);
         tournament.set_team_index(0, 0);
         tournament.set_slot_num_teams(0, 2);

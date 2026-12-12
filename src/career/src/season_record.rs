@@ -11,6 +11,7 @@
 //! 1996-97's give none.
 
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_save_json_resource::SaveString;
 use openswos_team_resource::PLAYER_NAME_LEN;
 use thiserror::Error;
@@ -88,12 +89,6 @@ const QUALIFYING_TIES: std::ops::RangeInclusive<u16> = 4..=6;
 /// The European cups' tiers a league phase's cups swap the trophies of (the Europa League's,
 /// the Conference League's).
 const SWAPPED_TIERS: [u16; 2] = [1, 2];
-
-/// A competition slot's type's low byte: a league's, a cup's (any other a tournament's).
-const LEAGUE: u8 = 0;
-
-/// See [`LEAGUE`].
-const CUP: u8 = 1;
 
 /// A result's codes (the record's menu's labels): a league not started, the club out of a cup
 /// or a tournament under way, a runner-up, a semi-final's, a quarter-final's, a third place, a
@@ -571,8 +566,8 @@ fn encode(
 ) -> Result<i16, SeasonRecordError> {
     let place = place.wrapping_add(1);
     let competition = slot.competition();
-    let [kind, _] = competition.competition_type().to_le_bytes();
-    if kind == LEAGUE {
+    let kind = competition.kind();
+    if kind == Some(CompetitionType::League) {
         if competition.match_started() == 0 {
             return Ok(NOT_STARTED);
         }
@@ -582,7 +577,7 @@ fn encode(
             place
         });
     }
-    if kind == CUP {
+    if kind == Some(CompetitionType::Cup) {
         if competition.competition_finished() == 0 && !found {
             return Ok(OUT);
         }
@@ -775,7 +770,7 @@ mod tests {
     /// A slot of a cup of `teams` teams, its first round `first`, finished or not.
     fn cup_slot(teams: i16, first: i16, finished: bool) -> SlotBuffer {
         let mut competition = RunningCompetition::default();
-        competition.set_competition_type(1);
+        competition.set_kind(CompetitionType::Cup);
         competition.set_num_teams(teams);
         competition.set_sub_round_counter(first);
         competition.set_competition_finished(i16::from(finished));
@@ -787,7 +782,7 @@ mod tests {
     /// A slot of a tournament of stages of `teams` (each a league's when `leagues`), under way.
     fn tournament_slot(teams: &[u16], leagues: bool, tie: bool) -> SlotBuffer {
         let mut tournament = TournamentState::default();
-        tournament.set_competition_type(2);
+        tournament.set_kind(CompetitionType::Tournament);
         tournament.set_current_round_index(1);
         tournament.set_total_matches_in_round(i16::try_from(teams.len()).expect("stages"));
         for (stage, &count) in teams.iter().enumerate() {

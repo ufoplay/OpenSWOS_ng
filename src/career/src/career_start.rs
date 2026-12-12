@@ -11,6 +11,7 @@ use thiserror::Error;
 
 use openswos_career_save_resource::SaveTactics;
 use openswos_common::Tactics;
+use openswos_competition::codes::GameKind;
 use openswos_math::{PERCENT, THOUSAND};
 use openswos_rng::{Rng, scaled};
 use openswos_tac_resource::TeamTactics;
@@ -110,7 +111,7 @@ pub fn load_user_tactics(
 /// As [`user_tactics`]'s; the state is left.
 pub fn start_variables(
     state: &mut CareerState,
-    (game_type, tick): (u16, u16),
+    (game_type, tick): (GameKind, u16),
     table: &mut [TeamTactics],
     rng: &mut Rng,
 ) -> Result<(), CareerStartError> {
@@ -118,7 +119,7 @@ pub fn start_variables(
     let scalars = &mut state.scalars;
     scalars.random_seed = tick;
     scalars.new_random_seed_copy = tick.to_le_bytes()[0];
-    scalars.game_type = game_type;
+    scalars.game_type = game_type.into();
     scalars.contest_started = 0;
     scalars.career_loaded_flag = 0;
     scalars.sel_team_number = NONE;
@@ -387,7 +388,13 @@ pub(crate) mod tests {
     fn a_loaded_career_s_user_tactics_are_the_session_s_user_slots() {
         let mut state = career();
         let mut begun = table();
-        start_variables(&mut state, (1, 0), &mut begun, &mut Rng::default()).expect("begun");
+        start_variables(
+            &mut state,
+            (GameKind::Diy, 0),
+            &mut begun,
+            &mut Rng::default(),
+        )
+        .expect("begun");
         let mut table = table();
         load_user_tactics(&state, &mut table).expect("loaded");
         let users = usize::from(Tactics::UserA as u8)..usize::from(Tactics::UserA as u8) + 6;
@@ -410,7 +417,8 @@ pub(crate) mod tests {
         state.scalars.current_season_showing = 9;
         let mut table = table();
         let mut rng = Rng::default();
-        start_variables(&mut state, (4, 0x1234), &mut table, &mut rng).expect("begun");
+        start_variables(&mut state, (GameKind::Career, 0x1234), &mut table, &mut rng)
+            .expect("begun");
         let scalars = &state.scalars;
         assert_eq!(
             (scalars.random_seed, scalars.new_random_seed_copy),

@@ -272,6 +272,7 @@ mod tests {
     use openswos_competition::running::RunningCompetition;
     use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
     use openswos_competition::tournament::TournamentState;
+    use openswos_competitions_json_resource::CompetitionType;
 
     /// The params a world's file `text` sets.
     fn params_of(text: &[u8]) -> CareerParams {
@@ -283,7 +284,7 @@ mod tests {
         let mut tournament = TournamentState::default();
         tournament.set_avg_skill(points);
         let mut buffer = SlotBuffer::from_image(&[0; SLOT_LEN]);
-        buffer.set_kind(2);
+        buffer.set_kind(CompetitionType::Tournament);
         buffer.store(&RunningCompetition::default(), &tournament);
         buffer.image().to_vec()
     }

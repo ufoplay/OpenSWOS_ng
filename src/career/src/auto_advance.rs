@@ -15,6 +15,7 @@
 
 use thiserror::Error;
 
+use openswos_competition::codes::Groups;
 use openswos_rng::Rng;
 use openswos_team_resource::layout::team_at;
 
@@ -22,7 +23,9 @@ use super::calendar::{CalendarError, record_bracket};
 use super::cup_record::{CareerMatch, UnknownSide};
 use super::form::{FormError, club_after_match};
 use super::match_form::ClubSide;
-use super::match_stats::{Game, Played, Side, Sides as StatSides, StatsError, stats_after_match};
+use super::match_stats::{
+    Game, MatchKind, Played, Side, Sides as StatSides, StatsError, stats_after_match,
+};
 use super::pool::{self, PoolError};
 use super::state::CareerState;
 use super::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost, with_split};
@@ -58,16 +61,6 @@ const STRIDE_AT: usize = 2;
 
 /// The career club's identity in a competition (a standings row's, a cup fixture's).
 const CAREER_CLUB: i32 = -1;
-
-/// A competition's groups when none and when the last stage's (`hasGroups` 0, 2): its menu
-/// shown at its end.
-const NO_GROUPS: i16 = 0;
-
-/// See [`NO_GROUPS`].
-const LAST_GROUPS: i16 = 2;
-
-/// A tournament's stage's groups (`hasGroups`): of a stage but the last, of the last.
-const STAGE_GROUPS: i16 = 1;
 
 /// The matches an advance plays at most (upstream plays on forever): past them, refused.
 const MOST_MATCHES: usize = 100_000;
@@ -388,7 +381,7 @@ fn play_league<N: TableTeams, R: CareerSquads>(
     career_stats(
         state,
         (competition, results.squads_mut()),
-        (sides, LEAGUE_MATCH, &stats),
+        (sides, MatchKind::League, &stats),
         game,
     )?;
     with_split(state, |split, state| {
@@ -472,7 +465,7 @@ fn play_cup<N, R: CareerSquads>(
     career_stats(
         state,
         (competition, results.squads_mut()),
-        (sides, CUP_MATCH, &stats),
+        (sides, MatchKind::Cup, &stats),
         game,
     )?;
     let copy_id = tournament.comp_id();
@@ -496,7 +489,7 @@ fn play_cup<N, R: CareerSquads>(
 fn career_stats(
     state: &mut CareerState,
     (competition, squads): (&RunningCompetition, &Squads),
-    (sides, kind, played): ([i32; 2], u16, &Played),
+    (sides, kind, played): ([i32; 2], MatchKind, &Played),
     game: Game,
 ) -> Result<(), AdvanceError> {
     if state.scalars.career_loaded_flag != 0 {
@@ -530,12 +523,6 @@ const DECIDED: u8 = 0x02;
 
 /// See [`PLAYED`].
 const SECOND_WON: u8 = 0x01;
-
-/// A match's kind for the career's statistics: a league's, a cup's.
-const LEAGUE_MATCH: u16 = 0;
-
-/// See [`LEAGUE_MATCH`].
-const CUP_MATCH: u16 = 1;
 
 /// Where an advance's play stopped.
 enum Stop {
@@ -646,7 +633,7 @@ pub fn advance_league<N: TableTeams, R: CareerSquads>(
             put_pending(state, results, game, (phase.wrapping_add(1), phase))?;
             continue;
         }
-        break if matches!(competition.has_groups(), NO_GROUPS | LAST_GROUPS) {
+        break if matches!(competition.has_groups(), Groups::None | Groups::LastStage) {
             Stop::Menu
         } else {
             Stop::Quiet
@@ -719,7 +706,7 @@ pub fn advance_cup<N, R: CareerSquads>(
                 continue;
             }
             if competition.competition_finished() != 0 {
-                break if matches!(competition.has_groups(), NO_GROUPS | LAST_GROUPS) {
+                break if matches!(competition.has_groups(), Groups::None | Groups::LastStage) {
                     Stop::Menu
                 } else {
                     Stop::Quiet
@@ -805,9 +792,9 @@ pub fn advance_stages<N: TableTeams, R: CareerSquads>(
         let stage = tournament.round_complete().cast_unsigned();
         let groups = if stage.wrapping_add(1) == tournament.total_matches_in_round().cast_unsigned()
         {
-            LAST_GROUPS
+            Groups::LastStage
         } else {
-            STAGE_GROUPS
+            Groups::Stage
         };
         let league = tournament.slot_is_league_format(usize::from(stage)) != 0;
         competition.set_has_groups(groups);
@@ -828,7 +815,7 @@ pub fn advance_stages<N: TableTeams, R: CareerSquads>(
                 rng,
             )?;
         }
-        if competition.has_groups() < 0 {
+        if i16::from(competition.has_groups()) < 0 {
             return Ok(());
         }
         if league {

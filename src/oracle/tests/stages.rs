@@ -244,7 +244,7 @@ fn keep_stage_progress(
     state.set_career_team_involved(competition.career_team_involved());
     state.set_result_code(competition.result_code());
     if knockout {
-        state.set_has_groups(competition.round_iterator());
+        state.set_managed_teams(competition.round_iterator());
     }
 }
 

@@ -9,6 +9,7 @@
 //! decision leaves to others (the cups' places, the qualifiers' grid, the pool's records, the
 //! promotion animations) is returned: the career's (M7).
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_world_rules_resource::{GroupLeague, TeamPool};
 use thiserror::Error;
 
@@ -92,7 +93,7 @@ impl FinalTables {
         division: u16,
     ) -> Result<(), PlayError> {
         let index = usize::from(division);
-        if index >= DIVISIONS || competition.competition_type() != 0 {
+        if index >= DIVISIONS || competition.kind() != Some(CompetitionType::League) {
             return Ok(());
         }
         // Faithful to the original: the clubs as an unsigned word.
@@ -646,7 +647,7 @@ mod tests {
         assert_eq!(finals.tables().row(1, 0).glob, BASE + 4);
         // Past the tables, or no league: nothing.
         let mut cup = division(2);
-        cup.set_competition_type(1);
+        cup.set_kind(CompetitionType::Cup);
         let before = finals.clone();
         finals.keep_table(&cup, &Numbered, 2).expect("none");
         finals

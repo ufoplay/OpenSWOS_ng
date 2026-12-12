@@ -20,7 +20,7 @@ use super::super::referee::RefereeError;
 use super::super::rules::MatchRules;
 use super::super::sound::{DosEvent, dos_score_event, play_penalty_sample};
 use super::super::sprites::{SpriteId, TEAM_PLAYERS};
-use super::super::state::MatchState;
+use super::super::state::{BreakStep, MatchState};
 use super::{
     StopError, remove_referee, reset_both_teams_passing_kicking, set_ball_position,
     stop_all_players,
@@ -71,7 +71,7 @@ const STARTING_JITTER: u16 = 7;
 /// A sprite's frame and image before its first (`-1`).
 const NO_FRAME: i16 = -1;
 
-/// No break camera mode, no camera direction (`0xFFFF`).
+/// No camera direction (`0xFFFF`).
 const NONE: u16 = 0xFFFF;
 
 /// The stoppage's event timer at the match's start.
@@ -188,7 +188,7 @@ fn begin_break(state: &mut MatchState, game_state: GameState, play: u16, event_t
     flow.hide_ball = 0;
     flow.stoppage_event_timer = event_timer;
     flow.game_state = u16::from(u8::from(game_state));
-    flow.break_camera_mode = NONE;
+    flow.break_camera_mode = BreakStep::None;
     flow.game_state_pl = play;
     flow.stoppage_timer_total = 0;
     flow.stoppage_timer_active = 0;
@@ -376,7 +376,7 @@ pub fn game_over(
     flow.result_timer = RESULT_UP;
     flow.stoppage_event_timer = style.timers().stoppage_game_over.cast_unsigned();
     flow.game_state = u16::from(u8::from(GameState::ResultAfterTheGame));
-    flow.break_camera_mode = NONE;
+    flow.break_camera_mode = BreakStep::None;
     flow.game_state_pl = PlayState::Stopped.word();
     flow.stoppage_timer_total = 0;
     flow.stoppage_timer_active = 0;

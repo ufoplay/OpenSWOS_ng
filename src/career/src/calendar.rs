@@ -16,6 +16,8 @@
 //! replay), its round's name; then its matches, 12 bytes each.
 
 use openswos_career_save_resource::CareerScalars;
+use openswos_common::code_enum;
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 use thiserror::Error;
 
@@ -99,17 +101,19 @@ const STRIDE_MAX: u16 = HEADER + MOST_MATCHES * MATCH_LEN;
 /// A career's entry's stride: one match, the club's (`0x16`).
 const CAREER_STRIDE: u16 = HEADER + MATCH_LEN;
 
-/// An entry's legs: a single match, a tie's first and second, a replay.
-const SINGLE_MATCH: u8 = 0;
-
-/// See [`SINGLE_MATCH`].
-const FIRST_LEG: u8 = 1;
-
-/// See [`SINGLE_MATCH`].
-const SECOND_LEG: u8 = 2;
-
-/// See [`SINGLE_MATCH`].
-const REPLAY: u8 = 3;
+code_enum! {
+    /// An entry's legs.
+    enum EntryLeg: u8 {
+        /// A single match.
+        Single = 0,
+        /// A tie's first leg.
+        First = 1,
+        /// A tie's second leg.
+        Second = 2,
+        /// A replay.
+        Replay = 3,
+    }
+}
 
 /// A round's legs when a tie (`roundLegs` 2); its penalties when no replay follows a draw
 /// (`roundPenalties` 1).
@@ -117,12 +121,6 @@ const TIE_LEGS: u16 = 2;
 
 /// See [`TIE_LEGS`].
 const NO_REPLAY: u16 = 1;
-
-/// A competition slot's type word: a league's, a cup's (any other a tournament's).
-const LEAGUE: u16 = 0;
-
-/// See [`LEAGUE`].
-const CUP: u16 = 1;
 
 /// The round a retired entry takes (its slot's next contest's not its).
 const RETIRED: u8 = 0xFF;
@@ -400,9 +398,9 @@ pub fn build(
 ) -> Result<(), CalendarError> {
     let image = slot.image();
     let competition = slot.competition();
-    let kind = competition.competition_type().cast_unsigned();
+    let kind = competition.kind();
     let comp_slot = competition.comp_slot();
-    if kind == LEAGUE {
+    if kind == Some(CompetitionType::League) {
         let bytes = entry_bytes(game, competition.num_teams().cast_unsigned());
         for day in 0..usize::from(competition.league_total_matches()) {
             let key = slot_byte(image, PHASE_START_MONTHS + day)?;
@@ -410,7 +408,7 @@ pub fn build(
         }
         return Ok(());
     }
-    if kind == CUP {
+    if kind == Some(CompetitionType::Cup) {
         let rounds = competition.num_rounds().cast_unsigned();
         let mut teams = competition.num_teams().cast_unsigned();
         let mut month = PROG_TABLE;
@@ -439,15 +437,15 @@ pub fn build(
             let legs = slot_word(image, CUP_ROUND_LEGS + 2 * usize::from(round))?;
             let penalties = slot_word(image, CUP_ROUND_PENALTIES + 2 * usize::from(round))?;
             if legs == TIE_LEGS {
-                state.scalars.team_selection_key_cache[at + LEGS] = FIRST_LEG;
+                state.scalars.team_selection_key_cache[at + LEGS] = EntryLeg::First.into();
                 let second = next(state, round, bytes)?;
-                state.scalars.team_selection_key_cache[second + LEGS] = SECOND_LEG;
+                state.scalars.team_selection_key_cache[second + LEGS] = EntryLeg::Second.into();
             } else {
-                state.scalars.team_selection_key_cache[at + LEGS] = SINGLE_MATCH;
+                state.scalars.team_selection_key_cache[at + LEGS] = EntryLeg::Single.into();
                 if penalties != NO_REPLAY {
                     let replay = next(state, round, bytes)?;
                     let cache = &mut state.scalars.team_selection_key_cache;
-                    cache[replay + LEGS] = REPLAY;
+                    cache[replay + LEGS] = EntryLeg::Replay.into();
                     cache[replay + PHASE] = 1;
                 }
             }
@@ -493,15 +491,15 @@ fn tournament_entries(
         if format == 0 {
             let first = next(state)?;
             if tournament.slot_legs(at) == TIE_LEGS {
-                state.scalars.team_selection_key_cache[first + LEGS] = FIRST_LEG;
+                state.scalars.team_selection_key_cache[first + LEGS] = EntryLeg::First.into();
                 let second = next(state)?;
-                state.scalars.team_selection_key_cache[second + LEGS] = SECOND_LEG;
+                state.scalars.team_selection_key_cache[second + LEGS] = EntryLeg::Second.into();
             } else {
-                state.scalars.team_selection_key_cache[first + LEGS] = SINGLE_MATCH;
+                state.scalars.team_selection_key_cache[first + LEGS] = EntryLeg::Single.into();
                 if tournament.slot_penalties(at) != NO_REPLAY {
                     let replay = next(state)?;
                     let cache = &mut state.scalars.team_selection_key_cache;
-                    cache[replay + LEGS] = REPLAY;
+                    cache[replay + LEGS] = EntryLeg::Replay.into();
                     cache[replay + PHASE] = 1;
                 }
             }
@@ -510,7 +508,7 @@ fn tournament_entries(
             let days = tournament.slot_matches(at).cast_signed().max(0);
             for _ in 0..days {
                 let day = next(state)?;
-                state.scalars.team_selection_key_cache[day + LEGS] = SINGLE_MATCH;
+                state.scalars.team_selection_key_cache[day + LEGS] = EntryLeg::Single.into();
             }
         }
         stage = stage.wrapping_add(1);
@@ -913,7 +911,7 @@ mod tests {
     fn a_cup_s_rounds_are_its_months_ties_and_replays() {
         let mut state = state();
         let mut cup = RunningCompetition::default();
-        cup.set_competition_type(1);
+        cup.set_kind(CompetitionType::Cup);
         cup.set_num_teams(4);
         cup.set_num_rounds(2);
         cup.set_sub_round_counter(1);
@@ -928,8 +926,8 @@ mod tests {
         let cache = &state.scalars.team_selection_key_cache;
         let one = usize::from(ONE);
         assert_eq!(
-            [cache[LEGS], cache[one + LEGS], cache[2 * one + LEGS]],
-            [FIRST_LEG, SECOND_LEG, SINGLE_MATCH]
+            [cache[LEGS], cache[one + LEGS], cache[2 * one + LEGS]].map(EntryLeg::from),
+            [EntryLeg::First, EntryLeg::Second, EntryLeg::Single]
         );
         // The final has no replay (penalties none): its round's name the final's.
         assert_eq!(cache[2 * one + ROUND], 1);
@@ -951,7 +949,7 @@ mod tests {
     fn a_tournament_s_stages_are_rounds_and_match_days() {
         let mut state = state();
         let mut tournament = TournamentState::default();
-        tournament.set_competition_type(2);
+        tournament.set_kind(CompetitionType::Tournament);
         tournament.set_total_matches_in_round(2);
         tournament.set_slot_is_league_format(0, 1);
         tournament.set_slot_matches(0, 2);
@@ -974,7 +972,10 @@ mod tests {
         let cache = &state.scalars.team_selection_key_cache;
         let one = usize::from(ONE);
         // The final and its replay.
-        assert_eq!([cache[2 * one + LEGS], cache[3 * one + LEGS]], [0, REPLAY]);
+        assert_eq!(
+            [cache[2 * one + LEGS], cache[3 * one + LEGS]].map(EntryLeg::from),
+            [EntryLeg::Single, EntryLeg::Replay]
+        );
         assert_eq!(cache[3 * one + PHASE], 1);
         assert_eq!(cache[3 * one + ROUND_NAME], 8);
     }

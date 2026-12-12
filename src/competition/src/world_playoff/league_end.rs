@@ -5,6 +5,7 @@
 //! play-off, a play-off of the league's spec, the upper tier's play-off and play-out; a decided
 //! stage title's contest kept when none is.
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_world_rules_resource::{GroupLeague, PlayoffContests};
 
 use super::build::{ClubContest, ContestCareer};
@@ -16,9 +17,6 @@ use crate::league::{CAREER_CLUB, PlayError, place_row};
 use crate::rules_library::RulesError;
 use crate::running::RunningCompetition;
 use crate::table::TableTeams;
-
-/// A league's competition type (`competitionType` 0).
-const LEAGUE: i16 = 0;
 
 /// The fewest clubs of a division whose end builds a contest (`league_ended`).
 const FEWEST_CLUBS: usize = 4;
@@ -210,7 +208,7 @@ impl PlayoffState {
         };
         let tiers = rules.league().fixed_tiers;
         let spec = rules.league().spec.clone().unwrap_or_default();
-        if end.competition.competition_type() != LEAGUE {
+        if end.competition.kind() != Some(CompetitionType::League) {
             return Ok(LeagueEnded::None);
         }
         // Faithful to the original: the clubs read as an unsigned word.
@@ -481,7 +479,7 @@ pub(super) mod tests {
         let mut state = PlayoffState::default();
         let rows = table(1, 8);
         let mut competition = league(&rows, Some(3));
-        competition.set_competition_type(1);
+        competition.set_kind(CompetitionType::Cup);
         let teams = Numbers {
             table: &rows,
             mine: Some(3),

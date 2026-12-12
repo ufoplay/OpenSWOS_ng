@@ -5,11 +5,12 @@
 //! side's marker, its two teams' numbers), its matches and those left counted.
 
 use super::{
-    COMP_SLOT, CalendarError, FIRST_LEG, HEADER, KEY_CACHE_LEN, LEGS, MATCH_LEN, PHASE, REMAINING,
-    REPLAY, ROUND, SECOND_LEG, TOTAL, byte, stride,
+    COMP_SLOT, CalendarError, EntryLeg, HEADER, KEY_CACHE_LEN, LEGS, MATCH_LEN, PHASE, REMAINING,
+    ROUND, TOTAL, byte, stride,
 };
 use crate::state::CareerState;
 use crate::state_hooks::{CareerPhaseHost, StateHost, with_split};
+use openswos_competition::codes::Groups;
 use openswos_competition::league::{Components, LeagueRules, advance, fixture};
 use openswos_competition::league_phase;
 use openswos_competition::running::{RunningCompetition, STANDINGS_ROWS, StandingsRow};
@@ -131,23 +132,31 @@ fn signed_count(count: u16) -> i16 {
     count.wrapping_sub(1).cast_signed()
 }
 
-/// Which of a round's entries a pass of [`record_bracket`] records: a first pass, a first leg's,
-/// a single match's or (a round of replays) a replay's; a second pass, a second leg's.
-fn bracket_entry(legs: u8, second_pass: bool, replays: bool) -> bool {
-    if second_pass {
-        legs == SECOND_LEG
-    } else if legs == FIRST_LEG {
-        true
-    } else if replays {
-        legs == REPLAY
-    } else {
-        legs != REPLAY
+/// A pass of [`record_bracket`] over a round's entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pass {
+    /// The round's matches: its first legs or single matches.
+    Matches,
+    /// The round's replays (its first legs' entries too, as upstream's).
+    Replays,
+    /// The second legs, after the first's.
+    SecondLegs,
+}
+
+impl Pass {
+    /// Whether the pass records an entry of `leg`.
+    fn records(self, leg: EntryLeg) -> bool {
+        match self {
+            Self::Matches => leg != EntryLeg::Replay,
+            Self::Replays => matches!(leg, EntryLeg::First | EntryLeg::Replay),
+            Self::SecondLegs => leg == EntryLeg::Second,
+        }
     }
 }
 
 /// A cup's round to come in the calendar (`DIY_RecordCupBracketProgress`): none once the cup is
 /// finished or while its second legs run; the entry of its slot and round (a tournament's
-/// stage, the stage's) found, of a pass's legs (`bracket_entry`; a round of replays its
+/// stage, the stage's) found, of a pass's legs ([`Pass`]; a round of replays its
 /// replays' entry, its phase's flag cleared), its matches none, then each tie a team the player
 /// controls plays (the sides the other way round in a second leg's entry) recorded: its
 /// marker (a round of one match none; the player's side), its teams' numbers. A round under way
@@ -162,32 +171,38 @@ pub fn record_bracket(
     competition: &RunningCompetition,
     tournament: &TournamentState,
 ) -> Result<(), CalendarError> {
-    let mut second_pass = false;
+    let mut second_legs = false;
     loop {
         if competition.competition_finished() != 0
             || competition.competition_format() == SECOND_LEGS
         {
             return Ok(());
         }
-        let round = if competition.has_groups() != 0 {
+        let round = if competition.has_groups() != Groups::None {
             tournament.round_complete()
         } else {
             competition.current_round_index()
         };
         let [round, _] = round.to_le_bytes();
         let slot = competition.comp_slot();
-        let replays = competition.group_section_flag() != 0;
+        let pass = if second_legs {
+            Pass::SecondLegs
+        } else if competition.group_section_flag() != 0 {
+            Pass::Replays
+        } else {
+            Pass::Matches
+        };
         let cache = &state.scalars.team_selection_key_cache;
         let mut left = signed_count(state.scalars.team_selection_key_cache_count);
         let mut entry = 0;
-        let legs = loop {
+        let leg = loop {
             if left < 0 {
                 return Err(CalendarError::Halt(NO_CUP_ENTRY));
             }
             if byte(cache, entry + COMP_SLOT)? == slot && byte(cache, entry + ROUND)? == round {
-                let legs = byte(cache, entry + LEGS)?;
-                if bracket_entry(legs, second_pass, replays) {
-                    break legs;
+                let leg = EntryLeg::from(byte(cache, entry + LEGS)?);
+                if pass.records(leg) {
+                    break leg;
                 }
             }
             entry += usize::from(stride(cache, entry)?);
@@ -208,7 +223,7 @@ pub fn record_bracket(
             };
             let mut first = side(competition.grid_pairing(2 * tie))?;
             let mut second = side(competition.grid_pairing(2 * tie + 1))?;
-            if legs == SECOND_LEG {
+            if leg == EntryLeg::Second {
                 std::mem::swap(&mut first, &mut second);
             }
             let player = if first.1 == TeamControls::Computer {
@@ -227,7 +242,7 @@ pub fn record_bracket(
             matches.push((marker, [first.0, second.0]));
         }
         let cache = &mut state.scalars.team_selection_key_cache;
-        if replays && legs == REPLAY && !second_pass {
+        if pass == Pass::Replays && leg == EntryLeg::Replay {
             put(cache, entry + PHASE, &[0])?;
         }
         put(cache, entry + TOTAL, &[0])?;
@@ -239,8 +254,8 @@ pub fn record_bracket(
         if byte(cache, entry + TOTAL)? == 0 && competition.round_iterator() != 0 {
             put(cache, entry + REMAINING, &[NONE_LEFT])?;
         }
-        second_pass = true;
-        if legs != FIRST_LEG {
+        second_legs = true;
+        if leg != EntryLeg::First {
             return Ok(());
         }
     }
@@ -300,7 +315,7 @@ fn walk_league(
     let league = (
         competition.comp_slot(),
         round,
-        competition.has_groups() != 0,
+        competition.has_groups() != Groups::None,
     );
     let mut left = signed_count(state.scalars.team_selection_key_cache_count);
     let mut entry = 0;
@@ -407,7 +422,7 @@ pub fn reset_progress(competition: &mut RunningCompetition) {
 mod tests {
     use openswos_team_resource::TeamControls;
 
-    use super::super::{SINGLE_MATCH, build, list};
+    use super::super::{build, list};
     use super::*;
     use crate::auto_advance::tests::{NO_PHASES, schedules, started as league_of_four};
     use crate::match_stats::Game;
@@ -502,12 +517,12 @@ mod tests {
             .collect()
     }
 
-    /// The offset of the calendar's entry of round `round` and legs `legs`.
-    fn entry(state: &CareerState, round: u8, legs: u8) -> usize {
+    /// The offset of the calendar's entry of round `round` and leg `leg`.
+    fn entry(state: &CareerState, round: u8, leg: EntryLeg) -> usize {
         let cache = &state.scalars.team_selection_key_cache;
         entries(state)
             .into_iter()
-            .find(|&at| cache[at + ROUND] == round && cache[at + LEGS] == legs)
+            .find(|&at| cache[at + ROUND] == round && cache[at + LEGS] == u8::from(leg))
             .expect("the entry")
     }
 
@@ -541,7 +556,7 @@ mod tests {
         let mut competition = cup_of(8, [ONE_LEG; 6]);
         let mut state = calendar_of(&mut competition, CUP_SLOT, (CUP_TEAMS, Some(PLAYER)));
         record_bracket(&mut state, &competition, &TournamentState::default()).expect("recorded");
-        let at = entry(&state, 0, SINGLE_MATCH);
+        let at = entry(&state, 0, EntryLeg::Single);
         let cache = &state.scalars.team_selection_key_cache;
         assert_eq!((cache[at + TOTAL], cache[at + REMAINING]), (1, 1));
         let (home, away) = player_tie(&competition);
@@ -561,7 +576,10 @@ mod tests {
         let mut state = calendar_of(&mut competition, CUP_SLOT, (CUP_TEAMS, Some(PLAYER)));
         record_bracket(&mut state, &competition, &TournamentState::default()).expect("recorded");
         let (home, away) = player_tie(&competition);
-        let (first, second) = (entry(&state, 0, FIRST_LEG), entry(&state, 0, SECOND_LEG));
+        let (first, second) = (
+            entry(&state, 0, EntryLeg::First),
+            entry(&state, 0, EntryLeg::Second),
+        );
         let marker = |first_side: u8| {
             if first_side == PLAYER {
                 PLAYER_FIRST
@@ -583,7 +601,10 @@ mod tests {
     fn a_round_of_replays_records_its_replays_entry_its_phase_cleared() {
         let mut competition = cup_of(8, [REPLAYED; 6]);
         let mut state = calendar_of(&mut competition, CUP_SLOT, (CUP_TEAMS, Some(PLAYER)));
-        let (single, replay) = (entry(&state, 0, SINGLE_MATCH), entry(&state, 0, REPLAY));
+        let (single, replay) = (
+            entry(&state, 0, EntryLeg::Single),
+            entry(&state, 0, EntryLeg::Replay),
+        );
         assert_eq!(state.scalars.team_selection_key_cache[replay + PHASE], 1);
         competition.set_group_section_flag(1);
         record_bracket(&mut state, &competition, &TournamentState::default()).expect("recorded");
@@ -604,7 +625,7 @@ mod tests {
         let mut state = calendar_of(&mut competition, CUP_SLOT, (CUP_TEAMS, None));
         competition.set_round_iterator(0);
         record_bracket(&mut state, &competition, &TournamentState::default()).expect("recorded");
-        let at = entry(&state, 0, SINGLE_MATCH);
+        let at = entry(&state, 0, EntryLeg::Single);
         assert_eq!(state.scalars.team_selection_key_cache[at + REMAINING], 0);
         // A round under way: none left.
         competition.set_round_iterator(1);

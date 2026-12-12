@@ -10,6 +10,7 @@ use openswos_math::Fixed;
 use super::super::portable::{Pointer, RingByte, TacticsByte, TeamSide, TileSlot};
 use super::super::records::{ScorerInfo, TeamInfo};
 use super::super::sprites::SpriteId;
+use super::codes::{BenchMenu, BreakStep, CardShown, RefereeState};
 use super::{GOAL_RING_LEN, blank_ring, blank_team_game};
 
 /// `_gameTime`'s length.
@@ -132,7 +133,7 @@ pub struct Flow {
     /// `_breakState`.
     pub break_state: u16,
     /// `_breakCameraMode`.
-    pub break_camera_mode: u16,
+    pub break_camera_mode: BreakStep,
     /// `_extraTimeState`.
     pub extra_time_state: u16,
     /// `_penaltiesState`.
@@ -390,11 +391,11 @@ impl Default for Teams {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct Referee {
     /// `_refState`.
-    pub ref_state: u16,
+    pub ref_state: RefereeState,
     /// `_refTimer`.
     pub ref_timer: u16,
     /// `_whichCard`.
-    pub which_card: u16,
+    pub which_card: CardShown,
     /// `_bookedPlayer`.
     pub booked_player: Pointer<SpriteId>,
 }
@@ -512,7 +513,7 @@ pub struct Bench {
     /// `_subsDirection`.
     pub subs_direction: u16,
     /// `_subsState`.
-    pub subs_state: u16,
+    pub subs_state: BenchMenu,
     /// `_goToSubsTimer`.
     pub go_to_subs_timer: u16,
     /// `_subsBlockDirections`.
@@ -602,7 +603,7 @@ pub struct Bench {
     /// `_substitutedPlSprite`.
     pub substituted_pl_sprite: Pointer<SpriteId>,
     /// `_initialSubsState`.
-    pub initial_subs_state: u16,
+    pub initial_subs_state: BenchMenu,
     /// `_selectedPlayerInSubs`.
     pub selected_player_in_subs: u16,
     /// `_showingUserStats`.

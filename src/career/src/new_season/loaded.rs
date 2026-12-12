@@ -25,6 +25,7 @@ use openswos_competition::running::RunningCompetition;
 use openswos_competition::slot::SlotBuffer;
 use openswos_competition::slot_cups::{LeagueCupHolder, PlayOffsHolder, SlotHolders};
 use openswos_competition::tournament::TournamentState;
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_world::{CompetitionRef, World};
 
 /// No club (`_selTeamNumber` `0xFFFF`).
@@ -32,16 +33,6 @@ const NONE: u16 = u16::MAX;
 
 /// The table's entry of its first cup, past the primary's and the division's mark.
 const FIRST_CUP: usize = 2;
-
-/// A competition's type (`competitionType`, a record's `type`): a league's, a cup's, a
-/// tournament's.
-const LEAGUE: i16 = 0;
-
-/// See [`LEAGUE`].
-const CUP: i16 = 1;
-
-/// See [`LEAGUE`].
-const TOURNAMENT: i16 = 2;
 
 /// The European cups' slot's indices (`_euroCupSlotIndex`): the European cups' (0 to 2), the
 /// Copa's, a world's ties' (4 to 9: its qualifying ties, another confederation's cups, its group
@@ -213,7 +204,7 @@ pub fn restore_qualifiers<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
     play: &RecordPlay<'_, F, S>,
 ) -> Result<bool, LoadError> {
-    if competition.competition_type() != LEAGUE || competition.min_substitutes() != 0 {
+    if competition.kind() != Some(CompetitionType::League) || competition.min_substitutes() != 0 {
         return Ok(false);
     }
     let teams = usize::from(competition.num_teams().cast_unsigned());
@@ -413,28 +404,28 @@ fn european(
         .is_ok_and(|row| row.cup_3.0.first().is_some_and(|&byte| byte != 0));
     let in_play = view.is_active() != 0
         && named
-        && view.competition_type() == kind
+        && view.kind() == Some(kind)
         && holds_club(&slot, state.scalars.sel_team_number)?;
     Ok(in_play.then_some((quaternary, names)))
 }
 
 /// A European contest found for the slot: its record's type, the contest, its record's names.
-type Found = (i16, Quaternary, Option<HeldNames>);
+type Found = (CompetitionType, Quaternary, Option<HeldNames>);
 
 /// A world's built contest's record's type: a knockout's a cup's, a tournament's its own.
-const fn built_kind(built: &BuiltContest) -> i16 {
+const fn built_kind(built: &BuiltContest) -> CompetitionType {
     match built {
-        BuiltContest::Cup(_) | BuiltContest::Knockout { .. } => CUP,
-        BuiltContest::Tournament { .. } => TOURNAMENT,
+        BuiltContest::Cup(_) | BuiltContest::Knockout { .. } => CompetitionType::Cup,
+        BuiltContest::Tournament { .. } => CompetitionType::Tournament,
     }
 }
 
 /// A competition's record's type: a league's, a cup's (a play-off's), a tournament's.
-fn kind_of(competition: CompetitionRef) -> i16 {
+fn kind_of(competition: CompetitionRef) -> CompetitionType {
     match competition {
-        CompetitionRef::League(_) => LEAGUE,
-        CompetitionRef::Cup(_) | CompetitionRef::Playoff(_) => CUP,
-        CompetitionRef::Tournament(_) => TOURNAMENT,
+        CompetitionRef::League(_) => CompetitionType::League,
+        CompetitionRef::Cup(_) | CompetitionRef::Playoff(_) => CompetitionType::Cup,
+        CompetitionRef::Tournament(_) => CompetitionType::Tournament,
     }
 }
 
@@ -449,8 +440,8 @@ pub fn holds_club(slot: &SlotBuffer, team: u16) -> Result<bool, LoadError> {
     let view = slot.competition();
     let teams = usize::from(view.num_teams().cast_unsigned());
     let wanted = Some(team.to_be_bytes());
-    match view.competition_type() {
-        TOURNAMENT => {
+    match view.kind() {
+        Some(CompetitionType::Tournament) => {
             let tournament = slot.tournament();
             for place in 0..teams {
                 if !TournamentState::has_team_index(place) {
@@ -467,7 +458,7 @@ pub fn holds_club(slot: &SlotBuffer, team: u16) -> Result<bool, LoadError> {
             }
             Ok(false)
         }
-        CUP => {
+        Some(CompetitionType::Cup) => {
             for place in 0..teams {
                 if !RunningCompetition::has_grid_pairing(place) {
                     return Err(LoadError::Past);
@@ -483,7 +474,7 @@ pub fn holds_club(slot: &SlotBuffer, team: u16) -> Result<bool, LoadError> {
             }
             Ok(false)
         }
-        _ => Ok(false),
+        Some(CompetitionType::League) | None => Ok(false),
     }
 }
 
@@ -596,7 +587,7 @@ mod tests {
 
     /// A slot of type `kind`, active or not, its teams `teams` (a cup's by its grid, a
     /// tournament's by its order, in turn).
-    fn slot_of(kind: i16, active: bool, teams: &[u16]) -> SlotBuffer {
+    fn slot_of(kind: CompetitionType, active: bool, teams: &[u16]) -> SlotBuffer {
         let mut tournament = TournamentState::from_image(&[0; STATE_LEN]);
         for (place, team) in teams.iter().enumerate() {
             let at = u8::try_from(place).expect("few");
@@ -606,10 +597,10 @@ mod tests {
         let mut image = [0; SLOT_LEN];
         image[..STATE_LEN].copy_from_slice(tournament.image());
         let mut view = SlotBuffer::from_image(&image).competition();
-        view.set_competition_type(kind);
+        view.set_kind(kind);
         view.set_is_active(u16::from(active));
         view.set_num_teams(i16::try_from(teams.len()).expect("few"));
-        if kind == CUP {
+        if kind == CompetitionType::Cup {
             for (place, team) in teams.iter().enumerate() {
                 view.set_cup_team(place, team.to_be_bytes());
                 view.set_grid_pairing(place, u8::try_from(place).expect("few"));
@@ -628,7 +619,7 @@ mod tests {
             row.cup_3 = SaveString(b"CUP".to_vec());
         }
         state.seasons = vec![row].into();
-        CareerSlot::EuroCups.store(&mut state, &slot_of(LEAGUE, false, &[]));
+        CareerSlot::EuroCups.store(&mut state, &slot_of(CompetitionType::League, false, &[]));
         state
     }
 
@@ -710,7 +701,10 @@ mod tests {
         let world = world();
         let mut state = career_of(ENGLISH_CLUB, true);
         state.scalars.euro_cup_slot_index = TIE;
-        CareerSlot::EuroCups.store(&mut state, &slot_of(CUP, true, &[OTHER, ENGLISH_CLUB]));
+        CareerSlot::EuroCups.store(
+            &mut state,
+            &slot_of(CompetitionType::Cup, true, &[OTHER, ENGLISH_CLUB]),
+        );
         let found =
             |state: &CareerState| european(&mut state.clone(), &world, &mut Ties).expect("derived");
         let quaternary = |state: &CareerState| found(state).map(|(quaternary, _)| quaternary);
@@ -724,13 +718,19 @@ mod tests {
         unnamed.seasons[0].cup_3 = SaveString(Vec::new());
         assert_eq!(quaternary(&unnamed), None, "the season names no cup");
         let mut other = state.clone();
-        CareerSlot::EuroCups.store(&mut other, &slot_of(CUP, true, &[OTHER]));
+        CareerSlot::EuroCups.store(&mut other, &slot_of(CompetitionType::Cup, true, &[OTHER]));
         assert_eq!(quaternary(&other), None, "the club not in it");
         let mut inactive = state.clone();
-        CareerSlot::EuroCups.store(&mut inactive, &slot_of(CUP, false, &[ENGLISH_CLUB]));
+        CareerSlot::EuroCups.store(
+            &mut inactive,
+            &slot_of(CompetitionType::Cup, false, &[ENGLISH_CLUB]),
+        );
         assert_eq!(quaternary(&inactive), None, "the slot inactive");
         let mut mismatched = state.clone();
-        CareerSlot::EuroCups.store(&mut mismatched, &slot_of(TOURNAMENT, true, &[ENGLISH_CLUB]));
+        CareerSlot::EuroCups.store(
+            &mut mismatched,
+            &slot_of(CompetitionType::Tournament, true, &[ENGLISH_CLUB]),
+        );
         assert_eq!(
             quaternary(&mismatched),
             None,
@@ -781,17 +781,20 @@ mod tests {
     #[test]
     fn a_slot_holds_the_club_by_its_type_s_teams() {
         let teams = [OTHER, ENGLISH_CLUB];
-        for kind in [CUP, TOURNAMENT] {
+        for kind in [CompetitionType::Cup, CompetitionType::Tournament] {
             let slot = slot_of(kind, true, &teams);
-            assert_eq!(holds_club(&slot, ENGLISH_CLUB), Ok(true), "type {kind}");
-            assert_eq!(holds_club(&slot, ALBANIAN_CLUB), Ok(false), "type {kind}");
+            assert_eq!(holds_club(&slot, ENGLISH_CLUB), Ok(true), "type {kind:?}");
+            assert_eq!(holds_club(&slot, ALBANIAN_CLUB), Ok(false), "type {kind:?}");
             assert_eq!(
                 holds_club(&slot_of(kind, true, &teams[..1]), ENGLISH_CLUB),
                 Ok(false)
             );
         }
         assert_eq!(
-            holds_club(&slot_of(LEAGUE, true, &teams), ENGLISH_CLUB),
+            holds_club(
+                &slot_of(CompetitionType::League, true, &teams),
+                ENGLISH_CLUB
+            ),
             Ok(false)
         );
     }
@@ -806,7 +809,7 @@ mod tests {
             with_play(|play| restore_qualifiers(&state, (&mut league, &tournament), &*play.play));
         assert_eq!(unplayed, Ok(false), "no row played");
         let mut cup = league.clone();
-        cup.set_competition_type(CUP);
+        cup.set_kind(CompetitionType::Cup);
         let mut row = cup.row(0);
         row.line.played = 1;
         cup.set_row(0, row);
@@ -846,7 +849,7 @@ mod tests {
                 .and_then(|copy| copy.competition)
                 .map(kind_of)
         };
-        assert_eq!(kind(EURO_CUP), Some(TOURNAMENT));
-        assert_eq!(kind(FRIENDLY), Some(CUP));
+        assert_eq!(kind(EURO_CUP), Some(CompetitionType::Tournament));
+        assert_eq!(kind(FRIENDLY), Some(CompetitionType::Cup));
     }
 }

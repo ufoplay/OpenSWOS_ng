@@ -16,6 +16,7 @@ use super::super::sound::play_game_state_whistle_sample;
 use super::super::sprites::SpriteId;
 use super::restarts::{BY_TACTICS, FROM_BALL, positions};
 use super::{Frame, Label, PlayersError, game_state, in_play, state_word};
+use crate::state::{CardShown, RefereeState};
 
 /// The highest draw of 256 for a still player's reaction at full time.
 const REACTION_CHANCE: u16 = 64;
@@ -31,19 +32,6 @@ const REACHED_TWICE: i16 = 2;
 
 /// The booked player's place from the foul: to its right.
 const BOOKED_OFFSET: i16 = 21;
-
-/// The referee waiting for the booked player (`REF_WAITING_PLAYER`), about to show the card
-/// (`REF_ABOUT_TO_GIVE_CARD`).
-const REF_WAITING_PLAYER: u16 = 2;
-
-/// See [`REF_WAITING_PLAYER`].
-const REF_ABOUT_TO_GIVE_CARD: u16 = 3;
-
-/// The cards: yellow (`CARD_YELLOW`), red (`CARD_RED`), else a second yellow.
-const CARD_YELLOW: u16 = 1;
-
-/// See [`CARD_YELLOW`].
-const CARD_RED: u16 = 2;
 
 /// A booked player's frames before his card.
 const BOOKED_FRAMES: i8 = 1;
@@ -185,14 +173,16 @@ fn booked_walk(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
         sprite.dest_y = y;
         return Ok(Label::Finalize);
     }
-    if frame.state.referee.ref_state != REF_WAITING_PLAYER {
+    if frame.state.referee.ref_state != RefereeState::WaitingPlayer {
         return Ok(Label::Finalize);
     }
-    frame.state.referee.ref_state = REF_ABOUT_TO_GIVE_CARD;
+    frame.state.referee.ref_state = RefereeState::AboutToGiveCard;
     let table = match frame.state.referee.which_card {
-        CARD_YELLOW => AnimTable::PlGettingYellowCard,
-        CARD_RED => AnimTable::PlGettingRedCard,
-        _ => AnimTable::PlGetting2ndYellowCard,
+        CardShown::Yellow => AnimTable::PlGettingYellowCard,
+        CardShown::Red => AnimTable::PlGettingRedCard,
+        CardShown::None | CardShown::SecondYellow | CardShown::Other(_) => {
+            AnimTable::PlGetting2ndYellowCard
+        }
     };
     set_player_animation_table(frame.state, table, frame.player)?;
     let sprite = &mut frame.state.sprites[frame.player];

@@ -10,7 +10,7 @@ pub use tackles::*;
 use super::portable::{Pointer, TeamSide};
 use super::rules::MatchRules;
 use super::sprites::SpriteId;
-use super::state::MatchState;
+use super::state::{CardShown, MatchState};
 
 /// A card's state after a booking, by the cards before it plus one, a player of no cards
 /// before the match (`_cardAnimStatesNoFlag`).
@@ -27,15 +27,6 @@ const TRACK_YELLOW: i8 = 1;
 
 /// A competition's card state: sent off.
 const TRACK_SENT_OFF: i8 = 3;
-
-/// The card shown: a yellow card (`CARD_YELLOW`).
-const CARD_YELLOW: u16 = 1;
-
-/// The card shown: a red card (`CARD_RED`).
-const CARD_RED: u16 = 2;
-
-/// The card shown: a second yellow (`CARD_SECOND_YELLOW`).
-const CARD_SECOND_YELLOW: u16 = 3;
 
 /// A team's statistics' word of its bookings (`TeamStatisticsData.bookings`).
 pub(crate) const STATS_BOOKINGS: usize = 3;
@@ -195,14 +186,14 @@ pub fn try_booking_the_player(
     state.referee.booked_player = Pointer::To(player);
     state.referee.ref_timer = 0;
     if booked_cards == 2 {
-        state.referee.which_card = CARD_SECOND_YELLOW;
+        state.referee.which_card = CardShown::SecondYellow;
         let stats = stats(state, record.stats);
         stats[STATS_BOOKINGS] = stats[STATS_BOOKINGS].wrapping_sub(1);
         stats[STATS_SENDINGS_OFF] = stats[STATS_SENDINGS_OFF].wrapping_add(1);
         let quota = allowed_injuries(state, team_one);
         *quota = quota.wrapping_sub(1);
     } else {
-        state.referee.which_card = CARD_YELLOW;
+        state.referee.which_card = CardShown::Yellow;
         let stats = stats(state, record.stats);
         stats[STATS_BOOKINGS] = stats[STATS_BOOKINGS].wrapping_add(1);
     }
@@ -248,7 +239,7 @@ pub fn try_sending_off_the_player(
     state.unregistered.last_team_booked = Pointer::To(team);
     state.referee.booked_player = Pointer::To(player);
     state.referee.ref_timer = 0;
-    state.referee.which_card = CARD_RED;
+    state.referee.which_card = CardShown::Red;
     let stats = stats(state, record.stats);
     if cards == 1 {
         stats[STATS_BOOKINGS] = stats[STATS_BOOKINGS].wrapping_sub(1);
@@ -317,7 +308,7 @@ mod tests {
             Ok(Card::Given)
         );
         assert_eq!(state.teams.top_team_in_game.players[0].num_yellow_cards, 1);
-        assert_eq!(state.referee.which_card, CARD_YELLOW);
+        assert_eq!(state.referee.which_card, CardShown::Yellow);
         assert_eq!(state.teams.team1_stats_data[STATS_BOOKINGS], 1);
         assert_eq!(
             state.unregistered.last_team_booked,
@@ -329,7 +320,7 @@ mod tests {
             Ok(Card::Given)
         );
         assert_eq!(state.teams.top_team_in_game.players[0].num_yellow_cards, 3);
-        assert_eq!(state.referee.which_card, CARD_SECOND_YELLOW);
+        assert_eq!(state.referee.which_card, CardShown::SecondYellow);
         assert_eq!(
             [STATS_BOOKINGS, STATS_SENDINGS_OFF].map(|word| state.teams.team1_stats_data[word]),
             [0, 1]
@@ -425,7 +416,7 @@ mod tests {
             state.teams.top_team_in_game.players[0].num_yellow_cards, 4,
             "the table's 0 ^ 1 + 3"
         );
-        assert_eq!(state.referee.which_card, CARD_RED);
+        assert_eq!(state.referee.which_card, CardShown::Red);
         assert_eq!(
             [STATS_BOOKINGS, STATS_SENDINGS_OFF].map(|word| state.teams.team1_stats_data[word]),
             [0, 1]

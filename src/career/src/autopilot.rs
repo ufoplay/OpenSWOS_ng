@@ -12,6 +12,7 @@
 
 use super::match_day::{CupCommand, CupMenu, LeagueCommand, LeagueMenu, MenuDriver};
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_competition::codes::CupMenuStep;
 use openswos_tac_resource::TeamTactics;
 use openswos_team_resource::TeamControls;
 use openswos_team_resource::layout::team_at;
@@ -31,12 +32,6 @@ use openswos_world::{TableContent, World};
 
 /// No offer accepted (`_teamNoOfferAccepted` `0xFFFF`).
 const NO_OFFER: u16 = u16::MAX;
-
-/// A cup's menu's state of the cup's end (`menuState` 6), its matches' (0).
-const CUP_END: i16 = 6;
-
-/// See [`CUP_END`].
-const MATCHES: i16 = 0;
 
 /// A national squad's places (`_careerNumPlayers < 20`).
 const SQUAD: u16 = 20;
@@ -375,9 +370,9 @@ impl MenuDriver for Autopilot {
 
     fn cup(&mut self, menu: &CupMenu, competition: &RunningCompetition) -> CupCommand {
         let state = competition.menu_state();
-        if state == CUP_END {
+        if state == CupMenuStep::CupEnd {
             CupCommand::Exit
-        } else if state == MATCHES && menu.copy().cast_signed() > 0 {
+        } else if state == CupMenuStep::Matches && menu.copy().cast_signed() > 0 {
             CupCommand::ViewResult {
                 entry: competition.slot_state_c().cast_unsigned(),
             }
@@ -671,7 +666,7 @@ mod tests {
         assert_eq!(played.slot_state_c().cast_unsigned(), VIEW_RESULT);
         assert_eq!(
             (played.current_round_index(), played.menu_state()),
-            (1, CUP_END),
+            (1, CupMenuStep::CupEnd),
             "the round played, the next arranged, the menu left at the cup's end"
         );
         let viewed = CupCommand::ViewResult { entry: VIEW_RESULT };
@@ -686,8 +681,6 @@ mod tests {
 
     #[test]
     fn a_menu_s_focus_is_its_state_s_entry_but_in_its_matches_view() {
-        /// A cup's menu's state of the next round's draw (`menuState` 2).
-        const DRAW: i16 = 2;
         let none = |_: &mut RunningCompetition| {};
         let mut state = league_career();
         // Its cycles done after it opened on its fixtures (a tournament's stage's): NEXT ROUND.
@@ -700,14 +693,16 @@ mod tests {
         );
         let mut state = cup_career();
         // Its matches' view in another state: the state's entry.
-        let draw = |competition: &mut RunningCompetition| competition.set_menu_state(DRAW);
+        let draw =
+            |competition: &mut RunningCompetition| competition.set_menu_state(CupMenuStep::Draw);
         let (menu, competition) = opened_cup(&mut state, (none, draw));
         assert!(menu.copy().cast_signed() > 0);
         assert_eq!(Autopilot.cup(&menu, &competition), CupCommand::Next);
         // A finished cup's menu of no match, its matches' state again: NEXT MATCH.
         let finished =
             |competition: &mut RunningCompetition| competition.set_competition_finished(1);
-        let matches = |competition: &mut RunningCompetition| competition.set_menu_state(MATCHES);
+        let matches =
+            |competition: &mut RunningCompetition| competition.set_menu_state(CupMenuStep::Matches);
         let (menu, competition) = opened_cup(&mut state, (finished, matches));
         assert_eq!(menu.copy(), 0);
         assert_eq!(Autopilot.cup(&menu, &competition), CupCommand::Next);

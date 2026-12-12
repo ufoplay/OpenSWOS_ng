@@ -11,6 +11,8 @@
 //! ([`league_phase`](crate::league_phase), `LeaguePhase_*`, M5 #9b6b). A world's
 //! state championships (`States_Pair`) join with their component (M5 #9).
 
+use crate::codes::Groups;
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 use thiserror::Error;
 
@@ -579,7 +581,7 @@ fn both_sides(before: Line, home: Line, away: Line) -> Line {
 /// The match's progress kept in the tournament's state when the league is its stage
 /// (upstream `DIY_SyncProgressToDiyFileBufferCopy`).
 pub(crate) fn keep_progress(competition: &RunningCompetition, tournament: &mut TournamentState) {
-    if competition.has_groups() == 0 {
+    if competition.has_groups() == Groups::None {
         return;
     }
     tournament.set_match_started(competition.match_started());
@@ -693,7 +695,7 @@ pub fn update_qualifiers(
     // Faithful to the original: the next stage's index is an int, past a word.
     let last_stage = u32::from(tournament.round_complete().cast_unsigned()) + 1
         == u32::from(tournament.total_matches_in_round().cast_unsigned());
-    if competition.has_groups() == 0 || last_stage {
+    if competition.has_groups() == Groups::None || last_stage {
         let row = place_row(competition, 0)?;
         competition.set_result_code(i16::from_be_bytes(competition.league_team(row)));
     }
@@ -730,7 +732,7 @@ pub fn update_qualifiers(
 ///
 /// [`PlayError`] when a place is past the order or its entry no row's.
 pub fn season_moves(competition: &RunningCompetition) -> Result<Moves, PlayError> {
-    if competition.competition_type() != 0 {
+    if competition.kind() != Some(CompetitionType::League) {
         return Ok(Moves::default());
     }
     let team = |place: usize| place_row(competition, place).map(|row| competition.row(row).team);
@@ -1105,7 +1107,7 @@ mod tests {
     #[test]
     fn a_stage_s_winner_waits_for_the_last_stage() {
         let mut competition = started();
-        competition.set_has_groups(1);
+        competition.set_has_groups(Groups::Stage);
         competition.set_result_code(-1);
         let mut tournament = TournamentState::default();
         tournament.set_round_complete(0);
@@ -1275,7 +1277,7 @@ mod tests {
     #[test]
     fn a_cup_moves_no_team() {
         let mut competition = started();
-        competition.set_competition_type(1);
+        competition.set_kind(CompetitionType::Cup);
         assert_eq!(season_moves(&competition), Ok(Moves::default()));
     }
 

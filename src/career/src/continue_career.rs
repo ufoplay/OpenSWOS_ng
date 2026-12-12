@@ -11,6 +11,7 @@
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_competition::codes::GameKind;
 use openswos_rng::Rng;
 use openswos_tac_resource::TeamTactics;
 
@@ -43,9 +44,6 @@ use openswos_competition::tournament::TournamentState;
 
 /// No offer accepted (`_teamNoOfferAccepted` `0xFFFF`).
 const NO_OFFER: u16 = u16::MAX;
-
-/// The game's type a retired manager's variables take (`InitCareerVariables(0)`: none).
-const NO_GAME: u16 = 0;
 
 /// Why a career's next season is refused.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -118,7 +116,7 @@ pub fn retire(
         return Ok(None);
     }
     let national = state.scalars.is_national_selector != 0;
-    start_variables(state, (NO_GAME, tick), table, rng)?;
+    start_variables(state, (GameKind::None, tick), table, rng)?;
     Ok(Some(ChairmanMessage::Retirement { national }))
 }
 
@@ -215,9 +213,6 @@ mod tests {
     use openswos_career_save_resource::CareerScalars;
     use openswos_sim::CAREER_RECORD_LEN;
 
-    /// A career's game (`GAME_TYPE_CAREER`).
-    const CAREER_GAME: u16 = 4;
-
     /// The game's tick at the retirement.
     const TICK: u16 = 0x1234;
 
@@ -227,7 +222,7 @@ mod tests {
             scalars: CareerScalars {
                 current_season_showing: showing,
                 is_national_selector: u16::from(national),
-                game_type: CAREER_GAME,
+                game_type: GameKind::Career.into(),
                 ..CareerScalars::default()
             },
             club: Box::new([0; CAREER_RECORD_LEN]),
@@ -264,11 +259,15 @@ mod tests {
             let said = retire(&mut state, &params, (TICK, &mut table), &mut rng);
             assert_eq!(said, Ok(retired), "season {showing}");
             let expected_game = if retired.is_some() {
-                NO_GAME
+                GameKind::None
             } else {
-                CAREER_GAME
+                GameKind::Career
             };
-            assert_eq!(state.scalars.game_type, expected_game, "season {showing}");
+            assert_eq!(
+                GameKind::from(state.scalars.game_type),
+                expected_game,
+                "season {showing}"
+            );
             if retired.is_some() {
                 assert_eq!(state.scalars.random_seed, TICK, "the tick");
             }

@@ -7,12 +7,7 @@ use crate::state::CareerState;
 use openswos_competition::league::split::Split;
 use openswos_competition::place::{PlaceError, Searched, dearer_teams};
 use openswos_competition::value::Prices;
-
-/// A competition's type: a league, a cup (any other a tournament).
-const LEAGUE: i16 = 0;
-
-/// See [`LEAGUE`].
-const CUP: i16 = 1;
+use openswos_competitions_json_resource::CompetitionType;
 
 /// The offset of a tournament's index table in its slot (the raw bytes `0x5A` on, where its
 /// draw parks its shuffle's indices), up to its teams' (`0x9A`).
@@ -43,7 +38,7 @@ pub fn budget_ranks(
     let primary = slot(&state.scalars.primary_competition_context)?;
     let tournament = primary.tournament();
     let competition = primary.competition();
-    let kind = tournament.competition_type();
+    let kind = tournament.kind();
     let teams = tournament.num_teams().cast_unsigned();
     if usize::from(teams) > INDICES {
         return Err(SeasonMoneyError::Ranks(teams));
@@ -51,18 +46,18 @@ pub fn budget_ranks(
     let mut table = state.scalars.team_budget_rank_table.clone();
     for place in 0..usize::from(teams) {
         let byte = match kind {
-            LEAGUE => competition.shuffle_and_pad(place),
-            CUP => competition.grid_pairing(place),
-            _ => primary.image()[TOURNAMENT_INDICES + place],
+            Some(CompetitionType::League) => competition.shuffle_and_pad(place),
+            Some(CompetitionType::Cup) => competition.grid_pairing(place),
+            Some(CompetitionType::Tournament) | None => primary.image()[TOURNAMENT_INDICES + place],
         };
         let index = byte.cast_signed();
         let at = usize::try_from(index).map_err(|_| SeasonMoneyError::Ranks(u16::from(byte)))?;
         let team = match kind {
-            LEAGUE => competition.league_team(at),
-            CUP => competition
+            Some(CompetitionType::League) => competition.league_team(at),
+            Some(CompetitionType::Cup) => competition
                 .cup_team_signed(i16::from(index))
                 .ok_or(PlaceError::PastImage)?,
-            _ => {
+            Some(CompetitionType::Tournament) | None => {
                 let offset = TOURNAMENT_TEAMS + 2 * at;
                 [primary.image()[offset], primary.image()[offset + 1]]
             }
@@ -98,7 +93,7 @@ mod tests {
     fn league(teams: &[u8], shuffle: &[u8]) -> CareerState {
         let mut state = career();
         let mut competition = RunningCompetition::default();
-        competition.set_competition_type(LEAGUE);
+        competition.set_kind(CompetitionType::League);
         competition.set_num_teams(i16::try_from(teams.len()).expect("few"));
         for (place, &ordinal) in teams.iter().enumerate() {
             competition.set_league_team(place, [0x0A, ordinal]);

@@ -6,6 +6,7 @@
 //! own, another's advanced from its record) selected into its slot, its round to come in the
 //! calendar, its slot stored with the league's menu states.
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 use thiserror::Error;
 
@@ -43,12 +44,6 @@ const FOURTH: u16 = 3;
 
 /// A link record's bytes: its division (a big-endian long), its team's index (another).
 const LONG: usize = 4;
-
-/// A competition's type word: a league's, a cup's (any other a tournament's).
-const LEAGUE: i16 = 0;
-
-/// See [`LEAGUE`].
-const CUP: i16 = 1;
 
 /// The career's division's play-off and its teams' link (upstream's `_diyCompetitionPtr`,
 /// `_diyCompetitionTablePtr`).
@@ -284,7 +279,7 @@ pub(crate) fn fill_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     made(state, competition);
     let held = Held::new(state, running.career, play.phases);
     identities(competition, &|bytes| held.loaded(bytes))?;
-    let kind = competition.competition_type();
+    let kind = competition.kind();
     progress(
         state,
         (&mut *competition, &*tournament),
@@ -365,7 +360,7 @@ pub(crate) fn advance_division<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerL
 pub(crate) fn progress<F, S>(
     state: &mut CareerState,
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
-    kind: i16,
+    kind: Option<CompetitionType>,
     (play, held): (&mut RecordPlay<'_, F, S>, &Held),
 ) -> Result<(), CalendarError> {
     let schedule = (play.schedule)(competition);
@@ -375,13 +370,13 @@ pub(crate) fn progress<F, S>(
         phases: play.phases,
     };
     match kind {
-        LEAGUE => record_league(
+        Some(CompetitionType::League) => record_league(
             state,
             (competition, tournament),
             (&rules, &mut *play.host, held),
         )?,
-        CUP => record_bracket(state, competition, tournament)?,
-        _ => {
+        Some(CompetitionType::Cup) => record_bracket(state, competition, tournament)?,
+        Some(CompetitionType::Tournament) | None => {
             if tournament.current_round_index() != 0 {
                 return Ok(());
             }
@@ -585,14 +580,14 @@ pub(crate) mod tests {
             progress(
                 &mut state,
                 (&mut cup.clone(), &stage),
-                CUP,
+                Some(CompetitionType::Cup),
                 (&mut *play_offs.play, &held),
             )
             .expect("recorded");
             progress(
                 &mut later,
                 (&mut cup.clone(), &TournamentState::default()),
-                CUP,
+                Some(CompetitionType::Cup),
                 (&mut *play_offs.play, &held),
             )
             .expect("recorded");
@@ -625,7 +620,7 @@ pub(crate) mod tests {
             Err(PlayOffsError::Slot(SlotError::Len(0)))
         );
         let mut cup = RunningCompetition::default();
-        cup.set_competition_type(CUP);
+        cup.set_kind(CompetitionType::Cup);
         cup.set_num_teams(PAST_BLOCK);
         let mut buffer = SlotBuffer::from_image(&[0; SLOT_LEN]);
         buffer.store(&cup, &TournamentState::default());

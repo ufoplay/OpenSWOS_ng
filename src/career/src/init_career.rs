@@ -8,6 +8,7 @@
 use thiserror::Error;
 
 use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
+use openswos_competition::codes::GameKind;
 use openswos_rng::Rng;
 use openswos_tac_resource::TeamTactics;
 
@@ -37,9 +38,6 @@ const WORLD_CUP_HOST: u16 = 0x5202;
 
 /// The board's confidence before any (`_previousBoardConfidence`: `0xFFFF`).
 const NO_CONFIDENCE: u16 = u16::MAX;
-
-/// A career's game (`InitCareerVariables(4)`: `GAME_TYPE_CAREER`).
-const CAREER_GAME: u16 = 4;
 
 /// The slots' header states at a career's start (`slotStateA` 3, `…B` 2, `…C` 8), the slots
 /// that take them (all but the play-offs').
@@ -175,7 +173,7 @@ where
     let mut scratch = Scratch::load(state);
     clear_records(state);
     start_markets(state, rng);
-    start_variables(state, (CAREER_GAME, opening.tick), table, rng)?;
+    start_variables(state, (GameKind::Career, opening.tick), table, rng)?;
     let balance = starting_balance(state, (world.params, play.play.reader), opening.team, rng)?;
     take_club(
         state,

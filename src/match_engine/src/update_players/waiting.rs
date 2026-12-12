@@ -3,6 +3,7 @@
 //! time's walk, down, a goalkeeper catching, claiming or diving: the ball held, kept, pushed
 //! away or saved by his skill (the penalties' table in a penalty) as his dive slows him.
 
+use crate::state::CardShown;
 use openswos_game_style::Release;
 
 use super::super::ball_physics::{
@@ -160,7 +161,7 @@ fn hold(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
 
 /// Booked: standing again once the card is shown (upstream `booking_handler_waiting`).
 pub(super) fn booked(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
-    if frame.state.referee.which_card == 0 {
+    if frame.state.referee.which_card == CardShown::None {
         stand(frame)?;
     }
     Ok(Label::Finalize)

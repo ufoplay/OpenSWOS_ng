@@ -187,7 +187,7 @@ proptest! {
         let mut oracle = Oracle::lock();
         let mut state = random_state(&mut oracle, seed, Shape::default());
         let ((card, penalties, waiting, leaving, menu, substituting), (play, game, penalties_state), (last_team, controlled, direction, camera_direction)) = situation;
-        state.referee.which_card = u16::from(card);
+        state.referee.which_card = u16::from(card).into();
         state.referee.booked_player = Pointer::To(booked);
         state.penalties.playing_penalties = u16::from(penalties);
         state.flow.wait_for_player_to_go_in_timer = waiting;

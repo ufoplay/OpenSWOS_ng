@@ -96,7 +96,7 @@ proptest! {
         ball.current_scorer = scorer;
         ball.last_player_before_goalkeeper = before_keeper;
         (ball.last_player_played, ball.last_team_played, ball.last_team_scored) = played;
-        state.referee.which_card = card;
+        state.referee.which_card = card.into();
         state.referee.booked_player = booked.0;
         state.unregistered.last_team_booked = booked.1;
         state.flow.game_state_pl = play;

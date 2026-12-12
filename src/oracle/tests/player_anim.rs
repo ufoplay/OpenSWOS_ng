@@ -17,7 +17,7 @@ use openswos_core::match_engine::player_anim::{
 };
 use openswos_core::match_engine::portable::{FrameRef, Pointer};
 use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
-use openswos_core::match_engine::state::Shape;
+use openswos_core::match_engine::state::{BreakStep, Shape};
 use openswos_math::Fixed;
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::MatchFn;
@@ -28,9 +28,6 @@ const DIRECTIONS: i16 = 8;
 
 /// The players of both teams.
 const PLAYERS: u16 = 2 * TEAM_PLAYERS;
-
-/// `_breakCameraMode` while the players walk to their places.
-const WALKING_TO_PLACES: u16 = 3;
 
 /// The ticks at the celebrations' edges: the scorer's 100th of 128, a team-mate's 31st of 64.
 const CELEBRATION_EDGES: [u16; 6] = [100, 101, 31, 32, 0x80 + 100, 63];
@@ -202,7 +199,7 @@ proptest! {
         list.sprite_anim_visible_count = i16::try_from(visible.len().min(list.sprite_anim_visible.len())).expect("a count");
         state.flow.game_state_pl = play;
         if walking {
-            state.flow.break_camera_mode = WALKING_TO_PLACES;
+            state.flow.break_camera_mode = BreakStep::WaitForPlayers;
         }
         state.flow.goal_scored = u16::from(goal);
         state.ball.last_team_scored_number = scoring_team;

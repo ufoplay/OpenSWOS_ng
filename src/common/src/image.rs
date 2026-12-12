@@ -30,6 +30,25 @@ macro_rules! integer_field {
 
 integer_field!(u8, i8, u16, i16, i32);
 
+/// Implements [`Field`](crate::image::Field) for an enum of codes (a
+/// [`code_enum`](crate::code_enum)), as its code's integer.
+#[macro_export]
+macro_rules! code_field {
+    ($name:ty: $code:ty) => {
+        impl $crate::image::Field for $name {
+            const LEN: usize = <$code as $crate::image::Field>::LEN;
+
+            fn decode(bytes: &[u8]) -> Self {
+                <$code as $crate::image::Field>::decode(bytes).into()
+            }
+
+            fn encode(self, bytes: &mut [u8]) {
+                <$code>::from(self).encode(bytes);
+            }
+        }
+    };
+}
+
 impl Field for [u8; 2] {
     const LEN: usize = 2;
 

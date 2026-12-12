@@ -17,9 +17,8 @@ use super::super::sound::{DosEvent, dos_event};
 use super::super::sprites::SpriteId;
 use super::menu::SENT_OFF_CARDS;
 use super::places::{bench_player, player, set_player, swap_names, swap_players};
-use super::{
-    BENCH, Bench, BenchError, DOWN, LEFT, MARKING, NO_DIRECTION, RIGHT, SENDING_OFF, UP, side,
-};
+use super::{Bench, BenchError, DOWN, LEFT, NO_DIRECTION, RIGHT, UP, side};
+use crate::state::BenchMenu;
 
 /// The eleven's line-up places: the goalkeeper's first, the last.
 const LAST_ORDINAL: u16 = 10;
@@ -133,7 +132,7 @@ impl Bench<'_> {
         }
         let bench = &mut self.state.bench;
         bench.subs_block_fire = 1;
-        bench.subs_state = BENCH;
+        bench.subs_state = BenchMenu::Bench;
         bench.team_that_substitutes = Pointer::To(team);
         let sprite = self.table_sprite(team, self.state.bench.pl_to_be_substituted_pos)?;
         let bench = &mut self.state.bench;
@@ -173,13 +172,13 @@ impl Bench<'_> {
             return Ok(());
         }
         let bench = &self.state.bench;
-        if bench.subs_state != MARKING
+        if bench.subs_state != BenchMenu::Marking
             && bench.pl_to_enter_game_index == RESERVE_KEEPER
             && self.rules.bench_size > KEEPER_FIRST_PLACE
         {
             return Ok(());
         }
-        let marking = bench.subs_state == MARKING;
+        let marking = bench.subs_state == BenchMenu::Marking;
         if direction == DOWN {
             self.state.bench.subs_block_directions = 1;
             let ordinal = self.state.bench.pl_to_be_substituted_ord;
@@ -255,7 +254,7 @@ impl Bench<'_> {
     /// substituted.
     fn skipped(&self) -> Result<bool, BenchError> {
         let bench = &self.state.bench;
-        if bench.subs_state == MARKING {
+        if bench.subs_state == BenchMenu::Marking {
             return Ok(bench.pl_to_be_substituted_ord == 0);
         }
         let (_, game) = self.teams()?;
@@ -263,7 +262,7 @@ impl Bench<'_> {
         if cursor.num_yellow_cards.cast_unsigned() >= SENT_OFF_CARDS {
             return Ok(true);
         }
-        Ok(bench.subs_state == SENDING_OFF && cursor.field_b < 0)
+        Ok(bench.subs_state == BenchMenu::SendingOff && cursor.field_b < 0)
     }
 
     /// The first player to take off for the substitute coming on (upstream
@@ -532,7 +531,7 @@ mod tests {
     #[test]
     fn the_marking_s_cursor_comes_from_and_goes_back_to_none() {
         let mut state = open();
-        state.bench.subs_state = MARKING;
+        state.bench.subs_state = BenchMenu::Marking;
         state.bench.pl_to_be_substituted_ord = NO_DIRECTION;
         state.bench.subs_direction = DOWN;
         on_bench(&mut state, |b| b.update_substitute_player_indices()).expect("moved");
@@ -548,7 +547,7 @@ mod tests {
     fn the_cursor_turns_at_the_eleven_s_start() {
         let mut state = open();
         state.teams.top_team_in_game.players[0].num_yellow_cards = 2;
-        state.bench.subs_state = super::super::SUBSTITUTING;
+        state.bench.subs_state = BenchMenu::Substituting;
         state.bench.pl_to_be_substituted_ord = 1;
         state.bench.subs_direction = UP;
         on_bench(&mut state, |b| b.update_substitute_player_indices()).expect("moved");
@@ -561,11 +560,11 @@ mod tests {
     #[test]
     fn a_sending_off_passes_over_those_who_may_not_be_substituted() {
         let mut state = open();
-        state.bench.subs_state = SENDING_OFF;
+        state.bench.subs_state = BenchMenu::SendingOff;
         state.bench.pl_to_be_substituted_pos = 2;
         state.teams.top_team_in_game.players[2].field_b = -1;
         assert_eq!(on_bench(&mut state, |b| b.skipped()), Ok(true));
-        state.bench.subs_state = super::super::SUBSTITUTING;
+        state.bench.subs_state = BenchMenu::Substituting;
         assert_eq!(on_bench(&mut state, |b| b.skipped()), Ok(false));
     }
 
@@ -592,9 +591,9 @@ mod tests {
         state.bench.pl_to_enter_game_index = 11;
         state.teams.top_team_in_game.marked_player = 11;
         state.teams.top_team_in_game.players[11].shirt_number = 5;
-        state.bench.subs_state = super::super::FORMATION;
+        state.bench.subs_state = BenchMenu::Formation;
         on_bench(&mut state, |b| b.substitute_player()).expect("substituted");
-        assert_eq!(state.bench.subs_state, BENCH);
+        assert_eq!(state.bench.subs_state, BenchMenu::Bench);
         let game = &state.teams.top_team_in_game;
         assert_eq!(game.marked_player, 2);
         assert_eq!(game.players[2].shirt_number, 5);
@@ -608,7 +607,7 @@ mod tests {
         // Upstream's edge: a bench over 127.
         for (size, held) in [(127, false), (128, true)] {
             let mut state = open();
-            state.bench.subs_state = super::super::SUBSTITUTING;
+            state.bench.subs_state = BenchMenu::Substituting;
             state.bench.pl_to_enter_game_index = RESERVE_KEEPER;
             state.bench.pl_to_be_substituted_ord = 1;
             state.bench.subs_direction = DOWN;
@@ -648,7 +647,7 @@ mod tests {
     /// A state of the marking, the cursor on place `cursor`.
     fn marking(cursor: u16) -> MatchState {
         let mut state = open();
-        state.bench.subs_state = MARKING;
+        state.bench.subs_state = BenchMenu::Marking;
         state.bench.pl_to_be_substituted_ord = cursor;
         state.bench.pl_to_be_substituted_pos = cursor;
         state.bench.subs_direction = NO_DIRECTION;
@@ -716,7 +715,7 @@ mod tests {
     #[test]
     fn fire_confirms_the_substitution() {
         let mut state = open();
-        state.bench.subs_state = super::super::SUBSTITUTING;
+        state.bench.subs_state = BenchMenu::Substituting;
         state.controls.subs_fire = 1;
         state.bench.pl_to_be_substituted_pos = 2;
         state.bench.pl_to_enter_game_index = RESERVE_KEEPER;
@@ -733,13 +732,13 @@ mod tests {
             Pointer::To(SpriteId::Team1Player3)
         );
         assert_eq!(bench.substitute_in_progress, 1);
-        assert_eq!(bench.subs_state, BENCH);
+        assert_eq!(bench.subs_state, BenchMenu::Bench);
     }
 
     #[test]
     fn a_sending_off_s_fire_hides_the_overlay() {
         let mut state = open();
-        state.bench.subs_state = SENDING_OFF;
+        state.bench.subs_state = BenchMenu::SendingOff;
         state.controls.subs_fire = 1;
         state.unregistered.overlay_active = 1;
         on_bench(&mut state, |b| b.sending_off_fire()).expect("hidden");
@@ -788,7 +787,7 @@ mod tests {
         for player in &mut state.teams.top_team_in_game.players {
             player.num_yellow_cards = 2;
         }
-        state.bench.subs_state = super::super::SUBSTITUTING;
+        state.bench.subs_state = BenchMenu::Substituting;
         state.bench.subs_direction = DOWN;
         state.bench.pl_to_be_substituted_ord = 0;
         assert_eq!(

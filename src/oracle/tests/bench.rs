@@ -26,7 +26,7 @@ use openswos_core::match_engine::records::TeamInfo;
 use openswos_core::match_engine::rules::{BenchPlaces, MatchRules, SimView};
 use openswos_core::match_engine::sound::Cue;
 use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
-use openswos_core::match_engine::state::{MatchState, Shape};
+use openswos_core::match_engine::state::{BenchMenu, MatchState, Shape};
 use openswos_core::sim::{Day, MatchTeam};
 use openswos_game_style::{Amiga50Hz, Dos70Hz, GameStyle};
 use openswos_oracle::Oracle;
@@ -309,7 +309,7 @@ proptest! {
                 state.flow.wait_for_player_to_go_in_timer = waiting;
                 state.camera.camera_leaving_subs_timer = camera_leaving;
                 state.bench.substitute_in_progress = u16::from(substituting);
-                state.referee.ref_state = u16::from(referee);
+                state.referee.ref_state = u16::from(referee).into();
                 state.flow.stats_timer = u16::from(stats);
                 if in_play {
                     state.flow.game_state_pl = PlayState::InProgress.word();
@@ -317,7 +317,7 @@ proptest! {
                 if !keeper_holds {
                     state.flow.game_state = game_state;
                 }
-                state.referee.which_card = u16::from(card);
+                state.referee.which_card = u16::from(card).into();
                 state.penalties.playing_penalties = 0;
                 state.bench.bench1_called = u16::from(called1);
                 state.bench.bench2_called = u16::from(called2);
@@ -332,8 +332,8 @@ proptest! {
                 bench.bench_team = Pointer::To(team);
                 bench.bench_team_game = Pointer::To(team);
                 bench.subs_state = match focus {
-                    Focus::Menu(state) => state,
-                    Focus::Closed | Focus::Substituting => 0,
+                    Focus::Menu(state) => state.into(),
+                    Focus::Closed | Focus::Substituting => BenchMenu::Bench,
                 };
                 bench.substitute_in_progress = if focus == Focus::Substituting { 0xFFFF } else { 0 };
                 bench.bench_player_index = direction_index;

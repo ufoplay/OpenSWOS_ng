@@ -27,36 +27,8 @@ use super::super::portable::{Pointer, TeamSide};
 use super::super::rules::MatchRules;
 use super::super::sound::play_referee_whistle_sample;
 use super::super::sprites::{SpriteId, TEAM_PLAYERS};
-use super::super::state::MatchState;
+use super::super::state::{BreakStep, CardShown, MatchState, RefereeState};
 use super::super::stoppage::dead_ball;
-
-/// The break's camera modes, in their order (upstream's `case` labels; 4 waits for the bench's
-/// menu between 2 and 3).
-const WAIT_FOR_BALL: u16 = 0;
-
-/// See [`WAIT_FOR_BALL`].
-const PLACE_BALL: u16 = 1;
-
-/// See [`WAIT_FOR_BALL`].
-const WAIT_FOR_CARD: u16 = 2;
-
-/// See [`WAIT_FOR_BALL`].
-const WAIT_FOR_PLAYERS: u16 = 3;
-
-/// See [`WAIT_FOR_BALL`].
-const WAIT_FOR_BENCH: u16 = 4;
-
-/// See [`WAIT_FOR_BALL`].
-const CLEAR_BOOKING: u16 = 5;
-
-/// See [`WAIT_FOR_BALL`].
-const CLEAR_TIMER: u16 = 6;
-
-/// See [`WAIT_FOR_BALL`].
-const GIVE_BALL: u16 = 7;
-
-/// See [`WAIT_FOR_BALL`].
-const WHISTLE: u16 = 8;
 
 /// The break's event timer after a goal: the goal camera's wait.
 const GOAL_CAMERA_WAIT: u16 = 75;
@@ -307,7 +279,7 @@ fn stopped(
         )
         | None => {
             state.flow.game_state_pl = state.flow.game_state;
-            state.flow.break_camera_mode = WAIT_FOR_BALL;
+            state.flow.break_camera_mode = BreakStep::WaitForBall;
         }
     }
     Ok(())
@@ -325,12 +297,12 @@ fn break_camera(
     }
     let keeper_holds = is(state, GameState::KeeperHoldsBall);
     match state.flow.break_camera_mode {
-        WAIT_FOR_BALL => {
+        BreakStep::WaitForBall => {
             let ball = &state.sprites[SpriteId::Ball];
             if ball.delta_x.raw() != 0 || ball.delta_y.raw() != 0 {
                 return Ok(());
             }
-            state.flow.break_camera_mode = PLACE_BALL;
+            state.flow.break_camera_mode = BreakStep::PlaceBall;
             if keeper_holds {
                 return Ok(());
             }
@@ -339,32 +311,34 @@ fn break_camera(
                 state.flow.stoppage_event_timer = GOAL_CAMERA_WAIT;
             }
         }
-        PLACE_BALL => place_ball(state, rules, keeper_holds),
-        WAIT_FOR_CARD => wait_for_card(state, keeper_holds)?,
-        WAIT_FOR_BENCH => {
+        BreakStep::PlaceBall => place_ball(state, rules, keeper_holds),
+        BreakStep::WaitForCard => wait_for_card(state, keeper_holds)?,
+        BreakStep::WaitForBench => {
             if state.bench.in_substitutes_menu == 0 {
-                state.flow.break_camera_mode = WAIT_FOR_PLAYERS;
+                state.flow.break_camera_mode = BreakStep::WaitForPlayers;
             }
         }
-        WAIT_FOR_PLAYERS => wait_for_players(state, rules),
-        CLEAR_BOOKING => {
-            state.referee.which_card = 0;
+        BreakStep::WaitForPlayers => wait_for_players(state, rules),
+        BreakStep::ClearBooking => {
+            state.referee.which_card = CardShown::None;
             state.referee.booked_player = Pointer::Null;
-            state.flow.break_camera_mode = CLEAR_TIMER;
+            state.flow.break_camera_mode = BreakStep::ClearTimer;
         }
-        CLEAR_TIMER => {
+        BreakStep::ClearTimer => {
             state.flow.ball_out_of_game_timer = 0;
-            state.flow.break_camera_mode = GIVE_BALL;
+            state.flow.break_camera_mode = BreakStep::GiveBall;
         }
-        GIVE_BALL => give_ball(state, style, keeper_holds)?,
-        WHISTLE => {
+        BreakStep::GiveBall => give_ball(state, style, keeper_holds)?,
+        BreakStep::Whistle => {
             if !keeper_holds {
                 play_referee_whistle_sample(state);
             }
             state.camera.goal_camera_mode = 0;
             waiting_on_player(state);
         }
-        mode => return Err(TimersError::BreakCameraMode(mode)),
+        step @ (BreakStep::None | BreakStep::Other(_)) => {
+            return Err(TimersError::BreakCameraMode(step.into()));
+        }
     }
     Ok(())
 }
@@ -402,14 +376,14 @@ fn place_ball(state: &mut MatchState, rules: &MatchRules, keeper_holds: bool) {
         );
         set_ball_position(state, x, y);
     }
-    state.flow.break_camera_mode = WAIT_FOR_CARD;
+    state.flow.break_camera_mode = BreakStep::WaitForCard;
 }
 
 /// Once the card is shown and the camera still: the goal over; the goalkeeper's restart in
 /// play waiting on him; each team's players (not while its controls are reset) to reach their
 /// places again, the goalkeepers settled while one holds the ball.
 fn wait_for_card(state: &mut MatchState, keeper_holds: bool) -> Result<(), TimersError> {
-    if state.referee.which_card != 0 || state.camera.camera_coordinates_valid == 0 {
+    if state.referee.which_card != CardShown::None || state.camera.camera_coordinates_valid == 0 {
         return Ok(());
     }
     state.flow.goal_scored = 0;
@@ -433,14 +407,14 @@ fn wait_for_card(state: &mut MatchState, keeper_holds: bool) -> Result<(), Timer
         state.sprites[SpriteId::Goalie1].dest_reached_state = SETTLED;
         state.sprites[SpriteId::Goalie2].dest_reached_state = SETTLED;
     }
-    state.flow.break_camera_mode = WAIT_FOR_BENCH;
+    state.flow.break_camera_mode = BreakStep::WaitForBench;
     Ok(())
 }
 
 /// Once the referee waits and every player on screen (all of them before the kick-off and at a
 /// penalty) has settled at his place: the slow walk over, a goal's fans calm again.
 fn wait_for_players(state: &mut MatchState, rules: &MatchRules) {
-    if state.referee.ref_state != 0 {
+    if state.referee.ref_state != RefereeState::Off {
         return;
     }
     let all = matches!(
@@ -458,7 +432,7 @@ fn wait_for_players(state: &mut MatchState, rules: &MatchRules) {
     if state.camera.goal_camera_mode != 0 {
         reset_animated_patterns_for_both_teams(state, rules);
     }
-    state.flow.break_camera_mode = CLEAR_BOOKING;
+    state.flow.break_camera_mode = BreakStep::ClearBooking;
 }
 
 /// The ball given to the restart's team: in play for it; once its wait runs out, the goalkeeper's
@@ -489,7 +463,7 @@ fn give_ball(
     };
     set_player_animation_table(state, table, controlled)?;
     state.teams.info_mut(team).ball_out_of_play = 1;
-    state.flow.break_camera_mode = WHISTLE;
+    state.flow.break_camera_mode = BreakStep::Whistle;
     if !keeper_holds && state.bench.in_substitutes_menu == 0 {
         state.flow.result_timer = RESULT_SHOWN;
     }

@@ -172,7 +172,7 @@ pub fn start_tournament(
     state.set_num_teams(i16::from(first_teams));
     state.set_named(true);
     state.set_name(named(state.name(), start.prefix, start.name));
-    state.set_menu_state(i16::from(record.menu_state));
+    state.set_stage_meetings(i16::from(record.menu_state));
     state.set_round_iterator(i16::from(record.substitutes >> NIBBLE_SHIFT));
     state.set_num_teams_in_stage(i16::from(record.substitutes & NIBBLE_MASK));
     state.set_slot_pad(0, 0);
@@ -247,6 +247,8 @@ fn write_stage(state: &mut TournamentState, record: &TournamentRecord, stage: us
 
 #[cfg(test)]
 mod tests {
+    use crate::codes::Groups;
+    use openswos_competitions_json_resource::CompetitionType;
     use openswos_team_resource::TeamControls;
 
     use super::*;
@@ -376,8 +378,8 @@ mod tests {
         assert_eq!((state.group(7), state.group(3), state.group(4)), (0, 0, 1));
         // The first stage under way, a league of two groups.
         assert_eq!(
-            (competition.competition_type(), competition.has_groups()),
-            (0, 1)
+            (competition.kind(), competition.has_groups()),
+            (Some(CompetitionType::League), Groups::Stage)
         );
         assert_eq!(competition.match_pairs_per_round(), 2);
         assert_eq!(
@@ -399,7 +401,7 @@ mod tests {
         record.seed_reorder = 0;
         record.seeding_type = 0;
         let (state, competition) = started(&start(&record)).expect("started");
-        assert_eq!(competition.competition_type(), 1);
+        assert_eq!(competition.kind(), Some(CompetitionType::Cup));
         assert_eq!((competition.num_teams(), competition.num_rounds()), (4, 2));
         assert_eq!(competition.play_each_team(), 1, "the record's menu state");
         // A shuffle: the four teams, drawn.
@@ -409,7 +411,7 @@ mod tests {
         pairings.sort_unstable();
         assert_eq!(pairings, [0, 1, 2, 3]);
         assert_eq!(competition.total_matches(), state.slot_matches(0));
-        assert_eq!(state.has_groups(), 0, "the computer's teams all");
+        assert_eq!(state.managed_teams(), 0, "the computer's teams all");
     }
 
     #[test]

@@ -87,8 +87,8 @@ proptest! {
             },
         };
         match hook {
-            KnockoutHook::DrawMade => knockouts.draw_made(&mut competition, game_type),
-            KnockoutHook::RoundPlayed => knockouts.round_played(&mut competition, game_type),
+            KnockoutHook::DrawMade => knockouts.draw_made(&mut competition, game_type.into()),
+            KnockoutHook::RoundPlayed => knockouts.round_played(&mut competition, game_type.into()),
         }
         let ours: Vec<u8> = (0..PLACES).map(|place| competition.grid_pairing(place)).collect();
         prop_assert_eq!(ours, upstream);

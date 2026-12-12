@@ -4,9 +4,10 @@
 //! league's or a cup's slot is read as a competition under way over the same bytes, as
 //! upstream's code casts it (`(DIYCompetitionEx *)&_primaryCompetitionBuf`).
 
-use super::running::{IMAGE_LEN, RunningCompetition, TeamBytes};
+use super::running::{IMAGE_LEN, RunningCompetition, TeamBytes, kind_of};
 use super::tournament::{STATE_LEN, TournamentState};
 use crate::refs::NameBytes;
+use openswos_competitions_json_resource::CompetitionType;
 
 /// The bytes of a slot (`sizeof(CompetitionSlotBuffer)`).
 pub const SLOT_LEN: usize = STATE_LEN + IMAGE_LEN;
@@ -15,12 +16,6 @@ pub const SLOT_LEN: usize = STATE_LEN + IMAGE_LEN;
 /// its bracket's team offsets, `offsetof(DIYCompetitionEx, bracketScratch.scratchTail)`, a
 /// 64-bit build's).
 const CUP_BYTES: usize = 1100;
-
-/// A league's slot's type word, a cup's (its first word: the competition's type).
-const LEAGUE_SLOT: u16 = 0;
-
-/// See [`LEAGUE_SLOT`].
-const CUP_SLOT: u16 = 1;
 
 /// The names of the contest a slot holds (its record's `comp_name_table`): its long name, its
 /// short one (none: the long one stands for it).
@@ -92,10 +87,12 @@ impl SlotBuffer {
         &self.image
     }
 
-    /// The slot's type, its first word.
-    fn kind(&self) -> u16 {
+    /// How the slot's competition is played, by its first word; none for a word of no type,
+    /// which the slot's loads and stores take as a tournament.
+    #[must_use]
+    pub fn kind(&self) -> Option<CompetitionType> {
         let [low, high, ..] = *self.image;
-        u16::from_le_bytes([low, high])
+        kind_of(i16::from_le_bytes([low, high]))
     }
 
     /// The slot loaded (upstream `Career_LoadCompetitionSlotStateFromBuffer`): by its type, a
@@ -104,8 +101,8 @@ impl SlotBuffer {
     /// competition.
     pub fn load(&self, competition: &mut RunningCompetition, tournament: &mut TournamentState) {
         match self.kind() {
-            LEAGUE_SLOT => *competition = self.competition(),
-            CUP_SLOT => {
+            Some(CompetitionType::League) => *competition = self.competition(),
+            Some(CompetitionType::Cup) => {
                 let mut image = *competition.image();
                 image[..CUP_BYTES].copy_from_slice(&self.image[..CUP_BYTES]);
                 *competition = RunningCompetition::from_image(&image);
@@ -121,8 +118,12 @@ impl SlotBuffer {
     /// it is: [`SlotBuffer::load`]'s bytes the other way.
     pub fn store(&mut self, competition: &RunningCompetition, tournament: &TournamentState) {
         match self.kind() {
-            LEAGUE_SLOT => self.image[..IMAGE_LEN].copy_from_slice(competition.image()),
-            CUP_SLOT => self.image[..CUP_BYTES].copy_from_slice(&competition.image()[..CUP_BYTES]),
+            Some(CompetitionType::League) => {
+                self.image[..IMAGE_LEN].copy_from_slice(competition.image())
+            }
+            Some(CompetitionType::Cup) => {
+                self.image[..CUP_BYTES].copy_from_slice(&competition.image()[..CUP_BYTES])
+            }
             _ => {
                 self.image[..STATE_LEN].copy_from_slice(tournament.image());
                 self.image[STATE_LEN..].copy_from_slice(competition.image());
@@ -169,8 +170,9 @@ impl SlotBuffer {
     }
 
     /// Its type word set (its first: the competition's type it loads and stores as).
-    pub fn set_kind(&mut self, kind: i16) {
-        self.image[..2].copy_from_slice(&kind.to_le_bytes());
+    pub fn set_kind(&mut self, kind: CompetitionType) {
+        let word = u16::from(u8::from(kind));
+        self.image[..2].copy_from_slice(&word.to_le_bytes());
     }
 
     /// Its header's three states set (`tourn.header.slotStateA`, `…B`, `…C`).

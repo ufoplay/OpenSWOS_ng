@@ -3,6 +3,7 @@
 //! teams selected (or the selection's, or the club's in the play-offs' slot), started from its
 //! record, stored, its days in the calendar and its matches to come recorded there.
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 use thiserror::Error;
 
@@ -25,15 +26,6 @@ use openswos_competition::running::RunningCompetition;
 use openswos_competition::tournament::{
     StartError as TournamentStartError, TournamentState, start_tournament,
 };
-
-/// A competition's record's type: a league's, a cup's, a tournament's.
-const LEAGUE: i16 = 0;
-
-/// See [`LEAGUE`].
-pub(super) const CUP: i16 = 1;
-
-/// See [`LEAGUE`].
-pub(super) const TOURNAMENT: i16 = 2;
 
 /// Upstream's halt of a record of a type its slot takes not (`'DY'`).
 const WRONG_SLOT: u16 = 0x4459;
@@ -99,26 +91,28 @@ pub struct StartPlay<'a, 'p, F, S> {
 }
 
 /// The type of `record`'s competition.
-fn kind_of(record: &FromRecord<'_>) -> i16 {
+fn kind_of(record: &FromRecord<'_>) -> CompetitionType {
     match record.start {
-        RecordStart::Division(_) => LEAGUE,
-        RecordStart::Cup(_) => CUP,
-        RecordStart::Tournament(_) => TOURNAMENT,
+        RecordStart::Division(_) => CompetitionType::League,
+        RecordStart::Cup(_) => CompetitionType::Cup,
+        RecordStart::Tournament(_) => CompetitionType::Tournament,
     }
 }
 
 /// Whether slot `slot` takes a record of type `kind` (upstream's checks): the league's any but a
 /// cup; the play-offs' a cup; the European cups' any; the cups' a cup, a national coach's a
 /// league or a tournament too, the league cup's a world's state championship too.
-fn takes(slot: CareerSlot, kind: i16, (national, state_contest): (bool, bool)) -> bool {
+fn takes(slot: CareerSlot, kind: CompetitionType, (national, state_contest): (bool, bool)) -> bool {
     match slot {
-        CareerSlot::Primary => kind != CUP,
-        CareerSlot::Diy => kind == CUP,
+        CareerSlot::Primary => kind != CompetitionType::Cup,
+        CareerSlot::Diy => kind == CompetitionType::Cup,
         CareerSlot::EuroCups => true,
         CareerSlot::Secondary | CareerSlot::Tertiary => {
-            (national && (kind == LEAGUE || kind == TOURNAMENT))
-                || (kind == TOURNAMENT && slot == CareerSlot::Tertiary && state_contest)
-                || kind == CUP
+            (national && (kind == CompetitionType::League || kind == CompetitionType::Tournament))
+                || (kind == CompetitionType::Tournament
+                    && slot == CareerSlot::Tertiary
+                    && state_contest)
+                || kind == CompetitionType::Cup
         }
     }
 }
@@ -138,12 +132,12 @@ fn takes(slot: CareerSlot, kind: i16, (national, state_contest): (bool, bool)) -
 pub fn retire_earlier(
     state: &mut CareerState,
     slot: CareerSlot,
-    (comp_id, kind): (u8, i16),
+    (comp_id, kind): (u8, CompetitionType),
     names: &HeldNames,
 ) -> Result<(), SeasonStartError> {
     let earlier = slot.buffer(state)?.competition();
     let at = usize::from(slot.index());
-    if (earlier.comp_id(), earlier.competition_type()) == (comp_id, kind)
+    if (earlier.comp_id(), earlier.kind()) == (comp_id, Some(kind))
         && let Some(Some(held)) = state.world.session.slot_names.get_mut(at)
     {
         names.clone_into(held);
@@ -208,9 +202,9 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         for (place, record) in state.teams.selected.iter().take(counted).enumerate() {
             let number = [record[0], record[1]];
             match kind {
-                LEAGUE => competition.set_league_team(place, number),
-                CUP => competition.set_cup_team(place, number),
-                _ => tournament.set_team(place, number),
+                CompetitionType::League => competition.set_league_team(place, number),
+                CompetitionType::Cup => competition.set_cup_team(place, number),
+                CompetitionType::Tournament => tournament.set_team(place, number),
             }
         }
     } else {
@@ -229,9 +223,9 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         for (place, &team) in numbers.iter().enumerate() {
             let bytes = team.to_be_bytes();
             match kind {
-                LEAGUE => competition.set_league_team(place, bytes),
-                CUP => competition.set_cup_team(place, bytes),
-                _ => tournament.set_team(place, bytes),
+                CompetitionType::League => competition.set_league_team(place, bytes),
+                CompetitionType::Cup => competition.set_cup_team(place, bytes),
+                CompetitionType::Tournament => tournament.set_team(place, bytes),
             }
         }
         if let Spec::WorldCup { cup, .. } = start.record.spec {
@@ -290,7 +284,7 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     progress(
         state,
         (competition, &*tournament),
-        kind,
+        Some(kind),
         (&mut *play.play, &held),
     )?;
     Ok(())
@@ -438,25 +432,41 @@ pub(crate) mod tests {
         let plain = (false, false);
         let national = (true, false);
         let state_contest = (false, true);
-        for kind in [LEAGUE, TOURNAMENT] {
+        for kind in [CompetitionType::League, CompetitionType::Tournament] {
             assert!(takes(CareerSlot::Primary, kind, plain));
             assert!(!takes(CareerSlot::Diy, kind, national));
             assert!(!takes(CareerSlot::Secondary, kind, plain));
             assert!(takes(CareerSlot::Secondary, kind, national));
             assert!(takes(CareerSlot::Tertiary, kind, national));
         }
-        assert!(!takes(CareerSlot::Primary, CUP, national));
-        assert!(takes(CareerSlot::Diy, CUP, plain));
-        for kind in [LEAGUE, CUP, TOURNAMENT] {
+        assert!(!takes(CareerSlot::Primary, CompetitionType::Cup, national));
+        assert!(takes(CareerSlot::Diy, CompetitionType::Cup, plain));
+        for kind in [
+            CompetitionType::League,
+            CompetitionType::Cup,
+            CompetitionType::Tournament,
+        ] {
             assert!(takes(CareerSlot::EuroCups, kind, plain));
         }
-        assert!(takes(CareerSlot::Secondary, CUP, plain));
-        assert!(takes(CareerSlot::Tertiary, TOURNAMENT, state_contest));
+        assert!(takes(CareerSlot::Secondary, CompetitionType::Cup, plain));
+        assert!(takes(
+            CareerSlot::Tertiary,
+            CompetitionType::Tournament,
+            state_contest
+        ));
         assert!(
-            !takes(CareerSlot::Secondary, TOURNAMENT, state_contest),
+            !takes(
+                CareerSlot::Secondary,
+                CompetitionType::Tournament,
+                state_contest
+            ),
             "a state championship the league cup's slot's only"
         );
-        assert!(!takes(CareerSlot::Tertiary, LEAGUE, state_contest));
+        assert!(!takes(
+            CareerSlot::Tertiary,
+            CompetitionType::League,
+            state_contest
+        ));
     }
 
     #[test]
@@ -539,7 +549,7 @@ pub(crate) mod tests {
         let diy = usize::from(CareerSlot::Diy.index());
         let opening = HeldNames::of_pair("APERTURA", "AP.");
         let closing = HeldNames::of_pair("CLAUSURA", "CL.");
-        let named = |contest: (u8, i16), held: Option<HeldNames>| {
+        let named = |contest: (u8, CompetitionType), held: Option<HeldNames>| {
             let mut state = empty_slots();
             set(&mut state, CareerSlot::Diy, &record, false).expect("set");
             state.world.session.slot_names[diy] = held;
@@ -548,18 +558,25 @@ pub(crate) mod tests {
             rows.first().map(|row| row.long.clone())
         };
         assert_eq!(
-            named((comp_id, CUP), Some(opening.clone())),
+            named((comp_id, CompetitionType::Cup), Some(opening.clone())),
             Some(b"CLAUSURA".to_vec()),
             "the same record's"
         );
-        for other in [(comp_id + 1, CUP), (comp_id, TOURNAMENT)] {
+        for other in [
+            (comp_id + 1, CompetitionType::Cup),
+            (comp_id, CompetitionType::Tournament),
+        ] {
             assert_eq!(
                 named(other, Some(opening.clone())),
                 Some(b"APERTURA".to_vec()),
                 "another record's"
             );
         }
-        assert_eq!(named((comp_id, CUP), None), None, "no contest held");
+        assert_eq!(
+            named((comp_id, CompetitionType::Cup), None),
+            None,
+            "no contest held"
+        );
     }
 
     #[test]
@@ -586,7 +603,7 @@ pub(crate) mod tests {
             (0..teams).all(|place| stored.cup_team(place) == club),
             "its teams the club"
         );
-        assert_eq!(stored.competition_type(), CUP);
+        assert_eq!(stored.kind(), Some(CompetitionType::Cup));
         assert_eq!(stored.comp_slot(), PLAY_OFFS);
         assert_eq!(stored.slot_id(), 0);
         assert_eq!(
@@ -625,7 +642,7 @@ pub(crate) mod tests {
             .collect();
         state.scalars.num_selected_teams_inner = u16::from(teams);
         let mut earlier = SlotBuffer::from_image(&[0; SLOT_LEN]);
-        earlier.set_kind(TOURNAMENT);
+        earlier.set_kind(CompetitionType::Tournament);
         CareerSlot::Secondary.store(&mut state, &earlier);
         let unselected = state.clone();
         let competition =
@@ -645,7 +662,11 @@ pub(crate) mod tests {
             .map(|team| [team[0], team[1]])
             .collect();
         assert_eq!(numbers, selected, "its teams the selection's");
-        assert_eq!(stored.competition_type(), CUP, "the slot's type the cup's");
+        assert_eq!(
+            stored.kind(),
+            Some(CompetitionType::Cup),
+            "the slot's type the cup's"
+        );
         assert_eq!(
             state.teams.selected, unselected.teams.selected,
             "none selected"

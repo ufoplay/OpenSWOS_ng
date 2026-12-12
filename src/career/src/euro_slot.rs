@@ -4,6 +4,7 @@
 //! tie) or a career contest's copy (the league phase its ties reached), set into the slot as the
 //! season's start sets one.
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 use openswos_world_rules_resource::TieContest;
 use thiserror::Error;
@@ -14,7 +15,7 @@ use super::new_season::{
 };
 use super::retired_rows::HeldNames;
 use super::season_end::Quaternary;
-use super::season_start::{CUP, TOURNAMENT, retire_earlier};
+use super::season_start::retire_earlier;
 use super::slots::CareerSlot;
 use super::state::CareerState;
 use super::team_file::TeamFiles;
@@ -88,11 +89,11 @@ impl BuiltContest {
 
     /// Its record's competition id and type word (upstream's built records' `compId`, `type`).
     #[must_use]
-    pub fn record_id(&self) -> (u8, i16) {
+    pub fn record_id(&self) -> (u8, CompetitionType) {
         match self {
-            Self::Cup(built) => (built.cup.comp_id, CUP),
-            Self::Tournament { record, .. } => (record.comp_id, TOURNAMENT),
-            Self::Knockout { record, .. } => (record.comp_id, CUP),
+            Self::Cup(built) => (built.cup.comp_id, CompetitionType::Cup),
+            Self::Tournament { record, .. } => (record.comp_id, CompetitionType::Tournament),
+            Self::Knockout { record, .. } => (record.comp_id, CompetitionType::Cup),
         }
     }
 
@@ -393,7 +394,7 @@ pub(crate) mod tests {
         for (held, kept) in [(0, Some(&b"Q0"[..])), (1, None)] {
             let mut state = empty_slots();
             let mut competition = RunningCompetition::default();
-            competition.set_competition_type(CUP);
+            competition.set_kind(CompetitionType::Cup);
             competition.set_comp_id(held);
             let mut buffer = CareerSlot::EuroCups.buffer(&state).expect("the slot");
             buffer.store(&competition, &TournamentState::default());

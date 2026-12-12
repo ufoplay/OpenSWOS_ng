@@ -48,7 +48,9 @@ use super::gate::{GateError, Match, Side as GateSide, match_money};
 use super::job_offers::generate::{JobWorld, maybe_offer};
 use super::job_offers::{JobOfferError, maybe_withdraw};
 use super::match_form::{ClubSide, MatchFormError, Score as FormScore, form_after_match};
-use super::match_stats::{Played, Side, Sides as StatSides, StatsError, stats_after_match};
+use super::match_stats::{
+    MatchKind, Played, Side, Sides as StatSides, StatsError, stats_after_match,
+};
 use super::offers::{OfferError, OfferWorld, count_down};
 use super::params::CareerParams;
 use super::play_offs::PlayOffsError;
@@ -94,12 +96,6 @@ const DECIDED: u8 = 0x02;
 
 /// See [`PLAYED`].
 const SECOND_WON: u8 = 0x01;
-
-/// A match's kind the career's statistics take: a league's, a cup's.
-const LEAGUE_MATCH: u16 = 0;
-
-/// See [`LEAGUE_MATCH`].
-const CUP_MATCH: u16 = 1;
 
 /// What the career's records of a match read of the world: the career's params, the teams'
 /// reader, the offers' and the job offers' worlds, the world's money, the availability's rules.
@@ -432,7 +428,7 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         &self,
         state: &mut CareerState,
         competition: &RunningCompetition,
-        (sides, kind, played): ([i32; 2], u16, &Played),
+        (sides, kind, played): ([i32; 2], MatchKind, &Played),
     ) -> Result<(), MatchDayError> {
         if state.scalars.career_loaded_flag == 0 {
             stats_after_match(
@@ -528,7 +524,11 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             aggregate: 0,
             flags: u16::from(flags),
         };
-        self.stats(state, competition, (sides, LEAGUE_MATCH, &played_stats))?;
+        self.stats(
+            state,
+            competition,
+            (sides, MatchKind::League, &played_stats),
+        )?;
         let (held, rng) = (self.held, &mut *self.rng);
         with_split(state, |split, state| {
             let mut components = Components {
@@ -625,7 +625,7 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             aggregate: decision.aggregate,
             flags: u16::from(decision.flags.0),
         };
-        self.stats(state, competition, (sides, CUP_MATCH, &played_stats))?;
+        self.stats(state, competition, (sides, MatchKind::Cup, &played_stats))?;
         let held = self.held;
         let copy_id = tournament.comp_id();
         end_cup_round(

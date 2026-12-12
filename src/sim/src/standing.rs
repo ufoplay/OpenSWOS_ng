@@ -7,6 +7,7 @@
 //! (`LeagueSplit_ZoneFind`, `LeagueSplit_ZoneOfTeam`, `LeagueSplit_ZoneScale`): with World
 //! 2026-27's components (M5 #9).
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_math::{PERCENT, low_half};
 use openswos_rng::random_byte;
 use openswos_team_resource::TeamControls;
@@ -17,9 +18,6 @@ use super::value::SimError;
 use openswos_competition::running::{RunningCompetition, TeamBytes};
 use openswos_competition::start::LoadedTeam;
 use openswos_competition::value::average_price;
-
-/// A league's type (`competitionType`).
-const LEAGUE: i16 = 0;
 
 /// The games a computer club's league must have played for its rank to count.
 const COMPUTER_GAMES: u16 = 3;
@@ -141,7 +139,7 @@ pub fn price_rank(
     teams: impl Fn(TeamBytes) -> Option<LoadedTeam>,
     national_selector: bool,
 ) -> Result<i16, SimError> {
-    if competition.competition_type() != LEAGUE {
+    if competition.kind() != Some(CompetitionType::League) {
         return Ok(0);
     }
     let games = competition.row(0).line.played;
@@ -268,7 +266,7 @@ mod tests {
             Ok(0)
         );
         let mut cup = league(3);
-        cup.set_competition_type(1);
+        cup.set_kind(CompetitionType::Cup);
         assert_eq!(
             price_rank(&cup, &team(0, TeamControls::Computer), teams, false),
             Ok(0)

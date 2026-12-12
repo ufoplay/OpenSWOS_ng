@@ -9,6 +9,7 @@
 //! slot loaded, its matches of the computer's teams simulated up to a match of a team the player
 //! controls, or (after that match) on to the day's end, the slot stored back.
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 use openswos_team_resource::layout::team_at;
@@ -36,12 +37,6 @@ use openswos_competition::slot::SlotBuffer;
 use openswos_competition::tournament::{Advance, StageRules, TournamentState, next_stage};
 use openswos_played::selector::{MatchAsked, MatchPlayer, Selector};
 use openswos_sim::{MatchTeam, Squads};
-
-/// A slot's type word: a cup's, a tournament's (any other a league's).
-const CUP_SLOT: u16 = 1;
-
-/// See [`CUP_SLOT`].
-const TOURNAMENT_SLOT: u16 = 2;
 
 /// Upstream's halt of a match's processing while a slot's still runs.
 const PROCESSING: u16 = 0x3490;
@@ -120,25 +115,9 @@ pub enum AfterMatch {
     LeagueEnded,
 }
 
-/// The kind of a slot, by its type word.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
-    /// A league's.
-    League,
-    /// A cup's.
-    Cup,
-    /// A tournament's.
-    Tournament,
-}
-
-/// The kind of `buffer`'s slot.
-pub(super) fn kind(buffer: &SlotBuffer) -> Kind {
-    let [low, high, ..] = *buffer.image();
-    match u16::from_le_bytes([low, high]) {
-        CUP_SLOT => Kind::Cup,
-        TOURNAMENT_SLOT => Kind::Tournament,
-        _ => Kind::League,
-    }
+/// How `buffer`'s slot is played: a word of no type a league's, as the original's `switch`.
+pub(super) fn kind(buffer: &SlotBuffer) -> CompetitionType {
+    buffer.kind().unwrap_or(CompetitionType::League)
 }
 
 /// The slot `buffer` stored back into slot `slot` (the save's fields over it refreshed).
@@ -436,7 +415,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         let ended = if league {
             competition.min_substitutes() == 0
         } else {
-            tournament.set_has_groups(competition.round_iterator());
+            tournament.set_managed_teams(competition.round_iterator());
             competition.competition_finished() != 0
         };
         if ended {
@@ -523,13 +502,13 @@ pub fn simulate_until_club<R: CareerLoads>(
     };
     let playing = (&mut *competition, &mut *tournament);
     let played = match kind(&buffer) {
-        Kind::Cup => day.cup_until_club(state, playing),
-        Kind::Tournament => match league_stage(playing.1) {
+        CompetitionType::Cup => day.cup_until_club(state, playing),
+        CompetitionType::Tournament => match league_stage(playing.1) {
             Ok(true) => day.league_until_club(state, playing),
             Ok(false) => day.cup_until_club(state, playing),
             Err(error) => Err(error),
         },
-        Kind::League => day.league_until_club(state, playing),
+        CompetitionType::League => day.league_until_club(state, playing),
     };
     put_back(state, results)?;
     played?;
@@ -583,9 +562,15 @@ pub fn advance_slot<R: CareerLoads>(
         let playing = (&mut *competition, &mut *tournament);
         let flags = (running, game, show);
         match kind {
-            Kind::Cup => advance_cup(state, playing, (&mut advance, results), flags, rng),
-            Kind::Tournament => advance_stages(state, playing, (&mut advance, results), flags, rng),
-            Kind::League => advance_league(state, playing, (&mut advance, results), flags, rng),
+            CompetitionType::Cup => {
+                advance_cup(state, playing, (&mut advance, results), flags, rng)
+            }
+            CompetitionType::Tournament => {
+                advance_stages(state, playing, (&mut advance, results), flags, rng)
+            }
+            CompetitionType::League => {
+                advance_league(state, playing, (&mut advance, results), flags, rng)
+            }
         }
     };
     put_back(state, results)?;
@@ -597,7 +582,7 @@ pub fn advance_slot<R: CareerLoads>(
 /// Whether the competition under way is of a state upstream's guard advances
 /// (`Career_AutoAdvanceCompetitionAndPersistSlotState`'s): its teams 1 to a league phase's, its
 /// round's matches 1 to 32; a league's rows' teams within the guard's offsets.
-fn sane(competition: &RunningCompetition, kind: Kind) -> bool {
+fn sane(competition: &RunningCompetition, kind: CompetitionType) -> bool {
     let teams = competition.num_teams();
     let round = competition.total_matches_in_round();
     if teams <= 0 || usize::from(teams.cast_unsigned()) > PHASE_CLUBS {
@@ -607,10 +592,10 @@ fn sane(competition: &RunningCompetition, kind: Kind) -> bool {
         return false;
     }
     match kind {
-        Kind::League => (0..usize::from(teams.cast_unsigned()))
+        CompetitionType::League => (0..usize::from(teams.cast_unsigned()))
             .take(STANDINGS_ROWS)
             .all(|row| (LEAST_TEAM_OFFSET..=MOST_TEAM_OFFSET).contains(&competition.row(row).team)),
-        Kind::Cup | Kind::Tournament => true,
+        CompetitionType::Cup | CompetitionType::Tournament => true,
     }
 }
 
@@ -661,16 +646,16 @@ pub fn play_after_match<R: CareerLoads>(
     let playing = (&mut *competition, &mut *tournament);
     let slot_kind = kind(&buffer);
     let played = match slot_kind {
-        Kind::Cup => day.cup_on(state, playing),
-        Kind::Tournament => day.stage_on(state, playing),
-        Kind::League => day.league_on(state, playing),
+        CompetitionType::Cup => day.cup_on(state, playing),
+        CompetitionType::Tournament => day.stage_on(state, playing),
+        CompetitionType::League => day.league_on(state, playing),
     };
     put_back(state, results)?;
     played?;
     store(state, (slot, buffer), (competition, tournament));
     let ended = match slot_kind {
-        Kind::Cup | Kind::Tournament => false,
-        Kind::League => {
+        CompetitionType::Cup | CompetitionType::Tournament => false,
+        CompetitionType::League => {
             u16::from_le_bytes([competition.comp_slot(), competition.slot_id()]) == 0
                 && competition.min_substitutes() == 0
         }
@@ -684,6 +669,7 @@ pub fn play_after_match<R: CareerLoads>(
 
 #[cfg(test)]
 pub(super) mod tests {
+    use openswos_competition::codes::Groups;
     use openswos_team_resource::TeamControls;
 
     use super::super::{DECIDED, PLAYED};
@@ -723,9 +709,6 @@ pub(super) mod tests {
 
     /// The career club's identity.
     const CLUB: i32 = -1;
-
-    /// A slot's tournament's type word.
-    const TOURNAMENT: i16 = 2;
 
     /// A tournament's iterator before its stage's is kept.
     const STALE_ITERATOR: i16 = 7;
@@ -871,7 +854,8 @@ pub(super) mod tests {
         competition.set_comp_slot(byte);
         let mut image = [0; SLOT_LEN];
         if let Some(tournament) = tournament {
-            image[..2].copy_from_slice(&TOURNAMENT.to_le_bytes());
+            image[..2]
+                .copy_from_slice(&u16::from(u8::from(CompetitionType::Tournament)).to_le_bytes());
             let mut buffer = SlotBuffer::from_image(&image);
             buffer.store(competition, tournament);
             slot.store(&mut state, &buffer);
@@ -1276,7 +1260,7 @@ pub(super) mod tests {
     fn a_tournament_s_stage_past_its_state_is_refused() {
         let mut competition = cup_of(8, [ONE_LEG; 6]);
         let mut tournament = TournamentState::default();
-        tournament.set_competition_type(TOURNAMENT);
+        tournament.set_kind(CompetitionType::Tournament);
         tournament.set_round_complete(-1);
         let mut state = career_of(
             (&mut competition, Some(&tournament)),
@@ -1299,11 +1283,11 @@ pub(super) mod tests {
     #[test]
     fn a_tournament_s_last_knockout_ends_it_after_the_player_s_tie() {
         let mut competition = cup_of(2, [ONE_LEG; 6]);
-        competition.set_has_groups(2);
+        competition.set_has_groups(Groups::LastStage);
         let mut tournament = TournamentState::default();
-        tournament.set_competition_type(TOURNAMENT);
+        tournament.set_kind(CompetitionType::Tournament);
         tournament.set_total_matches_in_round(1);
-        tournament.set_has_groups(STALE_ITERATOR);
+        tournament.set_managed_teams(STALE_ITERATOR);
         let mut state = career_of(
             (&mut competition, Some(&tournament)),
             CareerSlot::EuroCups,
@@ -1323,7 +1307,7 @@ pub(super) mod tests {
         assert_eq!(records, 1, "the final");
         assert_ne!(playing.competition_finished(), 0, "the cup finished");
         assert_eq!(
-            stage.has_groups(),
+            stage.managed_teams(),
             playing.round_iterator(),
             "its iterator kept"
         );
@@ -1391,9 +1375,9 @@ pub(super) mod tests {
     #[test]
     fn a_tournament_s_knockout_stage_plays_as_a_cup_its_state_kept() {
         let mut competition = cup_of(8, [ONE_LEG; 6]);
-        competition.set_has_groups(2);
+        competition.set_has_groups(Groups::LastStage);
         let mut tournament = TournamentState::default();
-        tournament.set_competition_type(TOURNAMENT);
+        tournament.set_kind(CompetitionType::Tournament);
         tournament.set_total_matches_in_round(1);
         let mut state = career_of(
             (&mut competition, Some(&tournament)),

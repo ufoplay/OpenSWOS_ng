@@ -283,6 +283,7 @@ mod tests {
     use crate::state::TeamFile;
     use openswos_competition::cup::ResultFlags;
     use openswos_competition::running::{IMAGE_LEN, StandingsRow};
+    use openswos_competitions_json_resource::CompetitionType;
     use openswos_world_rules_resource::SecondFile;
 
     /// The selected team's global number, the club's.
@@ -332,7 +333,7 @@ mod tests {
     /// A cup of one tie, the club at home and the selected team away, its `result`.
     fn cup(result: u8) -> RunningCompetition {
         let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
-        competition.set_competition_type(1);
+        competition.set_kind(CompetitionType::Cup);
         competition.set_num_teams(2);
         competition.set_match_pairs_per_round(1);
         competition.set_grid_pairing(0, 0);
@@ -410,7 +411,7 @@ mod tests {
             .count_moves(&mut state, &league((0, -1), (0, 0)))
             .expect("counted");
         let mut cup = league((0, -1), (1, 1));
-        cup.set_competition_type(1);
+        cup.set_kind(CompetitionType::Cup);
         scratch.count_moves(&mut state, &cup).expect("counted");
         assert_eq!((scratch, flags(&state)), (self::scratch(), (0, 0)));
     }

@@ -5,6 +5,7 @@
 //! is upstream's byte for byte ([`MatchState::to_portable`]), its checksum and layout hash too.
 
 mod codec;
+mod codes;
 mod regions;
 mod table;
 
@@ -23,6 +24,7 @@ use super::records::Sprite;
 use super::sound::Cues;
 use super::sprites::{SPRITES, SpriteId, TEAM_PLAYERS, TEAM_SPRITE_SLOTS};
 
+pub use codes::{BenchMenu, BreakStep, CardShown, RefereeState};
 pub use regions::*;
 
 /// The highlight ring's bytes, as an array's length.

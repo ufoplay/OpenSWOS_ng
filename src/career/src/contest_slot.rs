@@ -14,6 +14,7 @@
 //! [`PlayoffState::advance`]: openswos_competition::world_playoff::PlayoffState::advance
 //! [`PlayoffState::record`]: openswos_competition::world_playoff::PlayoffState::record
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 use thiserror::Error;
 
@@ -25,7 +26,7 @@ use super::new_season::Placing;
 use super::play_offs::fill_play_offs;
 use super::retired_rows::HeldNames;
 use super::season_end::Quaternary;
-use super::season_start::{CUP, SlotStart, StartPlay, retire_earlier, set_slot};
+use super::season_start::{SlotStart, StartPlay, retire_earlier, set_slot};
 use super::selection::Spec;
 use super::slot_cups::SlotCupError;
 use super::slots::CareerSlot;
@@ -153,7 +154,7 @@ pub fn write_contest<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     let start = resolved.start(pitch);
     let [long, short] = &record.names;
     let names = HeldNames::of_pair(long, short);
-    let contest = (record.record.comp_id, CUP);
+    let contest = (record.record.comp_id, CompetitionType::Cup);
     retire_earlier(state, CareerSlot::Diy, contest, &names)?;
     set_slot(
         state,

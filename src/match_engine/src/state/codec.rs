@@ -110,7 +110,7 @@ impl MatchState {
         }
         // _breakCameraMode
         if tiers.contains(Tiers::SIM) {
-            out.write_u16_be(self.flow.break_camera_mode);
+            out.write_u16_be(self.flow.break_camera_mode.into());
         }
         // _extraTimeState
         if tiers.contains(Tiers::SIM) {
@@ -614,7 +614,7 @@ impl MatchState {
         }
         // _refState
         if tiers.contains(Tiers::SIM) {
-            out.write_u16_be(self.referee.ref_state);
+            out.write_u16_be(self.referee.ref_state.into());
         }
         // _refTimer
         if tiers.contains(Tiers::SIM) {
@@ -622,7 +622,7 @@ impl MatchState {
         }
         // _whichCard
         if tiers.contains(Tiers::SIM) {
-            out.write_u16_be(self.referee.which_card);
+            out.write_u16_be(self.referee.which_card.into());
         }
         // _bookedPlayer
         if tiers.contains(Tiers::SIM) {
@@ -838,7 +838,7 @@ impl MatchState {
         }
         // _subsState
         if tiers.contains(Tiers::SIM) {
-            out.write_u16_be(self.bench.subs_state);
+            out.write_u16_be(self.bench.subs_state.into());
         }
         // _goToSubsTimer
         if tiers.contains(Tiers::SIM) {
@@ -1038,7 +1038,7 @@ impl MatchState {
         }
         // _initialSubsState
         if tiers.contains(Tiers::SIM) {
-            out.write_u16_be(self.bench.initial_subs_state);
+            out.write_u16_be(self.bench.initial_subs_state.into());
         }
         // _selectedPlayerInSubs
         if tiers.contains(Tiers::SIM) {
@@ -1716,7 +1716,7 @@ impl MatchState {
         }
         // _breakCameraMode
         if tiers.contains(Tiers::SIM) {
-            state.flow.break_camera_mode = input.read_u16_be()?;
+            state.flow.break_camera_mode = input.read_u16_be()?.into();
         }
         // _extraTimeState
         if tiers.contains(Tiers::SIM) {
@@ -2218,7 +2218,7 @@ impl MatchState {
         }
         // _refState
         if tiers.contains(Tiers::SIM) {
-            state.referee.ref_state = input.read_u16_be()?;
+            state.referee.ref_state = input.read_u16_be()?.into();
         }
         // _refTimer
         if tiers.contains(Tiers::SIM) {
@@ -2226,7 +2226,7 @@ impl MatchState {
         }
         // _whichCard
         if tiers.contains(Tiers::SIM) {
-            state.referee.which_card = input.read_u16_be()?;
+            state.referee.which_card = input.read_u16_be()?.into();
         }
         // _bookedPlayer
         if tiers.contains(Tiers::SIM) {
@@ -2442,7 +2442,7 @@ impl MatchState {
         }
         // _subsState
         if tiers.contains(Tiers::SIM) {
-            state.bench.subs_state = input.read_u16_be()?;
+            state.bench.subs_state = input.read_u16_be()?.into();
         }
         // _goToSubsTimer
         if tiers.contains(Tiers::SIM) {
@@ -2642,7 +2642,7 @@ impl MatchState {
         }
         // _initialSubsState
         if tiers.contains(Tiers::SIM) {
-            state.bench.initial_subs_state = input.read_u16_be()?;
+            state.bench.initial_subs_state = input.read_u16_be()?.into();
         }
         // _selectedPlayerInSubs
         if tiers.contains(Tiers::SIM) {

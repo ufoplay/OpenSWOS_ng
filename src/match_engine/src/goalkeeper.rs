@@ -20,7 +20,7 @@ use super::rules::MatchRules;
 use super::shot_chance::{MEDIUM_DEFLECTION, REACH_FIRST, SHOT_CHANCE_WORDS, STRONG_DEFLECTION};
 use super::sound::play_kick_sample;
 use super::sprites::SpriteId;
-use super::state::MatchState;
+use super::state::{BreakStep, MatchState};
 
 /// How far in front of a goalkeeper the ball may be for him to dive.
 const IN_FRONT: i16 = -10;
@@ -107,9 +107,6 @@ const BOTTOM_HOLD_CAMERA: u16 = 0;
 
 /// See [`BOTTOM_HOLD_CAMERA`].
 const TOP_HOLD_CAMERA: u16 = 4;
-
-/// The break's camera mode as he holds it (`-1`).
-const HOLD_BREAK_CAMERA: u16 = 0xFFFF;
 
 /// The ball distance (squared) within which a goalkeeper jumps at his near speed.
 const NEAR_JUMP: i32 = 128;
@@ -325,7 +322,7 @@ fn break_for_the_keeper(
     team: Pointer<TeamSide>,
 ) -> Result<(), KeeperError> {
     let flow = &mut state.flow;
-    flow.break_camera_mode = HOLD_BREAK_CAMERA;
+    flow.break_camera_mode = BreakStep::None;
     flow.game_state_pl = PlayState::Stopped.word();
     state.ball.last_team_played_before_break = team;
     flow.stoppage_timer_total = 0;

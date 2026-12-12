@@ -322,7 +322,7 @@ fn check(case: Case) -> Result<(), TestCaseError> {
     let flow = &mut state.flow;
     flow.game_state_pl = play;
     flow.game_state = game;
-    flow.break_camera_mode = mode;
+    flow.break_camera_mode = mode.into();
     flow.stoppage_event_timer = event_timer;
     flow.stoppage_timer_active = active;
     flow.ball_out_of_game_timer = out_of_game;
@@ -358,8 +358,8 @@ fn check(case: Case) -> Result<(), TestCaseError> {
         held.reset_controls = i16::from(!reset);
     }
     state.bench.in_substitutes_menu = menu;
-    state.referee.which_card = card;
-    state.referee.ref_state = ref_state;
+    state.referee.which_card = card.into();
+    state.referee.ref_state = ref_state.into();
     state.camera.camera_coordinates_valid = u16::from(camera_still);
     state.camera.goal_camera_mode = u16::from(goal_camera);
     if still {

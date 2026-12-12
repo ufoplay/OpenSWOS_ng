@@ -8,6 +8,7 @@
 //! (`_diyCompetitionTablePtr`), so the league's end rebuilds none
 //! ([`rebuild_play_offs`](super::play_offs::rebuild_play_offs)); the session's holders say so.
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 use openswos_save_json_resource::SaveString;
 use thiserror::Error;
@@ -18,7 +19,7 @@ use super::from_record::{FromRecord, RecordStart};
 use super::match_stats::Game;
 use super::play_offs::{PlayOffsError, fill_play_offs};
 use super::retired_rows::HeldNames;
-use super::season_start::{CUP, SeasonStartError, SlotStart, StartPlay, retire_earlier, set_slot};
+use super::season_start::{SeasonStartError, SlotStart, StartPlay, retire_earlier, set_slot};
 use super::selection::Spec;
 use super::slots::{CareerSlot, SlotError};
 use super::state::{CareerState, CareerStateError};
@@ -84,7 +85,7 @@ pub fn write_slot_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     let start = resolved.start(pitch);
     let [long, short] = &cup.names;
     let names = HeldNames::of_pair(long, short);
-    retire_earlier(state, slot, (cup.comp_id, CUP), &names)?;
+    retire_earlier(state, slot, (cup.comp_id, CompetitionType::Cup), &names)?;
     set_slot(
         state,
         (&mut *competition, &mut *tournament),

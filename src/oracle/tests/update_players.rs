@@ -1148,8 +1148,8 @@ fn set_game(state: &mut MatchState, team: TeamSide, drawn: &Game) {
     }
     bench.in_substitutes_menu = u16::from(menu);
     state.referee.booked_player = pointer(booked, team);
-    state.referee.ref_state = ref_state;
-    state.referee.which_card = card;
+    state.referee.ref_state = ref_state.into();
+    state.referee.which_card = card.into();
     state.ball.winning_team_ptr = match winner {
         None => Pointer::Null,
         Some(ours) => Pointer::To(if ours { team } else { other(team) }),

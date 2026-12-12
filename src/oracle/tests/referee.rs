@@ -21,7 +21,7 @@ use openswos_core::match_engine::referee::{
 };
 use openswos_core::match_engine::rules::{MatchRules, SimView};
 use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
-use openswos_core::match_engine::state::{MatchState, Shape};
+use openswos_core::match_engine::state::{MatchState, RefereeState, Shape};
 use openswos_game_style::{Amiga50Hz, Dos70Hz, GameStyle};
 use openswos_math::Fixed;
 use openswos_oracle::Oracle;
@@ -36,9 +36,6 @@ const FOUL_EDGES: [u16; 4] = [335, 336, 449, 450];
 
 /// The referee's states: off, coming, waiting, about to book, booking, leaving.
 const REF_STATES: std::ops::RangeInclusive<u16> = 0..=5;
-
-/// The booking's state.
-const BOOKING: u16 = 4;
 
 /// The cards: yellow, red, a second yellow.
 const CARDS: std::ops::RangeInclusive<u16> = 0..=3;
@@ -158,8 +155,8 @@ proptest! {
         let mut oracle = Oracle::lock();
         let mut state = random_state(&mut oracle, seed, Shape::default());
         shown(&mut state, &visible);
-        state.referee.ref_state = ref_state;
-        state.referee.which_card = which_card;
+        state.referee.ref_state = ref_state.into();
+        state.referee.which_card = which_card.into();
         state.flow.game_state_pl = play;
         let referee = &mut state.sprites[SpriteId::Referee];
         referee.visible = i16::from(referee_shown);
@@ -203,8 +200,8 @@ proptest! {
         let mut oracle = Oracle::lock();
         let mut state = random_state(&mut oracle, seed, Shape::default());
         teams_of_the_game(&mut state, &numbers);
-        state.referee.which_card = which_card;
-        state.referee.ref_state = if booking { BOOKING } else { 1 };
+        state.referee.which_card = which_card.into();
+        state.referee.ref_state = if booking { RefereeState::Booking } else { RefereeState::Incoming };
         state.referee.booked_player = Pointer::To(booked);
         state.referee.ref_timer = timer;
         state.clock.last_frame_ticks = ticks;

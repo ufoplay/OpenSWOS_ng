@@ -30,7 +30,7 @@ use super::player_sprites::{Faces, FacesError};
 use super::portable::{Pointer, TeamSide};
 use super::records::TeamInfo;
 use super::rules::MatchRules;
-use super::state::MatchState;
+use super::state::{BenchMenu, CardShown, MatchState, RefereeState};
 
 /// The bench's menu open (`_inSubstitutesMenu`'s 30).
 const MENU_OPEN: u16 = 30;
@@ -46,25 +46,6 @@ const TAP_TIMEOUT: u16 = 15;
 
 /// The taps that call the bench.
 const TAPS: u16 = 2;
-
-/// The menu's states: the bench, choosing whom to take off, the formation, a sending off's
-/// (never reached), the players' marking and swaps, a world's opponent's squad.
-const BENCH: u16 = 0;
-
-/// See [`BENCH`].
-const SUBSTITUTING: u16 = 1;
-
-/// See [`BENCH`].
-const FORMATION: u16 = 2;
-
-/// See [`BENCH`].
-const SENDING_OFF: u16 = 3;
-
-/// See [`BENCH`].
-const MARKING: u16 = 4;
-
-/// See [`BENCH`].
-const OPPONENT: u16 = 5;
 
 /// The stick's directions the menu reads: up, right, down, left.
 const UP: u16 = 0;
@@ -253,7 +234,7 @@ impl Bench<'_> {
         }
         // Faithful to the original: `_injuriesForever` never set, folded.
         if self.state.bench.substitute_in_progress != 0
-            || self.state.referee.ref_state != 0
+            || self.state.referee.ref_state != RefereeState::Off
             || self.state.flow.stats_timer != 0
         {
             return Ok(());
@@ -302,7 +283,7 @@ impl Bench<'_> {
         let flow = &self.state.flow;
         let game = flow.game_state;
         flow.game_state_pl == PlayState::InProgress.word()
-            || self.state.referee.which_card != 0
+            || self.state.referee.which_card != CardShown::None
             || self.state.penalties.playing_penalties != 0
             || (word(GameState::StartingGame)..=word(GameState::GameEnded)).contains(&game)
     }
@@ -401,7 +382,7 @@ impl Bench<'_> {
         bench.bench_team = Pointer::To(team);
         bench.bench_team_game = Pointer::To(game);
         bench.pl_to_be_substituted_pos = NO_DIRECTION;
-        bench.subs_state = BENCH;
+        bench.subs_state = BenchMenu::Bench;
         bench.bench_player_index = 0;
         bench.subs_block_fire = 1;
         bench.subs_block_directions = 1;
@@ -464,7 +445,7 @@ impl Bench<'_> {
             && bench.subs_block_directions != 0
             && direction == bench.subs_prev_direction
         {
-            if bench.subs_state == BENCH {
+            if bench.subs_state == BenchMenu::Bench {
                 return Ok(());
             }
             if bench.subs_prev_direction != UP && bench.subs_prev_direction != DOWN {

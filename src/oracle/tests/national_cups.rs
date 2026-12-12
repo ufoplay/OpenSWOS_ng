@@ -13,6 +13,7 @@
 use std::sync::LazyLock;
 
 use openswos_core::World;
+use openswos_core::competition::codes::GameKind;
 use openswos_core::competition::cup::CupHooks;
 use openswos_core::competition::national_cups::{
     CareerClub, CountryClubs, CupSeason, CupsState, NationalCup, NationalCupHooks, enter,
@@ -33,9 +34,6 @@ const GLOBALS: usize = 2560;
 
 /// A country's slots.
 const SLOTS: usize = 512;
-
-/// The career's game type (`_gameType` 4).
-const CAREER_GAME: u16 = 4;
 
 /// World 2026-27's cups.
 const CUPS: usize = 101;
@@ -201,7 +199,11 @@ fn alike(case: &Case) -> Result<(), TestCaseError> {
     let career = CareerClub {
         word: career_word,
         division: case.career.1,
-        game: if case.career.2 { CAREER_GAME } else { 0 },
+        game: if case.career.2 {
+            GameKind::Career
+        } else {
+            GameKind::None
+        },
     };
     let (ours, theirs) = state_of(case, cup);
     let setup = CupsSetup {
@@ -209,7 +211,7 @@ fn alike(case: &Case) -> Result<(), TestCaseError> {
         real: cups.iter().map(|cup| cup.real.clone()).collect(),
         listed: Vec::new(),
         table: case.moves.clone(),
-        career: (career.word, career.division, career.game),
+        career: (career.word, career.division, career.game.into()),
     };
     let clubs = CountryClubs {
         groups: world.league_groups(country),

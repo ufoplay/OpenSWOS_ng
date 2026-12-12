@@ -11,7 +11,7 @@ use super::game_types::{GameState, PlayState};
 use super::portable::{Pointer, TeamSide};
 use super::rules::{MatchRules, SCREEN_HEIGHT, SCREEN_WIDTH, SimView};
 use super::sprites::SpriteId;
-use super::state::MatchState;
+use super::state::{CardShown, MatchState};
 
 /// The pitch's width in pixels (`0x2A0`).
 pub(super) const PITCH_WIDTH: i16 = 0x2A0;
@@ -314,7 +314,7 @@ fn bench_aim(state: &MatchState, view: SimView) -> Aim {
 /// the play.
 fn aim(state: &mut MatchState, view: SimView) -> Result<Aim, CameraError> {
     let flow = &state.flow;
-    if state.referee.which_card != 0 {
+    if state.referee.which_card != CardShown::None {
         let Pointer::To(booked) = state.referee.booked_player else {
             return Err(CameraError::NoTarget);
         };
@@ -565,7 +565,7 @@ mod tests {
         let rules = MatchRules::default();
         let mut state = in_play(100, 300, 0, 0);
         state.camera.camera_xvelocity = 9;
-        state.referee.which_card = 1;
+        state.referee.which_card = CardShown::Yellow;
         assert_eq!(
             move_camera(&mut state, &rules, &Amiga50Hz),
             Err(CameraError::NoTarget)
@@ -574,7 +574,7 @@ mod tests {
         assert_eq!(move_camera(&mut state, &rules, &Amiga50Hz), Ok(()));
         assert_eq!(state.camera.camera_xvelocity, 0);
         assert_eq!(state.camera.camera_x.whole(), 96, "towards the margin, 37");
-        state.referee.which_card = 0;
+        state.referee.which_card = CardShown::None;
         state.penalties.playing_penalties = 1;
         state.animation.show_fans_counter = 1;
         assert_eq!(move_camera(&mut state, &rules, &Amiga50Hz), Ok(()));

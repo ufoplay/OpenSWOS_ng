@@ -6,6 +6,7 @@
 // results must be bit-exact on every platform.
 #![deny(clippy::float_arithmetic)]
 
+pub mod codes;
 pub mod conti;
 pub mod cup;
 pub mod draw;

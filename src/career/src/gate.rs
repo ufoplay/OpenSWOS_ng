@@ -7,7 +7,10 @@
 
 use thiserror::Error;
 
+use super::slots::CareerSlot;
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_competition::codes::Groups;
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_math::{PERCENT, THOUSAND, low_half, low_word};
 
 use super::finances::{WorldMoney, clamp_balance, clear_overdraft_if_recovered};
@@ -18,27 +21,6 @@ use openswos_competition::running::RunningCompetition;
 use openswos_competition::tournament::TournamentState;
 use openswos_competition::value::{Prices, average_price};
 use openswos_sim::MatchTeam;
-
-/// A competition's type word a league's match carries (`compSlot`'s word).
-const LEAGUE: i16 = 0;
-
-/// A cup's.
-const CUP: i16 = 1;
-
-/// A cup's, or a world's state championship's when it has groups.
-const SECOND_CUP: i16 = 2;
-
-/// A tournament's.
-const TOURNAMENT: i16 = 3;
-
-/// A cup's, its competition's type unchecked.
-const FOURTH_CUP: i16 = 4;
-
-/// A competition's type: a league (`competitionType`).
-const LEAGUE_TYPE: i16 = 0;
-
-/// A competition's type: a cup.
-const CUP_TYPE: i16 = 1;
 
 /// A stage's or a round's legs when it plays two.
 const TWO_LEGS: u16 = 2;
@@ -173,11 +155,14 @@ pub fn match_money(
         return Ok(GateTrace::default());
     }
     let competition = played.competition;
-    let kind = i16::from_le_bytes([competition.comp_slot(), competition.slot_id()]);
-    let groups = competition.has_groups() != 0;
+    let word = i16::from_le_bytes([competition.comp_slot(), competition.slot_id()]);
+    let slot = u8::try_from(word)
+        .ok()
+        .and_then(|index| CareerSlot::try_from(index).ok());
+    let groups = competition.has_groups() != Groups::None;
     let mut trace = GateTrace::default();
-    let (factor, paid, league_gate) = match kind {
-        LEAGUE => {
+    let (factor, paid, league_gate) = match slot {
+        Some(CareerSlot::Primary) => {
             let factor = league_factor(state, params, played)?;
             if groups {
                 (
@@ -186,7 +171,7 @@ pub fn match_money(
                     false,
                 )
             } else {
-                if competition.competition_type() != LEAGUE_TYPE {
+                if competition.kind() != Some(CompetitionType::League) {
                     return Err(GateError::Halt(NOT_A_LEAGUE_HALT));
                 }
                 let (index, gate) = league_gate(state, competition, factor)?;
@@ -197,17 +182,17 @@ pub fn match_money(
                 (u32::from(gate.cast_unsigned()), true, true)
             }
         }
-        SECOND_CUP if groups => tournament_gate(state, params, played)?,
-        CUP | SECOND_CUP | FOURTH_CUP => {
+        Some(CareerSlot::Tertiary) if groups => tournament_gate(state, params, played)?,
+        Some(slot @ (CareerSlot::Secondary | CareerSlot::Tertiary | CareerSlot::Diy)) => {
             let factor = cup_factor(state, params, played)?;
-            if kind != FOURTH_CUP && competition.competition_type() != CUP_TYPE {
+            if slot != CareerSlot::Diy && competition.kind() != Some(CompetitionType::Cup) {
                 return Err(GateError::Halt(NOT_A_CUP_HALT));
             }
             cup_round(competition, factor, &LEAGUE_ROUND_PERCENTS)?
         }
-        TOURNAMENT => tournament_gate(state, params, played)?,
-        _ => {
-            let low = kind.to_le_bytes()[0];
+        Some(CareerSlot::EuroCups) => tournament_gate(state, params, played)?,
+        None => {
+            let low = word.to_le_bytes()[0];
             return Err(GateError::Halt(UNKNOWN_TYPE_HALT | u16::from(low)));
         }
     };
@@ -267,11 +252,11 @@ fn tournament_gate(
 ) -> Result<(u32, bool, bool), GateError> {
     let competition = played.competition;
     let factor = cup_factor(state, params, played)?;
-    if competition.has_groups() == 0 {
-        return match competition.competition_type() {
-            LEAGUE_TYPE => Ok((factor, true, false)),
-            CUP_TYPE => cup_round(competition, factor, &CUP_ROUND_PERCENTS),
-            _ => Err(GateError::Halt(NEITHER_HALT)),
+    if competition.has_groups() == Groups::None {
+        return match competition.kind() {
+            Some(CompetitionType::League) => Ok((factor, true, false)),
+            Some(CompetitionType::Cup) => cup_round(competition, factor, &CUP_ROUND_PERCENTS),
+            Some(CompetitionType::Tournament) | None => Err(GateError::Halt(NEITHER_HALT)),
         };
     }
     let tournament = played.tournament;
@@ -497,12 +482,10 @@ mod tests {
         }
     }
 
-    fn cup(kind: i16, legs: u16) -> RunningCompetition {
+    fn cup(slot: CareerSlot, legs: u16) -> RunningCompetition {
         let mut competition = RunningCompetition::default();
-        let [low, high] = kind.to_le_bytes();
-        competition.set_comp_slot(low);
-        competition.set_slot_id(high);
-        competition.set_competition_type(CUP_TYPE);
+        competition.set_comp_slot(slot.index());
+        competition.set_kind(CompetitionType::Cup);
         competition.set_num_rounds(3);
         competition.set_current_round_index(2);
         competition.set_cup_round_legs(2, legs);
@@ -528,7 +511,7 @@ mod tests {
     fn a_cup_final_s_home_gate_is_paid_twice() {
         let opponent = MatchTeam::selected(&[0; openswos_sim::RECORD_LEN]);
         let mut state = state();
-        let competition = cup(CUP, TWO_LEGS);
+        let competition = cup(CareerSlot::Secondary, TWO_LEGS);
         money(
             &mut state,
             &competition,
@@ -552,7 +535,7 @@ mod tests {
     fn an_away_gate_is_none_and_a_first_leg_s_the_factor() {
         let opponent = MatchTeam::selected(&[0; openswos_sim::RECORD_LEN]);
         let mut state = state();
-        let competition = cup(CUP, TWO_LEGS);
+        let competition = cup(CareerSlot::Secondary, TWO_LEGS);
         money(
             &mut state,
             &competition,
@@ -561,7 +544,7 @@ mod tests {
         .expect("away");
         assert_eq!(state.scalars.gate_receipts, 0);
         assert_eq!(state.season.match_receipts, 0);
-        let competition = cup(FOURTH_CUP, 1);
+        let competition = cup(CareerSlot::Diy, 1);
         money(
             &mut state,
             &competition,
@@ -577,7 +560,7 @@ mod tests {
         let mut state = state();
         state.scalars.is_national_selector = 1;
         let before = state.clone();
-        let competition = cup(0x77, TWO_LEGS);
+        let competition = cup(CareerSlot::Secondary, TWO_LEGS);
         assert_eq!(
             money(&mut state, &competition, (Side::Club, Side::Club)),
             Ok(GateTrace::default())
@@ -588,27 +571,33 @@ mod tests {
     #[test]
     fn upstream_s_halts_are_its_reasons() {
         let mut state = state();
-        let competition = cup(0x177, TWO_LEGS);
+        let mut competition = cup(CareerSlot::Secondary, TWO_LEGS);
+        competition.set_comp_slot(0x77);
+        competition.set_slot_id(1);
         assert_eq!(
             money(&mut state, &competition, (Side::Club, Side::Club)),
             Err(GateError::Halt(0x9277)),
             "an unknown type, its low byte"
         );
         state.scalars.team_value_divisor = 0;
-        let competition = cup(CUP, TWO_LEGS);
+        let competition = cup(CareerSlot::Secondary, TWO_LEGS);
         assert_eq!(
             money(&mut state, &competition, (Side::Club, Side::Club)),
             Err(GateError::Halt(FACTOR_HALT)),
             "a zero divisor"
         );
         assert_eq!(
-            money(&mut state, &cup(CUP, TWO_LEGS), (Side::Club, Side::Club)),
+            money(
+                &mut state,
+                &cup(CareerSlot::Secondary, TWO_LEGS),
+                (Side::Club, Side::Club)
+            ),
             Err(GateError::Halt(FACTOR_HALT)),
             "the club on both sides: past a word"
         );
         state.scalars.team_value_divisor = 10;
-        let mut competition = cup(CUP, TWO_LEGS);
-        competition.set_competition_type(LEAGUE_TYPE);
+        let mut competition = cup(CareerSlot::Secondary, TWO_LEGS);
+        competition.set_kind(CompetitionType::League);
         let opponent = MatchTeam::selected(&[0; openswos_sim::RECORD_LEN]);
         assert_eq!(
             money(

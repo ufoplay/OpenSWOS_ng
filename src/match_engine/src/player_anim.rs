@@ -11,7 +11,7 @@ use super::game_types::{PlayState, PlayerState};
 use super::ids::AnimTable;
 use super::portable::{FrameRef, Pointer};
 use super::sprites::{SpriteId, TEAM_PLAYERS};
-use super::state::MatchState;
+use super::state::{BreakStep, MatchState};
 
 /// A frame-index word that sends the animation back to its first frame (`-999`).
 const RESTART: i16 = -999;
@@ -57,9 +57,6 @@ const SLOT_MASK: u16 = u16::MAX >> 2;
 
 /// A frame index or counter before the first frame (`0xFFFF`).
 const BEFORE_FIRST_FRAME: i16 = -1;
-
-/// `_breakCameraMode` while the players walk to their places in a break.
-const WALKING_TO_PLACES: u16 = 3;
 
 /// A player's arrival at his place in a break: on his way, arrived.
 const ON_HIS_WAY: i16 = 2;
@@ -281,7 +278,7 @@ pub(crate) fn step_axis(position: &mut Fixed, delta: &mut Fixed, dest: i16) {
 fn move_player(state: &mut MatchState, player: SpriteId) -> Result<(), AnimError> {
     let shown = state.sprites[player].on_screen != 0 || sprite_anim_visible(state, player);
     let in_play = PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress);
-    let walking = state.flow.break_camera_mode == WALKING_TO_PLACES;
+    let walking = state.flow.break_camera_mode == BreakStep::WaitForPlayers;
     let sprite = &mut state.sprites[player];
     step_axis(&mut sprite.x, &mut sprite.delta_x, sprite.dest_x);
     step_axis(&mut sprite.y, &mut sprite.delta_y, sprite.dest_y);
@@ -451,7 +448,7 @@ mod tests {
     fn a_player_stops_at_his_destination_and_stands() {
         let mut state = facing(SpriteId::Team1Player5, 0);
         state.flow.game_state_pl = PlayState::Stopped.word();
-        state.flow.break_camera_mode = WALKING_TO_PLACES;
+        state.flow.break_camera_mode = BreakStep::WaitForPlayers;
         let sprite = &mut state.sprites[SpriteId::Team1Player5];
         sprite.x = Fixed::from_parts(10, 0x8000);
         sprite.delta_x = Fixed::from_parts(2, 0);

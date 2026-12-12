@@ -14,13 +14,13 @@
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_competition::codes::GameKind;
 use openswos_team_resource::PLAYER_NAME_LEN;
 use openswos_team_resource::layout::{player_at, team_at};
 
 use super::match_stats::Game;
 use super::params::CareerParams;
 use super::state::{CareerState, MARKET_PLAYER_LEN};
-use super::world_components::CAREER_GAME;
 use openswos_sim::{PLAYER_LEN, PLAYERS, RECORD_LEN};
 
 /// A pool record's offsets: his team's number (its country first), his place in it, the view's
@@ -249,7 +249,7 @@ pub fn patch_pooled(state: &CareerState, record: &mut [u8; RECORD_LEN]) -> Resul
     if !lacks_changes(state, record)? {
         return Ok(());
     }
-    let game = if state.scalars.game_type == CAREER_GAME {
+    let game = if GameKind::from(state.scalars.game_type) == GameKind::Career {
         Game::Career
     } else {
         Game::Season
@@ -483,7 +483,7 @@ mod tests {
     #[test]
     fn a_record_lacks_the_changes_when_a_pool_player_of_its_team_is_not_in_it() {
         let mut state = career();
-        state.scalars.game_type = CAREER_GAME;
+        state.scalars.game_type = GameKind::Career.into();
         let mut bought = player(0);
         bought[player_at::NAME..player_at::NAME + 7].copy_from_slice(b"CAMARDA");
         add_pool_player(&mut state, (OTHER, 9), &bought).expect("added");
@@ -512,7 +512,7 @@ mod tests {
             Ok(false),
             "none of its team"
         );
-        state.scalars.game_type = CAREER_GAME + 1;
+        state.scalars.game_type = GameKind::Season.into();
         let mut season = team(OTHER);
         patch_pooled(&state, &mut season).expect("none");
         assert_eq!(season, team(OTHER), "a season's game patches none");

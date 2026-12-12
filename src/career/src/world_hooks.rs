@@ -8,6 +8,7 @@
 //! (`WorldEurope_`: no tie of one country's clubs).
 
 use openswos_common::TeamFileNumber;
+use openswos_competition::codes::GameKind;
 use openswos_rng::Rng;
 use thiserror::Error;
 
@@ -29,9 +30,6 @@ use openswos_competition::team_pool::TeamPools;
 use openswos_competition::uefa_coef::CoefWorld;
 use openswos_competition::world_playoff::{ContestHooks, PlayOff, TitleDecided};
 use openswos_world::World;
-
-/// A club's career (upstream `_gameType` 4, `GAME_TYPE_CAREER`).
-const CAREER_GAME: u16 = 4;
 
 /// A cup's teams the level cup looks a club's place up in (`cupTeamIds[64]`).
 const CUP_TEAMS: usize = 64;
@@ -102,7 +100,8 @@ pub(crate) fn slot_cups_career(career: &CareerState) -> SlotCupsCareer {
     let scalars = &career.scalars;
     SlotCupsCareer {
         club: scalars.sel_team_number,
-        plays: scalars.game_type == CAREER_GAME && scalars.is_national_selector == 0,
+        plays: GameKind::from(scalars.game_type) == GameKind::Career
+            && scalars.is_national_selector == 0,
         seasons: career.world.cups.seasons,
         world_playoff: career.world.play_off.kind.is_some(),
     }
@@ -203,7 +202,7 @@ impl<X> CareerCupHooks for WorldComponents<'_, X> {
     ) {
         CupHooks::cup_made(&mut self.national_cups(career), competition, rng);
         if let Some(cups) = self.knockout_cups() {
-            cups.draw_made(competition, career.scalars.game_type);
+            cups.draw_made(competition, career.scalars.game_type.into());
         }
     }
 
@@ -276,7 +275,7 @@ impl<X> CareerCupHooks for WorldComponents<'_, X> {
         CupHooks::round_arranged(&mut self.national_cups(career), competition);
         self.level_cup_round(career, competition);
         if let Some(cups) = self.knockout_cups() {
-            cups.round_played(competition, career.scalars.game_type);
+            cups.round_played(competition, career.scalars.game_type.into());
         }
     }
 
@@ -288,7 +287,7 @@ impl<X> CareerCupHooks for WorldComponents<'_, X> {
     /// Upstream `UefaPrize_CupWon`: the career club's prize for the cup won, in a world of the
     /// prizes.
     fn cup_won(&mut self, career: &mut CareerState, competition: &RunningCompetition, winner: u16) {
-        let game_type = career.scalars.game_type;
+        let game_type = career.scalars.game_type.into();
         let Some(prizes) = prizes(self.world, &career.world.coefficients, game_type) else {
             return;
         };

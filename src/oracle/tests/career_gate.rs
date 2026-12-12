@@ -174,7 +174,7 @@ fn competition(bytes: &[u8], shape: &Shape, club: u16) -> RunningCompetition {
     competition.set_comp_slot(low);
     competition.set_slot_id(high);
     competition.set_competition_type(shape.competition_type);
-    competition.set_has_groups(shape.groups);
+    competition.set_has_groups(shape.groups.into());
     competition.set_num_teams(shape.teams);
     competition.set_num_rounds(shape.rounds);
     competition.set_current_round_index(shape.round);

@@ -21,6 +21,7 @@ pub use play::{
 };
 pub(super) use play::{CAREER_CLUB, keep_progress, place_row};
 
+use crate::codes::Groups;
 use openswos_competitions_json_resource::{CompetitionType, Cup, League};
 use openswos_math::low_word;
 use openswos_rng::Rng;
@@ -288,7 +289,7 @@ pub fn start_division(
 /// The reset (upstream `DIY_InitCompetitionDefaults`): a DIY league's defaults, the name
 /// `default_name`, the table's lines cleared (their teams kept), the places in order.
 pub(super) fn reset(competition: &mut RunningCompetition, default_name: &[u8]) {
-    competition.set_competition_type(0);
+    competition.set_kind(CompetitionType::League);
     competition.set_comp_slot(0);
     competition.set_slot_id(0);
     competition.set_is_active(0);
@@ -301,7 +302,7 @@ pub(super) fn reset(competition: &mut RunningCompetition, default_name: &[u8]) {
     competition.set_slot_state_b(common::SLOT_STATE_B);
     competition.set_slot_state_c(common::SLOT_STATE_C);
     competition.set_comp_id(common::COMP_ID);
-    competition.set_has_groups(0);
+    competition.set_has_groups(Groups::None);
     copy_string(competition, default_name);
     competition.set_start_month(common::START_MONTH);
     competition.set_end_month(common::END_MONTH);

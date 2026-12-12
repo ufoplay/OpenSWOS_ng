@@ -1116,7 +1116,7 @@ proptest! {
         competition.set_group_section_flag(replay);
         competition.set_second_leg_counter(undecided);
         competition.set_current_round_index(round);
-        competition.set_has_groups(has_groups);
+        competition.set_has_groups(has_groups.into());
         let image = *competition.image();
         let next = next_round(&mut competition, &mut NoComponents);
         prop_assume!(next.is_ok(), "{:?}", next);

@@ -49,19 +49,13 @@ macro_rules! assert_header {
             c.slot_states
         );
         prop_assert_eq!(
-            (
-                ours.match_started(),
-                ours.career_team_involved(),
-                ours.has_groups(),
-                ours.menu_state()
-            ),
-            (
-                c.match_started,
-                c.career_team_involved,
-                c.has_groups,
-                c.menu_state
-            )
+            (ours.match_started(), ours.career_team_involved()),
+            (c.match_started, c.career_team_involved)
         );
+        // `hasGroups` and `menuState`, which a tournament uses for its managed teams and its
+        // stages' meetings.
+        let [groups, menu] = [c.has_groups, c.menu_state].map(i16::to_le_bytes);
+        prop_assert_eq!(&ours.image()[76..80], &[groups, menu].concat()[..]);
         prop_assert_eq!(
             (ours.round_iterator(), ours.num_teams_in_stage()),
             (c.round_iterator, c.num_teams_in_stage)

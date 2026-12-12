@@ -10,6 +10,7 @@
 //! ([`league_phase`](crate::league_phase), `LeaguePhase_StageStart`,
 //! `LeaguePhase_KnockoutDraw`, M5 #9b6b).
 
+use crate::codes::Groups;
 use openswos_math::low_word;
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
@@ -209,11 +210,11 @@ fn group_stage(
     }
     let months = stage_months(state, stage)?;
     league::reset(competition, rules.reset_names.league);
-    competition.set_has_groups(1);
+    competition.set_has_groups(Groups::Stage);
     competition.set_match_started(state.match_started());
     competition.set_career_team_involved(state.career_team_involved());
     copy_string(competition, &state.name());
-    competition.set_menu_state(state.round_complete());
+    competition.set_menu_state(state.round_complete().into());
     competition.set_round_iterator(state.total_matches_in_round());
     competition.set_comp_slot(state.comp_slot());
     competition.set_slot_id(state.slot_id());
@@ -271,7 +272,7 @@ fn knockout_stage(
     }
     let months = stage_months(state, stage)?;
     cup::reset(competition, rules.reset_names.cup);
-    competition.set_has_groups(1);
+    competition.set_has_groups(Groups::Stage);
     competition.set_match_started(state.match_started());
     competition.set_career_team_involved(state.career_team_involved());
     copy_string(competition, &state.name());
@@ -292,9 +293,9 @@ fn knockout_stage(
     }
     competition.set_start_month(state.slot_month(stage, 0).cast_signed());
     cup::bracket(competition, teams)?;
-    competition.set_round_iterator(state.has_groups());
+    competition.set_round_iterator(state.managed_teams());
     copy_settings(state, competition);
-    competition.set_play_each_team(state.menu_state());
+    competition.set_play_each_team(state.stage_meetings());
     competition.set_min_substitutes(state.round_iterator().cast_unsigned());
     competition.set_points_for_win(state.num_teams_in_stage().cast_unsigned());
     competition.set_total_matches(state.slot_matches(stage));
@@ -565,7 +566,7 @@ fn knockout_draw(
             not_computer += 1;
         }
     }
-    state.set_has_groups(not_computer);
+    state.set_managed_teams(not_computer);
     Ok(())
 }
 

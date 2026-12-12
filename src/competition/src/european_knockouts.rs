@@ -4,15 +4,13 @@
 //! make it, hold no tie of two clubs of one country where a swap of away clubs can avoid it
 //! (the UEFA rule of the time: the SWOS 96/97 Mod 3.0's `w_fixpairs`).
 
+use crate::codes::GameKind;
 use openswos_world_rules_resource::KNOCKOUT_CUPS;
 
 use super::running::RunningCompetition;
 
 /// The passes a round's ties are mended in at most (`fix_pairs`' 4).
 const PASSES: usize = 4;
-
-/// A club's career (upstream `_gameType` 4, `GAME_TYPE_CAREER`).
-const CAREER_GAME: u16 = 4;
 
 /// A classic world's knockout cups, as their hooks read the world.
 #[derive(Debug, Clone, Copy)]
@@ -26,13 +24,13 @@ pub struct KnockoutCups<F> {
 
 impl<F: Fn(u8) -> u8> KnockoutCups<F> {
     /// Whether `competition` is one of the cups played in a career (`euro_knockout`).
-    fn plays(&self, competition: &RunningCompetition, game_type: u16) -> bool {
-        game_type == CAREER_GAME && self.comp_ids.contains(&competition.comp_id())
+    fn plays(&self, competition: &RunningCompetition, game_type: GameKind) -> bool {
+        game_type == GameKind::Career && self.comp_ids.contains(&competition.comp_id())
     }
 
     /// A cup's draw made (`WorldEurope_DrawMade`, after `InitDIYCupFromRecord`'s draw): a
     /// knockout cup's first round's ties mended, in a game of type `game_type`.
-    pub fn draw_made(&self, competition: &mut RunningCompetition, game_type: u16) {
+    pub fn draw_made(&self, competition: &mut RunningCompetition, game_type: GameKind) {
         if self.plays(competition, game_type) {
             let ties = i32::from(competition.match_pairs_per_round());
             fix_pairs(competition, ties, &self.file_country);
@@ -42,7 +40,7 @@ impl<F: Fn(u8) -> u8> KnockoutCups<F> {
     /// A cup's next round arranged (`WorldEurope_RoundPlayed`, after `CupD_ArrangeNextRound`):
     /// after a knockout cup's first round, its winners' ties, two by two the second round's
     /// (half the first round's ties), mended, in a game of type `game_type`.
-    pub fn round_played(&self, competition: &mut RunningCompetition, game_type: u16) {
+    pub fn round_played(&self, competition: &mut RunningCompetition, game_type: GameKind) {
         if self.plays(competition, game_type) && competition.current_round_index() == 0 {
             let ties = i32::from(competition.match_pairs_per_round()) / 2;
             fix_pairs(competition, ties, &self.file_country);
@@ -132,7 +130,7 @@ mod tests {
     #[test]
     fn a_same_country_tie_swaps_its_away_club_with_another_tie_s() {
         let mut competition = cup(1, &[8, 8, 14, 20], 0);
-        knockouts().draw_made(&mut competition, CAREER_GAME);
+        knockouts().draw_made(&mut competition, GameKind::Career);
         assert_eq!(grid_files(&competition, 4), [8, 20, 14, 8]);
     }
 
@@ -140,7 +138,7 @@ mod tests {
     fn a_tie_whose_swap_would_make_another_keeps_looking() {
         // The second tie's home club is English: swapping with it would pair two English clubs.
         let mut competition = cup(0, &[8, 8, 8, 14, 20, 21], 0);
-        knockouts().draw_made(&mut competition, CAREER_GAME);
+        knockouts().draw_made(&mut competition, GameKind::Career);
         assert_eq!(grid_files(&competition, 6), [8, 21, 8, 14, 20, 8]);
     }
 
@@ -151,13 +149,13 @@ mod tests {
             comp_ids: [0, 1, 2],
             file_country: |file| if file == 108 { 8 } else { file },
         };
-        knockouts.draw_made(&mut competition, CAREER_GAME);
+        knockouts.draw_made(&mut competition, GameKind::Career);
         assert_eq!(grid_files(&competition, 4), [8, 20, 14, 108]);
     }
 
     #[test]
     fn only_a_career_s_knockout_cup_is_mended() {
-        for (comp_id, game_type) in [(3, CAREER_GAME), (0, 0)] {
+        for (comp_id, game_type) in [(3, GameKind::Career), (0, GameKind::None)] {
             let mut competition = cup(comp_id, &[8, 8, 14, 20], 0);
             knockouts().draw_made(&mut competition, game_type);
             assert_eq!(grid_files(&competition, 4), [8, 8, 14, 20]);
@@ -168,17 +166,17 @@ mod tests {
     fn the_second_round_is_mended_after_the_first_only() {
         // The first round's 4 ties: the second's 2, its winners two by two in the grid.
         let mut competition = cup(1, &[8, 8, 14, 20, 0, 0, 0, 0], 0);
-        knockouts().round_played(&mut competition, CAREER_GAME);
+        knockouts().round_played(&mut competition, GameKind::Career);
         assert_eq!(grid_files(&competition, 4), [8, 20, 14, 8]);
         let mut later = cup(1, &[8, 8, 14, 20, 0, 0, 0, 0], 1);
-        knockouts().round_played(&mut later, CAREER_GAME);
+        knockouts().round_played(&mut later, GameKind::Career);
         assert_eq!(grid_files(&later, 4), [8, 8, 14, 20]);
     }
 
     #[test]
     fn ties_that_cannot_be_mended_stay_after_four_passes() {
         let mut competition = cup(0, &[8, 8, 8, 8], 0);
-        knockouts().draw_made(&mut competition, CAREER_GAME);
+        knockouts().draw_made(&mut competition, GameKind::Career);
         assert_eq!(grid_files(&competition, 4), [8, 8, 8, 8]);
     }
 }

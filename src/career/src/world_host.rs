@@ -6,6 +6,7 @@
 //! it.
 
 use openswos_common::TeamFileNumber;
+use openswos_competition::codes::GameKind;
 
 use super::cup_record::{HeardMatch, MatchContest};
 use super::state::{CareerState, WorldParts};
@@ -21,9 +22,6 @@ use openswos_competition::tournament::TournamentState;
 use openswos_competition::uefa_coef::Coefficients;
 use openswos_world::World;
 
-/// A club's career (upstream `_gameType` 4, `GAME_TYPE_CAREER`).
-const CAREER_GAME: u16 = 4;
-
 /// The Champions League's place among the European cups' title holders
 /// (`_euroCupTitleHolderTeamId`, the first).
 const CHAMPIONS_LEAGUE: usize = 0;
@@ -33,13 +31,13 @@ const CHAMPIONS_LEAGUE: usize = 0;
 pub(crate) fn prizes<'w>(
     world: &'w World,
     coefficients: &'w Coefficients,
-    game_type: u16,
+    game_type: GameKind,
 ) -> Option<Prizes<'w>> {
     Some(Prizes {
         finance: world.finance()?,
         world: coef_world(world),
         coefficients,
-        career: game_type == CAREER_GAME,
+        career: game_type == GameKind::Career,
     })
 }
 
@@ -111,14 +109,18 @@ impl<X> CareerPhaseHost for WorldComponents<'_, X> {
     /// Upstream `UefaPrize_On`'s career club.
     fn prized_club(&self, career: &CareerState) -> Option<u16> {
         let world = &career.world;
-        prizes(self.world, &world.coefficients, career.scalars.game_type)
-            .filter(|prizes| prizes.on(&world.money.prizes))
-            .map(|_| career.scalars.sel_team_number)
+        prizes(
+            self.world,
+            &world.coefficients,
+            career.scalars.game_type.into(),
+        )
+        .filter(|prizes| prizes.on(&world.money.prizes))
+        .map(|_| career.scalars.sel_team_number)
     }
 
     /// Upstream `UefaPrize_Result`.
     fn career_result(&mut self, career: &mut CareerState, result: CareerResult<'_>) {
-        let game_type = career.scalars.game_type;
+        let game_type = career.scalars.game_type.into();
         if let Some(prizes) = prizes(self.world, &career.world.coefficients, game_type) {
             prizes.result(
                 (&mut career.world.money.prizes, &mut career.scalars),
@@ -138,7 +140,7 @@ impl<X> CareerPhaseHost for WorldComponents<'_, X> {
             .world
             .coefficients
             .phase_end(&coef_world(self.world), competition, order);
-        let game_type = career.scalars.game_type;
+        let game_type = career.scalars.game_type.into();
         if let Some(prizes) = prizes(self.world, &career.world.coefficients, game_type) {
             prizes.phase_end(
                 (&mut career.world.money.prizes, &mut career.scalars),
@@ -167,7 +169,7 @@ impl<X> CareerPhaseHost for WorldComponents<'_, X> {
             (competition, i32::from(stage)),
             teams,
         );
-        let game_type = career.scalars.game_type;
+        let game_type = career.scalars.game_type.into();
         if let Some(prizes) = prizes(self.world, &career.world.coefficients, game_type) {
             prizes.stage(
                 (&mut career.world.money.prizes, &mut career.scalars),

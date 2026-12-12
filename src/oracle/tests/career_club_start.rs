@@ -298,7 +298,7 @@ proptest! {
         let mut ours = state.clone();
         let mut rng = Rng::default();
         rng.secondary = Generator { seed: seed2, xor_index, xor_key };
-        start_variables(&mut ours, (game, tick), &mut table, &mut rng).map_err(|error| TestCaseError::fail(error.to_string()))?;
+        start_variables(&mut ours, (game.into(), tick), &mut table, &mut rng).map_err(|error| TestCaseError::fail(error.to_string()))?;
         prop_assert_eq!(oracle.career_club_call(ClubCall::Variables(game, tick)), Ok(None));
         prop_assert_eq!(core_tactics(&oracle.compiled_tactics()), table, "the session's tactics");
         let Generator { seed, xor_index, xor_key } = rng.secondary;

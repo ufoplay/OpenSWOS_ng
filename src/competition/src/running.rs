@@ -11,9 +11,11 @@
 //! oracle checks every offset against the C), so the units that play a competition are
 //! checked against the C on the same bytes, and a save's image is written back as read.
 
+use super::codes::{CupMenuStep, Groups};
 use super::table::Line;
 use openswos_common::image::Field;
 use openswos_common::{image_arrays, image_fields};
+use openswos_competitions_json_resource::CompetitionType;
 
 /// The bytes of a competition's image in upstream's 64-bit build (`sizeof(DIYCompetitionEx)`,
 /// 0xA50).
@@ -103,6 +105,12 @@ const PHASE_DISCIPLINE: usize = PHASE_AWAY_WINS + PHASE_ROWS;
 /// The offset of the competition's name buffer (`competitionName`).
 pub(super) const NAME: usize = 4;
 
+/// The offset of a competition's groups (`hasGroups`); a tournament's, its managed teams.
+pub(super) const HAS_GROUPS: usize = 76;
+
+/// The offset of a cup's menu's state (`menuState`); a tournament's, its stages' meetings.
+pub(super) const MENU_STATE: usize = 78;
+
 /// The bytes of the name buffer.
 pub const NAME_LEN: usize = 36;
 
@@ -161,8 +169,20 @@ macro_rules! header_fields {
             self.image[NAME_POINTER].copy_from_slice(&mark.to_le_bytes());
         }
 
+        /// How the competition is played (`competitionType`); none for a word of no type, which
+        /// the original's `switch`es take as a tournament or refuse.
+        #[must_use]
+        pub fn kind(&self) -> Option<openswos_competitions_json_resource::CompetitionType> {
+            $crate::running::kind_of(self.competition_type())
+        }
+
+        /// Sets how the competition is played.
+        pub fn set_kind(&mut self, kind: openswos_competitions_json_resource::CompetitionType) {
+            self.set_competition_type(u8::from(kind).into());
+        }
+
         image_fields! {
-            /// The competition's type (`competitionType`): 0 a league, 1 a cup, 2 a tournament.
+            /// The type's word as it is (`competitionType`), for a save: see [`Self::kind`].
             competition_type, set_competition_type: i16 = 0;
             /// In use, a cup's (`isActive`); over, a slot's (`competitionOver`).
             is_active, set_is_active: u16 = 2;
@@ -206,10 +226,6 @@ macro_rules! header_fields {
             match_started, set_match_started: i16 = 72;
             /// 1 when the career club takes part (`careerTeamInvolved`).
             career_team_involved, set_career_team_involved: i16 = 74;
-            /// 0 no groups, 1 groups, 2 groups and a final (`hasGroups`).
-            has_groups, set_has_groups: i16 = 76;
-            /// The cup menu's state (`menuState`).
-            menu_state, set_menu_state: i16 = 78;
             /// The round iterator, a cup's (`roundIterator`); finished, a slot's
             /// (`compFinished`).
             round_iterator, set_round_iterator: i16 = 80;
@@ -240,6 +256,11 @@ macro_rules! header_fields {
 }
 
 pub(crate) use header_fields;
+
+/// The type a competition's type word gives; none for a word of no type.
+pub(crate) fn kind_of(word: i16) -> Option<CompetitionType> {
+    u8::try_from(word).ok()?.try_into().ok()
+}
 
 /// A competition under way: upstream's image of it, read and written field by field.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -420,8 +441,12 @@ impl RunningCompetition {
 
     header_fields!();
 
-    // After the header.
     image_fields! {
+        /// The tournament's stage it is, if any (`hasGroups`).
+        has_groups, set_has_groups: Groups = HAS_GROUPS;
+        /// What its cup's menu offers next (`menuState`); a league stage's, its stage.
+        menu_state, set_menu_state: CupMenuStep = MENU_STATE;
+        // After the header.
         /// The fewest substitutes (`minSubstitutes`; also the league's cycle flag, which
         /// swaps home and away).
         min_substitutes, set_min_substitutes: u16 = 104;

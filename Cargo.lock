@@ -953,6 +953,7 @@ version = "0.1.0"
 dependencies = [
  "openswos_common",
  "openswos_competition",
+ "openswos_competitions_json_resource",
  "openswos_math",
  "openswos_rng",
  "openswos_tac_resource",

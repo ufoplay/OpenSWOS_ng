@@ -32,6 +32,7 @@ use super::league_phase::{self, PhaseContests, PhaseHost};
 use super::running::{RunningCompetition, TeamBytes};
 use super::start::{LoadedTeam, copied, defaults as common, months};
 use super::value::strength;
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_math::low_word;
 
 /// The stages the reset lays out (upstream `diyTournamentInitTable`): the World Cup's, 24 teams
@@ -65,8 +66,6 @@ const TEAM_ID_LEN: usize = 2;
 /// The tournament reset's defaults (upstream `InitDIYTournament`; the ones every reset shares
 /// are [`common`]'s).
 mod defaults {
-    /// A tournament (`competitionType`).
-    pub const COMPETITION_TYPE: i16 = 2;
     /// The slot's cache key (`compSlot`; upstream writes it and `slotId` as the word 2).
     pub const COMP_SLOT: u8 = 2;
     /// The fewest substitutes (`roundIterator`, which a stage hands on as them).
@@ -112,7 +111,7 @@ pub enum StagesError {
 /// The reset (upstream `InitDIYTournament`): a DIY tournament's defaults, the name
 /// `default_name`, the default stages, the teams in order.
 pub fn reset(state: &mut TournamentState, default_name: &[u8]) {
-    state.set_competition_type(defaults::COMPETITION_TYPE);
+    state.set_kind(CompetitionType::Tournament);
     state.set_comp_slot(defaults::COMP_SLOT);
     state.set_slot_id(0);
     state.set_is_active(0);
@@ -132,7 +131,7 @@ pub fn reset(state: &mut TournamentState, default_name: &[u8]) {
     state.set_pitch_type(common::PITCH_TYPE);
     state.set_round_iterator(defaults::MIN_SUBSTITUTES);
     state.set_num_teams_in_stage(defaults::MAX_SUBSTITUTES);
-    state.set_menu_state(0);
+    state.set_stage_meetings(0);
     state.set_slot_pad(0, 0);
     state.set_total_matches_in_round(DEFAULT_STAGE_COUNT);
     state.set_round_complete(0);
@@ -333,7 +332,7 @@ mod tests {
     #[test]
     fn the_reset_lays_out_the_world_cup_s_stages() {
         let state = state();
-        assert_eq!(state.competition_type(), 2);
+        assert_eq!(state.kind(), Some(CompetitionType::Tournament));
         assert_eq!((state.comp_slot(), state.slot_id()), (2, 0));
         assert_eq!(state.result_code(), -1);
         assert_eq!(&state.name()[..15], b"DIY TOURNAMENT\0");

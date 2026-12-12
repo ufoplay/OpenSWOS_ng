@@ -18,6 +18,7 @@ pub mod season_trialists;
 
 use thiserror::Error;
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::{Rng, scaled};
 use openswos_team_resource::{Form, PLAYER_NAME_LEN, POSITION_SHIFT};
 
@@ -57,11 +58,6 @@ const MODIFIER: (u32, u16) = (50, 40);
 
 /// The shirt a new trialist is given before his number is freed (`0x10`).
 const TRIAL_SHIRT: i8 = 0x10;
-
-/// A tournament's type (`competitionType` 2): a new trialist's place is after its stage's
-/// teams' count, a league's or a cup's after its first round's legs (upstream reads the slot's
-/// bytes as a competition's).
-const TOURNAMENT: i16 = 2;
 
 /// The starters (`0x0B`).
 const STARTERS: usize = 11;
@@ -435,7 +431,7 @@ pub(crate) fn insert_place(state: &CareerState) -> Result<u16, RosterError> {
         .try_into()
         .map_err(|_| RosterError::Entries(context.len()))?;
     let competition = SlotBuffer::from_image(image).competition();
-    let base = if competition.competition_type() == TOURNAMENT {
+    let base = if competition.kind() == Some(CompetitionType::Tournament) {
         competition.num_teams_in_stage().cast_unsigned()
     } else {
         competition.cup_round_legs(0)
@@ -595,9 +591,9 @@ pub(crate) mod tests {
 
     /// The primary slot: a competition of `kind`, its stage's teams `stage`, its first round's
     /// legs `legs`.
-    pub(crate) fn primary(kind: i16, stage: i16, legs: u16) -> Vec<u8> {
+    pub(crate) fn primary(kind: CompetitionType, stage: i16, legs: u16) -> Vec<u8> {
         let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
-        competition.set_competition_type(kind);
+        competition.set_kind(kind);
         competition.set_num_teams_in_stage(stage);
         competition.set_cup_round_legs(0, legs);
         let mut context = vec![0; SLOT_LEN];
@@ -622,7 +618,7 @@ pub(crate) mod tests {
             wage_scaling_divisor: 1,
             removed_player_stat_accum: vec![0],
             players_on_transfer_market_ids: Some(vec![0; 5]),
-            primary_competition_context: primary(0, 0, LEGS),
+            primary_competition_context: primary(CompetitionType::League, 0, LEGS),
             num_selected_teams_inner: 1,
             sel_team_selected_player_position: u16::MAX,
             training_match_saved_player_pos: u16::MAX,
@@ -785,7 +781,7 @@ pub(crate) mod tests {
     fn a_trialist_s_place_is_after_a_tournament_s_stage_s_teams() {
         let mut state = career();
         assert_eq!(insert_place(&state), Ok(16));
-        state.scalars.primary_competition_context = primary(TOURNAMENT, 3, LEGS);
+        state.scalars.primary_competition_context = primary(CompetitionType::Tournament, 3, LEGS);
         assert_eq!(insert_place(&state), Ok(14));
         state.scalars.primary_competition_context.pop();
         assert_eq!(
@@ -797,7 +793,7 @@ pub(crate) mod tests {
     #[test]
     fn a_place_past_the_players_is_refused_and_the_state_left() {
         let mut state = career();
-        state.scalars.primary_competition_context = primary(0, 0, 20);
+        state.scalars.primary_competition_context = primary(CompetitionType::League, 0, 20);
         let before = state.clone();
         let slot = with_roster(&numbering(false), |roster| {
             add_trial_player_at(&mut state, roster, 0, &mut fixed(0))

@@ -10,6 +10,7 @@ use openswos_career_save_resource::{
     CompSlots, CompetitionOverrides, CompetitionSlot, CupSlot, LeagueRow, LeagueSlot, LeagueSplit,
     OtherSlot, SlotData, SlotHeader, StageRow, StageStandingsRow, TournamentSlot, TournamentStage,
 };
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_save_json_resource::SaveString;
 
 use crate::slots::{CareerSlot, SlotError};
@@ -19,15 +20,6 @@ use openswos_competition::running::{RunningCompetition, STANDINGS_ROWS, Standing
 use openswos_competition::slot::SlotBuffer;
 use openswos_competition::table::Line;
 use openswos_competition::tournament::{STAGES, STATE_LEN, TournamentState};
-
-/// A competition's types: a league's, a cup's, a tournament's (`competitionType`).
-const LEAGUE: i16 = 0;
-
-/// See [`LEAGUE`].
-const CUP: i16 = 1;
-
-/// See [`LEAGUE`].
-const TOURNAMENT: i16 = 2;
 
 /// The match data's bytes (`matchData`, the union of a league's and a cup's views: 0xEA) and
 /// their offset in a competition's image (a 64-bit build's, past the name's pointer).
@@ -63,16 +55,16 @@ const SPLIT_ROWS: usize = 32;
 /// bracket and scores, a tournament's stages' slots.
 #[must_use]
 pub fn comp_slot(view: &RunningCompetition) -> CompetitionSlot {
-    let kind = view.competition_type();
+    let kind = view.kind();
     let teams = usize::try_from(view.num_teams().clamp(0, MOST_TEAMS)).expect("0 to 64");
     let team_ids = match kind {
-        LEAGUE => (0..teams).flat_map(|at| view.league_team(at)).collect(),
-        CUP => (0..teams).flat_map(|at| view.cup_team(at)).collect(),
-        _ => Vec::new(),
+        Some(CompetitionType::League) => (0..teams).flat_map(|at| view.league_team(at)).collect(),
+        Some(CompetitionType::Cup) => (0..teams).flat_map(|at| view.cup_team(at)).collect(),
+        Some(CompetitionType::Tournament) | None => Vec::new(),
     };
     let [comp_slot, slot_id] = [view.comp_slot(), view.slot_id()];
     let header = SlotHeader {
-        competition_type: kind,
+        competition_type: view.competition_type(),
         is_active: view.is_active(),
         comp_slot,
         slot_id,
@@ -92,8 +84,8 @@ pub fn comp_slot(view: &RunningCompetition) -> CompetitionSlot {
         slot_state_c: view.slot_state_c(),
         match_started: view.match_started(),
         career_team_involved: view.career_team_involved(),
-        has_groups: view.has_groups(),
-        menu_state: view.menu_state(),
+        has_groups: view.has_groups().into(),
+        menu_state: view.menu_state().into(),
         round_iterator: view.round_iterator(),
         num_teams_in_stage: view.num_teams_in_stage(),
         match_pairs_per_round: view.match_pairs_per_round(),
@@ -112,10 +104,10 @@ pub fn comp_slot(view: &RunningCompetition) -> CompetitionSlot {
     };
     let matchdata_raw = view.image()[MATCH_DATA].to_vec();
     let data = match kind {
-        LEAGUE => SlotData::League(league(view, teams, matchdata_raw)),
-        CUP => SlotData::Cup(cup(view, matchdata_raw)),
-        TOURNAMENT => SlotData::Tournament(tournament(view)),
-        _ => SlotData::Other(OtherSlot { matchdata_raw }),
+        Some(CompetitionType::League) => SlotData::League(league(view, teams, matchdata_raw)),
+        Some(CompetitionType::Cup) => SlotData::Cup(cup(view, matchdata_raw)),
+        Some(CompetitionType::Tournament) => SlotData::Tournament(tournament(view)),
+        None => SlotData::Other(OtherSlot { matchdata_raw }),
     };
     CompetitionSlot { header, data }
 }
@@ -260,7 +252,7 @@ fn league_rows_of(view: &RunningCompetition) -> Vec<LeagueRow> {
 #[must_use]
 pub fn competition_overrides(primary: &RunningCompetition) -> CompetitionOverrides {
     let kind = primary.competition_type();
-    if kind != LEAGUE {
+    if primary.kind() != Some(CompetitionType::League) {
         return CompetitionOverrides {
             competition_type: kind,
             league_rows: None,
@@ -288,7 +280,8 @@ pub fn competition_overrides(primary: &RunningCompetition) -> CompetitionOverrid
 /// A slot's league table by identity (`emit_ctx_league_standings`): a league's of teams only.
 #[must_use]
 pub fn league_rows(view: &RunningCompetition) -> Option<Vec<LeagueRow>> {
-    (view.competition_type() == LEAGUE && view.num_teams() > 0).then(|| league_rows_of(view))
+    (view.kind() == Some(CompetitionType::League) && view.num_teams() > 0)
+        .then(|| league_rows_of(view))
 }
 
 /// A tournament's current stage as the save writes it: its typed fields, its cup teams, and its
@@ -336,7 +329,7 @@ fn cupfull(stage: &RunningCompetition, teams: i16) -> Vec<u8> {
 #[must_use]
 pub fn primary_stage(buffer: &SlotBuffer) -> Option<Stage<StageRow>> {
     let view = buffer.competition();
-    if view.competition_type() != TOURNAMENT {
+    if view.kind() != Some(CompetitionType::Tournament) {
         return None;
     }
     let stage = buffer.stage();
@@ -383,7 +376,7 @@ pub fn primary_stage(buffer: &SlotBuffer) -> Option<Stage<StageRow>> {
 /// teams than they did.
 pub fn load_primary_standings(buffer: &mut SlotBuffer, rows: &[StageRow]) -> bool {
     let (view, state) = (buffer.competition(), buffer.tournament());
-    if view.competition_type() != TOURNAMENT || !stage_of_groups(&state) {
+    if view.kind() != Some(CompetitionType::Tournament) || !stage_of_groups(&state) {
         return false;
     }
     let teams = usize::try_from(view.num_teams())
@@ -421,7 +414,7 @@ pub fn load_primary_standings(buffer: &mut SlotBuffer, rows: &[StageRow]) -> boo
 #[must_use]
 pub fn context_stage(buffer: &SlotBuffer) -> Option<Stage<StageStandingsRow>> {
     let view = buffer.competition();
-    if view.competition_type() != TOURNAMENT {
+    if view.kind() != Some(CompetitionType::Tournament) {
         return None;
     }
     let stage = buffer.stage();
@@ -479,7 +472,7 @@ pub(crate) mod tests {
         let league = started();
         let slot = comp_slot(&league);
         let header = &slot.header;
-        assert_eq!(header.competition_type, LEAGUE);
+        assert_eq!(header.competition_type, 0);
         assert_eq!(header.num_teams, league.num_teams());
         assert_eq!(header.name, name_of(&league.name()));
         let teams = usize::try_from(league.num_teams()).expect("teams");
@@ -541,7 +534,7 @@ pub(crate) mod tests {
         assert_eq!(
             competition_overrides(&cup),
             CompetitionOverrides {
-                competition_type: CUP,
+                competition_type: 1,
                 league_rows: None,
                 league_split: None,
             }
@@ -552,7 +545,7 @@ pub(crate) mod tests {
     /// first slot's.
     pub(crate) fn tournament_slot(groups: bool, round: i16) -> SlotBuffer {
         let mut state = TournamentState::from_image(&[0; STATE_LEN]);
-        state.set_competition_type(TOURNAMENT);
+        state.set_kind(CompetitionType::Tournament);
         state.set_num_teams(TOURNAMENT_TEAMS);
         state.set_round_complete(round);
         state.set_slot_is_league_format(0, u16::from(groups));
@@ -560,7 +553,7 @@ pub(crate) mod tests {
         let mut stage = started();
         stage.set_cup_round_score(0, SCORE);
         let mut buffer = SlotBuffer::from_image(&[0; SLOT_LEN]);
-        buffer.set_kind(TOURNAMENT);
+        buffer.set_kind(CompetitionType::Tournament);
         buffer.store(&stage, &state);
         buffer
     }

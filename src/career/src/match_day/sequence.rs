@@ -5,12 +5,14 @@
 //! (the player through the view, or the autopilot), its matches up to and after the club's
 //! played, the calendar moved on, the play-offs rebuilt at the league's end.
 
+use openswos_competition::codes::Groups;
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 
 use super::menus::{CupCommand, CupMenu, LeagueCommand, LeagueMenu, MenuFlow};
 use super::slot::{
-    AfterMatch, DayFlags, DayPlay, Kind, Playing, current_slot, kind, league_stage,
-    play_after_match, put_back, ready, simulate_until_club, store,
+    AfterMatch, DayFlags, DayPlay, Playing, current_slot, kind, league_stage, play_after_match,
+    put_back, ready, simulate_until_club, store,
 };
 use super::{ClubRecords, Day, MatchDayError};
 use crate::calendar::{CalendarComponents, CalendarError, day, update_finished, walk};
@@ -36,12 +38,6 @@ const REMAINING_AT: usize = 6;
 /// The header's identity bytes a slot's menu copies from the tournament to its stage
 /// (`DIY_EditCompetitionSlot`'s bytes 2 to 0x31, its name's pointer among them).
 const IDENTITY: std::ops::RangeInclusive<usize> = 2..=0x31;
-
-/// A stage's `hasGroups` in its menu: a stage's, the last stage's.
-const STAGE: i16 = 1;
-
-/// See [`STAGE`].
-const LAST_STAGE: i16 = 2;
 
 /// A finished stage's flag's low byte (`competitionFinished`'s, as upstream writes a byte).
 const FINISHED: u8 = 0xFF;
@@ -339,16 +335,20 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         *competition = RunningCompetition::from_image(&image);
         let last = u32::from(current.cast_unsigned()) + 1
             == u32::from(tournament.total_matches_in_round().cast_unsigned());
-        competition.set_has_groups(if last { LAST_STAGE } else { STAGE });
+        competition.set_has_groups(if last {
+            Groups::LastStage
+        } else {
+            Groups::Stage
+        });
         if knockout {
-            competition.set_round_iterator(tournament.has_groups());
+            competition.set_round_iterator(tournament.managed_teams());
         }
         competition.set_slot_state_b(tournament.slot_state_b());
         competition.set_slot_state_a(tournament.slot_state_a());
         competition.set_slot_state_c(tournament.slot_state_c());
         if knockout {
             self.cup_menu(state, (&mut *competition, &mut *tournament), driver)?;
-            tournament.set_has_groups(competition.round_iterator());
+            tournament.set_managed_teams(competition.round_iterator());
         } else {
             self.league_menu(state, (&mut *competition, &mut *tournament), driver)?;
         }
@@ -413,7 +413,7 @@ pub fn open_slot_menu<R: CareerLoads>(
     let driver = &mut *calls.driver;
     let played = (|| -> Result<(), MatchDayError> {
         match kind(&buffer) {
-            Kind::Cup => {
+            CompetitionType::Cup => {
                 if remaining != 0 {
                     day.cup_until_club(state, (&mut *competition, &mut *tournament))?;
                 }
@@ -422,13 +422,13 @@ pub fn open_slot_menu<R: CareerLoads>(
                     day.next_round(state, (&mut *competition, &*tournament))?;
                 }
             }
-            Kind::Tournament => {
+            CompetitionType::Tournament => {
                 day.stage_menu(state, (&mut *competition, &mut *tournament), driver)?;
                 if tournament.competition_finished() != 0 {
                     day.next_stage(state, (&mut *competition, &mut *tournament))?;
                 }
             }
-            Kind::League => {
+            CompetitionType::League => {
                 day.league_menu(state, (&mut *competition, &mut *tournament), driver)?
             }
         }
@@ -445,7 +445,7 @@ pub fn open_slot_menu<R: CareerLoads>(
     }
     let stored = slot.buffer(state)?.competition();
     let ended = u16::from_le_bytes([stored.comp_slot(), stored.slot_id()]) == 0
-        && stored.competition_type() == 0
+        && stored.kind() == Some(CompetitionType::League)
         && stored.min_substitutes() == 0;
     if ended {
         calls
@@ -606,7 +606,7 @@ pub fn next_match<R: CareerLoads>(
         return Err(MatchDayError::Halt(SEASON_OVER));
     }
     let slot = current_slot(state)?.buffer(state)?.competition();
-    if slot.competition_type() == 0 && slot.has_groups_diy() != 0 {
+    if slot.kind() == Some(CompetitionType::League) && slot.has_groups_diy() != 0 {
         return play_match_menu_loop(
             state,
             (competition, tournament),

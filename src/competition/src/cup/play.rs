@@ -17,6 +17,7 @@
 //! and a classic world's European cups (`WorldEurope_RoundPlayed`) with Europe 1984-85 (D10).
 
 use super::hooks::{CupHooks, DecidedTie, TieSide};
+use crate::codes::Groups;
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 use thiserror::Error;
@@ -684,7 +685,7 @@ pub fn end_cup_round(
     }
     let last_round = u32::from(competition.current_round_index().cast_unsigned()) + 1
         == u32::from(competition.num_rounds().cast_unsigned());
-    if competition.has_groups() == 0 && !last_round {
+    if competition.has_groups() == Groups::None && !last_round {
         recount(competition, tournament, &teams)?;
         count_undecided(competition)?;
         if competition.group_section_flag() == 0 {
@@ -702,7 +703,7 @@ pub fn end_cup_round(
     competition.set_competition_finished(1);
     let last_stage = u32::from(tournament.round_complete().cast_unsigned()) + 1
         == u32::from(tournament.total_matches_in_round().cast_unsigned());
-    if competition.has_groups() != 0 && !last_stage {
+    if competition.has_groups() != Groups::None && !last_stage {
         return Ok(());
     }
     let winner = if competition.cup_round_result(0) & ResultFlags::AWAY_WON != 0 {
@@ -737,7 +738,7 @@ fn recount(
         }
         Ok(())
     };
-    if competition.has_groups() != 0 {
+    if competition.has_groups() != Groups::None {
         let stage = tournament.round_complete().cast_unsigned();
         if usize::from(stage) >= STAGES {
             return Err(CupPlayError::StagePastTournament(stage));
@@ -877,7 +878,7 @@ fn replays(competition: &mut RunningCompetition) -> Result<(), CupPlayError> {
             continue;
         }
         swap_ties(competition, tie, front);
-        if competition.has_groups() == 0 {
+        if competition.has_groups() == Groups::None {
             let (tie_byte, front_byte) = (byte(tie), byte(front));
             let at_tie = order_place(competition, tie_byte)?;
             let at_front = order_place(competition, front_byte)?;

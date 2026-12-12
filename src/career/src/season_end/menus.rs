@@ -9,6 +9,7 @@ use crate::from_record::{CareerLoads, Held};
 use crate::state::CareerState;
 use crate::state_hooks::StateHooks;
 use crate::team_file::TeamFiles;
+use openswos_competition::codes::Groups;
 use openswos_competition::cup::next_round;
 use openswos_competition::league::{LeagueRules, sort_table};
 use openswos_competition::running::RunningCompetition;
@@ -17,12 +18,6 @@ use openswos_competition::tournament::TournamentState;
 /// The header's identity bytes a slot's menu copies from the tournament to its stage
 /// (`DIY_EditCompetitionSlot`'s bytes 2 to 0x31, its name's pointer among them).
 const IDENTITY: std::ops::RangeInclusive<usize> = 2..=0x31;
-
-/// A stage's `hasGroups` before its menu; the last stage's.
-const STAGE: i16 = 1;
-
-/// See [`STAGE`].
-const LAST_STAGE: i16 = 2;
 
 /// A finished stage's flag's low byte (`competitionFinished`'s, as upstream writes a byte).
 const FINISHED: u8 = 0xFF;
@@ -83,9 +78,13 @@ pub(super) fn edit_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     let mut stage = RunningCompetition::from_image(&image);
     let last =
         current.wrapping_add(1) == usize::from(tournament.total_matches_in_round().cast_unsigned());
-    stage.set_has_groups(if last { LAST_STAGE } else { STAGE });
+    stage.set_has_groups(if last {
+        Groups::LastStage
+    } else {
+        Groups::Stage
+    });
     if knockout {
-        stage.set_round_iterator(tournament.has_groups());
+        stage.set_round_iterator(tournament.managed_teams());
     }
     stage.set_slot_state_b(tournament.slot_state_b());
     stage.set_slot_state_a(tournament.slot_state_a());
@@ -99,7 +98,7 @@ pub(super) fn edit_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     let stage = &*advancing.competition;
     let tournament = &mut *advancing.tournament;
     if knockout {
-        tournament.set_has_groups(stage.round_iterator());
+        tournament.set_managed_teams(stage.round_iterator());
     }
     tournament.set_result_code(stage.result_code());
     tournament.set_match_started(stage.match_started());

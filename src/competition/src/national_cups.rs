@@ -12,6 +12,7 @@
 //! career club in a cup open to its level. In the engine ([`CupHooks`]): the byes and a later
 //! season's draw at the cup's start, the real bracket's next rounds, the league cup's winner.
 
+use crate::codes::GameKind;
 use openswos_common::{Shared, TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_rng::Rng;
 use openswos_world_rules_resource::GroupLeague;
@@ -61,9 +62,6 @@ const NUMBERED_LAST: i32 = 5;
 
 /// The rounds before the engine's names the round of 16 is (`round + 4 == rounds`).
 const ROUND_OF_16_BEFORE: u16 = 4;
-
-/// The career's game type (`_gameType` 4: a career), whose club is placed in its cups.
-const CAREER_GAME: u16 = 4;
 
 /// A tie's places in the grid: its two sides.
 const TIE_SIDES: usize = 2;
@@ -236,7 +234,7 @@ pub struct CareerClub {
     /// Its league's division.
     pub division: u16,
     /// The game type.
-    pub game: u16,
+    pub game: GameKind,
 }
 
 impl CareerClub {
@@ -460,7 +458,7 @@ pub fn entrants(
         None => cup.real.clone(),
     };
     let count = usize::from(cup.clubs);
-    if career.game != CAREER_GAME
+    if career.game != GameKind::Career
         || season.numbering.file_country(career.team().file) != cup.country
         || !(MIN_CLUBS..=CUP_CLUBS).contains(&count)
         || got.iter().take(count).any(|&team| team == career.word)
@@ -737,7 +735,7 @@ mod tests {
     const COMP_ID: u8 = 40;
 
     /// The career's game type.
-    const CAREER: u16 = CAREER_GAME;
+    const CAREER: GameKind = GameKind::Career;
 
     /// A season's table long enough for both files' slots.
     const TABLE: usize = 600;
@@ -834,7 +832,7 @@ mod tests {
     /// No career club: an exhibition's (its word a club's of none of the lists).
     fn no_career() -> CareerClub {
         CareerClub {
-            game: 0,
+            game: GameKind::None,
             ..career(9, 0)
         }
     }
@@ -1130,7 +1128,7 @@ mod tests {
             list((cups, &state), 0, (groups(&league), &table), career)
         };
         let exhibition = CareerClub {
-            game: 0,
+            game: GameKind::None,
             ..career(7, 3)
         };
         assert_eq!(place(&cups, exhibition), real);

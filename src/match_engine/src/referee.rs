@@ -17,7 +17,7 @@ use super::random::rand;
 use super::rules::MatchRules;
 use super::sound::{Cue, DosEvent};
 use super::sprites::SpriteId;
-use super::state::MatchState;
+use super::state::{CardShown, MatchState, RefereeState};
 use super::tackle_foul::{CardError, send_player_away};
 
 /// A frame-index array's first word, where an animation starts.
@@ -87,33 +87,6 @@ pub fn init_referee_animation_table(
     referee.cycle_frames_timer = 1;
     Ok(())
 }
-
-/// The referee's state: off the pitch (`0`).
-const OFF: u16 = 0;
-
-/// Coming to a foul (`REF_INCOMING`).
-const INCOMING: u16 = 1;
-
-/// Waiting for the player (`REF_WAITING_PLAYER`).
-const WAITING_PLAYER: u16 = 2;
-
-/// About to give a card (`REF_ABOUT_TO_GIVE_CARD`).
-const ABOUT_TO_GIVE_CARD: u16 = 3;
-
-/// Booking (`REF_BOOKING`).
-const BOOKING: u16 = 4;
-
-/// Leaving (`REF_LEAVING`).
-const LEAVING: u16 = 5;
-
-/// A card: yellow (`CARD_YELLOW`).
-const CARD_YELLOW: u16 = 1;
-
-/// Red (`CARD_RED`).
-const CARD_RED: u16 = 2;
-
-/// A second yellow (`CARD_SECOND_YELLOW`).
-const CARD_SECOND_YELLOW: u16 = 3;
 
 /// A card's bit that sends the player off (`whichCard & 2`).
 const SENDS_OFF: u16 = 2;
@@ -251,7 +224,7 @@ pub fn activate_referee(state: &mut MatchState, rules: &MatchRules) -> Result<()
     referee.visible = 1;
     init_display_sprites(state)?;
     init_referee_animation_table(state, AnimTable::RefComing)?;
-    state.referee.ref_state = INCOMING;
+    state.referee.ref_state = RefereeState::Incoming;
     Ok(())
 }
 
@@ -277,7 +250,7 @@ pub fn set_referee_to_leaving_state(
     referee.dest_x = aside.wrapping_add(referee.x.whole());
     referee.dest_y = exit_y;
     init_referee_animation_table(state, AnimTable::RefComing)?;
-    state.referee.ref_state = LEAVING;
+    state.referee.ref_state = RefereeState::Leaving;
     Ok(())
 }
 
@@ -356,7 +329,7 @@ fn walk_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(), Ref
         return Ok(());
     }
     referee.direction = WAITING_DIRECTION;
-    state.referee.ref_state = WAITING_PLAYER;
+    state.referee.ref_state = RefereeState::WaitingPlayer;
     init_referee_animation_table(state, AnimTable::RefWaiting)
 }
 
@@ -369,7 +342,8 @@ fn walk_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(), Ref
 ///
 /// [`RefereeError`] when his frames, his animation or the draw list cannot be set.
 pub fn update_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(), RefereeError> {
-    if state.referee.ref_state == OFF || state.sprites[SpriteId::Referee].visible == 0 {
+    if state.referee.ref_state == RefereeState::Off || state.sprites[SpriteId::Referee].visible == 0
+    {
         return Ok(());
     }
     if state.sprites[SpriteId::Referee].on_screen == 0 {
@@ -384,26 +358,31 @@ pub fn update_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(
         next_referee_frame(state)?;
     }
     match state.referee.ref_state {
-        ABOUT_TO_GIVE_CARD => {
-            state.referee.ref_state = BOOKING;
+        RefereeState::AboutToGiveCard => {
+            state.referee.ref_state = RefereeState::Booking;
             let (table, event) = match state.referee.which_card {
-                CARD_RED => (AnimTable::RefRedCard, DosEvent::RedCard),
-                CARD_SECOND_YELLOW => (AnimTable::RefSecondYellow, DosEvent::RedCard),
-                _ => (AnimTable::RefYellowCard, DosEvent::YellowCard),
+                CardShown::Red => (AnimTable::RefRedCard, DosEvent::RedCard),
+                CardShown::SecondYellow => (AnimTable::RefSecondYellow, DosEvent::RedCard),
+                CardShown::None | CardShown::Yellow | CardShown::Other(_) => {
+                    (AnimTable::RefYellowCard, DosEvent::YellowCard)
+                }
             };
             init_referee_animation_table(state, table)?;
             state.cues.push(Cue::Dos(event, 0));
             Ok(())
         }
-        INCOMING => walk_referee(state, style),
-        LEAVING if state.sprites[SpriteId::Referee].on_screen == 0 => {
-            state.referee.ref_state = OFF;
+        RefereeState::Incoming => walk_referee(state, style),
+        RefereeState::Leaving if state.sprites[SpriteId::Referee].on_screen == 0 => {
+            state.referee.ref_state = RefereeState::Off;
             state.sprites[SpriteId::Referee].visible = 0;
             init_display_sprites(state)?;
             Ok(())
         }
-        LEAVING => walk_referee(state, style),
-        _ => Ok(()),
+        RefereeState::Leaving => walk_referee(state, style),
+        RefereeState::Off
+        | RefereeState::WaitingPlayer
+        | RefereeState::Booking
+        | RefereeState::Other(_) => Ok(()),
     }
 }
 
@@ -423,7 +402,7 @@ pub fn update_booked_player_number_sprite(
 ) -> Result<(), RefereeError> {
     state.sprites[SpriteId::BookedPlayerCardOrNumber].image_index = NO_PICTURE;
     let which = state.referee.which_card;
-    if which == 0 || state.referee.ref_state != BOOKING {
+    if which == CardShown::None || state.referee.ref_state != RefereeState::Booking {
         return Ok(());
     }
     let Pointer::To(booked) = state.referee.booked_player else {
@@ -439,9 +418,9 @@ pub fn update_booked_player_number_sprite(
     state.referee.ref_timer = timer;
     let step = timer >> CARD_STEP_SHIFT;
     let table: &[i8] = match which {
-        CARD_YELLOW => &YELLOW_TABLE,
-        CARD_RED => &RED_TABLE,
-        _ => match style.release() {
+        CardShown::Yellow => &YELLOW_TABLE,
+        CardShown::Red => &RED_TABLE,
+        CardShown::None | CardShown::SecondYellow | CardShown::Other(_) => match style.release() {
             Release::Dos => &DOS_SECOND_YELLOW_TABLE,
             Release::Amiga => &SECOND_YELLOW_TABLE,
         },
@@ -455,13 +434,13 @@ pub fn update_booked_player_number_sprite(
         CARD_HIDE => return Ok(()),
         ..CARD_HIDE => {
             set_referee_to_leaving_state(state, rules)?;
-            if which & SENDS_OFF != 0 {
+            if u16::from(which) & SENDS_OFF != 0 {
                 let Pointer::To(team) = state.unregistered.last_team_booked else {
                     return Err(RefereeError::NoBooked);
                 };
                 send_player_away(state, (booked, team))?;
             }
-            state.referee.which_card = 0;
+            state.referee.which_card = CardShown::None;
             state.referee.booked_player = Pointer::Null;
             return Ok(());
         }
@@ -576,7 +555,7 @@ mod tests {
             (referee.x.whole(), referee.y.whole()),
             (129, 150 + 272 + 15)
         );
-        assert_eq!(state.referee.ref_state, INCOMING);
+        assert_eq!(state.referee.ref_state, RefereeState::Incoming);
         let referee = &mut state.sprites[SpriteId::Referee];
         referee.x = Fixed::from_parts(128, 0);
         referee.y = Fixed::from_parts(306, 0);
@@ -585,7 +564,11 @@ mod tests {
             update_referee(&mut state, &openswos_game_style::Amiga50Hz),
             Ok(())
         );
-        assert_eq!(state.referee.ref_state, WAITING_PLAYER, "arrived");
+        assert_eq!(
+            state.referee.ref_state,
+            RefereeState::WaitingPlayer,
+            "arrived"
+        );
         assert_eq!(
             state.sprites[SpriteId::Referee].direction,
             WAITING_DIRECTION
@@ -596,14 +579,14 @@ mod tests {
             (referee.dest_x, referee.dest_y),
             (128 + 2 - 32, EXIT_BOTTOM)
         );
-        assert_eq!(state.referee.ref_state, LEAVING);
+        assert_eq!(state.referee.ref_state, RefereeState::Leaving);
     }
 
     #[test]
     fn the_booking_shows_the_number_then_the_referee_leaves() {
         let mut state = MatchState::default();
-        state.referee.which_card = CARD_RED;
-        state.referee.ref_state = BOOKING;
+        state.referee.which_card = CardShown::Red;
+        state.referee.ref_state = RefereeState::Booking;
         assert_eq!(
             update_booked_player_number_sprite(
                 &mut state,
@@ -634,10 +617,10 @@ mod tests {
             update_booked_player_number_sprite(&mut state, &MatchRules::default(), &amiga),
             Ok(())
         );
-        assert_eq!(state.referee.ref_state, LEAVING);
+        assert_eq!(state.referee.ref_state, RefereeState::Leaving);
         assert_eq!(
             (state.referee.which_card, state.referee.booked_player),
-            (0, Pointer::Null)
+            (CardShown::None, Pointer::Null)
         );
     }
 }

@@ -11,6 +11,7 @@
 //! (`WorldNationals_Hosts`) are M8 #7's.
 
 use openswos_common::TeamFileNumber;
+use openswos_competition::codes::GameKind;
 use thiserror::Error;
 
 use super::calendar::season_keys;
@@ -21,7 +22,7 @@ use super::new_season::{NewSeasonComponents, NewSeasonError};
 use super::season_scratch::Scratch;
 use super::slot_cups::SlotCupError;
 use super::state::CareerState;
-use super::world_components::{CAREER_GAME, WorldComponents};
+use super::world_components::WorldComponents;
 use super::world_contest::plays_world_cup;
 use super::world_hooks::{slot_cups, slot_cups_career};
 use super::world_host::{club_of, prizes};
@@ -66,7 +67,10 @@ fn world(error: impl Into<WorldStartError>) -> NewSeasonError {
 impl<X> WorldComponents<'_, X> {
     /// The world's club money in the career's game, none in a world without it.
     fn finance(&self, state: &CareerState) -> Option<WorldFinance<'_>> {
-        WorldFinance::of(self.world, state.scalars.game_type == CAREER_GAME)
+        WorldFinance::of(
+            self.world,
+            GameKind::from(state.scalars.game_type) == GameKind::Career,
+        )
     }
 }
 
@@ -222,8 +226,12 @@ impl<X> NewSeasonComponents for WorldComponents<'_, X> {
     /// Upstream `UefaPrize_SkipSeasonStartTerm`, `Conti_TrophyTier`.
     fn european_term(&self, state: &CareerState, index: u16) -> (bool, Option<u16>) {
         let parts = &state.world;
-        let prizes_pay = prizes(self.world, &parts.coefficients, state.scalars.game_type)
-            .is_some_and(|prizes| prizes.skip_season_start_term(&parts.money.prizes, index));
+        let prizes_pay = prizes(
+            self.world,
+            &parts.coefficients,
+            state.scalars.game_type.into(),
+        )
+        .is_some_and(|prizes| prizes.skip_season_start_term(&parts.money.prizes, index));
         (prizes_pay, parts.conti.trophy_tier(index).map(u16::from))
     }
 

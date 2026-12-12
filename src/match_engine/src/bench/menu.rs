@@ -10,10 +10,8 @@ use super::super::game_types::GameState;
 use super::super::goalkeeper::check_if_goalkeeper_claimed_the_ball;
 use super::super::portable::TeamSide;
 use super::places::player;
-use super::{
-    BENCH, Bench, BenchError, DOWN, FORMATION, LEFT, MARKING, NO_DIRECTION, OPPONENT, RIGHT,
-    SENDING_OFF, SUBSTITUTING, UP, side, word,
-};
+use super::{Bench, BenchError, DOWN, LEFT, NO_DIRECTION, RIGHT, UP, side, word};
+use crate::state::BenchMenu;
 
 /// The places of the eleven (a substitute's place is the bench's index plus 10).
 const ELEVEN: u16 = 11;
@@ -72,7 +70,7 @@ impl Bench<'_> {
         bench.bench2_called = 0;
         bench.in_substitutes_menu = 0;
         bench.subs_teams_swapped = 0;
-        bench.subs_state = BENCH;
+        bench.subs_state = BenchMenu::Bench;
         bench.pl_to_be_substituted_pos = NO_DIRECTION;
         bench.pl1_bench_timeout_counter = 0;
         bench.pl2_bench_timeout_counter = 0;
@@ -93,16 +91,16 @@ impl Bench<'_> {
             return Ok(());
         }
         match bench.subs_state {
-            BENCH => {}
-            SUBSTITUTING => return self.select_player_to_substitute(),
-            SENDING_OFF => return self.sending_off_fire(),
-            FORMATION => return self.formation_controls(),
-            MARKING => return self.mark_players(),
-            OPPONENT => {
+            BenchMenu::Bench => {}
+            BenchMenu::Substituting => return self.select_player_to_substitute(),
+            BenchMenu::SendingOff => return self.sending_off_fire(),
+            BenchMenu::Formation => return self.formation_controls(),
+            BenchMenu::Marking => return self.mark_players(),
+            BenchMenu::Opponent => {
                 self.opponent_list_controls();
                 return Ok(());
             }
-            _ => return Ok(()),
+            BenchMenu::Other(_) => return Ok(()),
         }
         let called = match side(bench.bench_team)? {
             TeamSide::Top => bench.bench1_called,
@@ -170,7 +168,7 @@ impl Bench<'_> {
         self.state.bench.subs_block_directions = 1;
         if self.state.bench.bench_player_index == 0 {
             if self.rules.opponent_squad && !self.rules.online {
-                self.state.bench.subs_state = OPPONENT;
+                self.state.bench.subs_state = BenchMenu::Opponent;
                 self.state.unregistered.opponent_page = 0;
                 self.state.bench.subs_block_fire = 1;
                 self.state.unregistered.overlay_active = 1;
@@ -250,7 +248,7 @@ impl Bench<'_> {
         if index == 0 {
             let bench = &mut self.state.bench;
             bench.selected_player_in_subs = NO_DIRECTION;
-            bench.subs_state = MARKING;
+            bench.subs_state = BenchMenu::Marking;
             bench.subs_block_fire = 1;
             bench.pl_to_be_substituted_ord = NO_DIRECTION;
             bench.pl_to_be_substituted_pos = NO_DIRECTION;
@@ -268,7 +266,7 @@ impl Bench<'_> {
             return Ok(());
         }
         let bench = &mut self.state.bench;
-        bench.subs_state = SUBSTITUTING;
+        bench.subs_state = BenchMenu::Substituting;
         bench.subs_block_fire = 1;
         bench.pl_to_enter_game_index = index.wrapping_add(SUBSTITUTES_FROM);
         self.state.unregistered.overlay_active = 1;
@@ -286,7 +284,7 @@ impl Bench<'_> {
         let team = side(self.state.bench.bench_team)?;
         let tactics = self.state.teams.info(team).tactics;
         let bench = &mut self.state.bench;
-        bench.subs_state = FORMATION;
+        bench.subs_state = BenchMenu::Formation;
         bench.subs_block_fire = 1;
         bench.selected_formation_entry = tactics.cast_unsigned();
         self.state.unregistered.overlay_active = 1;
@@ -296,7 +294,7 @@ impl Bench<'_> {
     /// Back to the bench (upstream `subsBenchOff`).
     pub(super) fn subs_bench_off(&mut self) {
         let bench = &mut self.state.bench;
-        bench.subs_state = BENCH;
+        bench.subs_state = BenchMenu::Bench;
         bench.subs_block_directions = 1;
         bench.subs_block_fire = 1;
         self.state.unregistered.overlay_active = 0;
@@ -477,7 +475,7 @@ mod tests {
             ..MatchRules::default()
         };
         on_bench(&mut state, &squad, |b| b.menu_controls()).expect("shown");
-        assert_eq!(state.bench.subs_state, OPPONENT);
+        assert_eq!(state.bench.subs_state, BenchMenu::Opponent);
         assert_eq!(state.unregistered.opponent_page, 0);
         assert_eq!(state.unregistered.overlay_active, 1);
         assert_eq!(state.bench.subs_block_fire, 1);
@@ -488,7 +486,7 @@ mod tests {
             ..squad
         };
         on_bench(&mut state, &online, |b| b.menu_controls()).expect("none");
-        assert_eq!(state.bench.subs_state, BENCH);
+        assert_eq!(state.bench.subs_state, BenchMenu::Bench);
     }
 
     #[test]
@@ -502,7 +500,7 @@ mod tests {
             ..MatchRules::default()
         };
         on_bench(&mut state, &big, |b| b.menu_controls()).expect("chosen");
-        assert_eq!(state.bench.subs_state, SUBSTITUTING);
+        assert_eq!(state.bench.subs_state, BenchMenu::Substituting);
         assert_eq!(state.bench.pl_to_enter_game_index, RESERVE_KEEPER);
         assert_eq!(state.bench.pl_to_be_substituted_pos, 0);
     }
@@ -520,7 +518,7 @@ mod tests {
             substitute.num_yellow_cards = cards;
             on_bench(&mut state, &MatchRules::default(), |b| b.menu_controls()).expect("fired");
             assert_eq!(
-                state.bench.subs_state == SUBSTITUTING,
+                state.bench.subs_state == BenchMenu::Substituting,
                 chosen,
                 "{position} {cards}"
             );
@@ -552,7 +550,7 @@ mod tests {
     #[test]
     fn a_long_bench_s_pages_are_its_places_by_eleven() {
         let mut state = bench_open();
-        state.bench.subs_state = OPPONENT;
+        state.bench.subs_state = BenchMenu::Opponent;
         state.bench.subs_direction = DOWN;
         let rules = MatchRules {
             bench_places: BenchPlaces(23),
@@ -570,14 +568,14 @@ mod tests {
         state.controls.subs_fire = 1;
         state.bench.subs_direction = NO_DIRECTION;
         on_bench(&mut state, &MatchRules::default(), |b| b.menu_controls()).expect("marking");
-        assert_eq!(state.bench.subs_state, MARKING);
+        assert_eq!(state.bench.subs_state, BenchMenu::Marking);
         assert_eq!(state.unregistered.overlay_active, 1);
     }
 
     #[test]
     fn the_opponent_s_squad_pages_by_the_places() {
         let mut state = bench_open();
-        state.bench.subs_state = OPPONENT;
+        state.bench.subs_state = BenchMenu::Opponent;
         state.bench.subs_direction = DOWN;
         let rules = MatchRules {
             bench_places: BenchPlaces(26),
@@ -591,6 +589,6 @@ mod tests {
         assert_eq!(state.unregistered.opponent_page, 2);
         state.controls.subs_fire = 1;
         on_bench(&mut state, &rules, |b| b.menu_controls()).expect("back");
-        assert_eq!(state.bench.subs_state, BENCH);
+        assert_eq!(state.bench.subs_state, BenchMenu::Bench);
     }
 }

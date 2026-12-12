@@ -7,6 +7,7 @@
 
 use thiserror::Error;
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_math::{PERCENT, low_half};
 use openswos_rng::{Rng, scaled};
 
@@ -160,9 +161,6 @@ const NOT_RENEWED: [u16; 3] = [0x20, 0x55, 0xAA];
 /// A cooldown's draw (`Rand2() × 5 >> 8`) and its least (4 to 8 matches).
 const COOLDOWN: (u32, u16) = (5, 4);
 
-/// A tournament's type (`competitionType`): its league's warnings always apply.
-const TOURNAMENT: i16 = 2;
-
 /// How far below the expected rank a club is warned, in percent of its league's teams.
 const WARNED_BELOW: i32 = -25;
 
@@ -291,7 +289,7 @@ pub fn warnings_after_match(
     let delta = phase.wrapping_sub(bias);
     let pressure = low_half((i32::from(delta) << 2) / divisor);
     let teams = tournament.num_teams();
-    let league = tournament.competition_type() != TOURNAMENT;
+    let league = tournament.kind() != Some(CompetitionType::Tournament);
     let warnings = !league || tournament.league_warnings_enabled() != 0;
     let below = if pressure == 0 || !warnings {
         Below::Skip

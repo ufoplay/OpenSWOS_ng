@@ -12,8 +12,14 @@ use super::state::{CareerState, CareerStateError};
 use openswos_competition::running::RunningCompetition;
 use openswos_team_resource::TeamControls;
 
-/// A league's competition type (`compType` 0).
-const LEAGUE: u16 = 0;
+/// A match's kind as the statistics count it (`compType`, 0 or 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MatchKind {
+    /// A league's, or a league stage's.
+    League,
+    /// A cup's, or a knockout stage's.
+    Cup,
+}
 
 /// A match's flag of a shoot-out (`flags & 8`).
 const SHOOT_OUT: u16 = 8;
@@ -113,7 +119,7 @@ pub enum StatsError {
 /// round ended; unless sacked, for the club on its side of `sides`, its games,
 /// goals for and against (the board's values too), its win, draw or loss (level scores a shoot-out's
 /// when the flags say, the first side's penalties more than the second's its win) and the
-/// board's modifiers, a league's (`kind` 0) by the working competition being a `tour` or a
+/// board's modifiers, a league's ([`MatchKind::League`]) by the working competition being a `tour` or a
 /// groups' league; then, when either side is not the computer's and one is the player's (`game`'s),
 /// the result into the key cache's current slot, its slots left one fewer; the slot under way the
 /// working competition's league slot, or its round's completion.
@@ -124,7 +130,7 @@ pub enum StatsError {
 pub fn stats_after_match(
     state: &mut CareerState,
     sides: Sides,
-    (kind, played): (u16, &Played),
+    (kind, played): (MatchKind, &Played),
     (working, tour): (&RunningCompetition, bool),
     game: Game,
 ) -> Result<(), StatsError> {
@@ -191,7 +197,7 @@ pub fn stats_after_match(
         };
         *result = result.wrapping_add(1);
         *counted = counted.wrapping_add(1);
-        if kind == LEAGUE {
+        if kind == MatchKind::League {
             if tour {
                 *by_tour = by_tour.wrapping_add(1);
             } else if working.has_groups_diy() != 0 {
@@ -209,7 +215,7 @@ pub fn stats_after_match(
     {
         record(&mut next, played, [first.number, second.number])?;
     }
-    next.scalars.career_slot_processing_in_progress = if kind == LEAGUE {
+    next.scalars.career_slot_processing_in_progress = if kind == MatchKind::League {
         working.league_current_slot()
     } else {
         working.round_complete().cast_unsigned()
@@ -301,9 +307,6 @@ mod tests {
         controls: TeamControls::Computer as u8,
     };
 
-    /// A cup's type (`compType` 1).
-    const CUP: u16 = 1;
-
     /// A match of `goals`, `penalties` and `flags`.
     fn played(goals: [u8; 2], penalties: [u8; 2], flags: u16) -> Played {
         Played {
@@ -329,7 +332,7 @@ mod tests {
     fn after(
         state: &mut CareerState,
         sides: Sides,
-        (kind, played): (u16, &Played),
+        (kind, played): (MatchKind, &Played),
         (groups, tour): (bool, bool),
     ) -> Result<(), StatsError> {
         let mut working = RunningCompetition::from_image(&[0; IMAGE_LEN]);
@@ -346,7 +349,7 @@ mod tests {
         after(
             &mut state,
             Sides::Club(ClubSide::First, OTHER),
-            (LEAGUE, &won),
+            (MatchKind::League, &won),
             (false, false),
         )
         .expect("kept");
@@ -378,7 +381,7 @@ mod tests {
             after(
                 &mut state,
                 Sides::Club(side, OTHER),
-                (CUP, &level),
+                (MatchKind::Cup, &level),
                 (false, false),
             )
             .expect("kept");
@@ -392,7 +395,7 @@ mod tests {
         after(
             &mut state,
             Sides::Club(ClubSide::Second, OTHER),
-            (CUP, &played([2, 2], [0, 0], 0)),
+            (MatchKind::Cup, &played([2, 2], [0, 0], 0)),
             (false, false),
         )
         .expect("kept");
@@ -404,7 +407,7 @@ mod tests {
         let draw = played([0, 0], [0, 0], 0);
         let sides = Sides::Club(ClubSide::First, OTHER);
         let mut tour = with_cache(1, 1);
-        after(&mut tour, sides, (LEAGUE, &draw), (true, true)).expect("kept");
+        after(&mut tour, sides, (MatchKind::League, &draw), (true, true)).expect("kept");
         assert_eq!(
             (
                 tour.scalars.board_confidence_mod_8,
@@ -413,7 +416,13 @@ mod tests {
             (1, 0)
         );
         let mut groups = with_cache(1, 1);
-        after(&mut groups, sides, (LEAGUE, &draw), (true, false)).expect("kept");
+        after(
+            &mut groups,
+            sides,
+            (MatchKind::League, &draw),
+            (true, false),
+        )
+        .expect("kept");
         assert_eq!(
             (
                 groups.scalars.board_confidence_mod_8,
@@ -422,7 +431,7 @@ mod tests {
             (0, 1)
         );
         let mut cup = with_cache(1, 1);
-        after(&mut cup, sides, (CUP, &draw), (true, true)).expect("kept");
+        after(&mut cup, sides, (MatchKind::Cup, &draw), (true, true)).expect("kept");
         assert_eq!(
             (
                 cup.scalars.board_confidence_mod_8,
@@ -444,7 +453,7 @@ mod tests {
         after(
             &mut state,
             Sides::Club(ClubSide::First, OTHER),
-            (CUP, &result),
+            (MatchKind::Cup, &result),
             (false, false),
         )
         .expect("kept");
@@ -466,7 +475,7 @@ mod tests {
         after(
             &mut spent,
             Sides::Club(ClubSide::First, OTHER),
-            (CUP, &result),
+            (MatchKind::Cup, &result),
             (false, false),
         )
         .expect("kept");
@@ -497,7 +506,7 @@ mod tests {
             after(
                 &mut state,
                 Sides::Club(ClubSide::First, OTHER),
-                (CUP, &result),
+                (MatchKind::Cup, &result),
                 (false, false),
             )
             .expect("kept");
@@ -534,7 +543,7 @@ mod tests {
         after(
             &mut state,
             Sides::Neither([OTHER, other]),
-            (CUP, &result),
+            (MatchKind::Cup, &result),
             (false, false),
         )
         .expect("kept");
@@ -547,7 +556,7 @@ mod tests {
         stats_after_match(
             &mut state,
             Sides::Neither([OTHER, other]),
-            (CUP, &result),
+            (MatchKind::Cup, &result),
             (&working, false),
             Game::Season,
         )
@@ -561,7 +570,7 @@ mod tests {
             stats_after_match(
                 &mut state,
                 Sides::Neither([OTHER, other]),
-                (CUP, &result),
+                (MatchKind::Cup, &result),
                 (&working, false),
                 Game::Season
             ),
@@ -577,7 +586,7 @@ mod tests {
         after(
             &mut state,
             Sides::Club(ClubSide::First, OTHER),
-            (CUP, &result),
+            (MatchKind::Cup, &result),
             (false, false),
         )
         .expect("kept");
@@ -591,7 +600,7 @@ mod tests {
             after(
                 &mut past,
                 Sides::Club(ClubSide::First, OTHER),
-                (CUP, &result),
+                (MatchKind::Cup, &result),
                 (false, false)
             ),
             Err(StatsError::KeyCache(SLOTS_AT + SLOT_LEN * 9))

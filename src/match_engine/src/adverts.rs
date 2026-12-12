@@ -13,7 +13,7 @@ use super::game_types::{GameState, PlayState};
 use super::random::rand;
 use super::rules::MatchRules;
 use super::sprites::SpriteId;
-use super::state::MatchState;
+use super::state::{BenchMenu, MatchState};
 use openswos_rng::scaled_word;
 
 /// The advert sprites, in their order.
@@ -274,7 +274,7 @@ pub fn spin_big_s_sprite(state: &mut MatchState, rules: &MatchRules) {
         return;
     }
     let bench = &state.bench;
-    let held = (bench.in_substitutes_menu != 0 && bench.subs_state != 0)
+    let held = (bench.in_substitutes_menu != 0 && bench.subs_state != BenchMenu::Bench)
         || bench.showing_user_stats != 0
         || state.flow.stats_timer != 0;
     if !held {

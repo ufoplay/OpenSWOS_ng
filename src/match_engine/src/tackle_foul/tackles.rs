@@ -22,7 +22,7 @@ use super::super::sound::{
     DosEvent, dos_event, play_foul_whistle_sample, play_kick_sample, play_penalty,
 };
 use super::super::sprites::SpriteId;
-use super::super::state::MatchState;
+use super::super::state::{BreakStep, MatchState};
 use super::{Card, CardError, try_booking_the_player, try_sending_off_the_player};
 
 /// A tackle: begun (`0`).
@@ -179,9 +179,6 @@ const BOTTOM_FREE_KICKS: [GameState; 7] = [
     GameState::FreeKickLeft2,
     GameState::FreeKickLeft1,
 ];
-
-/// The break's camera mode after a foul (`-1`).
-const FOUL_BREAK_CAMERA: u16 = 0xFFFF;
 
 /// The camera's direction after the top team's foul (up) and the bottom's (down).
 const TOP_FOUL_CAMERA: u16 = 0;
@@ -670,7 +667,7 @@ pub fn test_foul_for_penalty_and_free_kick(
     };
     state.camera.camera_direction = camera;
     let flow = &mut state.flow;
-    flow.break_camera_mode = FOUL_BREAK_CAMERA;
+    flow.break_camera_mode = BreakStep::None;
     if in_area && PENALTY_AREA_X.contains(&x) {
         flow.game_state = u16::from(u8::from(GameState::Penalty));
         state.ball.player_turn_flags = turns;

@@ -6,7 +6,9 @@
 //! end reaches the bytes after it, as the C does. The image is upstream's 64-bit build's (the
 //! oracle checks every offset against the C).
 
-use crate::running::{NAME, NAME_LEN, NAME_POINTER, NAMED, TeamBytes, header_fields};
+use crate::running::{
+    HAS_GROUPS, MENU_STATE, NAME, NAME_LEN, NAME_POINTER, NAMED, TeamBytes, header_fields,
+};
 use openswos_common::image::Field;
 use openswos_common::{image_arrays, image_fields};
 
@@ -120,8 +122,12 @@ impl TournamentState {
 
     header_fields!();
 
-    // After the header.
     image_fields! {
+        /// Its teams that are not the computer's, at its current stage (`hasGroups`).
+        managed_teams, set_managed_teams: i16 = HAS_GROUPS;
+        /// The times its league stages' teams meet (`menuState`).
+        stage_meetings, set_stage_meetings: i16 = MENU_STATE;
+        // After the header.
         /// A league's warnings (`leagueWarningsEnabled`, the bytes a competition under way calls
         /// `minSubstitutes`).
         league_warnings_enabled, set_league_warnings_enabled: u16 = 104;

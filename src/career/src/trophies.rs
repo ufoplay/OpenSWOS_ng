@@ -15,6 +15,7 @@ use openswos_competition::place::{PlaceError, Searched, Zones, find_team};
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_competition::value::{Prices, average_price};
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_math::{PERCENT, low_half, low_word};
 pub use openswos_world::Class;
 
@@ -63,9 +64,6 @@ const NATIONAL_REVIEW: [i16; 5] = [5, 2, 0, -2, -5];
 
 /// The most a national team's manager's reputation is.
 const MOST_NATIONAL: i16 = 49;
-
-/// A tournament's type (`competitionType`), which gives no rank's reputation.
-const TOURNAMENT: i16 = 2;
 
 /// A standings row's bytes.
 const ROW_LEN: u32 = 18;
@@ -334,7 +332,7 @@ pub fn update_reputation(state: &mut CareerState, played: &Played) -> Result<(),
     }
     let primary = slot(&scalars.primary_competition_context)?;
     let league = primary.competition();
-    if league.competition_type() != TOURNAMENT {
+    if league.kind() != Some(CompetitionType::Tournament) {
         let club = next.club_team()?;
         let gate = gate_base(average_price(&std::array::from_fn(|slot| {
             club.price(slot).cast_unsigned()

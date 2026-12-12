@@ -19,7 +19,7 @@ use super::portable::Pointer;
 use super::records::TeamInfo;
 use super::referee::{RefereeError, init_referee_animation_table};
 use super::sprites::SpriteId;
-use super::state::{ANIMATED_PATTERNS_LEN, MatchState};
+use super::state::{ANIMATED_PATTERNS_LEN, MatchState, RefereeState};
 
 /// Where the referee waits off the pitch (`RemoveReferee`): x.
 const REFEREE_AWAY_X: i16 = 276;
@@ -135,7 +135,7 @@ pub fn stop_all_players(state: &mut MatchState, style: &dyn GameStyle) -> Result
 ///
 /// As [`init_referee_animation_table`], his direction now 0: none.
 pub fn remove_referee(state: &mut MatchState) -> Result<(), RefereeError> {
-    state.referee.ref_state = 0;
+    state.referee.ref_state = RefereeState::Off;
     let referee = &mut state.sprites[SpriteId::Referee];
     referee.visible = 0;
     referee.x = referee.x.with_whole(REFEREE_AWAY_X);
@@ -253,7 +253,7 @@ mod tests {
     #[test]
     fn the_referee_waits_off_the_pitch() {
         let mut state = MatchState::default();
-        state.referee.ref_state = 4;
+        state.referee.ref_state = RefereeState::Booking;
         let referee = &mut state.sprites[SpriteId::Referee];
         referee.visible = 1;
         referee.direction = 5;
@@ -262,7 +262,7 @@ mod tests {
         let referee = &state.sprites[SpriteId::Referee];
         assert_eq!(
             (state.referee.ref_state, referee.visible, referee.direction),
-            (0, 0, 0)
+            (RefereeState::Off, 0, 0)
         );
         assert_eq!(
             referee.x,

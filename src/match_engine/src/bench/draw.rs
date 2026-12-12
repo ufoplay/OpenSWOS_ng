@@ -11,8 +11,8 @@ use super::super::camera::{
 };
 use super::super::portable::TeamSide;
 use super::super::rules::MatchRules;
-use super::super::state::{BENCH_COLORS_LEN, MatchState};
-use super::{BENCH_X_LIMIT, BenchError, FORMATION, MARKING, SENDING_OFF, SUBSTITUTING, side};
+use super::super::state::{BENCH_COLORS_LEN, BenchMenu, MatchState};
+use super::{BENCH_X_LIMIT, BenchError, side};
 
 /// How far past its x limit the bench reaches (`_benchXLimit + 8`).
 const BENCH_REACH: u16 = 8;
@@ -67,11 +67,17 @@ pub fn draw_bench_and_subs_menu(
     side(state.teams.info(team).opponents_team)?;
     let game = side(state.bench.bench_team_game)?;
     let subs_state = state.bench.subs_state;
-    if subs_state == SENDING_OFF {
+    if subs_state == BenchMenu::SendingOff {
         return Err(BenchError::SendingOffDrawn);
     }
     state.bench.initial_subs_state = subs_state;
-    if [SUBSTITUTING, MARKING, FORMATION].contains(&subs_state) {
+    if [
+        BenchMenu::Substituting,
+        BenchMenu::Marking,
+        BenchMenu::Formation,
+    ]
+    .contains(&subs_state)
+    {
         pick_menu_colours(state, game);
     }
     Ok(())
@@ -141,7 +147,7 @@ mod tests {
     use openswos_math::Fixed;
 
     /// A state of the bench's menu open on the top team, the camera at `camera_x`.
-    fn open(camera_x: i16, subs_state: u16) -> MatchState {
+    fn open(camera_x: i16, subs_state: BenchMenu) -> MatchState {
         let mut state = MatchState::default();
         let bench = &mut state.bench;
         bench.in_substitutes_menu = 1;
@@ -157,7 +163,7 @@ mod tests {
 
     /// The menus' colours picked from a top team's kit `kit`: background, highlight, frame.
     fn colours(kit: [i16; 4]) -> (u16, u16, u16) {
-        let mut state = open(0, SUBSTITUTING);
+        let mut state = open(0, BenchMenu::Substituting);
         let record = &mut state.teams.top_team_in_game.primary_kit;
         [
             record.shirt_colour,
@@ -188,20 +194,21 @@ mod tests {
 
     #[test]
     fn the_coach_s_menu_state_is_kept_while_the_bench_is_in_view() {
-        let mut state = open(0, MARKING);
+        let mut state = open(0, BenchMenu::Marking);
         draw_bench_and_subs_menu(&mut state, &MatchRules::default()).expect("drawn");
-        assert_eq!(state.bench.initial_subs_state, MARKING);
+        assert_eq!(state.bench.initial_subs_state, BenchMenu::Marking);
         assert_eq!(state.bench.bench_colors[4..], DEFAULT_COLOURS);
-        let mut past = open(35, MARKING);
+        let mut past = open(35, BenchMenu::Marking);
         draw_bench_and_subs_menu(&mut past, &MatchRules::default()).expect("drawn");
         assert_eq!(
-            past.bench.initial_subs_state, 0,
+            past.bench.initial_subs_state,
+            BenchMenu::Bench,
             "the bench out of the view"
         );
-        let mut bench = open(34, 0);
-        bench.bench.initial_subs_state = MARKING;
+        let mut bench = open(34, BenchMenu::Bench);
+        bench.bench.initial_subs_state = BenchMenu::Marking;
         draw_bench_and_subs_menu(&mut bench, &MatchRules::default()).expect("drawn");
-        assert_eq!(bench.bench.initial_subs_state, 0);
+        assert_eq!(bench.bench.initial_subs_state, BenchMenu::Bench);
         assert_eq!(
             bench.bench.subs_menu_background_color, 0,
             "no menu's colours"
@@ -211,7 +218,7 @@ mod tests {
     #[test]
     fn the_camera_is_released_once_the_bench_leaves_the_view_or_it_rests() {
         let released = |camera_x: i16, width: i16| {
-            let mut state = open(camera_x, 0);
+            let mut state = open(camera_x, BenchMenu::Bench);
             state.bench.in_substitutes_menu = 0;
             state.bench.leaving_subs_menu = 1;
             let mut rules = MatchRules::default();
@@ -227,18 +234,19 @@ mod tests {
         // A view of 400: the camera rests at 37, 3 pixels short counting as come to rest.
         assert!(!released(33, 400));
         assert!(released(34, 400));
-        let mut idle = open(0, 0);
+        let mut idle = open(0, BenchMenu::Bench);
         idle.bench.in_substitutes_menu = 0;
         draw_bench_and_subs_menu(&mut idle, &MatchRules::default()).expect("drawn");
         assert_eq!(
-            idle.bench.initial_subs_state, 0,
+            idle.bench.initial_subs_state,
+            BenchMenu::Bench,
             "nothing past the bench closed"
         );
     }
 
     #[test]
     fn a_sending_off_s_menu_or_no_team_is_refused() {
-        let mut state = open(0, SENDING_OFF);
+        let mut state = open(0, BenchMenu::SendingOff);
         let before = state.clone();
         assert_eq!(
             draw_bench_and_subs_menu(&mut state, &MatchRules::default()),
@@ -246,7 +254,7 @@ mod tests {
         );
         assert_eq!(state, before);
         for lost in 0..3 {
-            let mut state = open(0, SUBSTITUTING);
+            let mut state = open(0, BenchMenu::Substituting);
             match lost {
                 0 => state.bench.bench_team = Pointer::Null,
                 1 => state.teams.top_team_data.opponents_team = Pointer::Null,
@@ -261,7 +269,7 @@ mod tests {
         // them.
         for (camera_x, refused) in [(34, true), (35, false)] {
             for opponents in [false, true] {
-                let mut state = open(camera_x, 0);
+                let mut state = open(camera_x, BenchMenu::Bench);
                 state.bench.in_substitutes_menu = 0;
                 let top = &mut state.teams.top_team_data;
                 if opponents {

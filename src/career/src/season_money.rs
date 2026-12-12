@@ -12,6 +12,7 @@ pub mod new_season;
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_math::{THOUSAND, low_half, low_word};
 use openswos_rng::{Rng, scaled};
 
@@ -26,12 +27,6 @@ use openswos_competition::running::RunningCompetition;
 use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_competition::tournament::TournamentState;
 use openswos_competition::value::{Prices, average_price};
-
-/// A competition's type: a league.
-const LEAGUE: i16 = 0;
-
-/// A competition's type: a cup.
-const CUP: i16 = 1;
 
 /// A round's or a stage's legs when it plays two.
 const TWO_LEGS: u16 = 2;
@@ -195,12 +190,12 @@ pub fn season_finances(
 fn expected_matches(slot: &SlotBuffer, dearer: u16) -> Result<u16, SeasonMoneyError> {
     let tournament = slot.tournament();
     let teams = tournament.num_teams().cast_unsigned();
-    match tournament.competition_type() {
-        LEAGUE => Ok(teams
+    match tournament.kind() {
+        Some(CompetitionType::League) => Ok(teams
             .wrapping_sub(1)
             .wrapping_mul(tournament.play_each_team().cast_unsigned())),
-        CUP => Ok(cup_matches(&slot.competition(), teams, dearer)),
-        _ => tournament_matches(&tournament, dearer),
+        Some(CompetitionType::Cup) => Ok(cup_matches(&slot.competition(), teams, dearer)),
+        Some(CompetitionType::Tournament) | None => tournament_matches(&tournament, dearer),
     }
 }
 

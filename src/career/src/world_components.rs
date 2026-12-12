@@ -7,6 +7,7 @@
 //! player's ([`CareerSettings`]).
 
 use openswos_common::TeamFileNumber;
+use openswos_competition::codes::GameKind;
 use openswos_world_rules_resource::{ContestNames, FinanceSettings};
 
 use super::init_career::CareerComponents;
@@ -33,10 +34,6 @@ use openswos_competition::slot_cups::SlotHolders;
 use openswos_competition::super_cup::SuperCups;
 use openswos_competition::world_playoff::{LevelNames, StageTitles, TitlesRead};
 use openswos_world::{NoSetting, REPLACEMENTS_SETTING, World};
-
-/// A club's career (upstream `_gameType` 4, `GAME_TYPE_CAREER`): the play-off's titles go into
-/// its season's record only.
-pub(crate) const CAREER_GAME: u16 = 4;
 
 /// What a world's components keep between a session's calls, never saved (upstream's statics a
 /// load leaves; [`WorldParts::session`](super::state::WorldParts::session)): the squads of 30's
@@ -261,7 +258,7 @@ impl<X> FlowComponents for WorldComponents<'_, X> {
     /// (`WorldPlayoff_RecordLines`) written into the season shown's record
     /// ([`write_record_lines`]), in a club's career only.
     fn record_lines(&mut self, state: &mut CareerState) -> Result<(), CareerStateError> {
-        if state.scalars.game_type != CAREER_GAME {
+        if GameKind::from(state.scalars.game_type) != GameKind::Career {
             return Ok(());
         }
         let world = self.world;
@@ -546,10 +543,10 @@ mod tests {
             settings: settings(None),
             extras: &NoExtras,
         };
-        state.scalars.game_type = CAREER_GAME + 1;
+        state.scalars.game_type = GameKind::Season.into();
         components.record_lines(&mut state).expect("written");
         assert_eq!(state.world.season_extras.count(season), 1);
-        state.scalars.game_type = CAREER_GAME;
+        state.scalars.game_type = GameKind::Career.into();
         components.record_lines(&mut state).expect("written");
         assert_eq!(
             state.world.season_extras.count(season),

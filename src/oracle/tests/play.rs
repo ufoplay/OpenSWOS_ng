@@ -15,6 +15,7 @@ mod simulated;
 mod phase_host;
 mod stand_in;
 
+use openswos_core::competition::codes::Groups;
 use openswos_core::competition::league::Components;
 use openswos_core::competition::league_phase::PhaseContests;
 use phase_host::Quiet;
@@ -220,7 +221,7 @@ fn league() -> impl Strategy<Value = ([u8; IMAGE_LEN], Schedule)> {
                 let days = u16::try_from(schedule.pairs().len()).expect("a few pairs");
                 competition.set_section_matches_progress(pick_day % days);
                 let (has_groups, promoted, promotions, relegated, relegations) = counts;
-                competition.set_has_groups(has_groups);
+                competition.set_has_groups(has_groups.into());
                 competition.set_round_complete(promoted);
                 competition.set_competition_finished(promotions);
                 competition.set_current_round_index(relegated);
@@ -305,7 +306,7 @@ proptest! {
         // No groups: upstream names the game's round by them (`GetCupRoundString`, the view's
         // text ours leaves), reading past its tables from a random image's.
         let mut ours = RunningCompetition::from_image(&image);
-        ours.set_has_groups(0);
+        ours.set_has_groups(Groups::None);
         let image = *ours.image();
         let mut our_state = TournamentState::from_image(&state);
         let mut seen = None;

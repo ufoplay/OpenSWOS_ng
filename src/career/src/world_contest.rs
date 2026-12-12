@@ -150,7 +150,7 @@ fn with_cup_season<T>(
         CareerClub {
             word: scalars.sel_team_number,
             division: scalars.current_division_index,
-            game: scalars.game_type,
+            game: scalars.game_type.into(),
         },
     )
 }

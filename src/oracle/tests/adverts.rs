@@ -144,7 +144,7 @@ proptest! {
         state.clock.frame_count = frames;
         state.clock.last_frame_ticks = ticks;
         state.bench.in_substitutes_menu = u16::from(subs.0);
-        state.bench.subs_state = u16::from(subs.1);
+        state.bench.subs_state = u16::from(subs.1).into();
         state.bench.showing_user_stats = u16::from(stats.0);
         state.flow.stats_timer = u16::from(stats.1);
         mostly_hidden(&mut state);

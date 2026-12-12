@@ -26,7 +26,7 @@ use super::sound::{
     play_goal_replay_bottom_sample, play_referee_whistle_sample,
 };
 use super::sprites::SpriteId;
-use super::state::MatchState;
+use super::state::{BreakStep, MatchState};
 
 /// The ball's height up to which it is in the goal.
 const GOAL_HEIGHT: i16 = 15;
@@ -60,9 +60,6 @@ const MIDDLE_THIRD: i16 = 556;
 
 /// The turns a computer goalkeeper's goal kick keeps: not left or right.
 const COMPUTER_KICK_TURNS: u8 = 0xBB;
-
-/// No break camera mode (`0xFFFF`).
-const NO_BREAK_CAMERA: u16 = 0xFFFF;
 
 /// The goal camera's mode after a goal.
 const GOAL_CAMERA: u16 = 1;
@@ -278,7 +275,7 @@ fn goal(
     state.crowd.goal_counter = celebration.cast_unsigned();
     state.animation.patterns_goal_counter = 1;
     state.flow.game_state = u16::from(u8::from(GameState::PlayersToInitialPositions));
-    state.flow.break_camera_mode = NO_BREAK_CAMERA;
+    state.flow.break_camera_mode = BreakStep::None;
     let middle = (MIDDLE_X.cast_unsigned(), MIDDLE_Y.cast_unsigned());
     restart(
         state,
@@ -335,7 +332,7 @@ fn over_the_line(
         (defending, (at, game_state))
     };
     state.flow.game_state = u16::from(u8::from(game_state));
-    state.flow.break_camera_mode = NO_BREAK_CAMERA;
+    state.flow.break_camera_mode = BreakStep::None;
     restart(state, style, Pointer::To(team), at)?;
     Ok(())
 }
@@ -362,7 +359,7 @@ fn over_the_touchline(
     };
     let top_takes = usize::from(taker == Pointer::To(TeamSide::Top));
     state.flow.game_state = u16::from(u8::from(THROW_INS[side][top_takes][third]));
-    state.flow.break_camera_mode = NO_BREAK_CAMERA;
+    state.flow.break_camera_mode = BreakStep::None;
     dos_event(state, DosEvent::ThrowIn, false);
     let at = Restart::at(line, y.cast_unsigned(), (direction, turns));
     restart(state, style, taker, at)?;

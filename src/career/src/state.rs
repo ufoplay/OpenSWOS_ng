@@ -12,6 +12,7 @@ use thiserror::Error;
 
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
 use openswos_common::Shared;
+use openswos_competition::codes::GameKind;
 
 use super::conti_season::ContiSeason;
 use super::cup_record::CupSummary;
@@ -20,7 +21,7 @@ use super::season_extra::SeasonExtras;
 use super::selection::SELECTED_TEAMS;
 use super::squads::SquadsState;
 use super::uefa_qualifying::UefaQualifying;
-use super::world_components::{CAREER_GAME, WorldSession};
+use super::world_components::WorldSession;
 use super::world_money::MoneyState;
 use openswos_competition::league::split::SplitState;
 use openswos_competition::league_playoffs::season_end::SeasonEndState;
@@ -532,7 +533,9 @@ impl CareerState {
     pub fn career_copy(&self) -> Option<u16> {
         let scalars = &self.scalars;
         let team = scalars.sel_team_number;
-        (scalars.game_type == CAREER_GAME && team != NO_TEAM && team != scalars.current_team_number)
+        (GameKind::from(scalars.game_type) == GameKind::Career
+            && team != NO_TEAM
+            && team != scalars.current_team_number)
             .then_some(team)
     }
 
@@ -695,7 +698,7 @@ mod tests {
     #[test]
     fn a_career_s_selected_team_not_the_menus_current_is_the_one_its_copy_plays_as() {
         let mut state = state();
-        state.scalars.game_type = CAREER_GAME;
+        state.scalars.game_type = GameKind::Career.into();
         state.scalars.sel_team_number = 0x5004;
         state.scalars.current_team_number = 0x0A02;
         assert_eq!(state.career_copy(), Some(0x5004));
@@ -705,7 +708,7 @@ mod tests {
         state.scalars.sel_team_number = NO_TEAM;
         assert_eq!(state.career_copy(), None, "none selected");
         state.scalars.sel_team_number = 0x5004;
-        state.scalars.game_type = CAREER_GAME - 1;
+        state.scalars.game_type = GameKind::Season.into();
         assert_eq!(state.career_copy(), None, "a season's game");
     }
 

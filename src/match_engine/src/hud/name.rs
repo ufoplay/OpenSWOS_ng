@@ -12,7 +12,7 @@ use super::super::portable::{Pointer, TeamSide};
 use super::super::records::TeamInfo;
 use super::super::rules::MatchRules;
 use super::super::sprites::SpriteId;
-use super::super::state::{MatchState, PL_ORDINALS_TABLE_LEN};
+use super::super::state::{CardShown, MatchState, PL_ORDINALS_TABLE_LEN};
 use super::{HudError, NO_PICTURE};
 
 /// No corner: the name never shown (`_currentPlayerIndicatorPosition`'s 0).
@@ -127,7 +127,7 @@ fn whose(state: &mut MatchState) -> Result<Name, HudError> {
             Name::Of(ball.current_scorer, ball.last_team_scored)
         });
     }
-    if state.referee.which_card != 0 {
+    if state.referee.which_card != CardShown::None {
         return Ok(if blinked_off {
             Name::Hidden
         } else {
@@ -361,7 +361,7 @@ mod tests {
     #[test]
     fn the_booked_player_blinks_by_the_team_last_booked() {
         let mut state = last_played(TOP_RIGHT);
-        state.referee.which_card = 1;
+        state.referee.which_card = CardShown::Yellow;
         state.referee.booked_player = Pointer::To(SpriteId::Team1Player4);
         state.sprites[SpriteId::Team1Player4].player_ordinal = 4;
         state.bench.pl_ordinals_table[3] = 3;

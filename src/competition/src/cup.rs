@@ -23,6 +23,7 @@ pub use play::{
 };
 pub use rounds::{round_name, stage_name};
 
+use crate::codes::{CupMenuStep, Groups};
 use openswos_competitions_json_resource::{CompetitionType, Cup, Playoff, RoundRules, SymbolId};
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
@@ -81,8 +82,6 @@ const REPLAY_STEP: u8 = 2;
 /// The cup reset's own defaults (upstream `InitDIYCup`; the ones a league's shares are
 /// [`common`]'s).
 mod defaults {
-    /// A cup (`competitionType`, `DIY_CUP`).
-    pub const COMPETITION_TYPE: i16 = 1;
     /// The slot's cache key (`compSlot`; upstream writes it and `slotId` as the word 1).
     pub const COMP_SLOT: u8 = 1;
     /// The sub-round counter.
@@ -348,10 +347,10 @@ fn bits(value: u16) -> usize {
 /// The reset (upstream `InitDIYCup`): a DIY cup's defaults, the name `default_name`, every
 /// round's rules 1, the pairings' places in order.
 pub(super) fn reset(competition: &mut RunningCompetition, default_name: &[u8]) {
-    competition.set_competition_type(defaults::COMPETITION_TYPE);
+    competition.set_kind(CompetitionType::Cup);
     competition.set_comp_slot(defaults::COMP_SLOT);
     competition.set_slot_id(0);
-    competition.set_menu_state(0);
+    competition.set_menu_state(CupMenuStep::Matches);
     competition.set_sub_round_counter(defaults::SUB_ROUND_COUNTER);
     competition.set_is_active(0);
     competition.set_match_started(0);
@@ -362,7 +361,7 @@ pub(super) fn reset(competition: &mut RunningCompetition, default_name: &[u8]) {
     competition.set_slot_state_b(common::SLOT_STATE_B);
     competition.set_slot_state_c(common::SLOT_STATE_C);
     competition.set_comp_id(common::COMP_ID);
-    competition.set_has_groups(0);
+    competition.set_has_groups(Groups::None);
     copy_string(competition, default_name);
     competition.set_start_month(common::START_MONTH);
     competition.set_end_month(common::END_MONTH);
@@ -659,7 +658,7 @@ mod tests {
     fn a_cup_starts_with_its_record_s_fields() {
         let record = record(4);
         let competition = started(&start(&record), &mut Rng::default());
-        assert_eq!(competition.competition_type(), 1);
+        assert_eq!(competition.kind(), Some(CompetitionType::Cup));
         assert_eq!((competition.comp_id(), competition.num_teams()), (109, 4));
         assert_eq!(competition.substitutes_count(), 1, "the domestic track");
         assert_eq!(competition.sub_round_counter(), 3, "the captions' base");

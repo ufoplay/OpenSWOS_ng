@@ -23,7 +23,7 @@ use career_harness::{load, read};
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::match_form::{ClubSide, MatchFormError, Score, form_after_match};
 use openswos_core::career::match_stats::{
-    Game, Played, Side, Sides, StatsError, stats_after_match,
+    Game, MatchKind, Played, Side, Sides, StatsError, stats_after_match,
 };
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::tables::FORM_DELTAS;
@@ -362,7 +362,8 @@ proptest! {
         let working = RunningCompetition::from_image(&bytes);
         let game = if season { Game::Season } else { Game::Career };
         let mut ours = state.clone();
-        if let Err(error) = stats_after_match(&mut ours, ours_sides, (kind, &played), (&working, tour), game) {
+        let ours_kind = if kind == 0 { MatchKind::League } else { MatchKind::Cup };
+        if let Err(error) = stats_after_match(&mut ours, ours_sides, (ours_kind, &played), (&working, tour), game) {
             let legitimate = match error {
                 StatsError::KeyCache(at) => at + SLOT_LEN > state.scalars.team_selection_key_cache.len(),
                 StatsError::Squads(count) => usize::from(count) > state.scalars.season_squad_team_numbers.len(),

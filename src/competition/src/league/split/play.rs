@@ -10,6 +10,7 @@
 //! (`LeaguePlayoffs_KeepStage`, `LeaguePlayoffs_StageTable`, `WorldPlayoff_StageEnded`) come
 //! with M5 #9b3.
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_world_rules_resource::{PointsRule, SplitPair, SplitStage};
 
 use super::super::play::{CAREER_CLUB, PlayError, ROW_BYTES, entry_row, sort_split_table, walked};
@@ -91,7 +92,7 @@ pub(super) fn active<'a>(
     competition: &RunningCompetition,
     splits: &'a [Split],
 ) -> Option<&'a Split> {
-    if competition.competition_type() != 0
+    if competition.kind() != Some(CompetitionType::League)
         || competition.split_magic() != SPLIT_MAGIC
         || competition.split_comp_id() != competition.comp_id()
         || i16::from(competition.split_clubs()) != competition.num_teams()
@@ -784,7 +785,7 @@ mod tests {
         let splits = [checked(four())];
         assert!(active(&league(&four()), &splits).is_some());
         let changes: [fn(&mut RunningCompetition); 6] = [
-            |competition| competition.set_competition_type(1),
+            |competition| competition.set_kind(CompetitionType::Cup),
             |competition| competition.set_split_magic(SPLIT_MAGIC + 1),
             |competition| competition.set_split_entry(0),
             |competition| competition.set_split_entry(2),

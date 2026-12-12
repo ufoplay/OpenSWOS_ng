@@ -9,7 +9,7 @@ use super::portable::{Pointer, SpritesTableSlot, TeamSide};
 use super::records::TeamInfo;
 use super::rules::{MatchRules, TeamPlayers};
 use super::sprites::TEAM_PLAYERS;
-use super::state::MatchState;
+use super::state::{BreakStep, CardShown, MatchState};
 
 /// The game's first team's sprites' table: the table's first 11 slots (upstream
 /// `_team1SpritesTable`).
@@ -32,9 +32,6 @@ const FIRST_UPDATED_PLAYER: i16 = 10;
 
 /// None: no direction, no spin (`0xFFFF`).
 const NONE: i16 = -1;
-
-/// No break camera mode (`0xFFFF`).
-const NO_BREAK_CAMERA: u16 = 0xFFFF;
 
 /// A team of the game: its side's records and stats (the game's first team's are the top's),
 /// its sprites, its number, its controls, its tactics.
@@ -72,8 +69,8 @@ pub fn init_teams_data(state: &mut MatchState, rules: &MatchRules) {
     flow.game_state_pl = PlayState::InProgress.word();
     flow.game_state = PlayState::InProgress.word();
     flow.break_state = 0;
-    flow.break_camera_mode = NO_BREAK_CAMERA;
-    state.referee.which_card = 0;
+    flow.break_camera_mode = BreakStep::None;
+    state.referee.which_card = CardShown::None;
     state.referee.booked_player = Pointer::Null;
     state.bench.penalty = 0;
     state.camera.goal_camera_mode = 0;
@@ -259,7 +256,7 @@ mod tests {
                 state.flow.game_state_pl,
                 state.flow.break_camera_mode
             ),
-            (in_progress, in_progress, NO_BREAK_CAMERA)
+            (in_progress, in_progress, BreakStep::None)
         );
     }
 }
