@@ -605,7 +605,7 @@ fn slot3(rec: *mut u8, index: u16) -> Result<Advanced, u16> {
 static FRIENDLY: &CStr = c"FRIENDLY";
 
 /// The friendly's career copy named by its data files ([`FRIENDLY`]).
-fn name_friendly() {
+pub(super) fn name_friendly() {
     // SAFETY: a write of a global the lock's holder owns, where its record holds the name,
     // unaligned; upstream only reads the name.
     unsafe {

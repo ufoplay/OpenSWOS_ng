@@ -521,8 +521,8 @@ pub(crate) fn continue_career(
 }
 
 /// Upstream's `call` of a career's continuation run as the season's update (see
-/// [`season_end_run`]), the career's slots' buffers upstream's: as it, and the chairman's
-/// messages shown.
+/// [`season_end_run`]), the career's slots' buffers upstream's, the friendly named as in the
+/// game (the next season begins with it): as it, and the chairman's messages shown.
 fn continue_run(
     session: ((bool, bool, bool, bool), u16),
     own: (u8, crate::play::SeasonOwn),
@@ -531,6 +531,7 @@ fn continue_run(
 ) -> Result<(crate::play::CountryEnded, crate::play::Messages), u16> {
     use super::bindings::swos_data_typed_stubs_c as typed;
     super::career::clear_shown();
+    super::match_day::name_friendly();
     // SAFETY: a plain write of a global the lock's holder owns.
     unsafe { typed::_careerCompetitionSlotPtrTable = super::match_day::slot_buffers() };
     let outcome = season_end_run(session, own, scratch, call);
