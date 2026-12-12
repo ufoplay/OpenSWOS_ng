@@ -105,13 +105,25 @@ cast_possible_truncation = "deny"
 cast_sign_loss = "deny"
 cast_possible_wrap = "deny"
 
+# Lightly optimised (the checks stay on): the tests that play whole careers and matches run
+# several times faster.
 [profile.dev]
 debug = "line-tables-only"
+opt-level = 1
 
 # Dependencies (not workspace members) are optimised in dev/test builds: proptest-heavy
 # tests run much faster this way.
 [profile.dev.package."*"]
 opt-level = 2
 
+# The differential tests are many and large: their own code is not worth optimising.
+[profile.dev.package.openswos_oracle]
+opt-level = 0
+
 [profile.dev.build-override]
 opt-level = 2
+
+# The shipped build: the whole program optimised as one.
+[profile.release]
+codegen-units = 1
+lto = "fat"
