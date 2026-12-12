@@ -25,6 +25,7 @@ use crate::played::selector::{MatchAsked, MatchPlayer};
 use crate::sim::Squads;
 use crate::sim::{MatchTeam, PLAYERS};
 use crate::world::{TableContent, World};
+use openswos_rng::{Generator, Rng};
 
 /// A team record's controls' offset (`teamControls`), the computer's.
 const CONTROLS_AT: usize = 4;
@@ -61,6 +62,14 @@ const NO_PLAYER: u8 = 0xFF;
 /// five).
 const OFFER_ROWS: usize = 5;
 
+/// The value both generators are pinned from before a career the autopilot plays
+/// (`pin_random`'s `0x1234`, the port's `DETERMINISTIC_MODE`'s).
+const PINNED_SEED: u16 = 0x1234;
+
+/// The second generator's bits of [`PINNED_SEED`]: its counter's, then its key's index's a byte
+/// on.
+const SECOND_SHIFT: u32 = 4;
+
 /// What the autopilot does next at the career's hubs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HubAction {
@@ -80,6 +89,19 @@ pub enum HubAction {
     /// The career over: sacked, no offer accepted and none left (CONTINUE CAREER disabled, JOB
     /// OFFERS too).
     Over,
+}
+
+/// Both generators as the autopilot pins them before a career it plays (`pin_random`): a new
+/// career's menu then starts the first one's counter again
+/// ([`seed_by_clock`](super::career_start::seed_by_clock)), a loaded one keeps its own second.
+#[must_use]
+pub fn pinned_generators() -> Rng {
+    let [index, seed] = PINNED_SEED.to_be_bytes();
+    let [second_index, second_seed] = (PINNED_SEED >> SECOND_SHIFT).to_be_bytes();
+    let mut rng = Rng::default();
+    rng.primary = Generator::new(seed, index);
+    rng.secondary = Generator::new(second_seed, second_index);
+    rng
 }
 
 /// The autopilot's next action at the hub `state` is at (upstream's `CareerAutopilot_Tick`):
@@ -347,7 +369,6 @@ impl MenuDriver for Autopilot {
 #[cfg(test)]
 mod tests {
     use openswos_career_save_resource::SeasonInformation;
-    use openswos_rng::Rng;
 
     use super::*;
     use crate::career::job_offers::tests::{offer, with_offers};
@@ -473,6 +494,14 @@ mod tests {
         assert_eq!(take_offer(&mut withdrawn, &reader), Ok(None));
         assert_eq!(withdrawn.scalars.num_new_job_offers, 0, "removed");
         assert_eq!(withdrawn.scalars.team_no_offer_accepted, NO_OFFER);
+    }
+
+    #[test]
+    fn the_generators_are_pinned_as_upstream_s_autopilot_pins_them() {
+        let rng = pinned_generators();
+        assert_eq!(rng.primary, Generator::new(0x34, 0x12));
+        assert_eq!(rng.secondary, Generator::new(0x23, 0x01));
+        assert_eq!((rng.fixed, rng.saved().len()), (None, 0));
     }
 
     #[test]

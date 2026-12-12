@@ -97,6 +97,15 @@ pub enum CareerStartError {
     Past(usize),
 }
 
+/// The first generator started by the game's clock `tick` as the career's menu opens (src/menus.c
+/// `CareerMenu`): the clock's high byte its counter, its low byte its key's index. Faithful to
+/// the original: its key is the one it had, until the counter wraps.
+pub fn seed_by_clock(rng: &mut Rng, tick: u16) {
+    let [seed, xor_index] = tick.to_be_bytes();
+    rng.primary.seed = seed;
+    rng.primary.xor_index = xor_index;
+}
+
 /// The user tactics begun (`InitUserTactics`): the session's 4-4-2 and sweeper given the 5-3-2's
 /// ninth and tenth outfield players' spots; each user slot of the session's the 4-4-2's, named
 /// `USER A` to `F` over its name's first bytes (and its 0). The user slots, as the career keeps
@@ -438,6 +447,16 @@ pub(crate) mod tests {
                 TeamTactics::read(&mut ByteReader::new(&bytes)).expect("a record")
             })
             .collect()
+    }
+
+    #[test]
+    fn the_clock_starts_the_first_generator_s_counter_its_key_kept() {
+        let mut rng = Rng::default();
+        rng.primary = openswos_rng::Generator::new(0x34, 0x12);
+        let (key, second) = (rng.primary.xor_key, rng.secondary);
+        seed_by_clock(&mut rng, 0x0156);
+        assert_eq!((rng.primary.seed, rng.primary.xor_index), (0x01, 0x56));
+        assert_eq!((rng.primary.xor_key, rng.secondary), (key, second));
     }
 
     #[test]

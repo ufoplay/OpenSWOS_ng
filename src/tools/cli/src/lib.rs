@@ -8,6 +8,7 @@ pub mod career;
 pub mod error;
 pub mod friendly;
 pub mod game;
+pub mod manager;
 pub mod report;
 pub mod save;
 pub mod season;

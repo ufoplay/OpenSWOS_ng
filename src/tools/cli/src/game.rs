@@ -87,15 +87,8 @@ impl Game {
     ///
     /// [`CliError::NoCountry`] or [`CliError::NoClub`].
     pub fn team(&self, country: &str, name: &str) -> Result<[u8; RECORD_LEN], CliError> {
-        let number = self
-            .data
-            .world()
-            .countries()
-            .iter()
-            .find(|entry| entry.name.eq_ignore_ascii_case(country))
-            .map(|entry| entry.number)
-            .ok_or_else(|| CliError::NoCountry(country.to_owned()))?;
-        let records = self.files().loaded(number.0).unwrap_or_default();
+        let number = self.country(country)?;
+        let records = self.files().loaded(number).unwrap_or_default();
         let wanted = name.to_ascii_uppercase().into_bytes();
         let named = |record: &&[u8; RECORD_LEN]| team_name(record) == wanted;
         let starting = |record: &&[u8; RECORD_LEN]| team_name(record).starts_with(&wanted);
@@ -108,6 +101,21 @@ impl Game {
                 country: country.to_owned(),
                 name: name.to_owned(),
             })
+    }
+
+    /// The number of the country named `name` (case ignored).
+    ///
+    /// # Errors
+    ///
+    /// [`CliError::NoCountry`].
+    pub fn country(&self, name: &str) -> Result<u8, CliError> {
+        self.data
+            .world()
+            .countries()
+            .iter()
+            .find(|entry| entry.name.eq_ignore_ascii_case(name))
+            .map(|entry| entry.number.0)
+            .ok_or_else(|| CliError::NoCountry(name.to_owned()))
     }
 
     /// Country `number`'s name; none for no country.

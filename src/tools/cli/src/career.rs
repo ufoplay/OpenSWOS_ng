@@ -3,16 +3,17 @@
 //! (src/career_autopilot.c `CareerAutopilot_Tick`, `at_hub`): NEXT MATCH (the day, the career
 //! after its match, a sacked manager's season played out), FINISH SEASON, JOB OFFERS (a sacked
 //! manager's next job), CONTINUE CAREER (the next season; after the career's last, the manager
-//! retired), to the seasons asked or the career's end. Each step is core's ([`session`]); the
-//! CLI holds the career between them.
+//! retired), to the seasons asked or the career's end. Its generators begin as the autopilot
+//! pins them ([`pinned_generators`]). Each step is core's ([`session`]); the CLI holds the
+//! career between them.
 
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_career_save_resource::{CareerSave, ExactContinuation};
 use openswos_core::career::auto_advance::{Show, Shown};
 use openswos_core::career::autopilot::{
-    Autopilot, HubAction, club_simulated, hub_action, take_offer,
+    Autopilot, HubAction, club_simulated, hub_action, pinned_generators, take_offer,
 };
-use openswos_core::career::career_start::load_user_tactics;
+use openswos_core::career::career_start::{load_user_tactics, seed_by_clock};
 use openswos_core::career::chairman::ChairmanMessage;
 use openswos_core::career::continue_career::retire;
 use openswos_core::career::europe::EuropeanSeeds;
@@ -24,7 +25,7 @@ use openswos_core::career::new_season::primary_country;
 use openswos_core::career::opening::template_contests;
 use openswos_core::career::options::GameOptions;
 use openswos_core::career::save::continuation::{
-    continue_exactly, exact_continuation, keep_random_state, loaded_rng,
+    continue_exactly, exact_continuation, keep_random_state, load_random_state,
 };
 use openswos_core::career::save::from_save;
 use openswos_core::career::session::{self, CareerParts, CareerWorld, FlowCall, SessionError};
@@ -42,12 +43,11 @@ use openswos_core::sim::{
     Day, GameType, ModRules, Session, SimRules, Simulation, Squads, StatusRules, formation_orders,
 };
 use openswos_game_style::Release;
-use openswos_rng::Rng;
-use openswos_save_json_resource::SaveString;
 use openswos_tac_resource::TeamTactics;
 
 use crate::error::CliError;
 use crate::game::Game;
+use crate::manager::Manager;
 
 /// The text a tie of three or more best scorers gives (upstream `_aSeveral`, the game's
 /// English text, src/swos_amiga_strings.c).
@@ -82,8 +82,8 @@ pub struct CareerOptions {
     pub tick: u16,
     /// The release whose formations the session's tactics are (the game style's).
     pub formations: Release,
-    /// The manager's name and surname.
-    pub manager: (Vec<u8>, Vec<u8>),
+    /// The manager a new career begins with.
+    pub manager: Manager,
     /// The game's options: the career's competitions play on its pitch.
     pub game: GameOptions,
     /// The SWOS 96/97 Mod's rules the world plays.
@@ -169,9 +169,7 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
         CareerStart::New(_) => {
             let mut state = CareerState::fresh();
             options.game.apply(&mut state.scalars);
-            let (name, surname) = &options.manager;
-            state.scalars.manager_name_buffer = SaveString(name.clone());
-            state.scalars.manager_surname_buffer = SaveString(surname.clone());
+            options.manager.apply(&mut state.scalars);
             state
         }
         CareerStart::Load(save) => {
@@ -182,12 +180,15 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
     };
     let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
     let mut tournament = TournamentState::from_image(&[0; STATE_LEN]);
-    let mut rng = Rng::default();
+    let mut rng = pinned_generators();
     let mut tick = options.tick;
-    if let CareerStart::Load(save) = &options.start {
-        rng = loaded_rng(&state);
-        if let Some(saved) = save.exact_continuation.as_ref().filter(|_| options.exact) {
-            (tick, _) = continue_exactly(saved, &mut rng, &mut seeds);
+    match &options.start {
+        CareerStart::New(_) => seed_by_clock(&mut rng, tick),
+        CareerStart::Load(save) => {
+            load_random_state(&state, &mut rng);
+            if let Some(saved) = save.exact_continuation.as_ref().filter(|_| options.exact) {
+                (tick, _) = continue_exactly(saved, &mut rng, &mut seeds);
+            }
         }
     }
     let mut entrants = Entrants::fresh();

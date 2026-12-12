@@ -15,6 +15,7 @@ use openswos_cli::friendly::{
     FriendlyPitch, MatchOptions, match_report, play_match, write_highlights,
 };
 use openswos_cli::game::Game;
+use openswos_cli::manager::{DEFAULT_NAME, DEFAULT_SURNAME, Manager, Role, Title};
 use openswos_cli::report::report;
 use openswos_cli::save::{read_save, write_save};
 use openswos_cli::season::{SeasonOptions, play_season, season_report};
@@ -109,12 +110,21 @@ struct CareerArgs {
     /// The game style whose formations the teams use (amiga, dos, …; the game's default).
     #[arg(long)]
     style: Option<String>,
-    /// The manager's name (8 letters at most).
-    #[arg(long, default_value = "ALEX")]
+    /// The manager's name (8 letters at most; the first of the game's defaults).
+    #[arg(long, default_value = DEFAULT_NAME)]
     name: String,
-    /// The manager's surname (12 letters at most).
-    #[arg(long, default_value = "BROWN")]
+    /// The manager's surname (12 letters at most; the first of the game's defaults).
+    #[arg(long, default_value = DEFAULT_SURNAME)]
     surname: String,
+    /// The manager's nationality, a country as the world names it (the game's default).
+    #[arg(long, default_value = "ENGLAND")]
+    nationality: String,
+    /// The manager a MS (the game's default: a MR).
+    #[arg(long)]
+    ms: bool,
+    /// The manager his club's coach alone (the game's default: its player-coach).
+    #[arg(long)]
+    coach: bool,
     /// Where to write the career's save at its last hub.
     #[arg(long)]
     save: Option<PathBuf>,
@@ -239,8 +249,18 @@ fn main() -> ExitCode {
 /// `openswos career`.
 fn career(args: &CareerArgs) -> Result<(), ArgsError> {
     let style = style(args.style.as_deref())?;
-    let manager = (name(&args.name, NAME)?, name(&args.surname, SURNAME)?);
     let game = Game::open(&args.world, &args.tactics)?;
+    let manager = Manager {
+        name: name(&args.name, NAME)?,
+        surname: name(&args.surname, SURNAME)?,
+        title: if args.ms { Title::Ms } else { Title::Mr },
+        nationality: game.country(&args.nationality)?,
+        role: if args.coach {
+            Role::Coach
+        } else {
+            Role::PlayerCoach
+        },
+    };
     let world = game.data.world();
     let rules = world.mod_rules(&args.settings).map_err(CliError::from)?;
     let (start, mod_rules) = match (&args.load, &args.country, &args.club) {
@@ -458,8 +478,10 @@ mod tests {
         assert_eq!(args.tactics, PathBuf::from("data/tactics"));
         assert_eq!(
             (args.name.as_str(), args.surname.as_str()),
-            ("ALEX", "BROWN")
+            (DEFAULT_NAME, DEFAULT_SURNAME)
         );
+        assert_eq!(args.nationality, "ENGLAND");
+        assert!(!args.ms && !args.coach);
         assert_eq!(args.save, None);
     }
 

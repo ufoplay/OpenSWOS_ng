@@ -24,18 +24,15 @@ pub fn keep_random_state(state: &mut CareerState, rng: &Rng) {
     scalars.rand_xor_key_2 = xor_key;
 }
 
-/// The generators of a loaded career: the second the save's (its scalars'), the first as the
-/// game's starts (a load keeps none of it without exact continuation, [`continue_exactly`]).
-#[must_use]
-pub fn loaded_rng(state: &CareerState) -> Rng {
+/// The second generator of `rng` a loaded career's (its scalars'), the first left the game's (a
+/// load keeps none of it without exact continuation, [`continue_exactly`]).
+pub fn load_random_state(state: &CareerState, rng: &mut Rng) {
     let scalars = &state.scalars;
-    let mut rng = Rng::default();
     rng.secondary = Generator {
         seed: scalars.seed_2,
         xor_index: scalars.rand_xor_index_2,
         xor_key: scalars.rand_xor_key_2,
     };
-    rng
 }
 
 /// What a save keeps to go on exactly (the writer's `exact_continuation`): the first generator
@@ -127,9 +124,11 @@ mod tests {
             ),
             (7, 3, 0xA5)
         );
-        let loaded = loaded_rng(&state);
+        let mut loaded = Rng::default();
+        loaded.primary = Generator::new(5, 6);
+        load_random_state(&state, &mut loaded);
         assert_eq!(loaded.secondary, rng.secondary);
-        assert_eq!(loaded.primary, Rng::default().primary, "the first not kept");
+        assert_eq!(loaded.primary, Generator::new(5, 6), "the first the game's");
     }
 
     #[test]

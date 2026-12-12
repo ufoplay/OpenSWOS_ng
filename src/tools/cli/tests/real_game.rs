@@ -10,6 +10,7 @@ use openswos_cli::career::{CareerOptions, CareerStart, Ending, play};
 use openswos_cli::error::CliError;
 use openswos_cli::friendly::{FriendlyPitch, MatchOptions, play_match, write_highlights};
 use openswos_cli::game::Game;
+use openswos_cli::manager::Manager;
 use openswos_cli::report::report;
 use openswos_cli::save::{read_save, save_bytes, write_save};
 use openswos_cli::season::{Outcome, SeasonOptions, Standing, play_season};
@@ -33,6 +34,9 @@ use openswos_world_extract::commands::assemble_9697;
 
 /// The game's clock the career runs on (any tick plays alike).
 const TICK: u16 = 0x1996;
+
+/// The managers' country, the game's default.
+const ENGLAND: u8 = 8;
 
 /// The save's country of no competition (upstream's writer's `0xFF`).
 const NO_COUNTRY: u8 = 0xFF;
@@ -81,7 +85,7 @@ fn a_club_s_season_is_played_reported_and_saved() {
         seasons: 1,
         tick: TICK,
         formations: Release::Amiga,
-        manager: (b"ALEX".to_vec(), b"BROWN".to_vec()),
+        manager: Manager::of_country(ENGLAND),
         game: GameOptions::default(),
         mod_rules: game
             .data
@@ -162,7 +166,7 @@ fn a_career_loaded_exactly_plays_on_as_it_would_have() {
         seasons: 2,
         tick: TICK,
         formations: Release::Amiga,
-        manager: (b"ALEX".to_vec(), b"BROWN".to_vec()),
+        manager: Manager::of_country(ENGLAND),
         game: GameOptions::default(),
         mod_rules: game
             .data
@@ -224,7 +228,7 @@ fn a_career_s_last_season_retires_its_manager() {
         seasons: 2,
         tick: TICK,
         formations: Release::Amiga,
-        manager: (b"ALEX".to_vec(), b"BROWN".to_vec()),
+        manager: Manager::of_country(ENGLAND),
         game: GameOptions::default(),
         mod_rules: game
             .data
