@@ -556,9 +556,12 @@ pub(crate) extern "C-unwind" fn DrawSpriteClipped(
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn RenderSpriteBandsToCopperLists() {}
 
+/// The form's team while no test sets one: no team's, its number 0 included.
+const BLANK_TEAM: [u8; super::stubs::TEAM_RECORD] = [0; super::stubs::TEAM_RECORD];
+
 /// A team's player's record, less its team's header (src/teams.c `GetPlayer`): the form's team
-/// of that number (the first's when both are), its base and the player's index's records (a
-/// word's bytes); else, as upstream's, the menus' current team's when it is its number
+/// of that number (the first's when both are, none's while blank), its base and the player's
+/// index's records (a word's bytes); else, as upstream's, the menus' current team's when it is its number
 /// (`_currentTeamNumber`: `_currentTeam`), the career club's when it is the career's
 /// (`_selTeamNumber`: `_careerTeam`), another's by `GetTeamPointer` when a career test asks
 /// (`stubs::CAREER_TEAMS`) or a long bench's test holds clubs; none for another team else.
@@ -572,7 +575,8 @@ pub(crate) extern "C-unwind" fn GetPlayer(team: u16, player: u16) -> *mut u8 {
         for at in 0..2 {
             let record = (&raw mut (*teams)[at]).cast::<u8>();
             let number = u16::from_be_bytes([record.read(), record.add(1).read()]);
-            if number == team {
+            let held = (*teams)[at] != BLANK_TEAM;
+            if held && number == team {
                 return record.wrapping_add(offset);
             }
         }
