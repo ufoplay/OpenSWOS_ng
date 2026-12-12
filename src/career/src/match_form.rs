@@ -11,15 +11,12 @@
 use thiserror::Error;
 
 use openswos_rng::Rng;
-use openswos_team_resource::POSITION_SHIFT;
+use openswos_team_resource::{Form, POSITION_SHIFT};
 
 use super::state::{CareerState, CareerStateError};
 use super::tables::FORM_DELTAS;
 use openswos_competition::running::RunningCompetition;
 use openswos_sim::{CAREER_LINE_UP, StatusRules, unavailable};
-
-/// A trialist's form byte, a reserve's (`PLAYER_FORM_TRIALIST`, `PLAYER_FORM_RESERVE`).
-const TRIAL_FORMS: [u8; 2] = [0x9B, 0x9A];
 
 /// The starters (`11`): their first the goalkeeper.
 const STARTERS: u16 = 11;
@@ -130,7 +127,7 @@ pub fn form_after_match(
             return Err(MatchFormError::Record(byte));
         }
         let form = club.form(record);
-        if TRIAL_FORMS.contains(&form.cast_unsigned()) {
+        if Form::from(form).on_trial() {
             continue;
         }
         let (often, seldom) = CHANGES;
@@ -286,11 +283,11 @@ mod tests {
     fn trialists_are_left_and_forms_kept_within_bounds() {
         let mut state = career();
         let mut club = state.club_team().expect("the club");
-        club.set_form(3, TRIAL_FORMS[0].cast_signed());
+        club.set_form(3, Form::Trialist.into());
         club.set_form(4, 110);
         state.set_club(&club).expect("the club set");
         after(&mut state, &NO_GOALS, u8::MAX).expect("kept");
-        assert_eq!(form(&state, 3), TRIAL_FORMS[0].cast_signed());
+        assert_eq!(Form::from(form(&state, 3)), Form::Trialist);
         assert_eq!(form(&state, 4), FORM_RANGE.1);
     }
 

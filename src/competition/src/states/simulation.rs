@@ -15,12 +15,7 @@ use openswos_world_rules_resource::{Relegation, RoundSides, SimulatedStage, Stat
 
 use super::{CLUBS, STATES};
 use super::{ENTRIES, POOLS, RANKING_BYTES};
-
-/// The generator's multiplier and increment (the Mod's `below`).
-const RNG_MULTIPLIER: u32 = 1_103_515_245;
-
-/// See [`RNG_MULTIPLIER`].
-const RNG_INCREMENT: u32 = 12_345;
+use crate::rules_library::below_wide;
 
 /// The generator's seed before the season's word (`0x9E3779B9`).
 const SEED: u32 = 0x9E37_79B9;
@@ -30,9 +25,6 @@ const SEASON_MIX: u32 = 2_654_435_761;
 
 /// What the seed is multiplied by before each byte of the played ranking.
 const BYTE_MIX: u32 = 31;
-
-/// A draw's bits past the generator's state's top 16 (`below`'s product shift).
-const DRAW_SHIFT: u32 = 16;
 
 /// A club's strength read at least and at most (the squares and their sums stay in 32 bits).
 const STRENGTH_MIN: u32 = 5;
@@ -142,12 +134,7 @@ struct Draws(u32);
 impl Draws {
     /// A draw below `n` (0 for 0), the generator stepped.
     fn below(&mut self, n: u32) -> u32 {
-        self.0 = self
-            .0
-            .wrapping_mul(RNG_MULTIPLIER)
-            .wrapping_add(RNG_INCREMENT);
-        let scaled = (u64::from(self.0 >> DRAW_SHIFT) * u64::from(n)) >> DRAW_SHIFT;
-        u32::try_from(scaled).expect("a draw below 2^16 times a u32, shifted 16")
+        below_wide(&mut self.0, n)
     }
 }
 

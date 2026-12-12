@@ -7,7 +7,7 @@ use thiserror::Error;
 
 pub use apply::*;
 
-use super::game_types::{GameState, PlayState, PlayerState};
+use super::game_types::{GameState, PlayerState};
 use super::portable::{Pointer, TeamSide};
 use super::records::TeamInfo;
 use super::sprites::SpriteId;
@@ -34,11 +34,6 @@ fn players(team: &TeamInfo) -> Result<Vec<SpriteId>, ControlError> {
         return Err(ControlError::NoSprites);
     };
     first.players().ok_or(ControlError::NoSprites)
-}
-
-/// Whether the ball is in play (`_gameStatePl` the game in progress).
-fn in_progress(state: &MatchState) -> bool {
-    PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress)
 }
 
 /// The player a team stops controlling stopped where he is, when he is in his normal state.
@@ -115,7 +110,7 @@ pub fn update_controlled_player(
             (player, (dx * dx).wrapping_add(dy * dy))
         })
         .collect();
-    let playing = in_progress(state);
+    let playing = state.in_play();
     let sprites = &state.sprites;
     let found = nearest(
         &squad,
@@ -182,7 +177,7 @@ pub fn update_player_being_passed_to(
 ) -> Result<(), ControlError> {
     let ball = &state.sprites[SpriteId::Ball];
     let (ball_x, ball_y) = (ball.x.whole(), ball.y.whole());
-    let playing = in_progress(state);
+    let playing = state.in_play();
     let held = state.teams.info_mut(team);
     held.ball_x = ball_x;
     held.ball_y = ball_y;
@@ -239,6 +234,7 @@ mod tests {
     use openswos_math::Fixed;
 
     use super::*;
+    use crate::game_types::PlayState;
     use crate::portable::SpritesTableSlot;
     use crate::sprites::TEAM_PLAYERS;
 

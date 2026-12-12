@@ -13,7 +13,7 @@ use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_competitions_json_resource::CompetitionType;
-use openswos_math::{THOUSAND, low_half, low_word};
+use openswos_math::{PERCENT, THOUSAND, low_half, low_word};
 use openswos_rng::{Rng, scaled};
 
 use super::gate::{GateError, gate_base};
@@ -33,9 +33,6 @@ const TWO_LEGS: u16 = 2;
 
 /// See [`THOUSAND`].
 const RUNNING_COSTS: (u32, u32, u32) = (207, 6144, 96);
-
-/// A percent's whole.
-const PERCENT: i64 = 100;
 
 /// The running costs' mode that halves them and takes the part above
 /// [`RUNNING_COSTS_FREE`] progressively less (benefactorr's Career+).
@@ -248,13 +245,13 @@ fn tournament_matches(tournament: &TournamentState, dearer: u16) -> Result<u16, 
 /// the wages' divisor (a raised value saturating).
 fn club_value(state: &CareerState, params: &CareerParams) -> Result<i32, SeasonMoneyError> {
     let percent = params.unsigned(UnsignedKnob::TeamValueWagePct);
-    let original = i64::from(percent) == PERCENT;
+    let original = u32::from(percent) == PERCENT;
     let wages = state.scalars.weekly_player_wages.cast_signed();
     let wages = if original {
         wages
     } else {
         // Faithful to the original: saturated above, cut to 32 bits below.
-        let scaled = i64::from(wages) * i64::from(percent) / PERCENT;
+        let scaled = i64::from(wages) * i64::from(percent) / i64::from(PERCENT);
         if scaled > i64::from(i32::MAX) {
             i32::MAX
         } else {
@@ -297,7 +294,7 @@ fn running_costs(
     let costs = costs.cast_signed();
     let mode = params.unsigned(UnsignedKnob::RunningCostMode);
     let percent = params.unsigned(UnsignedKnob::RunningCostPct);
-    if mode == 0 && i64::from(percent) == PERCENT {
+    if mode == 0 && u32::from(percent) == PERCENT {
         return Ok(costs);
     }
     let mut cost = i64::from(costs);
@@ -311,13 +308,13 @@ fn running_costs(
                     break;
                 }
                 let part = rest.min(width);
-                sum += part * taken / PERCENT;
+                sum += part * taken / i64::from(PERCENT);
                 rest -= part;
             }
             cost = sum;
         }
     }
-    let cost = cost * i64::from(percent) / PERCENT;
+    let cost = cost * i64::from(percent) / i64::from(PERCENT);
     Ok(i32::try_from(cost).unwrap_or(i32::MAX))
 }
 

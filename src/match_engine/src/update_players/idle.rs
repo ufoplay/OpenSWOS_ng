@@ -15,20 +15,14 @@ use super::super::random::rand;
 use super::super::sound::play_game_state_whistle_sample;
 use super::super::sprites::SpriteId;
 use super::restarts::{BY_TACTICS, FROM_BALL, positions};
-use super::{Frame, Label, PlayersError, game_state, in_play, state_word};
-use crate::state::{CardShown, RefereeState};
+use super::{Frame, Label, PlayersError, state_word};
+use crate::state::{Arrival, CardShown, RefereeState};
 
 /// The highest draw of 256 for a still player's reaction at full time.
 const REACTION_CHANCE: u16 = 64;
 
 /// The frames into play within which a corner's or a free kick's players are left alone.
 const RESTART_FRAMES: i16 = 25;
-
-/// A player's destination reached once (`destReachedState`), counted twice.
-const REACHED_ONCE: i16 = 1;
-
-/// See [`REACHED_ONCE`].
-const REACHED_TWICE: i16 = 2;
 
 /// The booked player's place from the foul: to its right.
 const BOOKED_OFFSET: i16 = 21;
@@ -99,7 +93,7 @@ pub(super) fn not_controlled_player(frame: &mut Frame<'_>) -> Result<Label, Play
     if frame.info().update_player_index != frame.countdown {
         return Ok(Label::NextPlayer);
     }
-    if in_play(frame.state) {
+    if frame.state.in_play() {
         return Ok(Label::IdleCommonPath);
     }
     let sprite = &frame.state.sprites[frame.player];
@@ -107,7 +101,7 @@ pub(super) fn not_controlled_player(frame: &mut Frame<'_>) -> Result<Label, Play
         && !frame.is_keeper()
         && sprite.delta_x.raw() == 0
         && sprite.delta_y.raw() == 0;
-    if game_state(frame.state) == Some(GameState::GameEnded)
+    if frame.state.game_state() == Some(GameState::GameEnded)
         && frame.state.ball.winning_team_ptr != Pointer::Null
         && still
         && rand(frame.state, frame.rules) <= REACTION_CHANCE
@@ -127,7 +121,7 @@ pub(super) fn not_controlled_player(frame: &mut Frame<'_>) -> Result<Label, Play
 /// or a free kick's play; his destination's reach counted; the computer's controls without a
 /// controlled player; the booked player's walk and card; the substitution.
 pub(super) fn idle_player_common_path(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
-    if in_play(frame.state) && frame.state.clock.in_game_counter.cast_signed() <= RESTART_FRAMES {
+    if frame.state.in_play() && frame.state.clock.in_game_counter.cast_signed() <= RESTART_FRAMES {
         let set_piece = [
             state_word(GameState::CornerLeft),
             state_word(GameState::CornerRight),
@@ -140,8 +134,8 @@ pub(super) fn idle_player_common_path(frame: &mut Frame<'_>) -> Result<Label, Pl
         }
     }
     let sprite = &mut frame.state.sprites[frame.player];
-    if sprite.dest_reached_state == REACHED_ONCE {
-        sprite.dest_reached_state = REACHED_TWICE;
+    if sprite.dest_reached_state == Arrival::Reached {
+        sprite.dest_reached_state = Arrival::Standing;
     }
     let held = frame.info();
     if held.controlled_player == Pointer::Null && held.player_number == 0 {
@@ -254,7 +248,7 @@ fn idle_target(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
         frame.state.flow.foul_ycoordinate.cast_signed(),
     );
     let shoot_out = frame.state.penalties.playing_penalties != 0;
-    if !shoot_out && in_play(frame.state) {
+    if !shoot_out && frame.state.in_play() {
         let ball = &frame.state.sprites[SpriteId::Ball];
         let at = (ball.x.whole(), ball.y.whole());
         return by_tactics(frame, at);
@@ -264,7 +258,7 @@ fn idle_target(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     } else {
         frame.state.flow.game_state
     };
-    match game_state(frame.state) {
+    match frame.state.game_state() {
         Some(GameState::FirstHalfEnded | GameState::GameEnded) => return Ok(Label::Finalize),
         Some(GameState::KeeperHoldsBall | GameState::GoalOutLeft | GameState::GoalOutRight) => {
             return by_tactics(frame, foul);
@@ -381,7 +375,7 @@ fn wall_place(frame: &Frame<'_>, restart: GameState) -> (i16, i16) {
 /// the pitch's middle (upstream `enforce_free_kick_distance`).
 fn keep_from_free_kick(frame: &mut Frame<'_>) -> Label {
     let defending = frame.state.ball.last_team_played_before_break != Pointer::To(frame.team);
-    if in_play(frame.state) || frame.is_keeper() || !defending {
+    if frame.state.in_play() || frame.is_keeper() || !defending {
         return Label::Finalize;
     }
     let flow = &frame.state.flow;

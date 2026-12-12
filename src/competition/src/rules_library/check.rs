@@ -10,6 +10,7 @@
 
 use super::league::League;
 use super::table::{CLUBS, DIVISIONS};
+use crate::rules_library::codes::{EntrantSource, PlayOffKind};
 
 /// A play-off's entrants at most (gplay.c `GN`).
 const ENTRANTS: usize = 64;
@@ -26,21 +27,12 @@ const ENTRANT: usize = 4;
 /// The kinds of play-off (1 to 8).
 const KINDS: std::ops::RangeInclusive<u8> = 1..=8;
 
-/// The promedio's kind: no entrants, no rounds.
-const PROMEDIO: u8 = 7;
-
 /// The entrant types (0 to 8).
 const ENTRANT_TYPES: u8 = 8;
 
 /// The entrant types that name a division: by place, a stage table, the title deciders' seeds,
 /// the previous play-off's loser, a promedio's.
 const DIVISION_TYPES: [u8; 5] = [0, 3, 5, 6, 7];
-
-/// The entrant type by place.
-const BY_PLACE: u8 = 0;
-
-/// The entrant type from a stage table.
-const STAGE: u8 = 3;
 
 /// A stage table entrant's tables: the two kept ones, or a fixture stage's.
 const KEPT_TABLES: u8 = 2;
@@ -157,7 +149,7 @@ pub fn spec_check(spec: &[u8], divisions: i32) -> Result<(), CheckError> {
         if !KINDS.contains(&kind) {
             return Err(fault(CheckCode::Value, index, at, "kind"));
         }
-        if kind == PROMEDIO {
+        if PlayOffKind::from(kind) == PlayOffKind::Promedio {
             if entrants != 0
                 || rounds != 0
                 || header[3] == 0
@@ -198,7 +190,7 @@ pub fn spec_check(spec: &[u8], divisions: i32) -> Result<(), CheckError> {
             if DIVISION_TYPES.contains(&kind) && usize::from(entrant[1]) >= divisions {
                 return Err(fault(CheckCode::Index, index, at + 1, "entrant division"));
             }
-            if kind == BY_PLACE && entrant[2] < 1 {
+            if EntrantSource::from(kind) == EntrantSource::Place && entrant[2] < 1 {
                 return Err(fault(
                     CheckCode::Index,
                     index,
@@ -207,7 +199,7 @@ pub fn spec_check(spec: &[u8], divisions: i32) -> Result<(), CheckError> {
                 ));
             }
             let table = entrant[3];
-            if kind == STAGE
+            if EntrantSource::from(kind) == EntrantSource::StagePlace
                 && !(table < KEPT_TABLES
                     || (FIRST_STAGE_TABLE..FIRST_STAGE_TABLE + STAGE_TABLES).contains(&table))
             {

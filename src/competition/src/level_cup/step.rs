@@ -1,6 +1,7 @@
 //! The cup stepped as the calendar advances (upstream `CupD_Step`, `CupD_SeasonStart`, `step`,
 //! `cd_make`, `begin_round`, `host_of`, `cd_sim`, `build_tie`, `build_cup64`).
 
+use crate::codes::TWO_LEGS;
 use openswos_common::TeamFileNumber;
 use openswos_math::PERCENT;
 use openswos_world_rules_resource::{RoundHost, TieWinner};
@@ -39,9 +40,6 @@ pub(super) const ROUND_OF_64: usize = 32;
 
 /// The rounds the league cup's slot plays at most (`roundRuleFlags[6]`).
 pub(super) const SLOT_ROUNDS: usize = 6;
-
-/// The legs of a two-legged round.
-pub(super) const TWO_LEGS: u8 = 2;
 
 /// A slot of no division.
 const NO_DIVISION: u8 = 0xFF;
@@ -406,7 +404,8 @@ mod tests {
 
     use super::super::tests::{club, cup, data, numbering, round, tie, word};
     use super::*;
-    use crate::slot_cup::{ONE_MATCH_PENALTIES, SlotCup, TWO_LEGS_PENALTIES};
+    use crate::round_rules::{ONE_MATCH_PENALTIES, TWO_LEGS_PENALTIES};
+    use crate::slot_cup::SlotCup;
     use crate::team_pool::TeamPools;
 
     /// The career club `club`, both slots free.

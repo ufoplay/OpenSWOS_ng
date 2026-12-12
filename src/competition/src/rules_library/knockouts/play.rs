@@ -7,6 +7,7 @@
 
 use super::Knockouts;
 use super::ties::{Ties, index};
+use crate::rules_library::codes::{TieHost, TieLegs, TieLevel};
 use crate::rules_library::generator::below;
 use crate::rules_library::league::League;
 use crate::rules_library::moves::{MOVES, Move, MoveRule};
@@ -110,13 +111,20 @@ impl<'p> Play<'p, '_> {
     }
 
     /// A tie between `a` and `b` from the generator ([`Ties::tie`]).
-    pub(super) fn tie(&mut self, a: Club, b: Club, legs: u8, host: u8, level: u8) -> Club {
+    pub(super) fn tie(
+        &mut self,
+        a: Club,
+        b: Club,
+        legs: TieLegs,
+        host: TieHost,
+        level: TieLevel,
+    ) -> Club {
         let ties = self.ties();
         ties.tie(&mut self.rng, (a, b), legs, host, level)
     }
 
     /// A best of three from the generator ([`Ties::series`]).
-    pub(super) fn series(&mut self, a: Club, b: Club, level: u8) -> Club {
+    pub(super) fn series(&mut self, a: Club, b: Club, level: TieLevel) -> Club {
         let ties = self.ties();
         ties.series(&mut self.rng, (a, b), level)
     }

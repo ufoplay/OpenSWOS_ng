@@ -7,7 +7,7 @@
 
 use openswos_career_save_resource::{UefaCoef, UefaQualifying as SavedQualifying};
 
-use super::{LoadError, flag};
+use super::{LoadError, flag, prefix};
 use openswos_competition::uefa_access::{BRACKET_TIES, Cup, QualifyingState, Round, Tie};
 use openswos_competition::uefa_coef::{CLUBS, ClubCoef, Coefficients, KNOCKOUT_CLUBS, SEASONS};
 
@@ -166,13 +166,6 @@ fn ring_seasons() -> u8 {
 fn low_byte(word: u16) -> u8 {
     let [low, _] = word.to_le_bytes();
     low
-}
-
-/// `storage` from `saved`, as far as either reaches.
-fn prefix<T: Copy>(storage: &mut [T], saved: &[T]) {
-    for (value, &held) in storage.iter_mut().zip(saved) {
-        *value = held;
-    }
 }
 
 #[cfg(test)]

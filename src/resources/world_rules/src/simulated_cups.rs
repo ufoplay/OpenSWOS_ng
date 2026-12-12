@@ -187,6 +187,14 @@ pub struct Club {
     pub ordinal: u8,
 }
 
+impl Club {
+    /// Its team word: the file high, the ordinal low.
+    #[must_use]
+    pub fn word(self) -> u16 {
+        u16::from_be_bytes([self.file, self.ordinal])
+    }
+}
+
 /// A club's strength.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -221,6 +229,15 @@ mod tests {
     /// A club of file 20.
     fn club(ordinal: u8) -> TieSide {
         TieSide::Club { file: 20, ordinal }
+    }
+
+    #[test]
+    fn a_club_s_word_is_its_file_then_its_ordinal() {
+        let club = Club {
+            file: 20,
+            ordinal: 7,
+        };
+        assert_eq!(club.word(), 0x1407);
     }
 
     fn cups() -> SimulatedCups {

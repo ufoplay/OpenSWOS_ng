@@ -28,6 +28,7 @@
 //! port, part of OpenSWOS_ng, is GPL-3.0-or-later like the rest of the game.
 
 mod check;
+pub(crate) mod codes;
 mod cup_entrants;
 mod fixed_tiers;
 mod generator;
@@ -43,7 +44,7 @@ pub use check::{CheckCode, CheckError, league_check, spec_check};
 pub use cup_entrants::{CLUB_SLOTS, CUP_CLUBS, CupClubs, Quota, cup_entrants};
 pub(crate) use fixed_tiers::cup_out;
 pub use fixed_tiers::{FixedTiersSeason, fixed_tier_brackets, play_off_held, play_out_held};
-pub(crate) use generator::{below, below_wide};
+pub(crate) use generator::{below, below_wide, step};
 pub use grouped_cup::{GroupedCup, GroupedCupEnd, SIDES, grouped_cup_rounds};
 pub(crate) use knockouts::ContestEntrant;
 pub use knockouts::{

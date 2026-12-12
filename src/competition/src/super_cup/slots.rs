@@ -148,11 +148,10 @@ impl<'a> SuperCups<'a> {
     /// The season record's line of the Super Cup the career club won this season, the UEFA one
     /// (`uefa`) or its league's, none (`SuperCup_RecordLine`).
     #[must_use]
-    pub fn record_line(&self, state: &SuperCupState, seasons: u8, uefa: bool) -> Option<&'a str> {
-        let entry = if uefa {
-            self.uefa_done(state, seasons).filter(|_| state.uefa_won)?
-        } else {
-            self.national_here(state, seasons).filter(|_| state.won)?
+    pub fn record_line(&self, state: &SuperCupState, seasons: u8, cup: TieKind) -> Option<&'a str> {
+        let entry = match cup {
+            TieKind::Uefa => self.uefa_done(state, seasons).filter(|_| state.uefa_won)?,
+            TieKind::National => self.national_here(state, seasons).filter(|_| state.won)?,
         };
         let data = self.data;
         Some(&data.cups[entry].record)
@@ -324,15 +323,18 @@ mod tests {
         let cups = SuperCups { data: &data };
         let mut state = both_won();
         assert_eq!(
-            cups.record_line(&state, 3, false),
+            cups.record_line(&state, 3, TieKind::National),
             Some("ITALIAN SUPER CUP")
         );
-        assert_eq!(cups.record_line(&state, 3, true), Some("UEFA SUPER CUP"));
-        assert_eq!(cups.record_line(&state, 4, true), None);
+        assert_eq!(
+            cups.record_line(&state, 3, TieKind::Uefa),
+            Some("UEFA SUPER CUP")
+        );
+        assert_eq!(cups.record_line(&state, 4, TieKind::Uefa), None);
         state.won = false;
         state.uefa_won = false;
-        assert_eq!(cups.record_line(&state, 3, false), None);
-        assert_eq!(cups.record_line(&state, 3, true), None);
+        assert_eq!(cups.record_line(&state, 3, TieKind::National), None);
+        assert_eq!(cups.record_line(&state, 3, TieKind::Uefa), None);
         assert_eq!(
             cups.record_kind(b"UEFA SUPER CUP\0junk"),
             Some(TieKind::Uefa)

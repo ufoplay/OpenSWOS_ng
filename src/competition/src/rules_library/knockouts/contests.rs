@@ -9,12 +9,12 @@
 //! module).
 
 use super::Knockouts;
-use super::entrants::STAGE_PLACE;
 use super::play::{Club, NONE, Play, club_at};
 use super::shape::{group_shape_of, playable, spec_at};
-use super::ties::{SERIES, Ties};
-use super::{BY_RECORD, ENTRANT, ENTRANTS, HEADER, STAGE};
+use super::ties::Ties;
+use super::{BY_RECORD, ENTRANT, ENTRANTS, HEADER};
 use crate::rules_library::check::league_check;
+use crate::rules_library::codes::{EntrantSource, PlayOffKind, TieLegs, TieLevel};
 use crate::rules_library::league::League;
 use crate::rules_library::season::{KnockoutSeason, StageBank, season_check};
 use crate::rules_library::table::{CLUBS, DIVISIONS, Row, RulesError, Tables};
@@ -178,11 +178,12 @@ impl ContestDraw<'_> {
         let (Some(first), Some(second)) = (club(a), club(b)) else {
             return a;
         };
-        let won = if legs == SERIES {
+        let (legs, level) = (TieLegs::from(legs), TieLevel::from(level));
+        let won = if legs == TieLegs::Series {
             self.ties.series(&mut self.rng, (first, second), level)
         } else {
             self.ties
-                .tie(&mut self.rng, (first, second), legs, host, level)
+                .tie(&mut self.rng, (first, second), legs, host.into(), level)
         };
         if won == first { a } else { b }
     }
@@ -325,7 +326,7 @@ impl Knockouts {
                 .map(|(at, &club)| {
                     let row = play.row(club);
                     let entrant = &spec[HEADER + ENTRANT * at..HEADER + ENTRANT * (at + 1)];
-                    let rank = if entrant[0] == STAGE_PLACE {
+                    let rank = if EntrantSource::from(entrant[0]) == EntrantSource::StagePlace {
                         entrant[2] - 1
                     } else {
                         u8::try_from(club).unwrap_or(LAST_RANK)
@@ -373,7 +374,7 @@ fn entered(
     others: &mut [u8; GROUP_OTHERS],
 ) -> Result<Option<(bool, usize)>, RulesError> {
     let group = group_shape_of(spec)?.is_some();
-    if (!playable(spec) && !group) || spec[0] == STAGE {
+    if (!playable(spec) && !group) || PlayOffKind::from(spec[0]) == PlayOffKind::Stage {
         return Ok(None);
     }
     play.by_record = spec[HEADER - 1] & BY_RECORD != 0;
@@ -383,7 +384,7 @@ fn entered(
         .collect();
     let mut found = false;
     for entrant in &entrants {
-        found |= play.entrant_club(entrant, NONE, spec[0])? == own;
+        found |= play.entrant_club(entrant, NONE, spec[0].into())? == own;
     }
     if !found {
         return Ok(None);
@@ -407,19 +408,23 @@ fn entered(
 #[cfg(test)]
 mod tests {
     use super::super::fixture::{glob, league, rows, season, team};
-    use super::super::ties::{HOST_LISTED, LEVEL_BETTER, ONE_LEG};
-    use super::super::{PROMOTION, TITLE};
     use super::*;
     use crate::rules_library::check::CheckCode;
+    use crate::rules_library::codes::TieHost;
     use crate::rules_library::season::Winners;
 
     /// The divisions' tables of the tests: three of six clubs.
     const COUNTS: [u8; 3] = [6, 6, 6];
 
     /// A play-off of `kind` and `flags`, its entrants, one knockout round of `members`.
-    fn play_off(kind: u8, flags: u8, entrants: &[[u8; ENTRANT]], members: &[u8]) -> Vec<u8> {
+    fn play_off(
+        kind: PlayOffKind,
+        flags: u8,
+        entrants: &[[u8; ENTRANT]],
+        members: &[u8],
+    ) -> Vec<u8> {
         let count = |len: usize| u8::try_from(len).expect("a few");
-        let mut bytes = vec![kind, count(entrants.len()), 1, 0, 1, flags];
+        let mut bytes = vec![kind.into(), count(entrants.len()), 1, 0, 1, flags];
         bytes.extend(entrants.iter().flatten());
         bytes.extend([count(members.len() / 2), 1, 0, 0, 0, 0]);
         bytes.extend(members);
@@ -505,20 +510,25 @@ mod tests {
         let all = rows(&COUNTS);
         // A stage title (built mid-season), a play-off of three other divisions, then two it
         // can play.
-        let stage = play_off(STAGE, 0, &[place(1, 1), place(1, 2)], &[0, 1]);
+        let stage = play_off(PlayOffKind::Stage, 0, &[place(1, 1), place(1, 2)], &[0, 1]);
         let wide = play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &[place(1, 1), place(0, 6), place(2, 1), [4, 3, 0, 0]],
             &[0, 1, 2, 3],
         );
         let own = play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &[place(0, 5), place(1, 1), place(2, 2), place(1, 3)],
             &[0, 1, 2, 3],
         );
-        let later = play_off(PROMOTION, 0, &[place(1, 1), place(1, 2)], &[0, 1]);
+        let later = play_off(
+            PlayOffKind::Promotion,
+            0,
+            &[place(1, 1), place(1, 2)],
+            &[0, 1],
+        );
         let league = league(3, Some(spec(&[stage, wide, own, later])));
         let found =
             Knockouts::default().club_play_off(&league, &mut season(), table(&all, 1), team(1, 0));
@@ -550,7 +560,7 @@ mod tests {
     /// A group contest (a title of a group of `entrants`, then a final of its top two).
     fn group_contest(entrants: &[[u8; ENTRANT]]) -> Vec<u8> {
         let count = u8::try_from(entrants.len()).expect("a few");
-        let mut bytes = vec![TITLE, count, 2, 0, 0, 0];
+        let mut bytes = vec![PlayOffKind::Title.into(), count, 2, 0, 0, 0];
         bytes.extend(entrants.iter().flatten());
         bytes.extend([count, 0x81, 0, 0, 0, 0]);
         bytes.extend(0..count);
@@ -578,12 +588,17 @@ mod tests {
         // A knockout the club enters with too many other divisions writes them over the group
         // contest's; a knockout after it ends the search.
         let wide = play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &[place(1, 1), place(2, 1), place(0, 2), place(3, 1)],
             &[0, 1, 2, 3],
         );
-        let after = play_off(PROMOTION, 0, &[place(1, 1), place(1, 2)], &[0, 1]);
+        let after = play_off(
+            PlayOffKind::Promotion,
+            0,
+            &[place(1, 1), place(1, 2)],
+            &[0, 1],
+        );
         let knockout = league(4, Some(spec(&[first.clone(), wide.clone(), after])));
         let found = Knockouts::default().club_play_off(
             &knockout,
@@ -615,15 +630,15 @@ mod tests {
     #[test]
     fn a_contest_s_entrants_are_its_clubs_ranked_by_number_stage_place_or_record() {
         let all = rows(&COUNTS);
-        let stage_place = [STAGE_PLACE, 1, 3, 4];
+        let stage_place = [EntrantSource::StagePlace.into(), 1, 3, 4];
         let ranked = play_off(
-            TITLE,
+            PlayOffKind::Title,
             0,
             &[place(0, 2), stage_place, place(1, 1), place(2, 6)],
             &[0, 1, 2, 3],
         );
         let by_record = play_off(
-            TITLE,
+            PlayOffKind::Title,
             BY_RECORD,
             &[place(1, 2), place(0, 2), place(1, 1)],
             &[0, 1, 1, 2],
@@ -674,7 +689,10 @@ mod tests {
     fn a_contest_takes_32_entrants_and_its_division_s_kept_table() {
         let all = rows(&COUNTS);
         let most: Vec<[u8; ENTRANT]> = (0..CONTEST_CLUBS).map(|_| place(0, 1)).collect();
-        let full = league(3, Some(spec(&[play_off(TITLE, 0, &most, &[0, 1])])));
+        let full = league(
+            3,
+            Some(spec(&[play_off(PlayOffKind::Title, 0, &most, &[0, 1])])),
+        );
         let contest = Knockouts::default().contest(&full, &mut season(), &[table(&all, 0)], 0);
         assert_eq!(
             contest.map(|contest| contest.map(|contest| contest.entrants().len())),
@@ -687,7 +705,12 @@ mod tests {
             ..StageBank::default()
         };
         bank.kept[..2].copy_from_slice(&[all[0][2], all[0][0]]);
-        let kept = play_off(TITLE, 0, &[[STAGE_PLACE, 0, 1, 0], place(1, 1)], &[0, 1]);
+        let kept = play_off(
+            PlayOffKind::Title,
+            0,
+            &[[EntrantSource::StagePlace.into(), 0, 1, 0], place(1, 1)],
+            &[0, 1],
+        );
         let with_kept = league(3, Some(spec(&[kept])));
         for (tables, expected) in [
             ([table(&all, 1), table(&all, 0)], None),
@@ -706,10 +729,13 @@ mod tests {
     fn a_contest_of_a_play_off_not_known_is_none_or_refused() {
         let all = rows(&COUNTS);
         let many: Vec<[u8; ENTRANT]> = (0..=CONTEST_CLUBS).map(|_| place(0, 1)).collect();
-        let unknown = play_off(TITLE, 0, &[place(0, 1), place(0, 9)], &[0, 1]);
+        let unknown = play_off(PlayOffKind::Title, 0, &[place(0, 1), place(0, 9)], &[0, 1]);
         let league = league(
             3,
-            Some(spec(&[play_off(TITLE, 0, &many, &[0, 1]), unknown])),
+            Some(spec(&[
+                play_off(PlayOffKind::Title, 0, &many, &[0, 1]),
+                unknown,
+            ])),
         );
         let tables = [table(&all, 0)];
         let state = Knockouts::default();
@@ -745,7 +771,12 @@ mod tests {
         let entrants = [place(0, 1), place(0, 4), place(1, 1), place(1, 2)];
         let league = league(
             3,
-            Some(spec(&[play_off(TITLE, 0, &entrants, &[0, 1, 2, 3])])),
+            Some(spec(&[play_off(
+                PlayOffKind::Title,
+                0,
+                &entrants,
+                &[0, 1, 2, 3],
+            )])),
         );
         let tables = [table(&all, 0), table(&all, 1)];
         let contest = Knockouts::default()
@@ -762,28 +793,24 @@ mod tests {
             seed.wrapping_mul(31).wrapping_add(u32::from(team))
         });
         assert_eq!(draw.rng, seed);
-        assert_eq!(
-            draw.tie(-1, 0, ONE_LEG, HOST_LISTED, LEVEL_BETTER),
-            -1,
-            "no entrant"
-        );
-        assert_eq!(draw.tie(0, 4, ONE_LEG, HOST_LISTED, LEVEL_BETTER), 0);
+        assert_eq!(draw.tie(-1, 0, 1, 0, 0), -1, "no entrant");
+        assert_eq!(draw.tie(0, 4, 1, 0, 0), 0);
         assert_eq!(draw.rng, seed, "nothing drawn");
         let ties = Ties {
             tables: &contest.tables,
             by_record: false,
         };
-        for (legs, (a, b)) in [(ONE_LEG, (2, 1)), (SERIES, (0, 3))] {
+        for (legs, (a, b)) in [(TieLegs::One, (2, 1)), (TieLegs::Series, (0, 3))] {
             let mut rng = draw.rng;
             let pair = (contest.clubs[a], contest.clubs[b]);
-            let won = if legs == SERIES {
-                ties.series(&mut rng, pair, LEVEL_BETTER)
+            let won = if legs == TieLegs::Series {
+                ties.series(&mut rng, pair, TieLevel::Better)
             } else {
-                ties.tie(&mut rng, pair, legs, HOST_LISTED, LEVEL_BETTER)
+                ties.tie(&mut rng, pair, legs, TieHost::Listed, TieLevel::Better)
             };
             let (a, b) = (i32::try_from(a).expect("4"), i32::try_from(b).expect("4"));
             let expected = if won == pair.0 { a } else { b };
-            assert_eq!(draw.tie(a, b, legs, HOST_LISTED, LEVEL_BETTER), expected);
+            assert_eq!(draw.tie(a, b, legs.into(), 0, 0), expected);
             assert_eq!(draw.rng, rng);
         }
     }

@@ -12,6 +12,7 @@
 //! checked against the C on the same bytes, and a save's image is written back as read.
 
 use super::codes::{CupMenuStep, Groups};
+use super::round_rules::RoundWords;
 use super::table::Line;
 use openswos_common::image::Field;
 use openswos_common::{image_arrays, image_fields};
@@ -180,8 +181,8 @@ macro_rules! header_fields {
         image_fields! {
             /// The type's word as it is (`competitionType`), for a save: see [`Self::kind`].
             competition_type, set_competition_type: i16 = 0;
-            /// In use, a cup's (`isActive`); over, a slot's (`competitionOver`).
-            is_active, set_is_active: u16 = 2;
+            /// Whether it is in play (`isActive`; a slot's `competitionOver`).
+            activity, set_activity: $crate::codes::Activity = 2;
             /// The slot's cache key byte (`compSlot`).
             comp_slot, set_comp_slot: u8 = 48;
             /// The slot's index for cache matching (`slotId`).
@@ -281,6 +282,18 @@ impl RunningCompetition {
         Self {
             image: Box::new(*image),
         }
+    }
+
+    /// Sets cup round `round`'s rules.
+    pub(crate) fn set_cup_round_rules(&mut self, round: usize, rules: RoundWords) {
+        let RoundWords {
+            legs,
+            extra_time,
+            penalties,
+        } = rules;
+        self.set_cup_round_legs(round, legs);
+        self.set_cup_round_extra_time(round, extra_time);
+        self.set_cup_round_penalties(round, penalties);
     }
 
     /// Its image.

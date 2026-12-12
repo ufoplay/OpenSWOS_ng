@@ -7,6 +7,7 @@
 //! first selected team's, its controls the manager's, its line-up its own); the next season's
 //! club and funds (the old club's players into the career pool, the funds by a drawn share).
 
+use openswos_sim::record_number;
 use thiserror::Error;
 
 use openswos_career_save_resource::SaveTactics;
@@ -161,7 +162,7 @@ pub fn team_league<F: TeamFiles>(
         .and_then(|file| {
             file.records
                 .iter()
-                .find(|record| u16::from_be_bytes([record[0], record[1]]) == team)
+                .find(|record| record_number(record) == team)
         })
         .map(|record| MatchTeam::selected(record).league().cast_signed())
         .ok_or(TeamFileError::NotInFile(team));

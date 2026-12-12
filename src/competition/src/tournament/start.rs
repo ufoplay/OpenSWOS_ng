@@ -13,21 +13,10 @@ use super::stage::{LoadError, StageRules, load};
 use super::{STAGES, StagesError, TEAMS, TournamentState, recalculate, reset};
 use crate::league::split::Split;
 use crate::league_phase::{PhaseContests, PhaseHost};
+use crate::round_rules::RoundWords;
 use crate::running::{RunningCompetition, TeamBytes};
 use crate::start::{LoadedTeam, NIBBLE_MASK, NIBBLE_SHIFT, Pitch, named};
 use crate::table::TableTeams;
-
-/// How far a round rule byte's legs are shifted (its bits 7-6).
-const LEGS_SHIFT: u8 = 6;
-
-/// How far its extra time is shifted (bits 5-4).
-const EXTRA_TIME_SHIFT: u8 = 4;
-
-/// How far its penalties are shifted (bits 3-2).
-const PENALTIES_SHIFT: u8 = 2;
-
-/// A rule's two bits.
-const RULE_MASK: u8 = 0b11;
 
 /// The names the resets write first: the tournament's, and each stage's, a league's or a
 /// cup's (upstream `_aDiyTournament`, `_aDiyLeague`, `_aDiyCup`).
@@ -238,11 +227,10 @@ fn write_stage(state: &mut TournamentState, record: &TournamentRecord, stage: us
     state.set_slot_groups(stage, u16::from(groups));
     state.set_slot_teams_per_group(stage, u16::from(per_group));
     state.set_slot_division_factor(stage, u16::from(through));
-    let rules = record.round_rules[stage];
-    let rule = |shift: u8| u16::from(rules >> shift & RULE_MASK);
-    state.set_slot_legs(stage, rule(LEGS_SHIFT));
-    state.set_slot_extra_time(stage, rule(EXTRA_TIME_SHIFT));
-    state.set_slot_penalties(stage, rule(PENALTIES_SHIFT));
+    let rules = RoundWords::from(record.round_rules[stage]);
+    state.set_slot_legs(stage, rules.legs);
+    state.set_slot_extra_time(stage, rules.extra_time);
+    state.set_slot_penalties(stage, rules.penalties);
 }
 
 #[cfg(test)]

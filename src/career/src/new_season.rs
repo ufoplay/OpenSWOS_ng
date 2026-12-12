@@ -12,6 +12,7 @@ mod slots;
 pub use slots::Placing;
 pub(crate) use slots::{european_contests, select_built, select_european};
 
+use openswos_sim::record_number;
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
@@ -556,7 +557,7 @@ where
         .iter()
         .take(usize::from(walked))
         .filter(|record| record[team_at::CONTROLS] != TeamControls::Computer)
-        .map(|record| u16::from_be_bytes([record[0], record[1]]))
+        .map(record_number)
         .collect();
     let scalars = &mut state.scalars;
     let kept = scalars.season_squad_team_numbers.len();

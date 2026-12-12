@@ -10,6 +10,7 @@
 //! the World Cup's holder and host first, its non-European qualifiers last (none in World
 //! 1996-97).
 
+use crate::national_season::SeasonKind;
 use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 use openswos_world_rules_resource::CompetitionCycle;
@@ -33,12 +34,6 @@ use openswos_competition::tournament::{TournamentState, end_stage};
 use openswos_world::WorldTournament;
 use openswos_world::{CompetitionRef, Source, World};
 use openswos_world::{GroupRules, WorldDivision};
-
-/// The championship's finals' season (`_someTeamFlags` bit 0).
-const CHAMPIONSHIP_SEASON: u8 = 0x01;
-
-/// The World Cup's finals' season (`_someTeamFlags` bit 6).
-const WORLD_CUP_SEASON: u8 = 0x40;
 
 /// The World Cup's host this season the primary slot's winner (`_someTeamFlags` bit 7).
 const HOST_THE_WINNER: u8 = 0x80;
@@ -119,7 +114,7 @@ pub fn update_championship<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
     show: Show<'_>,
     rng: &mut Rng,
 ) -> Result<(), SeasonEndError> {
-    if state.scalars.some_team_flags & CHAMPIONSHIP_SEASON == 0 {
+    if state.scalars.some_team_flags & SeasonKind::CHAMPIONSHIP_QUALIFYING == 0 {
         return Ok(());
     }
     let mut advancing = Advancing {
@@ -218,7 +213,7 @@ pub fn update_world_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         state.scalars.world_cup_host_team =
             SlotBuffer::from_image(image).tournament().winner_team();
     }
-    if flags & WORLD_CUP_SEASON == 0 {
+    if flags & SeasonKind::WORLD_QUALIFYING == 0 {
         return Ok(());
     }
     let mut advancing = Advancing {

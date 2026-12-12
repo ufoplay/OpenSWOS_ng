@@ -14,6 +14,7 @@
 //! A world's own qualifying groups (a classic world's cycle: `WorldNationals_FillWorldCupGroups`,
 //! `WorldNationals_FillEuroGroups`) are its component's (none in World 1996-97).
 
+use super::from_record::prices_of;
 use thiserror::Error;
 
 use openswos_math::PERCENT;
@@ -23,21 +24,23 @@ use super::national::NationalTeam;
 use super::national_cycles::{NationalCycles, NationalFinals};
 use super::state::{CareerState, Contests, CupPick, PICK_LIST_LEN};
 use super::team_file::{TeamFileError, TeamFiles, TeamReader, load_team_file};
-use openswos_competition::value::{Prices, average_price};
-use openswos_sim::{MatchTeam, RECORD_LEN};
+use openswos_competition::value::average_price;
+use openswos_sim::RECORD_LEN;
 
-/// A season's kind (`_someTeamFlags`): a World Cup's.
-const WORLD_CUP: u8 = 0x80;
+/// The bits of a national season's kind (`_someTeamFlags`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct SeasonKind;
 
-/// See [`WORLD_CUP`]: a World Cup's qualifying (and a region's own cup's, but the grouped
-/// region's).
-const WORLD_QUALIFYING: u8 = 0x40;
-
-/// See [`WORLD_CUP`]: a championship's (a region's own cup's, but the grouped region's).
-const CHAMPIONSHIP: u8 = 0x02;
-
-/// See [`WORLD_CUP`]: the grouped region's championship's qualifying.
-const CHAMPIONSHIP_QUALIFYING: u8 = 0x01;
+impl SeasonKind {
+    /// A World Cup's.
+    pub(crate) const WORLD_CUP: u8 = 0x80;
+    /// A World Cup's qualifying (and a region's own cup's, but the grouped region's).
+    pub(crate) const WORLD_QUALIFYING: u8 = 0x40;
+    /// A championship's (a region's own cup's, but the grouped region's).
+    pub(crate) const CHAMPIONSHIP: u8 = 0x02;
+    /// The grouped region's championship's qualifying.
+    pub(crate) const CHAMPIONSHIP_QUALIFYING: u8 = 0x01;
+}
 
 /// Upstream's halt for a coach of no region's team (`_panicReasonCode`).
 const NO_REGION: u16 = 0x4434;
@@ -334,25 +337,25 @@ impl GroupedPicks {
         (world_pending, championship_pending): (u16, u16),
         (team, hosts): (u16, Hosts),
     ) -> Result<Picks, NationalSeasonError> {
-        Ok(if kind & WORLD_CUP != 0 {
+        Ok(if kind & SeasonKind::WORLD_CUP != 0 {
             if world_pending == 0 {
                 self.world_cup_invite
             } else {
                 self.world_cup
             }
-        } else if kind & CHAMPIONSHIP != 0 {
+        } else if kind & SeasonKind::CHAMPIONSHIP != 0 {
             if championship_pending == 0 {
                 self.championship_invite
             } else {
                 self.championship
             }
-        } else if kind & WORLD_QUALIFYING != 0 {
+        } else if kind & SeasonKind::WORLD_QUALIFYING != 0 {
             if hosts.of_world_cup(team) {
                 self.world_qualifying_host
             } else {
                 self.world_qualifying
             }
-        } else if kind & CHAMPIONSHIP_QUALIFYING != 0 {
+        } else if kind & SeasonKind::CHAMPIONSHIP_QUALIFYING != 0 {
             if team == hosts.championship {
                 self.qualifying_host
             } else {
@@ -372,19 +375,19 @@ impl ContinentalPicks {
         world_pending: u16,
         (team, hosts): (u16, Hosts),
     ) -> Result<Picks, NationalSeasonError> {
-        Ok(if kind & WORLD_CUP != 0 {
+        Ok(if kind & SeasonKind::WORLD_CUP != 0 {
             if world_pending == 0 {
                 self.world_cup_invite
             } else {
                 self.world_cup
             }
-        } else if kind & WORLD_QUALIFYING != 0 {
+        } else if kind & SeasonKind::WORLD_QUALIFYING != 0 {
             if hosts.of_world_cup(team) {
                 self.cup_finalist
             } else {
                 self.cup_non_finalist
             }
-        } else if kind & CHAMPIONSHIP != 0 {
+        } else if kind & SeasonKind::CHAMPIONSHIP != 0 {
             self.cup
         } else if kind == 0 {
             self.invite
@@ -440,7 +443,7 @@ fn season<F: TeamFiles>(
         team,
         hosts,
     } = choose(state, world, rng)?;
-    if kind & WORLD_QUALIFYING != 0 {
+    if kind & SeasonKind::WORLD_QUALIFYING != 0 {
         world_cup_groups(
             state,
             (&world.world_cup, world.cycles, reader),
@@ -449,7 +452,7 @@ fn season<F: TeamFiles>(
         )?;
     }
     if let RegionPicks::Grouped { groups, .. } = &region.picks
-        && kind & CHAMPIONSHIP_QUALIFYING != 0
+        && kind & SeasonKind::CHAMPIONSHIP_QUALIFYING != 0
     {
         let filled = match world.cycles {
             Some(cycles) => cycles.fill(state, NationalFinals::Championship)?,
@@ -500,7 +503,7 @@ fn restore(
         region, kind, team, ..
     } = choose(state, world, rng)?;
     let contests = &mut state.contests;
-    if kind & WORLD_QUALIFYING != 0 {
+    if kind & SeasonKind::WORLD_QUALIFYING != 0 {
         let qualifying = &world.world_cup;
         let dynamic = contests.dynamic;
         let regions = qualifying.regions.iter().map(|region| {
@@ -519,7 +522,7 @@ fn restore(
         }
     }
     if let RegionPicks::Grouped { groups, .. } = &region.picks
-        && kind & CHAMPIONSHIP_QUALIFYING != 0
+        && kind & SeasonKind::CHAMPIONSHIP_QUALIFYING != 0
     {
         pick_group(contests, groups.listed(groups.last), team)?;
     }
@@ -654,12 +657,6 @@ impl Sorted {
             }
         }
     }
-}
-
-/// A team record's sixteen players' prices.
-fn prices_of(record: &[u8; RECORD_LEN]) -> Prices {
-    let team = MatchTeam::selected(record);
-    std::array::from_fn(|slot| team.price(slot).cast_unsigned())
 }
 
 /// Team file `file` loaded and its teams sorted by their average prices
@@ -1011,6 +1008,7 @@ mod tests {
     use crate::roster::tests::{career, fixed, numbering};
     use openswos_competition::team_pool::TeamPools;
     use openswos_competition::value::VALUED_PLAYERS;
+    use openswos_sim::MatchTeam;
     use openswos_world::TeamNumbering;
 
     /// The tests' regions' files: the grouped one, another.
@@ -1078,25 +1076,36 @@ mod tests {
             holder: team,
             ..nobody()
         };
-        assert_eq!(pick(WORLD_CUP, (0, 0), nobody()), Ok(CupPick::Contest(1)));
         assert_eq!(
-            pick(WORLD_CUP | CHAMPIONSHIP, (1, 0), nobody()),
+            pick(SeasonKind::WORLD_CUP, (0, 0), nobody()),
+            Ok(CupPick::Contest(1))
+        );
+        assert_eq!(
+            pick(
+                SeasonKind::WORLD_CUP | SeasonKind::CHAMPIONSHIP,
+                (1, 0),
+                nobody()
+            ),
             Ok(CupPick::Contest(0))
         );
         assert_eq!(
-            pick(CHAMPIONSHIP, (0, 0), nobody()),
+            pick(SeasonKind::CHAMPIONSHIP, (0, 0), nobody()),
             Ok(CupPick::Contest(3))
         );
         assert_eq!(
-            pick(CHAMPIONSHIP | WORLD_QUALIFYING, (0, 1), nobody()),
+            pick(
+                SeasonKind::CHAMPIONSHIP | SeasonKind::WORLD_QUALIFYING,
+                (0, 1),
+                nobody()
+            ),
             Ok(CupPick::Contest(2))
         );
         assert_eq!(
-            pick(WORLD_QUALIFYING, (0, 0), nobody()),
+            pick(SeasonKind::WORLD_QUALIFYING, (0, 0), nobody()),
             Ok(CupPick::Contest(5))
         );
         assert_eq!(
-            pick(WORLD_QUALIFYING, (0, 0), hosting),
+            pick(SeasonKind::WORLD_QUALIFYING, (0, 0), hosting),
             Ok(CupPick::Contest(4))
         );
         let host = Hosts {
@@ -1104,11 +1113,11 @@ mod tests {
             ..nobody()
         };
         assert_eq!(
-            pick(WORLD_QUALIFYING, (0, 0), host),
+            pick(SeasonKind::WORLD_QUALIFYING, (0, 0), host),
             Ok(CupPick::Contest(4))
         );
         assert_eq!(
-            pick(CHAMPIONSHIP_QUALIFYING, (0, 0), hosting),
+            pick(SeasonKind::CHAMPIONSHIP_QUALIFYING, (0, 0), hosting),
             Ok(CupPick::Contest(7))
         );
         let championship = Hosts {
@@ -1116,7 +1125,7 @@ mod tests {
             ..nobody()
         };
         assert_eq!(
-            pick(CHAMPIONSHIP_QUALIFYING, (0, 0), championship),
+            pick(SeasonKind::CHAMPIONSHIP_QUALIFYING, (0, 0), championship),
             Ok(CupPick::Contest(6))
         );
         assert_eq!(
@@ -1138,13 +1147,20 @@ mod tests {
                 .of_season(kind, pending, (team, hosts))
                 .map(|picks| picks[0])
         };
-        assert_eq!(pick(WORLD_CUP, 0, nobody()), Ok(CupPick::Contest(11)));
         assert_eq!(
-            pick(WORLD_CUP | WORLD_QUALIFYING, 1, nobody()),
+            pick(SeasonKind::WORLD_CUP, 0, nobody()),
+            Ok(CupPick::Contest(11))
+        );
+        assert_eq!(
+            pick(
+                SeasonKind::WORLD_CUP | SeasonKind::WORLD_QUALIFYING,
+                1,
+                nobody()
+            ),
             Ok(CupPick::Contest(10))
         );
         assert_eq!(
-            pick(WORLD_QUALIFYING, 0, nobody()),
+            pick(SeasonKind::WORLD_QUALIFYING, 0, nobody()),
             Ok(CupPick::Contest(13))
         );
         let host = Hosts {
@@ -1152,17 +1168,28 @@ mod tests {
             ..nobody()
         };
         assert_eq!(
-            pick(WORLD_QUALIFYING | CHAMPIONSHIP, 0, host),
+            pick(
+                SeasonKind::WORLD_QUALIFYING | SeasonKind::CHAMPIONSHIP,
+                0,
+                host
+            ),
             Ok(CupPick::Contest(12))
         );
-        assert_eq!(pick(CHAMPIONSHIP, 0, nobody()), Ok(CupPick::Contest(14)));
         assert_eq!(
-            pick(CHAMPIONSHIP | CHAMPIONSHIP_QUALIFYING, 0, nobody()),
+            pick(SeasonKind::CHAMPIONSHIP, 0, nobody()),
+            Ok(CupPick::Contest(14))
+        );
+        assert_eq!(
+            pick(
+                SeasonKind::CHAMPIONSHIP | SeasonKind::CHAMPIONSHIP_QUALIFYING,
+                0,
+                nobody()
+            ),
             Ok(CupPick::Contest(14))
         );
         assert_eq!(pick(0, 0, nobody()), Ok(CupPick::Contest(15)));
         assert_eq!(
-            pick(CHAMPIONSHIP_QUALIFYING, 0, nobody()),
+            pick(SeasonKind::CHAMPIONSHIP_QUALIFYING, 0, nobody()),
             Err(NationalSeasonError::Halt(NO_KIND))
         );
     }
@@ -1518,7 +1545,7 @@ mod tests {
         with_reader(&files(), |reader| {
             let mut state = career();
             state.scalars.sel_team_number = u16::from_be_bytes([OTHER, 5]);
-            state.scalars.some_team_flags = WORLD_QUALIFYING;
+            state.scalars.some_team_flags = SeasonKind::WORLD_QUALIFYING;
             state.scalars.world_cup_qualifying_team = u16::from_be_bytes([OTHER, 4]);
             state.contests.team_lists = vec![vec![0; 8]; 34].into();
             let mut rng = fixed(1);
@@ -1576,7 +1603,7 @@ mod tests {
         let national = nationals(&[0, 0, 0, 0]);
         let world = world(&regions, &others, &national);
         let restored = |coach: u16, dynamic: [u8; 2], listed: &[(usize, usize)]| {
-            let mut state = loaded(coach, WORLD_QUALIFYING, dynamic, listed);
+            let mut state = loaded(coach, SeasonKind::WORLD_QUALIFYING, dynamic, listed);
             let before = state.clone();
             let mut rng = Rng::default();
             restore_pick_list(&mut state, &world, &mut rng).expect("restored");
@@ -1631,7 +1658,7 @@ mod tests {
         let world = world(&regions, &[], &national);
         let coach = u16::from_be_bytes([GROUPED, 0]);
         let pick = |listed: &[(usize, usize)]| {
-            let mut state = loaded(coach, CHAMPIONSHIP_QUALIFYING, [0, 0], listed);
+            let mut state = loaded(coach, SeasonKind::CHAMPIONSHIP_QUALIFYING, [0, 0], listed);
             restore_pick_list(&mut state, &world, &mut fixed(1)).expect("restored");
             state.contests.pick_list[0]
         };
@@ -1642,7 +1669,7 @@ mod tests {
         // Another region's coach: a kind his region knows not, upstream halts.
         let mut state = loaded(
             u16::from_be_bytes([OTHER, 0]),
-            CHAMPIONSHIP_QUALIFYING,
+            SeasonKind::CHAMPIONSHIP_QUALIFYING,
             [0, 0],
             &[(23, 0)],
         );
@@ -1656,7 +1683,7 @@ mod tests {
         let national = nationals(&[0, 0, 0, 0]);
         let mut world = world(&regions, &[], &national);
         let coach = u16::from_be_bytes([GROUPED, 7]);
-        let mut state = loaded(coach, WORLD_QUALIFYING, [2, 0], &[]);
+        let mut state = loaded(coach, SeasonKind::WORLD_QUALIFYING, [2, 0], &[]);
         state.contests.team_lists[22].truncate(3);
         let before = state.clone();
         let mut rng = Rng::default();
@@ -1667,7 +1694,7 @@ mod tests {
         assert_eq!(rng, generator);
         // Groups of a count below one (a byte, signed) read nothing.
         world.world_cup.groups.size = 0x80;
-        let mut state = loaded(coach, WORLD_QUALIFYING, [0x80, 0], &[(20, 0)]);
+        let mut state = loaded(coach, SeasonKind::WORLD_QUALIFYING, [0x80, 0], &[(20, 0)]);
         state.contests.team_lists = vec![Vec::new(); 34].into();
         restore_pick_list(&mut state, &world, &mut rng).expect("restored");
         assert_eq!(state.contests.pick_list[0], CupPick::Contest(5));
@@ -1681,14 +1708,14 @@ mod tests {
             groups: groups(1, 1),
         };
         let world = self::world(&regions, &[], &national);
-        let mut state = loaded(coach, WORLD_QUALIFYING, [0, 0], &[]);
+        let mut state = loaded(coach, SeasonKind::WORLD_QUALIFYING, [0, 0], &[]);
         restore_pick_list(&mut state, &world, &mut fixed(1)).expect("restored");
         assert_eq!(
             state.contests.pick_list,
             [CupPick::Contest(33); PICK_LIST_LEN]
         );
         // Refused after its draws: the generator left too.
-        let mut state = loaded(coach, WORLD_QUALIFYING, [0, 0], &[]);
+        let mut state = loaded(coach, SeasonKind::WORLD_QUALIFYING, [0, 0], &[]);
         state.contests.team_lists[20].clear();
         let mut rng = Rng::default();
         let refused = restore_pick_list(&mut state, &world, &mut rng);
@@ -1718,7 +1745,7 @@ mod tests {
         with_reader(&files(), |reader| {
             let mut state = career();
             state.scalars.sel_team_number = u16::from_be_bytes([GROUPED, 0]);
-            state.scalars.some_team_flags = CHAMPIONSHIP_QUALIFYING;
+            state.scalars.some_team_flags = SeasonKind::CHAMPIONSHIP_QUALIFYING;
             state.contests.team_lists = vec![vec![0; 8]; 34].into();
             // Draws of 128: the group 128 * 7 >> 8 = 3.
             let set_up = set_up_season(&mut state, (&world, reader), &mut fixed(128));

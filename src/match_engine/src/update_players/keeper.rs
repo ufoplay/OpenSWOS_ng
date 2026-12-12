@@ -17,7 +17,7 @@ use super::super::goalkeeper::{
 use super::super::portable::{Pointer, TeamSide};
 use super::super::sprites::SpriteId;
 use super::super::tackle_foul::goalkeeper_caught_the_ball;
-use super::{Frame, Label, PlayersError, in_play, played_by};
+use super::{Frame, Label, PlayersError, played_by};
 
 /// His speed in a match, stopped or in play (upstream `_kGoalkeeperSpeedWhenGameStopped`,
 /// `_kGoalkeeperGameSpeed`: both 1024).
@@ -256,13 +256,6 @@ fn misses_catch(frame: &Frame<'_>) -> Result<bool, PlayersError> {
     Ok(tick >= frame.skill_word(CATCH_WORD)?.cast_unsigned())
 }
 
-/// The player's ball distance, unsigned.
-fn distance(frame: &Frame<'_>) -> u32 {
-    frame.state.sprites[frame.player]
-        .ball_distance
-        .cast_unsigned()
-}
-
 /// Whether the ball is above 17.
 fn high(frame: &Frame<'_>) -> bool {
     frame.info().ball_above17 != 0
@@ -308,7 +301,7 @@ fn start(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
         }
         held.goalkeeper_playing = 0;
     }
-    let playing = in_play(frame.state);
+    let playing = frame.state.in_play();
     let held = frame.info_mut();
     let out = if playing { 0 } else { -1 };
     held.goalie_playing_or_out = out;
@@ -385,7 +378,7 @@ fn landing_in_box(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
 
 /// The ball not landing in his box: in play, by the shot's line.
 fn not_landing(frame: &Frame<'_>) -> Step {
-    if !in_play(frame.state) {
+    if !frame.state.in_play() {
         return Keeper::Stay.into();
     }
     if AT_GOAL.contains(&frame.state.flow.strike_dest_x.cast_signed()) {
@@ -397,7 +390,7 @@ fn not_landing(frame: &Frame<'_>) -> Step {
 
 /// The ball near him and not high: he goes to it.
 fn close(frame: &mut Frame<'_>) -> Step {
-    if distance(frame) >= NEAR || high(frame) {
+    if frame.distance() >= NEAR || high(frame) {
         return Keeper::DontThrow.into();
     }
     to(frame, ball_place(frame));
@@ -492,11 +485,11 @@ fn goal_attempt(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
     if own_loose_ball(frame) {
         return Ok(Keeper::Burst.into());
     }
-    if distance(frame) < NEAR && !high(frame) {
+    if frame.distance() < NEAR && !high(frame) {
         to(frame, ball_place(frame));
         return Ok(Keeper::ShotAtGoal.into());
     }
-    if distance(frame) > MIDRANGE || high(frame) {
+    if frame.distance() > MIDRANGE || high(frame) {
         return Ok(Keeper::FarShot.into());
     }
     let (x, _) = ball_place(frame);
@@ -521,7 +514,7 @@ fn far_shot(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
     if SHOT_MINIMUM_SPEED < ball.speed {
         return Ok(Keeper::ShotAtGoal.into());
     }
-    let loose = distance(frame) <= LOOSE
+    let loose = frame.distance() <= LOOSE
         && ball.z.whole() <= LOOSE_HIGH
         && ball.delta_z.raw() <= LOOSE_RISE
         && ball.delta_z.raw() >= frame.style.goalkeeping().loose_ball_min_delta_z;
@@ -536,7 +529,7 @@ fn shot_at_goal(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
         return Ok(Keeper::Run.into());
     }
     if frame.info().goalkeeper_saved_comment_timer > 0
-        || distance(frame) > CLOSE_SHOT
+        || frame.distance() > CLOSE_SHOT
         || high(frame)
     {
         return Ok(Keeper::SaveAttempt.into());
@@ -658,7 +651,7 @@ fn can_catch(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
     let catches = book.ball_next_ground_x.cast_signed() >= 0
         && height <= frame.style.goalkeeping().catch_height
         && height > CATCH_LOW
-        && distance(frame) <= CATCH_REACH
+        && frame.distance() <= CATCH_REACH
         && slack.contains(&off_x)
         && slack.contains(&off_y);
     if catches {
@@ -674,7 +667,7 @@ fn take(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
     let catching =
         frame.state.sprites[frame.player].player_state == u8::from(PlayerState::GoalieCatchingBall);
     if frame.is(frame.state.ball.last_player_played)
-        || distance(frame) > TAKE_REACH
+        || frame.distance() > TAKE_REACH
         || held.ball_above17 != 0
         || (!catching && held.ball12_to17 != 0)
     {
@@ -721,7 +714,7 @@ fn clamp(frame: &mut Frame<'_>) -> Step {
 
 /// Out of play to the others' place; in play, now and then to his.
 fn stay(frame: &Frame<'_>) -> Step {
-    if !in_play(frame.state) {
+    if !frame.state.in_play() {
         return Label::NotControlledPlayer.into();
     }
     if frame.state.clock.frame_count & STAY_FRAMES != 0 {

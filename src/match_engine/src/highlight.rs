@@ -14,7 +14,7 @@ pub(crate) use replay::*;
 
 use super::portable::{GOAL_SCENE_BYTES, Pointer, RingByte};
 use super::rules::MatchRules;
-use super::state::{GOAL_RING_LEN, MatchState};
+use super::state::{GOAL_RING_LEN, MatchState, ReplayState};
 
 /// A scene's bytes, as a length (`HIL_SCENE_BYTES`).
 pub const SCENE_LEN: usize = GOAL_SCENE_BYTES as usize;
@@ -60,15 +60,6 @@ const SPRITE_SPAN: i32 = 16;
 
 /// The most frames a replay's measure keeps (`GOAL_RING_BYTES / 12 + 1`).
 const MAX_FRAMES: usize = GOAL_RING_LEN / 12 + 1;
-
-/// The instant replay's states: none, started, paused, running (`_replayState`).
-const REPLAY_STARTED: u16 = 1;
-
-/// See [`REPLAY_STARTED`].
-const REPLAY_PAUSED: u16 = 2;
-
-/// See [`REPLAY_STARTED`].
-const REPLAY_RUNNING: u16 = 3;
 
 /// The .HIL file's scenes (`_hilStartOfGoalsBuffer`, `_inGameHilBuffer`): kept with the match's
 /// highlights, outside its state. Their count is the state's (`_numScenesInHilFile`).
@@ -317,16 +308,16 @@ pub fn handle_instant_replay_state_switch(
     rules: &MatchRules,
 ) -> Result<(), RingError> {
     match state.replay.replay_state {
-        0 => {}
-        REPLAY_RUNNING => {
-            state.replay.replay_state = REPLAY_PAUSED;
+        ReplayState::None => {}
+        ReplayState::Running => {
+            state.replay.replay_state = ReplayState::Paused;
             return Ok(());
         }
-        REPLAY_PAUSED => {
-            state.replay.replay_state = REPLAY_RUNNING;
+        ReplayState::Paused => {
+            state.replay.replay_state = ReplayState::Running;
             return Ok(());
         }
-        _ => return Ok(()),
+        ReplayState::Started | ReplayState::Other(_) => return Ok(()),
     }
     let ring = Ring::of(state)?;
     let size = ring.size();
@@ -346,7 +337,7 @@ pub fn handle_instant_replay_state_switch(
         at = start_as_4_3(state, rules, ring, at)?;
     }
     state.highlights.current_goal_ptr = Pointer::To(RingByte(at));
-    state.replay.replay_state = REPLAY_STARTED;
+    state.replay.replay_state = ReplayState::Started;
     Ok(())
 }
 
@@ -537,19 +528,19 @@ mod tests {
     fn the_replay_switch_starts_pauses_and_runs() {
         let mut state = ring_state();
         handle_instant_replay_state_switch(&mut state, &MatchRules::default()).expect("none");
-        assert_eq!(state.replay.replay_state, 0);
+        assert_eq!(state.replay.replay_state, ReplayState::None);
         state.highlights.goal_base[16] = FRAME_BIT;
         handle_instant_replay_state_switch(&mut state, &MatchRules::default()).expect("started");
-        assert_eq!(state.replay.replay_state, REPLAY_STARTED);
+        assert_eq!(state.replay.replay_state, ReplayState::Started);
         assert_eq!(state.highlights.current_goal_ptr, Pointer::To(RingByte(16)));
-        state.replay.replay_state = REPLAY_RUNNING;
+        state.replay.replay_state = ReplayState::Running;
         handle_instant_replay_state_switch(&mut state, &MatchRules::default()).expect("paused");
-        assert_eq!(state.replay.replay_state, REPLAY_PAUSED);
+        assert_eq!(state.replay.replay_state, ReplayState::Paused);
         handle_instant_replay_state_switch(&mut state, &MatchRules::default()).expect("run");
-        assert_eq!(state.replay.replay_state, REPLAY_RUNNING);
-        state.replay.replay_state = REPLAY_STARTED;
+        assert_eq!(state.replay.replay_state, ReplayState::Running);
+        state.replay.replay_state = ReplayState::Started;
         handle_instant_replay_state_switch(&mut state, &MatchRules::default()).expect("kept");
-        assert_eq!(state.replay.replay_state, REPLAY_STARTED);
+        assert_eq!(state.replay.replay_state, ReplayState::Started);
     }
 
     #[test]

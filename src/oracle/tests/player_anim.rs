@@ -17,7 +17,7 @@ use openswos_core::match_engine::player_anim::{
 };
 use openswos_core::match_engine::portable::{FrameRef, Pointer};
 use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
-use openswos_core::match_engine::state::{BreakStep, Shape};
+use openswos_core::match_engine::state::{Arrival, BreakStep, Shape};
 use openswos_math::Fixed;
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::MatchFn;
@@ -31,9 +31,6 @@ const PLAYERS: u16 = 2 * TEAM_PLAYERS;
 
 /// The ticks at the celebrations' edges: the scorer's 100th of 128, a team-mate's 31st of 64.
 const CELEBRATION_EDGES: [u16; 6] = [100, 101, 31, 32, 0x80 + 100, 63];
-
-/// A player on his way to his place in a break.
-const ON_HIS_WAY: i16 = 2;
 
 /// A step a frame at most, 16.16: 3 pixels.
 const STEP: i32 = 3 << 16;
@@ -185,7 +182,7 @@ proptest! {
             sprite.dest_x = sprite.x.whole().wrapping_add(dest_x);
             sprite.dest_y = sprite.y.whole().wrapping_add(dest_y);
             if arrived {
-                sprite.dest_reached_state = ON_HIS_WAY;
+                sprite.dest_reached_state = Arrival::Standing;
             }
             if animated {
                 visible.push(Pointer::To(player));

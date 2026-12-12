@@ -5,6 +5,7 @@
 //! league); a match of a team the player controls written into the calendar's current entry (the
 //! key cache's: its result, its slots left one fewer); the slot under way.
 
+use openswos_competition::cup::ResultFlags;
 use thiserror::Error;
 
 use super::match_form::ClubSide;
@@ -43,12 +44,6 @@ const FLAGS_AT: usize = 1;
 
 /// A key cache slot's fixture's teams' numbers (`teamId1`, `teamId2`, big-endian).
 const FIXTURE_AT: [usize; 2] = [2, 4];
-
-/// A match's flags: decided (`flags & 2`), its second team the winner (`flags & 1`).
-const DECIDED: u16 = 2;
-
-/// See [`DECIDED`].
-const SECOND_WON: u16 = 1;
 
 /// See [`SLOT_LEN`].
 const GOALS_AT: usize = 6;
@@ -282,8 +277,8 @@ fn record(state: &mut CareerState, played: &Played, numbers: [u16; 2]) -> Result
     let goals = turned(u16::from_be_bytes(played.goals));
     let aggregate = turned(played.aggregate);
     let penalties = turned(u16::from_be_bytes(played.penalties));
-    let flags = if reversed && played.flags & DECIDED != 0 {
-        played.flags ^ SECOND_WON
+    let flags = if reversed && played.flags & u16::from(ResultFlags::DECIDED) != 0 {
+        played.flags ^ u16::from(ResultFlags::AWAY_WON)
     } else {
         played.flags
     };

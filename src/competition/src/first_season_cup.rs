@@ -8,13 +8,11 @@
 use openswos_rng::{Rng, scaled};
 use openswos_world_rules_resource::{Club, FirstSeasonCup as FirstSeasonCupData};
 
+use crate::round_rules::ONE_MATCH_EXTRA_TIME;
 use crate::slot_cup::{SlotCup, SlotTie};
 
 /// The rounds a first season's cup plays at most (`Ic2026State`'s three winners, the save's).
 pub const ROUNDS: usize = 3;
-
-/// The tie's round rule: one match, extra time, then penalties (`0x14`).
-const ONE_MATCH_EXTRA_TIME: u8 = 0x14;
 
 /// The career club's line's result code for a round won (upstream `decided`'s 1).
 const WON: i8 = 1;
@@ -73,11 +71,6 @@ pub struct FirstSeasonCup<'a> {
     pub data: &'a FirstSeasonCupData,
 }
 
-/// A club's team word (the file high).
-fn word(club: Club) -> u16 {
-    u16::from_be_bytes([club.file, club.ordinal])
-}
-
 impl FirstSeasonCup<'_> {
     /// A club's strength for a tie decided by strength (upstream `strength`).
     fn strength(&self, team: u16) -> u32 {
@@ -85,7 +78,7 @@ impl FirstSeasonCup<'_> {
             .data
             .strengths
             .iter()
-            .find(|listed| word(listed.club) == team)
+            .find(|listed| listed.club.word() == team)
             .map_or(self.data.other_strength, |listed| listed.strength);
         u32::from(strength)
     }
@@ -102,9 +95,9 @@ impl FirstSeasonCup<'_> {
                     .copied()
                     .unwrap_or(0)
             },
-            word,
+            Club::word,
         );
-        (first, word(listed.second))
+        (first, listed.second.word())
     }
 
     /// The slot's record of the built tie (upstream `make_record`): one match at its week.
@@ -173,7 +166,7 @@ impl FirstSeasonCup<'_> {
             .data
             .before
             .iter()
-            .find(|before| word(before.club) == club)
+            .find(|before| before.club.word() == club)
         {
             lines.push(ResultLine {
                 name: before.line.clone(),
@@ -354,7 +347,7 @@ pub(crate) mod tests {
     fn career(ordinal: u8) -> FirstSeasonCareer {
         FirstSeasonCareer {
             plays: true,
-            club: word(club(ordinal)),
+            club: club(ordinal).word(),
             slot_free: true,
         }
     }
@@ -383,7 +376,11 @@ pub(crate) mod tests {
             cup.step(&mut state, &career(9), 9, (&mut rng, &mut lines)),
             None
         );
-        assert_eq!(state.winners[0], word(club(1)), "200 against 0 always wins");
+        assert_eq!(
+            state.winners[0],
+            club(1).word(),
+            "200 against 0 always wins"
+        );
         assert_eq!(state.stage, 1);
         assert_eq!(lines.len(), 1, "the lines before once");
         assert_eq!(
@@ -402,7 +399,7 @@ pub(crate) mod tests {
         let cup = FirstSeasonCup { data: &data };
         let mut state = FirstSeasonCupState {
             stage: 1,
-            winners: [word(club(5)), 0, 0],
+            winners: [club(5).word(), 0, 0],
             ..FirstSeasonCupState::default()
         };
         let generator = Generator {
@@ -416,7 +413,7 @@ pub(crate) mod tests {
         let draw = scaled(expected.next_value(), 70 + 70);
         cup.step(&mut state, &career(9), 10, (&mut rng, &mut Vec::new()));
         let winner = if draw < 70 { club(5) } else { club(3) };
-        assert_eq!(state.winners[1], word(winner));
+        assert_eq!(state.winners[1], winner.word());
         assert_eq!(state.stage, 2);
     }
 
@@ -438,13 +435,13 @@ pub(crate) mod tests {
             .expect("a counter drawing 128");
         let mut state = FirstSeasonCupState {
             stage: 1,
-            winners: [word(club(5)), 0, 0],
+            winners: [club(5).word(), 0, 0],
             ..FirstSeasonCupState::default()
         };
         let mut rng = Rng::default();
         rng.primary = generator;
         cup.step(&mut state, &career(9), 10, (&mut rng, &mut Vec::new()));
-        assert_eq!(state.winners[1], word(club(3)));
+        assert_eq!(state.winners[1], club(3).word());
     }
 
     #[test]
@@ -462,7 +459,7 @@ pub(crate) mod tests {
         );
         assert!(!state.built, "waiting for the slot");
         let built = cup.step(&mut state, &career(2), 9, (&mut rng, &mut lines));
-        let [a, b] = [word(club(1)), word(club(2))];
+        let [a, b] = [club(1).word(), club(2).word()];
         assert_eq!(
             built,
             Some(SlotCup {

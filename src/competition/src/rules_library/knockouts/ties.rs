@@ -7,31 +7,10 @@
 //! module).
 
 use super::play::{Club, place, tier};
+use crate::rules_library::codes::{TieHost, TieLegs, TieLevel};
 use crate::rules_library::generator::below;
 use crate::rules_library::table::{Row, Tables};
 use openswos_math::PERCENT;
-
-/// A tie's host: as listed (the first club), the better placed, drawn, neutral.
-pub(super) const HOST_LISTED: u8 = 0;
-/// See [`HOST_LISTED`].
-pub(super) const HOST_BETTER: u8 = 1;
-/// See [`HOST_LISTED`].
-pub(super) const HOST_DRAWN: u8 = 2;
-/// See [`HOST_LISTED`].
-pub(super) const HOST_NEUTRAL: u8 = 3;
-
-/// A tie level after its regulation time: the better placed through; extra time and penalties;
-/// extra time, then the better placed; penalties; away goals then penalties; away goals then the
-/// better placed.
-pub(super) const LEVEL_BETTER: u8 = 0;
-/// See [`LEVEL_BETTER`].
-pub(super) const LEVEL_EXTRA_TIME_PENALTIES: u8 = 1;
-/// See [`LEVEL_BETTER`].
-pub(super) const LEVEL_EXTRA_TIME_BETTER: u8 = 2;
-/// See [`LEVEL_BETTER`].
-pub(super) const LEVEL_PENALTIES: u8 = 3;
-/// See [`LEVEL_BETTER`].
-pub(super) const LEVEL_AWAY_BETTER: u8 = 5;
 
 /// A club's strength's base, its place's share and its tier's toll.
 const STRENGTH_BASE: i32 = 30;
@@ -46,13 +25,6 @@ const STRENGTH_FLOOR: i32 = 5;
 const HOME_TENTHS: i32 = 11;
 /// A tenth's whole.
 const TENTHS: i32 = 10;
-
-/// A tie's legs: a single match, two, a best of three.
-pub(super) const ONE_LEG: u8 = 1;
-/// See [`ONE_LEG`].
-pub(super) const TWO_LEGS: u8 = 2;
-/// See [`ONE_LEG`].
-pub(super) const SERIES: u8 = 3;
 
 /// A coin toss's sides (a drawn host).
 const COIN: u32 = 2;
@@ -133,29 +105,29 @@ impl Ties<'_> {
         &self,
         rng: &mut u32,
         (a, b): (Club, Club),
-        legs: u8,
-        host: u8,
-        level: u8,
+        legs: TieLegs,
+        host: TieHost,
+        level: TieLevel,
     ) -> Club {
         let (mut home, mut other) = (a, b);
-        if host == HOST_BETTER || host == HOST_NEUTRAL {
+        if host == TieHost::Better || host == TieHost::Neutral {
             if self.better(b, a) {
                 (home, other) = (b, a);
             }
-            if legs == TWO_LEGS || host == HOST_NEUTRAL {
+            if legs == TieLegs::Two || host == TieHost::Neutral {
                 (home, other) = (other, home);
             }
-        } else if host == HOST_DRAWN && below(rng, COIN) != 0 {
+        } else if host == TieHost::Drawn && below(rng, COIN) != 0 {
             (home, other) = (b, a);
         }
-        let advantage = if legs == ONE_LEG {
-            (host != HOST_NEUTRAL).then_some(home)
+        let advantage = if legs == TieLegs::One {
+            (host != TieHost::Neutral).then_some(home)
         } else {
             Some(other)
         };
         let mut home_strength = self.strength(home, advantage == Some(home));
         let mut other_strength = self.strength(other, advantage == Some(other));
-        let odds = if legs == ONE_LEG {
+        let odds = if legs == TieLegs::One {
             LEVEL_SINGLE
         } else {
             LEVEL_LEGS
@@ -166,7 +138,13 @@ impl Ties<'_> {
             } else {
                 other
             };
-            if [LEVEL_BETTER, LEVEL_EXTRA_TIME_BETTER, LEVEL_AWAY_BETTER].contains(&level) {
+            if [
+                TieLevel::Better,
+                TieLevel::ExtraTimeBetter,
+                TieLevel::AwayBetter,
+            ]
+            .contains(&level)
+            {
                 return better_placed;
             }
             let (x, y) = (self.strength(home, false), self.strength(other, false));
@@ -182,7 +160,7 @@ impl Ties<'_> {
 
     /// A best of three (upstream `gp_series`), drawn from `rng`: games 1 and 3 at the better
     /// placed's.
-    pub(super) fn series(&self, rng: &mut u32, (a, b): (Club, Club), level: u8) -> Club {
+    pub(super) fn series(&self, rng: &mut u32, (a, b): (Club, Club), level: TieLevel) -> Club {
         let home = if self.better(a, b) { a } else { b };
         let other = if home == a { b } else { a };
         let (mut home_wins, mut other_wins) = (0, 0);
@@ -195,7 +173,7 @@ impl Ties<'_> {
             } else {
                 (home, other)
             };
-            if self.tie(rng, pair, ONE_LEG, HOST_LISTED, level) == home {
+            if self.tie(rng, pair, TieLegs::One, TieHost::Listed, level) == home {
                 home_wins += 1;
             } else {
                 other_wins += 1;
@@ -279,7 +257,13 @@ mod tests {
         let mut rng = level;
         let pair = (worse, better);
         assert_eq!(
-            ties.tie(&mut rng, pair, ONE_LEG, HOST_LISTED, LEVEL_BETTER),
+            ties.tie(
+                &mut rng,
+                pair,
+                TieLegs::One,
+                TieHost::Listed,
+                TieLevel::Better
+            ),
             better
         );
         // Extra time and penalties: close to a coin toss, the strengths' draw.
@@ -292,9 +276,9 @@ mod tests {
         } else {
             better
         };
-        let level = LEVEL_EXTRA_TIME_PENALTIES;
+        let level = TieLevel::ExtraTimePenalties;
         assert_eq!(
-            ties.tie(&mut rng, pair, ONE_LEG, HOST_LISTED, level),
+            ties.tie(&mut rng, pair, TieLegs::One, TieHost::Listed, level),
             expected
         );
         assert_eq!(rng, state);
@@ -310,22 +294,22 @@ mod tests {
         let (better, worse) = (club_at(0, 1), club_at(1, 0));
         let decided = seed_where(PERCENT, |percent| percent >= LEVEL_LEGS.max(LEVEL_SINGLE));
         for (legs, host) in [
-            (ONE_LEG, HOST_LISTED),
-            (TWO_LEGS, HOST_BETTER),
-            (ONE_LEG, HOST_NEUTRAL),
+            (TieLegs::One, TieHost::Listed),
+            (TieLegs::Two, TieHost::Better),
+            (TieLegs::One, TieHost::Neutral),
         ] {
             let (mut rng, mut state) = (decided, decided);
             below(&mut state, PERCENT);
             // The better placed hosts the single match, the return leg; none at neutral.
-            let (home, other) = if legs == TWO_LEGS || host == HOST_NEUTRAL {
+            let (home, other) = if legs == TieLegs::Two || host == TieHost::Neutral {
                 (worse, better)
-            } else if host == HOST_BETTER {
+            } else if host == TieHost::Better {
                 (better, worse)
             } else {
                 (worse, better)
             };
-            let advantage = if legs == ONE_LEG {
-                (host != HOST_NEUTRAL).then_some(home)
+            let advantage = if legs == TieLegs::One {
+                (host != TieHost::Neutral).then_some(home)
             } else {
                 Some(other)
             };
@@ -336,8 +320,8 @@ mod tests {
             } else {
                 other
             };
-            let won = ties.tie(&mut rng, (worse, better), legs, host, LEVEL_BETTER);
-            assert_eq!(won, expected, "{legs} {host}");
+            let won = ties.tie(&mut rng, (worse, better), legs, host, TieLevel::Better);
+            assert_eq!(won, expected, "{legs:?} {host:?}");
             assert_eq!(rng, state);
         }
     }
@@ -353,11 +337,23 @@ mod tests {
         for (coin, pair) in [(0, (a, b)), (1, (b, a))] {
             let seed = seed_where(COIN, |side| side == coin);
             let mut rng = seed;
-            let drawn = ties.tie(&mut rng, (a, b), ONE_LEG, HOST_DRAWN, LEVEL_BETTER);
+            let drawn = ties.tie(
+                &mut rng,
+                (a, b),
+                TieLegs::One,
+                TieHost::Drawn,
+                TieLevel::Better,
+            );
             let mut state = seed;
             below(&mut state, COIN);
             assert_eq!(
-                ties.tie(&mut state, pair, ONE_LEG, HOST_LISTED, LEVEL_BETTER),
+                ties.tie(
+                    &mut state,
+                    pair,
+                    TieLegs::One,
+                    TieHost::Listed,
+                    TieLevel::Better
+                ),
                 drawn
             );
             assert_eq!(rng, state);
@@ -384,7 +380,13 @@ mod tests {
                 } else {
                     (better, worse)
                 };
-                let won = ties.tie(&mut rng, pair, ONE_LEG, HOST_LISTED, LEVEL_BETTER);
+                let won = ties.tie(
+                    &mut rng,
+                    pair,
+                    TieLegs::One,
+                    TieHost::Listed,
+                    TieLevel::Better,
+                );
                 wins[usize::from(won != better)] += 1;
             }
             let expected = if wins[0] == SERIES_WINS {
@@ -394,7 +396,7 @@ mod tests {
             };
             let mut series = seed;
             assert_eq!(
-                ties.series(&mut series, (worse, better), LEVEL_BETTER),
+                ties.series(&mut series, (worse, better), TieLevel::Better),
                 expected
             );
             assert_eq!(series, rng);

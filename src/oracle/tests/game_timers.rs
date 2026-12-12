@@ -23,15 +23,12 @@ use openswos_core::match_engine::records::TeamInfo;
 use openswos_core::match_engine::rules::{MatchRules, SimView};
 use openswos_core::match_engine::sound::Cue;
 use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
-use openswos_core::match_engine::state::{MatchState, Shape};
+use openswos_core::match_engine::state::{Arrival, MatchState, Shape};
 use openswos_game_style::{Amiga50Hz, Dos70Hz, GameStyle};
 use openswos_math::Fixed;
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::{AudioCall, MatchFn};
 use proptest::prelude::*;
-
-/// A player settled at his place (`destReachedState`).
-const SETTLED: i16 = 3;
 
 /// The break camera's mode that gives the ball to the restart's team.
 const GIVE_BALL_MODE: u16 = 7;
@@ -382,7 +379,7 @@ fn check(case: Case) -> Result<(), TestCaseError> {
         let sprite = &mut state.sprites[SpriteId::at_slot(slot).expect("a player")];
         let bit = 1u64 << slot;
         if settled_all && unsettled & bit == 0 {
-            sprite.dest_reached_state = SETTLED;
+            sprite.dest_reached_state = Arrival::Settled;
         }
         if on_screen_all && off_screen & bit == 0 {
             sprite.on_screen = 1;

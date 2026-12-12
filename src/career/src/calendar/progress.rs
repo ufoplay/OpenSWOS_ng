@@ -428,8 +428,9 @@ mod tests {
     use crate::match_stats::Game;
     use crate::roster::tests::{CLUB, career};
     use crate::round_names::engine_names;
-    use openswos_competition::cup::fixture::{ONE_LEG, REPLAYED, TWO_LEGGED, started as cup_of};
+    use openswos_competition::cup::fixture::{ONE_LEG, REPLAYED, started as cup_of};
     use openswos_competition::league_phase::NoPhaseHost;
+    use openswos_competition::round_rules::TWO_LEGS_EXTRA_TIME;
     use openswos_competition::schedule::Schedule;
     use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
     use openswos_competition::table::TeamNumbers;
@@ -572,7 +573,7 @@ mod tests {
 
     #[test]
     fn a_tie_s_legs_record_each_its_own_way_round() {
-        let mut competition = cup_of(8, [TWO_LEGGED; 6]);
+        let mut competition = cup_of(8, [TWO_LEGS_EXTRA_TIME; 6]);
         let mut state = calendar_of(&mut competition, CUP_SLOT, (CUP_TEAMS, Some(PLAYER)));
         record_bracket(&mut state, &competition, &TournamentState::default()).expect("recorded");
         let (home, away) = player_tie(&competition);

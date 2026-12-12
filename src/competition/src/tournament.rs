@@ -24,6 +24,8 @@ pub use stage::{LoadError, StageRules};
 pub use start::{ResetNames, StartError, TournamentStart, start_tournament};
 pub use state::{STAGES, STATE_LEN, TEAMS, TournamentState};
 
+use crate::codes::Activity;
+use crate::cup::TWO_LEGS;
 use thiserror::Error;
 
 use super::league_phase::{self, PhaseContests, PhaseHost};
@@ -48,9 +50,6 @@ const DEFAULT_STAGES: [[u16; 4]; STAGES] = [
 
 /// The stages the reset plays (upstream `diyTournamentInitTable[0]`).
 const DEFAULT_STAGE_COUNT: i16 = 5;
-
-/// The legs code of a round played home and away.
-const TWO_LEGS: u16 = 2;
 
 /// The penalties code of a single-leg round a draw settles on penalties.
 const PENALTIES: u16 = 1;
@@ -112,7 +111,7 @@ pub fn reset(state: &mut TournamentState, default_name: &[u8]) {
     state.set_kind(CompetitionType::Tournament);
     state.set_comp_slot(defaults::COMP_SLOT);
     state.set_slot_id(0);
-    state.set_is_active(0);
+    state.set_activity(Activity::Idle);
     state.set_match_started(0);
     state.set_career_team_involved(0);
     state.set_result_code(common::RESULT_CODE);
@@ -213,10 +212,10 @@ pub fn recalculate(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let strength = strength(&prices).expect("one team at least");
-    state.set_is_active(1);
+    state.set_activity(Activity::InPlay);
     state.set_current_round_index(0);
     state.set_round_complete(0);
-    competition.set_is_active(0);
+    competition.set_activity(Activity::Idle);
     for (stage, &matches) in matches.iter().enumerate() {
         state.set_slot_matches(stage, matches);
     }
@@ -372,7 +371,7 @@ mod tests {
         state.set_start_month(0x40);
         state.set_end_month(0x58);
         let mut competition = RunningCompetition::default();
-        competition.set_is_active(1);
+        competition.set_activity(Activity::InPlay);
         recalculate(
             &mut state,
             &mut competition,
@@ -382,8 +381,12 @@ mod tests {
         .expect("counted");
         let matches: Vec<u16> = (0..4).map(|stage| state.slot_matches(stage)).collect();
         assert_eq!(matches, [3, 2, 1, 2]);
-        assert_eq!(competition.is_active(), 0, "the stage not yet under way");
-        assert_eq!(state.is_active(), 1);
+        assert_eq!(
+            competition.activity(),
+            Activity::Idle,
+            "the stage not yet under way"
+        );
+        assert_eq!(state.activity(), Activity::InPlay);
         // Eight matches from 0x40 to 0x58: each 24/7 of a step on, rounded down.
         let months: Vec<u8> = [
             (0, 0),

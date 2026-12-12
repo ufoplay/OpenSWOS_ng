@@ -13,6 +13,7 @@ mod play;
 pub mod split;
 
 use self::split::Split;
+use crate::codes::Activity;
 
 pub(super) use play::{CAREER_CLUB, keep_progress, place_row};
 pub use play::{
@@ -292,7 +293,7 @@ pub(super) fn reset(competition: &mut RunningCompetition, default_name: &[u8]) {
     competition.set_kind(CompetitionType::League);
     competition.set_comp_slot(0);
     competition.set_slot_id(0);
-    competition.set_is_active(0);
+    competition.set_activity(Activity::Idle);
     competition.set_match_started(0);
     competition.set_career_team_involved(0);
     competition.set_result_code(common::RESULT_CODE);
@@ -397,7 +398,7 @@ pub(super) fn derive(
     competition.set_league_total_matches(season);
     competition.set_min_substitutes(competition.play_each_team().cast_unsigned());
     competition.set_matches_played_count(0);
-    competition.set_is_active(1);
+    competition.set_activity(Activity::InPlay);
     competition.set_view_random_phase(competition.start_month().cast_unsigned());
     season_months(competition)?;
     let prices = (0..count)
@@ -621,7 +622,7 @@ mod tests {
         // 4 clubs: 6 matches a cycle, 2 a day, 2 cycles: 6 match days.
         assert_eq!(competition.league_total_matches(), 6);
         assert_eq!(competition.total_matches_per_section(), 6);
-        assert_eq!(competition.is_active(), 1);
+        assert_eq!(competition.activity(), Activity::InPlay);
         // Prices 0 to 3: the average 1, tier 0.
         assert_eq!(
             (competition.avg_skill(), competition.strength_tier()),

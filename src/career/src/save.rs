@@ -641,6 +641,13 @@ fn flag(byte: u8, what: &'static str) -> Result<bool, LoadError> {
     }
 }
 
+/// `storage` from `saved`, as far as either reaches.
+fn prefix<T: Copy + Into<U>, U>(storage: &mut [U], saved: &[T]) {
+    for (value, &held) in storage.iter_mut().zip(saved) {
+        *value = held.into();
+    }
+}
+
 /// `list` grown with defaults to `len` (a list a save writes shorter than its storage: the
 /// rest zero, as upstream's loader reads either length).
 fn grown<T: Default + Clone>(list: &mut Vec<T>, len: usize) {

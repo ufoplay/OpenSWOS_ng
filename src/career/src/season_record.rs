@@ -11,6 +11,8 @@
 //! 1996-97's give none.
 
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_common::code_enum;
+use openswos_competition::super_cup::TieKind;
 use openswos_competitions_json_resource::CompetitionType;
 use openswos_save_json_resource::SaveString;
 use openswos_team_resource::PLAYER_NAME_LEN;
@@ -27,25 +29,36 @@ use openswos_competition::tournament::TournamentState;
 use openswos_competition::value::Prices;
 use openswos_sim::CAREER_LINE_UP;
 
-/// The season's status a promotion gives (`tournamentStatus` 3); a relegation's (4).
-const PROMOTED: u8 = 3;
+code_enum! {
+    /// What a season came to in its record (`tournamentStatus`): a club's, or a national team's
+    /// in his qualifier.
+    pub(crate) enum SeasonStatus: u8 {
+        /// Neither up nor down; a national team qualified, or out.
+        None = 0,
+        /// A national team's qualifier under way.
+        Qualifying = 1,
+        /// A national team's qualifier past its first stage.
+        PastFirstStage = 2,
+        /// Promoted.
+        Promoted = 3,
+        /// Relegated.
+        Relegated = 4,
+    }
+}
 
-/// See [`PROMOTED`].
-const RELEGATED: u8 = 4;
-
-/// A national team's manager's status in his qualifier: under way (`tournamentStatus` 1), past
-/// its first stage (2), none (0: qualified, or out).
-const QUALIFYING: u8 = 1;
-
-/// See [`QUALIFYING`].
-const PAST_FIRST_STAGE: u8 = 2;
-
-/// The manager's status of a career's last season finished (`managerStatus` 2); of a sacked
-/// manager (-1).
-const LAST_SEASON: i8 = 2;
-
-/// See [`LAST_SEASON`].
-const SACKED: i8 = -1;
+code_enum! {
+    /// The manager's status in a season's record (`managerStatus`).
+    pub(crate) enum ManagerStatus: i8 {
+        /// In his job.
+        None = 0,
+        /// A new job accepted.
+        Accepted = 1,
+        /// His career's last season finished.
+        LastSeason = 2,
+        /// Sacked.
+        Sacked = -1,
+    }
+}
 
 /// The trophies' flags (`trophyFlags`): the World Cup, a continental cup, the major trophy, the
 /// second cup bonus, the first, the top division's league cup, a lower division's, the minor
@@ -140,9 +153,8 @@ const GOAL_COLUMNS: usize = 4;
 /// What a world's own components add to the season's trophies (upstream World 2026-27's
 /// src/world_supercup.c, world_playoff.c, league_phase.c, conti_season.c): World 1996-97's none.
 pub trait RecordComponents {
-    /// Whether the club won a world's Super Cup this season, the national one or (`uefa`) the
-    /// UEFA one (`SuperCup_RecordLine`).
-    fn super_cup_won(&self, uefa: bool) -> bool;
+    /// Whether the club won the world's Super Cup `cup` this season (`SuperCup_RecordLine`).
+    fn super_cup_won(&self, cup: TieKind) -> bool;
 
     /// Whether the club won a title of the league after it (`WorldPlayoff_TitleWon`: a title
     /// play-off, an Apertura or a Clausura, a group contest).
@@ -196,13 +208,13 @@ pub fn store_promotion(state: &mut CareerState) -> Result<(), SeasonRecordError>
         return Ok(());
     }
     let status = if scalars.play_promoted_animation != 0 {
-        PROMOTED
+        SeasonStatus::Promoted
     } else if scalars.play_relegated_animation != 0 {
-        RELEGATED
+        SeasonStatus::Relegated
     } else {
         return Ok(());
     };
-    state.current_season_mut()?.tournament_status = status;
+    state.current_season_mut()?.tournament_status = status.into();
     Ok(())
 }
 
@@ -313,10 +325,10 @@ pub fn fill_current_season<C: RecordComponents>(
     let record = next.current_season_mut()?;
     record.trophy_flags = flags;
     if finished {
-        record.manager_status = LAST_SEASON;
+        record.manager_status = ManagerStatus::LastSeason.into();
     }
     if sacked {
-        record.manager_status = SACKED;
+        record.manager_status = ManagerStatus::Sacked.into();
     }
     let [
         games,
@@ -358,7 +370,7 @@ pub fn fill_current_season<C: RecordComponents>(
     if let Some(result) = fourth_result {
         record.comp_4_result = result;
     }
-    record.tournament_status = status;
+    record.tournament_status = status.into();
     *state = next;
     Ok(())
 }
@@ -410,10 +422,10 @@ fn trophy_flags<C: RecordComponents>(state: &CareerState, components: &C) -> u16
         .chain(later)
         .filter(|&(active, _)| active != 0)
         .fold(0, |flags, (_, bit)| flags | bit);
-    if components.super_cup_won(false) {
+    if components.super_cup_won(TieKind::National) {
         flags |= LEAGUE_TITLE;
     }
-    if components.super_cup_won(true) {
+    if components.super_cup_won(TieKind::Uefa) {
         flags |= CONTINENTAL_CUP;
     }
     if flags & (TOP_LEAGUE_CUP | LOWER_LEAGUE_CUP) == 0 && components.title_won() {
@@ -498,21 +510,21 @@ fn best_scorers(
 /// A national team's manager's status in his qualifier (the current competition one: under
 /// way, past its first stage while his first stage's flags are down, none once his second's are
 /// too), when his primary's result was found; none else.
-fn qualifying(state: &CareerState, current: Class, found: bool) -> u8 {
+fn qualifying(state: &CareerState, current: Class, found: bool) -> SeasonStatus {
     let scalars = &state.scalars;
     if !found || !current.qualifier() {
-        return 0;
+        return SeasonStatus::None;
     }
     let first_pending = scalars.qualifying_stage_1_pending_flag0 != 0
         || scalars.qualifying_stage_1_pending_flag1 != 0;
     let second_pending = scalars.qualifying_stage_2_pending_flag0 != 0
         || scalars.qualifying_stage_2_pending_flag1 != 0;
     if first_pending {
-        QUALIFYING
+        SeasonStatus::Qualifying
     } else if second_pending {
-        PAST_FIRST_STAGE
+        SeasonStatus::PastFirstStage
     } else {
-        0
+        SeasonStatus::None
     }
 }
 
@@ -672,7 +684,7 @@ mod tests {
     struct Base;
 
     impl RecordComponents for Base {
-        fn super_cup_won(&self, _: bool) -> bool {
+        fn super_cup_won(&self, _: TieKind) -> bool {
             false
         }
 
@@ -702,8 +714,8 @@ mod tests {
     }
 
     impl RecordComponents for Own {
-        fn super_cup_won(&self, uefa: bool) -> bool {
-            self.super_cups[usize::from(uefa)]
+        fn super_cup_won(&self, cup: TieKind) -> bool {
+            self.super_cups[usize::from(cup == TieKind::Uefa)]
         }
 
         fn title_won(&self) -> bool {
@@ -1025,13 +1037,13 @@ mod tests {
         filled(&mut state, &Base, &played()).expect("filled");
         assert_eq!(
             state.current_season().expect("a row").manager_status,
-            LAST_SEASON
+            i8::from(ManagerStatus::LastSeason)
         );
         state.scalars.youre_sacked = 1;
         filled(&mut state, &Base, &played()).expect("filled");
         assert_eq!(
             state.current_season().expect("a row").manager_status,
-            SACKED
+            i8::from(ManagerStatus::Sacked)
         );
         state.scalars.play_promoted_animation = 1;
         store_promotion(&mut state).expect("stored");
@@ -1040,14 +1052,14 @@ mod tests {
         store_promotion(&mut state).expect("stored");
         assert_eq!(
             state.current_season().expect("a row").tournament_status,
-            PROMOTED
+            u8::from(SeasonStatus::Promoted)
         );
         state.scalars.play_promoted_animation = 0;
         state.scalars.play_relegated_animation = 1;
         store_promotion(&mut state).expect("stored");
         assert_eq!(
             state.current_season().expect("a row").tournament_status,
-            RELEGATED
+            u8::from(SeasonStatus::Relegated)
         );
     }
 

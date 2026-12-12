@@ -11,7 +11,9 @@
 //! The simulation keeps its own copy of the club's squad (`Squads::career`): the club's record
 //! (upstream's one `_careerTeam`) is set from it before the club's records and back after.
 
+use openswos_competition::cup::ResultFlags;
 use openswos_rng::Rng;
+use openswos_sim::record_number;
 use openswos_team_resource::layout::team_at;
 use thiserror::Error;
 
@@ -27,7 +29,7 @@ pub(crate) mod fixtures {
     pub(crate) use super::slot::tests::{cup_career, flags, games};
 }
 
-pub use menus::{CupCommand, CupMenu, LeagueCommand, LeagueMenu};
+pub use menus::{CupCommand, CupMenu, FixtureView, LeagueCommand, LeagueMenu};
 pub use sequence::{
     Calendar, DayCalls, MenuDriver, PlayOffs, next_match, play_career_match, play_match_menu_loop,
 };
@@ -83,16 +85,6 @@ const NEGOTIATION_WEEKS: u16 = 2;
 
 /// No offer's player yet (`_lastOfferPrimaryPlayerOrdinal`).
 const NO_PLAYER: u16 = 0xFFFF;
-
-/// A result's flags (upstream's `d7`, a cup's `ResultFlags`): played, decided, the second side
-/// the winner.
-const PLAYED: u8 = 0x80;
-
-/// See [`PLAYED`].
-const DECIDED: u8 = 0x02;
-
-/// See [`PLAYED`].
-const SECOND_WON: u8 = 0x01;
 
 /// What the career's records of a match read of the world: the career's params, the teams'
 /// reader, the offers' and the job offers' worlds, the world's money, the availability's rules.
@@ -327,11 +319,11 @@ where
     form_after_match(state, (competition, true), (side, score), world.rules, rng)?;
     begin_negotiation(state, (competition, tournament), sides, world, rng)?;
     state.scalars.career_team_lost_match = 0;
-    if flags & DECIDED == 0 {
+    if flags & ResultFlags::DECIDED == 0 {
         return Ok(());
     }
     // Faithful to the original: the flag is set when the club won the match, not lost it.
-    let second_won = flags & SECOND_WON != 0;
+    let second_won = flags & ResultFlags::AWAY_WON != 0;
     let club_won = match side {
         ClubSide::First => !second_won,
         ClubSide::Second => second_won,
@@ -347,7 +339,7 @@ fn stat_sides(state: &CareerState, sides: [i32; 2]) -> Result<StatSides, MatchDa
     let side = |identity: i32| -> Result<Side, MatchDayError> {
         let record = selected(state, identity)?;
         Ok(Side {
-            number: u16::from_be_bytes([record[0], record[1]]),
+            number: record_number(record),
             controls: record[team_at::CONTROLS],
         })
     };
@@ -487,12 +479,8 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         let played = fixture_result(competition, &begun, &mut *self.results, self.rng)?;
         let sides = [played.sides.home, played.sides.away];
         let goals = [played.score.home, played.score.away];
-        let [home, away] = goals.map(|goals| goals.to_le_bytes()[0]);
-        let flags = if goals[0] == goals[1] {
-            PLAYED
-        } else {
-            PLAYED | DECIDED | if away > home { SECOND_WON } else { 0 }
-        };
+        let score = goals.map(|goals| goals.to_le_bytes()[0]);
+        let flags = ResultFlags::of_match(score);
         let game = CareerMatch {
             sides,
             goals,
@@ -516,7 +504,7 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             state.scalars.career_match_simulated_flag = 1;
         }
         let played_stats = Played {
-            goals: [home, away],
+            goals: score,
             penalties: [0, 0],
             aggregate: 0,
             flags: u16::from(flags),

@@ -23,6 +23,7 @@ pub use play::{
 };
 pub use rounds::{round_name, stage_name};
 
+use crate::codes::Activity;
 use crate::codes::{CupMenuStep, Groups};
 use openswos_competitions_json_resource::{CompetitionType, Cup, Playoff, RoundRules, SymbolId};
 use openswos_rng::Rng;
@@ -57,20 +58,8 @@ const RULED_ROUNDS: usize = 6;
 /// `cupRoundResults[100]`).
 const CLEARED_RESULTS: usize = 32;
 
-/// How far a round rule byte's legs are shifted (its bits 7-6).
-const LEGS_SHIFT: u8 = 6;
-
-/// How far its extra time is shifted (bits 5-4).
-const EXTRA_TIME_SHIFT: u8 = 4;
-
-/// How far its penalties are shifted (bits 3-2).
-const PENALTIES_SHIFT: u8 = 2;
-
-/// A rule's two bits.
-const RULE_MASK: u8 = 0b11;
-
 /// The legs code of a round played home and away (`roundLegs`).
-const TWO_LEGS: u16 = 2;
+pub(crate) const TWO_LEGS: u16 = 2;
 
 /// The penalties code of a single-leg round a draw settles on penalties (`roundPenalties`):
 /// one without it keeps a date for a replay.
@@ -308,10 +297,7 @@ pub fn start_cup(
     competition.set_min_substitutes(u16::from(record.substitutes >> NIBBLE_SHIFT));
     competition.set_points_for_win(u16::from(record.substitutes & NIBBLE_MASK));
     for (round, &rules) in record.round_rules.iter().take(rounds).enumerate() {
-        let rule = |shift: u8| u16::from(rules >> shift & RULE_MASK);
-        competition.set_cup_round_legs(round, rule(LEGS_SHIFT));
-        competition.set_cup_round_extra_time(round, rule(EXTRA_TIME_SHIFT));
-        competition.set_cup_round_penalties(round, rule(PENALTIES_SHIFT));
+        competition.set_cup_round_rules(round, rules.into());
     }
     bracket(competition, &teams)?;
     if record.num_rounds_override != 0 {
@@ -352,7 +338,7 @@ pub(super) fn reset(competition: &mut RunningCompetition, default_name: &[u8]) {
     competition.set_slot_id(0);
     competition.set_menu_state(CupMenuStep::Matches);
     competition.set_sub_round_counter(defaults::SUB_ROUND_COUNTER);
-    competition.set_is_active(0);
+    competition.set_activity(Activity::Idle);
     competition.set_match_started(0);
     competition.set_career_team_involved(0);
     competition.set_result_code(common::RESULT_CODE);
@@ -400,7 +386,7 @@ pub(super) fn bracket(
     competition.set_num_rounds(i16::try_from(bits(pairs)).expect("16 rounds at most"));
     competition.set_round_complete(0);
     competition.set_current_round_index(0);
-    competition.set_is_active(1);
+    competition.set_activity(Activity::InPlay);
     competition.set_competition_finished(0);
     competition.set_competition_format(0);
     // The first round's (the round index just cleared); a final of one leg plays format 0.
@@ -515,9 +501,7 @@ mod tests {
     use openswos_competitions_json_resource::{CompetitionsFile, CompetitionsJsonFormat};
 
     use super::*;
-
-    /// Two legs, extra time and penalties (`{"legs": 2, "extra_time": 1, "penalties": 1}`).
-    const TWO_LEGGED: u8 = 0x94;
+    use crate::round_rules::TWO_LEGS_EXTRA_TIME;
 
     /// One leg, extra time and penalties.
     const ONE_LEG: u8 = 0x54;
@@ -537,7 +521,7 @@ mod tests {
             away_goals_mode: 1,
             substitutes: 0x35,
             round_string_base: 3,
-            round_rules: vec![TWO_LEGGED, ONE_LEG, 0, 0, 0, 0],
+            round_rules: vec![TWO_LEGS_EXTRA_TIME, ONE_LEG, 0, 0, 0, 0],
         }
     }
 
@@ -615,7 +599,7 @@ mod tests {
         assert_eq!((cup.substitutes, cup.round_string_base), (0x35, 1));
         assert_eq!(
             cup.round_rules,
-            [TWO_LEGGED, 0, 0, 0, 0, 0],
+            [TWO_LEGS_EXTRA_TIME, 0, 0, 0, 0, 0],
             "six, the rest 0"
         );
         assert_eq!(
@@ -651,7 +635,7 @@ mod tests {
             playoff.substitutes, 0x35,
             "its bench where a cup's points are"
         );
-        assert_eq!(playoff.round_rules, [TWO_LEGGED, 0]);
+        assert_eq!(playoff.round_rules, [TWO_LEGS_EXTRA_TIME, 0]);
     }
 
     #[test]
@@ -702,7 +686,7 @@ mod tests {
             (2, 2, 2)
         );
         assert_eq!(competition.round_format(), 2, "the first round's legs");
-        assert_eq!(competition.is_active(), 1);
+        assert_eq!(competition.activity(), Activity::InPlay);
         assert_eq!(competition.view_random_phase(), 0x40);
         // Two legs and a match: three months from 0x40 to 0x80 (0x20 wrapped).
         assert_eq!(competition.total_matches(), 3);
@@ -749,7 +733,7 @@ mod tests {
     #[test]
     fn a_single_leg_round_without_penalties_keeps_a_replays_date() {
         let mut record = record(4);
-        record.round_rules = vec![REPLAYED, TWO_LEGGED, 0, 0, 0, 0];
+        record.round_rules = vec![REPLAYED, TWO_LEGS_EXTRA_TIME, 0, 0, 0, 0];
         record.end_month = 0x50;
         record.num_rounds_override = 3;
         let competition = started(&start(&record), &mut Rng::default());

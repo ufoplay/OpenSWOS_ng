@@ -6,6 +6,7 @@
 //! changes; its teams' global numbers set by the world's numbering, the career pool's players put
 //! on a team found in it.
 
+use openswos_sim::record_number;
 use thiserror::Error;
 
 use openswos_common::{Shared, TeamFileNumber, TeamId, TeamOrdinal};
@@ -212,7 +213,7 @@ pub fn team_pointer<F: TeamFiles>(
     let at = file
         .records
         .iter()
-        .position(|record| u16::from_be_bytes([record[0], record[1]]) == team)
+        .position(|record| record_number(record) == team)
         .ok_or(TeamFileError::NotInFile(team))?;
     let mut record = file.records[at];
     patch_team(&next, &mut record, reader.game)?;
@@ -290,7 +291,7 @@ pub(crate) fn peek_in<F>(
     }
     let Some(mut record) = records
         .iter()
-        .find(|record| u16::from_be_bytes([record[0], record[1]]) == team)
+        .find(|record| record_number(record) == team)
         .copied()
     else {
         return Ok(None);

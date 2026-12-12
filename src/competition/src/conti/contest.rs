@@ -336,8 +336,9 @@ mod tests {
     use openswos_world_rules_resource::{ContinentalRound, ForcedPlaces, TieLevel};
 
     use super::*;
+    use crate::conti::Segment;
     use crate::conti::fixture::{cups, group_stage, knockout};
-    use crate::conti::{LEGS_ONE, Segment};
+    use crate::round_rules::ONE_MATCH_EXTRA_TIME;
 
     /// The fixture's contest id.
     const CONTEST: u8 = 5;
@@ -366,7 +367,7 @@ mod tests {
             kind: RoundKind::Knockout,
             main,
             live,
-            legs: LEGS_ONE,
+            legs: ONE_MATCH_EXTRA_TIME,
             level: TieLevel::Penalties,
             month: 0,
             position: 0,

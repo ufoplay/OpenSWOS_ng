@@ -10,8 +10,8 @@
 //! offers pruned.
 
 use openswos_rng::Rng;
-use openswos_team_resource::PlayerValues;
 use openswos_team_resource::layout::player_at;
+use openswos_team_resource::{Form, PlayerValues};
 
 use super::{
     POSITION_SHIFT, Roster, RosterError, STARTERS, WorldSquad, checked, numbers_kept, ordered,
@@ -48,9 +48,6 @@ const SAVED_END: u8 = 0xAA;
 
 /// A removed player's name's first bytes (`*ERR* `).
 const REMOVED_NAME: &[u8] = b"*ERR* ";
-
-/// A trialist's form byte (`PLAYER_FORM_TRIALIST`), a reserve's (`PLAYER_FORM_RESERVE`).
-const TRIAL_FORMS: [u8; 2] = [0x9B, 0x9A];
 
 /// The club's player of record `slot` removed (`RemovePlayerFromTeam`): his offers gone
 /// (`RemovePlayerFromTransferOffers`), his place on the transfer list, the selected player's
@@ -172,7 +169,7 @@ fn replacement(
 ) -> Result<usize, RosterError> {
     let team = state.club_players()?;
     let position = team.position_and_face(ordered(state, leaving)?) >> POSITION_SHIFT;
-    let trial = |record: usize| TRIAL_FORMS.contains(&team.form(record).cast_unsigned());
+    let trial = |record: usize| Form::from(team.form(record)).on_trial();
     for &wanted in &REPLACEMENT_ORDERS[usize::from(position)] {
         let mut best: Option<(usize, usize)> = None;
         let mut best_price: i8 = -1;
@@ -391,7 +388,7 @@ mod tests {
         team.set_price(11, 9);
         state.set_club(&team).expect("the club set");
         assert_eq!(replacement(&state, 0, (STARTERS, SQUAD)), Ok(12));
-        set_form(&mut state, 11, TRIAL_FORMS[0]);
+        set_form(&mut state, 11, i8::from(Form::Trialist).cast_unsigned());
         team = state.club_team().expect("the club");
         team.set_position_and_face(11, 0);
         state.set_club(&team).expect("the club set");

@@ -27,17 +27,11 @@ use super::super::portable::{Pointer, TeamSide};
 use super::super::rules::MatchRules;
 use super::super::sound::play_referee_whistle_sample;
 use super::super::sprites::{SpriteId, TEAM_PLAYERS};
-use super::super::state::{BreakStep, CardShown, MatchState, RefereeState};
+use super::super::state::{Arrival, BreakStep, CardShown, MatchState, RefereeState};
 use super::super::stoppage::dead_ball;
 
 /// The break's event timer after a goal: the goal camera's wait.
 const GOAL_CAMERA_WAIT: u16 = 75;
-
-/// A player's destination reached once (`destReachedState`), and settled.
-const REACHED_ONCE: i16 = 1;
-
-/// See [`REACHED_ONCE`].
-const SETTLED: i16 = 3;
 
 /// The result's timer's start as the ball is given to the restart's team.
 const RESULT_SHOWN: u16 = 31_000;
@@ -79,11 +73,6 @@ fn restart_team(state: &MatchState) -> Result<TeamSide, TimersError> {
     }
 }
 
-/// The game's state, none for a code of no state.
-fn game_state(state: &MatchState) -> Option<GameState> {
-    GameState::of_word(state.flow.game_state)
-}
-
 /// The word of `play`.
 fn play_word(play: PlayState) -> u16 {
     play.word()
@@ -91,7 +80,7 @@ fn play_word(play: PlayState) -> u16 {
 
 /// Whether the game's state is `wanted`.
 fn is(state: &MatchState, wanted: GameState) -> bool {
-    game_state(state) == Some(wanted)
+    state.game_state() == Some(wanted)
 }
 
 /// The result's and the statistics' timers negated (upstream `negateTimers`).
@@ -231,7 +220,7 @@ fn stopped(
     style: &dyn GameStyle,
     rules: &MatchRules,
 ) -> Result<(), TimersError> {
-    match game_state(state) {
+    match state.game_state() {
         Some(GameState::ResultOnHalftime) => {
             negate_timers(state);
             set_camera_moving_to_shower_state(state, style, rules)?;
@@ -400,12 +389,12 @@ fn wait_for_card(state: &mut MatchState, keeper_holds: bool) -> Result<(), Timer
             Pointer::Null | Pointer::Sentinel => return Err(TimersError::NoTeam),
         };
         for player in players {
-            state.sprites[player].dest_reached_state = REACHED_ONCE;
+            state.sprites[player].dest_reached_state = Arrival::Reached;
         }
     }
     if keeper_holds {
-        state.sprites[SpriteId::Goalie1].dest_reached_state = SETTLED;
-        state.sprites[SpriteId::Goalie2].dest_reached_state = SETTLED;
+        state.sprites[SpriteId::Goalie1].dest_reached_state = Arrival::Settled;
+        state.sprites[SpriteId::Goalie2].dest_reached_state = Arrival::Settled;
     }
     state.flow.break_camera_mode = BreakStep::WaitForBench;
     Ok(())
@@ -418,12 +407,12 @@ fn wait_for_players(state: &mut MatchState, rules: &MatchRules) {
         return;
     }
     let all = matches!(
-        game_state(state),
+        state.game_state(),
         Some(GameState::PlayersToInitialPositions | GameState::Penalty | GameState::Penalties)
     );
     let settled = (0..BOTH_TEAMS).filter_map(SpriteId::at_slot).all(|player| {
         let sprite = &state.sprites[player];
-        (!all && sprite.on_screen == 0) || sprite.dest_reached_state == SETTLED
+        (!all && sprite.on_screen == 0) || sprite.dest_reached_state == Arrival::Settled
     });
     if !settled {
         return;

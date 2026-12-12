@@ -59,7 +59,7 @@ fn states_setup(states: &StatesState) -> StatesSetup {
     let pools = &states.pools;
     StatesSetup {
         pools: StatePoolsSetup {
-            started: pools.started,
+            started: pools.started.map(u8::from),
             queued: pools.queued,
             queues: pools.queues,
             overrides: pools.overrides,
@@ -150,7 +150,7 @@ fn our_states() -> impl Strategy<Value = StatesState> {
                 }
                 StatesState {
                     pools: PoolsState {
-                        started,
+                        started: started.map(Into::into),
                         queued,
                         queues,
                         overrides,

@@ -538,6 +538,7 @@ pub(super) mod tests {
     use openswos_world_rules_resource::PlayOffTexts;
 
     use super::*;
+    use crate::rules_library::codes::PlayOffKind;
     use crate::world_playoff::{EarlyRow, PlayedHost, RoundTie, StageTitles, queries::NO_TEAM};
 
     /// The league's country (its team file).
@@ -548,12 +549,6 @@ pub(super) mod tests {
 
     /// The world's seasons ended.
     const SEASONS: u8 = 4;
-
-    /// A promotion play-off (`PROMOTION`).
-    const PROMOTION: u8 = 1;
-
-    /// A title play-off (`TITLE`).
-    const TITLE: u8 = 5;
 
     /// The world's default names.
     const DEFAULT_NAME: &str = "PLAY-OFF";
@@ -620,7 +615,7 @@ pub(super) mod tests {
     /// Division 1's places 3 to 6 in two semi-finals, then the final.
     pub(in crate::world_playoff) fn four() -> Vec<u8> {
         play_off(
-            PROMOTION,
+            PlayOffKind::Promotion.into(),
             0,
             &[(1, 3), (1, 4), (1, 5), (1, 6)],
             &[&[0, 3, 1, 2], &[0x80, 0x81]],
@@ -630,7 +625,7 @@ pub(super) mod tests {
     /// Division 1's 2nd waiting for the winner of its 3rd and 4th.
     fn waits() -> Vec<u8> {
         play_off(
-            PROMOTION,
+            PlayOffKind::Promotion.into(),
             2,
             &[(1, 2), (1, 3), (1, 4)],
             &[&[1, 2], &[0, 0x80]],
@@ -945,7 +940,7 @@ pub(super) mod tests {
     #[test]
     fn the_club_s_contest_simulates_its_other_divisions_and_keeps_them() {
         let spec = play_off(
-            PROMOTION,
+            PlayOffKind::Promotion.into(),
             0,
             &[(1, 3), (2, 1), (1, 4), (2, 2)],
             &[&[0, 1, 2, 3], &[0x80, 0x81]],
@@ -986,7 +981,7 @@ pub(super) mod tests {
     /// A title of division 0's top four in two groups of two, then their winners' final (their
     /// placings).
     pub(in crate::world_playoff) fn groups_spec() -> Vec<u8> {
-        let mut spec = vec![TITLE, 4, 3, 0, 0, 0];
+        let mut spec = vec![PlayOffKind::Title.into(), 4, 3, 0, 0, 0];
         for place in 1..=4 {
             spec.extend([0, 0, place, 0]);
         }

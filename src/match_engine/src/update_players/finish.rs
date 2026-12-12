@@ -11,7 +11,7 @@ use super::super::game_types::{GameState, PlayerState};
 use super::super::ids::AnimTable;
 use super::super::player_anim::set_player_animation_table;
 use super::super::sprites::SpriteId;
-use super::{Frame, PlayersError, in_play};
+use super::{Frame, PlayersError};
 
 /// A half turn of the full direction.
 const HALF_TURN: u16 = 128;
@@ -50,7 +50,7 @@ pub(super) fn finalize(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
     let delta = calculate_delta(here, there, sprite.speed, frame.style.delta_scale());
     let book = &frame.state.ball;
     let faces_ball = frame.is_keeper()
-        && in_play(frame.state)
+        && frame.state.in_play()
         && frame.info().goalkeeper_playing == 0
         && (book.ball_in_upper_penalty_area != 0 || book.ball_in_lower_penalty_area != 0);
     let held = frame.info();
@@ -68,7 +68,7 @@ pub(super) fn finalize(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
         sprite.direction =
             (((facing + HALF_EIGHTH) & FULL_TURN_MASK) >> EIGHTH_SHIFT).cast_signed();
     }
-    let to_ball = in_play(frame.state)
+    let to_ball = frame.state.in_play()
         || frame.state.flow.game_state.cast_signed()
             > i16::from(u8::from(GameState::ThrowInBackLeft));
     let target = if to_ball {

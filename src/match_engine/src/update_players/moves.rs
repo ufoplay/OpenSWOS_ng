@@ -16,7 +16,8 @@ use super::super::tackle_foul::{
     player_tackled_the_ball_strong, player_tackled_the_ball_weak, player_tackling_test_foul,
     set_player_downtime_after_tackle,
 };
-use super::{Frame, Label, PlayersError, in_play, played_by};
+use super::{Frame, Label, PlayersError, played_by};
+use crate::state::TackleState;
 
 /// The speed a player loses each frame on the ground (upstream `_kPlayerGroundConstant`), and
 /// in the air (`_kPlayerAirConstant`).
@@ -103,33 +104,6 @@ const TACKLED_GOAL: std::ops::RangeInclusive<i16> = 265..=406;
 /// A tackled player's shift beside the goal.
 const TACKLED_SHIFT: u32 = 2;
 
-/// The player standing again.
-fn stand(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
-    frame.state.sprites[frame.player].player_state = u8::from(PlayerState::Normal);
-    set_player_animation_table(frame.state, AnimTable::PlayerNormalStanding, frame.player)?;
-    Ok(())
-}
-
-/// The player's down timer, counted: whether it ran out.
-fn count_down(frame: &mut Frame<'_>) -> bool {
-    let sprite = &mut frame.state.sprites[frame.player];
-    sprite.player_down_timer = sprite.player_down_timer.wrapping_sub(1);
-    sprite.player_down_timer == 0
-}
-
-/// The player's whole place.
-fn place(frame: &Frame<'_>) -> (i16, i16) {
-    let sprite = &frame.state.sprites[frame.player];
-    (sprite.x.whole(), sprite.y.whole())
-}
-
-/// The player's ball distance, unsigned.
-fn distance(frame: &Frame<'_>) -> u32 {
-    frame.state.sprites[frame.player]
-        .ball_distance
-        .cast_unsigned()
-}
-
 /// The opponents' pass forgotten after the player hit the ball, the pass's clock started.
 fn their_pass_forgotten(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
     let opponents = frame.opponents()?;
@@ -149,8 +123,8 @@ pub(super) fn tackling(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     if sprite.tackling_timer >= 0 {
         sprite.tackling_timer = sprite.tackling_timer.wrapping_add(1);
     }
-    if count_down(frame) {
-        stand(frame)?;
+    if frame.count_down() {
+        frame.stand()?;
         return Ok(Label::SnapDest);
     }
     let human = frame.info().player_number != 0;
@@ -171,7 +145,7 @@ pub(super) fn tackling(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
         set_player_downtime_after_tackle(frame.state, frame.player, frame.team)?;
         return Ok(Label::Finalize);
     }
-    let (x, y) = place(frame);
+    let (x, y) = frame.place();
     if !PITCH_X.contains(&x) {
         return Ok(edge(frame));
     }
@@ -189,7 +163,11 @@ pub(super) fn tackling(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     let held = frame.info();
     let low = held.ball_less_equal4 != 0 || held.ball4_to8 != 0;
     let sprite = &frame.state.sprites[frame.player];
-    if in_play(frame.state) && sprite.tackle_state == 0 && distance(frame) <= REACH && low {
+    if frame.state.in_play()
+        && sprite.tackle_state == TackleState::Begun
+        && frame.distance() <= REACH
+        && low
+    {
         return won_by_tackle(frame);
     }
     if frame.state.sprites[frame.player].speed >= OFF_BALL_SPEED {
@@ -244,9 +222,9 @@ fn header_edge(frame: &mut Frame<'_>) -> Label {
 /// Whether the ball is at a header's height, near the player, in play, his header still to hit.
 fn header_reaches(frame: &Frame<'_>) -> bool {
     let height = frame.state.sprites[SpriteId::Ball].z.whole();
-    in_play(frame.state)
+    frame.state.in_play()
         && frame.state.sprites[frame.player].heading == 0
-        && distance(frame) <= REACH
+        && frame.distance() <= REACH
         && HEADER_HEIGHTS.contains(&height)
 }
 
@@ -268,8 +246,8 @@ fn headed(frame: &mut Frame<'_>, jump: bool) -> Result<Label, PlayersError> {
 /// turned to where he heads; the ball at a header's height near him, with a direction held,
 /// headed.
 pub(super) fn static_heading(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
-    if count_down(frame) {
-        stand(frame)?;
+    if frame.count_down() {
+        frame.stand()?;
         return Ok(Label::SnapDest);
     }
     let sprite = &mut frame.state.sprites[frame.player];
@@ -285,7 +263,7 @@ pub(super) fn static_heading(frame: &mut Frame<'_>) -> Result<Label, PlayersErro
 /// picture, slowing, halved once landing; off the pitch slowing, beside the goal stopped dead;
 /// early in the jump the ball at a header's height near him, headed.
 pub(super) fn jump_heading(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
-    if count_down(frame) {
+    if frame.count_down() {
         return idle_again(frame);
     }
     if frame.state.sprites[frame.player].speed != 0 {
@@ -302,7 +280,7 @@ pub(super) fn jump_heading(frame: &mut Frame<'_>) -> Result<Label, PlayersError>
         }
         sprite.speed = sprite.speed.wrapping_sub(AIR_SLOWING).max(0);
     }
-    let (x, y) = place(frame);
+    let (x, y) = frame.place();
     if !PITCH_X.contains(&x) {
         return Ok(header_edge(frame));
     }
@@ -340,13 +318,13 @@ fn stopped_dead(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
 
 /// The player up again, where he is (upstream `heading_reset_to_idle`).
 fn idle_again(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
-    stand(frame)?;
+    frame.stand()?;
     Ok(Label::SnapDest)
 }
 
 /// Rolling injured: up once his timer runs out (upstream `player_injured_recover_tick`).
 pub(super) fn rolling_injured(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
-    if !count_down(frame) {
+    if !frame.count_down() {
         return Ok(Label::Finalize);
     }
     idle_again(frame)
@@ -355,7 +333,7 @@ pub(super) fn rolling_injured(frame: &mut Frame<'_>) -> Result<Label, PlayersErr
 /// Tackled (upstream `player_tackled_state`): once his timer runs out, injured rolling a while,
 /// else up; sliding, slowed by the goal past the boxes.
 pub(super) fn tackled(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
-    if count_down(frame) {
+    if frame.count_down() {
         let sprite = &mut frame.state.sprites[frame.player];
         if sprite.injury_level != 0 {
             sprite.speed = 0;
@@ -370,7 +348,7 @@ pub(super) fn tackled(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     if frame.state.sprites[frame.player].speed == 0 {
         return Ok(Label::Finalize);
     }
-    let (x, y) = place(frame);
+    let (x, y) = frame.place();
     let sprite = &mut frame.state.sprites[frame.player];
     if !TACKLED_Y.contains(&y) && TACKLED_GOAL.contains(&x) {
         sprite.speed = sprite.speed.wrapping_sub(sprite.speed >> TACKLED_SHIFT);

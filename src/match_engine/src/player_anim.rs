@@ -11,7 +11,7 @@ use super::game_types::{PlayState, PlayerState};
 use super::ids::AnimTable;
 use super::portable::{FrameRef, Pointer};
 use super::sprites::{SpriteId, TEAM_PLAYERS};
-use super::state::{BreakStep, MatchState};
+use super::state::{Arrival, BreakStep, MatchState};
 
 /// A frame-index word that sends the animation back to its first frame (`-999`).
 const RESTART: i16 = -999;
@@ -57,12 +57,6 @@ const SLOT_MASK: u16 = u16::MAX >> 2;
 
 /// A frame index or counter before the first frame (`0xFFFF`).
 const BEFORE_FIRST_FRAME: i16 = -1;
-
-/// A player's arrival at his place in a break: on his way, arrived.
-const ON_HIS_WAY: i16 = 2;
-
-/// See [`ON_HIS_WAY`].
-const ARRIVED: i16 = 3;
 
 /// Why a player cannot be animated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -289,8 +283,8 @@ fn move_player(state: &mut MatchState, player: SpriteId) -> Result<(), AnimError
     {
         return Ok(());
     }
-    if !in_play && walking && sprite.dest_reached_state == ON_HIS_WAY {
-        sprite.dest_reached_state = ARRIVED;
+    if !in_play && walking && sprite.dest_reached_state == Arrival::Standing {
+        sprite.dest_reached_state = Arrival::Settled;
     }
     if sprite.animation_table != Pointer::To(AnimTable::PlayerNormalStanding) {
         set_player_animation_table(state, AnimTable::PlayerNormalStanding, player)?;
@@ -453,12 +447,12 @@ mod tests {
         sprite.x = Fixed::from_parts(10, 0x8000);
         sprite.delta_x = Fixed::from_parts(2, 0);
         sprite.dest_x = 11;
-        sprite.dest_reached_state = ON_HIS_WAY;
+        sprite.dest_reached_state = Arrival::Standing;
         assert_eq!(move_player(&mut state, SpriteId::Team1Player5), Ok(()));
         let sprite = &state.sprites[SpriteId::Team1Player5];
         assert_eq!(sprite.x, Fixed::from_parts(11, 0x8000), "its fraction kept");
         assert_eq!(sprite.delta_x, Fixed::default());
-        assert_eq!(sprite.dest_reached_state, ARRIVED);
+        assert_eq!(sprite.dest_reached_state, Arrival::Settled);
         assert_eq!(
             sprite.animation_table,
             Pointer::To(AnimTable::PlayerNormalStanding)

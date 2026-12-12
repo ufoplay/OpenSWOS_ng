@@ -8,6 +8,7 @@
 
 mod fresh;
 
+use openswos_sim::record_number;
 use thiserror::Error;
 
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
@@ -448,7 +449,7 @@ impl CareerState {
             .selected
             .iter()
             .take(counted)
-            .position(|record| u16::from_be_bytes([record[0], record[1]]) == number)
+            .position(|record| record_number(record) == number)
             .map(HeldTeam::Selected)
     }
 
@@ -463,7 +464,7 @@ impl CareerState {
                 .tmd
                 .iter()
                 .take(counted)
-                .position(|record| u16::from_be_bytes([record[0], record[1]]) == number)
+                .position(|record| record_number(record) == number)
                 .map(HeldTeam::Tmd)
         })
     }

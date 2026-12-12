@@ -8,7 +8,7 @@ macro_rules! assert_header {
         let ours = &$ours;
         let c = &$c;
         prop_assert_eq!(ours.competition_type(), c.competition_type);
-        prop_assert_eq!(ours.is_active(), c.is_active);
+        prop_assert_eq!(u16::from(ours.activity()), c.is_active);
         prop_assert_eq!(ours.name(), c.name);
         prop_assert_eq!(
             (

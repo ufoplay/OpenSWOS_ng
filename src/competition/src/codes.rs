@@ -2,6 +2,9 @@
 
 use openswos_common::{code_enum, code_field};
 
+/// The legs of a tie of two legs, in the rules' and the records' counts (a byte).
+pub(crate) const TWO_LEGS: u8 = 2;
+
 code_enum! {
     /// The groups a competition is (`hasGroups`): a tournament's stage, or none's.
     pub enum Groups: i16 {
@@ -41,6 +44,20 @@ code_enum! {
 code_field!(CupMenuStep: i16);
 
 code_enum! {
+    /// Whether a competition is in play (`isActive`; a slot's `competitionOver`).
+    pub enum Activity: u16 {
+        /// Not begun, or left.
+        Idle = 0,
+        /// In play.
+        InPlay = 1,
+        /// Over.
+        Over = 2,
+    }
+}
+
+code_field!(Activity: u16);
+
+code_enum! {
     /// The kind of game played (`_gameType`, include/game_types.h's `GAME_TYPE_*`).
     pub enum GameKind: u16 {
         /// None: a friendly, a training match, the menus (`GAME_TYPE_NO_GAME`).
@@ -53,5 +70,17 @@ code_enum! {
         Season = 3,
         /// A career (`GAME_TYPE_CAREER`).
         Career = 4,
+    }
+}
+
+code_enum! {
+    /// How far a file's run is (`started`).
+    pub enum FileRun: u8 {
+        /// Not started: a new career, an older save.
+        None = 0,
+        /// Its pools' first order set this season end.
+        Starting = 1,
+        /// Run.
+        Run = 2,
     }
 }

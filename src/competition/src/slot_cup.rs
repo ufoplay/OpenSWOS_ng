@@ -3,12 +3,6 @@
 //! `make_record`): a knockout record written over the world's first-division play-off's header
 //! (`_div1Playoffs`), its clubs as listed.
 
-/// A round's rule of one match, a level match straight to penalties (`0x04`).
-pub const ONE_MATCH_PENALTIES: u8 = 0x04;
-
-/// A round's rule of two legs, level after the second straight to penalties (`0x84`).
-pub const TWO_LEGS_PENALTIES: u8 = 0x84;
-
 /// A world's cup's tie the play-offs' slot holds, the career club's (upstream `CupD_InSlot4`,
 /// `SuperCup_InSlot4`, `Ic2026_InSlot4`: 2 and 1, 0 another contest's).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

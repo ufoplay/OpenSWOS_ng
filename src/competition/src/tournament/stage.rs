@@ -12,6 +12,7 @@
 
 use crate::codes::Groups;
 use openswos_math::low_word;
+use openswos_math::walked;
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 use thiserror::Error;
@@ -312,15 +313,10 @@ fn stored_teams(state: &TournamentState) -> usize {
     usize::try_from(state.num_teams()).unwrap_or_default()
 }
 
-/// A count as upstream walks it: a word that, as a signed one, below 1 walks none.
-fn walked(count: u16) -> usize {
-    usize::try_from(count.cast_signed()).unwrap_or_default()
-}
-
 /// `stage`'s months, from its table (none for a count below 0 as a word).
 fn stage_months(state: &TournamentState, stage: usize) -> Result<Vec<u8>, LoadError> {
     let matches = state.slot_matches(stage);
-    let count = walked(matches);
+    let count = walked(matches.cast_signed());
     if count > 0 && !TournamentState::has_month(stage, count - 1) {
         return Err(LoadError::MonthsPastState(matches));
     }
@@ -472,7 +468,10 @@ fn deal(
     per_group: u16,
     shift: Option<u16>,
 ) -> Option<Vec<u8>> {
-    let (rounds, turns) = (walked(per_group), walked(groups));
+    let (rounds, turns) = (
+        walked(per_group.cast_signed()),
+        walked(groups.cast_signed()),
+    );
     if rounds == 0 || turns == 0 {
         return (places == 0).then(Vec::new);
     }

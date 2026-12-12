@@ -206,7 +206,7 @@ proptest! {
         let mut oracle = Oracle::lock();
         let mut state = random_state(&mut oracle, seed, Shape::default());
         with_ring(&mut state, ring, contents.as_deref());
-        state.replay.replay_state = replay;
+        state.replay.replay_state = replay.into();
         let rules = MatchRules { view, ..MatchRules::default() };
         if handle_instant_replay_state_switch(&mut state.clone(), &rules).is_err() {
             return Ok(());

@@ -6,6 +6,7 @@
 //! after (`Markets::job_offers`), each a club's number, its name and its funds; a new one
 //! withdrawn now and then, the withdrawn ones removed, a new one made a shown one; one accepted.
 
+use super::season_record::ManagerStatus;
 use thiserror::Error;
 
 pub mod generate;
@@ -33,9 +34,6 @@ const AMOUNT_END: usize = 24;
 
 /// An offer's name unset (`0xFF`).
 const UNSET: u8 = 0xFF;
-
-/// The manager's status in the season's record once he accepts a job (`managerStatus` 1).
-const ACCEPTED: i8 = 1;
 
 /// The draw below which a new offer is withdrawn (`Rand2() < 0x20`).
 const WITHDRAWN: u16 = 0x20;
@@ -231,7 +229,7 @@ pub fn accept(
     scalars.num_new_job_offers = 0;
     scalars.num_job_offers = 0;
     if status >= 0 {
-        state.current_season_mut()?.manager_status = ACCEPTED;
+        state.current_season_mut()?.manager_status = ManagerStatus::Accepted.into();
     }
     Ok(())
 }
@@ -538,7 +536,7 @@ pub(crate) mod tests {
             (THIRD, 9)
         );
         assert_eq!((scalars.num_new_job_offers, scalars.num_job_offers), (0, 0));
-        assert_eq!(state.seasons[1].manager_status, ACCEPTED);
+        assert_eq!(state.seasons[1].manager_status, 1);
         let mut sacked = with_offers(&[offer(OTHER, b"OTHER\0", 7)], &[]);
         sacked.seasons = vec![SeasonInformation {
             manager_status: -1,

@@ -9,6 +9,7 @@
 //! Upstream's mods may change a new player (`ModHooks_PlayerCreated`): the mods are not the
 //! game's.
 
+use openswos_sim::record_number;
 use thiserror::Error;
 
 use openswos_common::TeamFileNumber;
@@ -151,7 +152,7 @@ pub(crate) fn pick_team(
 ) -> Result<HeldTeam, TrialistError> {
     let wanted = numbering.file_country(TeamFileNumber(country));
     let fits = |record: &[u8; RECORD_LEN]| {
-        u16::from_be_bytes([record[0], record[1]]) != avoid
+        record_number(record) != avoid
             && numbering.file_country(TeamFileNumber(record[0])) == wanted
     };
     let mut retries = RETRIES;

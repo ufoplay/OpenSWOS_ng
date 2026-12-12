@@ -9,7 +9,7 @@
 //! module).
 
 use super::play::Play;
-use super::ties::{HOST_NEUTRAL, LEVEL_EXTRA_TIME_PENALTIES, ONE_LEG};
+use crate::rules_library::codes::{TieHost, TieLegs, TieLevel};
 use crate::rules_library::season::{PROMEDIO_CLUBS, Promedio, PromedioClub};
 
 /// The bank's annual table.
@@ -131,7 +131,13 @@ impl Play<'_, '_> {
             let a = self.glob_club(TOP, glob_of(self, worst));
             let b = self.glob_club(TOP, glob_of(self, next));
             if a >= 0 && b >= 0 {
-                let winner = self.tie(a, b, ONE_LEG, HOST_NEUTRAL, LEVEL_EXTRA_TIME_PENALTIES);
+                let winner = self.tie(
+                    a,
+                    b,
+                    TieLegs::One,
+                    TieHost::Neutral,
+                    TieLevel::ExtraTimePenalties,
+                );
                 down_first = if winner == a { next } else { worst };
             }
         }
@@ -153,7 +159,13 @@ impl Play<'_, '_> {
             let a = self.glob_club(TOP, glob_of(self, last));
             let b = self.glob_club(TOP, glob_of(self, before));
             if a >= 0 && b >= 0 {
-                let winner = self.tie(a, b, ONE_LEG, HOST_NEUTRAL, LEVEL_EXTRA_TIME_PENALTIES);
+                let winner = self.tie(
+                    a,
+                    b,
+                    TieLegs::One,
+                    TieHost::Neutral,
+                    TieLevel::ExtraTimePenalties,
+                );
                 down_second = if winner == a { before } else { last };
             }
         }
@@ -306,9 +318,9 @@ mod tests {
                     let winner = play.tie(
                         worst,
                         next,
-                        ONE_LEG,
-                        HOST_NEUTRAL,
-                        LEVEL_EXTRA_TIME_PENALTIES,
+                        TieLegs::One,
+                        TieHost::Neutral,
+                        TieLevel::ExtraTimePenalties,
                     );
                     let (first, rest) = if winner == worst {
                         (next, worst)

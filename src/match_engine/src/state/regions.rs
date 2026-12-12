@@ -10,7 +10,7 @@ use openswos_math::Fixed;
 use super::super::portable::{Pointer, RingByte, TacticsByte, TeamSide, TileSlot};
 use super::super::records::{ScorerInfo, TeamInfo};
 use super::super::sprites::SpriteId;
-use super::codes::{BenchMenu, BreakStep, CardShown, RefereeState};
+use super::codes::{BenchMenu, BreakStep, CardShown, RefereeState, ReplayState};
 use super::{GOAL_RING_LEN, blank_ring, blank_team_game};
 
 /// `_gameTime`'s length.
@@ -675,7 +675,7 @@ pub struct Replay {
     /// `_userRequestedReplay`.
     pub user_requested_replay: u16,
     /// `_replayState`.
-    pub replay_state: u16,
+    pub replay_state: ReplayState,
     /// `_spaceReplayTimer`.
     pub space_replay_timer: u16,
     /// `_gameCanceled`.

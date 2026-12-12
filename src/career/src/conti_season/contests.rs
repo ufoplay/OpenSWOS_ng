@@ -347,8 +347,9 @@ impl ContiSeason {
 mod tests {
     use super::*;
     use crate::conti_season::tests::{CLUB, groups_template, knockout_template, ours, segment};
+    use openswos_competition::conti::LIST_ROOM;
     use openswos_competition::conti::fixture::cups;
-    use openswos_competition::conti::{LEGS_ONE, LEGS_TWO, LIST_ROOM};
+    use openswos_competition::round_rules::{ONE_MATCH_EXTRA_TIME, TWO_LEGS_PENALTIES};
 
     /// The Mod's words of the tie's clubs.
     const CLUBS: [u16; 2] = [0x000A, 0x010B];
@@ -382,7 +383,7 @@ mod tests {
                     comp_id: cups.tie_comp_id,
                     team_number: NO_COUNTRY,
                     weeks: [0x48, 0x4A],
-                    round_rules: vec![LEGS_TWO],
+                    round_rules: vec![TWO_LEGS_PENALTIES],
                     names: ["A".to_owned(), "A".to_owned()],
                     teams: vec![0x0A00, 0x0B01],
                     continental: true,
@@ -447,7 +448,7 @@ mod tests {
                 menu_state: 1,
                 stage_count: 2,
                 stages,
-                round_rules: [0, LEGS_TWO, 0, 0, 0, 0],
+                round_rules: [0, TWO_LEGS_PENALTIES, 0, 0, 0, 0],
                 seeds,
                 ..groups
             }
@@ -481,7 +482,7 @@ mod tests {
                 begin_month: 0x48,
                 end_month: 0x50,
                 teams: 2,
-                round_rules: vec![LEGS_ONE, 0, 0, 0, 0, 0],
+                round_rules: vec![ONE_MATCH_EXTRA_TIME, 0, 0, 0, 0, 0],
                 ..knockout
             },
             "a one-round cup's month"

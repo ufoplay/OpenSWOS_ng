@@ -9,10 +9,10 @@
 
 use openswos_career_save_resource::NATIONAL_FILES;
 use openswos_common::TeamFileNumber;
+use openswos_common::until_nul;
 use openswos_save_json_resource::SaveString;
 
 use super::{LoadError, SaveWorld};
-use crate::season_extra::c_name;
 use openswos_world::TeamNumbering;
 
 /// The bytes upstream's loader reads a save's world's tag into (`char tag[16]`, its NUL's
@@ -67,7 +67,7 @@ pub fn check_world(
     let named = tag
         .map(SaveString::as_bytes)
         .filter(|tag| !tag.is_empty() && tag.len() < TAG_BUFFER);
-    if named.map_or(unnamed.tag, c_name) != world.tag {
+    if named.map_or(unnamed.tag, until_nul) != world.tag {
         return Err(LoadError::OtherWorld);
     }
     let Some(now) = world.national_files else {

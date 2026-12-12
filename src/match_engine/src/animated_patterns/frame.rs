@@ -13,7 +13,7 @@ use super::super::game_types::{GameState, PlayState};
 use super::super::portable::{Pointer, TeamSide, TileSlot};
 use super::super::random::rand;
 use super::super::rules::MatchRules;
-use super::super::state::{MatchState, PITCH_DAT_BUFFER_TOP_FANS_LEN};
+use super::super::state::{MatchState, PITCH_DAT_BUFFER_TOP_FANS_LEN, ReplayState};
 use super::{LAST_FAN_TILE, NO_PATTERN};
 use openswos_rng::scaled_word;
 
@@ -183,7 +183,7 @@ fn swap_two(state: &mut MatchState, rules: &MatchRules) {
 /// whether it animates.
 fn mood(state: &mut MatchState, rules: &MatchRules) -> Result<Option<u16>, PatternsError> {
     let animation = &mut state.animation;
-    if state.replay.replay_state != 0 {
+    if state.replay.replay_state != ReplayState::None {
         if animation.anim_patterns_state == 0 {
             return Ok(None);
         }
@@ -446,7 +446,7 @@ mod tests {
     #[test]
     fn a_replay_keeps_the_mood_it_knows() {
         let mut state = MatchState::default();
-        state.replay.replay_state = 1;
+        state.replay.replay_state = ReplayState::Started;
         state.animation.other_team_scored = 1;
         state.animation.anim_patterns_state = MIDDLE_CHEERS;
         assert_eq!(

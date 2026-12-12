@@ -30,6 +30,7 @@ use super::super::statistics::update_statistics;
 use super::super::team_control::update_and_apply_team_controls;
 use super::replay::play_instant_replay_loop;
 use super::{FrameError, FrameResult, Match};
+use crate::state::ReplayState;
 
 /// The frame (upstream `GameLoop_Frame`), from the players' controls.
 ///
@@ -81,7 +82,7 @@ pub(super) fn frame(game: &mut Match, controls: [Controls; 2]) -> Result<FrameRe
         game.go_into_highlights = false;
         return Ok(FrameResult::Highlights);
     }
-    if state.replay.replay_state != 0 {
+    if state.replay.replay_state != ReplayState::None {
         fade_out_to_black(state)?;
         play_instant_replay_loop(game, controls)?;
         return Ok(FrameResult::InstantReplay);

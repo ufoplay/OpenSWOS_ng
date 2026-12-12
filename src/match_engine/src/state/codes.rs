@@ -78,3 +78,43 @@ code_enum! {
         None = 0xFFFF,
     }
 }
+
+code_enum! {
+    /// The instant replay's state (`_replayState`).
+    pub enum ReplayState: u16 {
+        /// None under way.
+        None = 0,
+        /// Started.
+        Started = 1,
+        /// Paused.
+        Paused = 2,
+        /// Running.
+        Running = 3,
+    }
+}
+
+code_enum! {
+    /// What a player's tackle came to (`tackleState`).
+    pub enum TackleState: i16 {
+        /// Begun.
+        Begun = 0,
+        /// The ball reached.
+        Ball = 1,
+        /// The ball won clear of its holder (`TS_GOOD_TACKLE`).
+        Good = 2,
+    }
+}
+
+code_enum! {
+    /// A player's arrival at his place in a break (`destReachedState`).
+    pub enum Arrival: i16 {
+        /// On his way.
+        OnHisWay = 0,
+        /// His place reached.
+        Reached = 1,
+        /// At his place a frame later, his standing animation to come.
+        Standing = 2,
+        /// Settled.
+        Settled = 3,
+    }
+}

@@ -1024,9 +1024,9 @@ fn set_player(
     sprite.cards = cards;
     sprite.sent_away = i16::from(away);
     sprite.heading = i16::from(heading);
-    sprite.tackle_state = i16::from(tackle_state);
+    sprite.tackle_state = i16::from(tackle_state).into();
     sprite.direction = direction;
-    sprite.dest_reached_state = reached;
+    sprite.dest_reached_state = reached.into();
     sprite.z = Fixed::from_parts(height, 0);
     if ordinal != 1 && place > 0 && !(1..=11).contains(&ordinal) {
         sprite.player_ordinal = ordinal;

@@ -1162,7 +1162,7 @@ impl MatchState {
         }
         // _replayState
         if tiers.contains(Tiers::SIM) {
-            out.write_u16_be(self.replay.replay_state);
+            out.write_u16_be(self.replay.replay_state.into());
         }
         // _spaceReplayTimer
         if tiers.contains(Tiers::SIM) {
@@ -2766,7 +2766,7 @@ impl MatchState {
         }
         // _replayState
         if tiers.contains(Tiers::SIM) {
-            state.replay.replay_state = input.read_u16_be()?;
+            state.replay.replay_state = input.read_u16_be()?.into();
         }
         // _spaceReplayTimer
         if tiers.contains(Tiers::SIM) {

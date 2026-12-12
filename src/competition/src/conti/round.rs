@@ -2,6 +2,7 @@
 //! `lp_size`, `forced`, `ct_round`): its draw, its contest list, the career club's next game,
 //! its matches simulated by strength (its own as it played them), its clubs along their routes.
 
+use crate::codes::TWO_LEGS;
 use openswos_world_rules_resource::{
     ContinentalCups, ContinentalRound, RoundKind, Route, TieLevel,
 };
@@ -10,9 +11,10 @@ use super::GROUP_TABLE;
 use super::access::{NO_RANK, RANK_MASK};
 use super::draw::sort_by_points;
 use super::{
-    CLUBS, Conti, LEGS_ONE, LEGS_TWO, LEGS_TWO_EXTRA_TIME, LIST_ROOM, NO_CLUB, RULES_HALF_GOALS,
-    SEGMENT_CLUBS, Segment, points, record, round_spec, rounds_of, weight,
+    CLUBS, Conti, LIST_ROOM, NO_CLUB, RULES_HALF_GOALS, SEGMENT_CLUBS, Segment, points, record,
+    round_spec, rounds_of, weight,
 };
+use crate::round_rules::{ONE_MATCH_EXTRA_TIME, TWO_LEGS_EXTRA_TIME, TWO_LEGS_PENALTIES};
 use crate::rules_library::below;
 
 /// A goal's chances' draws: a side's goals are 8 draws' (`goals`).
@@ -53,9 +55,6 @@ const SHOOT_OUT_BOUND: u32 = 100;
 
 /// A shoot-out won by the first club below this draw (`< 50`).
 const SHOOT_OUT_EVEN: u32 = 50;
-
-/// The legs of a two-legged tie.
-const TWO_LEGS: u8 = 2;
 
 /// A won game's points.
 const WIN_POINTS: i32 = 3;
@@ -597,8 +596,8 @@ impl Conti {
 }
 
 /// The game's round byte of round `spec` (`CT_SEG.legs`, conti_season.c `round_byte`): two legs,
-/// extra time after the second when its level has it ([`LEGS_TWO_EXTRA_TIME`]) or not
-/// ([`LEGS_TWO`]), else one game ([`LEGS_ONE`]).
+/// extra time after the second when its level has it ([`TWO_LEGS_EXTRA_TIME`]) or not
+/// ([`TWO_LEGS_PENALTIES`]), else one game ([`ONE_MATCH_EXTRA_TIME`]).
 #[must_use]
 pub fn game_round_byte(spec: &ContinentalRound) -> u8 {
     if spec.legs == TWO_LEGS {
@@ -606,12 +605,12 @@ pub fn game_round_byte(spec: &ContinentalRound) -> u8 {
             spec.level,
             TieLevel::ExtraTime | TieLevel::AwayGoalsExtraTime
         ) {
-            LEGS_TWO_EXTRA_TIME
+            TWO_LEGS_EXTRA_TIME
         } else {
-            LEGS_TWO
+            TWO_LEGS_PENALTIES
         }
     } else {
-        LEGS_ONE
+        ONE_MATCH_EXTRA_TIME
     }
 }
 
@@ -884,16 +883,22 @@ mod tests {
         let segment = conti.segment(&spec, (0, 0), (3, 4), None);
         assert_eq!(
             (segment.legs, segment.month, segment.position),
-            (LEGS_TWO_EXTRA_TIME, 104, 1)
+            (TWO_LEGS_EXTRA_TIME, 104, 1)
         );
         let spec = ContinentalRound {
             legs: 1,
             ..knockout(9, Draw::Order, 0, Route::Out)
         };
-        assert_eq!(conti.segment(&spec, (0, 0), (0, 2), None).legs, LEGS_ONE);
+        assert_eq!(
+            conti.segment(&spec, (0, 0), (0, 2), None).legs,
+            ONE_MATCH_EXTRA_TIME
+        );
         assert_eq!(conti.segment(&spec, (0, 0), (0, 2), None).month, 64);
         let spec = knockout(9, Draw::Order, 0, Route::Out);
-        assert_eq!(conti.segment(&spec, (0, 0), (0, 2), None).legs, LEGS_TWO);
+        assert_eq!(
+            conti.segment(&spec, (0, 0), (0, 2), None).legs,
+            TWO_LEGS_PENALTIES
+        );
     }
 
     #[test]

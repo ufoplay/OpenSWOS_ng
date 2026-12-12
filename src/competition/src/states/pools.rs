@@ -16,12 +16,8 @@ use openswos_world_rules_resource::{PoolClub, PoolSlot, StatePool, StatePoolFile
 use super::POOL_MAP;
 use super::simulation::Rankings;
 use super::{ENTRIES, FILES, POOLS, PoolsState, QUEUE};
-
-/// The generator's multiplier and increment (`ri_rand`).
-const RNG_MULTIPLIER: u32 = 1_103_515_245;
-
-/// See [`RNG_MULTIPLIER`].
-const RNG_INCREMENT: u32 = 12_345;
+use crate::codes::FileRun;
+use crate::rules_library::step;
 
 /// A draw's low bits dropped (`ri_rand`'s shift).
 const DRAW_SHIFT: u32 = 8;
@@ -63,16 +59,6 @@ const OUTS: usize = 64;
 /// A ranking block's bytes before its words: its key, its clubs, a zero.
 const BLOCK_HEADER: usize = 4;
 
-/// What a file's run started: none yet (a new career, an older save), its pools' first order
-/// set this season end, run.
-const NOT_STARTED: u8 = 0;
-
-/// See [`NOT_STARTED`].
-const STARTING: u8 = 1;
-
-/// See [`NOT_STARTED`].
-const STARTED: u8 = 2;
-
 /// Each file's slots swapped this season end (`RI_SWAPPED`): a bit a slot.
 pub(super) type Swapped = [[u8; SLOTS_BYTES]; FILES];
 
@@ -102,10 +88,7 @@ struct Draws(u32);
 impl Draws {
     /// A draw below `n` (0 for 0), the generator stepped either way.
     fn below(&mut self, n: u32) -> u32 {
-        self.0 = self
-            .0
-            .wrapping_mul(RNG_MULTIPLIER)
-            .wrapping_add(RNG_INCREMENT);
+        step(&mut self.0);
         (self.0 >> DRAW_SHIFT).checked_rem(n).unwrap_or_default()
     }
 }
@@ -125,11 +108,11 @@ pub(super) fn season(state: &mut PoolsState, season: &Season<'_>) -> Swapped {
         let map_at = usize::from(file.map_at);
         let map_len = usize::from(file.map_len);
         let runs = file.runs && file_at < FILES && map_at + map_len <= POOL_MAP;
-        if runs && state.started[started] == NOT_STARTED {
+        if runs && state.started[started] == FileRun::None {
             if let Some(map) = state.identities.get_mut(map_at..map_at + map_len) {
                 map.fill(0);
             }
-            state.started[started] = STARTING;
+            state.started[started] = FileRun::Starting;
         }
         let pools = Pools {
             file,
@@ -168,7 +151,7 @@ pub(super) fn season(state: &mut PoolsState, season: &Season<'_>) -> Swapped {
             pool_at += 1;
         }
         if runs {
-            state.started[started] = STARTED;
+            state.started[started] = FileRun::Run;
         }
     }
     swapped
@@ -215,7 +198,7 @@ impl PoolRun<'_, '_> {
     ) {
         let n = clubs.len();
         let row = self.pool_at.min(POOLS - 1);
-        if run && self.state.started[started] == STARTING {
+        if run && self.state.started[started] == FileRun::Starting {
             for (at, club) in clubs.iter().enumerate() {
                 self.set_queue(at, SLOTS + u16::from(club.club));
             }
@@ -635,7 +618,7 @@ mod tests {
         let mut state = PoolsState::default();
         let ranked = rankings(KEY, &[word(3), word(1), word(0), word(2)]);
         let swapped = run(&mut state, &[file(2)], &ranked, -1);
-        assert_eq!(state.started[0], STARTED);
+        assert_eq!(state.started[0], FileRun::Run);
         assert_eq!(state.queued[1], 2);
         // The league pool's queue of 2 before the state pool's.
         assert_eq!(&state.queues[2..4], &[0, 2]);

@@ -16,6 +16,7 @@
 use openswos_world_rules_resource::TieContest;
 
 use super::{SeasonTie, UefaQualifying, swapped};
+use openswos_competition::round_rules::TWO_LEGS_EXTRA_TIME;
 use openswos_competition::slot_cup::{BuiltCup, SlotCup};
 use openswos_competition::uefa_access::{
     ALL_CUPS, CUPS, Cup, LEAGUE_PHASE_CLUBS, MARK, Resolution, Round,
@@ -38,9 +39,6 @@ const SECOND_LEG_WEEKS: u8 = 2;
 
 /// A tie's substitutes and a win's points (`subsAndPointsForWin` 0x35).
 const TIE_SUBSTITUTES: u8 = 0x35;
-
-/// A tie's round's rules: two legs, extra time, penalties (`roundRuleFlags[0]` 0x94).
-const TIE_RULES: u8 = 0x94;
 
 /// A tie of no country (`teamNumber` -1): no adjective before its name.
 const NO_COUNTRY: i8 = -1;
@@ -123,7 +121,7 @@ impl SeasonTie {
                 comp_id: contest.competition,
                 team_number: NO_COUNTRY,
                 weeks: [week, week + SECOND_LEG_WEEKS],
-                round_rules: vec![TIE_RULES],
+                round_rules: vec![TWO_LEGS_EXTRA_TIME],
                 names: contest.names.clone(),
                 teams: vec![self.club, self.opponent],
                 continental: true,

@@ -17,39 +17,15 @@ pub const MOVES: usize = 48;
 
 /// What made a play-off's move (`SR_RULE_*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum MoveRule {
     /// The fixed tiers' brackets (`SR_RULE_ITALY`: dplay.c).
-    FixedTiers,
+    FixedTiers = 1,
     /// The pack's knockouts (`SR_RULE_KNOCKOUT`: gplay.c).
-    Knockouts,
+    Knockouts = 2,
 }
 
-/// A rule's code.
-const FIXED_TIERS: u8 = 1;
-
-/// See [`FIXED_TIERS`].
-const KNOCKOUTS: u8 = 2;
-
-impl TryFrom<u8> for MoveRule {
-    type Error = u8;
-
-    fn try_from(code: u8) -> Result<Self, u8> {
-        match code {
-            FIXED_TIERS => Ok(Self::FixedTiers),
-            KNOCKOUTS => Ok(Self::Knockouts),
-            other => Err(other),
-        }
-    }
-}
-
-impl From<MoveRule> for u8 {
-    fn from(rule: MoveRule) -> Self {
-        match rule {
-            MoveRule::FixedTiers => FIXED_TIERS,
-            MoveRule::Knockouts => KNOCKOUTS,
-        }
-    }
-}
+openswos_common::byte_enum!(MoveRule, [FixedTiers, Knockouts]);
 
 /// A club's move a play-off made (`sr_move`): its global number, its division delta (one level:
 /// -1 up, 1 down), the rule that made it.

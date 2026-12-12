@@ -8,15 +8,7 @@
 //! matchdays. Its random numbers are its own, seeded by the caller, so a season replays the same.
 
 use super::{CLUBS, Calendar, DAY_MATCHES, Format, MATCHES, OPPONENTS, club_byte};
-
-/// The generator's multiplier (`s_rng * 1103515245u + 12345u`).
-const MULTIPLIER: u32 = 1_103_515_245;
-
-/// The generator's increment.
-const INCREMENT: u32 = 12_345;
-
-/// How far the generator's state is shifted for a draw, and its product.
-const HALF: u32 = 16;
+use crate::rules_library::below;
 
 /// The ordered pairs of the four pots (4 x 4).
 const FOUR_POT_PAIRS: usize = 16;
@@ -154,12 +146,7 @@ impl<'a> Draw<'a> {
 
     /// A number below `bound` (upstream `below`), 0 for none.
     fn below(&mut self, bound: u32) -> u32 {
-        self.rng = self.rng.wrapping_mul(MULTIPLIER).wrapping_add(INCREMENT);
-        if bound == 0 {
-            0
-        } else {
-            ((self.rng >> HALF) * bound) >> HALF
-        }
+        below(&mut self.rng, bound)
     }
 
     /// `items` shuffled (upstream `shuffle`).

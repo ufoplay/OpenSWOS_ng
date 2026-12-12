@@ -157,44 +157,17 @@ impl Default for Winners {
 
 /// What a result the knockouts decide is (`SR_KIND_*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum ResultKind {
     /// A title's champion and runner-up.
-    Title,
+    Title = 5,
     /// A continental play-off's winner and loser.
-    Continental,
+    Continental = 6,
     /// A stage title's champion and runner-up.
-    Stage,
+    Stage = 8,
 }
 
-/// A result's kind codes (`SR_KIND_TITLE`, `SR_KIND_CONTINENTAL`, `SR_KIND_STAGE`).
-const TITLE: u8 = 5;
-/// See [`TITLE`].
-const CONTINENTAL: u8 = 6;
-/// See [`TITLE`].
-const STAGE: u8 = 8;
-
-impl TryFrom<u8> for ResultKind {
-    type Error = u8;
-
-    fn try_from(code: u8) -> Result<Self, u8> {
-        match code {
-            TITLE => Ok(Self::Title),
-            CONTINENTAL => Ok(Self::Continental),
-            STAGE => Ok(Self::Stage),
-            other => Err(other),
-        }
-    }
-}
-
-impl From<ResultKind> for u8 {
-    fn from(kind: ResultKind) -> Self {
-        match kind {
-            ResultKind::Title => TITLE,
-            ResultKind::Continental => CONTINENTAL,
-            ResultKind::Stage => STAGE,
-        }
-    }
-}
+openswos_common::byte_enum!(ResultKind, [Title, Continental, Stage]);
 
 /// A result the knockouts decide beside the moves (`sr_result`): its kind (none: not decided),
 /// its division, its two clubs' team words and global numbers (65535 none).
@@ -441,7 +414,7 @@ mod tests {
         ] {
             assert_eq!(ResultKind::try_from(u8::from(kind)), Ok(kind));
         }
-        assert_eq!(u8::from(ResultKind::Stage), STAGE);
+        assert_eq!(u8::from(ResultKind::Stage), 8);
         assert_eq!(ResultKind::try_from(PROMEDIO_KIND), Err(PROMEDIO_KIND));
     }
 

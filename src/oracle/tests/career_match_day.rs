@@ -32,6 +32,7 @@ use openswos_core::career::european_entries::TMD_POOL;
 use openswos_core::career::finances::NoWorldMoney;
 use openswos_core::career::gate::GateError;
 use openswos_core::career::job_offers::generate::JobWorld;
+use openswos_core::career::match_day::FixtureView;
 use openswos_core::career::match_day::{
     AfterMatch, Calendar, CupCommand, CupMenu, DayCalls, DayFlags, DayPlay, LeagueCommand,
     LeagueMenu, MatchDayError, MenuDriver, PlayOffs, ResultWorld, next_match, play_after_match,
@@ -500,9 +501,6 @@ fn halt_of(error: &MatchDayError) -> Option<u16> {
     }
 }
 
-/// A league's fixtures' view of the next fixture (`_diyFixtureViewMode` 1).
-const FIXTURE_VIEW: i16 = 1;
-
 /// A league's menu's entries: RESULT (a player's fixture), VIEW RESULT (a computer's).
 const RESULT_ENTRY: u16 = 5;
 
@@ -579,7 +577,7 @@ impl MenuDriver for Autopilot {
         let (command, recorded) = if menu.all_played() {
             self.club_played = false;
             (LeagueCommand::Exit, MenuCommand::LeagueExit)
-        } else if menu.view_mode() != FIXTURE_VIEW {
+        } else if menu.view_mode() != FixtureView::Fixture {
             (LeagueCommand::NextMatch, MenuCommand::LeagueNext)
         } else if self.club_played {
             let entry = VIEW_RESULT_ENTRY;

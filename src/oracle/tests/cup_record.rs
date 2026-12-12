@@ -13,8 +13,9 @@ use openswos_competitions_json_resource::SymbolId;
 use openswos_core::career::cup_record::{
     CupSummary, HeardMatch, MatchContest, SummaryMatch, SummaryRow,
 };
-use openswos_core::competition::conti::{Conti, EDITION_MARK, LEGS_ONE, Segment};
+use openswos_core::competition::conti::{Conti, EDITION_MARK, Segment};
 use openswos_core::competition::league_phase::{Format, PhaseContests};
+use openswos_core::competition::round_rules::ONE_MATCH_EXTRA_TIME;
 use openswos_oracle::Oracle;
 use openswos_oracle::cup_record::{
     CONTI_GAMES, CupGame, CupRecordAfter, CupRecordCall, CupRecordState, CupRecordWorld,
@@ -74,7 +75,7 @@ fn engine(world: &CupRecordWorld) -> Conti {
         kind: RoundKind::Knockout,
         main: false,
         live: false,
-        legs: LEGS_ONE,
+        legs: ONE_MATCH_EXTRA_TIME,
         level: TieLevel::Penalties,
         month: 0,
         position: 0,

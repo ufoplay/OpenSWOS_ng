@@ -884,8 +884,13 @@ impl Career<'_> {
             }
             &Step::RecordLine(uefa) => {
                 ours.op = Some(SuperCupOp::RecordLine(i32::from(uefa)));
+                let cup = if uefa {
+                    TieKind::Uefa
+                } else {
+                    TieKind::National
+                };
                 ours.text = cups
-                    .record_line(&self.state, seasons, uefa)
+                    .record_line(&self.state, seasons, cup)
                     .map(|line| line.as_bytes().to_vec());
             }
             &Step::RecordKind(line) => {

@@ -3,6 +3,8 @@
 //! world's header play-off (its weeks, its substitutes), its clubs as listed (no draw), no away
 //! goals, its places the bracket's, its rounds' rules and names the contest's kind's.
 
+use crate::codes::TWO_LEGS;
+use crate::round_rules::{self, TWO_LEGS_EXTRA_TIME};
 use openswos_world_rules_resource::{ContestNames, PlayoffContests, PlayoffLeague};
 
 use super::build::contest_names;
@@ -28,20 +30,22 @@ const LOWER_BRACKET: i32 = 64;
 /// The upper tier's play-off's rounds' rules: the 5th v the 8th and the 6th v the 7th single
 /// with extra time; the semi-finals and the final two legs (the final's extra time and
 /// penalties the next round's arrangement's).
-const UPPER_PLAY_OFF_RULES: [u8; 3] = [0x10, 0x80, 0x80];
+const UPPER_PLAY_OFF_RULES: [u8; 3] = [
+    round_rules::EXTRA_TIME,
+    round_rules::TWO_LEGS,
+    round_rules::TWO_LEGS,
+];
 
 /// The lower tier's: its group rounds single (level, the better placed through), its national
 /// rounds two legs (level, the seed), its Final Four two legs with extra time and penalties.
-const LOWER_PLAY_OFF_RULES: [u8; 6] = [0x00, 0x00, 0x80, 0x80, 0x94, 0x94];
-
-/// The upper tier's play-out's round: two legs, extra time and penalties (level on points).
-const PLAY_OUT_PENALTIES: u8 = 0x94;
-
-/// Two legs alone (the 16th clear).
-const PLAY_OUT_LEGS: u8 = 0x80;
-
-/// A spec round's legs of two: two days of a part's weeks (a leg a week).
-const TWO_LEGS: u8 = 2;
+const LOWER_PLAY_OFF_RULES: [u8; 6] = [
+    0,
+    0,
+    round_rules::TWO_LEGS,
+    round_rules::TWO_LEGS,
+    TWO_LEGS_EXTRA_TIME,
+    TWO_LEGS_EXTRA_TIME,
+];
 
 /// The contest's record for slot 4.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -178,9 +182,9 @@ impl PlayoffState {
             Some(ContestKind::GroupTie) => vec![self.rules],
             Some(ContestKind::UpperPlayOut | ContestKind::Groups) | None => {
                 vec![if self.penalties != 0 {
-                    PLAY_OUT_PENALTIES
+                    TWO_LEGS_EXTRA_TIME
                 } else {
-                    PLAY_OUT_LEGS
+                    round_rules::TWO_LEGS
                 }]
             }
         };

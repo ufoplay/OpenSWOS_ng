@@ -264,14 +264,17 @@ impl TryFrom<u8> for Round {
 
 /// A league-phase cup (upstream's cup index 0 to 2: `COMP`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
 pub enum Cup {
     /// The Champions League.
-    Champions,
+    Champions = 0,
     /// The Europa League.
-    Europa,
+    Europa = 1,
     /// The Conference League.
-    Conference,
+    Conference = 2,
 }
+
+openswos_common::byte_enum!(Cup, NotACup, [Champions, Europa, Conference]);
 
 /// The cups, in upstream's order.
 pub const ALL_CUPS: [Cup; CUPS] = [Cup::Champions, Cup::Europa, Cup::Conference];
@@ -312,17 +315,6 @@ impl Cup {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error("{0} is no league-phase cup")]
 pub struct NotACup(pub u8);
-
-impl TryFrom<u8> for Cup {
-    type Error = NotACup;
-
-    fn try_from(value: u8) -> Result<Self, Self::Error> {
-        ALL_CUPS
-            .get(usize::from(value))
-            .copied()
-            .ok_or(NotACup(value))
-    }
-}
 
 /// A club seen: its index in [`Input::clubs`] (upstream's index + 1, 0 none).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

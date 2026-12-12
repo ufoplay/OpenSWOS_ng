@@ -19,11 +19,12 @@ mod slots;
 mod step;
 
 use openswos_world_rules_resource::{
-    Club, SuperCup as SuperCupData, SuperCupLeague, SuperCups as SuperCupsData,
+    SuperCup as SuperCupData, SuperCupLeague, SuperCups as SuperCupsData,
 };
 
 pub use self::slots::LoadedSlot;
-use crate::slot_cup::{ONE_MATCH_PENALTIES, SlotCup};
+use crate::round_rules::{ONE_MATCH_EXTRA_TIME, ONE_MATCH_PENALTIES};
+use crate::slot_cup::SlotCup;
 
 /// The Super Cups a career keeps the season end's clubs of (`WORLD_SUPERCUPS_MAX`).
 pub const MAX: usize = 16;
@@ -44,9 +45,6 @@ const MOD_FIRST_SEASON: u32 = 126;
 
 /// A decision's seed's step per season (`gp_seas() * 7919`).
 const SEED_STEP: u32 = 7919;
-
-/// A tie's round rule of one match, extra time, then penalties (`0x14`).
-const ONE_MATCH_EXTRA_TIME: u8 = 0x14;
 
 /// The country before the record's name: none, its names carry it (`teamNumber` -1).
 const NO_COUNTRY: i8 = -1;
@@ -71,134 +69,47 @@ pub struct KeptClubs {
 
 /// Which Super Cup a tie is of (`built`, `last`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum TieKind {
     /// The career club's league's (1).
-    National,
+    National = 1,
     /// The UEFA Super Cup (2).
-    Uefa,
+    Uefa = 2,
 }
 
-/// See [`TieKind`].
-const KIND_NATIONAL: u8 = 1;
-
-/// See [`TieKind`].
-const KIND_UEFA: u8 = 2;
-
-impl TryFrom<u8> for TieKind {
-    type Error = u8;
-
-    fn try_from(code: u8) -> Result<Self, u8> {
-        match code {
-            KIND_NATIONAL => Ok(Self::National),
-            KIND_UEFA => Ok(Self::Uefa),
-            other => Err(other),
-        }
-    }
-}
-
-impl From<TieKind> for u8 {
-    fn from(kind: TieKind) -> Self {
-        match kind {
-            TieKind::National => KIND_NATIONAL,
-            TieKind::Uefa => KIND_UEFA,
-        }
-    }
-}
+openswos_common::byte_enum!(TieKind, [National, Uefa]);
 
 /// Where this season's national Super Cup is (`round`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum NationalRound {
     /// Its one match built, or nothing (0).
     #[default]
-    Open,
+    Open = 0,
     /// A final four's: the career club's semi-final built (1).
-    SemiFinal,
+    SemiFinal = 1,
     /// Its semi-final won: its final due (2).
-    FinalDue,
+    FinalDue = 2,
     /// Done (3).
-    Done,
+    Done = 3,
 }
 
-/// See [`NationalRound`].
-const ROUND_OPEN: u8 = 0;
-
-/// See [`NationalRound`].
-const ROUND_SEMI_FINAL: u8 = 1;
-
-/// See [`NationalRound`].
-const ROUND_FINAL_DUE: u8 = 2;
-
-/// See [`NationalRound`].
-const ROUND_DONE: u8 = 3;
-
-impl TryFrom<u8> for NationalRound {
-    type Error = u8;
-
-    fn try_from(code: u8) -> Result<Self, u8> {
-        match code {
-            ROUND_OPEN => Ok(Self::Open),
-            ROUND_SEMI_FINAL => Ok(Self::SemiFinal),
-            ROUND_FINAL_DUE => Ok(Self::FinalDue),
-            ROUND_DONE => Ok(Self::Done),
-            other => Err(other),
-        }
-    }
-}
-
-impl From<NationalRound> for u8 {
-    fn from(round: NationalRound) -> Self {
-        match round {
-            NationalRound::Open => ROUND_OPEN,
-            NationalRound::SemiFinal => ROUND_SEMI_FINAL,
-            NationalRound::FinalDue => ROUND_FINAL_DUE,
-            NationalRound::Done => ROUND_DONE,
-        }
-    }
-}
+openswos_common::byte_enum!(NationalRound, [Open, SemiFinal, FinalDue, Done]);
 
 /// Where this season's UEFA Super Cup is (`uState`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum UefaRound {
     /// Not handled (0).
     #[default]
-    Open,
+    Open = 0,
     /// The career club's tie built (1).
-    Built,
+    Built = 1,
     /// Done, or not the career club's (3).
-    Done,
+    Done = 3,
 }
 
-/// See [`UefaRound`].
-const UEFA_OPEN: u8 = 0;
-
-/// See [`UefaRound`].
-const UEFA_BUILT: u8 = 1;
-
-/// See [`UefaRound`].
-const UEFA_DONE: u8 = 3;
-
-impl TryFrom<u8> for UefaRound {
-    type Error = u8;
-
-    fn try_from(code: u8) -> Result<Self, u8> {
-        match code {
-            UEFA_OPEN => Ok(Self::Open),
-            UEFA_BUILT => Ok(Self::Built),
-            UEFA_DONE => Ok(Self::Done),
-            other => Err(other),
-        }
-    }
-}
-
-impl From<UefaRound> for u8 {
-    fn from(round: UefaRound) -> Self {
-        match round {
-            UefaRound::Open => UEFA_OPEN,
-            UefaRound::Built => UEFA_BUILT,
-            UefaRound::Done => UEFA_DONE,
-        }
-    }
-}
+openswos_common::byte_enum!(UefaRound, [Open, Built, Done]);
 
 /// The Super Cups' state, the career's (`WorldSuperCupState`, `g_worldSuperCup`; the save's
 /// `world_supercup`).
@@ -286,11 +197,6 @@ fn decision_seed(seasons: u8, seed: u32) -> u32 {
         .wrapping_add(seed)
 }
 
-/// A club's team word (the file high).
-fn word(club: Club) -> u16 {
-    u16::from_be_bytes([club.file, club.ordinal])
-}
-
 impl SuperCups<'_> {
     /// The Super Cup of `league`'s index, none (`entry_of`).
     fn entry_of(&self, league: SuperCupLeague) -> Option<usize> {
@@ -321,7 +227,7 @@ impl SuperCups<'_> {
 /// Super Cup.
 #[cfg(test)]
 pub(crate) fn test_cups() -> SuperCupsData {
-    use openswos_world_rules_resource::{EntrantRule, SuperCupEntrant};
+    use openswos_world_rules_resource::{Club, EntrantRule, SuperCupEntrant};
     let entrant = |rule, fallback, file, ordinal| SuperCupEntrant {
         rule,
         fallback,

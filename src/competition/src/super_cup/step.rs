@@ -6,7 +6,7 @@ use openswos_world_rules_resource::{SuperCup as SuperCupData, SuperCupLeague};
 
 use super::{
     NationalRound, PAIR, SuperCupCareer, SuperCupState, SuperCups, TieKind, UefaRound,
-    decision_seed, this_season, word,
+    decision_seed, this_season,
 };
 use crate::rules_library::Winners;
 use crate::slot_cup::SlotCup;
@@ -127,7 +127,7 @@ impl SuperCups<'_> {
                 continue;
             };
             if seasons == 0 {
-                clubs[at] = word(entrant.first_season);
+                clubs[at] = entrant.first_season.word();
                 continue;
             }
             let club = |rule| self.rule_club((state, seasons, winners), entry, rule);

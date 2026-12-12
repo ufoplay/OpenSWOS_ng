@@ -8,11 +8,11 @@
 use super::entrants::{DIVISION_SHIFT, STAGE_BITS, STAGE_TITLES, emptied};
 use super::play::{ABSENT, Club, DIVISIONS_I32, NONE, Play, tier};
 use super::promedio::{ANNUAL, ANNUAL_FRESH};
-use super::ties::{HOST_NEUTRAL, SERIES};
 use super::{
-    BEST_LOSER, BY_RECORD, CONTINENTAL, DRAWN_POT, ENTRANT, ENTRANTS, GROUP, HEADER, LOW_BITS,
-    PAIR, PLACINGS, PLAY_OUT, PROMEDIO, PROMOTION, STAGE, SUPERCUP, TITLE, WINNERS_OF,
+    BEST_LOSER, BY_RECORD, DRAWN_POT, ENTRANT, ENTRANTS, GROUP, HEADER, LOW_BITS, PAIR, PLACINGS,
+    SUPERCUP, WINNERS_OF,
 };
+use crate::rules_library::codes::{PlayOffKind, TieHost, TieLegs, TieLevel};
 use crate::rules_library::moves::MOVES;
 use crate::rules_library::season::{
     KnockoutResult, LAST_TIES, LEADER, NO_CLUB, PLAYED_IN, ResultKind, WINNER, WINNERS,
@@ -61,7 +61,7 @@ const LAST_TIES_KEPT: usize = 3;
 #[derive(Debug, Clone, Copy)]
 struct Header {
     /// Its kind.
-    kind: u8,
+    kind: PlayOffKind,
     /// Its entrants.
     entrants: usize,
     /// Its rounds.
@@ -86,7 +86,7 @@ impl Header {
             flags,
         ] = <[u8; HEADER]>::try_from(&spec[..HEADER]).expect("a checked spec's header");
         Self {
-            kind,
+            kind: kind.into(),
             entrants: usize::from(entrants),
             rounds,
             winner_division,
@@ -302,7 +302,7 @@ impl Play<'_, '_> {
         let header = Header::of(spec);
         let mut at = HEADER + ENTRANT * header.entrants;
         self.by_record = header.flags & BY_RECORD != 0;
-        if header.kind == PROMEDIO {
+        if header.kind == PlayOffKind::Promedio {
             if !self.season.preview {
                 self.promedio(header.winner_division, header.loser_division);
             }
@@ -310,9 +310,13 @@ impl Play<'_, '_> {
         }
         let mut ok = matches!(
             header.kind,
-            PROMOTION | PLAY_OUT | TITLE | CONTINENTAL | STAGE
+            PlayOffKind::Promotion
+                | PlayOffKind::PlayOut
+                | PlayOffKind::Title
+                | PlayOffKind::Continental
+                | PlayOffKind::Stage
         );
-        let mut decided = if header.kind == STAGE {
+        let mut decided = if header.kind == PlayOffKind::Stage {
             self.stage_decided(i32::from(header.winner_division))
         } else {
             None
@@ -356,10 +360,10 @@ impl Play<'_, '_> {
     }
 
     /// A play-off's own seed: its number and kind, then its entrants' teams and points.
-    fn entrants_seed(&self, index: i32, kind: u8, clubs: &[Club]) -> u32 {
+    fn entrants_seed(&self, index: i32, kind: PlayOffKind, clubs: &[Club]) -> u32 {
         let first = PLAY_OFF_SEED
             .wrapping_mul(index.cast_unsigned().wrapping_add(1))
-            .wrapping_add(u32::from(kind));
+            .wrapping_add(u32::from(u8::from(kind)));
         clubs.iter().fold(first, |seed, &club| {
             let entrant = if club >= 0 {
                 let row = self.row(club);
@@ -494,7 +498,7 @@ impl Play<'_, '_> {
     /// figures too); played while the play-off is, its placings after the play-off's so far.
     fn group_round(&mut self, rounds: &mut Rounds, members: &[Club], spec: &[u8]) {
         let ties = usize::from(spec[0]);
-        let (meetings, host) = (spec[1] & LOW_BITS, spec[2] & LOW_BITS);
+        let (meetings, host) = (spec[1] & LOW_BITS, TieHost::from(spec[2] & LOW_BITS));
         let bonuses = &spec[HEADER + ties..HEADER + PAIR * ties];
         let mut present = Vec::with_capacity(CLUBS);
         let mut bonus = Vec::with_capacity(CLUBS);
@@ -511,7 +515,7 @@ impl Play<'_, '_> {
             self.group(
                 &present,
                 meetings,
-                host == HOST_NEUTRAL,
+                host == TieHost::Neutral,
                 &bonus,
                 &mut order,
                 first,
@@ -539,8 +543,12 @@ impl Play<'_, '_> {
         spec: &[u8],
     ) -> Result<(), RulesError> {
         let ties = usize::from(spec[0]);
-        let (legs, host, skip) = (spec[1], spec[2] & LOW_BITS, spec[2] & SKIP_SAME != 0);
-        let (level, pairing, gap) = (spec[3], spec[4], i32::from(spec[5]));
+        let (legs, host, skip) = (
+            TieLegs::from(spec[1]),
+            TieHost::from(spec[2] & LOW_BITS),
+            spec[2] & SKIP_SAME != 0,
+        );
+        let (level, pairing, gap) = (TieLevel::from(spec[3]), spec[4], i32::from(spec[5]));
         if rounds.ok && pairing & DRAW != 0 {
             let drawn = usize::from(pairing & LOW_BITS).min(PAIR * ties);
             for at in (1..drawn).rev() {
@@ -563,7 +571,7 @@ impl Play<'_, '_> {
                     a
                 } else if gap != 0 && difference.abs() >= gap {
                     if self.better(a, b) { a } else { b }
-                } else if legs == SERIES {
+                } else if legs == TieLegs::Series {
                     self.series(a, b, level)
                 } else {
                     self.tie(a, b, legs, host, level)
@@ -625,11 +633,11 @@ impl Play<'_, '_> {
             loser_division,
             ..
         } = play_off;
-        if kind == STAGE {
+        if kind == PlayOffKind::Stage {
             self.stage_title(rounds, winner_division, decided);
             return Ok(None);
         }
-        if kind == TITLE
+        if kind == PlayOffKind::Title
             && let Some(champion) = self.played_title(index)
         {
             return Ok(Some(champion));
@@ -654,7 +662,9 @@ impl Play<'_, '_> {
         };
         let entrants = &rounds.clubs[..play_off.entrants];
         match (kind, rounds.last_group, rounds.last) {
-            (TITLE | CONTINENTAL, Some(group), _) if !rounds.after_group => {
+            (PlayOffKind::Title | PlayOffKind::Continental, Some(group), _)
+                if !rounds.after_group =>
+            {
                 let champion = self.placing(rounds, group)?;
                 let runner_up = if rounds.placed - group > 1 {
                     self.placing(rounds, group + 1)?
@@ -665,12 +675,12 @@ impl Play<'_, '_> {
                     self.result(result_kind(kind), champion, runner_up);
                 }
             }
-            (TITLE | CONTINENTAL, _, Some(tie)) => {
+            (PlayOffKind::Title | PlayOffKind::Continental, _, Some(tie)) => {
                 let (winner, loser) = rounds.tie(tie);
                 let loser = if loser == winner { NONE } else { loser };
                 self.result(result_kind(kind), winner, loser);
             }
-            (PROMOTION, Some(group), _) => {
+            (PlayOffKind::Promotion, Some(group), _) => {
                 for &club in entrants {
                     let mut up = false;
                     for winner in 0..play_off.group_winners() {
@@ -679,14 +689,14 @@ impl Play<'_, '_> {
                     self.move_entrant(club, to(club, up) - tier(club))?;
                 }
             }
-            (PLAY_OUT, _, Some(_)) => {
+            (PlayOffKind::PlayOut, _, Some(_)) => {
                 let last = rounds.last_round..(rounds.last_round + rounds.last_ties).min(ENTRANTS);
                 for tie in last {
                     let (_, loser) = rounds.tie(tie);
                     self.move_club(loser, losers - tier(loser));
                 }
             }
-            (PROMOTION, None, Some(tie)) => {
+            (PlayOffKind::Promotion, None, Some(tie)) => {
                 let (winner, _) = rounds.tie(tie);
                 for &club in entrants {
                     self.move_entrant(club, to(club, club == winner) - tier(club))?;
@@ -779,7 +789,7 @@ impl Play<'_, '_> {
         played_title: Option<u16>,
     ) -> Result<(), RulesError> {
         let kind = play_off.kind;
-        if kind == STAGE {
+        if kind == PlayOffKind::Stage {
             let number = i32::from(play_off.winner_division);
             let stage = number & STAGE_BITS;
             let team = if stage < STAGE_TITLES {
@@ -797,7 +807,7 @@ impl Play<'_, '_> {
         } else if let Some(champion) = played_title {
             let team = if champion == 0 { NO_CLUB } else { champion };
             self.winner_entry(WINNER, index, team);
-        } else if rounds.ok && kind != PLAY_OUT {
+        } else if rounds.ok && kind != PlayOffKind::PlayOut {
             // A group sets no last tie and a tie no last group: upstream's choice between them
             // (`kog`) never sees both.
             let club = match (rounds.last_group, rounds.last) {
@@ -810,7 +820,7 @@ impl Play<'_, '_> {
                 self.winner_entry(WINNER, index, team);
             }
         }
-        if rounds.ok && kind == TITLE && rounds.last_group.is_none() {
+        if rounds.ok && kind == PlayOffKind::Title && rounds.last_group.is_none() {
             let [number, ..] = index.to_le_bytes();
             let first = rounds.ties.saturating_sub(LAST_TIES_KEPT);
             for tie in first..rounds.ties.min(ENTRANTS) {
@@ -824,8 +834,8 @@ impl Play<'_, '_> {
 }
 
 /// The result's kind of a title or continental play-off.
-fn result_kind(kind: u8) -> ResultKind {
-    if kind == TITLE {
+fn result_kind(kind: PlayOffKind) -> ResultKind {
+    if kind == PlayOffKind::Title {
         ResultKind::Title
     } else {
         ResultKind::Continental
@@ -836,9 +846,9 @@ fn result_kind(kind: u8) -> ResultKind {
 mod tests {
     use super::super::fixture::{Host, glob, league, season, tables, team, with_play};
     use super::super::play::club_at;
-    use super::super::ties::LEVEL_BETTER;
     use super::super::{GroupFigures, Knockouts, KnockoutsOutcome};
     use super::*;
+    use crate::rules_library::codes::EntrantSource;
     use crate::rules_library::moves::{Move, MoveRule};
     use crate::rules_library::season::{KnockoutSeason, PlayedTie, Promedio, Winners};
     use crate::rules_library::table::Tables;
@@ -854,7 +864,7 @@ mod tests {
     /// A play-off of `kind` between `winners` and `losers` divisions with `flags`: its entrants
     /// and rounds.
     fn play_off(
-        kind: u8,
+        kind: PlayOffKind,
         divisions: [u8; 2],
         flags: u8,
         entrants: &[[u8; ENTRANT]],
@@ -862,7 +872,7 @@ mod tests {
     ) -> Vec<u8> {
         let count = |len: usize| u8::try_from(len).expect("a few");
         let mut bytes = vec![
-            kind,
+            kind.into(),
             count(entrants.len()),
             count(rounds.len()),
             divisions[0],
@@ -878,7 +888,7 @@ mod tests {
     /// when `gap` points apart (0 never).
     fn knockout(members: &[u8], legs: u8, pairing: u8, gap: u8) -> Vec<u8> {
         let ties = u8::try_from(members.len() / PAIR).expect("a few");
-        let mut bytes = vec![ties, legs, 0, LEVEL_BETTER, pairing, gap];
+        let mut bytes = vec![ties, legs, 0, TieLevel::Better.into(), pairing, gap];
         bytes.extend(members);
         bytes
     }
@@ -930,7 +940,7 @@ mod tests {
     #[test]
     fn a_promotion_s_winner_goes_up_its_other_entrant_down() {
         let promotion = spec(&[play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             [0, 1],
             0,
             &[place(0, 6), place(1, 1)],
@@ -965,7 +975,7 @@ mod tests {
     fn a_play_out_s_last_round_s_losers_go_down() {
         // The better placed through, 3 points a place apart: (0, 3) and (0, 2) stay.
         let play_out = spec(&[play_off(
-            PLAY_OUT,
+            PlayOffKind::PlayOut,
             [0, 1],
             0,
             &[place(0, 4), place(0, 5), place(0, 3), place(0, 6)],
@@ -982,7 +992,7 @@ mod tests {
         let clubs = [club_at(0, 5), club_at(1, 0), club_at(1, 1)];
         for (winners, flags) in [(2, 2 << WINNERS_SHIFT), (1, 0)] {
             let promotion = spec(&[play_off(
-                PROMOTION,
+                PlayOffKind::Promotion,
                 [0, RESERVE],
                 flags,
                 &entrants,
@@ -1020,7 +1030,7 @@ mod tests {
         played.manager = team(0, 0);
         played.winners = Some(&mut page);
         let title = spec(&[play_off(
-            TITLE,
+            PlayOffKind::Title,
             [0, 0],
             0,
             &[place(0, 1), place(0, 2), place(0, 3)],
@@ -1071,7 +1081,7 @@ mod tests {
             winner: team(0, 1),
         };
         let continental = play_off(
-            CONTINENTAL,
+            PlayOffKind::Continental,
             [0, 0],
             0,
             &[place(0, 1), place(0, 2)],
@@ -1079,7 +1089,7 @@ mod tests {
         );
         // Semi-finals and a final, the better placed through.
         let title = play_off(
-            TITLE,
+            PlayOffKind::Title,
             [0, 0],
             0,
             &[place(1, 1), place(1, 4), place(1, 2), place(1, 3)],
@@ -1113,7 +1123,7 @@ mod tests {
     fn a_stage_title_is_its_final_s_or_decided_mid_season() {
         let stage = |number: u8| {
             spec(&[play_off(
-                STAGE,
+                PlayOffKind::Stage,
                 [number, 0],
                 0,
                 &[place(0, 3), place(0, 1)],
@@ -1170,13 +1180,17 @@ mod tests {
     fn a_play_off_stopped_after_its_first_round_decides_no_stage_title() {
         // The final's second club absent: the play-off stops after its semi-final.
         let file = u8::try_from(team(0, 0) >> u8::BITS).expect("a file");
-        let entrants = [place(0, 3), place(0, 1), [BY_TEAM_ENTRANT, 0, file, 30]];
+        let entrants = [
+            place(0, 3),
+            place(0, 1),
+            [EntrantSource::Team.into(), 0, file, 30],
+        ];
         let rounds = [
             knockout(&[0, 1], 1, 0, 1),
             knockout(&[WINNERS_OF, 2], 1, 0, 1),
         ];
         let mut state = Knockouts::default();
-        let stopped = spec(&[play_off(STAGE, [1, 0], 0, &entrants, &rounds)]);
+        let stopped = spec(&[play_off(PlayOffKind::Stage, [1, 0], 0, &entrants, &rounds)]);
         assert!(end(&mut state, stopped, &mut season()).0.is_ok());
         assert_eq!(state.stage_titles()[1].kind, None);
     }
@@ -1185,9 +1199,13 @@ mod tests {
     fn an_absent_group_member_s_figures_leave_with_it() {
         // A ranking round of an absent club and two others: their own figures, moved up.
         let file = u8::try_from(team(0, 0) >> u8::BITS).expect("a file");
-        let entrants = [[BY_TEAM_ENTRANT, 0, file, 30], place(0, 5), place(0, 6)];
+        let entrants = [
+            [EntrantSource::Team.into(), 0, file, 30],
+            place(0, 5),
+            place(0, 6),
+        ];
         let ranking = spec(&[play_off(
-            TITLE,
+            PlayOffKind::Title,
             [0, 0],
             0,
             &entrants,
@@ -1216,7 +1234,7 @@ mod tests {
         played.host = Some(&mut host);
         let mut state = Knockouts::default();
         let title = spec(&[play_off(
-            TITLE,
+            PlayOffKind::Title,
             [0, 0],
             0,
             &[place(2, 1), place(2, 2)],
@@ -1230,7 +1248,7 @@ mod tests {
 
     #[test]
     fn the_promedio_relegates_but_in_the_preview() {
-        let promedio = spec(&[vec![PROMEDIO, 0, 0, 30, 1, 0]]);
+        let promedio = spec(&[vec![PlayOffKind::Promedio.into(), 0, 0, 30, 1, 0]]);
         let mut history = Promedio::default();
         let mut played = season();
         played.promedio = Some(&mut history);
@@ -1248,7 +1266,7 @@ mod tests {
     #[test]
     fn a_play_off_follows_the_previous_one_s_loser_and_some_are_not_played() {
         let first = play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             [0, 1],
             0,
             &[place(0, 6), place(1, 1)],
@@ -1256,10 +1274,10 @@ mod tests {
         );
         // Its loser, division 1's 1st, against division 1's 2nd: the better placed through.
         let second = play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             [1, 2],
             0,
-            &[[PREVIOUS_LOSER_ENTRANT, 0, 0, 0], place(2, 1)],
+            &[[EntrantSource::PreviousLoser.into(), 0, 0, 0], place(2, 1)],
             &[knockout(&[0, 1], 1, 0, 1)],
         );
         let (outcome, moves) = end(
@@ -1293,7 +1311,7 @@ mod tests {
     fn a_play_off_not_played_reads_its_rounds_only_where_they_count() {
         // A group then a final of its placings, not played: the placings' figures count.
         let grouped = play_off(
-            TITLE,
+            PlayOffKind::Title,
             [0, 0],
             SUPERCUP,
             &[place(0, 1), place(0, 2)],
@@ -1306,7 +1324,7 @@ mod tests {
         assert_eq!(outcome.map(|done| done.read_unplayed), Ok(true));
         // Knockout rounds only: the winners not played go unread.
         let knocked = play_off(
-            TITLE,
+            PlayOffKind::Title,
             [0, 0],
             SUPERCUP,
             &[place(0, 1), place(0, 2), place(0, 3), place(0, 4)],
@@ -1327,7 +1345,7 @@ mod tests {
     #[test]
     fn upstream_s_reads_past_its_memory_are_refused() {
         let odd = spec(&[play_off(
-            TITLE,
+            PlayOffKind::Title,
             [0, 0],
             0,
             &[place(0, 1), place(0, 2), place(0, 3), place(0, 4)],
@@ -1339,10 +1357,14 @@ mod tests {
         );
         let file = u8::try_from(team(0, 0) >> u8::BITS).expect("a file");
         let absent = spec(&[play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             [0, 1],
             0,
-            &[place(1, 1), place(1, 2), [BY_TEAM_ENTRANT, 0, file, 30]],
+            &[
+                place(1, 1),
+                place(1, 2),
+                [EntrantSource::Team.into(), 0, file, 30],
+            ],
             &[knockout(&[0, 1], 1, 0, 0)],
         )]);
         assert_eq!(
@@ -1351,7 +1373,7 @@ mod tests {
         );
         // 62 placings, then a final group of two promoting seven.
         let past = spec(&[play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             [0, 1],
             7 << WINNERS_SHIFT,
             &[place(0, 1), place(1, 1)],
@@ -1362,7 +1384,7 @@ mod tests {
             Err(RulesError::PlacingPastGroups(64))
         );
         let mut unsound = spec(&[play_off(
-            TITLE,
+            PlayOffKind::Title,
             [0, 0],
             0,
             &[place(0, 1), place(0, 2)],
@@ -1374,11 +1396,6 @@ mod tests {
             Err(RulesError::Check(_))
         ));
     }
-
-    /// The entrant types of a club by team word, of the previous play-off's loser.
-    const BY_TEAM_ENTRANT: u8 = 8;
-    /// See [`BY_TEAM_ENTRANT`].
-    const PREVIOUS_LOSER_ENTRANT: u8 = 4;
 
     #[test]
     fn best_v_worst_pairs_the_sorted_1st_with_the_last() {
@@ -1406,7 +1423,14 @@ mod tests {
 
     #[test]
     fn a_play_off_s_header_rounds_seed_and_page_entries() {
-        let header = Header::of(&[TITLE, 3, 2, 1, RESERVE, 3 << WINNERS_SHIFT | BY_RECORD]);
+        let header = Header::of(&[
+            PlayOffKind::Title.into(),
+            3,
+            2,
+            1,
+            RESERVE,
+            3 << WINNERS_SHIFT | BY_RECORD,
+        ]);
         assert_eq!(
             (
                 header.kind,
@@ -1415,12 +1439,15 @@ mod tests {
                 header.winner_division,
                 header.loser_division
             ),
-            (TITLE, 3, 2, 1, RESERVE)
+            (PlayOffKind::Title, 3, 2, 1, RESERVE)
         );
         assert_eq!(header.group_winners(), 3);
         assert_eq!(Header::of(&[1, 0, 0, 0, 0, BY_RECORD]).group_winners(), 1);
         assert_eq!(
-            (result_kind(TITLE), result_kind(CONTINENTAL)),
+            (
+                result_kind(PlayOffKind::Title),
+                result_kind(PlayOffKind::Continental)
+            ),
             (ResultKind::Title, ResultKind::Continental)
         );
         let mut rounds = Rounds::new([NONE; ENTRANTS], true);
@@ -1440,7 +1467,9 @@ mod tests {
             |play| {
                 let clubs = [club_at(0, 1), ABSENT];
                 let row = play.row(clubs[0]);
-                let first = PLAY_OFF_SEED.wrapping_mul(3).wrapping_add(u32::from(TITLE));
+                let first = PLAY_OFF_SEED
+                    .wrapping_mul(3)
+                    .wrapping_add(u32::from(u8::from(PlayOffKind::Title)));
                 let expected = first
                     .wrapping_mul(SEED_MULTIPLIER)
                     .wrapping_add(
@@ -1448,7 +1477,7 @@ mod tests {
                     )
                     .wrapping_mul(SEED_MULTIPLIER)
                     .wrapping_add(UNKNOWN_SEED);
-                assert_eq!(play.entrants_seed(2, TITLE, &clubs), expected);
+                assert_eq!(play.entrants_seed(2, PlayOffKind::Title, &clubs), expected);
                 play.winner_entry(WINNER, 0, team(0, 0));
                 assert_eq!(
                     play.season.winners.as_deref().map(|page| page.count),

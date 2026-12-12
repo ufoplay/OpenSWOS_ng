@@ -84,7 +84,7 @@ proptest! {
     ) {
         let mut oracle = Oracle::lock();
         let mut state = random_state(&mut oracle, seed, Shape::default());
-        state.replay.replay_state = u16::from(replay);
+        state.replay.replay_state = u16::from(replay).into();
         state.flow.game_state_pl = play;
         state.flow.game_state = u16::from(u8::from(game));
         state.crowd.goal_counter = u16::from(goal);

@@ -31,6 +31,7 @@ use openswos_core::career::state::{
 use openswos_core::career::trophies::{Class, Played, TrophyError};
 use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::place::{PlaceError, Zones};
+use openswos_core::competition::super_cup::TieKind;
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
 use openswos_oracle::career::RecordHooks;
@@ -75,8 +76,8 @@ const CLUB_PLAYERS: usize = 32;
 struct Hooks(RecordHooks);
 
 impl RecordComponents for Hooks {
-    fn super_cup_won(&self, uefa: bool) -> bool {
-        self.0.super_cups[usize::from(uefa)]
+    fn super_cup_won(&self, cup: TieKind) -> bool {
+        self.0.super_cups[usize::from(cup == TieKind::Uefa)]
     }
 
     fn title_won(&self) -> bool {

@@ -18,7 +18,7 @@ pub mod team_id;
 
 pub use bytes::{ByteReader, ByteWriter, ReadError};
 pub use format::{Exporter, Importer};
-pub use name::{FixedName, NameError};
+pub use name::{FixedName, NameError, until_nul};
 pub use nationality::Nationality;
 pub use nibble::{InvalidNibble, Nibble};
 pub use position::{InvalidPosition, Position};

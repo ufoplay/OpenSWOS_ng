@@ -346,6 +346,17 @@ impl MatchTeam {
     }
 }
 
+/// The number of the team of `record`, its first word (big-endian: its file, its ordinal).
+///
+/// # Panics
+///
+/// For fewer bytes than a word.
+#[must_use]
+pub fn record_number(record: impl AsRef<[u8]>) -> u16 {
+    let number = record.as_ref().first_chunk();
+    u16::from_be_bytes(*number.expect("a record's number"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -353,6 +364,11 @@ mod tests {
     /// An image whose byte `n` is `n` modulo 251.
     fn image<const N: usize>() -> [u8; N] {
         std::array::from_fn(|index| u8::try_from(index % 251).expect("a byte"))
+    }
+
+    #[test]
+    fn a_record_s_number_is_its_first_word() {
+        assert_eq!(record_number([0x14, 0x07, 0xFF]), 0x1407);
     }
 
     #[test]

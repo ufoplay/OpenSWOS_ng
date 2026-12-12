@@ -672,7 +672,6 @@ pub(super) mod tests {
     use openswos_competition::codes::Groups;
     use openswos_team_resource::TeamControls;
 
-    use super::super::{DECIDED, PLAYED};
     use super::*;
     use crate::auto_advance::tests::{
         HomeWins, NO_DRAWS, NO_PHASES, Quiet, TWO_KNOCKOUTS_TEAMS, by_size, schedules, started,
@@ -686,6 +685,7 @@ pub(super) mod tests {
     use crate::roster::tests::career;
     use crate::round_names::engine_names;
     use openswos_competition::cup::NoComponents;
+    use openswos_competition::cup::ResultFlags;
     use openswos_competition::cup::fixture::{ONE_LEG, started as cup_of};
     use openswos_competition::league::PlayError;
     use openswos_competition::league::split::SplitState;
@@ -1210,7 +1210,7 @@ pub(super) mod tests {
             // The round played: the player's tie won (its home side's).
             competition.set_round_complete(1);
             for tie in 0..usize::from(CUP_TEAMS / 2) {
-                competition.set_cup_round_result(tie, PLAYED | DECIDED);
+                competition.set_cup_round_result(tie, ResultFlags::PLAYED | ResultFlags::DECIDED);
             }
             let before = state.scalars.team_selection_key_cache.clone();
             let held = Held::new(&state, false, NO_PHASES);

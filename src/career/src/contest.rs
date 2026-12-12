@@ -6,6 +6,7 @@
 //! Upstream counts the picks drawn without the price's check (`_homeMarketRandomPickRetries`),
 //! which nothing reads: not kept.
 
+use openswos_sim::record_number;
 use thiserror::Error;
 
 use openswos_common::TeamFileNumber;
@@ -112,7 +113,7 @@ pub fn pick_contest_player<W: WorldSquad>(
         if numbering.file_country(TeamFileNumber(record[0])) != home {
             continue;
         }
-        let team = u16::from_be_bytes([record[0], record[1]]);
+        let team = record_number(record);
         if team == club {
             continue;
         }

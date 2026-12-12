@@ -10,6 +10,7 @@
 
 use super::state::MatchState;
 use super::tackle_foul::{STATS_BOOKINGS, STATS_SENDINGS_OFF};
+use openswos_common::code_enum;
 use openswos_sim::StoppageEra;
 
 /// `g_stoppageB`'s byte: stoppage time on (`ST_ON`).
@@ -45,11 +46,22 @@ const DEAD: usize = 1;
 /// Its long: the dead-ball ticks at the half's start (`ST_DSNAP`).
 const DEAD_SNAPSHOT: usize = 2;
 
-/// The phase while the added minutes are played.
-const BEING_PLAYED: u8 = 1;
+code_enum! {
+    /// Where a half's added minutes are (`ST_PHASE`).
+    enum Phase: u8 {
+        /// None yet.
+        None = 0,
+        /// Being played.
+        BeingPlayed = 1,
+        /// Played.
+        Played = 2,
+    }
+}
 
-/// The phase once they are.
-const PLAYED: u8 = 2;
+/// Where the half's added minutes are.
+fn phase(state: &MatchState) -> Phase {
+    state.clock.stoppage_b[PHASE].into()
+}
 
 /// The clock's step while the added minutes are played: the 10-minute match's
 /// (`_gameLenSecondsTable[3]`).
@@ -131,7 +143,7 @@ pub fn reset(state: &mut MatchState, era: Option<StoppageEra>) {
 /// are played, `delta` otherwise.
 #[must_use]
 pub fn delta(state: &MatchState, delta: u16) -> u16 {
-    if state.clock.stoppage_b[PHASE] == BEING_PLAYED {
+    if phase(state) == Phase::BeingPlayed {
         TEN_MINUTE_PACE
     } else {
         delta
@@ -141,10 +153,10 @@ pub fn delta(state: &MatchState, delta: u16) -> u16 {
 /// A minute rolled (upstream `Stoppage_MinuteRoll`): while the added minutes are played, the next
 /// one, the clock redrawn; whether so (the clock's own minute held).
 pub fn minute_roll(state: &mut MatchState) -> bool {
-    let bytes = &mut state.clock.stoppage_b;
-    if bytes[PHASE] != BEING_PLAYED {
+    if phase(state) != Phase::BeingPlayed {
         return false;
     }
+    let bytes = &mut state.clock.stoppage_b;
     bytes[PLAYING] = bytes[PLAYING].wrapping_add(1);
     state.result.copy_time_sprite = 1;
     true
@@ -174,11 +186,11 @@ pub fn check(state: &mut MatchState) -> bool {
         clock.stoppage_l[DEAD_SNAPSHOT] = clock.stoppage_l[DEAD];
         return false;
     }
-    if clock.stoppage_b[PHASE] == BEING_PLAYED {
+    if phase(state) == Phase::BeingPlayed {
         if clock.stoppage_b[PLAYING] <= clock.stoppage_b[ADDED] {
             return true;
         }
-        state.clock.stoppage_b[PHASE] = PLAYED;
+        state.clock.stoppage_b[PHASE] = Phase::Played.into();
         state.result.copy_time_sprite = 1;
         return false;
     }
@@ -211,7 +223,7 @@ pub fn check(state: &mut MatchState) -> bool {
     let [added, ..] = added.to_le_bytes();
     clock.stoppage_b[ADDED] = added;
     clock.stoppage_b[PLAYING] = 1;
-    clock.stoppage_b[PHASE] = BEING_PLAYED;
+    clock.stoppage_b[PHASE] = Phase::BeingPlayed.into();
     state.result.copy_time_sprite = 1;
     true
 }
@@ -236,10 +248,10 @@ pub fn dead_ball(state: &mut MatchState, ticks: u16) {
 #[must_use]
 pub fn clock_ones(state: &MatchState, ones: u8) -> u8 {
     let bytes = &state.clock.stoppage_b;
-    match bytes[PHASE] {
-        BEING_PLAYED => ones.wrapping_add(bytes[PLAYING]).wrapping_sub(1),
-        PLAYED => ones.wrapping_add(bytes[ADDED]),
-        _ => ones,
+    match phase(state) {
+        Phase::BeingPlayed => ones.wrapping_add(bytes[PLAYING]).wrapping_sub(1),
+        Phase::Played => ones.wrapping_add(bytes[ADDED]),
+        Phase::None | Phase::Other(_) => ones,
     }
 }
 
@@ -247,8 +259,11 @@ pub fn clock_ones(state: &MatchState, ones: u8) -> u8 {
 /// once they are, 0 otherwise.
 #[must_use]
 pub fn clock_plus(state: &MatchState) -> u8 {
-    let bytes = &state.clock.stoppage_b;
-    if bytes[PHASE] == 0 { 0 } else { bytes[ADDED] }
+    if phase(state) == Phase::None {
+        0
+    } else {
+        state.clock.stoppage_b[ADDED]
+    }
 }
 
 /// A goal's added minute (upstream `Stoppage_GoalMinute`): the one being played, all of them once
@@ -256,10 +271,10 @@ pub fn clock_plus(state: &MatchState) -> u8 {
 #[must_use]
 pub fn goal_minute(state: &MatchState) -> u8 {
     let bytes = &state.clock.stoppage_b;
-    match bytes[PHASE] {
-        BEING_PLAYED => bytes[PLAYING],
-        PLAYED => bytes[ADDED],
-        _ => 0,
+    match phase(state) {
+        Phase::BeingPlayed => bytes[PLAYING],
+        Phase::Played => bytes[ADDED],
+        Phase::None | Phase::Other(_) => 0,
     }
 }
 

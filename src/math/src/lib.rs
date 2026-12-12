@@ -16,4 +16,4 @@ pub use delta::{
 pub use fixed::Fixed;
 pub use m68k::{shift_left_16, shift_left_32};
 pub use units::{PERCENT, THOUSAND};
-pub use words::{low_half, low_word};
+pub use words::{low_half, low_word, walked};

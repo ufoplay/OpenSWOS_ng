@@ -7,9 +7,6 @@ use super::{CupRecord, CupStart, NoComponents, start_cup};
 use crate::running::{RunningCompetition, TeamBytes};
 use crate::start::{LoadedTeam, Pitch};
 
-/// Two legs, extra time and penalties.
-pub const TWO_LEGGED: u8 = 0x94;
-
 /// One leg, extra time and penalties.
 pub const ONE_LEG: u8 = 0x54;
 

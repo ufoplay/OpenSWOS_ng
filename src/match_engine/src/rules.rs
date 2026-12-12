@@ -204,23 +204,26 @@ pub(crate) const CLOCK_STEPS: [u16; 4] = [30, 18, 12, 9];
 
 /// A pitch's surface (upstream's pitch types 0 to 6).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum PitchSurface {
     /// Frozen.
-    Frozen,
+    Frozen = 0,
     /// Muddy.
-    Muddy,
+    Muddy = 1,
     /// Wet.
-    Wet,
+    Wet = 2,
     /// Soft.
-    Soft,
+    Soft = 3,
     /// Normal.
     #[default]
-    Normal,
+    Normal = 4,
     /// Dry.
-    Dry,
+    Dry = 5,
     /// Hard.
-    Hard,
+    Hard = 6,
 }
+
+openswos_common::byte_enum!(PitchSurface, [Frozen, Muddy, Wet, Soft, Normal, Dry, Hard]);
 
 /// The ball's speed lost to a bounce on each surface, of 256 (upstream
 /// `_kBallSpeedBounceFactorTable`).
@@ -229,29 +232,6 @@ const SPEED_BOUNCE: [u16; 7] = [24, 80, 80, 72, 64, 40, 32];
 /// The ball's vertical speed lost to a bounce on each surface, of 256
 /// (`_kBallBounceFactorTable`).
 const BOUNCE: [u16; 7] = [88, 112, 104, 104, 96, 88, 80];
-
-/// The surfaces, by their pitch type.
-const SURFACES: [PitchSurface; 7] = [
-    PitchSurface::Frozen,
-    PitchSurface::Muddy,
-    PitchSurface::Wet,
-    PitchSurface::Soft,
-    PitchSurface::Normal,
-    PitchSurface::Dry,
-    PitchSurface::Hard,
-];
-
-impl TryFrom<u8> for PitchSurface {
-    type Error = u8;
-
-    /// The surface of pitch type `pitch_type` (0 to 6); the type past them back.
-    fn try_from(pitch_type: u8) -> Result<Self, u8> {
-        SURFACES
-            .get(usize::from(pitch_type))
-            .copied()
-            .ok_or(pitch_type)
-    }
-}
 
 impl PitchSurface {
     /// Its index among the pitch types (the style's `pitch_friction`'s).
@@ -379,11 +359,11 @@ mod tests {
 
     #[test]
     fn a_pitch_type_is_its_surface_s_index() {
-        for (pitch_type, surface) in (0..).zip(SURFACES) {
+        for (pitch_type, surface) in (0..).zip(PitchSurface::ALL.iter().copied()) {
             assert_eq!(PitchSurface::try_from(pitch_type), Ok(surface));
             assert_eq!(surface.index(), usize::from(pitch_type));
         }
-        let past = u8::try_from(SURFACES.len()).expect("7 surfaces");
+        let past = u8::try_from(PitchSurface::ALL.len()).expect("7 surfaces");
         assert_eq!(PitchSurface::try_from(past), Err(past));
     }
 }

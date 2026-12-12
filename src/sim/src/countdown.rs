@@ -11,6 +11,7 @@
 //! competition (upstream `WorldRules_CpuCountdown`; in a season and a career they count down
 //! each day, M7).
 
+use openswos_math::walked;
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 use openswos_team_resource::layout::status_bits;
@@ -19,7 +20,7 @@ use super::pair::MatchSide::{Away, Home};
 use super::pair::Pair;
 use super::status::{
     CARDS_AND_INJURIES, GameType, INJURED, MINOR_BUCKET, MODERATE_INJURY, RED_CARD, SERIOUS_INJURY,
-    SimRules, place_slot, squad, walked,
+    SimRules, place_slot, squad,
 };
 use super::team::{MatchTeam, PLAYERS};
 use super::value::{SimError, StatusRules};
@@ -93,7 +94,7 @@ fn decay_buckets(team: &mut MatchTeam, rules: &SimRules, rng: &mut Rng) -> Resul
 /// `team`'s status buckets fallen, whoever plays it ([`decay_buckets`]' walk).
 fn decay_all(team: &mut MatchTeam, rng: &mut Rng) -> Result<(), SimError> {
     let slots: Vec<usize> = match team.career_line_up() {
-        Some(line_up) => (0..walked(line_up.players))
+        Some(line_up) => (0..walked(line_up.players.cast_signed()))
             .rev()
             .map(|place| place_slot(team, place))
             .collect::<Result<_, _>>()?,
@@ -137,7 +138,7 @@ fn cycle_statuses(team: &mut MatchTeam, rules: &SimRules) -> Result<(), SimError
 /// `team`'s cards (`cards`) or injuries counted down, whoever plays it ([`cycle_statuses`]'
 /// walk).
 fn cycle_all(team: &mut MatchTeam, cards: bool) -> Result<(), SimError> {
-    for place in (0..walked(squad(team))).rev() {
+    for place in (0..walked(squad(team).cast_signed())).rev() {
         let slot = place_slot(team, place)?;
         let status = team.cards_injuries(slot);
         team.set_cards_injuries(slot, cycled(status, cards));

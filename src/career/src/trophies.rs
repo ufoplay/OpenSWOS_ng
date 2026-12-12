@@ -7,6 +7,7 @@
 //! What each competition in play is comes from the world's classes of its competitions
 //! ([`Class`]): upstream's compiled ids (include/comp_identity.h), the world's data.
 
+use super::national_season::SeasonKind;
 use thiserror::Error;
 
 use super::gate::{GateError, gate_base};
@@ -36,13 +37,6 @@ pub struct Played {
     pub conti_tier: Option<u16>,
 }
 
-/// A national team's flags of the tournaments he plays toward (`_someTeamFlags`): the World
-/// Cup's qualifying.
-const WORLD_CUP_QUALIFYING: u8 = 0x40;
-
-/// The European Championship's qualifying.
-const CHAMPIONSHIP_QUALIFYING: u8 = 0x01;
-
 /// The European cups' slot index of another confederation's tie, of its main cup.
 const CONTI_SLOTS: [u16; 2] = [7, 8];
 
@@ -68,7 +62,7 @@ const MOST_NATIONAL: i16 = 49;
 /// A standings row's bytes.
 const ROW_LEN: u32 = 18;
 
-/// See [`PERCENT.cast_signed()`].
+/// What the lead over the national teams, in percent, is divided by: a half of it.
 const RANK_DIVISOR: i32 = 200;
 
 /// A trophy's reputation's shifts: most cups' and the league title's.
@@ -157,7 +151,7 @@ pub fn update_modifiers(
             )
         };
         let flags = scalars.some_team_flags;
-        if flags & WORLD_CUP_QUALIFYING != 0 {
+        if flags & SeasonKind::WORLD_QUALIFYING != 0 {
             let hosts = [
                 scalars.world_cup_qualifying_team,
                 scalars.world_cup_host_team,
@@ -168,7 +162,7 @@ pub fn update_modifiers(
                 None => {}
             }
         }
-        if flags & CHAMPIONSHIP_QUALIFYING != 0 {
+        if flags & SeasonKind::CHAMPIONSHIP_QUALIFYING != 0 {
             let hosts = [scalars.euro_championship_qual_team];
             match qualifying(&hosts, false)? {
                 Some(true) => scalars.qualifying_stage_1_pending_flag1 = 1,
@@ -543,7 +537,7 @@ mod tests {
     fn a_national_manager_qualifies_by_his_qualifier_s_places() {
         let mut state = state();
         state.scalars.is_national_selector = 1;
-        state.scalars.some_team_flags = WORLD_CUP_QUALIFYING;
+        state.scalars.some_team_flags = SeasonKind::WORLD_QUALIFYING;
         state.scalars.world_cup_host_team = CLUB;
         modifiers(&mut state, &played(Class::WorldCupQualifier(2))).expect("set");
         assert_eq!(
@@ -552,7 +546,7 @@ mod tests {
         );
         let mut state = self::state();
         state.scalars.is_national_selector = 1;
-        state.scalars.some_team_flags = WORLD_CUP_QUALIFYING;
+        state.scalars.some_team_flags = SeasonKind::WORLD_QUALIFYING;
         modifiers(&mut state, &played(Class::WorldCupQualifier(2))).expect("set");
         // The league's group stage flag: its fewest substitutes are none.
         assert_eq!(

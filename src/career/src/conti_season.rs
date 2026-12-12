@@ -316,8 +316,9 @@ pub(super) mod tests {
 
     use super::*;
     use openswos_competition::conti::fixture::{club, cups};
-    use openswos_competition::conti::{HOLDERS_MARK, LEGS_TWO, Segment, team_word};
+    use openswos_competition::conti::{HOLDERS_MARK, Segment, team_word};
     use openswos_competition::cup::CupRecord;
+    use openswos_competition::round_rules::TWO_LEGS_PENALTIES;
     use openswos_competition::tournament::{ROUND_RULES, SEEDS, STAGES_BYTES, TournamentRecord};
 
     /// The career club (ours: file 10's first).
@@ -372,7 +373,7 @@ pub(super) mod tests {
             kind,
             main,
             live,
-            legs: LEGS_TWO,
+            legs: TWO_LEGS_PENALTIES,
             level: TieLevel::AwayGoals,
             month: 0x48,
             position: 0,

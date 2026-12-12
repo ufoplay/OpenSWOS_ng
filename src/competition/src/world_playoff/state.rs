@@ -31,6 +31,7 @@ pub const SEASON_END: u8 = 0xFF;
 
 /// A contest the career club plays (`WORLD_PLAYOFF_*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum ContestKind {
     /// The fixed tiers' upper tier's play-out (`WORLD_PLAYOFF_B_PLAYOUT`).
     UpperPlayOut = 1,
@@ -53,22 +54,19 @@ pub enum ContestKind {
 #[error("contest kind {0} is none of the play-offs'")]
 pub struct UnknownKind(pub u8);
 
-impl TryFrom<u8> for ContestKind {
-    type Error = UnknownKind;
-
-    fn try_from(byte: u8) -> Result<Self, Self::Error> {
-        Ok(match byte {
-            1 => Self::UpperPlayOut,
-            2 => Self::UpperPlayOff,
-            3 => Self::GroupTie,
-            4 => Self::LowerPlayOff,
-            5 => Self::Placement,
-            6 => Self::Spec,
-            7 => Self::Groups,
-            other => return Err(UnknownKind(other)),
-        })
-    }
-}
+openswos_common::byte_enum!(
+    ContestKind,
+    UnknownKind,
+    [
+        UpperPlayOut,
+        UpperPlayOff,
+        GroupTie,
+        LowerPlayOff,
+        Placement,
+        Spec,
+        Groups
+    ]
+);
 
 impl ContestKind {
     /// The kind of byte `byte`, none for 0 (`WORLD_PLAYOFF_NONE`).

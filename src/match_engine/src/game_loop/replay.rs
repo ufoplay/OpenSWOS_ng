@@ -15,7 +15,7 @@ use super::super::input::{Controls, Player, player_status};
 use super::super::match_step::read_timer_delta;
 use super::super::portable::{Pointer, TeamSide};
 use super::super::sound::play_enqueued_samples;
-use super::super::state::{GOAL_RING_LEN, MatchState};
+use super::super::state::{GOAL_RING_LEN, MatchState, ReplayState};
 use super::{FrameError, Match, frame::run_key};
 
 /// The most passes a replay plays: the ring's frames, each at least its marker's three longs.
@@ -54,13 +54,13 @@ pub(super) fn play_instant_replay_loop(
         if game.state.flow.fade_state != 0 {
             game.go_into_highlights |= run_key(game, key)?;
         }
-        if game.state.replay.replay_state == 0 {
+        if game.state.replay.replay_state == ReplayState::None {
             return Ok(());
         }
         play_enqueued_samples(&mut game.state, &game.set_up.rules);
         if game.state.flow.fade_state != 0 && fired(game, controls)? {
             game.state.flow.fire_blocked = 1;
-            game.state.replay.replay_state = 0;
+            game.state.replay.replay_state = ReplayState::None;
             fade_out_to_black(&mut game.state)?;
             restore_camera_position(&mut game.state, &game.set_up.rules, saved);
             return Ok(());
@@ -73,7 +73,7 @@ pub(super) fn play_instant_replay_loop(
         if flow.fade_state == 0 && flow.fade_init_flag == FADE_SENTINEL {
             flow.fade_init_flag = FADE_ASKED;
         }
-        if game.state.replay.replay_state == 0 {
+        if game.state.replay.replay_state == ReplayState::None {
             fade_out_to_black(&mut game.state)?;
             restore_camera_position(&mut game.state, &game.set_up.rules, saved);
             return Ok(());

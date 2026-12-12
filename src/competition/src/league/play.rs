@@ -13,6 +13,7 @@
 
 use crate::codes::Groups;
 use openswos_competitions_json_resource::CompetitionType;
+use openswos_math::walked;
 use openswos_rng::Rng;
 use thiserror::Error;
 
@@ -606,11 +607,6 @@ pub(crate) fn place_row(
         return Err(PlayError::PlacePastOrder(place));
     }
     entry_row(competition.team_entry_offset(place))
-}
-
-/// A count as upstream walks it: a word that, as a signed one, below 1 walks none.
-pub(super) fn walked(count: i16) -> usize {
-    usize::try_from(count).unwrap_or_default()
 }
 
 /// The table sorted, group by group (upstream `DIY_SortLeagueTableByStandings`): a league phase

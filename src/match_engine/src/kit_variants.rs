@@ -6,6 +6,8 @@
 //! legacy colour, or the extended rule's likeness of every colour. The variants' colours, names,
 //! menus and palette entries are the view's.
 
+use openswos_team_resource::ShirtType;
+
 /// The base colours (`KIT_BASE_COLOURS`): grey to yellow.
 const BASE_COLOURS: u8 = 10;
 
@@ -27,9 +29,6 @@ const LOW_NIBBLE: u8 = 0x0F;
 
 /// A nibble's bits.
 const NIBBLE_BITS: u8 = 4;
-
-/// The original's patterns: plain to hoops (`KitPattern_Base`: a low nibble past them plain).
-const LAST_PATTERN: u8 = 3;
 
 /// A team record's first kit's first byte, then its second kit's (`prShirtType`, `secShirtType`):
 /// each its shirt type, then its colours ([`KIT_COLOURS`]).
@@ -215,7 +214,7 @@ pub const fn normal(colour: u8) -> u8 {
 pub fn normalise_team(record: &mut [u8]) {
     for at in KITS_AT {
         let shirt_type = record[at];
-        record[at] = pattern_base(shirt_type) | shirt_type >> NIBBLE_BITS << NIBBLE_BITS;
+        record[at] = u8::from(pattern_base(shirt_type)) | shirt_type >> NIBBLE_BITS << NIBBLE_BITS;
         for colour in &mut record[at + 1..=at + KIT_COLOURS] {
             *colour = normal(*colour);
         }
@@ -225,9 +224,8 @@ pub fn normalise_team(record: &mut [u8]) {
 /// The original's pattern of shirt type `shirt_type` (upstream `KitPattern_Base`): its low nibble,
 /// plain past hoops.
 #[must_use]
-pub(crate) const fn pattern_base(shirt_type: u8) -> u8 {
-    let pattern = shirt_type & LOW_NIBBLE;
-    if pattern <= LAST_PATTERN { pattern } else { 0 }
+pub(crate) fn pattern_base(shirt_type: u8) -> ShirtType {
+    ShirtType::try_from(shirt_type & LOW_NIBBLE).unwrap_or(ShirtType::Plain)
 }
 
 /// The colour index of colour byte `colour` (upstream `KitVariants_ColourIndex`): its base colour
@@ -279,8 +277,8 @@ mod tests {
         );
         assert_eq!(legacy(0x56), LEGACY_PURPLE, "the purple variant");
         assert_eq!((base(0x0C), legacy(0x0C)), (0, 0), "past the base colours");
-        assert_eq!(pattern_base(0x12), 2);
-        assert_eq!(pattern_base(0x07), 0);
+        assert_eq!(pattern_base(0x12), ShirtType::VerticalStripes);
+        assert_eq!(pattern_base(0x07), ShirtType::Plain);
     }
 
     #[test]

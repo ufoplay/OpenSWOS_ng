@@ -11,6 +11,8 @@
 use super::{Day, MatchDayError};
 use crate::from_record::CareerLoads;
 use crate::state::CareerState;
+use openswos_common::code_enum;
+use openswos_competition::codes::Activity;
 use openswos_competition::codes::{CupMenuStep, Groups};
 use openswos_competition::cup::identities;
 use openswos_competition::league::{LeagueRules, sort_table};
@@ -18,21 +20,17 @@ use openswos_competition::running::RunningCompetition;
 use openswos_competition::tournament::TournamentState;
 use openswos_played::selector::{MatchPlayer, Selector};
 
-/// A competition's in-use flag (`isActive`): in play, over.
-const IN_PLAY: u16 = 1;
-
-/// See [`IN_PLAY`].
-const OVER: u16 = 2;
-
-/// A league's view of its fixtures (`_diyFixtureViewMode`): the table, the next fixture, the
-/// results.
-const TABLE: i16 = 0;
-
-/// See [`TABLE`].
-const FIXTURE: i16 = 1;
-
-/// See [`TABLE`].
-const RESULTS: i16 = -1;
+code_enum! {
+    /// A league's view of its fixtures (`_diyFixtureViewMode`).
+    pub enum FixtureView: i16 {
+        /// The table.
+        Table = 0,
+        /// The next fixture.
+        Fixture = 1,
+        /// The results.
+        Results = -1,
+    }
+}
 
 /// A round of two legs (`roundFormat` 2).
 const TWO_LEGS: u16 = 2;
@@ -105,7 +103,7 @@ pub struct LeagueMenu {
     /// `_diyTournamentViewOnly`.
     view_only: bool,
     /// `_diyFixtureViewMode`.
-    view_mode: i16,
+    view_mode: FixtureView,
     /// `_diyAllMatchesPlayed`.
     all_played: bool,
 }
@@ -113,7 +111,7 @@ pub struct LeagueMenu {
 impl LeagueMenu {
     /// Its fixtures' view.
     #[must_use]
-    pub fn view_mode(&self) -> i16 {
+    pub fn view_mode(&self) -> FixtureView {
         self.view_mode
     }
 
@@ -216,19 +214,19 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         let mut menu = LeagueMenu {
             kind,
             view_only,
-            view_mode: i16::try_from(kind).unwrap_or(FIXTURE),
+            view_mode: i16::try_from(kind).map_or(FixtureView::Fixture, FixtureView::from),
             all_played: false,
         };
         if competition.min_substitutes() == 0 && competition.has_groups() == Groups::None {
             menu.all_played = true;
-            menu.view_mode = TABLE;
+            menu.view_mode = FixtureView::Table;
         }
         if view_only {
-            menu.view_mode = TABLE;
+            menu.view_mode = FixtureView::Table;
         }
-        competition.set_is_active(IN_PLAY);
+        competition.set_activity(Activity::InPlay);
         if self.flags.running.season_update {
-            menu.view_mode = TABLE;
+            menu.view_mode = FixtureView::Table;
         }
         Ok(menu)
     }
@@ -248,11 +246,11 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         match command {
             LeagueCommand::NextMatch => {
                 if competition.min_substitutes() == 0 {
-                    competition.set_is_active(OVER);
+                    competition.set_activity(Activity::Over);
                     return Ok(MenuFlow::Exit);
                 }
-                if menu.view_mode != FIXTURE {
-                    menu.view_mode = FIXTURE;
+                if menu.view_mode != FixtureView::Fixture {
+                    menu.view_mode = FixtureView::Fixture;
                 }
                 Ok(MenuFlow::Stay)
             }
@@ -287,7 +285,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                     if cycles != 0 {
                         return Ok(MenuFlow::Exit);
                     }
-                    competition.set_is_active(OVER);
+                    competition.set_activity(Activity::Over);
                     return Ok(MenuFlow::Exit);
                 }
                 if groups == Groups::LastStage && cycles == 0 {
@@ -319,7 +317,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         if !played {
             return Ok(MenuFlow::Stay);
         }
-        menu.view_mode = RESULTS;
+        menu.view_mode = FixtureView::Results;
         let all_played = competition.has_groups_diy() != 0
             || (menu.kind != 0 && competition.league_current_slot() != 0)
             || (competition.min_substitutes() == 0 && competition.has_groups() != Groups::Stage);
@@ -359,7 +357,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         if view_only != 0 {
             menu.copy = NO_MATCH;
         }
-        competition.set_is_active(IN_PLAY);
+        competition.set_activity(Activity::InPlay);
         if self.flags.running.season_update {
             menu.copy = NO_MATCH;
         }
@@ -414,7 +412,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                         competition.set_has_groups(Groups::NotAdvancing);
                     }
                 } else if finished != 0 {
-                    competition.set_is_active(OVER);
+                    competition.set_activity(Activity::Over);
                 }
                 Ok(MenuFlow::Exit)
             }
@@ -447,7 +445,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                 competition.set_menu_state(next);
             }
             CupMenuStep::StageEnd => {
-                competition.set_is_active(OVER);
+                competition.set_activity(Activity::Over);
                 return Ok(MenuFlow::Exit);
             }
             CupMenuStep::Matches | CupMenuStep::CupEnd | CupMenuStep::Other(_) => {
@@ -670,8 +668,11 @@ pub(super) mod tests {
             CareerSlot::Primary,
             |day, state, (competition, tournament)| {
                 let mut menu = day.open_league(competition, (1, false)).expect("opened");
-                assert_eq!(competition.is_active(), IN_PLAY);
-                assert_eq!((menu.view_mode(), menu.all_played()), (FIXTURE, false));
+                assert_eq!(competition.activity(), Activity::InPlay);
+                assert_eq!(
+                    (menu.view_mode(), menu.all_played()),
+                    (FixtureView::Fixture, false)
+                );
                 assert_eq!(
                     day.league_command(
                         state,
@@ -689,7 +690,7 @@ pub(super) mod tests {
                 );
                 assert_eq!(flow, Ok(MenuFlow::Stay));
                 assert_eq!(competition.slot_state_a(), RESULT.cast_signed());
-                assert_eq!(menu.view_mode(), RESULTS);
+                assert_eq!(menu.view_mode(), FixtureView::Results);
                 assert!(!menu.all_played(), "the day's other fixture left");
                 let flow = day.league_command(
                     state,
@@ -714,7 +715,7 @@ pub(super) mod tests {
                     ),
                     Ok(MenuFlow::Exit)
                 );
-                assert_eq!(competition.is_active(), IN_PLAY, "its cycles left");
+                assert_eq!(competition.activity(), Activity::InPlay, "its cycles left");
             },
         );
     }
@@ -831,7 +832,7 @@ pub(super) mod tests {
                 assert_eq!(competition.slot_state_a(), RESULT.cast_signed());
                 assert_eq!(competition.match_started(), 1, "begun");
                 assert_eq!(games(competition).iter().sum::<u16>(), 0, "none played");
-                assert_eq!(menu.view_mode(), FIXTURE, "the menu as it was");
+                assert_eq!(menu.view_mode(), FixtureView::Fixture, "the menu as it was");
                 let mut plays = Plays {
                     asked: Vec::new(),
                     result: Some(Played {
@@ -851,7 +852,7 @@ pub(super) mod tests {
                 let matched = plays.asked[0].line_up;
                 assert!(matched.squad_changes && !matched.watched, "MATCH's");
                 assert_eq!(goals(competition), 5, "the played match's");
-                assert_eq!(menu.view_mode(), RESULTS);
+                assert_eq!(menu.view_mode(), FixtureView::Results);
                 let flow = day.league_command(
                     state,
                     (competition, tournament),
@@ -881,7 +882,10 @@ pub(super) mod tests {
             |day, state, (competition, tournament)| {
                 competition.set_min_substitutes(0);
                 let mut menu = day.open_league(competition, (1, false)).expect("opened");
-                assert_eq!((menu.view_mode(), menu.all_played()), (TABLE, true));
+                assert_eq!(
+                    (menu.view_mode(), menu.all_played()),
+                    (FixtureView::Table, true)
+                );
                 assert_eq!(
                     day.league_command(
                         state,
@@ -891,8 +895,8 @@ pub(super) mod tests {
                     ),
                     Ok(MenuFlow::Exit)
                 );
-                assert_eq!(competition.is_active(), OVER);
-                competition.set_is_active(IN_PLAY);
+                assert_eq!(competition.activity(), Activity::Over);
+                competition.set_activity(Activity::InPlay);
                 assert_eq!(
                     day.league_command(
                         state,
@@ -902,9 +906,9 @@ pub(super) mod tests {
                     ),
                     Ok(MenuFlow::Exit)
                 );
-                assert_eq!(competition.is_active(), OVER);
+                assert_eq!(competition.activity(), Activity::Over);
                 let menu = day.open_league(competition, (1, true)).expect("opened");
-                assert_eq!(menu.view_mode(), TABLE, "only to view it");
+                assert_eq!(menu.view_mode(), FixtureView::Table, "only to view it");
             },
         );
     }
@@ -982,7 +986,7 @@ pub(super) mod tests {
                     (competition.menu_state(), menu.copy()),
                     (CupMenuStep::Matches, 1)
                 );
-                assert_eq!(competition.is_active(), IN_PLAY);
+                assert_eq!(competition.activity(), Activity::InPlay);
                 assert_eq!(competition.round_iterator(), STALE, "its iterator kept");
                 competition.set_round_complete(1);
                 let menu = day.open_cup(competition, (1, 0)).expect("opened");
@@ -1319,7 +1323,7 @@ pub(super) mod tests {
                     ),
                     Ok(MenuFlow::Exit)
                 );
-                assert_eq!(competition.is_active(), OVER);
+                assert_eq!(competition.activity(), Activity::Over);
                 competition.set_menu_state(CupMenuStep::NextRound);
                 competition.set_round_complete(1);
                 competition.set_second_leg_counter(0);
@@ -1353,7 +1357,7 @@ pub(super) mod tests {
                     ),
                     Ok(MenuFlow::Exit)
                 );
-                assert_eq!(competition.is_active(), OVER);
+                assert_eq!(competition.activity(), Activity::Over);
                 competition.set_has_groups(Groups::Stage);
                 day.cup_command(
                     state,

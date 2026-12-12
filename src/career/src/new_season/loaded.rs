@@ -8,6 +8,7 @@
 //! snapshots' name pointers, the contests' copies' name tables, the strings' offsets) has no
 //! counterpart here: a slot's name pointer bytes are the saving build's, as the save holds them.
 
+use openswos_competition::codes::Activity;
 use thiserror::Error;
 
 use super::slots::{Entry, placed_of, table};
@@ -402,7 +403,7 @@ fn european(
     let named = state
         .current_season()
         .is_ok_and(|row| row.cup_3.0.first().is_some_and(|&byte| byte != 0));
-    let in_play = view.is_active() != 0
+    let in_play = view.activity() != Activity::Idle
         && named
         && view.kind() == Some(kind)
         && holds_club(&slot, state.scalars.sel_team_number)?;
@@ -598,7 +599,7 @@ mod tests {
         image[..STATE_LEN].copy_from_slice(tournament.image());
         let mut view = SlotBuffer::from_image(&image).competition();
         view.set_kind(kind);
-        view.set_is_active(u16::from(active));
+        view.set_activity(u16::from(active).into());
         view.set_num_teams(i16::try_from(teams.len()).expect("few"));
         if kind == CompetitionType::Cup {
             for (place, team) in teams.iter().enumerate() {

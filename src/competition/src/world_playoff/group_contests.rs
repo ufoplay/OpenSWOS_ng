@@ -4,6 +4,9 @@
 //! spec's play-offs are walked as upstream walks them (every kind's rounds counted).
 
 use super::state::{ContestKind, PlayoffState};
+use crate::codes::TWO_LEGS;
+use crate::round_rules;
+use crate::rules_library::codes::{EntrantSource, PlayOffKind, TieHost, TieLevel};
 use openswos_world_rules_resource::GroupLeague;
 
 /// The bytes of a play-off's header, and of a round's.
@@ -39,15 +42,6 @@ const HOST_AT: usize = 2;
 /// A round's byte of its level tie's rule.
 const LEVEL_AT: usize = 3;
 
-/// An entrant by place (gplay.c's source 0).
-const BY_PLACE: u8 = 0;
-
-/// A placement play-off's kind (the pack's kind 3).
-const PLACEMENT_KIND: u8 = 3;
-
-/// A play-out's kind (the pack's kind 4).
-const PLAY_OUT_KIND: u8 = 4;
-
 /// A play-out's entrants at most that its tie is taken from.
 const PLAY_OUT_ENTRANTS: u8 = 16;
 
@@ -62,30 +56,6 @@ const PLACEMENT_TIES: u8 = 2;
 
 /// The host's bits of a round's host byte (bit 7 another flag).
 const HOST_MASK: u8 = 0x7F;
-
-/// The better placed hosts the single match, the worse the first leg (gplay.c `HOST_BETTER`).
-const HOST_BETTER: u8 = 1;
-
-/// Two legs.
-const TWO_LEGS: u8 = 2;
-
-/// A level tie: extra time, then penalties (gplay.c `LV_ET_PENS`).
-const LEVEL_EXTRA_TIME_PENALTIES: u8 = 1;
-
-/// A level tie: extra time, then the better placed (gplay.c `LV_ET_BETTER`).
-const LEVEL_EXTRA_TIME_BETTER: u8 = 2;
-
-/// A level tie: penalties (gplay.c `LV_PENS`).
-const LEVEL_PENALTIES: u8 = 3;
-
-/// A cup record's round flag: two legs (bits 7-6).
-const FLAG_TWO_LEGS: u8 = 0x80;
-
-/// Its flag: extra time (bits 5-4).
-const FLAG_EXTRA_TIME: u8 = 0x10;
-
-/// Its flag: penalties (bits 3-2).
-const FLAG_PENALTIES: u8 = 0x04;
 
 /// A contest's name's bytes at most (`s_tieName`, `s_pName`: 24 with the closing 0).
 pub const NAME_BYTES: usize = 23;
@@ -120,15 +90,18 @@ impl FinalPlaces<'_> {
 pub(crate) fn round_flags(legs: u8, level: u8) -> u8 {
     let mut flags = 0;
     if legs == TWO_LEGS {
-        flags |= FLAG_TWO_LEGS;
-    }
-    if level == LEVEL_EXTRA_TIME_PENALTIES || level == LEVEL_EXTRA_TIME_BETTER {
-        flags |= FLAG_EXTRA_TIME;
-    }
-    if level == LEVEL_EXTRA_TIME_PENALTIES || level == LEVEL_PENALTIES {
-        flags |= FLAG_PENALTIES;
+        flags |= round_rules::TWO_LEGS;
     }
     flags
+        | match TieLevel::from(level) {
+            TieLevel::ExtraTimePenalties => round_rules::EXTRA_TIME | round_rules::PENALTIES,
+            TieLevel::ExtraTimeBetter => round_rules::EXTRA_TIME,
+            TieLevel::Penalties => round_rules::PENALTIES,
+            TieLevel::Better
+            | TieLevel::AwayPenalties
+            | TieLevel::AwayBetter
+            | TieLevel::Other(_) => 0,
+        }
 }
 
 /// `what` then the name of division `division`'s level among `groups`' (the last level whose
@@ -188,7 +161,9 @@ fn place_of(play_off: &[u8], index: u8, division: u16, places: &FinalPlaces<'_>)
     let entrant = play_off
         .get(HEADER + ENTRANT * usize::from(index)..)?
         .first_chunk::<ENTRANT>()?;
-    if entrant[SOURCE_AT] != BY_PLACE || u16::from(entrant[DIVISION_AT]) != division {
+    if EntrantSource::from(entrant[SOURCE_AT]) != EntrantSource::Place
+        || u16::from(entrant[DIVISION_AT]) != division
+    {
         return None;
     }
     usize::from(entrant[PLACE_AT])
@@ -201,7 +176,7 @@ fn place_of(play_off: &[u8], index: u8, division: u16, places: &FinalPlaces<'_>)
 /// placed's; else `a`.
 fn host_and_visitor(a: usize, b: usize, host: u8, legs: u8) -> (usize, usize) {
     let (better, worse) = (a.min(b), a.max(b));
-    let host = if host & HOST_MASK == HOST_BETTER {
+    let host = if TieHost::from(host & HOST_MASK) == TieHost::Better {
         if legs == TWO_LEGS { worse } else { better }
     } else {
         a
@@ -243,7 +218,10 @@ pub fn group_tie(
         let Some(&[kind, entrants, rounds]) = play_off.first_chunk::<3>() else {
             return false;
         };
-        if kind != PLAY_OUT_KIND || rounds < 1 || entrants > PLAY_OUT_ENTRANTS {
+        if PlayOffKind::from(kind) != PlayOffKind::PlayOut
+            || rounds < 1
+            || entrants > PLAY_OUT_ENTRANTS
+        {
             continue;
         }
         let Some(first) = first_round(play_off).and_then(|at| play_off.get(at..)) else {
@@ -283,8 +261,10 @@ pub fn group_tie(
             state.count = 2;
             set_entrant(state, 0, places, host);
             set_entrant(state, 1, places, visitor);
-            state.penalties =
-                u8::from(level == LEVEL_EXTRA_TIME_PENALTIES || level == LEVEL_PENALTIES);
+            state.penalties = u8::from(matches!(
+                TieLevel::from(level),
+                TieLevel::ExtraTimePenalties | TieLevel::Penalties
+            ));
             state.rules = round_flags(legs, level);
             return true;
         }
@@ -326,7 +306,7 @@ pub fn group_placement(
         else {
             return false;
         };
-        if kind != PLACEMENT_KIND
+        if PlayOffKind::from(kind) != PlayOffKind::Placement
             || entrants != PLACEMENT_ENTRANTS
             || rounds != PLACEMENT_ROUNDS
             || first[0] != PLACEMENT_TIES

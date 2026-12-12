@@ -6,9 +6,10 @@
 //! not under way.
 
 use openswos_career_save_resource::SeasonInformation;
+use openswos_common::until_nul;
 use openswos_save_json_resource::SaveString;
 
-use super::season_extra::{SeasonExtras, c_name};
+use super::season_extra::SeasonExtras;
 use super::state::{CareerState, CareerStateError};
 use openswos_competition::world_playoff::{RESULT_KNOCKED_OUT, RESULT_WINNERS, RecordLine};
 
@@ -55,7 +56,7 @@ impl Line {
             Self::Second => (&row.cup_2, row.comp_3_result),
             Self::Third => (&row.cup_3, row.comp_4_result),
         };
-        (c_name(name.as_bytes()), code)
+        (until_nul(name.as_bytes()), code)
     }
 
     /// The line in `row` set to `name`, of `code`.

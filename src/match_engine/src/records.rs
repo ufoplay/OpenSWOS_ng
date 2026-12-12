@@ -3,6 +3,7 @@
 //! a sprite, a team's match info, its game record (the highlights' [`TeamGame`], its words
 //! big-endian), a scorer.
 
+use crate::state::{Arrival, TackleState};
 use openswos_common::{ByteReader, ByteWriter};
 use openswos_hil_resource::{TeamGame, WordOrder};
 use openswos_math::Fixed;
@@ -102,11 +103,11 @@ pub struct Sprite {
     /// `isMoving`.
     pub is_moving: i16,
     /// `tackleState`.
-    pub tackle_state: i16,
+    pub tackle_state: TackleState,
     /// `heading`.
     pub heading: i16,
     /// `destReachedState`.
-    pub dest_reached_state: i16,
+    pub dest_reached_state: Arrival,
     /// `cards`.
     pub cards: i16,
     /// `injuryLevel`.
@@ -246,9 +247,9 @@ impl Portable for Sprite {
                 field_5a,
                 player_direction,
                 is_moving,
-                tackle_state,
+                tackle_state.into(),
                 heading,
-                dest_reached_state,
+                dest_reached_state.into(),
                 cards,
                 injury_level,
                 tackling_timer,
@@ -335,9 +336,9 @@ impl Portable for Sprite {
             field_5a,
             player_direction,
             is_moving,
-            tackle_state,
+            tackle_state: tackle_state.into(),
             heading,
-            dest_reached_state,
+            dest_reached_state: dest_reached_state.into(),
             cards,
             injury_level,
             tackling_timer,

@@ -16,7 +16,7 @@ use super::portable::TeamSide;
 use super::random::rand2;
 use super::rules::MatchRules;
 use super::sound::{turn_crowd_chants_off, turn_crowd_chants_on};
-use super::state::MatchState;
+use super::state::{MatchState, ReplayState};
 use openswos_sim::formation_orders;
 
 /// The keyboard's queue's most scancodes (`_keyBuffer`'s 10).
@@ -228,12 +228,12 @@ pub fn main_keys_check(
                 return Ok(KeyRequest::None);
             }
             state.replay.instant_replay_flag = 1;
-            if state.replay.replay_state == 0 {
+            if state.replay.replay_state == ReplayState::None {
                 state.replay.user_requested_replay = 1;
             }
         }
         HIGHLIGHTS => {
-            if state.replay.replay_state != 0
+            if state.replay.replay_state != ReplayState::None
                 || game_state != Some(GameState::ResultAfterTheGame)
                 || state.highlights.num_scenes_in_hil_file == 0
             {
@@ -267,7 +267,7 @@ pub fn main_keys_check(
             } else {
                 &state.teams.bottom_team_data
             };
-            if state.replay.replay_state != 0
+            if state.replay.replay_state != ReplayState::None
                 || (team.player_number == 0 && team.player_coach_number == 0)
             {
                 return Ok(KeyRequest::None);
@@ -283,7 +283,7 @@ pub fn main_keys_check(
                 .contains(&state.flow.game_state);
             if state.flow.game_state_pl != PlayState::InProgress.word()
                 && state.bench.in_substitutes_menu == 0
-                && state.replay.replay_state == 0
+                && state.replay.replay_state == ReplayState::None
                 && !starting_to_over
             {
                 allow_statistics(state);
@@ -329,7 +329,7 @@ fn escape(
     state: &mut MatchState,
     (rules, tactics): (&MatchRules, &TacticsTable),
 ) -> Result<(), KeysError> {
-    if state.replay.replay_state != 0 {
+    if state.replay.replay_state != ReplayState::None {
         return Ok(());
     }
     // Faithful to the original: out of the game it stops the highlights' playback, whose flag is

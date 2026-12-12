@@ -22,17 +22,8 @@ use super::super::sound::{
     DosEvent, dos_event, play_foul_whistle_sample, play_kick_sample, play_penalty,
 };
 use super::super::sprites::SpriteId;
-use super::super::state::{BreakStep, MatchState};
+use super::super::state::{BreakStep, MatchState, TackleState};
 use super::{Card, CardError, try_booking_the_player, try_sending_off_the_player};
-
-/// A tackle: begun (`0`).
-const TACKLE_BEGUN: i16 = 0;
-
-/// A tackle that reached the ball (`1`).
-const TACKLE_BALL: i16 = 1;
-
-/// A good tackle: the ball won clear of its holder (`TS_GOOD_TACKLE`).
-const TACKLE_GOOD: i16 = 2;
 
 /// The direction bits a turn is measured in.
 const DIRECTION_MASK: i16 = 7;
@@ -330,7 +321,11 @@ pub fn player_tackled_the_ball_weak(
     let half = sprite.speed >> 1;
     sprite.speed = sprite.speed.wrapping_sub(half) | 1;
     let speed = sprite.speed;
-    sprite.tackle_state = if good { TACKLE_GOOD } else { TACKLE_BALL };
+    sprite.tackle_state = if good {
+        TackleState::Good
+    } else {
+        TackleState::Ball
+    };
     state.sprites[SpriteId::Ball].speed = speed.wrapping_add(speed >> 1);
     play_kick_sample(state);
     reset_both_team_spin_timers(state);
@@ -363,7 +358,11 @@ pub fn player_tackled_the_ball_strong(
         sprite.speed
     };
     sprite.speed = (speed >> 1).cast_signed();
-    sprite.tackle_state = if good { TACKLE_GOOD } else { TACKLE_BALL };
+    sprite.tackle_state = if good {
+        TackleState::Good
+    } else {
+        TackleState::Ball
+    };
     state.sprites[SpriteId::Ball].speed = ball_speed;
     if good {
         dos_event(state, DosEvent::GoodTackle, false);
@@ -597,8 +596,8 @@ pub fn player_tackling_test_foul(
         return Ok(());
     }
     let tackle = state.sprites[player].tackle_state;
-    if tackle != TACKLE_BEGUN {
-        if tackle == TACKLE_GOOD {
+    if tackle != TackleState::Begun {
+        if tackle == TackleState::Good {
             dos_event(state, DosEvent::DangerousPlay, false);
             return Ok(());
         }
@@ -761,7 +760,7 @@ pub fn player_begin_tackling(
     }
     state.teams.info_mut(team).controlled_pl_direction = pressed;
     let sprite = &mut state.sprites[player];
-    sprite.tackle_state = TACKLE_BEGUN;
+    sprite.tackle_state = TackleState::Begun;
     sprite.player_state = u8::from(PlayerState::Tackling);
     sprite.player_down_timer = TACKLING_DOWN;
     sprite.dest_x = sprite.x.whole().wrapping_add(dx);
@@ -820,7 +819,7 @@ mod tests {
         assert_eq!(state.sprites[player].speed, 0x201);
         assert_eq!(state.sprites[SpriteId::Ball].speed, 0x301);
         assert_eq!(state.sprites[SpriteId::Ball].dest_x, 1000);
-        assert_eq!(state.sprites[player].tackle_state, TACKLE_BALL);
+        assert_eq!(state.sprites[player].tackle_state, TackleState::Ball);
     }
 
     #[test]

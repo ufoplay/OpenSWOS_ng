@@ -6,6 +6,7 @@
 //! confederations' engine does not have). Kept with the career. A world whose career keeps none
 //! has no summary: upstream's `World_Current` checks, World 1996-97 records nothing.
 
+use openswos_sim::record_number;
 use openswos_world_rules_resource::ContinentalCups;
 use thiserror::Error;
 
@@ -145,7 +146,7 @@ impl CareerMatch {
                 .and_then(|index| squads.selected.get(index))
                 .ok_or(UnknownSide(identity))?;
             let record = team.image();
-            Ok(u16::from_be_bytes([record[0], record[1]]))
+            Ok(record_number(record))
         };
         Ok(HeardMatch {
             teams: [word(self.sides[0])?, word(self.sides[1])?],

@@ -12,6 +12,7 @@
 //! The English cups' second records (`_englishCup_1`, `_englishLeagueCup_1`, which upstream
 //! advances for the first ones) are the world's: the caller gives the record advanced.
 
+use openswos_sim::record_number;
 use thiserror::Error;
 
 use openswos_rng::{NothingSaved, Rng, SaveStackFull};
@@ -257,7 +258,7 @@ impl TableTeams for Held {
     fn numbers(&self, identity: i32) -> Option<TeamNumbers> {
         let record = self.record(identity)?;
         Some(TeamNumbers {
-            word: u16::from_be_bytes([record[0], record[1]]),
+            word: record_number(record),
             global: MatchTeam::selected(record).global_number().cast_unsigned(),
         })
     }
@@ -289,7 +290,7 @@ impl CareerLoads for Simulation<'_, Loads> {
 }
 
 /// A team record's valued players' prices.
-fn prices_of(record: &[u8; RECORD_LEN]) -> Prices {
+pub(crate) fn prices_of(record: &[u8; RECORD_LEN]) -> Prices {
     let team = MatchTeam::selected(record);
     std::array::from_fn(|slot| team.price(slot).cast_unsigned())
 }

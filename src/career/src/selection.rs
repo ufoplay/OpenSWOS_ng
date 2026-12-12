@@ -13,6 +13,7 @@
 //! `WorldCups_Padded`) are their component's (none in World 1996-97).
 
 use openswos_common::Shared;
+use openswos_sim::record_number;
 use openswos_team_resource::TeamControls;
 use openswos_team_resource::layout::team_at;
 use thiserror::Error;
@@ -142,11 +143,6 @@ pub enum SelectionError {
     NoTeams,
 }
 
-/// The number of a team's `record`.
-fn number_of(record: &[u8; RECORD_LEN]) -> u16 {
-    u16::from_be_bytes([record[0], record[1]])
-}
-
 /// Whether the career's cache holds team `team` (`findTeamInCache`).
 fn cached(state: &CareerState, team: u16, selecting: Selecting) -> bool {
     state.cached_team(team, selecting.auto_advance).is_some()
@@ -243,7 +239,7 @@ fn listed<F: TeamFiles>(
             .tmd
             .iter()
             .take(counted)
-            .find(|record| number_of(record) == team)
+            .find(|record| record_number(record) == team)
             .copied()
         {
             append(state, &record)?;
@@ -257,7 +253,7 @@ fn listed<F: TeamFiles>(
             if done[at] || other.to_be_bytes()[0] != file {
                 continue;
             }
-            if let Some(record) = records.iter().find(|record| number_of(record) == other) {
+            if let Some(record) = records.iter().find(|record| record_number(record) == other) {
                 append(state, record)?;
             }
             done[at] = true;
@@ -278,7 +274,7 @@ fn division_of_loaded(
         if record[team_at::LEAGUE] != division {
             continue;
         }
-        let team = number_of(&record);
+        let team = record_number(record);
         numbers.push(team);
         if !cached(state, team, selecting) {
             append(state, &record)?;
@@ -366,7 +362,7 @@ fn drawn<F: TeamFiles>(
             if record[team_at::CONTROLS] == TeamControls::Computer {
                 continue;
             }
-            let team = number_of(&record);
+            let team = record_number(record);
             if numbers.contains(&team) {
                 continue;
             }
@@ -385,7 +381,7 @@ fn drawn<F: TeamFiles>(
                 .get(..selected)
                 .ok_or(SelectionError::Records)?;
             for record in records {
-                let team = number_of(record);
+                let team = record_number(record);
                 if numbers.contains(&team) {
                     continue;
                 }
@@ -423,7 +419,7 @@ fn drawn<F: TeamFiles>(
     while remaining > 0 {
         let records = file_records(state);
         if !records.iter().any(|record| {
-            regions.contains(&record[team_at::LEAGUE]) && !numbers.contains(&number_of(record))
+            regions.contains(&record[team_at::LEAGUE]) && !numbers.contains(&record_number(record))
         }) {
             return Err(SelectionError::NoTeams);
         }
@@ -457,7 +453,7 @@ fn pick(
     if record[team_at::LEAGUE] != region {
         return Ok(());
     }
-    let team = number_of(record);
+    let team = record_number(record);
     if numbers.contains(&team) {
         return Ok(());
     }
@@ -626,7 +622,7 @@ mod tests {
             )
             .expect("selected");
             assert_eq!(numbers, teams);
-            let selected: Vec<u16> = state.teams.selected.iter().map(number_of).collect();
+            let selected: Vec<u16> = state.teams.selected.iter().map(record_number).collect();
             assert_eq!(selected, [0x2A09, 0x0E02]);
             assert!(is_selected(state.cached_team(0x0E02, false)));
         });

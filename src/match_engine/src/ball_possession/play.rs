@@ -4,7 +4,7 @@
 //! team's shot-chance table. The contest log (`ContestLog_*`) writes nothing the match reads.
 
 use openswos_hil_resource::TeamGame;
-use openswos_math::shift_left_16;
+use openswos_math::{PERCENT, low_word, shift_left_16};
 
 use super::super::ball_physics::{player_record, reset_both_team_spin_timers};
 use super::super::game_types::{GameState, PlayState, PlayerState};
@@ -171,8 +171,8 @@ const HALF_END_SLOWING: i16 = 32;
 /// Its step of the speed's hundredths walking off (`* 4`, at most 100).
 const WALK_OFF_SLOWING: i16 = 4;
 
-/// See [`WALK_OFF_SLOWING`].
-const HUNDRED: i16 = 100;
+/// See [`WALK_OFF_SLOWING`]: the hundredths' whole.
+const HUNDRED: u16 = low_word(PERCENT);
 
 /// A player's frame delay: `(1280 - speed) >> 7`, plus 6.
 const DELAY_SPEED: i16 = 1280;
@@ -611,9 +611,9 @@ pub fn update_player_speed(
                     .max(0);
             }
             Some(GameState::GoingToHalftime | GameState::PlayersGoingToShower) => {
-                let factor = stoppage.wrapping_mul(WALK_OFF_SLOWING).min(HUNDRED);
-                let scaled = u32::from(speed.cast_unsigned()) * u32::from(factor.cast_unsigned())
-                    / u32::from(HUNDRED.cast_unsigned());
+                let factor = stoppage.wrapping_mul(WALK_OFF_SLOWING);
+                let factor = factor.min(HUNDRED.cast_signed()).cast_unsigned();
+                let scaled = u32::from(speed.cast_unsigned()) * u32::from(factor) / PERCENT;
                 let [low, high, ..] = scaled.to_le_bytes();
                 speed = i16::from_le_bytes([low, high]);
             }

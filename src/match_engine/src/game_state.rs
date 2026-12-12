@@ -13,7 +13,7 @@ pub use result::*;
 
 use super::portable::{GOAL_SCENE_BYTES, Pointer, RingByte};
 use super::sprites::SpriteId;
-use super::state::{GOAL_RING_LEN, MatchState};
+use super::state::{GOAL_RING_LEN, MatchState, ReplayState};
 
 /// The statistics' timer while they are shown (`AllowStatistics`: 32000 frames).
 pub(crate) const STATS_SHOWN: u16 = 32_000;
@@ -123,7 +123,7 @@ pub fn init_current_goal_highlight(state: &mut MatchState) -> Result<(), Highlig
         .ok_or(HighlightError::ScenePastRing(base))?
         .fill(0);
     highlights.current_hil_ptr = highlights.goal_base_ptr;
-    state.replay.replay_state = 0;
+    state.replay.replay_state = ReplayState::None;
     Ok(())
 }
 
@@ -189,7 +189,7 @@ mod tests {
     fn the_highlight_ring_is_cleared_from_its_base() {
         let mut state = MatchState::default();
         state.highlights.goal_base.fill(9);
-        state.replay.replay_state = 4;
+        state.replay.replay_state = ReplayState::Other(4);
         assert_eq!(
             init_current_goal_highlight(&mut state),
             Err(HighlightError::NoBase)
@@ -198,7 +198,7 @@ mod tests {
         assert_eq!(init_current_goal_highlight(&mut state), Ok(()));
         assert!(state.highlights.goal_base.iter().all(|&byte| byte == 0));
         assert_eq!(state.highlights.current_hil_ptr, Pointer::To(RingByte(0)));
-        assert_eq!(state.replay.replay_state, 0);
+        assert_eq!(state.replay.replay_state, ReplayState::None);
         state.highlights.goal_base.fill(9);
         state.highlights.goal_base_ptr = Pointer::To(RingByte(100));
         assert_eq!(init_current_goal_highlight(&mut state), Ok(()));

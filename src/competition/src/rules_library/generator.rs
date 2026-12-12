@@ -29,7 +29,7 @@ pub(crate) fn below_wide(state: &mut u32, bound: u32) -> u32 {
 }
 
 /// The generator stepped.
-fn step(state: &mut u32) {
+pub(crate) fn step(state: &mut u32) {
     *state = state.wrapping_mul(MULTIPLIER).wrapping_add(INCREMENT);
 }
 

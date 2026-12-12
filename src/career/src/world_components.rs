@@ -31,7 +31,7 @@ use openswos_competition::league_phase::Cards;
 use openswos_competition::league_playoffs::season_end::FinalTables;
 use openswos_competition::level_cup::LevelCupSession;
 use openswos_competition::slot_cups::SlotHolders;
-use openswos_competition::super_cup::SuperCups;
+use openswos_competition::super_cup::{SuperCups, TieKind};
 use openswos_competition::world_playoff::{LevelNames, StageTitles, TitlesRead};
 use openswos_world::{NoSetting, REPLACEMENTS_SETTING, World};
 
@@ -193,8 +193,10 @@ fn titles_read<'a>(state: &'a CareerState, world: &'a World) -> TitlesRead<'a> {
 /// filled: their globals are none the record changes ([`WorldComponents::record_facts`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RecordFacts {
-    /// The club won its league's Super Cup this season, the UEFA one.
-    pub super_cups_won: [bool; 2],
+    /// The club won its league's Super Cup this season.
+    pub national_super_cup_won: bool,
+    /// It won the UEFA one.
+    pub uefa_super_cup_won: bool,
     /// It won a title of its league after the league.
     pub title_won: bool,
     /// The European cups play league phases.
@@ -204,8 +206,11 @@ pub struct RecordFacts {
 }
 
 impl RecordComponents for RecordFacts {
-    fn super_cup_won(&self, uefa: bool) -> bool {
-        self.super_cups_won[usize::from(uefa)]
+    fn super_cup_won(&self, cup: TieKind) -> bool {
+        match cup {
+            TieKind::National => self.national_super_cup_won,
+            TieKind::Uefa => self.uefa_super_cup_won,
+        }
     }
 
     fn title_won(&self) -> bool {
@@ -222,15 +227,15 @@ impl RecordComponents for RecordFacts {
 }
 
 /// The season record's line of the Super Cup the career club won this season in `world`, the
-/// UEFA one (`uefa`) or its league's, none (`SuperCup_RecordLine`).
-fn super_cup_line<'a>(world: &'a World, state: &CareerState, uefa: bool) -> Option<&'a str> {
+/// UEFA one or its league's (`cup`), none (`SuperCup_RecordLine`).
+fn super_cup_line<'a>(world: &'a World, state: &CareerState, cup: TieKind) -> Option<&'a str> {
     let cups = SuperCups {
         data: world.super_cups()?,
     };
     cups.record_line(
         &state.world.slot_cups.super_cup,
         state.world.cups.seasons,
-        uefa,
+        cup,
     )
 }
 
@@ -240,7 +245,8 @@ impl<X> WorldComponents<'_, X> {
     pub(crate) fn record_facts(&self, state: &CareerState) -> RecordFacts {
         let world = self.world;
         RecordFacts {
-            super_cups_won: [false, true].map(|uefa| super_cup_line(world, state, uefa).is_some()),
+            national_super_cup_won: super_cup_line(world, state, TieKind::National).is_some(),
+            uefa_super_cup_won: super_cup_line(world, state, TieKind::Uefa).is_some(),
             title_won: state.world.play_off.title_won(&titles_read(state, world)),
             league_phases: world.league_phases().format(0).is_some(),
             conti_trophy_bit: world.continental_cups().and_then(|cups| {
@@ -262,7 +268,8 @@ impl<X> FlowComponents for WorldComponents<'_, X> {
             return Ok(());
         }
         let world = self.world;
-        let super_cups = [false, true].map(|uefa| super_cup_line(world, state, uefa));
+        let super_cups =
+            [TieKind::National, TieKind::Uefa].map(|cup| super_cup_line(world, state, cup));
         let (play_off, titles) = (state.world.play_off.clone(), state.world.stage_titles);
         let read = read_with(state, world, &titles);
         let lines = play_off.record_lines(&read, super_cups);
@@ -520,12 +527,13 @@ mod tests {
         };
         assert_eq!(components.record_facts(&state), RecordFacts::default());
         let facts = RecordFacts {
-            super_cups_won: [false, true],
+            national_super_cup_won: false,
+            uefa_super_cup_won: true,
             title_won: true,
             league_phases: true,
             conti_trophy_bit: Some(3),
         };
-        assert!(!facts.super_cup_won(false) && facts.super_cup_won(true));
+        assert!(!facts.super_cup_won(TieKind::National) && facts.super_cup_won(TieKind::Uefa));
         assert!(facts.title_won() && facts.league_phases());
         assert_eq!(facts.conti_trophy_bit(), Some(3));
     }

@@ -106,7 +106,7 @@ proptest! {
         state.bench.showing_user_stats = u16::from(stats);
         state.replay.play_highlight_flag = u16::from(highlights);
         state.bench.in_substitutes_menu = u16::from(in_menu);
-        state.replay.replay_state = u16::from(replay);
+        state.replay.replay_state = u16::from(replay).into();
         state.flow.game_state = u16::from(game_state);
         state.flow.game_state_pl = if in_play { PlayState::InProgress.word() } else { PlayState::Stopped.word() };
         state.flow.fade_state = u16::from(fade);

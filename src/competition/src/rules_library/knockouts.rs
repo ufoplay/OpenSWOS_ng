@@ -71,20 +71,6 @@ const DRAWN_POT: u8 = 8;
 /// The bits under a flag's high bit (a round's host, a group's meetings, a draw's count).
 const LOW_BITS: u8 = 0x7F;
 
-/// The play-off kinds: promotion, play-out, title, continental, promedio, stage title (2 and 3,
-/// placement and the next season's supercup, the season end does not play).
-const PROMOTION: u8 = 1;
-/// See [`PROMOTION`].
-const PLAY_OUT: u8 = 4;
-/// See [`PROMOTION`].
-const TITLE: u8 = 5;
-/// See [`PROMOTION`].
-const CONTINENTAL: u8 = 6;
-/// See [`PROMOTION`].
-const PROMEDIO: u8 = 7;
-/// See [`PROMOTION`].
-const STAGE: u8 = 8;
-
 /// A play-off's flags: the better record hosts (`by_rec`); the next season's supercup, not
 /// played now (`PO_SUPER`).
 const BY_RECORD: u8 = 2;

@@ -315,6 +315,7 @@ mod tests {
     use crate::fade::FADE_SENTINEL;
     use crate::input::Controls;
     use crate::portable::{Pointer, RingByte};
+    use crate::state::ReplayState;
 
     /// No player's input.
     const IDLE: [PlayerInput; 2] = [PlayerInput {
@@ -475,7 +476,7 @@ mod tests {
             game.step(IDLE).expect("stepped");
         }
         game.state.highlights.current_goal_ptr = Pointer::To(RingByte(0));
-        game.state.replay.replay_state = 1;
+        game.state.replay.replay_state = ReplayState::Started;
         game.state.flow.fade_state = 1;
         game
     }
@@ -493,7 +494,7 @@ mod tests {
             FrameResult::InstantReplay
         );
         assert_eq!(game.state.flow.fire_blocked, 1);
-        assert_eq!(game.state.replay.replay_state, 0);
+        assert_eq!(game.state.replay.replay_state, ReplayState::None);
     }
 
     #[test]
@@ -509,7 +510,8 @@ mod tests {
         );
         assert_eq!(game.state.flow.fade_state, 0);
         assert_eq!(
-            game.state.replay.replay_state, 0,
+            game.state.replay.replay_state,
+            ReplayState::None,
             "played to the ring's end"
         );
         assert_eq!(

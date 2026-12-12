@@ -16,6 +16,9 @@
 //! `Conti_TieDecided`, `UefaPrize_CupWon`): they join with World 2026-27's components (M5 #9),
 //! and a classic world's European cups (`WorldEurope_RoundPlayed`) with Europe 1984-85 (D10).
 
+use std::cmp::Ordering;
+
+use super::TWO_LEGS;
 use super::hooks::{CupHooks, DecidedTie, TieSide};
 use crate::codes::Groups;
 use openswos_rng::Rng;
@@ -30,9 +33,6 @@ use crate::running::{CUP_ROUND_PENALTIES, IMAGE_LEN, RunningCompetition, TeamByt
 use crate::start::LoadedTeam;
 use crate::table::Score;
 use crate::tournament::{STAGES, TournamentState};
-
-/// The legs code of a round played home and away (`roundLegs`, `roundFormat`).
-const TWO_LEGS: u16 = 2;
 
 /// A rule's code for "on" (extra time, penalties): 1. A code of 2 is on only in a replay.
 const ON: u16 = 1;
@@ -96,6 +96,17 @@ impl ResultFlags {
     pub const REPLAY: u8 = 0x40;
     /// Played.
     pub const PLAYED: u8 = 0x80;
+
+    /// The flags of a match of `goals` that stands on its own: played, and decided unless level.
+    #[must_use]
+    pub fn of_match([home, away]: [u8; 2]) -> u8 {
+        Self::PLAYED
+            | match home.cmp(&away) {
+                Ordering::Equal => 0,
+                Ordering::Greater => Self::DECIDED,
+                Ordering::Less => Self::DECIDED | Self::AWAY_WON,
+            }
+    }
 }
 
 /// A match's result as the bracket keeps it (upstream's packed words): each pair of goals the
@@ -1010,8 +1021,9 @@ fn advance_winners(competition: &mut RunningCompetition) -> Result<(), CupPlayEr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cup::fixture::{ONE_LEG, REPLAYED, TWO_LEGGED, started, teams};
+    use crate::cup::fixture::{ONE_LEG, REPLAYED, started, teams};
     use crate::cup::{NoComponents, hooks};
+    use crate::round_rules::TWO_LEGS_EXTRA_TIME;
 
     /// A match's normal time, extra time and penalties, each the home side's and the away
     /// side's.
@@ -1270,7 +1282,7 @@ mod tests {
 
     #[test]
     fn a_return_leg_goes_by_aggregate_then_away_goals() {
-        let mut competition = started(4, [TWO_LEGGED, ONE_LEG, 0, 0, 0, 0]);
+        let mut competition = started(4, [TWO_LEGS_EXTRA_TIME, ONE_LEG, 0, 0, 0, 0]);
         competition.set_competition_format(1);
         // 2-1 here after 0-1 there: level at 2-2, the away side's one goal here against the
         // home side's none there.
@@ -1337,7 +1349,7 @@ mod tests {
 
     #[test]
     fn the_world_s_components_hear_each_tie_decided_and_the_next_round() {
-        let mut competition = started(4, [TWO_LEGGED, ONE_LEG, 0, 0, 0, 0]);
+        let mut competition = started(4, [TWO_LEGS_EXTRA_TIME, ONE_LEG, 0, 0, 0, 0]);
         // The first legs won at home, the second legs drawn, the final won at home.
         let mut script = Script::of(&[
             ((1, 0), (0, 0), (0, 0)),
@@ -1381,7 +1393,7 @@ mod tests {
 
     #[test]
     fn two_legged_ties_play_their_second_legs_the_other_way_round() {
-        let mut competition = started(4, [TWO_LEGGED, ONE_LEG, 0, 0, 0, 0]);
+        let mut competition = started(4, [TWO_LEGS_EXTRA_TIME, ONE_LEG, 0, 0, 0, 0]);
         let mut script = Script::of(&[((1, 0), (0, 0), (0, 0))]);
         let mut tournament = TournamentState::default();
         let mut rng = Rng::default();

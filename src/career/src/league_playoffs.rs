@@ -9,6 +9,7 @@
 //! animation).
 
 use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
+use openswos_sim::record_number;
 
 use super::european_entries::{Entrants, PRIMARY};
 use super::state::CareerState;
@@ -39,15 +40,10 @@ pub struct LeaguePlayoffs {
     pub stage_titles: StageTitles,
 }
 
-/// A record's team word (`{countryNumber, teamOrdinal}`).
-fn word(record: &[u8; RECORD_LEN]) -> u16 {
-    u16::from_be_bytes([record[0], record[1]])
-}
-
 /// The title play-offs' champions first in the league's qualified teams (`gp_champ`): each in
 /// `champions`' order, found among the grid's records, moved first and the records above it
 /// one place down; one outside it from the career's cache (`CareerTeams_FindInCache`, its record
-/// of the champion's word), the ninth out; none of the cache's stays where it is.
+/// of the champion's record_number), the ninth out; none of the cache's stays where it is.
 pub fn champions_first(
     entrants: &mut Entrants,
     champions: &[u16],
@@ -59,7 +55,7 @@ pub fn champions_first(
             .records
             .iter()
             .take(PRIMARY)
-            .position(|record| word(record) == champion);
+            .position(|record| record_number(record) == champion);
         let (from, record, number) = match found {
             Some(0) => continue,
             Some(at) => (at, entrants.records[at], entrants.primary[at]),
@@ -67,7 +63,7 @@ pub fn champions_first(
                 let Some(record) = state
                     .cached_team(champion, auto_advance)
                     .and_then(|held| state.held_record(held))
-                    .filter(|record| word(record) == champion)
+                    .filter(|record| record_number(record) == champion)
                 else {
                     continue;
                 };
@@ -349,10 +345,14 @@ mod tests {
         let mut entrants = entrants();
         let state = blank();
         champions_first(&mut entrants, &[0x0104], &state, false);
-        let words: Vec<u16> = entrants.records[..4].iter().map(word).collect();
+        let words: Vec<u16> = entrants.records[..4].iter().map(record_number).collect();
         assert_eq!(words, [0x0104, 0x0101, 0x0102, 0x0103]);
         assert_eq!(entrants.primary[..4], [0x0104, 0x0101, 0x0102, 0x0103]);
-        assert_eq!(word(&entrants.records[4]), 0x0105, "below it unmoved");
+        assert_eq!(
+            record_number(entrants.records[4]),
+            0x0105,
+            "below it unmoved"
+        );
         let before = entrants.clone();
         champions_first(&mut entrants, &[0x0104], &state, false);
         assert_eq!(entrants, before, "the first stays");
@@ -367,8 +367,12 @@ mod tests {
         champions_first(&mut entrants, &[0x0202], &state, false);
         assert_eq!(entrants.records[0], record(0x0202, 0x77));
         assert_eq!(entrants.primary[0], 0x0202);
-        assert_eq!(word(&entrants.records[8]), 0x0108, "the ninth out");
-        assert_eq!(word(&entrants.records[9]), 0x010A, "past the nine unmoved");
+        assert_eq!(record_number(entrants.records[8]), 0x0108, "the ninth out");
+        assert_eq!(
+            record_number(entrants.records[9]),
+            0x010A,
+            "past the nine unmoved"
+        );
         let before = entrants.clone();
         champions_first(&mut entrants, &[0x0303], &state, false);
         assert_eq!(entrants, before, "none of the cache's");

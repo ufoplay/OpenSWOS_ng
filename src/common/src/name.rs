@@ -176,6 +176,12 @@ impl<'de, const N: usize> Deserialize<'de> for FixedName<N> {
     }
 }
 
+/// `name` as upstream's C string reads it: up to its first 0 byte.
+#[must_use]
+pub fn until_nul(name: &[u8]) -> &[u8] {
+    name.split(|&byte| byte == 0).next().unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,5 +309,12 @@ mod tests {
             prop_assume!(field.is_canonical());
             prop_assert_eq!(TeamName::from_text(&field.text()), Ok(field));
         }
+    }
+
+    #[test]
+    fn a_c_string_ends_at_its_first_zero() {
+        assert_eq!(until_nul(b"AB\0C"), b"AB");
+        assert_eq!(until_nul(b"AB"), b"AB");
+        assert_eq!(until_nul(b""), b"");
     }
 }

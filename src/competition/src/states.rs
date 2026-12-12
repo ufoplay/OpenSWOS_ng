@@ -14,6 +14,7 @@ mod stages;
 
 pub use stages::{ContestError, ContestHost, ContestLists, ContestWorld, MERIT, ROUND_LIST};
 
+use crate::codes::FileRun;
 use openswos_world_rules_resource::{StateCountry, TeamPool};
 
 use crate::team_pool::{POOL_SLOTS, Refresh, TeamPools};
@@ -57,7 +58,7 @@ const WORD_FILE: u16 = 0xFF;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PoolsState {
     /// Each file's start: 0 none yet, 1 its pools' first order set, 2 run (`init`).
-    pub started: [u8; FILES],
+    pub started: [FileRun; FILES],
     /// Each pool's queue's length (`qn`).
     pub queued: [u8; POOLS],
     /// The queues (`q`): a pool club's entry 256 + its index, a league club waiting
@@ -72,7 +73,7 @@ pub struct PoolsState {
 impl Default for PoolsState {
     fn default() -> Self {
         Self {
-            started: [0; FILES],
+            started: [FileRun::None; FILES],
             queued: [0; POOLS],
             queues: [0; QUEUE],
             overrides: [[0; ENTRIES]; POOLS],

@@ -11,9 +11,10 @@
 //! with M5 #9b3.
 
 use openswos_competitions_json_resource::CompetitionType;
+use openswos_math::walked;
 use openswos_world_rules_resource::{PointsRule, SplitPair, SplitStage};
 
-use super::super::play::{CAREER_CLUB, PlayError, ROW_BYTES, entry_row, sort_split_table, walked};
+use super::super::play::{CAREER_CLUB, PlayError, ROW_BYTES, entry_row, sort_split_table};
 use super::calendar::{SplitDays, days};
 use super::zones::ZonePlace;
 use super::{SPLIT_CLUBS, SPLIT_MAGIC, Split};

@@ -6,6 +6,8 @@
 //! `gp_perm_c`): the engine plays the cup, the contest says who wins a level tie, follows its
 //! decided ties and lays each next round's grid out (its real ties, the byes, the fillers).
 
+use crate::codes::TWO_LEGS;
+use crate::round_rules::RoundWords;
 use openswos_world_rules_resource::PlayoffContests;
 
 use super::StageKnockout;
@@ -14,7 +16,7 @@ use super::spec::{first_tie, round_ties, rounds};
 use super::state::{ContestKind, ENTRANTS, Entrant, NO_ENTRANT, PlayoffState, StageTitles};
 use crate::cup::{TieSide, round_name};
 use crate::league_playoffs::PlayoffRules;
-use crate::rules_library::{RulesError, spec_at};
+use crate::rules_library::{RulesError, below, spec_at};
 use crate::running::RunningCompetition;
 
 /// A team not among the entrants (`prio_of`'s 0xFF): an entrant of that priority neither.
@@ -46,18 +48,6 @@ const NIBBLE: u8 = 0x0F;
 
 /// A nibble's bits.
 const NIBBLE_BITS: u32 = 4;
-
-/// A round's rule byte's fields: its legs (bits 7-6), extra time (5-4), penalties (3-2).
-const LEGS_SHIFT: u32 = 6;
-/// See [`LEGS_SHIFT`].
-const EXTRA_TIME_SHIFT: u32 = 4;
-/// See [`LEGS_SHIFT`].
-const PENALTIES_SHIFT: u32 = 2;
-/// See [`LEGS_SHIFT`].
-const RULE_FIELD: u8 = 3;
-
-/// A round of two legs (`roundLegs` 2, a spec round's legs byte 2).
-const TWO_LEGS: u8 = 2;
 
 /// The engine's grid's ties at most (`teamGridPairings[64]`, the halving bracket's widest).
 const GRID_TIES: i32 = 32;
@@ -105,13 +95,6 @@ const LOT: u16 = 37;
 /// The seed's multiplier over the entrants' team words (`c_next_round`).
 const SEED_MULTIPLIER: u32 = 31;
 
-/// The draw's generator (`c_below`: an LCG).
-const LCG_MULTIPLIER: u32 = 1_103_515_245;
-/// See [`LCG_MULTIPLIER`].
-const LCG_INCREMENT: u32 = 12_345;
-/// See [`LCG_MULTIPLIER`]: its draw's bits.
-const LCG_SHIFT: u32 = 16;
-
 /// The upper tier's play-off: its first round's winners (entrants 0 or 1 W(5v8), 2 or 3 W(6v7)),
 /// the 3rd and the 4th.
 const UPPER_FIVE_EIGHT_LAST: u8 = 1;
@@ -128,9 +111,6 @@ const UPPER_FINAL: usize = 2;
 
 /// The upper tier's play-off's first round's real ties (the 3rd's and 4th's byes not played).
 const UPPER_FIRST_TIES: i16 = 2;
-
-/// The engine's round a group's placement play-off's final is (its second).
-const PLACEMENT_TWO_LEGS: u8 = 2;
 
 /// What the contest's play reads besides its state: the world's contests' competition ids and
 /// the upper tier's first round's name, the contest's play-off (its bytes `k_spec`, its game
@@ -636,13 +616,10 @@ impl PlayoffState {
             seed.wrapping_mul(SEED_MULTIPLIER)
                 .wrapping_add(u32::from(self.entrant_or_default(entrant).team))
         });
-        let mut below = |n: u32| {
-            rng = rng.wrapping_mul(LCG_MULTIPLIER).wrapping_add(LCG_INCREMENT);
-            usize::try_from(((rng >> LCG_SHIFT).wrapping_mul(n)) >> LCG_SHIFT).expect("a few")
-        };
         let mut shuffle = |clubs: &mut [u8]| {
             for at in (1..clubs.len()).rev() {
-                let with = below(u32::try_from(at + 1).expect("a few"));
+                let left = u32::try_from(at + 1).expect("a few");
+                let with = usize::try_from(below(&mut rng, left)).expect("a few");
                 clubs.swap(at, with);
             }
         };
@@ -779,7 +756,7 @@ impl PlayoffState {
                     } else {
                         (b, a)
                     };
-                let two_legs = self.final_rules >> LEGS_SHIFT == PLACEMENT_TWO_LEGS;
+                let two_legs = RoundWords::from(self.final_rules).legs == u16::from(TWO_LEGS);
                 let (home, away) = if two_legs {
                     (worse, better)
                 } else {
@@ -832,15 +809,13 @@ impl PlayoffState {
                 competition.set_grid_pairing(0, home);
                 competition.set_grid_pairing(1, away);
                 self.penalties = u8::from(x.points == y.points);
-                set_round_rules(
-                    competition,
-                    UPPER_FINAL,
-                    (
-                        u16::from(TWO_LEGS),
-                        u16::from(self.penalties),
-                        u16::from(self.penalties),
-                    ),
-                );
+                let level = u16::from(self.penalties);
+                let rules = RoundWords {
+                    legs: u16::from(TWO_LEGS),
+                    extra_time: level,
+                    penalties: level,
+                };
+                competition.set_cup_round_rules(UPPER_FINAL, rules);
             }
             _ => {}
         }
@@ -942,16 +917,8 @@ impl PlayoffState {
                 let Some((_, rule)) = game_rule(spec, round) else {
                     return changed;
                 };
-                let field = |shift: u32| u16::from((rule >> shift) & RULE_FIELD);
-                set_round_rules(
-                    competition,
-                    usize::try_from(current + 1).unwrap_or(0),
-                    (
-                        field(LEGS_SHIFT),
-                        field(EXTRA_TIME_SHIFT),
-                        field(PENALTIES_SHIFT),
-                    ),
-                );
+                let next = usize::try_from(current + 1).unwrap_or(0);
+                competition.set_cup_round_rules(next, rule.into());
                 self.lay_out_game(competition, spec, current + 1, round, pairs);
             }
             Some(_) => {
@@ -1018,18 +985,6 @@ impl PlayoffState {
         }
         labels
     }
-}
-
-/// Round `round`'s rules in the competition (`round_rules`: a Playoffs record carries two
-/// rounds'): its legs (0 single, 2 two), extra time, penalties (1 on).
-fn set_round_rules(
-    competition: &mut RunningCompetition,
-    round: usize,
-    (legs, extra_time, penalties): (u16, u16, u16),
-) {
-    competition.set_cup_round_legs(round, legs);
-    competition.set_cup_round_extra_time(round, extra_time);
-    competition.set_cup_round_penalties(round, penalties);
 }
 
 #[cfg(test)]

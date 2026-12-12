@@ -16,6 +16,7 @@
 //! position masks, the candidates' buffer) and counts its draws (`_offerSearchRetryCount`,
 //! `_homeMarketRandomPickRetries`), which none of these units reads again: not kept.
 
+use openswos_sim::record_number;
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
@@ -318,7 +319,7 @@ pub fn create_offer<F: Fn(u8, u8) -> bool>(
     let drawn = usize::from(scaled_word(rng.rand2(), low_word(count)));
     let index = usize::from(*candidates.get(drawn).ok_or(OfferError::Candidate(drawn))?);
     let record = *pool.get(index).ok_or(OfferError::Candidate(index))?;
-    let team = u16::from_be_bytes([record[0], record[1]]);
+    let team = record_number(record);
     let primary = u8::try_from(slot).expect("a record");
     if !unique(state, team, primary)? {
         return Ok(false);
@@ -460,9 +461,7 @@ fn eligible(
     price: u8,
     (club, outside_league): (u16, &impl Fn(u8, u8) -> bool),
 ) -> bool {
-    if u16::from_be_bytes([record[0], record[1]]) == club
-        || outside_league(record[0], record[team_at::LEAGUE])
-    {
+    if record_number(record) == club || outside_league(record[0], record[team_at::LEAGUE]) {
         return false;
     }
     let team = MatchTeam::selected(record);
@@ -493,7 +492,7 @@ fn domestic_eligible<F: Fn(u8, u8) -> bool>(
         return true;
     }
     if world.params.unsigned(UnsignedKnob::DomesticBuyerMode) != 1
-        || u16::from_be_bytes([record[0], record[1]]) == club
+        || record_number(record) == club
         || (world.outside_league)(record[0], record[team_at::LEAGUE])
     {
         return false;

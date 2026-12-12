@@ -15,11 +15,8 @@ use super::super::animated_patterns::{
 use super::super::camera::{PITCH_HEIGHT, PITCH_WIDTH, SCREEN_PAN, set_camera_coordinates};
 use super::super::portable::{Pointer, RingByte};
 use super::super::rules::{MatchRules, SimView};
-use super::super::state::MatchState;
-use super::{
-    END_OF_FRAME, FRAME_LONG_BIT, LONG, REPLAY_PAUSED, REPLAY_RUNNING, REPLAY_STARTED, Ring,
-    RingError, byte, read,
-};
+use super::super::state::{MatchState, ReplayState};
+use super::{END_OF_FRAME, FRAME_LONG_BIT, LONG, Ring, RingError, byte, read};
 
 /// The vertical blanks a running replay waits more each frame (its slow motion).
 const SLOWED_BLANKS: u8 = 2;
@@ -59,8 +56,8 @@ pub(crate) fn draw_replay_frame(
         return Err(ReplayError::HighlightsFlag);
     }
     let mut at = byte(state.highlights.current_goal_ptr)?;
-    if state.replay.replay_state == REPLAY_STARTED {
-        state.replay.replay_state = REPLAY_PAUSED;
+    if state.replay.replay_state == ReplayState::Started {
+        state.replay.replay_state = ReplayState::Paused;
         let camera = &state.camera;
         *saved = SavedCamera(camera.camera_x.whole(), camera.camera_y.whole());
         let first = long(state, at)? & !FRAME_LONG_BIT;
@@ -88,7 +85,7 @@ pub(crate) fn draw_replay_frame(
         entry = long(state, at)?;
         at = at.wrapping_add(LONG);
         if entry == END_OF_FRAME {
-            state.replay.replay_state = 0;
+            state.replay.replay_state = ReplayState::None;
             return Ok(0);
         }
         sprite = entry & FRAME_LONG_BIT == 0;
@@ -99,7 +96,7 @@ pub(crate) fn draw_replay_frame(
         entry = long(state, at)?;
         at = at.wrapping_add(LONG);
         if entry == END_OF_FRAME {
-            state.replay.replay_state = 0;
+            state.replay.replay_state = ReplayState::None;
             return Ok(0);
         }
         sprite = entry & FRAME_LONG_BIT == 0;
@@ -109,7 +106,7 @@ pub(crate) fn draw_replay_frame(
     let back = if back < ring.base { ring.next } else { back };
     state.highlights.current_goal_ptr = Pointer::To(RingByte(back));
     Ok(
-        if state.replay.replay_state == REPLAY_RUNNING && state.replay.paused == 0 {
+        if state.replay.replay_state == ReplayState::Running && state.replay.paused == 0 {
             SLOWED_BLANKS
         } else {
             0
@@ -124,7 +121,7 @@ pub(crate) fn restore_camera_position(
     rules: &MatchRules,
     saved: SavedCamera,
 ) {
-    state.replay.replay_state = 0;
+    state.replay.replay_state = ReplayState::None;
     reset_animated_patterns_for_both_teams(state, rules);
     update_camera(state, saved.0, saved.1);
 }
@@ -223,7 +220,7 @@ mod tests {
         save_coordinates(&mut state, Record::FrameEnd).expect("recorded");
         state.animation.anim_patterns_state = 0;
         state.highlights.current_goal_ptr = Pointer::To(RingByte(0));
-        state.replay.replay_state = REPLAY_STARTED;
+        state.replay.replay_state = ReplayState::Started;
         state.camera.camera_x = state.camera.camera_x.with_whole(5);
         state.camera.camera_y = state.camera.camera_y.with_whole(6);
         state
@@ -242,9 +239,9 @@ mod tests {
         assert_eq!(saved, SavedCamera(5, 6));
         assert_eq!(camera(&state), (100, 200));
         assert_eq!(state.animation.anim_patterns_state, 1);
-        assert_eq!(state.replay.replay_state, REPLAY_PAUSED);
+        assert_eq!(state.replay.replay_state, ReplayState::Paused);
         assert_eq!(state.highlights.current_goal_ptr, Pointer::To(RingByte(16)));
-        state.replay.replay_state = REPLAY_RUNNING;
+        state.replay.replay_state = ReplayState::Running;
         assert_eq!(
             draw_replay_frame(&mut state, &rules, &mut saved),
             Ok(0),
@@ -252,7 +249,7 @@ mod tests {
         );
         assert_eq!(camera(&state), (110, 210));
         assert_eq!(state.animation.anim_patterns_state, 2);
-        assert_eq!(state.replay.replay_state, 0);
+        assert_eq!(state.replay.replay_state, ReplayState::None);
         restore_camera_position(&mut state, &rules, saved);
         assert_eq!(camera(&state), (5, 6));
         assert_eq!(state.camera.camera_coordinates_valid, 1);
@@ -276,7 +273,7 @@ mod tests {
         for (at, long) in longs {
             highlights.goal_base[at..at + 4].copy_from_slice(&long.to_be_bytes());
         }
-        state.replay.replay_state = REPLAY_PAUSED;
+        state.replay.replay_state = ReplayState::Paused;
         let mut saved = SavedCamera::default();
         assert_eq!(
             draw_replay_frame(&mut state, &MatchRules::default(), &mut saved),
@@ -284,7 +281,11 @@ mod tests {
         );
         assert_eq!(camera(&state), (100, 200));
         assert_eq!(state.animation.anim_patterns_state, 7);
-        assert_eq!(state.replay.replay_state, 0, "the ring's end");
+        assert_eq!(
+            state.replay.replay_state,
+            ReplayState::None,
+            "the ring's end"
+        );
         // Sprites to the ring's last long: the next frame's marker found at its base.
         let longs: [(usize, u32); 6] = [
             (0, FRAME_LONG_BIT | 100 << 16 | 200),
@@ -298,13 +299,13 @@ mod tests {
             state.highlights.goal_base[at..at + 4].copy_from_slice(&long.to_be_bytes());
         }
         state.highlights.current_goal_ptr = Pointer::To(RingByte(0));
-        state.replay.replay_state = REPLAY_PAUSED;
+        state.replay.replay_state = ReplayState::Paused;
         assert_eq!(
             draw_replay_frame(&mut state, &MatchRules::default(), &mut saved),
             Ok(0)
         );
         assert_eq!(state.highlights.current_goal_ptr, Pointer::To(RingByte(0)));
-        assert_eq!(state.replay.replay_state, REPLAY_PAUSED, "not ended");
+        assert_eq!(state.replay.replay_state, ReplayState::Paused, "not ended");
     }
 
     #[test]
@@ -319,11 +320,11 @@ mod tests {
             state.camera.camera_coordinates_valid, 1,
             "the view moved to the frame's"
         );
-        state.replay.replay_state = REPLAY_RUNNING;
+        state.replay.replay_state = ReplayState::Running;
         state.camera.camera_coordinates_valid = 0;
         state.animation.animated_patterns = [0; crate::state::ANIMATED_PATTERNS_LEN];
         restore_camera_position(&mut state, &rules, saved);
-        assert_eq!(state.replay.replay_state, 0);
+        assert_eq!(state.replay.replay_state, ReplayState::None);
         assert_eq!(camera(&state), (5, 6));
         assert_eq!(state.camera.camera_coordinates_valid, 1);
         assert!(
@@ -343,7 +344,7 @@ mod tests {
         let mut saved = SavedCamera::default();
         draw_replay_frame(&mut state, &rules, &mut saved).expect("played");
         state.highlights.current_goal_ptr = Pointer::To(RingByte(0));
-        state.replay.replay_state = REPLAY_RUNNING;
+        state.replay.replay_state = ReplayState::Running;
         assert_eq!(draw_replay_frame(&mut state, &rules, &mut saved), Ok(2));
         state.highlights.current_goal_ptr = Pointer::To(RingByte(0));
         state.replay.paused = 1;

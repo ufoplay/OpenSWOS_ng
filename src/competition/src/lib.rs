@@ -21,6 +21,7 @@ pub mod national_cups;
 pub mod place;
 pub mod refs;
 pub mod results;
+pub mod round_rules;
 pub mod rules_library;
 pub mod running;
 pub mod schedule;

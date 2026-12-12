@@ -693,6 +693,7 @@ pub(super) mod tests {
     use crate::auto_advance::tests::{HomeWins, started};
     use crate::calendar::NoCalendarComponents;
     use crate::finances::NoWorldMoney;
+    use crate::match_day::FixtureView;
     use crate::match_day::slot::tests::{
         Counted, LEAGUE_DAYS, LEAGUE_SELECTED, career_of, flags, games, on_day,
     };
@@ -741,7 +742,7 @@ pub(super) mod tests {
         fn league(&mut self, menu: &LeagueMenu, _: &RunningCompetition) -> LeagueCommand {
             if menu.all_played() {
                 LeagueCommand::Exit
-            } else if menu.view_mode() != FIXTURE_VIEW {
+            } else if menu.view_mode() != FixtureView::Fixture {
                 LeagueCommand::NextMatch
             } else {
                 LeagueCommand::Result { entry: RESULT }
@@ -776,10 +777,7 @@ pub(super) mod tests {
         }
     }
 
-    /// A league's fixtures' view of its next fixture; RESULT's ordinal.
-    const FIXTURE_VIEW: i16 = 1;
-
-    /// See [`FIXTURE_VIEW`].
+    /// RESULT's ordinal.
     const RESULT: u16 = 5;
 
     /// The club's unavailable players' list's bytes (4 entries of 4).

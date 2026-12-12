@@ -33,7 +33,8 @@ use super::ball_possession::PossessionError;
 use super::game_types::{GameState, PlayState, PlayerState};
 use super::goalkeeper::KeeperError;
 use super::headers::HeaderError;
-use super::player_anim::AnimError;
+use super::ids::AnimTable;
+use super::player_anim::{AnimError, set_player_animation_table};
 use super::player_positioning::{PositioningError, TacticsTable};
 use super::portable::{Pointer, TeamSide};
 use super::records::TeamInfo;
@@ -191,6 +192,33 @@ struct Frame<'a> {
 }
 
 impl Frame<'_> {
+    /// The player standing again.
+    fn stand(&mut self) -> Result<(), PlayersError> {
+        self.state.sprites[self.player].player_state = u8::from(PlayerState::Normal);
+        set_player_animation_table(self.state, AnimTable::PlayerNormalStanding, self.player)?;
+        Ok(())
+    }
+
+    /// The player's down timer, counted: whether it ran out.
+    fn count_down(&mut self) -> bool {
+        let sprite = &mut self.state.sprites[self.player];
+        sprite.player_down_timer = sprite.player_down_timer.wrapping_sub(1);
+        sprite.player_down_timer == 0
+    }
+
+    /// The player's ball distance, unsigned.
+    fn distance(&self) -> u32 {
+        self.state.sprites[self.player]
+            .ball_distance
+            .cast_unsigned()
+    }
+
+    /// The player's whole place.
+    fn place(&self) -> (i16, i16) {
+        let sprite = &self.state.sprites[self.player];
+        (sprite.x.whole(), sprite.y.whole())
+    }
+
     /// The team's match info.
     fn info(&self) -> &TeamInfo {
         self.state.teams.info(self.team)
@@ -239,16 +267,6 @@ fn shot_chance(
         Pointer::To(table) => table.words().ok_or(PlayersError::NoTeam),
         Pointer::Null | Pointer::Sentinel => Err(PlayersError::NoTeam),
     }
-}
-
-/// Whether the ball is in play (`_gameStatePl == ST_GAME_IN_PROGRESS`).
-fn in_play(state: &MatchState) -> bool {
-    PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress)
-}
-
-/// The game's state, none for a code of no state.
-fn game_state(state: &MatchState) -> Option<GameState> {
-    GameState::of_word(state.flow.game_state)
 }
 
 /// The word of the game's state `state`.
@@ -448,7 +466,7 @@ fn preamble(state: &mut MatchState, team: TeamSide) -> Result<(), PlayersError> 
             book.ball_in_goalkeeper_area = 1;
         }
     }
-    if in_play(state)
+    if state.in_play()
         && state.flow.goal_out != 0
         && state.ball.ball_in_upper_penalty_area == 0
         && state.ball.ball_in_lower_penalty_area == 0
@@ -600,7 +618,7 @@ fn after_the_players(
     prev_last_player: Pointer<SpriteId>,
     prev_last_team: Pointer<TeamSide>,
 ) {
-    if !in_play(state) && game_state(state) != Some(GameState::KeeperHoldsBall) {
+    if !state.in_play() && state.game_state() != Some(GameState::KeeperHoldsBall) {
         return;
     }
     let last = state.ball.last_player_played;

@@ -7,7 +7,8 @@
 
 use openswos_career_save_resource::{StatePools, TeamPool};
 
-use super::LoadError;
+use super::{LoadError, prefix};
+use openswos_competition::codes::FileRun;
 use openswos_competition::states::StatesState;
 use openswos_competition::team_pool::{
     POOL_COUNTRIES, POOL_QUEUE, POOL_SLOTS, PoolState, TeamPools,
@@ -113,9 +114,9 @@ fn load_team_pool(saved: &TeamPool) -> PoolState {
 #[must_use]
 pub fn state_pools(states: &StatesState) -> Option<StatePools> {
     let pools = &states.pools;
-    (pools.started[0] != 0 || states.played.is_some()).then(|| StatePools {
+    (pools.started[0] != FileRun::None || states.played.is_some()).then(|| StatePools {
         seasons: states.seasons,
-        started: pools.started.to_vec(),
+        started: pools.started.map(u8::from).to_vec(),
         queued: pools.queued.to_vec(),
         queues: pools.queues.to_vec(),
         overrides: pools.overrides.to_vec(),
@@ -145,13 +146,6 @@ pub fn load_state_pools(saved: Option<&StatePools>) -> StatesState {
     states.seasons = saved.seasons;
     states.played = (saved.played_state != NOT_PLAYED).then_some(saved.played_state);
     states
-}
-
-/// `storage` from `saved`, as far as either reaches.
-fn prefix<T: Copy>(storage: &mut [T], saved: &[T]) {
-    for (value, &held) in storage.iter_mut().zip(saved) {
-        *value = held;
-    }
 }
 
 #[cfg(test)]
@@ -248,7 +242,7 @@ mod tests {
             Some(3)
         );
         states.played = None;
-        states.pools.started[0] = 1;
+        states.pools.started[0] = FileRun::Starting;
         states.pools.overrides[1][2] = 9;
         states.champions[12] = 77;
         states.seasons = 4;
@@ -273,7 +267,7 @@ mod tests {
             played_ranking: vec![7; RANKING_BYTES + 1],
         };
         let states = load_state_pools(Some(&saved));
-        assert_eq!(states.pools.started, [2; FILES]);
+        assert_eq!(states.pools.started, [FileRun::Run; FILES]);
         assert_eq!(states.pools.queued[..2], [3, 0]);
         assert_eq!(states.pools.overrides[POOLS - 1], [4; 16]);
         assert_eq!(states.champions, [6; STATES]);

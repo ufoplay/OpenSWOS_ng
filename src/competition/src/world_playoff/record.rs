@@ -12,20 +12,7 @@ use super::knockout::RESULT_WINNERS;
 use super::queries::spec_of;
 use super::state::{ContestKind, PlayoffState, STAGES, StageTitle, StageTitles};
 use crate::league_playoffs::PlayoffRules;
-
-/// A play-off's kind (its spec's first byte): a title play-off's (`SR_KIND_TITLE`), a place in
-/// Europe's (`SR_KIND_CONTINENTAL`), a promedio's (`SR_KIND_PROMEDIO`), a stage title's
-/// (`SR_KIND_STAGE`).
-const TITLE_KIND: u8 = 5;
-
-/// See [`TITLE_KIND`].
-const CONTINENTAL_KIND: u8 = 6;
-
-/// See [`TITLE_KIND`].
-const PROMEDIO_KIND: u8 = 7;
-
-/// See [`TITLE_KIND`].
-const STAGE_KIND: u8 = 8;
+use crate::rules_library::codes::PlayOffKind;
 
 /// A stage title's play-off's division in its stage's byte (`s[3] >> 2`).
 const DIVISION_SHIFT: u8 = 2;
@@ -104,8 +91,11 @@ fn name_of(rules: Option<&PlayoffRules>, play_off: i32, record: bool) -> Option<
 }
 
 /// A spec's kind and its stage title's byte (`s[0]`, `s[3]`), none for a spec too short.
-fn kind_and_stage(spec: &[u8]) -> (Option<u8>, Option<u8>) {
-    (spec.first().copied(), spec.get(STAGE_AT).copied())
+fn kind_and_stage(spec: &[u8]) -> (Option<PlayOffKind>, Option<u8>) {
+    (
+        spec.first().copied().map(PlayOffKind::from),
+        spec.get(STAGE_AT).copied(),
+    )
 }
 
 /// The lines in the record's order (`RL_ADD`): the won ones first, in turn, the rest after; at
@@ -176,7 +166,7 @@ impl PlayoffState {
             .then(|| self.spec_in(read.leagues))
             .flatten();
         let stage = spec.and_then(|spec| match kind_and_stage(spec) {
-            (Some(STAGE_KIND), Some(byte)) => Some(byte & STAGE_MASK),
+            (Some(PlayOffKind::Stage), Some(byte)) => Some(byte & STAGE_MASK),
             _ => None,
         });
         let mut wins = 0;
@@ -213,8 +203,10 @@ impl PlayoffState {
             return self.groups_won(read.club);
         }
         self.spec_in(read.leagues).is_some_and(|spec| {
-            matches!(kind_and_stage(spec).0, Some(TITLE_KIND | STAGE_KIND))
-                && self.club_result(spec, read.club) == RESULT_WINNERS
+            matches!(
+                kind_and_stage(spec).0,
+                Some(PlayOffKind::Title | PlayOffKind::Stage)
+            ) && self.club_result(spec, read.club) == RESULT_WINNERS
         })
     }
 
@@ -238,7 +230,7 @@ impl PlayoffState {
         let mut lines = Lines::default();
         let (mut stage, mut division) = (None, 0u8);
         if self.kind == Some(ContestKind::Spec)
-            && let Some((Some(STAGE_KIND), Some(byte))) = spec.map(kind_and_stage)
+            && let Some((Some(PlayOffKind::Stage), Some(byte))) = spec.map(kind_and_stage)
         {
             stage = Some(byte & STAGE_MASK);
             division = byte >> DIVISION_SHIFT;
@@ -256,7 +248,7 @@ impl PlayoffState {
                 let name = name_of(Some(rules), play_off, false);
                 if title.club_result == RESULT_WINNERS {
                     won[index] = Some(name);
-                    if let Some((Some(STAGE_KIND), Some(byte))) =
+                    if let Some((Some(PlayOffKind::Stage), Some(byte))) =
                         spec_of(leagues, rules.country().0, play_off).map(kind_and_stage)
                     {
                         division = byte >> DIVISION_SHIFT;
@@ -273,17 +265,19 @@ impl PlayoffState {
                 contest = Some((name_of(rules, play_off, true), RESULT_WINNERS));
             }
         } else if let Some(spec) = spec
-            && let kind @ Some(TITLE_KIND | STAGE_KIND) = kind_and_stage(spec).0
+            && let kind @ Some(PlayOffKind::Title | PlayOffKind::Stage) = kind_and_stage(spec).0
         {
             let result = self.club_result(spec, read.club);
             match stage.map(usize::from) {
                 Some(index)
-                    if result == RESULT_WINNERS && kind == Some(STAGE_KIND) && index < STAGES =>
+                    if result == RESULT_WINNERS
+                        && kind == Some(PlayOffKind::Stage)
+                        && index < STAGES =>
                 {
                     won[index] = Some(name_of(rules, play_off, false));
                 }
                 Some(_) | None if result != 0 => {
-                    let record = result == RESULT_WINNERS && kind == Some(TITLE_KIND);
+                    let record = result == RESULT_WINNERS && kind == Some(PlayOffKind::Title);
                     contest = Some((name_of(rules, play_off, record), result));
                 }
                 Some(_) | None => {}
@@ -338,8 +332,9 @@ pub fn is_title_line(leagues: &[PlayoffRules], country: u8, line: &[u8]) -> bool
         .enumerate()
         .any(|(index, texts)| {
             let play_off = i32::try_from(index).unwrap_or(i32::MAX);
-            let kind = spec_of(leagues, rules.country().0, play_off).and_then(|spec| spec.first());
-            if matches!(kind, Some(&(CONTINENTAL_KIND | PROMEDIO_KIND))) {
+            let kind = spec_of(leagues, rules.country().0, play_off)
+                .and_then(|spec| kind_and_stage(spec).0);
+            if matches!(kind, Some(PlayOffKind::Continental | PlayOffKind::Promedio)) {
                 return false;
             }
             texts
@@ -376,9 +371,6 @@ mod tests {
     /// The world's seasons ended.
     const SEASONS: u8 = 6;
 
-    /// A promotion play-off's kind.
-    const PROMOTION_KIND: u8 = 1;
-
     /// The tests' league's play-offs: Clausura (a stage title, stage 1 of division 2), MLS CUP
     /// (a title), a place in Europe, Apertura (stage 0 of division 2), a promotion.
     const CLAUSURA: u8 = 0;
@@ -394,8 +386,8 @@ mod tests {
 
     /// A play-off of `kind` and stage byte `stage`, of 4 entrants: semi-finals 0 v 3 and 1 v 2
     /// (ties 0 and 1), the final (tie 2); no closing 0.
-    fn play_off(kind: u8, stage: u8) -> Vec<u8> {
-        let mut bytes = vec![kind, 4, 2, stage, 0, 0];
+    fn play_off(kind: PlayOffKind, stage: u8) -> Vec<u8> {
+        let mut bytes = vec![kind.into(), 4, 2, stage, 0, 0];
         bytes.extend([0; 16]);
         bytes.extend([2, 1, 1, 0, 0, 0, 0, 3, 1, 2]);
         bytes.extend([1, 1, 1, 0, 0, 0, 0x80, 0x81]);
@@ -406,11 +398,11 @@ mod tests {
     /// own), the Apertura and Clausura won together's line, the Apertura alone's.
     fn leagues() -> Vec<PlayoffRules> {
         let spec = [
-            play_off(STAGE_KIND, 1 | 2 << DIVISION_SHIFT),
-            play_off(TITLE_KIND, 0),
-            play_off(CONTINENTAL_KIND, 0),
-            play_off(STAGE_KIND, 2 << DIVISION_SHIFT),
-            play_off(PROMOTION_KIND, 0),
+            play_off(PlayOffKind::Stage, 1 | 2 << DIVISION_SHIFT),
+            play_off(PlayOffKind::Title, 0),
+            play_off(PlayOffKind::Continental, 0),
+            play_off(PlayOffKind::Stage, 2 << DIVISION_SHIFT),
+            play_off(PlayOffKind::Promotion, 0),
             vec![0],
         ]
         .concat();

@@ -30,6 +30,7 @@ use openswos_core::competition::league::split::SplitState;
 use openswos_core::competition::place::Zones;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
+use openswos_core::competition::super_cup::TieKind;
 use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
@@ -57,7 +58,7 @@ const MOST_ENTRIES: usize = 60;
 struct Base;
 
 impl RecordComponents for Base {
-    fn super_cup_won(&self, _: bool) -> bool {
+    fn super_cup_won(&self, _: TieKind) -> bool {
         false
     }
 

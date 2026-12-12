@@ -264,7 +264,7 @@ fn word_below(seed: u32, n: usize) -> u16 {
 fn started(start: &Start, states: &StateCountry) -> StatesState {
     let mut pools = PoolsState::default();
     for (file, &seed) in pools.started.iter_mut().zip(&start.started) {
-        *file = seed % STARTS;
+        *file = (seed % STARTS).into();
     }
     let (mut queue_at, mut pool_at) = (0, 0);
     for file in &states.pool_files {
@@ -390,7 +390,7 @@ fn setup(states: &StatesState) -> StatesSetup {
     let pools = &states.pools;
     StatesSetup {
         pools: StatePoolsSetup {
-            started: pools.started,
+            started: pools.started.map(u8::from),
             queued: pools.queued,
             queues: pools.queues,
             overrides: pools.overrides,

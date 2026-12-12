@@ -5,10 +5,12 @@
 
 use openswos_common::{TeamFileNumber, TeamId};
 
-use super::step::{ROUND_OF_64, SLOT_ROUNDS, TWO_LEGS};
+use super::step::{ROUND_OF_64, SLOT_ROUNDS};
 use super::{LevelCup, LevelCupSession, LevelCupState, Side, known, team_of};
+use crate::codes::TWO_LEGS;
+use crate::round_rules::{ONE_MATCH_PENALTIES, TWO_LEGS_PENALTIES};
 use crate::rules_library::GroupedCupEnd;
-use crate::slot_cup::{ONE_MATCH_PENALTIES, SlotCup, SlotTie, TWO_LEGS_PENALTIES};
+use crate::slot_cup::{SlotCup, SlotTie};
 
 /// A round's name's index in the cup rounds' names by its ties (`_cupRoundStringTable`): the
 /// final, a semi-final, a quarter-final, the rounds of 16, 32 and 64.

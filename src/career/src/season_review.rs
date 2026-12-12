@@ -9,7 +9,7 @@ use thiserror::Error;
 
 use openswos_career_params_json_resource::{SignedKnob, UnsignedKnob};
 use openswos_common::TeamFileNumber;
-use openswos_math::PERCENT;
+use openswos_math::{PERCENT, low_word};
 
 use super::chairman::ChairmanMessage;
 use super::national::{NationalTeam, of_club_file, of_nationality};
@@ -145,12 +145,9 @@ fn lead_of(
     let lead = i32::from(rank.cast_signed().wrapping_sub(place)) * PERCENT.cast_signed()
         / i32::from(teams);
     let lead = i16::from_le_bytes(lead.to_le_bytes()[..2].try_into().expect("a word"));
-    let percentile = place.cast_unsigned().wrapping_mul(PERCENT_WORD) / teams.cast_unsigned();
+    let percentile = place.cast_unsigned().wrapping_mul(low_word(PERCENT)) / teams.cast_unsigned();
     Ok((lead, percentile))
 }
-
-/// A percent's whole, in a word.
-const PERCENT_WORD: u16 = 100;
 
 /// The category of a lead from a place (0 excellent to 4 terrible): none at the top, else by the
 /// thresholds.

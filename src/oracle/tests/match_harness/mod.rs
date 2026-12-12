@@ -13,7 +13,9 @@ use openswos_core::match_engine::player_positioning::TacticsTable;
 use openswos_core::match_engine::portable::{Pointer, RingByte, SpritesTableSlot, TeamSide};
 use openswos_core::match_engine::rules::{BenchPlaces, MatchRules};
 use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
-use openswos_core::match_engine::state::{GOAL_RING_LEN, HUD_SPRITES, MatchState, Shape, Tiers};
+use openswos_core::match_engine::state::{
+    GOAL_RING_LEN, HUD_SPRITES, MatchState, ReplayState, Shape, Tiers,
+};
 use openswos_game_style::Amiga50Hz;
 use openswos_game_style::GameStyle;
 use openswos_oracle::Oracle;
@@ -642,7 +644,7 @@ pub fn kick_off_base(state: &mut MatchState) {
     // Not paused, no statistics up, no replay under way: a match's start.
     state.replay.paused = 0;
     state.bench.showing_user_stats = 0;
-    state.replay.replay_state = 0;
+    state.replay.replay_state = ReplayState::None;
     state.replay.play_highlight_flag = 0;
     // The bench closed, nobody coming on or going off.
     let bench = &mut state.bench;

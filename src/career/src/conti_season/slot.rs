@@ -9,9 +9,10 @@ use super::daily::NextGame;
 use crate::euro_slot::{BuiltContest, EuroContest, EuroSlotError, into_euro_slot};
 use crate::new_season::Placing;
 use crate::season_end::Quaternary;
-use crate::season_extra::{SeasonExtras, c_name};
+use crate::season_extra::SeasonExtras;
 use crate::state::CareerState;
 use crate::team_file::TeamFiles;
+use openswos_common::until_nul;
 use openswos_competition::cup::{CupRecord, RecordError as CupRecordError};
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::tournament::{
@@ -124,8 +125,8 @@ pub fn keep_leaving_line(
     let Ok(row) = state.current_season() else {
         return false;
     };
-    let out = c_name(&row.cup_3.0);
-    if out.is_empty() || out == c_name(incoming.as_bytes()) || code == 0 {
+    let out = until_nul(&row.cup_3.0);
+    if out.is_empty() || out == until_nul(incoming.as_bytes()) || code == 0 {
         return false;
     }
     let season = usize::from(state.scalars.current_season_showing);

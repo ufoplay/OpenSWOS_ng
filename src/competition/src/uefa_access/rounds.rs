@@ -5,15 +5,7 @@
 
 use super::state::Tie;
 use super::{Club, Input, Losers, MANAGER_TIES, ManagerTie, ROUNDS, Round};
-
-/// The Mod's generator's multiplier (the C library's `rand`'s).
-const MULTIPLIER: u32 = 1_103_515_245;
-
-/// The Mod's generator's increment.
-const INCREMENT: u32 = 12_345;
-
-/// How far a draw's bits are shifted, the generator's and the product's.
-const DRAW_SHIFT: u32 = 16;
+use crate::rules_library::below;
 
 /// A round's clubs kept at most (`RL[NR][128]`).
 const ROUND_CLUBS: usize = 128;
@@ -37,8 +29,7 @@ pub(super) struct Lcg(pub u32);
 impl Lcg {
     /// A draw below `n` (`below`).
     pub(super) fn below(&mut self, n: u32) -> u32 {
-        self.0 = self.0.wrapping_mul(MULTIPLIER).wrapping_add(INCREMENT);
-        ((self.0 >> DRAW_SHIFT).wrapping_mul(n)) >> DRAW_SHIFT
+        below(&mut self.0, n)
     }
 }
 

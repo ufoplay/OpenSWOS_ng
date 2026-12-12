@@ -43,6 +43,7 @@ pub use status::{
 };
 pub use team::{
     CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, MatchTeam, PLAYER_LEN, PLAYERS, RECORD_LEN,
+    record_number,
 };
 pub use value::{
     SimError, StatusRules, match_value, nearness, player_price, player_price_and_sum, strength,

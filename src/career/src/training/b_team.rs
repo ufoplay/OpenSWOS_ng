@@ -5,7 +5,7 @@
 
 use openswos_tac_resource::TeamTactics;
 use openswos_team_resource::layout::{player_at, team_at};
-use openswos_team_resource::{POSITION_SHIFT, TEAM_NAME_LEN, TeamControls};
+use openswos_team_resource::{Form, POSITION_SHIFT, TEAM_NAME_LEN, TeamControls};
 
 use super::TrainingError;
 use crate::state::CareerState;
@@ -29,9 +29,6 @@ const ALL_PLACED: u32 = 0x7FF;
 
 /// The shirts numbered (places 0 to 12: 1 to 13).
 const NUMBERED: u8 = 13;
-
-/// A trialist's form and a reserve's (`PLAYER_FORM_TRIALIST`, `PLAYER_FORM_RESERVE`).
-const TRIAL_FORMS: [u8; 2] = [0x9A, 0x9B];
 
 /// The halt of a position order run out (`0x2323`).
 const ORDER_RUN_OUT: u16 = 0x2323;
@@ -222,7 +219,7 @@ fn place<F: TeamFiles>(
                 if record[player_at::POSITION_AND_FACE] >> POSITION_SHIFT != wanted {
                     continue;
                 }
-                let trial = TRIAL_FORMS.contains(&record[player_at::FORM]);
+                let trial = Form::from(record[player_at::FORM].cast_signed()).on_trial();
                 let price = record[player_at::PRICE].cast_signed();
                 let better = match best {
                     None => price >= -1,

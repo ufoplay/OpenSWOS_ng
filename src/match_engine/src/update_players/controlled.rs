@@ -15,8 +15,8 @@ use super::super::portable::Pointer;
 use super::super::sprites::SpriteId;
 use super::super::tackle_foul::player_begin_tackling;
 use super::{
-    Frame, Label, PlayersError, SPIN_OFF, break_fire_gate, face_allowed, game_state, in_play,
-    played_by, restart_taken, turn_allowed,
+    Frame, Label, PlayersError, SPIN_OFF, break_fire_gate, face_allowed, played_by, restart_taken,
+    turn_allowed,
 };
 
 /// The pitch's edges past which the held direction does not take him further: the x of the
@@ -30,7 +30,7 @@ const EDGE_BLOCKS: (u8, u8, u8, u8) = (0xE0, 0x0E, 0x83, 0x38);
 /// The controlled player's section (upstream `its_controlled_player`).
 pub(super) fn its_controlled_player(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     if frame.state.penalties.playing_penalties != 0
-        && game_state(frame.state) != Some(GameState::Penalties)
+        && frame.state.game_state() != Some(GameState::Penalties)
     {
         return Ok(Label::Finalize);
     }
@@ -43,7 +43,7 @@ pub(super) fn its_controlled_player(frame: &mut Frame<'_>) -> Result<Label, Play
     if held.shooting != 0 && held.fire_pressed == 0 && held.fire_this_frame == 0 {
         held.shooting = 0;
     }
-    if !in_play(frame.state) {
+    if !frame.state.in_play() {
         if frame.state.ball.last_team_played_before_break != Pointer::To(frame.team) {
             return Ok(Label::Finalize);
         }
@@ -77,7 +77,7 @@ fn to_his_place(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
         sprite.dest_y = y;
     }
     let held = frame.info();
-    if !in_play(frame.state) || held.quick_fire != 0 || held.normal_fire != 0 || held.shooting != 0
+    if !frame.state.in_play() || held.quick_fire != 0 || held.normal_fire != 0 || held.shooting != 0
     {
         return quick_pass(frame);
     }
@@ -165,7 +165,7 @@ fn may_play(frame: &Frame<'_>, fired: bool) -> bool {
     fired
         && direction >= 0
         && (held.pl_very_close_to_ball != 0 || held.pl_close_to_ball != 0)
-        && (in_play(frame.state) || turn_allowed(frame.state.ball.player_turn_flags, direction))
+        && (frame.state.in_play() || turn_allowed(frame.state.ball.player_turn_flags, direction))
         && (frame.is_keeper() || held.ball_less_equal4 != 0)
 }
 
@@ -184,7 +184,7 @@ fn pass_or_kick(frame: &mut Frame<'_>, kick: bool) -> Result<Label, PlayersError
     }
     let player = frame.player;
     frame.info_mut().last_heading_tackling_player = Pointer::To(player);
-    if game_state(frame.state) == Some(GameState::Penalty) {
+    if frame.state.game_state() == Some(GameState::Penalty) {
         frame.state.bench.penalty = 1;
     }
     restart_taken(frame)?;
@@ -251,7 +251,7 @@ fn slide_or_header(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
         held.ball_can_be_controlled = 0;
         return Ok(Label::Finalize);
     }
-    if !in_play(frame.state) || direction < 0 {
+    if !frame.state.in_play() || direction < 0 {
         return Ok(Label::Finalize);
     }
     edge_blocked(frame)

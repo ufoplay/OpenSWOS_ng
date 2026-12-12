@@ -14,6 +14,7 @@ use super::state::{
     TableRow, TieResult,
 };
 use crate::league_playoffs::PlayoffRules;
+use crate::round_rules::TWO_LEGS;
 use crate::rules_library::{
     ClubPlayOff, ContestEntrant, ContestTable, GroupShape, Row, RulesError, group_shape_of, spec_at,
 };
@@ -35,9 +36,6 @@ const STAGE_BYTES: usize = 3;
 /// The stages a tournament's record states (`rounds[6]`): their bytes, the reserved byte
 /// after them apart.
 const RECORD_STAGES: usize = 6;
-
-/// A knockout stage's round byte's two legs (bit 7).
-const TWO_LEGS: u8 = 0x80;
 
 /// The days a two-legged knockout stage takes; a single leg takes one.
 const TWO_LEG_DAYS: i32 = 2;

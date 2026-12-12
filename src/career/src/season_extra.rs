@@ -3,6 +3,7 @@
 //! and shown with it; a contest's line frozen when another contest took its slot mid-season.
 
 use super::params::SEASONS;
+use openswos_common::until_nul;
 
 /// The lines a season keeps past its record's four (`SEASON_EXTRA_LINES`).
 pub const LINES: usize = 2;
@@ -37,11 +38,6 @@ impl Default for SeasonExtras {
     }
 }
 
-/// A name as upstream's C string reads it: up to its first zero byte.
-pub(crate) fn c_name(name: &[u8]) -> &[u8] {
-    name.split(|&byte| byte == 0).next().unwrap_or_default()
-}
-
 impl SeasonExtras {
     /// Season `season`'s lines, but the frozen ones, cleared (`SeasonExtra_Clear`); none past
     /// the seasons.
@@ -58,7 +54,7 @@ impl SeasonExtras {
     /// Whether season `season` has a line named `name` (`SeasonExtra_Has`).
     #[must_use]
     pub fn has(&self, season: usize, name: &[u8]) -> bool {
-        let name = c_name(name);
+        let name = until_nul(name);
         self.seasons.get(season).is_some_and(|lines| {
             lines
                 .iter()
@@ -73,7 +69,7 @@ impl SeasonExtras {
     /// Faithful to the original: an unused line before the name's own takes the name again, and
     /// a name longer than [`NAME_LEN`] never matches its cut copy (each add takes a line).
     pub fn add(&mut self, season: usize, name: &[u8], code: i8) -> bool {
-        let name = c_name(name);
+        let name = until_nul(name);
         if name.is_empty() {
             return false;
         }
@@ -100,7 +96,7 @@ impl SeasonExtras {
         if !self.add(season, name, code) {
             return false;
         }
-        let name = c_name(name);
+        let name = until_nul(name);
         if let Some(lines) = self.seasons.get_mut(season) {
             for line in lines.iter_mut().filter(|line| line.name == name) {
                 line.frozen = true;

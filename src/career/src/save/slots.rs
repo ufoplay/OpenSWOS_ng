@@ -65,7 +65,7 @@ pub fn comp_slot(view: &RunningCompetition) -> CompetitionSlot {
     let [comp_slot, slot_id] = [view.comp_slot(), view.slot_id()];
     let header = SlotHeader {
         competition_type: view.competition_type(),
-        is_active: view.is_active(),
+        is_active: view.activity().into(),
         comp_slot,
         slot_id,
         field_2e: view.comp_id(),

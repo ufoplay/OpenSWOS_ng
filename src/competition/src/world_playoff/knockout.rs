@@ -11,7 +11,10 @@ use super::StageKnockout;
 use super::queries::NO_TEAM;
 use super::spec::{first_tie, round_at, rounds};
 use super::state::{ENTRANTS, NO_ENTRANT, PlayoffState, RoundTie, StageTitles};
+use crate::codes::TWO_LEGS;
+use crate::round_rules;
 use crate::rules_library::ContestDraw;
+use crate::rules_library::codes::{TieHost, TieLevel};
 
 /// The game rounds a contest has at most (`K_GAMES`).
 pub const GAMES: usize = 12;
@@ -25,9 +28,6 @@ const HEADER: usize = 6;
 /// A round's byte of its legs.
 const LEGS_AT: usize = 1;
 
-/// Two legs.
-const TWO_LEGS: u8 = 2;
-
 /// A best of three.
 pub(super) const SERIES: u8 = 3;
 
@@ -36,9 +36,6 @@ pub(super) const GROUP_ROUND: u8 = 0x80;
 
 /// The host's bits of a round's host byte.
 const HOST_MASK: u8 = 0x7F;
-
-/// The better placed hosts (gplay.c `HOST_BETTER`).
-const HOST_BETTER: u8 = 1;
 
 /// The better placed hosts every game (no neutral grounds).
 const HOST_NEUTRAL: u8 = 3;
@@ -57,14 +54,6 @@ const MEMBER_LOSER: u8 = 0x40;
 
 /// A member code's tie bits.
 const MEMBER_TIE_MASK: u8 = 0x3F;
-
-/// The rule byte of each level tie's rule (`k_flags`' `lv`: the Mod's `rbyte`): none, extra
-/// time and penalties, extra time, penalties, extra time and penalties, none; past them the
-/// second's.
-const LEVEL_FLAGS: [u8; 6] = [0x00, 0x14, 0x10, 0x04, 0x14, 0x00];
-
-/// A cup record's round flag: two legs.
-const FLAG_TWO_LEGS: u8 = 0x80;
 
 /// The career club's result: winners (the season record's code).
 pub const RESULT_WINNERS: i8 = 1;
@@ -116,12 +105,16 @@ pub fn games(spec: &[u8]) -> Option<Vec<GameRound>> {
 /// tie's rule.
 #[must_use]
 pub(crate) fn round_rule(legs: u8, level: u8) -> u8 {
-    let level = LEVEL_FLAGS
-        .get(usize::from(level))
-        .copied()
-        .unwrap_or(LEVEL_FLAGS[1]);
+    let level = match TieLevel::from(level) {
+        TieLevel::Better | TieLevel::AwayBetter => 0,
+        TieLevel::ExtraTimeBetter => round_rules::EXTRA_TIME,
+        TieLevel::Penalties => round_rules::PENALTIES,
+        TieLevel::ExtraTimePenalties | TieLevel::AwayPenalties | TieLevel::Other(_) => {
+            round_rules::EXTRA_TIME | round_rules::PENALTIES
+        }
+    };
     if legs == TWO_LEGS {
-        FLAG_TWO_LEGS | level
+        round_rules::TWO_LEGS | level
     } else {
         level
     }
@@ -308,7 +301,7 @@ impl PlayoffState {
                 }
                 if legs == SERIES || host == HOST_NEUTRAL {
                     (a, b) = (better, worse);
-                } else if host == HOST_BETTER {
+                } else if TieHost::from(host) == TieHost::Better {
                     (a, b) = if legs == TWO_LEGS {
                         (worse, better)
                     } else {

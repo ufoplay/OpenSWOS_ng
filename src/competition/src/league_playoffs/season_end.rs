@@ -9,6 +9,7 @@
 //! decision leaves to others (the cups' places, the qualifiers' grid, the pool's records, the
 //! promotion animations) is returned: the career's (M7).
 
+use crate::rules_library::codes::{EntrantSource, PlayOffKind};
 use openswos_competitions_json_resource::CompetitionType;
 use openswos_world_rules_resource::{GroupLeague, TeamPool};
 use thiserror::Error;
@@ -24,9 +25,6 @@ use super::super::running::RunningCompetition;
 use super::super::table::TableTeams;
 use super::super::team_pool::{POOL_SLOTS, Refresh, TeamPools};
 use super::{PlayoffRules, StageBanks};
-
-/// A spec's title play-off kind (`SR_KIND_TITLE`).
-const TITLE_KIND: u8 = 5;
 
 /// A play-off's entrants' count, its kind's byte past it.
 const ENTRANTS_AT: usize = 1;
@@ -46,7 +44,11 @@ const TITLE_PLAY_OFFS: usize = 16;
 /// The entrants' kinds not by a top-division place: a previous play-off's loser, a club by its
 /// team word, past the kinds (the Mod 4.1.1's lower tier's title: no entrant by a top-division
 /// place).
-const NOT_BY_PLACE: [u8; 3] = [4, 8, 9];
+const NOT_BY_PLACE: [EntrantSource; 3] = [
+    EntrantSource::PreviousLoser,
+    EntrantSource::Team,
+    EntrantSource::Other(9),
+];
 
 /// The divisions' final tables a season end gathers (upstream `s_rules.t`, `LeaguePlayoffs_Begin`,
 /// `LeaguePlayoffs_KeepTable`): the divisions in use, each one's clubs, its rows; the rows past
@@ -381,7 +383,7 @@ fn champions(league: &crate::rules_library::League, knockouts: &Knockouts) -> Ve
         let Ok(Some(spec)) = spec_at(league, play_off) else {
             break;
         };
-        if spec.first() != Some(&TITLE_KIND) {
+        if spec.first().copied().map(PlayOffKind::from) != Some(PlayOffKind::Title) {
             continue;
         }
         let entrants = spec
@@ -391,7 +393,7 @@ fn champions(league: &crate::rules_library::League, knockouts: &Knockouts) -> Ve
             let at = HEADER + ENTRANT * entrant;
             matches!(
                 (spec.get(at), spec.get(at + 1)),
-                (Some(kind), Some(0)) if !NOT_BY_PLACE.contains(kind)
+                (Some(&kind), Some(0)) if !NOT_BY_PLACE.contains(&kind.into())
             )
         });
         lower.push(!by_place);
@@ -452,12 +454,6 @@ mod tests {
 
     /// The group round's flag (`SR_ROUND_GROUP`).
     const GROUP: u8 = 0x80;
-
-    /// An entrant by its team word (`SR_ENT_TEAM`).
-    const BY_TEAM_KIND: u8 = 8;
-
-    /// A promotion play-off's kind (`SR_KIND_PROMOTION`).
-    const PROMOTION_KIND: u8 = 1;
 
     /// A play-off's flag: played as a Super Cup (`SR_FLAG_SUPERCUP`).
     const SUPERCUP_FLAG: u8 = 4;
@@ -944,7 +940,22 @@ mod tests {
     #[test]
     fn the_career_club_s_tie_is_played_as_it_played_it() {
         // Division 0's 4th v division 1's 1st, the winner to division 0.
-        let mut spec = vec![PROMOTION_KIND, 2, 1, 0, 1, 0, 0, 0, 4, 0, 0, 1, 1, 0];
+        let mut spec = vec![
+            PlayOffKind::Promotion.into(),
+            2,
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            4,
+            0,
+            0,
+            1,
+            1,
+            0,
+        ];
         spec.extend([1, 1, 0, 0, 0, 0, 0, 1, 0]);
         let rules = by_place(2, 0, Some(spec));
         let table = offsets();
@@ -975,7 +986,7 @@ mod tests {
     fn a_round_not_played_read_is_noted() {
         // A title of a group then a final of its placings, as a Super Cup: not played.
         let mut spec = vec![
-            TITLE_KIND,
+            PlayOffKind::Title.into(),
             2,
             2,
             0,
@@ -1104,7 +1115,7 @@ mod tests {
 
     /// A title play-off of a group of three `entrants`.
     fn title_of(entrants: &[[u8; 4]; 3]) -> Vec<u8> {
-        let mut bytes = vec![TITLE_KIND, 3, 1, 0, 0, 0];
+        let mut bytes = vec![PlayOffKind::Title.into(), 3, 1, 0, 0, 0];
         bytes.extend(entrants.iter().flatten());
         bytes.extend([3, GROUP | 1, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0]);
         bytes
@@ -1113,7 +1124,8 @@ mod tests {
     #[test]
     fn a_lower_tier_s_title_is_no_champion_for_the_qualifiers() {
         // A lower tier's title by place, or by its clubs' team words.
-        let by_team = title_of(&[4, 5, 6].map(|identity| [BY_TEAM_KIND, 0, COUNTRY, identity]));
+        let by_team =
+            title_of(&[4, 5, 6].map(|identity| [EntrantSource::Team.into(), 0, COUNTRY, identity]));
         for lower in [title(1), by_team] {
             lower_title(lower);
         }

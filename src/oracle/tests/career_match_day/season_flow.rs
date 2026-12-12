@@ -15,6 +15,7 @@ use openswos_core::career::season_flow::{
 use openswos_core::career::season_record::RecordComponents;
 use openswos_core::career::state::JOB_OFFER_LEN;
 use openswos_core::career::trophies::{Class, Played};
+use openswos_core::competition::super_cup::TieKind;
 use openswos_oracle::play::SeasonFlowCall;
 
 use super::*;
@@ -29,7 +30,7 @@ const SEVERAL: &[u8] = b"SEVERAL";
 struct Base;
 
 impl RecordComponents for Base {
-    fn super_cup_won(&self, _: bool) -> bool {
+    fn super_cup_won(&self, _: TieKind) -> bool {
         false
     }
 

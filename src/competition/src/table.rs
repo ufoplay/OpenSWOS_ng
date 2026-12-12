@@ -5,6 +5,7 @@
 //! `LeagueSplit_Sort`).
 
 use super::value::Prices;
+use openswos_common::until_nul;
 
 /// The points of a draw, to each side (upstream diy_competition.c
 /// `DIY_PlayOrSimulateLeagueFixture`: the competition's record states a win's, not a draw's).
@@ -167,11 +168,6 @@ fn above(challenger: (&Line, &[u8]), holder: (&Line, &[u8])) -> bool {
     }
     // Faithful to the original: a name is its bytes up to the first 0, as upstream's string.
     until_nul(name) < until_nul(other_name)
-}
-
-/// `name` up to its first 0 byte.
-fn until_nul(name: &[u8]) -> &[u8] {
-    name.split(|&byte| byte == 0).next().unwrap_or_default()
 }
 
 #[cfg(test)]

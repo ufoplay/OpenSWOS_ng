@@ -8,6 +8,7 @@
 //! Upstream counts the unchecked draws (`_foreignMarketRandomPickRetries`), which nothing reads:
 //! not kept.
 
+use openswos_sim::record_number;
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
@@ -137,9 +138,11 @@ fn refresh_pool(state: &mut CareerState) -> Result<(), ForeignError> {
 /// of the team's number (its file's bytes, the country first) and place; none.
 #[must_use]
 pub fn find_pool_player(state: &CareerState, (team, ordinal): (u16, u8)) -> Option<usize> {
-    state.markets.transfer_pool.iter().position(|record| {
-        u16::from_be_bytes([record[0], record[1]]) == team && record[POOL_ORDINAL_AT] == ordinal
-    })
+    state
+        .markets
+        .transfer_pool
+        .iter()
+        .position(|record| record_number(record) == team && record[POOL_ORDINAL_AT] == ordinal)
 }
 
 /// A transfer pool's player into the foreign market (`AddRandomForeignMarketPlayer`): the
@@ -180,10 +183,7 @@ pub fn add_foreign_market_player(
         if record[0] == home {
             continue;
         }
-        let player = (
-            u16::from_be_bytes([record[0], record[1]]),
-            record[POOL_ORDINAL_AT],
-        );
+        let player = (record_number(record), record[POOL_ORDINAL_AT]);
         let price = record[POOL_PLAYER_AT + player_at::PRICE];
         if left != 0 && !(lowest..=highest).contains(&price) {
             continue;
@@ -350,7 +350,7 @@ mod tests {
         let mut state = state();
         load_pool(&mut state, &pool(), Game::Season).expect("loaded");
         let record = pool()[300];
-        let team = u16::from_be_bytes([record[0], record[1]]);
+        let team = record_number(record);
         assert_eq!(
             find_pool_player(&state, (team, record[POOL_ORDINAL_AT])),
             Some(300)

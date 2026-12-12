@@ -9,6 +9,7 @@ mod codes;
 mod regions;
 mod table;
 
+use super::game_types::{GameState, PlayState};
 use std::ops::{Index, IndexMut};
 
 use openswos_common::{ByteReader, ByteWriter};
@@ -24,7 +25,7 @@ use super::records::Sprite;
 use super::sound::Cues;
 use super::sprites::{SPRITES, SpriteId, TEAM_PLAYERS, TEAM_SPRITE_SLOTS};
 
-pub use codes::{BenchMenu, BreakStep, CardShown, RefereeState};
+pub use codes::{Arrival, BenchMenu, BreakStep, CardShown, RefereeState, ReplayState, TackleState};
 pub use regions::*;
 
 /// The highlight ring's bytes, as an array's length.
@@ -229,6 +230,16 @@ fn blank_team_game() -> TeamGame {
 }
 
 impl MatchState {
+    /// Whether the ball is in play (`_gameStatePl == ST_GAME_IN_PROGRESS`).
+    pub(crate) fn in_play(&self) -> bool {
+        PlayState::of_word(self.flow.game_state_pl) == Some(PlayState::InProgress)
+    }
+
+    /// The game's state, none for a code of no state.
+    pub(crate) fn game_state(&self) -> Option<GameState> {
+        GameState::of_word(self.flow.game_state)
+    }
+
     /// A blank state of `shape`.
     #[must_use]
     pub(crate) fn of_shape(shape: Shape) -> Self {

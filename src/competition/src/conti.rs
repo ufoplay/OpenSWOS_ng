@@ -342,15 +342,6 @@ pub struct Segment {
     pub clubs: Vec<u16>,
 }
 
-/// The game's round byte of two legs, extra time after the second (`0x94`).
-pub(crate) const LEGS_TWO_EXTRA_TIME: u8 = 0x94;
-
-/// The game's round byte of two legs (`0x84`).
-pub const LEGS_TWO: u8 = 0x84;
-
-/// The game's round byte of one game (`0x14`).
-pub const LEGS_ONE: u8 = 0x14;
-
 /// A round's entrant, or a drawn place (`E`/`EV`/`EK`, `D`/`DV`/`DK`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Slot {

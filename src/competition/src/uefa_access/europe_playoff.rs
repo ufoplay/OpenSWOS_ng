@@ -9,6 +9,7 @@
 
 use super::rounds::{Lcg, weight};
 use super::{Club, Input, LEAGUE_PLACES};
+use crate::rules_library::codes::{TieLegs, TieLevel};
 use openswos_math::PERCENT;
 
 /// A spec's play-off's header's bytes: its kind, its entrants, its rounds, three more.
@@ -64,20 +65,11 @@ const SEED_STEP: u32 = 7919;
 /// The seed's step by entrant.
 const HASH_STEP: u32 = 31;
 
-/// A round's legs: one match.
-const ONE_LEG: u8 = 1;
-
 /// The chance in a hundred a one-match tie is level after its time.
 const ONE_LEG_LEVEL: u32 = 22;
 
 /// The chance in a hundred a two-legged tie is level after its time.
 const TWO_LEGS_LEVEL: u32 = 12;
-
-/// A round's level rule: the better placed through.
-const LEVEL_BETTER: u8 = 0;
-
-/// A round's level rule: extra time, then the better placed through.
-const LEVEL_EXTRA_TIME_BETTER: u8 = 2;
 
 /// The deepest league place, from 1, a European play-off of `spec` may reach (upstream
 /// `eplay_depth`): its 'europe' play-offs' entrants' first places (those from a place), and
@@ -234,7 +226,8 @@ impl Playoff<'_> {
         for _ in 0..rounds {
             let declared = usize::from(self.at(round));
             let ties = declared.min(WINNERS);
-            let (legs, level) = (self.at(round + 1), self.at(round + 3));
+            let legs = TieLegs::from(self.at(round + 1));
+            let level = TieLevel::from(self.at(round + 3));
             let paired = usize::from(self.at(round + 4)).min(2 * ties);
             let members = round + ROUND_HEADER;
             let mut drawn: Vec<Option<Club>> = (0..2 * ties)
@@ -299,20 +292,20 @@ impl Playoff<'_> {
     /// The tie of `a` and `b` of `legs` and `level` rule decided: level after its time (22 in a
     /// hundred a match, 12 two legs) and decided by place, the better placed; otherwise by the
     /// clubs' weights.
-    fn tie(&self, (a, b): (Club, Club), (legs, level): (u8, u8), rng: &mut Lcg) -> Club {
+    fn tie(&self, (a, b): (Club, Club), (legs, level): (TieLegs, TieLevel), rng: &mut Lcg) -> Club {
         let (wa, wb) = (weight(self.input, a), weight(self.input, b));
         let better = if self.place(Some(a)) < self.place(Some(b)) {
             a
         } else {
             b
         };
-        let level_chance = if legs == ONE_LEG {
+        let level_chance = if legs == TieLegs::One {
             ONE_LEG_LEVEL
         } else {
             TWO_LEGS_LEVEL
         };
         if rng.below(PERCENT) < level_chance
-            && (level == LEVEL_BETTER || level == LEVEL_EXTRA_TIME_BETTER)
+            && matches!(level, TieLevel::Better | TieLevel::ExtraTimeBetter)
         {
             better
         } else if rng.below(wa.wrapping_add(wb)) < wa {

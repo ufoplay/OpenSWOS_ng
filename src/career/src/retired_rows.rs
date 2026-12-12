@@ -5,7 +5,7 @@
 //! names are kept as the slot takes it ([`SlotNames`], upstream's held pointers'
 //! `comp_name_table`).
 
-use super::season_extra::c_name;
+use openswos_common::until_nul;
 pub use openswos_competition::slot::HeldNames;
 
 /// The career's slots (upstream's held pointers, `_currentCompetitionPtr` to
@@ -58,7 +58,7 @@ pub struct RetiredRows {
 
 /// A name as a row keeps it (`copy_name`): to its first zero byte, at most [`NAME_LEN`] bytes.
 fn kept(name: &[u8]) -> Vec<u8> {
-    let name = c_name(name);
+    let name = until_nul(name);
     name[..name.len().min(NAME_LEN)].to_vec()
 }
 

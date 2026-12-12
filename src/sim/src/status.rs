@@ -8,6 +8,7 @@
 //! (`LongBench_FrOrder`, `SquadExtras_BenchRecord`) joins with its component (M5 #9).
 
 use openswos_common::Position;
+use openswos_math::walked;
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 use openswos_team_resource::layout::status_bits;
@@ -150,11 +151,6 @@ pub(super) fn squad(team: &MatchTeam) -> u16 {
     }
 }
 
-/// A count as upstream walks it: a word that, as a signed one, below 1 walks none.
-pub(super) fn walked(count: u16) -> usize {
-    usize::try_from(count.cast_signed()).unwrap_or_default()
-}
-
 /// `team`'s players out and available under `rules` (upstream `GetNumberOfAvailablePlayers`,
 /// its mode `rules.mode`): of its squad's places, or of the first `places` when not 0.
 ///
@@ -168,7 +164,7 @@ pub fn available_players(
 ) -> Result<Availability, SimError> {
     let counted = if places == 0 { squad(team) } else { places };
     let mut out: u16 = 0;
-    for place in (0..walked(counted)).rev() {
+    for place in (0..walked(counted.cast_signed())).rev() {
         let slot = place_slot(team, place)?;
         if unavailable(team.cards_injuries(slot), rules) {
             out += 1;
@@ -188,7 +184,7 @@ pub fn available_players(
 /// [`SimError`] when a place is past the line-up or names no record of the team.
 pub fn available_keepers(team: &MatchTeam, rules: &StatusRules) -> Result<Availability, SimError> {
     let (mut out, mut available): (u16, u16) = (0, 0);
-    for place in (0..walked(squad(team))).rev() {
+    for place in (0..walked(squad(team).cast_signed())).rev() {
         let slot = place_slot(team, place)?;
         if team.position(slot) != Position::Goalkeeper {
             continue;
@@ -210,7 +206,7 @@ pub fn available_keepers(team: &MatchTeam, rules: &StatusRules) -> Result<Availa
 /// [`SimError`] when a place is past the line-up or names no record of the team.
 pub fn keepers(team: &MatchTeam, places: u16) -> Result<u16, SimError> {
     let mut count: u16 = 0;
-    for place in (0..walked(places)).rev() {
+    for place in (0..walked(places.cast_signed())).rev() {
         if team.position(place_slot(team, place)?) == Position::Goalkeeper {
             count += 1;
         }
@@ -247,7 +243,7 @@ pub fn substitute_keepers(team: &MatchTeam, extra: u16) -> Result<u16, SimError>
 /// [`SimError`] when a place is past the line-up or names no record of the team.
 pub fn available_starters(team: &MatchTeam, rules: &StatusRules) -> Result<Availability, SimError> {
     let (mut out, mut available): (u16, u16) = (0, 0);
-    for place in (0..walked(squad(team))).rev() {
+    for place in (0..walked(squad(team).cast_signed())).rev() {
         let slot = place_slot(team, place)?;
         if team.position(slot) == Position::Goalkeeper {
             continue;

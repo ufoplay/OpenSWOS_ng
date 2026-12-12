@@ -13,6 +13,8 @@
 //! statistics of a match (`Career_UpdateStatsAfterMatch`, a career not loaded: the calendar's
 //! own competition) join with the calendar's play.
 
+use openswos_competition::cup::ResultFlags;
+use openswos_sim::record_number;
 use thiserror::Error;
 
 use openswos_competition::codes::Groups;
@@ -342,12 +344,8 @@ fn play_league<N: TableTeams, R: CareerSquads>(
     })?;
     let sides = [played.sides.home, played.sides.away];
     let goals = [played.score.home, played.score.away];
-    let [home, away] = goals.map(|goals| goals.to_le_bytes()[0]);
-    let flags = if home == away {
-        PLAYED
-    } else {
-        PLAYED | DECIDED | if away > home { SECOND_WON } else { 0 }
-    };
+    let score = goals.map(|goals| goals.to_le_bytes()[0]);
+    let flags = ResultFlags::of_match(score);
     let heard = CareerMatch {
         sides,
         goals,
@@ -373,7 +371,7 @@ fn play_league<N: TableTeams, R: CareerSquads>(
         club_back(state, results.squads_mut(), play.wages)?;
     }
     let stats = Played {
-        goals: [home, away],
+        goals: score,
         penalties: [0, 0],
         aggregate: 0,
         flags: u16::from(flags),
@@ -502,7 +500,7 @@ fn career_stats(
             .ok_or(AdvanceError::Team(identity))?;
         let record = team.image();
         Ok(Side {
-            number: u16::from_be_bytes([record[0], record[1]]),
+            number: record_number(record),
             controls: record[team_at::CONTROLS],
         })
     };
@@ -514,15 +512,6 @@ fn career_stats(
     stats_after_match(state, sides, (kind, played), (competition, false), game)?;
     Ok(())
 }
-
-/// A match's flags (`flags`): played, decided, the second side won.
-const PLAYED: u8 = 0x80;
-
-/// See [`PLAYED`].
-const DECIDED: u8 = 0x02;
-
-/// See [`PLAYED`].
-const SECOND_WON: u8 = 0x01;
 
 /// Where an advance's play stopped.
 enum Stop {
@@ -1298,7 +1287,10 @@ pub(crate) mod tests {
         for (contest, heard) in &world.0 {
             assert_eq!(*contest, COMP_ID);
             assert!(heard.league && heard.goals == [0, 1]);
-            assert_eq!(heard.flags, PLAYED | DECIDED | SECOND_WON);
+            assert_eq!(
+                heard.flags,
+                ResultFlags::PLAYED | ResultFlags::DECIDED | ResultFlags::AWAY_WON
+            );
         }
 
         let mut state = cup_career();
@@ -1322,7 +1314,10 @@ pub(crate) mod tests {
         for (told, heard) in &world.0 {
             assert_eq!(*told, contest);
             assert!(!heard.league && heard.goals == [1, 0]);
-            assert_eq!(heard.flags & (PLAYED | DECIDED), PLAYED | DECIDED);
+            assert_eq!(
+                heard.flags & (ResultFlags::PLAYED | ResultFlags::DECIDED),
+                ResultFlags::PLAYED | ResultFlags::DECIDED
+            );
         }
     }
 
@@ -1623,7 +1618,7 @@ pub(crate) mod tests {
         if played {
             competition.set_round_complete(1);
             for tie in 0..TIES {
-                competition.set_cup_round_result(tie, PLAYED | DECIDED);
+                competition.set_cup_round_result(tie, ResultFlags::PLAYED | ResultFlags::DECIDED);
             }
         }
         let mut results = HomeWins(squads_of(CUP_TEAMS, None));
@@ -1669,7 +1664,7 @@ pub(crate) mod tests {
             // The round played: the player's tie won (its home side's).
             competition.set_round_complete(1);
             for tie in 0..TIES {
-                competition.set_cup_round_result(tie, PLAYED | DECIDED);
+                competition.set_cup_round_result(tie, ResultFlags::PLAYED | ResultFlags::DECIDED);
             }
             let before = state.scalars.team_selection_key_cache.clone();
             arranged(

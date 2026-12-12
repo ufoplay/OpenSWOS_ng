@@ -24,6 +24,7 @@
 //! `SquadExtras_TestRequests` its tests' hooks: not ported.
 
 use openswos_rng::Rng;
+use openswos_team_resource::Form;
 use openswos_team_resource::layout::{player_at, team_at};
 
 use super::{Name, SquadsState, copy_name, name_field, same_name};
@@ -52,10 +53,6 @@ const FIRST_EXTRA: u16 = 16;
 
 /// The squad the club's players past its 16 join up to (`16 + SQX_MAX`).
 const SQUAD_MOST: u16 = 30;
-
-/// A trialist's form byte (`PLAYER_FORM_TRIALIST`), a reserve's (`PLAYER_FORM_RESERVE`): their
-/// wage's share is decided before a club's own player past its 16 is looked for.
-const SHARED_FORMS: [u8; 2] = [0x9B, 0x9A];
 
 /// The bits of the second generator's draw the market's pick takes (`Rand2() & 0xFF`).
 const DRAW_BITS: u16 = 0xFF;
@@ -449,8 +446,9 @@ impl<X: TeamExtras> WorldSquad for WorldSquads<'_, X> {
             return WageFacts::default();
         };
         let player = *player;
-        let own_extra =
-            !SHARED_FORMS.contains(&player[player_at::FORM]) && self.is_own_extra(state, &player);
+        let form = Form::from(player[player_at::FORM].cast_signed());
+        // A shared wage is decided before a club's own player past its 16 is looked for.
+        let own_extra = !form.on_trial() && self.is_own_extra(state, &player);
         WageFacts {
             own_extra,
             match_call_up: state.world.squads.b_team.called_kind(&name_of(&player))

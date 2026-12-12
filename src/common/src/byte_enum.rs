@@ -3,10 +3,16 @@
 /// For a fieldless `#[repr(u8)]` enum: `ALL`, its variants in code order, and the
 /// conversions to and from its byte code. `$error` is a tuple struct of the byte: the error
 /// of a byte that is no variant's code. Every variant must be listed, in code order (a
-/// missing one does not compile).
+/// missing one does not compile). Without `$error` the error is the byte itself.
 #[macro_export]
 macro_rules! byte_enum {
+    ($name:ident, [$($variant:ident),+ $(,)?]) => {
+        $crate::byte_enum!(@of $name, u8, std::convert::identity, [$($variant),+]);
+    };
     ($name:ident, $error:ident, [$($variant:ident),+ $(,)?]) => {
+        $crate::byte_enum!(@of $name, $error, $error, [$($variant),+]);
+    };
+    (@of $name:ident, $error:ty, $refuse:expr, [$($variant:ident),+]) => {
         impl $name {
             /// Every variant, in code order.
             #[allow(unreachable_pub, reason = "the enum may be its crate's own")]
@@ -30,7 +36,7 @@ macro_rules! byte_enum {
                     .iter()
                     .copied()
                     .find(|value| u8::from(*value) == code)
-                    .ok_or($error(code))
+                    .ok_or_else(|| $refuse(code))
             }
         }
     };

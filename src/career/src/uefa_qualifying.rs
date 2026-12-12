@@ -20,6 +20,7 @@
 mod fill;
 mod ties;
 
+use openswos_sim::record_number;
 use std::ops::Range;
 
 use openswos_common::{Shared, TeamFileNumber};
@@ -66,11 +67,6 @@ const LAST_RANK: usize = RANK_SLOTS - 1;
 /// (`ourId`).
 const fn swapped(team: u16) -> u16 {
     team.swap_bytes()
-}
-
-/// The team number of `record` (its first two bytes, big-endian).
-fn number(record: &[u8; RECORD_LEN]) -> u16 {
-    u16::from_be_bytes([record[0], record[1]])
 }
 
 /// Whether a team number names a team (not 0, not [`NONE`]).
@@ -267,7 +263,7 @@ impl UefaQualifying {
             .ok_or(UefaQualifyingError::Records(records.len()))?;
         let Some(first) = grids[..TOP_PLACES]
             .iter()
-            .map(number)
+            .map(record_number)
             .find(|&team| names_a_team(team))
             .map(|team| association(coefficient_world, team))
         else {
@@ -286,7 +282,7 @@ impl UefaQualifying {
         self.rows[rank].present = true;
         let mut seen = 0;
         for record in &grids[..TOP_PLACES] {
-            let team = number(record);
+            let team = record_number(record);
             if !names_a_team(team) {
                 continue;
             }
@@ -295,7 +291,7 @@ impl UefaQualifying {
             seen += 1;
         }
         let cup_record = &grids[CUP_WINNER];
-        let cup_winner = number(cup_record);
+        let cup_winner = record_number(cup_record);
         if names_a_team(cup_winner) {
             let id = swapped(cup_winner);
             let club = match (0..seen).find(|&place| self.clubs[base + place].id == id) {
@@ -346,7 +342,7 @@ impl UefaQualifying {
             if seen >= reach {
                 break;
             }
-            let id = swapped(number(record));
+            let id = swapped(record_number(record));
             let row = &self.rows[rank];
             if row.league[..seen]
                 .iter()
@@ -382,7 +378,7 @@ impl UefaQualifying {
         coefficients: &Coefficients,
         (record, slot, rank): (&[u8; RECORD_LEN], usize, usize),
     ) -> Club {
-        let team = number(record);
+        let team = record_number(record);
         let players = MatchTeam::selected(record);
         let strength = (0..PLAYERS_PER_TEAM)
             .map(|player| u32::from(players.price(player).cast_unsigned()))
@@ -803,7 +799,7 @@ mod tests {
             let listed: Vec<u16> = filled
                 .entrants
                 .iter()
-                .map(|(_, record)| number(record))
+                .map(|(_, record)| record_number(record))
                 .collect();
             assert!(!listed.is_empty());
             assert!(!listed.contains(&team(ITALY, 0)), "the holders join after");

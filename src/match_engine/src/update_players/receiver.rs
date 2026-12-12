@@ -17,9 +17,7 @@ use super::super::player_anim::set_player_animation_table;
 use super::super::portable::{Pointer, TeamSide};
 use super::super::sprites::SpriteId;
 use super::super::tackle_foul::player_begin_tackling;
-use super::{
-    DIRECTIONS, Frame, Label, PlayersError, game_state, in_play, played_by, throw_in_state,
-};
+use super::{DIRECTIONS, Frame, Label, PlayersError, played_by, throw_in_state};
 
 /// The pitch's x and y within which a receiver waits for the pass.
 const PITCH_X: std::ops::RangeInclusive<i16> = 81..=590;
@@ -144,15 +142,9 @@ fn teammate_has_ball(frame: &Frame<'_>) -> Result<bool, PlayersError> {
     Ok(near && frame.rules.no_teammate_tackles)
 }
 
-/// The player's whole place.
-fn place(frame: &Frame<'_>) -> (i16, i16) {
-    let sprite = &frame.state.sprites[frame.player];
-    (sprite.x.whole(), sprite.y.whole())
-}
-
 /// The receiver's section (upstream `receiver_expect_pass_tick`).
 pub(super) fn receiver_expect_pass(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
-    let (x, y) = place(frame);
+    let (x, y) = frame.place();
     if !PITCH_X.contains(&x) || !PITCH_Y.contains(&y) {
         let held = frame.info_mut();
         held.passing_to_player = 0;
@@ -164,7 +156,7 @@ pub(super) fn receiver_expect_pass(frame: &mut Frame<'_>) -> Result<Label, Playe
     } else {
         kick(frame.state, frame.player, frame.team)?;
     }
-    if !in_play(frame.state) {
+    if !frame.state.in_play() {
         return break_control(frame);
     }
     slide_or_take(frame)
@@ -181,7 +173,7 @@ fn meet_the_pass(frame: &mut Frame<'_>) {
     if !spun || ball.speed < MEET_SPEED || held.passing_to_player == 0 {
         return;
     }
-    let (x, y) = place(frame);
+    let (x, y) = frame.place();
     let ball_direction = ball.full_direction;
     let (dx, dy) = if ball.direction < 0 {
         (0, 0)
@@ -221,7 +213,7 @@ fn break_control(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     if frame.state.ball.last_team_played_before_break != Pointer::To(frame.team) {
         return Ok(Label::Finalize);
     }
-    let holding = game_state(frame.state) == Some(GameState::KeeperHoldsBall) && frame.is_keeper();
+    let holding = frame.state.game_state() == Some(GameState::KeeperHoldsBall) && frame.is_keeper();
     if !holding && frame.state.sprites[frame.player].ball_distance != 0 {
         return follow(frame);
     }
@@ -316,7 +308,7 @@ fn slide_or_take(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
 /// feet or in a goalkeeper's hands, a goalkeeper playing it, or claiming it from the opponents.
 fn take(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     controls_his(frame);
-    let (x, y) = place(frame);
+    let (x, y) = frame.place();
     let sprite = &mut frame.state.sprites[frame.player];
     sprite.dest_x = x;
     sprite.dest_y = y;
@@ -375,14 +367,14 @@ fn follow(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     }
     let held = frame.info();
     let (to_x, to_y) = (held.ball_x, held.ball_y);
-    let (x, y) = place(frame);
+    let (x, y) = frame.place();
     let sprite = &mut frame.state.sprites[frame.player];
     sprite.dest_x = to_x;
     sprite.dest_y = to_y;
     if (x, y) == (to_x, to_y) {
         return Ok(Label::Finalize);
     }
-    if in_play(frame.state) && frame.is_keeper() && frame.info().goalkeeper_playing == 0 {
+    if frame.state.in_play() && frame.is_keeper() && frame.info().goalkeeper_playing == 0 {
         let out = match frame.team {
             TeamSide::Bottom => y < LOWER_KEEPER_AREA,
             TeamSide::Top => y > UPPER_KEEPER_AREA,

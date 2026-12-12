@@ -13,21 +13,10 @@ use openswos_hil_resource::DosKit;
 
 use super::kit_variants::{KITS_AT, KitRule, legacy, pattern_base, similar};
 use openswos_sim::RECORD_LEN;
+use openswos_team_resource::ShirtType;
 
 /// The original's colours (the base colours and the legacy purple): its tables' entries.
 const LEGACY_COLOURS: usize = 11;
-
-/// The shirts' patterns (`SHIRT_*`): plain, coloured sleeves, vertical and horizontal stripes.
-const SHIRT_ORDINARY: u8 = 0;
-
-/// See [`SHIRT_ORDINARY`].
-const SHIRT_COLORED_SLEEVES: u8 = 1;
-
-/// See [`SHIRT_ORDINARY`].
-const SHIRT_VERTICAL_STRIPES: u8 = 2;
-
-/// See [`SHIRT_ORDINARY`].
-const SHIRT_HORIZONTAL_STRIPES: u8 = 3;
 
 /// The match's colour of each team colour (`_shirtColorTable`).
 const SHIRT_COLOURS: [u8; LEGACY_COLOURS] = [1, 2, 3, 6, 10, 11, 12, 13, 14, 15, 12];
@@ -218,7 +207,7 @@ fn worn_kits(top: &FileKits, bottom: &FileKits, rule: KitRule) -> [DosKit; 2] {
         return [game_kit(top.primary), game_kit(one_colour(colour))];
     }
     let plain = |colour: u8| FileKit {
-        shirt_type: SHIRT_ORDINARY,
+        shirt_type: ShirtType::Plain as u8,
         stripes: colour,
         basic: colour,
         shorts: WHITE,
@@ -230,7 +219,7 @@ fn worn_kits(top: &FileKits, bottom: &FileKits, rule: KitRule) -> [DosKit; 2] {
 /// A kit all in `colour` (plain, its socks too; upstream `isSingleColorKitSimilar`'s).
 const fn one_colour(colour: u8) -> FileKit {
     FileKit {
-        shirt_type: SHIRT_ORDINARY,
+        shirt_type: ShirtType::Plain as u8,
         stripes: colour,
         basic: colour,
         shorts: colour,
@@ -272,7 +261,7 @@ fn likeness(first: FileKit, second: FileKit, rule: KitRule) -> i16 {
 /// look-alike's.
 fn as_plain(kit: FileKit) -> Option<FileKit> {
     let pattern = pattern_base(kit.shirt_type);
-    if pattern != SHIRT_VERTICAL_STRIPES && pattern != SHIRT_HORIZONTAL_STRIPES {
+    if pattern != ShirtType::VerticalStripes && pattern != ShirtType::HorizontalStripes {
         return None;
     }
     let (stripes, basic) = (legacy(kit.stripes), legacy(kit.basic));
@@ -282,7 +271,7 @@ fn as_plain(kit: FileKit) -> Option<FileKit> {
             (stripes == one && basic == two) || (stripes == two && basic == one)
         })
         .map(|&[_, _, plain]| FileKit {
-            shirt_type: SHIRT_ORDINARY,
+            shirt_type: ShirtType::Plain as u8,
             stripes: plain,
             basic: plain,
             ..kit
@@ -297,13 +286,13 @@ fn raw_likeness(first: FileKit, second: FileKit, rule: KitRule) -> u16 {
         pattern_base(second.shirt_type),
     );
     let (d1, d3) = (first.stripes, first.shorts);
-    let d2 = if st1 == SHIRT_ORDINARY {
+    let d2 = if st1 == ShirtType::Plain {
         d1
     } else {
         first.basic
     };
     let (d5, d7) = (second.stripes, second.shorts);
-    let d6 = if st2 == SHIRT_ORDINARY {
+    let d6 = if st2 == ShirtType::Plain {
         d5
     } else {
         second.basic
@@ -313,12 +302,13 @@ fn raw_likeness(first: FileKit, second: FileKit, rule: KitRule) -> u16 {
     if (basic(d1, d5) && basic(d2, d6)) || (basic(d1, d6) && basic(d2, d5)) {
         return UNLIKE;
     }
-    let plain_against_sleeves = (st1 == SHIRT_COLORED_SLEEVES && st2 == SHIRT_ORDINARY)
-        || (st1 == SHIRT_ORDINARY && st2 == SHIRT_COLORED_SLEEVES);
+    let plain_against_sleeves = (st1 == ShirtType::ColouredSleeves && st2 == ShirtType::Plain)
+        || (st1 == ShirtType::Plain && st2 == ShirtType::ColouredSleeves);
     if plain_against_sleeves && shorts(d1, d7) && shorts(d3, d5) {
         return SLEEVES_CROSSED;
     }
-    let striped = |st: u8| st == SHIRT_VERTICAL_STRIPES || st == SHIRT_HORIZONTAL_STRIPES;
+    let striped =
+        |st: ShirtType| st == ShirtType::VerticalStripes || st == ShirtType::HorizontalStripes;
     if striped(st1)
         && striped(st2)
         && (basic(d3, d5) || basic(d3, d6))
@@ -326,7 +316,7 @@ fn raw_likeness(first: FileKit, second: FileKit, rule: KitRule) -> u16 {
     {
         return STRIPES_CROSSED;
     }
-    if st1 == SHIRT_COLORED_SLEEVES && st2 == SHIRT_COLORED_SLEEVES && basic(d1, d5) {
+    if st1 == ShirtType::ColouredSleeves && st2 == ShirtType::ColouredSleeves && basic(d1, d5) {
         return SLEEVES_CLASH;
     }
     let mut factor: u16 = 0;
@@ -334,9 +324,9 @@ fn raw_likeness(first: FileKit, second: FileKit, rule: KitRule) -> u16 {
         factor = factor.wrapping_sub(PATTERNS_DIFFER);
     }
     for (st, other, (one, two, three)) in [(st1, st2, (d1, d2, d3)), (st2, st1, (d5, d6, d7))] {
-        if st == SHIRT_ORDINARY {
+        if st == ShirtType::Plain {
             factor = factor.wrapping_sub(PLAIN_SHIRT);
-            if other == SHIRT_COLORED_SLEEVES && one == two && one == three {
+            if other == ShirtType::ColouredSleeves && one == two && one == three {
                 factor = factor.wrapping_sub(ONE_COLOUR);
             }
         }
@@ -384,13 +374,13 @@ fn clash(rule: KitRule, table: &[u16; LEGACY_COLOURS], one: u8, two: u8) -> bool
 fn game_kit(kit: FileKit) -> DosKit {
     let pattern = pattern_base(kit.shirt_type);
     let shirt_colour = colour(kit.stripes);
-    let stripes_colour = if pattern == SHIRT_ORDINARY {
+    let stripes_colour = if pattern == ShirtType::Plain {
         shirt_colour
     } else {
         colour(kit.basic)
     };
     DosKit {
-        shirt_type: i16::from(pattern),
+        shirt_type: i16::from(u8::from(pattern)),
         shirt_colour,
         stripes_colour,
         shorts_colour: colour(kit.shorts),
@@ -461,7 +451,7 @@ mod tests {
         let [first, _] = in_game_kits(&top, &bottom, (false, KitRule::Original));
         assert_eq!(
             first.primary.shirt_type,
-            i16::from(SHIRT_HORIZONTAL_STRIPES)
+            i16::from(u8::from(ShirtType::HorizontalStripes))
         );
         assert_eq!(first.primary.shirt_colour, colour(3), "orange's");
         assert_eq!(
@@ -500,15 +490,15 @@ mod tests {
     #[test]
     fn look_alike_stripes_are_measured_as_their_plain_shirt() {
         // White-and-blue stripes (1, 5) look like light blue (7).
-        let striped = kit(SHIRT_VERTICAL_STRIPES, 1, 5, 0);
+        let striped = kit(ShirtType::VerticalStripes as u8, 1, 5, 0);
         let plain = FileKit {
             socks: 1,
-            ..kit(SHIRT_ORDINARY, 7, 7, 0)
+            ..kit(ShirtType::Plain as u8, 7, 7, 0)
         };
         assert_eq!(as_plain(striped), Some(plain), "the shorts and socks kept");
-        assert_eq!(as_plain(kit(SHIRT_ORDINARY, 1, 5, 0)), None);
+        assert_eq!(as_plain(kit(ShirtType::Plain as u8, 1, 5, 0)), None);
         assert_eq!(
-            as_plain(kit(SHIRT_HORIZONTAL_STRIPES, 5, 1, 0)).map(|kit| kit.stripes),
+            as_plain(kit(ShirtType::HorizontalStripes as u8, 5, 1, 0)).map(|kit| kit.stripes),
             Some(7),
             "either way round"
         );

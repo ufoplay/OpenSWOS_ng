@@ -11,6 +11,8 @@
 //! `States_GroupsEnd`, `States_KnockoutEnd`) join with their components (M5 #9). The career then records the new stage into its calendar
 //! (`DIY_PostLoadCompetitionDispatch`, M7).
 
+use crate::codes::Activity;
+use openswos_math::walked;
 use openswos_rng::Rng;
 use thiserror::Error;
 
@@ -24,9 +26,6 @@ use crate::league_phase::{self, PhaseError, PhaseHost};
 use crate::running::{RunningCompetition, TeamBytes};
 use crate::start::LoadedTeam;
 use crate::table::TableTeams;
-
-/// The state's `isActive` once its last stage is played.
-const ENDED: u16 = 2;
 
 /// The bonus of a group's winner, ranked by place (upstream's `0x7D00`): a group's next
 /// places 1000 less each, a group's 100 less than the one before.
@@ -145,7 +144,7 @@ pub fn next_stage(
     }
     let current = state.round_complete().cast_unsigned();
     if current.wrapping_add(1) == state.total_matches_in_round().cast_unsigned() {
-        state.set_is_active(ENDED);
+        state.set_activity(Activity::Over);
         state.set_current_round_index(1);
         return Ok(Advance::Ended);
     }
@@ -200,11 +199,6 @@ pub fn end_stage(
         knockout_end(state, competition, stage, ranking, &league, table_teams)?;
     }
     Ok(())
-}
-
-/// A count as upstream walks it: a word that, as a signed one, below 1 walks none.
-fn walked(count: i16) -> usize {
-    usize::try_from(count).unwrap_or_default()
 }
 
 /// The next stage's slot's doubled bracket (`s[1].doubleCount`).
@@ -500,7 +494,10 @@ mod tests {
             &mut rng,
         );
         assert_eq!(advanced, Ok(Advance::Ended));
-        assert_eq!((state.is_active(), state.current_round_index()), (ENDED, 1));
+        assert_eq!(
+            (state.activity(), state.current_round_index()),
+            (Activity::Over, 1)
+        );
         let advanced = next_stage(
             &mut state,
             &mut competition,

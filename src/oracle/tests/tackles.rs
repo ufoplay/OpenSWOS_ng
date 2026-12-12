@@ -16,7 +16,7 @@ use openswos_core::match_engine::game_types::PlayState;
 use openswos_core::match_engine::portable::{Pointer, SpritesTableSlot, TeamSide};
 use openswos_core::match_engine::rules::MatchRules;
 use openswos_core::match_engine::sprites::{SpriteId, TEAM_PLAYERS};
-use openswos_core::match_engine::state::{MatchState, Shape};
+use openswos_core::match_engine::state::{MatchState, Shape, TackleState};
 use openswos_core::match_engine::tackle_foul::{
     goalkeeper_caught_the_ball, player_begin_tackling, player_tackled,
     player_tackled_the_ball_strong, player_tackled_the_ball_weak, player_tackling_test_foul,
@@ -209,7 +209,7 @@ proptest! {
         p.x = Fixed::from_parts(victim_x.wrapping_add(offset.0), 0);
         p.y = Fixed::from_parts(victim_y.wrapping_add(offset.1), 0);
         p.speed = speed;
-        p.tackle_state = tackle_state;
+        p.tackle_state = tackle_state.into();
         p.tackling_timer = if computer { -1 } else { 0 };
         for game in [&mut state.teams.top_team_in_game, &mut state.teams.bottom_team_in_game] {
             for record in &mut game.players {
@@ -369,7 +369,7 @@ proptest! {
         let p = &mut state.sprites[player];
         p.x = Fixed::from_parts(victim_x.wrapping_add(offset.0), 0);
         p.y = Fixed::from_parts(victim_y.wrapping_add(offset.1), 0);
-        p.tackle_state = 0;
+        p.tackle_state = TackleState::Begun;
         let rules = MatchRules { card_chance, cpu_cards: true, fixed_random: fixed, ..MatchRules::default() };
         let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let foul = |state: &mut MatchState| player_tackling_test_foul(state, (&rules, style), player, team);

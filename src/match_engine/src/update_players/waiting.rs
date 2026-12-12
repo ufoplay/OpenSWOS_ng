@@ -11,14 +11,12 @@ use super::super::ball_physics::{
 };
 use super::super::game_types::{GameState, PlayerState};
 use super::super::goalkeeper::{goalkeeper_claimed_the_ball, goalkeeper_deflected_ball};
-use super::super::ids::AnimTable;
-use super::super::player_anim::set_player_animation_table;
 use super::super::portable::{Pointer, TeamSide};
 use super::super::shot_chance::SHOT_CHANCE_WORDS;
 use super::super::sound::{DosEvent, dos_event, play_miss_goal_sample};
 use super::super::sprites::SpriteId;
 use super::super::tackle_foul::STATS_GOAL_ATTEMPTS;
-use super::{Frame, Label, PlayersError, game_state, in_play, played_by, shot_chance};
+use super::{Frame, Label, PlayersError, played_by, shot_chance};
 
 /// The ball's height in a goalkeeper's hands.
 const HELD_HEIGHT: i16 = 5;
@@ -131,20 +129,6 @@ const PENALTY_KEEPER: [i16; SHOT_CHANCE_WORDS] = [
     3, 0xA, 5, 1, 8,
 ];
 
-/// The player standing again.
-fn stand(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
-    frame.state.sprites[frame.player].player_state = u8::from(PlayerState::Normal);
-    set_player_animation_table(frame.state, AnimTable::PlayerNormalStanding, frame.player)?;
-    Ok(())
-}
-
-/// The player's down timer, counted: whether it ran out.
-fn count_down(frame: &mut Frame<'_>) -> bool {
-    let sprite = &mut frame.state.sprites[frame.player];
-    sprite.player_down_timer = sprite.player_down_timer.wrapping_sub(1);
-    sprite.player_down_timer == 0
-}
-
 /// The tick's chance against a skill's.
 fn skill_tick(frame: &Frame<'_>) -> i16 {
     ((frame.state.clock.current_game_tick & SKILL_TICK_BITS) >> SKILL_TICK_SHIFT).cast_signed()
@@ -162,7 +146,7 @@ fn hold(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
 /// Booked: standing again once the card is shown (upstream `booking_handler_waiting`).
 pub(super) fn booked(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     if frame.state.referee.which_card == CardShown::None {
-        stand(frame)?;
+        frame.stand()?;
     }
     Ok(Label::Finalize)
 }
@@ -171,18 +155,18 @@ pub(super) fn booked(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
 /// `player_sad_or_happy`).
 pub(super) fn sad_or_happy(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     if matches!(
-        game_state(frame.state),
+        frame.state.game_state(),
         Some(GameState::GoingToHalftime | GameState::PlayersGoingToShower)
     ) {
-        stand(frame)?;
+        frame.stand()?;
     }
     Ok(Label::Finalize)
 }
 
 /// Down: standing again once his timer runs out (upstream `player_down_st_10`).
 pub(super) fn down(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
-    if count_down(frame) {
-        stand(frame)?;
+    if frame.count_down() {
+        frame.stand()?;
     }
     Ok(Label::Finalize)
 }
@@ -191,8 +175,8 @@ pub(super) fn down(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
 /// kept now held; very close to the ball he keeps it by his catch's chance, else it is pushed
 /// away (upstream `goalie_catching_ball`).
 pub(super) fn goalie_catching_ball(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
-    if count_down(frame) {
-        stand(frame)?;
+    if frame.count_down() {
+        frame.stand()?;
         if frame.info().goalkeeper_diving_left != 0 {
             frame.info_mut().goalkeeper_diving_left = 0;
             hold(frame)?;
@@ -218,8 +202,8 @@ pub(super) fn goalie_catching_ball(frame: &mut Frame<'_>) -> Result<Label, Playe
 /// A goalkeeper claiming the ball: standing again once his timer runs out (upstream
 /// `goalie_claimed`).
 pub(super) fn goalie_claimed(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
-    if count_down(frame) {
-        stand(frame)?;
+    if frame.count_down() {
+        frame.stand()?;
         dos_event(frame.state, DosEvent::KeeperClaimed, false);
     }
     Ok(Label::Finalize)
@@ -230,8 +214,8 @@ pub(super) fn goalie_claimed(frame: &mut Frame<'_>) -> Result<Label, PlayersErro
 /// behind him; in play, his first reach of a ball coming at his goal within his picture's width
 /// and low, his save.
 pub(super) fn goalie_diving(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
-    if count_down(frame) {
-        stand(frame)?;
+    if frame.count_down() {
+        frame.stand()?;
         return Ok(Label::SnapDest);
     }
     let left = frame.state.sprites[frame.player]
@@ -240,17 +224,17 @@ pub(super) fn goalie_diving(frame: &mut Frame<'_>) -> Result<Label, PlayersError
     if frame.info().goalkeeper_diving_right != 0 && left <= HOLD_FRAMES {
         frame.info_mut().goalkeeper_diving_right = 0;
         hold(frame)?;
-        stand(frame)?;
+        frame.stand()?;
         return Ok(Label::SnapDest);
     }
-    if in_play(frame.state) && left <= GET_UP_FRAMES {
-        stand(frame)?;
+    if frame.state.in_play() && left <= GET_UP_FRAMES {
+        frame.stand()?;
         return Ok(Label::SnapDest);
     }
     let step = recovery_step(frame);
     let keeper = &mut frame.state.sprites[frame.player];
     keeper.speed = keeper.speed.wrapping_sub(step).max(0);
-    if !in_play(frame.state) || frame.info().field_46 != 0 || !reaches(frame)? {
+    if !frame.state.in_play() || frame.info().field_46 != 0 || !reaches(frame)? {
         return Ok(Label::Finalize);
     }
     save(frame)

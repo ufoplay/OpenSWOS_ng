@@ -7,26 +7,10 @@
 //! module).
 
 use super::play::{ABSENT, Club, NONE, Play, club_at, place, tier};
-use super::{ENTRANT, ENTRANTS, HEADER, PLAY_OUT, TITLES};
+use super::{ENTRANT, ENTRANTS, HEADER, TITLES};
+use crate::rules_library::codes::{EntrantSource, PlayOffKind};
 use crate::rules_library::season::{KnockoutResult, NO_CLUB};
 use crate::rules_library::table::{DIVISIONS, RulesError};
-
-/// The entrant types: by place, from a stage table, the previous play-off's loser, a stage
-/// title's finalist, a kept stage's title decider's seed, a national title play-off's seed, a
-/// club by team word.
-pub(super) const BY_PLACE: u8 = 0;
-/// See [`BY_PLACE`].
-pub(super) const STAGE_PLACE: u8 = 3;
-/// See [`BY_PLACE`].
-const PREVIOUS_LOSER: u8 = 4;
-/// See [`BY_PLACE`].
-pub(super) const FINALIST: u8 = 5;
-/// See [`BY_PLACE`].
-pub(super) const SPLIT_SEED: u8 = 6;
-/// See [`BY_PLACE`].
-const TITLE_SEED: u8 = 7;
-/// See [`BY_PLACE`].
-pub(super) const BY_TEAM: u8 = 8;
 
 /// The kept tables (`GS`): the frozen one and a second, never filled.
 const KEPT_TABLES: i32 = 2;
@@ -486,7 +470,7 @@ impl Play<'_, '_> {
 
     /// Division `division`'s place `at` (from 1) as a club (upstream `place_code`): in a play-off
     /// of kind `kind`, the second teams that may not go up passed over, but in a play-out.
-    fn place_club(&self, division: i32, at: i32, kind: u8) -> Result<Club, RulesError> {
+    fn place_club(&self, division: i32, at: i32, kind: PlayOffKind) -> Result<Club, RulesError> {
         if division >= self.divisions()
             || division >= i32::try_from(DIVISIONS).expect("16")
             || at < 1
@@ -494,7 +478,7 @@ impl Play<'_, '_> {
         {
             return Ok(NONE);
         }
-        if kind == PLAY_OUT || self.league.second_teams.teams.is_empty() {
+        if kind == PlayOffKind::PlayOut || self.league.second_teams.teams.is_empty() {
             return Ok(club_at(division, at - 1));
         }
         let mut left = at;
@@ -516,21 +500,21 @@ impl Play<'_, '_> {
         &mut self,
         entrant: &[u8],
         previous: Club,
-        kind: u8,
+        kind: PlayOffKind,
     ) -> Result<Club, RulesError> {
         let (kind_of, division, at, extra) = (
-            entrant[0],
+            EntrantSource::from(entrant[0]),
             i32::from(entrant[1]),
             i32::from(entrant[2]),
             entrant[3],
         );
         Ok(match kind_of {
-            STAGE_PLACE => self.stage_club(division, i32::from(extra), at),
-            PREVIOUS_LOSER => previous,
-            FINALIST => self.title_club(division, at)?,
-            SPLIT_SEED => self.split_seed(division, i32::from(extra), at),
-            TITLE_SEED => self.title_seed(division, i32::from(extra), at),
-            BY_TEAM => {
+            EntrantSource::StagePlace => self.stage_club(division, i32::from(extra), at),
+            EntrantSource::PreviousLoser => previous,
+            EntrantSource::Finalist => self.title_club(division, at)?,
+            EntrantSource::SplitSeed => self.split_seed(division, i32::from(extra), at),
+            EntrantSource::TitleSeed => self.title_seed(division, i32::from(extra), at),
+            EntrantSource::Team => {
                 let (file, ordinal) = (u16::from(entrant[2]), u16::from(extra));
                 let word = if self.league.team_file_high {
                     file << FILE_SHIFT | ordinal
@@ -539,8 +523,8 @@ impl Play<'_, '_> {
                 };
                 self.team_club(word)
             }
-            BY_PLACE => self.place_club(division, at, kind)?,
-            _ => NONE,
+            EntrantSource::Place => self.place_club(division, at, kind)?,
+            EntrantSource::Other(_) => NONE,
         })
     }
 
@@ -554,12 +538,12 @@ impl Play<'_, '_> {
         clubs: &mut [Club; ENTRANTS],
         absent: bool,
     ) -> Result<bool, RulesError> {
-        let (kind, entrants) = (spec[0], usize::from(spec[1]));
+        let (kind, entrants) = (PlayOffKind::from(spec[0]), usize::from(spec[1]));
         let mut known = true;
         for (index, club) in clubs.iter_mut().enumerate().take(entrants.min(ENTRANTS)) {
             let entrant = &spec[HEADER + ENTRANT * index..HEADER + ENTRANT * (index + 1)];
             *club = self.entrant_club(entrant, previous, kind)?;
-            if *club < 0 && absent && entrant[0] == BY_TEAM {
+            if *club < 0 && absent && EntrantSource::from(entrant[0]) == EntrantSource::Team {
                 *club = ABSENT;
             } else if *club < 0 {
                 known = false;
@@ -917,10 +901,16 @@ mod tests {
                     Ok(false),
                     "no first team"
                 );
-                assert_eq!(play.place_club(1, 1, 1), Ok(club_at(1, 1)));
-                assert_eq!(play.place_club(1, 1, PLAY_OUT), Ok(club_at(1, 0)));
-                assert_eq!(play.place_club(1, 7, 1), Ok(NONE));
-                assert_eq!(play.place_club(2, 1, 1), Ok(NONE));
+                assert_eq!(
+                    play.place_club(1, 1, PlayOffKind::Promotion),
+                    Ok(club_at(1, 1))
+                );
+                assert_eq!(
+                    play.place_club(1, 1, PlayOffKind::PlayOut),
+                    Ok(club_at(1, 0))
+                );
+                assert_eq!(play.place_club(1, 7, PlayOffKind::Promotion), Ok(NONE));
+                assert_eq!(play.place_club(2, 1, PlayOffKind::Promotion), Ok(NONE));
             },
         );
         seconds.second_teams.play_offs = false;
@@ -1016,35 +1006,63 @@ mod tests {
                 u8::try_from(team(usize::from(division), 0) >> FILE_SHIFT).expect("a file")
             };
             assert_eq!(
-                play.entrant_club(&[BY_PLACE, 1, 2, 0], NONE, 1),
+                play.entrant_club(
+                    &[u8::from(EntrantSource::Place), 1, 2, 0],
+                    NONE,
+                    PlayOffKind::Promotion
+                ),
                 Ok(club_at(1, 1))
             );
             assert_eq!(
-                play.entrant_club(&[STAGE_PLACE, 0, 2, 4], NONE, 1),
+                play.entrant_club(
+                    &[u8::from(EntrantSource::StagePlace), 0, 2, 4],
+                    NONE,
+                    PlayOffKind::Promotion
+                ),
                 Ok(club_at(0, 1))
             );
             assert_eq!(
-                play.entrant_club(&[PREVIOUS_LOSER, 0, 0, 0], club_at(1, 4), 1),
+                play.entrant_club(
+                    &[u8::from(EntrantSource::PreviousLoser), 0, 0, 0],
+                    club_at(1, 4),
+                    PlayOffKind::Promotion
+                ),
                 Ok(club_at(1, 4))
             );
             assert_eq!(
-                play.entrant_club(&[FINALIST, 0, 1, 0], NONE, 1),
+                play.entrant_club(
+                    &[u8::from(EntrantSource::Finalist), 0, 1, 0],
+                    NONE,
+                    PlayOffKind::Promotion
+                ),
                 Ok(club_at(0, 4))
             );
             assert_eq!(
-                play.entrant_club(&[SPLIT_SEED, 0, 1, 0], NONE, 1),
+                play.entrant_club(
+                    &[u8::from(EntrantSource::SplitSeed), 0, 1, 0],
+                    NONE,
+                    PlayOffKind::Promotion
+                ),
                 Ok(club_at(0, 0))
             );
             assert_eq!(
-                play.entrant_club(&[TITLE_SEED, 0, 1, 1], NONE, 1),
+                play.entrant_club(
+                    &[u8::from(EntrantSource::TitleSeed), 0, 1, 1],
+                    NONE,
+                    PlayOffKind::Promotion
+                ),
                 Ok(club_at(0, 0))
             );
             assert_eq!(
-                play.entrant_club(&[BY_TEAM, 0, file(1), 3], NONE, 1),
+                play.entrant_club(
+                    &[u8::from(EntrantSource::Team), 0, file(1), 3],
+                    NONE,
+                    PlayOffKind::Promotion
+                ),
                 Ok(club_at(1, 3))
             );
             assert_eq!(
-                play.entrant_club(&[1, 0, 1, 0], NONE, 1),
+                play.entrant_club(&[1, 0, 1, 0], NONE, PlayOffKind::Promotion),
                 Ok(NONE),
                 "no such type"
             );
@@ -1058,7 +1076,11 @@ mod tests {
                 u8::try_from(word & 0xFF).expect("a byte"),
             );
             assert_eq!(
-                play.entrant_club(&[BY_TEAM, 0, ordinal, file], NONE, 1),
+                play.entrant_club(
+                    &[u8::from(EntrantSource::Team), 0, ordinal, file],
+                    NONE,
+                    PlayOffKind::Promotion
+                ),
                 Ok(club_at(1, 3))
             );
         });
@@ -1070,7 +1092,20 @@ mod tests {
         let league = league(2, None);
         let file = u8::try_from(team(1, 0) >> FILE_SHIFT).expect("a file");
         let mut spec = vec![1, 3, 1, 0, 0, 0];
-        spec.extend([BY_PLACE, 0, 1, 0, BY_TEAM, 0, file, 2, BY_TEAM, 0, file, 30]);
+        spec.extend([
+            u8::from(EntrantSource::Place),
+            0,
+            1,
+            0,
+            u8::from(EntrantSource::Team),
+            0,
+            file,
+            2,
+            u8::from(EntrantSource::Team),
+            0,
+            file,
+            30,
+        ]);
         with_play(
             &tables,
             &league,

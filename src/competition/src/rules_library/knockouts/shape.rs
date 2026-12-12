@@ -6,23 +6,31 @@
 //! Copyright (c) 2026 Davide Lorigliola, Ben Baker. MIT licence (`LICENSE-MIT` beside this
 //! module).
 
-use super::entrants::{BY_PLACE, BY_TEAM, FINALIST, SPLIT_SEED, STAGE_PLACE};
-use super::ties::{
-    LEVEL_EXTRA_TIME_BETTER, LEVEL_EXTRA_TIME_PENALTIES, LEVEL_PENALTIES, ONE_LEG, SERIES, TWO_LEGS,
-};
-use super::{
-    BEST_LOSER, ENTRANT, GROUP, HEADER, LOW_BITS, PAIR, PROMEDIO, SUPERCUP, TITLE, WINNERS_OF,
-};
+use super::{BEST_LOSER, ENTRANT, GROUP, HEADER, LOW_BITS, PAIR, SUPERCUP, WINNERS_OF};
+use crate::round_rules::{EXTRA_TIME, ONE_MATCH_EXTRA_TIME, ONE_MATCH_PENALTIES, TWO_LEGS};
+use crate::rules_library::codes::{EntrantSource, PlayOffKind, TieLegs, TieLevel};
 use crate::rules_library::league::League;
 use crate::rules_library::table::RulesError;
 
 /// The kinds a career club plays as a knockout contest: promotion, placement, play-out, title,
 /// continental, stage title.
-const PLAYABLE: [u8; 6] = [1, 3, 4, 5, 6, 8];
+const PLAYABLE: [PlayOffKind; 6] = [
+    PlayOffKind::Promotion,
+    PlayOffKind::Placement,
+    PlayOffKind::PlayOut,
+    PlayOffKind::Title,
+    PlayOffKind::Continental,
+    PlayOffKind::Stage,
+];
 
 /// The entrant types a knockout contest takes: by place, a stage table's place, the stage
 /// titles' finalists, a kept stage's title decider's seeds.
-const CONTEST_ENTRANTS: [u8; 4] = [BY_PLACE, STAGE_PLACE, FINALIST, SPLIT_SEED];
+const CONTEST_ENTRANTS: [EntrantSource; 4] = [
+    EntrantSource::Place,
+    EntrantSource::StagePlace,
+    EntrantSource::Finalist,
+    EntrantSource::SplitSeed,
+];
 
 /// A knockout contest's entrants, rounds and ties at most.
 const CONTEST_ENTRANTS_MAX: usize = 24;
@@ -42,17 +50,8 @@ const STAGES: usize = 4;
 /// See [`STAGES`].
 const GROUP_CONTEST_CLUBS: u32 = 24;
 
-/// A group contest's knockout stage's round byte (`kb`): one leg, two; then penalties, extra
-/// time and penalties, extra time and the better placed.
+/// A group contest's knockout stage of one leg in its round byte (`kb`).
 const ROUND_ONE_LEG: u8 = 0x01;
-/// See [`ROUND_ONE_LEG`].
-const ROUND_TWO_LEGS: u8 = 0x80;
-/// See [`ROUND_ONE_LEG`].
-const ROUND_PENALTIES: u8 = 0x04;
-/// See [`ROUND_ONE_LEG`].
-const ROUND_EXTRA_TIME_PENALTIES: u8 = 0x14;
-/// See [`ROUND_ONE_LEG`].
-const ROUND_EXTRA_TIME_BETTER: u8 = 0x10;
 
 /// Byte `at` of `bytes`.
 ///
@@ -86,7 +85,7 @@ pub fn spec_at(league: &League, index: i32) -> Result<Option<&[u8]>, RulesError>
     let mut play_off = 0;
     while play_off < index && byte(spec, at)? != 0 {
         let mut next = at + HEADER + ENTRANT * usize::from(byte(spec, at + 1)?);
-        if byte(spec, at)? != PROMEDIO {
+        if PlayOffKind::from(byte(spec, at)?) != PlayOffKind::Promedio {
             for _ in 0..byte(spec, at + 2)? {
                 next += HEADER + PAIR * usize::from(byte(spec, next)?);
             }
@@ -103,7 +102,7 @@ pub fn spec_at(league: &League, index: i32) -> Result<Option<&[u8]>, RulesError>
 /// legs, no best of three last, members entrants, winners or losers (none of round 1's a tie's),
 /// 24 ties at most; no group round.
 pub(super) fn playable(spec: &[u8]) -> bool {
-    let (kind, entrants, rounds) = (spec[0], usize::from(spec[1]), spec[2]);
+    let (kind, entrants, rounds) = (PlayOffKind::from(spec[0]), usize::from(spec[1]), spec[2]);
     if !PLAYABLE.contains(&kind)
         || entrants > CONTEST_ENTRANTS_MAX
         || !(1..=CONTEST_ROUNDS).contains(&rounds)
@@ -113,14 +112,18 @@ pub(super) fn playable(spec: &[u8]) -> bool {
     if spec[HEADER - 1] & SUPERCUP != 0 {
         return false;
     }
-    if (0..entrants).any(|entrant| !CONTEST_ENTRANTS.contains(&spec[HEADER + ENTRANT * entrant])) {
+    if (0..entrants)
+        .any(|entrant| !CONTEST_ENTRANTS.contains(&spec[HEADER + ENTRANT * entrant].into()))
+    {
         return false;
     }
     let (mut at, mut ties) = (HEADER + ENTRANT * entrants, 0);
     for round in 0..rounds {
-        let (count, legs) = (usize::from(spec[at]), spec[at + 1]);
-        if !(ONE_LEG..=SERIES).contains(&legs) || (legs == SERIES && round == rounds - 1) {
-            return false;
+        let (count, legs) = (usize::from(spec[at]), TieLegs::from(spec[at + 1]));
+        match legs {
+            TieLegs::One | TieLegs::Two => {}
+            TieLegs::Series if round != rounds - 1 => {}
+            TieLegs::Series | TieLegs::Other(_) => return false,
         }
         let members = &spec[at + HEADER..at + HEADER + PAIR * count];
         if members.iter().any(|&member| {
@@ -173,13 +176,13 @@ impl KnockoutStage {
     pub fn round_byte(&self) -> u8 {
         let legs = match self.legs {
             StageLegs::One => ROUND_ONE_LEG,
-            StageLegs::Two => ROUND_TWO_LEGS,
+            StageLegs::Two => TWO_LEGS,
         };
         let level = match self.level {
             StageLevel::Better => 0,
-            StageLevel::Penalties => ROUND_PENALTIES,
-            StageLevel::ExtraTimePenalties => ROUND_EXTRA_TIME_PENALTIES,
-            StageLevel::ExtraTimeBetter => ROUND_EXTRA_TIME_BETTER,
+            StageLevel::Penalties => ONE_MATCH_PENALTIES,
+            StageLevel::ExtraTimePenalties => ONE_MATCH_EXTRA_TIME,
+            StageLevel::ExtraTimeBetter => EXTRA_TIME,
         };
         legs | level
     }
@@ -213,12 +216,12 @@ pub struct GroupShape {
 /// [`RulesError::PlayOffPastBytes`] when its bytes end before what upstream reads.
 pub fn group_shape_of(spec: &[u8]) -> Result<Option<GroupShape>, RulesError> {
     let (entrants, rounds) = (byte(spec, 1)?, byte(spec, 2)?);
-    if byte(spec, 0)? != TITLE || rounds < GROUP_CONTEST_ROUNDS {
+    if PlayOffKind::from(byte(spec, 0)?) != PlayOffKind::Title || rounds < GROUP_CONTEST_ROUNDS {
         return Ok(None);
     }
     for entrant in 0..usize::from(entrants) {
-        let kind = byte(spec, HEADER + ENTRANT * entrant)?;
-        if kind != BY_PLACE && kind != BY_TEAM {
+        let kind = EntrantSource::from(byte(spec, HEADER + ENTRANT * entrant)?);
+        if kind != EntrantSource::Place && kind != EntrantSource::Team {
             return Ok(None);
         }
     }
@@ -253,7 +256,12 @@ pub fn group_shape_of(spec: &[u8]) -> Result<Option<GroupShape>, RulesError> {
     let mut qualified = 0u8;
     while round < rounds {
         let legs = byte(spec, at + 1)?;
-        if legs & GROUP != 0 || !(ONE_LEG..=TWO_LEGS).contains(&legs) || stages.len() >= STAGES {
+        let legs = match TieLegs::from(legs) {
+            TieLegs::One => StageLegs::One,
+            TieLegs::Two => StageLegs::Two,
+            TieLegs::Series | TieLegs::Other(_) => return Ok(None),
+        };
+        if stages.len() >= STAGES {
             return Ok(None);
         }
         let ties = byte(spec, at)?;
@@ -261,16 +269,14 @@ pub fn group_shape_of(spec: &[u8]) -> Result<Option<GroupShape>, RulesError> {
             // Faithful to the original: a byte, wrapping.
             qualified = ties.wrapping_mul(TIE_CLUBS);
         }
-        let level = match byte(spec, at + 3)? {
-            LEVEL_PENALTIES => StageLevel::Penalties,
-            LEVEL_EXTRA_TIME_PENALTIES => StageLevel::ExtraTimePenalties,
-            LEVEL_EXTRA_TIME_BETTER => StageLevel::ExtraTimeBetter,
-            _ => StageLevel::Better,
-        };
-        let legs = if legs == TWO_LEGS {
-            StageLegs::Two
-        } else {
-            StageLegs::One
+        let level = match TieLevel::from(byte(spec, at + 3)?) {
+            TieLevel::Penalties => StageLevel::Penalties,
+            TieLevel::ExtraTimePenalties => StageLevel::ExtraTimePenalties,
+            TieLevel::ExtraTimeBetter => StageLevel::ExtraTimeBetter,
+            TieLevel::Better
+            | TieLevel::AwayPenalties
+            | TieLevel::AwayBetter
+            | TieLevel::Other(_) => StageLevel::Better,
         };
         stages.push(KnockoutStage { ties, legs, level });
         at += HEADER + PAIR * usize::from(ties);
@@ -297,14 +303,18 @@ pub fn group_shape_of(spec: &[u8]) -> Result<Option<GroupShape>, RulesError> {
 #[cfg(test)]
 mod tests {
     use super::super::fixture::league;
-    use super::super::{PROMOTION, STAGE};
     use super::*;
 
     /// A play-off of `kind` and `flags`: its entrants, rounds.
-    fn play_off(kind: u8, flags: u8, entrants: &[[u8; ENTRANT]], rounds: &[Vec<u8>]) -> Vec<u8> {
+    fn play_off(
+        kind: PlayOffKind,
+        flags: u8,
+        entrants: &[[u8; ENTRANT]],
+        rounds: &[Vec<u8>],
+    ) -> Vec<u8> {
         let count = |len: usize| u8::try_from(len).expect("a few");
         let mut bytes = vec![
-            kind,
+            kind.into(),
             count(entrants.len()),
             count(rounds.len()),
             0,
@@ -318,7 +328,8 @@ mod tests {
 
     /// A round of `members` (a knockout's two a tie), `legs` (a group's meetings with its flag),
     /// `level`; a group's bonus bytes after its members.
-    fn round(members: &[u8], legs: u8, level: u8) -> Vec<u8> {
+    fn round(members: &[u8], legs: impl Into<u8>, level: impl Into<u8>) -> Vec<u8> {
+        let (legs, level) = (legs.into(), level.into());
         let group = legs & GROUP != 0;
         let ties = if group {
             members.len()
@@ -335,7 +346,7 @@ mod tests {
 
     /// Entrant by place `place` of division 0.
     fn place(place: u8) -> [u8; ENTRANT] {
-        [BY_PLACE, 0, place, 0]
+        [EntrantSource::Place.into(), 0, place, 0]
     }
 
     /// A title of six: two groups of three meeting twice, a ranking round, semi-finals over two
@@ -343,7 +354,7 @@ mod tests {
     fn poule() -> Vec<u8> {
         let entrants: Vec<[u8; ENTRANT]> = (1..=6).map(place).collect();
         play_off(
-            TITLE,
+            PlayOffKind::Title,
             0,
             &entrants,
             &[
@@ -352,18 +363,27 @@ mod tests {
                 round(&[0x40, 0x43], GROUP, 0),
                 round(
                     &[0x40, 0x43, 0x41, 0x44],
-                    TWO_LEGS,
-                    LEVEL_EXTRA_TIME_PENALTIES,
+                    TieLegs::Two,
+                    TieLevel::ExtraTimePenalties,
                 ),
-                round(&[WINNERS_OF, WINNERS_OF | 1], ONE_LEG, LEVEL_PENALTIES),
+                round(
+                    &[WINNERS_OF, WINNERS_OF | 1],
+                    TieLegs::One,
+                    TieLevel::Penalties,
+                ),
             ],
         )
     }
 
     #[test]
     fn a_play_off_s_bytes_are_found_by_its_number() {
-        let first = play_off(PROMOTION, 0, &[place(1), place(2)], &[round(&[0, 1], 1, 0)]);
-        let promedio = vec![PROMEDIO, 0, 0, 30, 1, 0];
+        let first = play_off(
+            PlayOffKind::Promotion,
+            0,
+            &[place(1), place(2)],
+            &[round(&[0, 1], 1, 0)],
+        );
+        let promedio = vec![PlayOffKind::Promedio.into(), 0, 0, 30, 1, 0];
         let mut spec = [first.clone(), promedio.clone(), poule()].concat();
         spec.push(0);
         let with = league(2, Some(spec.clone()));
@@ -385,61 +405,71 @@ mod tests {
     #[test]
     fn a_knockout_the_club_can_play_has_no_group_supercup_or_odd_member() {
         let entrants = [place(1), place(2), place(3), place(4)];
-        let semis = round(&[0, 3, 1, 2], TWO_LEGS, 0);
+        let semis = round(&[0, 3, 1, 2], TieLegs::Two, 0);
         let fine = play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &entrants,
             &[
                 semis.clone(),
-                round(&[WINNERS_OF, WINNERS_OF | 1], ONE_LEG, 0),
+                round(&[WINNERS_OF, WINNERS_OF | 1], TieLegs::One, 0),
             ],
         );
         assert!(playable(&fine));
         assert!(
-            !playable(&play_off(2, 0, &entrants, std::slice::from_ref(&semis))),
+            !playable(&play_off(
+                PlayOffKind::Other(2),
+                0,
+                &entrants,
+                std::slice::from_ref(&semis)
+            )),
             "a kind not played"
         );
         assert!(!playable(&play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             SUPERCUP,
             &entrants,
             std::slice::from_ref(&semis)
         )));
-        let by_team = [[BY_TEAM, 0, 10, 1], place(2), place(3), place(4)];
+        let by_team = [
+            [EntrantSource::Team.into(), 0, 10, 1],
+            place(2),
+            place(3),
+            place(4),
+        ];
         assert!(!playable(&play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &by_team,
             std::slice::from_ref(&semis)
         )));
         assert!(!playable(&play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &entrants,
             &[round(&[0, 1, 2, 3], GROUP | 1, 0)]
         )));
         assert!(
             !playable(&play_off(
-                PROMOTION,
+                PlayOffKind::Promotion,
                 0,
                 &entrants,
-                &[round(&[0, 3, 1, 2], SERIES, 0)]
+                &[round(&[0, 3, 1, 2], TieLegs::Series, 0)]
             )),
             "a best of three last"
         );
         assert!(playable(&play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &entrants,
             &[
-                round(&[0, 3, 1, 2], SERIES, 0),
+                round(&[0, 3, 1, 2], TieLegs::Series, 0),
                 round(&[WINNERS_OF, WINNERS_OF | 1], 1, 0)
             ]
         )));
         assert!(
             !playable(&play_off(
-                PROMOTION,
+                PlayOffKind::Promotion,
                 0,
                 &entrants,
                 &[round(&[WINNERS_OF, 1], 1, 0)]
@@ -447,43 +477,48 @@ mod tests {
             "a winner in round 1"
         );
         assert!(!playable(&play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &entrants,
             &[semis.clone(), round(&[BEST_LOSER, WINNERS_OF], 1, 0)]
         )));
         let many: Vec<u8> = (0..50).map(|at| at % 4).collect();
         assert!(
-            !playable(&play_off(PROMOTION, 0, &entrants, &[round(&many, 1, 0)])),
+            !playable(&play_off(
+                PlayOffKind::Promotion,
+                0,
+                &entrants,
+                &[round(&many, 1, 0)]
+            )),
             "25 ties"
         );
     }
 
     #[test]
     fn a_knockout_contest_s_entrants_rounds_and_ties_are_at_their_limits() {
-        let pair = round(&[0, 1], ONE_LEG, 0);
+        let pair = round(&[0, 1], TieLegs::One, 0);
         let entrants = |count: usize| vec![place(1); count];
         assert!(playable(&play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &entrants(CONTEST_ENTRANTS_MAX),
             std::slice::from_ref(&pair)
         )));
         assert!(!playable(&play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &entrants(CONTEST_ENTRANTS_MAX + 1),
             std::slice::from_ref(&pair)
         )));
         let rounds = |count: u8| vec![pair.clone(); usize::from(count)];
         assert!(playable(&play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &entrants(2),
             &rounds(CONTEST_ROUNDS)
         )));
         assert!(!playable(&play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &entrants(2),
             &rounds(CONTEST_ROUNDS + 1)
@@ -492,10 +527,10 @@ mod tests {
             .map(|at| u8::try_from(at % 2).expect("0 or 1"))
             .collect();
         assert!(playable(&play_off(
-            PROMOTION,
+            PlayOffKind::Promotion,
             0,
             &entrants(2),
-            &[round(&ties, ONE_LEG, 0)]
+            &[round(&ties, TieLegs::One, 0)]
         )));
     }
 
@@ -505,19 +540,23 @@ mod tests {
         let entrants: Vec<[u8; ENTRANT]> = (1..=4).map(place).collect();
         let mut rounds = vec![
             round(&[0, 1, 2, 3], GROUP | 1, 0),
-            round(&[0x40, 0x41], ONE_LEG, 0),
+            round(&[0x40, 0x41], TieLegs::One, 0),
         ];
         for stage in 0..3 {
-            rounds.push(round(&[WINNERS_OF | stage, WINNERS_OF | stage], ONE_LEG, 0));
+            rounds.push(round(
+                &[WINNERS_OF | stage, WINNERS_OF | stage],
+                TieLegs::One,
+                0,
+            ));
         }
-        let four = group_shape_of(&play_off(TITLE, 0, &entrants, &rounds));
+        let four = group_shape_of(&play_off(PlayOffKind::Title, 0, &entrants, &rounds));
         assert_eq!(
             four.map(|shape| shape.map(|shape| shape.stages.len())),
             Ok(Some(STAGES))
         );
-        rounds.push(round(&[WINNERS_OF | 3, WINNERS_OF | 3], ONE_LEG, 0));
+        rounds.push(round(&[WINNERS_OF | 3, WINNERS_OF | 3], TieLegs::One, 0));
         assert_eq!(
-            group_shape_of(&play_off(TITLE, 0, &entrants, &rounds)),
+            group_shape_of(&play_off(PlayOffKind::Title, 0, &entrants, &rounds)),
             Ok(None)
         );
         // Groups of 24 entrants in all, or 25.
@@ -530,13 +569,20 @@ mod tests {
                 })
                 .collect();
             let winners: Vec<u8> = (0..groups).map(|group| 0x40 | (group * members)).collect();
-            rounds.push(round(&winners[..usize::from(groups / 2 * 2)], ONE_LEG, 0));
-            group_shape_of(&play_off(TITLE, 0, &entrants, &rounds))
+            rounds.push(round(
+                &winners[..usize::from(groups / 2 * 2)],
+                TieLegs::One,
+                0,
+            ));
+            group_shape_of(&play_off(PlayOffKind::Title, 0, &entrants, &rounds))
         };
         assert!(matches!(groups_of(4, 6), Ok(Some(_))));
         assert_eq!(groups_of(5, 5), Ok(None));
         // One round: not one, nothing past it read.
-        assert_eq!(group_shape_of(&[TITLE, 40, 1]), Ok(None));
+        assert_eq!(
+            group_shape_of(&[PlayOffKind::Title.into(), 40, 1]),
+            Ok(None)
+        );
     }
 
     #[test]
@@ -590,28 +636,28 @@ mod tests {
     #[test]
     fn a_group_contest_s_groups_and_stages_must_fit() {
         let mut other = poule();
-        other[0] = STAGE;
+        other[0] = PlayOffKind::Stage.into();
         assert_eq!(group_shape_of(&other), Ok(None), "not a title");
         let entrants: Vec<[u8; ENTRANT]> = (1..=6).map(place).collect();
         let swapped = play_off(
-            TITLE,
+            PlayOffKind::Title,
             0,
             &entrants,
             &[
                 round(&[0, 2, 1], GROUP | 2, 0),
                 round(&[3, 4, 5], GROUP | 2, 0),
-                round(&[WINNERS_OF, 1], ONE_LEG, 0),
+                round(&[WINNERS_OF, 1], TieLegs::One, 0),
             ],
         );
         assert_eq!(group_shape_of(&swapped), Ok(None), "out of entrant order");
         let unequal = play_off(
-            TITLE,
+            PlayOffKind::Title,
             0,
             &entrants,
             &[
                 round(&[0, 1, 2, 3], GROUP | 2, 0),
                 round(&[4, 5], GROUP | 2, 0),
-                round(&[0x40, 0x44], ONE_LEG, 0),
+                round(&[0x40, 0x44], TieLegs::One, 0),
             ],
         );
         assert_eq!(
@@ -620,13 +666,13 @@ mod tests {
             "groups of different sizes"
         );
         let too_many = play_off(
-            TITLE,
+            PlayOffKind::Title,
             0,
             &entrants,
             &[
                 round(&[0, 1, 2], GROUP | 2, 0),
                 round(&[3, 4, 5], GROUP | 2, 0),
-                round(&[0x40, 0x41, 0x42, 0x43, 0x44, 0x45], ONE_LEG, 0),
+                round(&[0x40, 0x41, 0x42, 0x43, 0x44, 0x45], TieLegs::One, 0),
             ],
         );
         assert_eq!(
@@ -639,7 +685,7 @@ mod tests {
         cut.truncate(40);
         assert_eq!(group_shape_of(&cut), Err(RulesError::PlayOffPastBytes(43)));
         assert_eq!(
-            group_shape_of(&[TITLE]),
+            group_shape_of(&[PlayOffKind::Title.into()]),
             Err(RulesError::PlayOffPastBytes(1))
         );
     }

@@ -10,6 +10,7 @@
 //! Upstream's other test switches (a national team's job taken, the screenshots, a save in the
 //! middle of a season) are not the autopilot's: the caller's.
 
+use super::match_day::FixtureView;
 use super::match_day::{CupCommand, CupMenu, LeagueCommand, LeagueMenu, MenuDriver};
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_competition::codes::CupMenuStep;
@@ -362,7 +363,7 @@ impl MenuDriver for Autopilot {
     fn league(&mut self, menu: &LeagueMenu, competition: &RunningCompetition) -> LeagueCommand {
         if menu.all_played() {
             LeagueCommand::Exit
-        } else if competition.min_substitutes() != 0 && menu.view_mode() > 0 {
+        } else if competition.min_substitutes() != 0 && menu.view_mode() == FixtureView::Fixture {
             LeagueCommand::ViewResult {
                 entry: competition.slot_state_c().cast_unsigned(),
             }
@@ -689,7 +690,7 @@ mod tests {
         // Its cycles done after it opened on its fixtures (a tournament's stage's): NEXT ROUND.
         let done = |competition: &mut RunningCompetition| competition.set_min_substitutes(0);
         let (menu, competition) = opened_league(&mut state, (none, done));
-        assert!(!menu.all_played() && menu.view_mode() > 0);
+        assert!(!menu.all_played() && menu.view_mode() == FixtureView::Fixture);
         assert_eq!(
             Autopilot.league(&menu, &competition),
             LeagueCommand::NextMatch

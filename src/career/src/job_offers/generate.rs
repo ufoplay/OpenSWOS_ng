@@ -14,6 +14,7 @@
 //! its modes' paths are not kept. Its search's place lookup writes `_diyFoundTeamIndex`, which only that lookup's
 //! callers read: not kept.
 
+use openswos_sim::record_number;
 use std::cell::Cell;
 
 use openswos_career_params_json_resource::UnsignedKnob;
@@ -60,7 +61,7 @@ const LOW_PERCENT: u16 = 75;
 const HIGH_PERCENT: u16 = 150;
 
 /// See [`LOW_PERCENT`].
-const PERCENT: u16 = 100;
+const PERCENT: u16 = low_word(openswos_math::PERCENT);
 
 /// A chance's draw's byte (`& 0xFF`).
 const BYTE: u16 = 0xFF;
@@ -427,7 +428,7 @@ fn offers<O, C, P>(
 where
     O: Fn(u8, u8) -> bool,
 {
-    let team = u16::from_be_bytes([record[0], record[1]]);
+    let team = record_number(record);
     let team_record = MatchTeam::selected(record);
     let prices = std::array::from_fn(|slot| team_record.price(slot).cast_unsigned());
     let worth = average_price(&prices);
@@ -466,7 +467,7 @@ where
             .get(at)
             .ok_or(JobOfferError::Team(at))?;
         if reader.numbering.file_country(TeamFileNumber(record[0])) != country
-            || u16::from_be_bytes([record[0], record[1]]) == club
+            || record_number(record) == club
         {
             continue;
         }
@@ -525,7 +526,7 @@ where
         let at = draw(rng, count);
         let record = state.teams.tmd.get(at).ok_or(JobOfferError::Team(at))?;
         let same = reader.numbering.file_country(TeamFileNumber(record[0])) == country;
-        if (!any_country && same) || u16::from_be_bytes([record[0], record[1]]) == club {
+        if (!any_country && same) || record_number(record) == club {
             continue;
         }
         if let Some(team) = offers(state, world, record, window)? {

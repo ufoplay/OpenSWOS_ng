@@ -11,6 +11,7 @@
 //! knockouts (`WorldEurope_Places`) and its other confederations' cups (`Conti_Country`) are their
 //! components' (none in World 1996-97).
 
+use openswos_sim::record_number;
 use std::ops::Range;
 
 use thiserror::Error;
@@ -134,11 +135,6 @@ pub enum EntrantsError {
     Market(#[from] PoolError),
 }
 
-/// The number of a team's `record` (its first two bytes).
-fn number_of(record: &[u8; RECORD_LEN]) -> u16 {
-    u16::from_be_bytes([record[0], record[1]])
-}
-
 /// Team `team`'s place in the transfer market's pool (`SearchTeamInTmdFile`), none.
 pub(crate) fn in_pool(state: &CareerState, team: u16) -> Option<usize> {
     let count = usize::from(state.scalars.tmd_team_count);
@@ -147,7 +143,7 @@ pub(crate) fn in_pool(state: &CareerState, team: u16) -> Option<usize> {
         .tmd
         .iter()
         .take(count)
-        .position(|record| number_of(record) == team)
+        .position(|record| record_number(record) == team)
 }
 
 /// `record` appended to the transfer market's pool (`Career_AppendTeamToTmdTeamPool`), halting
@@ -162,7 +158,7 @@ pub(crate) fn append_to_pool(
     state: &mut CareerState,
     record: &[u8; RECORD_LEN],
 ) -> Result<(), EntrantsError> {
-    if in_pool(state, number_of(record)).is_some() {
+    if in_pool(state, record_number(record)).is_some() {
         return Err(EntrantsError::Halt(IN_POOL));
     }
     let count = usize::from(state.scalars.tmd_team_count);
@@ -289,20 +285,20 @@ pub fn qualify_country<E: Fn(u8) -> bool>(
     let [champions, winners, uefa] = world.cups;
     if take(&mut qualification.eligible[CHAMPIONS], country) {
         let record = *entrants.record(0)?;
-        clear_holder(&mut state.world.title_holders, number_of(&record));
+        clear_holder(&mut state.world.title_holders, record_number(record));
         enter(state, (qualification, champions, CHAMPIONS), &record)?;
     }
     if take(&mut qualification.eligible[CUP_WINNERS], country) {
         let mut at = CUP_FIRST;
         let record = loop {
             let record = *entrants.record(at)?;
-            let team = number_of(&record);
+            let team = record_number(record);
             if team != entrants.primary[0] && team != state.world.title_holders[CHAMPIONS] {
                 break record;
             }
             at += 1;
         };
-        clear_holder(&mut state.world.title_holders, number_of(&record));
+        clear_holder(&mut state.world.title_holders, record_number(record));
         enter(state, (qualification, winners, CUP_WINNERS), &record)?;
     }
     let mut at = if entrants.tertiary == NONE {
@@ -327,7 +323,7 @@ pub fn qualify_country<E: Fn(u8) -> bool>(
                 return Err(EntrantsError::NoEntrant);
             }
             let record = *entrants.record(at)?;
-            let team = number_of(&record);
+            let team = record_number(record);
             let lists = &state.contests.team_lists;
             let list = |contest: u8| {
                 lists
@@ -345,7 +341,7 @@ pub fn qualify_country<E: Fn(u8) -> bool>(
             }
             break record;
         };
-        clear_holder(&mut state.world.title_holders, number_of(&record));
+        clear_holder(&mut state.world.title_holders, record_number(record));
         enter(state, (qualification, uefa, UEFA), &record)?;
     }
     Ok(())
@@ -496,7 +492,7 @@ fn next_free(
 ) -> Result<Option<[u8; RECORD_LEN]>, EntrantsError> {
     for at in first..first + count {
         let record = *entrants.record(at)?;
-        if !taken(state, qualification, cups, number_of(&record)) {
+        if !taken(state, qualification, cups, record_number(record)) {
             return Ok(Some(record));
         }
     }
@@ -756,8 +752,8 @@ mod tests {
             .map(|at| record(of(ITALY, u8::try_from(at).expect("few")), 1))
             .collect();
         Entrants {
-            primary: std::array::from_fn(|at| number_of(&records[at])),
-            secondary: std::array::from_fn(|at| number_of(&records[CUP_FIRST + at])),
+            primary: std::array::from_fn(|at| record_number(records[at])),
+            secondary: std::array::from_fn(|at| record_number(records[CUP_FIRST + at])),
             tertiary: NONE,
             records,
         }
@@ -916,7 +912,7 @@ mod tests {
         state.teams.tmd.push(record(of(SPAIN, 9), 0));
         state.teams.tmd.push(record(of(SPAIN, 8), 0));
         append_to_pool(&mut state, &record(of(ITALY, 2), 0)).expect("appended");
-        assert_eq!(number_of(&state.teams.tmd[1]), of(ITALY, 2));
+        assert_eq!(record_number(state.teams.tmd[1]), of(ITALY, 2));
         assert_eq!(state.teams.tmd.len(), 3);
         // Fewer records than counted: refused.
         state.scalars.tmd_team_count = 5;
@@ -941,7 +937,7 @@ mod tests {
         assert_eq!(state.scalars.tmd_team_count, 3);
         remove_from_pool(&mut state, of(ITALY, 0));
         assert_eq!(state.scalars.tmd_team_count, 2);
-        let numbers: Vec<u16> = state.teams.tmd.iter().map(number_of).collect();
+        let numbers: Vec<u16> = state.teams.tmd.iter().map(record_number).collect();
         // The last left as it was.
         assert_eq!(numbers, [of(ITALY, 1), of(ITALY, 2), of(ITALY, 2)]);
         // A team past the count is not in the pool.
@@ -1159,7 +1155,7 @@ mod tests {
                 list(&state, 0, 3),
                 [of(ITALY, 3), of(HOME, 2), of(ITALY, 9)]
             );
-            let pooled: Vec<u16> = state.teams.tmd.iter().take(3).map(number_of).collect();
+            let pooled: Vec<u16> = state.teams.tmd.iter().take(3).map(record_number).collect();
             assert_eq!(pooled, [of(ITALY, 3), of(HOME, 2), of(ITALY, 9)]);
             assert_eq!(state.teams.tmd[2][TEAM_BYTES], 7);
         });

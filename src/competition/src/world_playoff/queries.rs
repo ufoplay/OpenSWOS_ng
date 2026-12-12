@@ -34,6 +34,7 @@ pub enum ContestWinner {
 /// The Italian rules' contests the SEASON WINNERS page asks of (`WorldPlayoff_ItalianResult`'s
 /// `k`: dplay's).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum ItalianContest {
     /// The upper tier's play-off (1).
     UpperPlayOff = 1,
@@ -43,17 +44,7 @@ pub enum ItalianContest {
     LowerPlayOff = 3,
 }
 
-impl TryFrom<u8> for ItalianContest {
-    type Error = u8;
-
-    /// The contest of code `code` (dplay's 1 to 3); another code refused, itself.
-    fn try_from(code: u8) -> Result<Self, u8> {
-        [Self::UpperPlayOff, Self::UpperPlayOut, Self::LowerPlayOff]
-            .into_iter()
-            .find(|&contest| contest as u8 == code)
-            .ok_or(code)
-    }
-}
+openswos_common::byte_enum!(ItalianContest, [UpperPlayOff, UpperPlayOut, LowerPlayOff]);
 
 impl ItalianContest {
     /// The contest's kind.

@@ -5,6 +5,7 @@
 //! templates, the slots' header states their first, the season before the first; the new
 //! season begun.
 
+use openswos_sim::record_number;
 use thiserror::Error;
 
 use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
@@ -280,7 +281,7 @@ fn first_season_clubs<F: TeamFiles>(
             .and_then(|file| {
                 file.records
                     .iter()
-                    .find(|record| u16::from_be_bytes([record[0], record[1]]) == club)
+                    .find(|record| record_number(record) == club)
             })
             .copied()
             .ok_or(TeamFileError::Halt(missing))?;
