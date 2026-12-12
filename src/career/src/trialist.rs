@@ -647,14 +647,14 @@ mod tests {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams {
-                selected,
-                tmd: Vec::new(),
+                selected: selected.into(),
+                tmd: Vec::new().into(),
                 current: Box::new([0; CAREER_RECORD_LEN]),
                 file: None,
                 parked: Parked::default(),
             },
             contests: Contests::default(),
-            seasons: Vec::new(),
+            seasons: Vec::new().into(),
             world: Default::default(),
         }
     }
@@ -732,7 +732,7 @@ mod tests {
     #[test]
     fn a_transfer_market_s_team_is_drawn_first() {
         let mut state = state(vec![team(COUNTRY, 2, &[b"AB"])]);
-        state.teams.tmd = vec![team(COUNTRY, 3, &[b"AB"])];
+        state.teams.tmd = vec![team(COUNTRY, 3, &[b"AB"])].into();
         state.scalars.tmd_team_count = 1;
         let mut drawn = rng(0);
         let mut expected = drawn.clone();
@@ -968,7 +968,7 @@ mod tests {
         );
         assert_eq!(none, before);
         let mut abroad = played();
-        abroad.teams.selected = vec![team(OTHER, 2, &[b"AB CD"])];
+        abroad.teams.selected = vec![team(OTHER, 2, &[b"AB CD"])].into();
         assert_eq!(
             convert_to_trialist(&mut abroad, &numbering(), SLOT, &mut rng(0)),
             Err(TrialistError::NoCountryTeam)

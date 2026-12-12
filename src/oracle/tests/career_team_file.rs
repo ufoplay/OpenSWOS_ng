@@ -237,9 +237,9 @@ proptest! {
                 if let (Some(byte), Some(record)) = (changed, records.first_mut()) {
                     record[RECORD_LEN - 1] = byte;
                 }
-                TeamFile { number: *number, records }
+                TeamFile { number: *number, records: records.into() }
             }),
-            Some(Err((number, records))) => Some(TeamFile { number, records }),
+            Some(Err((number, records))) => Some(TeamFile { number, records: records.into() }),
         };
         let mut club_buffer = [0; CAREER_RECORD_LEN];
         club_buffer[..RECORD_LEN].copy_from_slice(&club);
@@ -264,8 +264,8 @@ proptest! {
             club: Box::new(club_buffer),
             season: SeasonTotals::default(),
             markets: Markets { foreign_pool, ..Markets::default() },
-            teams: Teams { selected, tmd, current: Box::new(current_buffer), file, ..Teams::default() },
-            contests: Contests::default(), seasons: Vec::new(),
+            teams: Teams { selected: selected.into(), tmd: tmd.into(), current: Box::new(current_buffer), file, ..Teams::default() },
+            contests: Contests::default(), seasons: Vec::new().into(),
             world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;

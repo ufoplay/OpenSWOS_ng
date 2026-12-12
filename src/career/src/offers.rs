@@ -787,7 +787,7 @@ mod tests {
     #[test]
     fn an_offer_is_made_by_a_club_that_holds_his_price() {
         let mut state = career();
-        state.teams.selected = vec![team(5)];
+        state.teams.selected = vec![team(5)].into();
         let params = CareerParams::default();
         // A draw of 128: past the foreign bids' 8, the home's; its share 102 percent.
         assert_eq!(
@@ -813,7 +813,7 @@ mod tests {
     fn no_offer_for_an_unavailable_player_or_without_a_club_or_past_30() {
         let params = CareerParams::default();
         let mut hurt = career();
-        hurt.teams.selected = vec![team(5)];
+        hurt.teams.selected = vec![team(5)].into();
         let mut club = hurt.club_team().expect("the club");
         club.set_cards_injuries(5, 1);
         hurt.set_club(&club).expect("the club set");
@@ -822,13 +822,13 @@ mod tests {
             Ok(false)
         );
         let mut none = career();
-        none.teams.selected = vec![team(40)];
+        none.teams.selected = vec![team(40)].into();
         assert_eq!(
             create_offer(&mut none, &world(&params, None), 5, &mut fixed(0x80)),
             Ok(false)
         );
         let mut full = career();
-        full.teams.selected = vec![team(5)];
+        full.teams.selected = vec![team(5)].into();
         full.scalars.career_num_players = 32;
         assert_eq!(
             create_offer(&mut full, &world(&params, None), 5, &mut fixed(0x80)),
@@ -840,7 +840,7 @@ mod tests {
     #[test]
     fn the_offers_lives_count_down_and_the_spent_go() {
         let mut state = career();
-        state.teams.selected = vec![team(5)];
+        state.teams.selected = vec![team(5)].into();
         state.scalars.offer_swap_slot_limit = 4;
         state.scalars.num_offers = 2;
         state.markets.transfer_offers[0][LIFESPAN_AT] = 1;
@@ -913,7 +913,7 @@ mod tests {
     #[test]
     fn an_offer_wanting_him_second_stops_another() {
         let mut state = career();
-        state.teams.selected = vec![team(5)];
+        state.teams.selected = vec![team(5)].into();
         state.scalars.num_offers = 1;
         state.markets.transfer_offers[0][..2].copy_from_slice(&0x0A02u16.to_le_bytes());
         state.markets.transfer_offers[0][PRIMARY_AT] = 9;
@@ -937,10 +937,10 @@ mod tests {
     #[test]
     fn another_club_s_player_s_value_is_his_price_s() {
         let mut state = career();
-        state.teams.selected = vec![team(0)];
+        state.teams.selected = vec![team(0)].into();
         // Price step 0: value index 5, its base 25; a price past 127: the least, 1's 5.
         assert_eq!(value_of(&state, 0x0A02, 0), Ok(VALUE_BASES[5]));
-        state.teams.selected = vec![team(0x90)];
+        state.teams.selected = vec![team(0x90)].into();
         assert_eq!(value_of(&state, 0x0A02, 0), Ok(VALUE_BASES[1]));
         assert_eq!(
             value_of(&state, 0x0C03, 0),

@@ -8,7 +8,7 @@
 
 use thiserror::Error;
 
-use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
+use openswos_common::{Shared, TeamFileNumber, TeamId, TeamOrdinal};
 
 use super::match_stats::Game;
 use super::pool::{PoolError, patch_team};
@@ -136,7 +136,10 @@ fn load<F: TeamFiles>(
     let mut pools = state.world.pools.clone();
     let records = file_records(state, (reader, &mut pools), number, moved)?;
     state.world.pools = pools;
-    state.teams.file = Some(TeamFile { number, records });
+    state.teams.file = Some(TeamFile {
+        number,
+        records: records.into(),
+    });
     Ok(())
 }
 
@@ -256,7 +259,7 @@ pub fn peek_file<F: TeamFiles>(
     state: &CareerState,
     reader: &TeamReader<'_, F>,
     number: u8,
-) -> Result<Option<Vec<[u8; RECORD_LEN]>>, TeamFileError> {
+) -> Result<Option<Shared<Vec<[u8; RECORD_LEN]>>>, TeamFileError> {
     if let Some(file) = state
         .teams
         .file
@@ -268,7 +271,7 @@ pub fn peek_file<F: TeamFiles>(
     let mut pools = state.world.pools.clone();
     let moved = reader.game == Game::Career;
     match file_records(state, (reader, &mut pools), number, moved) {
-        Ok(records) => Ok(Some(records)),
+        Ok(records) => Ok(Some(records.into())),
         Err(TeamFileError::NoFile(_)) => Ok(None),
         Err(error) => Err(error),
     }

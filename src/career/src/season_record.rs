@@ -881,7 +881,7 @@ mod tests {
     /// The tests' career: a season shown, its lines named, its players' goals and names.
     fn state() -> CareerState {
         let mut state = career();
-        state.seasons = vec![SeasonInformation::default(); 2];
+        state.seasons = vec![SeasonInformation::default(); 2].into();
         state.scalars.current_season_showing = 1;
         state.scalars.current_team_number = u16::MAX;
         state.scalars.career_num_players = 3;
@@ -1046,7 +1046,8 @@ mod tests {
         state.seasons = vec![
             SeasonInformation::default();
             usize::from(params.unsigned(UnsignedKnob::NumSeasons))
-        ];
+        ]
+        .into();
         state.scalars.current_season_showing = params.unsigned(UnsignedKnob::NumSeasons) - 1;
         filled(&mut state, &Base, &played()).expect("filled");
         assert_eq!(

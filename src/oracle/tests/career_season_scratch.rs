@@ -264,8 +264,8 @@ proptest! {
             club: Box::new(club_record),
             season: SeasonTotals::default(),
             markets: Markets::default(),
-            teams: Teams { selected, file, ..Teams::default() },
-            contests: Contests::default(), seasons: Vec::new(),
+            teams: Teams { selected: selected.into(), file, ..Teams::default() },
+            contests: Contests::default(), seasons: Vec::new().into(),
             world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;

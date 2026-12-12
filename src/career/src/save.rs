@@ -498,7 +498,7 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
             wc_group8_teams: dynamic[WC_GROUP8],
             oceania_qual_teams: dynamic[OCEANIA],
         },
-        comp_copy_teamlists: state.contests.team_lists.clone(),
+        comp_copy_teamlists: state.contests.team_lists.to_vec(),
         comp_slots: comp_slots(state)?,
         comp_slot_stage,
         comp_slot_stage_cupfull,
@@ -740,11 +740,11 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
     let parked = match &save.selected_teams_parked {
         Some(teams) => Parked {
             count: u16::try_from(teams.len()).map_err(|_| LoadError::TooMany("parked"))?,
-            records: team_records(teams, SELECTED_TEAMS, "selected_teams_parked")?,
+            records: team_records(teams, SELECTED_TEAMS, "selected_teams_parked")?.into(),
         },
         None => Parked {
             count: 0,
-            records: vec![[0; RECORD_LEN]; SELECTED_TEAMS],
+            records: vec![[0; RECORD_LEN]; SELECTED_TEAMS].into(),
         },
     };
     let transfer_offers: [[u8; TRANSFER_OFFER_LEN]; TRANSFER_OFFERS] = save
@@ -794,14 +794,14 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
             job_offers: save.job_offers.iter().map(job_record).collect(),
         },
         teams: Teams {
-            selected: team_records(&save.selected_teams, SELECTED_TEAMS, "selected_teams")?,
-            tmd: team_records(&save.tmd_teams, TMD_POOL, "tmd_teams")?,
+            selected: team_records(&save.selected_teams, SELECTED_TEAMS, "selected_teams")?.into(),
+            tmd: team_records(&save.tmd_teams, TMD_POOL, "tmd_teams")?.into(),
             current: club_record(&save.current_team, &save.current_team_reserves)?,
             file: None,
             parked,
         },
         contests,
-        seasons,
+        seasons: seasons.into(),
         world: WorldParts {
             play_off: play_offs::load_play_off(save.world_playoff.as_ref())?,
             stage_titles: play_offs::load_stage_titles(save.stage_titles.as_ref()),
@@ -986,7 +986,7 @@ mod tests {
     /// their length, a market's player and a job offer.
     fn saved_career() -> CareerState {
         let mut state = career();
-        state.seasons = vec![SeasonInformation::default(); usize::from(SEASONS.1)];
+        state.seasons = vec![SeasonInformation::default(); usize::from(SEASONS.1)].into();
         for context in [
             &mut state.scalars.competition_context,
             &mut state.scalars.tertiary_competition_context,
@@ -1000,8 +1000,8 @@ mod tests {
             vec![0; usize::from(FOREIGN_LISTING.1) * LISTING_SLOT];
         state.scalars.players_on_transfer_market_ids = Some(vec![0; usize::from(TRANSFER_LIST.1)]);
         state.teams.selected.resize(SELECTED_TEAMS, [0; RECORD_LEN]);
-        state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
-        state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
+        state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL].into();
+        state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS].into();
         state
     }
 
@@ -1067,13 +1067,13 @@ mod tests {
         };
         save.cup_pick_list = None;
         let templates = Contests {
-            team_lists: vec![vec![1, 2, 3, 4], Vec::new(), vec![9, 9]],
+            team_lists: vec![vec![1, 2, 3, 4], Vec::new(), vec![9, 9]].into(),
             dynamic: [1, 2],
             pick_list: [CupPick::Contest(2); PICK_LIST_LEN],
         };
         let contests = from_save(&save, templates).expect("a career").contests;
         assert_eq!(
-            contests.team_lists,
+            *contests.team_lists,
             [vec![5, 6, 3, 4], Vec::new(), vec![3, 3]],
             "a short list over its template's head, a long one to its room, none past the \
              contests"

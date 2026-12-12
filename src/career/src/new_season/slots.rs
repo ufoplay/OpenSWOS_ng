@@ -998,7 +998,7 @@ mod tests {
         assert!(teams > 1, "a cup of teams");
         let mut state = career();
         let club = state.scalars.sel_team_number.to_be_bytes();
-        state.contests.team_lists = vec![Vec::new(); contest + 1];
+        state.contests.team_lists = vec![Vec::new(); contest + 1].into();
         let mut list = vec![0; (teams + 1) * 2];
         list[(teams - 1) * 2..teams * 2].copy_from_slice(&club);
         state.contests.team_lists[contest] = list;

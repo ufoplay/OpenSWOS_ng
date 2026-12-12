@@ -7,6 +7,7 @@
 //! loads (`TeamPool_ApplyToFile`, [`TeamPools::apply_to_file`]) and, at the swaps' end, which
 //! names the slots, into the career's records of them (the refresh, [`Identities::copy`]).
 
+use openswos_common::Shared;
 use openswos_world_rules_resource::{GroupLeague, TeamPool};
 
 mod identities;
@@ -66,7 +67,7 @@ pub struct Refresh {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TeamPools {
     /// The states, in their order (`POOL_COUNTRIES` at most).
-    states: Vec<PoolState>,
+    states: Shared<Vec<PoolState>>,
     /// This season end's swaps, while a country's are under way.
     swaps: Option<Swaps>,
 }
@@ -92,7 +93,7 @@ impl TeamPools {
                         .all(|earlier| earlier.country != state.country)
             });
         valid.then_some(Self {
-            states,
+            states: states.into(),
             swaps: None,
         })
     }

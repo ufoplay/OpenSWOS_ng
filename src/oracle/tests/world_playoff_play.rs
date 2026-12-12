@@ -194,7 +194,7 @@ fn calendar(entries: &[(u8, u8, u8, u8)], current: usize) -> CareerState {
         markets: Markets::default(),
         teams: Teams::default(),
         contests: Contests::default(),
-        seasons: Vec::new(),
+        seasons: Vec::new().into(),
         world: Default::default(),
     }
 }

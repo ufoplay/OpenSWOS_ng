@@ -205,7 +205,7 @@ mod tests {
     fn with_teams(selected: Vec<[u8; RECORD_LEN]>) -> CareerState {
         let mut state = career();
         state.scalars.num_selected_teams_inner = u16::try_from(selected.len()).expect("few");
-        state.teams.selected = selected;
+        state.teams.selected = selected.into();
         state.scalars.home_market_players = vec![0; ENTRY_LEN * ENTRIES];
         state
     }

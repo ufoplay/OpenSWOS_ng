@@ -213,7 +213,7 @@ mod tests {
     /// `leaving`.
     fn leaving(name: &[u8]) -> CareerState {
         let mut state = empty_slots();
-        state.seasons = vec![SeasonInformation::default(); usize::from(SEASONS.1)];
+        state.seasons = vec![SeasonInformation::default(); usize::from(SEASONS.1)].into();
         state.current_season_mut().expect("a season").cup_3 = SaveString(name.to_vec());
         state
     }

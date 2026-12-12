@@ -128,7 +128,7 @@ pub fn template_contests(world: &World) -> Result<Contests, OpeningError> {
             list.resize(SEED_LIST_ROOM.max(list.len()), 0);
             list
         })
-        .collect();
+        .collect::<Vec<_>>();
     let mut dynamic = [0; 2];
     let end = world.season_end();
     let qualifiers = [&end.championship, &end.world_cup]
@@ -152,7 +152,7 @@ pub fn template_contests(world: &World) -> Result<Contests, OpeningError> {
         };
     }
     Ok(Contests {
-        team_lists,
+        team_lists: team_lists.into(),
         dynamic,
         pick_list: [CupPick::Empty; super::state::PICK_LIST_LEN],
     })

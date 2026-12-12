@@ -396,7 +396,7 @@ fn career(rows: Vec<SeasonInformation>, showing: u16) -> CareerState {
         markets: Markets::default(),
         teams: Teams::default(),
         contests: Contests::default(),
-        seasons: rows,
+        seasons: rows.into(),
         world: Default::default(),
     }
 }
@@ -458,7 +458,7 @@ proptest! {
         let mut ours = career(drawn.rows.clone(), case.showing);
         let mut our_extras = seeded(&drawn.extras);
         write_record_lines(&mut ours, &mut our_extras, &lines).expect("written");
-        prop_assert_eq!(&ours.seasons, &rows, "the season record, of lines {:?}", lines);
+        prop_assert_eq!(&*ours.seasons, &rows, "the season record, of lines {:?}", lines);
         prop_assert_eq!(raw_lines(&our_extras), extras, "the extra lines");
     }
 }

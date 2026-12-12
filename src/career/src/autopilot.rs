@@ -536,7 +536,7 @@ mod tests {
             auto_advance: false,
         };
         let mut state = with_offers(&[offer(0x0A05, b"W\0", 0), offer(CLUB, b"B\0", 9)], &[]);
-        state.seasons = vec![SeasonInformation::default()];
+        state.seasons = vec![SeasonInformation::default()].into();
         state.scalars.youre_sacked = 1;
         state.scalars.team_no_offer_accepted = NO_OFFER;
         let taken = take_offer(&mut state, &reader).expect("taken");

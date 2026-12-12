@@ -504,7 +504,7 @@ pub(crate) mod tests {
         };
         let mut state = career();
         state.teams = Teams {
-            selected: vec![[0; RECORD_LEN]; 4],
+            selected: vec![[0; RECORD_LEN]; 4].into(),
             ..state.teams.clone()
         };
         state.scalars.coach_or_player = 1;

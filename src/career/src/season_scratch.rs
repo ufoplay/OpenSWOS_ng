@@ -510,7 +510,7 @@ mod tests {
         let mut record = *state.held_record(HeldTeam::Selected(0)).expect("a team");
         state.teams.file = Some(TeamFile {
             number: COUNTRY,
-            records: vec![record; 2],
+            records: vec![record; 2].into(),
         });
         assert_eq!(
             scratch.validate(&state, &numbering),
@@ -520,14 +520,14 @@ mod tests {
         record[2..4].copy_from_slice(&(SELECTED_GLOBAL + 1).to_le_bytes());
         state.teams.file = Some(TeamFile {
             number: COUNTRY,
-            records: vec![record; 2],
+            records: vec![record; 2].into(),
         });
         assert_eq!(scratch.validate(&state, &numbering), Ok(()));
         // An empty file: none, even of the country of file 0 over two files (its buffer's
         // first record none).
         state.teams.file = Some(TeamFile {
             number: COUNTRY,
-            records: Vec::new(),
+            records: Vec::new().into(),
         });
         let mut of_file_0 = numbering.clone();
         of_file_0.second_files.push(SecondFile {
@@ -540,7 +540,7 @@ mod tests {
         record[0] = SECOND;
         state.teams.file = Some(TeamFile {
             number: SECOND,
-            records: vec![record],
+            records: vec![record].into(),
         });
         numbering.second_files.push(SecondFile {
             country: TeamFileNumber(COUNTRY),

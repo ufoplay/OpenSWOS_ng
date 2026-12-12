@@ -298,7 +298,7 @@ impl Golden {
             index,
             club,
             contests: openswos_core::career::state::Contests {
-                team_lists: empty.to_vec(),
+                team_lists: empty.to_vec().into(),
                 ..Default::default()
             },
             adjust: no_adjust,
@@ -355,7 +355,7 @@ pub fn begin(
     (setting, id): (&Setting, &str),
 ) -> (Played, NewSeason) {
     let club = setting.club;
-    let empty = setting.contests.team_lists.clone();
+    let empty = setting.contests.team_lists.to_vec();
     oracle.set_career_contests(&(empty, [0; 2], [CupPick::Empty.id(); 5]));
     let mut tactics = core_tactics(&oracle.compiled_tactics());
     reset_primary(oracle);

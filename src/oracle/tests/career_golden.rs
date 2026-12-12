@@ -104,7 +104,7 @@ fn a_new_career_s_storage_is_upstream_s_as_a_process_starts_it() {
     let fields = oracle.career_scalar_fields();
     let mut fresh = CareerState::fresh();
     // The contests' copies' room is upstream's (ours makes them its templates as a career begins).
-    fresh.contests.team_lists = empty_lists(&mut oracle);
+    fresh.contests.team_lists = empty_lists(&mut oracle).into();
     career_harness::load(&mut oracle, &fields, &fresh).expect("the storage fits upstream's");
     let read = career_harness::read(&mut oracle, &fields).expect("the storage read");
     assert_eq!(read, fresh);

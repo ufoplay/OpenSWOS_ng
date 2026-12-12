@@ -12,6 +12,7 @@
 //! A world's cups with byes listing fewer clubs than their brackets (`WorldCups_Entrants`,
 //! `WorldCups_Padded`) are their component's (none in World 1996-97).
 
+use openswos_common::Shared;
 use thiserror::Error;
 
 use openswos_rng::Rng;
@@ -180,7 +181,7 @@ fn append(state: &mut CareerState, record: &[u8; RECORD_LEN]) -> Result<(), Sele
 }
 
 /// The team file loaded's records.
-fn file_records(state: &CareerState) -> Vec<[u8; RECORD_LEN]> {
+fn file_records(state: &CareerState) -> Shared<Vec<[u8; RECORD_LEN]>> {
     state
         .teams
         .file
@@ -283,7 +284,7 @@ fn division_of_loaded(
     selecting: Selecting,
 ) -> Result<Vec<u16>, SelectionError> {
     let mut numbers = Vec::new();
-    for record in file_records(state) {
+    for &record in &file_records(state) {
         if record[LEAGUE_AT] != division {
             continue;
         }
@@ -619,7 +620,7 @@ mod tests {
             let mut state = state();
             // One in the transfer market, one in the file, one the file holds none of, one
             // cached (the club).
-            state.teams.tmd = vec![team(SECOND, 9, 0)];
+            state.teams.tmd = vec![team(SECOND, 9, 0)].into();
             state.scalars.tmd_team_count = 1;
             let club = state.scalars.sel_team_number;
             let teams = [0x2A09, 0x0E02, 0x0E20, club];

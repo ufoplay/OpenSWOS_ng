@@ -109,16 +109,16 @@ impl CareerState {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams {
-                selected: vec![[0; RECORD_LEN]; SELECTED_TEAMS],
-                tmd: vec![[0; RECORD_LEN]; TMD_POOL],
+                selected: vec![[0; RECORD_LEN]; SELECTED_TEAMS].into(),
+                tmd: vec![[0; RECORD_LEN]; TMD_POOL].into(),
                 parked: Parked {
                     count: 0,
-                    records: vec![[0; RECORD_LEN]; SELECTED_TEAMS],
+                    records: vec![[0; RECORD_LEN]; SELECTED_TEAMS].into(),
                 },
                 ..Teams::default()
             },
             contests: Contests::default(),
-            seasons: vec![SeasonInformation::default(); usize::from(SEASONS.1)],
+            seasons: vec![SeasonInformation::default(); usize::from(SEASONS.1)].into(),
             world: WorldParts::default(),
         }
     }

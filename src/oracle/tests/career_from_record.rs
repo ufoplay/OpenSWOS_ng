@@ -337,16 +337,16 @@ fn check(env: &mut Env<'_>, case: &Case<'_>) -> bool {
         season: SeasonTotals::default(),
         markets: Markets::default(),
         teams: Teams {
-            selected: vec![[0; RECORD_LEN]; SELECTED_TEAMS],
+            selected: vec![[0; RECORD_LEN]; SELECTED_TEAMS].into(),
             // A stale copy of its first file loaded (its records none): the advance's loads anew.
             file: case.files.keys().next().map(|&number| TeamFile {
                 number,
-                records: vec![[0; RECORD_LEN]; 2],
+                records: vec![[0; RECORD_LEN]; 2].into(),
             }),
             ..Teams::default()
         },
         contests: Contests::default(),
-        seasons: Vec::new(),
+        seasons: Vec::new().into(),
         world: Default::default(),
     };
     let mut drawn = drawn;

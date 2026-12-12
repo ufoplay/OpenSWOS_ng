@@ -111,9 +111,9 @@ fn prepare(ours: &mut Ours<'_, '_>, index: usize, division: u16) {
     let showing = u16::try_from(index).expect("a season");
     ours.simulation.session.day.season = showing;
     ours.preparation.session.day.season = showing;
-    ours.state.seasons = vec![SeasonInformation::default(); ROWS];
-    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
-    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
+    ours.state.seasons = vec![SeasonInformation::default(); ROWS].into();
+    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL].into();
+    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS].into();
     let scalars = &mut ours.state.scalars;
     scalars.current_season_showing = showing;
     scalars.current_division_index = division;

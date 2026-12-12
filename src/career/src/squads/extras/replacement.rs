@@ -291,7 +291,7 @@ mod tests {
                 1,
             ));
         }
-        state.teams.selected = vec![seller];
+        state.teams.selected = vec![seller].into();
         state.scalars.num_selected_teams_inner = 1;
         state.scalars.home_market_players = vec![0; CONTEST_LEN];
         state

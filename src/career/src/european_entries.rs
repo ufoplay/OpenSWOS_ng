@@ -782,9 +782,9 @@ mod tests {
     /// The tests' career: its cups' lists of 8 teams, an empty pool.
     fn pool_state() -> CareerState {
         let mut state = career();
-        state.contests.team_lists = vec![vec![0; 8 * TEAM_BYTES]; CUPS];
+        state.contests.team_lists = vec![vec![0; 8 * TEAM_BYTES]; CUPS].into();
         state.scalars.tmd_team_count = 0;
-        state.teams.tmd = Vec::new();
+        state.teams.tmd = Vec::new().into();
         state.world.title_holders = [NONE; CUPS];
         state
     }

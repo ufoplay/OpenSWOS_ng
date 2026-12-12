@@ -174,10 +174,10 @@ fn first_season_world() -> (Vec<Vec<[u8; RECORD_LEN]>>, World) {
 
 /// The career of case `index` prepared on ours for its start.
 fn prepare(ours: &mut Ours<'_, '_>, index: usize) {
-    ours.state.seasons = vec![SeasonInformation::default(); ROWS];
-    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
-    ours.state.teams.selected = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
-    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
+    ours.state.seasons = vec![SeasonInformation::default(); ROWS].into();
+    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL].into();
+    ours.state.teams.selected = vec![[0; RECORD_LEN]; SELECTED_TEAMS].into();
+    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS].into();
     ours.state.teams.file = None;
     ours.state.markets.foreign_pool = vec![[0; MARKET_PLAYER_LEN]; ORIGINAL_FOREIGN_POOL];
     let scalars = &mut ours.state.scalars;
@@ -276,7 +276,7 @@ fn a_new_career_begins_as_upstream_s() {
             index,
             club,
             contests: Contests {
-                team_lists: empty.clone(),
+                team_lists: empty.clone().into(),
                 ..Contests::default()
             },
             adjust: no_adjust,

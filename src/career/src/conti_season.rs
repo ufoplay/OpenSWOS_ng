@@ -20,6 +20,7 @@ mod contests;
 mod daily;
 mod slot;
 
+use openswos_common::Shared;
 use openswos_world_rules_resource::{Confederation, ContinentalCups};
 
 use openswos_competition::conti::{Conti, EDITION_MARK, Edition, Holders, LIST_ROOM, TOP_RECORDS};
@@ -103,7 +104,7 @@ pub struct SeasonEndInput {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ContiSeason {
     /// The engine.
-    pub conti: Conti,
+    pub conti: Shared<Conti>,
     /// The cup of the main round in the European cups' slot (`g_contiMainCup`).
     pub main_cup: u8,
     /// A season end under way, its first country seen (`s_on`).

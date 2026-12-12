@@ -195,7 +195,7 @@ mod tests {
     #[test]
     fn the_league_cup_s_rest_takes_the_league_s_menu_states_and_names_the_season_s_cup() {
         let mut state = career();
-        state.seasons = vec![SeasonInformation::default(); 2];
+        state.seasons = vec![SeasonInformation::default(); 2].into();
         state.scalars.current_season_showing = 1;
         let mut league = SlotBuffer::from_image(&[0; SLOT_LEN]);
         league.set_slot_states([3, -2, 7]);

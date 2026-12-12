@@ -348,8 +348,8 @@ proptest! {
             club: Box::new(club),
             season: SeasonTotals { weeks_deducted: weeks, ..SeasonTotals::default() },
             markets,
-            teams: Teams { selected, tmd, ..Teams::default() },
-            contests: Contests::default(), seasons: Vec::new(),
+            teams: Teams { selected: selected.into(), tmd: tmd.into(), ..Teams::default() },
+            contests: Contests::default(), seasons: Vec::new().into(),
             world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;

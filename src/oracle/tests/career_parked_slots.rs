@@ -80,11 +80,11 @@ proptest! {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams {
-                selected,
-                parked: Parked { count: parked_count, records: parked },
+                selected: selected.into(),
+                parked: Parked { count: parked_count, records: parked.into() },
                 ..Teams::default()
             },
-            contests: Contests::default(), seasons: Vec::new(),
+            contests: Contests::default(), seasons: Vec::new().into(),
             world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;

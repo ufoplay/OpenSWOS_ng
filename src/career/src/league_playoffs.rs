@@ -354,7 +354,7 @@ mod tests {
             markets: Markets::default(),
             teams: Teams::default(),
             contests: Contests::default(),
-            seasons: Vec::new(),
+            seasons: Vec::new().into(),
             world: Default::default(),
         }
     }
@@ -399,7 +399,7 @@ mod tests {
     fn a_champion_outside_the_grid_comes_from_the_cache_the_ninth_out() {
         let mut entrants = entrants();
         let mut state = blank();
-        state.teams.selected = vec![record(0x0202, 0x77)];
+        state.teams.selected = vec![record(0x0202, 0x77)].into();
         state.scalars.num_selected_teams_inner = 1;
         champions_first(&mut entrants, &[0x0202], &state, false);
         assert_eq!(entrants.records[0], record(0x0202, 0x77));
@@ -619,14 +619,14 @@ mod tests {
         }])
         .expect("a state");
         let held = [record(0x0001, 1), record(0x0002, 2), record(0x0003, 3)];
-        state.teams.selected = held.to_vec();
+        state.teams.selected = held.to_vec().into();
         state.scalars.num_selected_teams_inner = 3;
-        state.teams.tmd = vec![held[0]];
-        state.teams.parked.records = vec![held[1], held[0]];
+        state.teams.tmd = vec![held[0]].into();
+        state.teams.parked.records = vec![held[1], held[0]].into();
         state.teams.parked.count = 1;
         state.teams.file = Some(crate::state::TeamFile {
             number: 0,
-            records: Vec::new(),
+            records: Vec::new().into(),
         });
         let refresh = Refresh {
             country: 0,
@@ -640,13 +640,13 @@ mod tests {
         };
         assert_ne!(took(held[0], pool_club), held[0], "a record changed");
         assert_eq!(
-            state.teams.selected,
+            *state.teams.selected,
             [took(held[0], pool_club), took(held[1], 2), held[2]],
             "slot 1 the pool's club, slot 2 its own, slot 3 not swapped"
         );
-        assert_eq!(state.teams.tmd, [held[0]], "none counted");
+        assert_eq!(*state.teams.tmd, [held[0]], "none counted");
         assert_eq!(
-            state.teams.parked.records,
+            *state.teams.parked.records,
             [took(held[1], 2), held[0]],
             "the parked counted"
         );

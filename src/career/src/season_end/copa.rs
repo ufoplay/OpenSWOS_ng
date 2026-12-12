@@ -255,9 +255,9 @@ mod tests {
     /// The tests' career: the copy's list of four pairs, an empty pool.
     fn state() -> CareerState {
         let mut state = career();
-        state.contests.team_lists = vec![Vec::new(), vec![0; 4 * TEAM_BYTES]];
+        state.contests.team_lists = vec![Vec::new(), vec![0; 4 * TEAM_BYTES]].into();
         state.scalars.tmd_team_count = 0;
-        state.teams.tmd = Vec::new();
+        state.teams.tmd = Vec::new().into();
         state
     }
 

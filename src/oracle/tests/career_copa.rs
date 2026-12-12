@@ -133,14 +133,14 @@ fn the_copas_qualification_is_upstreams() {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams {
-                tmd,
+                tmd: tmd.into(),
                 ..Teams::default()
             },
             contests: Contests {
-                team_lists,
+                team_lists: team_lists.into(),
                 ..Contests::default()
             },
-            seasons: Vec::new(),
+            seasons: Vec::new().into(),
             world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).expect("the career");
@@ -215,7 +215,7 @@ fn check_slot(oracle: &mut Oracle, (index, own): (usize, bool)) {
         index,
         club: if own { teams[0] } else { CLUB },
         contests: Contests {
-            team_lists,
+            team_lists: team_lists.into(),
             ..Contests::default()
         },
         adjust: no_adjust,

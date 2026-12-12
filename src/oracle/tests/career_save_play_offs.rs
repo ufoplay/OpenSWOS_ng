@@ -135,6 +135,9 @@ fn bank_setups(banks: &StageBanks) -> Vec<BankSetup> {
     banks
         .banks()
         .iter()
+        .cloned()
+        .chain(std::iter::repeat_with(StageBank::default))
+        .take(STAGE_BANKS)
         .map(|bank| BankSetup {
             used: bank.used,
             key: bank.key,

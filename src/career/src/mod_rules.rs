@@ -91,7 +91,7 @@ mod tests {
     #[test]
     fn the_computer_s_counted_clubs_count_down_once_a_day() {
         let mut state = career();
-        state.teams.selected = vec![selected(COMPUTER), selected(0), selected(COMPUTER)];
+        state.teams.selected = vec![selected(COMPUTER), selected(0), selected(COMPUTER)].into();
         state.scalars.num_selected_teams_inner = 2;
         let mut rng = Rng::default();
         let none = ModRules {
@@ -132,7 +132,8 @@ mod tests {
         state.teams.selected = vec![
             selected(COMPUTER),
             broken.image().try_into().expect("image"),
-        ];
+        ]
+        .into();
         state.scalars.num_selected_teams_inner = 2;
         let outcome = computer_clubs_day(&mut state, (&ALL, &STATUS), &mut Rng::default());
         assert!(outcome.is_err());

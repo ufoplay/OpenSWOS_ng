@@ -163,7 +163,7 @@ mod tests {
     /// their codes.
     fn state(names: [&str; 4], codes: [i8; 4]) -> CareerState {
         let mut state = career();
-        state.seasons = vec![SeasonInformation::default(); 2];
+        state.seasons = vec![SeasonInformation::default(); 2].into();
         state.scalars.current_season_showing = 1;
         let row = &mut state.seasons[SEASON];
         [row.league, row.cup_1, row.cup_2, row.cup_3] = names.map(SaveString::from);

@@ -325,7 +325,7 @@ fn world_1996_97s_leagues_auto_advance_as_upstream_s() {
             markets: Markets::default(),
             teams: CareerTeams::default(),
             contests: Contests::default(),
-            seasons: Vec::new(),
+            seasons: Vec::new().into(),
             world: Default::default(),
         };
         let running = running(index);
@@ -591,7 +591,7 @@ fn world_1996_97s_knockouts_auto_advance_as_upstream_s() {
             markets: Markets::default(),
             teams: CareerTeams::default(),
             contests: Contests::default(),
-            seasons: Vec::new(),
+            seasons: Vec::new().into(),
             world: Default::default(),
         };
         let running = running(index);
@@ -738,7 +738,7 @@ fn world_1996_97s_tournaments_auto_advance_as_upstream_s() {
             markets: Markets::default(),
             teams: CareerTeams::default(),
             contests: Contests::default(),
-            seasons: Vec::new(),
+            seasons: Vec::new().into(),
             world: Default::default(),
         };
         let running = running(index);

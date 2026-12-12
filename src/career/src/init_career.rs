@@ -350,7 +350,7 @@ mod tests {
     fn the_first_season_s_clubs_join_the_pool_with_their_global_numbers() {
         let mut state = career();
         state.scalars.tmd_team_count = 1;
-        state.teams.tmd = vec![[7; RECORD_LEN]];
+        state.teams.tmd = vec![[7; RECORD_LEN]].into();
         let numbering = numbering(false);
         let mut record = [0; RECORD_LEN];
         record[..2].copy_from_slice(&[3, 4]);

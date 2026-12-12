@@ -186,7 +186,7 @@ impl<X> CareerPhaseHost for WorldComponents<'_, X> {
             continental: self
                 .world
                 .continental_cups()
-                .map(|cups| (cups, &conti.conti)),
+                .map(|cups| (cups, &*conti.conti)),
         };
         summary.record_match(&contest, heard);
     }

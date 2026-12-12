@@ -11,6 +11,7 @@ mod fresh;
 use thiserror::Error;
 
 use openswos_career_save_resource::{CareerScalars, SeasonInformation};
+use openswos_common::Shared;
 
 use super::conti_season::ContiSeason;
 use super::cup_record::CupSummary;
@@ -53,7 +54,7 @@ pub struct CareerState {
     /// rows as upstream holds them; the save's `season_informations`), the season shown's the
     /// scalars' `current_season_showing`. A competition's name a row's lines give is empty for
     /// none (upstream's pointer null, as its loader makes an empty one).
-    pub seasons: Vec<SeasonInformation>,
+    pub seasons: Shared<Vec<SeasonInformation>>,
     /// A world's own parts.
     pub world: WorldParts,
 }
@@ -124,7 +125,7 @@ pub struct WorldParts {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Contests {
     /// Each copy's team list.
-    pub team_lists: Vec<Vec<u8>>,
+    pub team_lists: Shared<Vec<Vec<u8>>>,
     /// The two copies' team counts.
     pub dynamic: [u8; 2],
     /// A national coach's season's competitions.
@@ -194,9 +195,9 @@ impl CupPick {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Teams {
     /// The selected teams.
-    pub selected: Vec<[u8; RECORD_LEN]>,
+    pub selected: Shared<Vec<[u8; RECORD_LEN]>>,
     /// The transfer market's teams.
-    pub tmd: Vec<[u8; RECORD_LEN]>,
+    pub tmd: Shared<Vec<[u8; RECORD_LEN]>>,
     /// The current team.
     pub current: Box<[u8; CAREER_RECORD_LEN]>,
     /// The team file loaded: none when none is, or when the career pool changed since
@@ -210,8 +211,8 @@ impl Default for Teams {
     /// None, the current team cleared, no team file loaded, none parked.
     fn default() -> Self {
         Self {
-            selected: Vec::new(),
-            tmd: Vec::new(),
+            selected: Shared::default(),
+            tmd: Shared::default(),
             current: Box::new([0; CAREER_RECORD_LEN]),
             file: None,
             parked: Parked::default(),
@@ -227,7 +228,7 @@ pub struct Parked {
     /// The selected teams counted.
     pub count: u16,
     /// The selected teams' records.
-    pub records: Vec<[u8; RECORD_LEN]>,
+    pub records: Shared<Vec<[u8; RECORD_LEN]>>,
 }
 
 /// A world's team file as the career loaded it (`_teamFileBuffer`): its number
@@ -238,7 +239,7 @@ pub struct TeamFile {
     /// Its number.
     pub number: u8,
     /// Its records.
-    pub records: Vec<[u8; RECORD_LEN]>,
+    pub records: Shared<Vec<[u8; RECORD_LEN]>>,
 }
 
 /// A team the career holds: the menus' current team, the career club, a selected team (its
@@ -623,10 +624,10 @@ mod tests {
     #[test]
     fn the_selection_parks_and_comes_back_whole() {
         let mut state = state();
-        state.teams.selected = vec![[1; RECORD_LEN], [2; RECORD_LEN]];
+        state.teams.selected = vec![[1; RECORD_LEN], [2; RECORD_LEN]].into();
         state.teams.parked = Parked {
             count: 9,
-            records: vec![[7; RECORD_LEN]; 3],
+            records: vec![[7; RECORD_LEN]; 3].into(),
         };
         state.scalars.num_selected_teams_inner = 2;
         state.park_selected();
@@ -638,16 +639,16 @@ mod tests {
             state.teams.parked,
             Parked {
                 count: 2,
-                records: vec![[1; RECORD_LEN], [2; RECORD_LEN], [0; RECORD_LEN]],
+                records: vec![[1; RECORD_LEN], [2; RECORD_LEN], [0; RECORD_LEN]].into(),
             },
             "the whole selection, past it none's"
         );
-        state.teams.selected = vec![[5; RECORD_LEN]; 4];
+        state.teams.selected = vec![[5; RECORD_LEN]; 4].into();
         state.scalars.num_selected_teams_inner = 4;
         state.restore_selected().expect("put back");
         assert_eq!(state.scalars.num_selected_teams_inner, 2);
         assert_eq!(
-            state.teams.selected,
+            *state.teams.selected,
             [
                 [1; RECORD_LEN],
                 [2; RECORD_LEN],
@@ -686,7 +687,7 @@ mod tests {
             markets: Markets::default(),
             teams: Teams::default(),
             contests: Contests::default(),
-            seasons: vec![SeasonInformation::default(); 2],
+            seasons: vec![SeasonInformation::default(); 2].into(),
             world: Default::default(),
         }
     }
@@ -822,11 +823,11 @@ mod tests {
         let mut selected = [0; RECORD_LEN];
         selected[..2].copy_from_slice(&[0x0A, 0x03]);
         selected[76 + 32] = 9;
-        state.teams.selected = vec![[0; RECORD_LEN], selected];
+        state.teams.selected = vec![[0; RECORD_LEN], selected].into();
         state.scalars.num_selected_teams_inner = 2;
         let mut tmd = [0; RECORD_LEN];
         tmd[..2].copy_from_slice(&[0x0D, 0x04]);
-        state.teams.tmd = vec![tmd];
+        state.teams.tmd = vec![tmd].into();
         state.scalars.tmd_team_count = 1;
         assert_eq!(state.cached_team(0x0C02, false), Some(HeldTeam::Current));
         assert_eq!(state.cached_team(0x0B01, false), Some(HeldTeam::Club));

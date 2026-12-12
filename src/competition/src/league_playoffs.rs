@@ -9,7 +9,7 @@
 
 pub mod season_end;
 
-use openswos_common::TeamFileNumber;
+use openswos_common::{Shared, TeamFileNumber};
 use openswos_world_rules_resource::PlayoffLeague;
 
 use super::league::{PlayError, place_row};
@@ -126,23 +126,14 @@ impl PlayoffRules {
 
 /// Every league's stage tables (`g_leagueStages`), kept through the seasons and saved with the
 /// career: a bank a country, made as its first table is kept, while one is free.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StageBanks {
-    /// The banks (`STAGE_BANKS` of them).
-    banks: Vec<StageBank>,
-}
-
-impl Default for StageBanks {
-    /// Every bank free.
-    fn default() -> Self {
-        Self {
-            banks: vec![StageBank::default(); STAGE_BANKS],
-        }
-    }
+    /// The banks made so far, at most [`STAGE_BANKS`]: those after them free.
+    banks: Shared<Vec<StageBank>>,
 }
 
 impl StageBanks {
-    /// The banks, in their order.
+    /// The banks made so far, in their order: those after them, to [`STAGE_BANKS`], free.
     #[must_use]
     pub fn banks(&self) -> &[StageBank] {
         &self.banks
@@ -154,6 +145,10 @@ impl StageBanks {
     ///
     /// When `index` is past the [`STAGE_BANKS`].
     pub fn bank_mut(&mut self, index: usize) -> &mut StageBank {
+        assert!(index < STAGE_BANKS, "a bank past the table");
+        if self.banks.len() <= index {
+            self.banks.resize(index + 1, StageBank::default());
+        }
         &mut self.banks[index]
     }
 
@@ -185,8 +180,9 @@ impl StageBanks {
             .banks
             .iter()
             .position(|bank| bank.used != 0 && bank.key == country)
-            .or_else(|| self.banks.iter().position(|bank| bank.used == 0))?;
-        let bank = &mut self.banks[index];
+            .or_else(|| self.banks.iter().position(|bank| bank.used == 0))
+            .or_else(|| Some(self.banks.len()).filter(|&made| made < STAGE_BANKS))?;
+        let bank = self.bank_mut(index);
         if bank.used == 0 {
             *bank = StageBank::default();
             bank.used = 1;

@@ -235,9 +235,9 @@ pub fn english_career(ours: &mut Ours<'_, '_>, index: usize) {
     let showing = u16::try_from(index).expect("a season");
     ours.simulation.session.day.season = showing;
     ours.preparation.session.day.season = showing;
-    ours.state.seasons = vec![SeasonInformation::default(); ROWS];
-    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
-    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
+    ours.state.seasons = vec![SeasonInformation::default(); ROWS].into();
+    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL].into();
+    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS].into();
     ours.state.teams.file = None;
     let scalars = &mut ours.state.scalars;
     scalars.current_season_showing = showing;
@@ -631,19 +631,25 @@ fn play_with<T>(
         season: SeasonTotals::default(),
         markets: Markets::default(),
         teams: Teams {
-            selected: vec![[0; RECORD_LEN]; SELECTED_TEAMS],
+            selected: vec![[0; RECORD_LEN]; SELECTED_TEAMS].into(),
             file: world_files.first().map(|(number, _)| TeamFile {
                 number: *number,
-                records: vec![[0; RECORD_LEN]; 2],
+                records: vec![[0; RECORD_LEN]; 2].into(),
             }),
             ..Teams::default()
         },
         contests: setting.contests.clone(),
-        seasons: Vec::new(),
+        seasons: Vec::new().into(),
         world: Default::default(),
     };
     load(oracle, &fields, &drawn).expect("the career");
     oracle.set_simulation(&session);
+    // The first generator as a new one's: an earlier case's matches drew from upstream's.
+    oracle.set_rand_state(RandState {
+        seed: 0,
+        xor_index: 0,
+        xor_key: 0,
+    });
     let seed = u8::try_from(index % 256).expect("a byte");
     oracle.set_rand2_state(RandState {
         seed,

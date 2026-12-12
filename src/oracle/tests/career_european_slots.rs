@@ -92,7 +92,7 @@ fn check(oracle: &mut Oracle, (cup, contest): (u8, usize), (index, own): (usize,
             CLUB
         },
         contests: Contests {
-            team_lists,
+            team_lists: team_lists.into(),
             ..Contests::default()
         },
         adjust: no_adjust,

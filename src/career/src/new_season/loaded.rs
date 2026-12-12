@@ -627,7 +627,7 @@ mod tests {
         if named {
             row.cup_3 = SaveString(b"CUP".to_vec());
         }
-        state.seasons = vec![row];
+        state.seasons = vec![row].into();
         CareerSlot::EuroCups.store(&mut state, &slot_of(LEAGUE, false, &[]));
         state
     }

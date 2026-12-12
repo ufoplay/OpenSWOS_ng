@@ -501,7 +501,7 @@ mod tests {
     #[test]
     fn a_selected_team_s_players_are_readied() {
         let mut state = career();
-        state.teams.selected = vec![record(0xFF), record(0xFF)];
+        state.teams.selected = vec![record(0xFF), record(0xFF)].into();
         state.scalars.num_selected_teams_inner = 1;
         init_teams(&mut state, true).expect("readied");
         let team = MatchTeam::selected(&state.teams.selected[0]);

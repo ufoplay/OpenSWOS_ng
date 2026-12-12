@@ -645,7 +645,7 @@ mod tests {
         state.teams.current[..RECORD_LEN].copy_from_slice(&team(current.1));
         state.teams.file = Some(TeamFile {
             number: COUNTRY,
-            records: vec![team(OTHER)],
+            records: vec![team(OTHER)].into(),
         });
         state
     }

@@ -111,9 +111,9 @@ fn prepare(ours: &mut Ours<'_, '_>, index: usize) {
         club[at + FORM_AT] = FORM;
     }
     *ours.state.club = club;
-    ours.state.teams.selected = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
+    ours.state.teams.selected = vec![[0; RECORD_LEN]; SELECTED_TEAMS].into();
     ours.state.teams.selected[0].copy_from_slice(&club[..RECORD_LEN]);
-    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
+    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL].into();
     if index % 2 == 1 {
         ours.state.teams.tmd[0].copy_from_slice(&club[..RECORD_LEN]);
         ours.state.scalars.tmd_team_count = 1;
@@ -219,7 +219,7 @@ fn the_game_s_options_begin_as_upstream_s() {
         markets: Markets::default(),
         teams: Teams::default(),
         contests: Contests::default(),
-        seasons: Vec::new(),
+        seasons: Vec::new().into(),
         world: Default::default(),
     };
     load(&mut oracle, &fields, &drawn).expect("the career");
@@ -287,7 +287,7 @@ proptest! {
             markets: Markets::default(),
             teams: Teams::default(),
             contests: Contests::default(),
-            seasons: Vec::new(),
+            seasons: Vec::new().into(),
             world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;

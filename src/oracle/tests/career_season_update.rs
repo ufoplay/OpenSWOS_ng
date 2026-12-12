@@ -229,7 +229,7 @@ fn contests(files: &mut BTreeMap<u8, FileClubs>) -> Contests {
         team_lists[contest] = vec![0; LIST];
     }
     Contests {
-        team_lists,
+        team_lists: team_lists.into(),
         dynamic: COUNTED,
         ..Contests::default()
     }
@@ -266,10 +266,10 @@ fn prepare_update(ours: &mut Ours<'_, '_>, index: usize, own_league: bool) {
     let showing = u16::try_from(index).expect("a season");
     ours.simulation.session.day.season = showing;
     ours.preparation.session.day.season = showing;
-    ours.state.seasons = vec![SeasonInformation::default(); ROWS];
+    ours.state.seasons = vec![SeasonInformation::default(); ROWS].into();
     // The whole pool's and parked selection's records, as a career holds them.
-    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
-    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
+    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL].into();
+    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS].into();
     let scalars = &mut ours.state.scalars;
     scalars.current_season_showing = showing;
     // A national team's coach (the session's flag a club's), his finals' season.

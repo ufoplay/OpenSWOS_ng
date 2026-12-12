@@ -12,7 +12,7 @@
 //! career club in a cup open to its level. In the engine ([`CupHooks`]): the byes and a later
 //! season's draw at the cup's start, the real bracket's next rounds, the league cup's winner.
 
-use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
+use openswos_common::{Shared, TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_rng::Rng;
 use openswos_world_rules_resource::GroupLeague;
 use thiserror::Error;
@@ -138,7 +138,7 @@ pub struct CupsState {
     /// Each slot's final place (1 to 31) and its division's level shifted by 5.
     pub places: Vec<u8>,
     /// Each cup's list now, by its index among the world's; none its real list.
-    listed: Vec<Option<Vec<u16>>>,
+    listed: Shared<Vec<Option<Vec<u16>>>>,
 }
 
 impl Default for CupsState {
@@ -150,7 +150,7 @@ impl Default for CupsState {
             places_season: 0,
             places_country: 0,
             places: vec![0; SLOTS],
-            listed: Vec::new(),
+            listed: Vec::new().into(),
         }
     }
 }

@@ -217,7 +217,7 @@ mod tests {
 
     fn state() -> CareerState {
         let mut state = crate::roster::tests::career();
-        state.contests.team_lists = vec![vec![0; 16]; 28];
+        state.contests.team_lists = vec![vec![0; 16]; 28].into();
         state
     }
 

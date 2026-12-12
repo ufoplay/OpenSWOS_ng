@@ -676,7 +676,7 @@ fn check(world: &World, case: &Case) -> Result<(), TestCaseError> {
         markets: Markets::default(),
         teams: Teams::default(),
         contests: Contests::default(),
-        seasons: Vec::new(),
+        seasons: Vec::new().into(),
         world: Default::default(),
     };
     load(&mut oracle, &fields, &drawn).map_err(TestCaseError::fail)?;

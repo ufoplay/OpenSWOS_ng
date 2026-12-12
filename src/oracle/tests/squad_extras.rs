@@ -231,7 +231,7 @@ fn state_of(career: &SquadCareer, departed: &DepartedRaw, setup: &SquadSetup) ->
             ..Teams::default()
         },
         contests: Contests::default(),
-        seasons: Vec::new(),
+        seasons: Vec::new().into(),
         world: Default::default(),
     };
     let squads = &mut state.world.squads;

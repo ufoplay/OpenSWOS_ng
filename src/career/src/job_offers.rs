@@ -533,7 +533,7 @@ pub(crate) mod tests {
     #[test]
     fn an_accepted_offer_empties_the_queues_and_marks_the_season() {
         let mut state = with_offers(&[offer(OTHER, b"OTHER\0", 7)], &[offer(THIRD, b"T\0", 9)]);
-        state.seasons = vec![SeasonInformation::default(); 2];
+        state.seasons = vec![SeasonInformation::default(); 2].into();
         state.scalars.current_season_showing = 1;
         accept(&mut state, (Queue::Shown, 0)).expect("accepted");
         let scalars = &state.scalars;
@@ -547,7 +547,8 @@ pub(crate) mod tests {
         sacked.seasons = vec![SeasonInformation {
             manager_status: -1,
             ..SeasonInformation::default()
-        }];
+        }]
+        .into();
         accept(&mut sacked, (Queue::New, 0)).expect("accepted");
         assert_eq!(sacked.scalars.team_no_offer_accepted, OTHER);
         assert_eq!(sacked.seasons[0].manager_status, -1);

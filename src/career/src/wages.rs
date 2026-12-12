@@ -330,7 +330,7 @@ mod tests {
             markets: Markets::default(),
             teams: Teams::default(),
             contests: Contests::default(),
-            seasons: Vec::new(),
+            seasons: Vec::new().into(),
             world: Default::default(),
         }
     }

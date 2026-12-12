@@ -264,7 +264,7 @@ proptest! {
             markets: Markets::default(),
             teams: Teams { current: Box::new(club), ..Teams::default() },
             contests: Contests::default(),
-            seasons: Vec::new(),
+            seasons: Vec::new().into(),
             world: Default::default(),
         };
         load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;

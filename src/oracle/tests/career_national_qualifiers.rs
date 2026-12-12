@@ -289,7 +289,7 @@ fn contests(index: usize) -> (Contests, BTreeMap<u8, season_harness::FileClubs>)
     }
     (
         Contests {
-            team_lists,
+            team_lists: team_lists.into(),
             // The grouped region's last World Cup group's teams, Oceania's.
             dynamic: [
                 COUNTED[index % COUNTED.len()],

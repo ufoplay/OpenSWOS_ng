@@ -475,11 +475,11 @@ fn season_case(
         markets: Markets::default(),
         teams: Teams::default(),
         contests: Contests {
-            team_lists,
+            team_lists: team_lists.into(),
             dynamic,
             pick_list,
         },
-        seasons: Vec::new(),
+        seasons: Vec::new().into(),
         world: Default::default(),
     };
     load(&mut oracle, &fields, &drawn_state).map_err(TestCaseError::fail)?;
@@ -778,7 +778,7 @@ proptest! {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams::default(),
-            contests: Contests { team_lists, dynamic, pick_list }, seasons: Vec::new(),
+            contests: Contests { team_lists: team_lists.into(), dynamic, pick_list }, seasons: Vec::new().into(),
             world: Default::default(),
         };
         load(&mut oracle, &fields, &loaded).map_err(TestCaseError::fail)?;

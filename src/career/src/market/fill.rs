@@ -143,7 +143,7 @@ mod tests {
         let mut record = [0; RECORD_LEN];
         record[0] = COUNTRY;
         record[1] = 2;
-        state.teams.selected = vec![record; teams];
+        state.teams.selected = vec![record; teams].into();
         state.scalars.num_selected_teams_inner = u16::try_from(teams).expect("few");
         state.scalars.home_market_players = vec![0; ENTRY_LEN * ENTRIES];
         state

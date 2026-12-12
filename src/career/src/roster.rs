@@ -651,14 +651,14 @@ pub(crate) mod tests {
             season: SeasonTotals::default(),
             markets: Markets::default(),
             teams: Teams {
-                selected: vec![selected()],
-                tmd: Vec::new(),
+                selected: vec![selected()].into(),
+                tmd: Vec::new().into(),
                 current: Box::new([0; CAREER_RECORD_LEN]),
                 file: None,
                 parked: Parked::default(),
             },
             contests: Contests::default(),
-            seasons: Vec::new(),
+            seasons: Vec::new().into(),
             world: Default::default(),
         };
         let mut team = state.club_team().expect("the club");

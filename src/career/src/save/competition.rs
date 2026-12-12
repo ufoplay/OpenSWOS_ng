@@ -355,7 +355,7 @@ mod tests {
             .competition()
             .num_teams();
         let teams = usize::try_from(teams).expect("teams");
-        state.teams.selected = vec![state.teams.selected[0]; teams];
+        state.teams.selected = vec![state.teams.selected[0]; teams].into();
         let mut save =
             to_competition_save(&mut state, CompetitionKind::Preset, TAG).expect("a save");
         let rows = save.stage_standings.as_mut().expect("a stage of groups'");

@@ -891,7 +891,8 @@ mod tests {
         scalars.career_unavailable_player_list = (0..20).collect();
         scalars.career_last_match_index_by_competition_slot = vec![0; LAST_MATCHES];
         scalars.diy_league_season_state_table = vec![0; 2000];
-        state.seasons = vec![openswos_career_save_resource::SeasonInformation::default(); 40];
+        state.seasons =
+            vec![openswos_career_save_resource::SeasonInformation::default(); 40].into();
         state
     }
 

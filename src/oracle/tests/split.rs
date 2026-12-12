@@ -42,8 +42,9 @@ use openswos_core::competition::league::{
     DivisionStart, LeagueRecord, LeagueRules, PlayError, advance, fixture, play_result,
     start_division,
 };
-use openswos_core::competition::league_playoffs::StageBanks;
+use openswos_core::competition::league_playoffs::{STAGE_BANKS, StageBanks};
 use openswos_core::competition::rules_library::Row;
+use openswos_core::competition::rules_library::StageBank;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::start::{LoadedTeam, Pitch};
 use openswos_core::competition::table::{TableTeams, TeamNumbers};
@@ -470,6 +471,9 @@ fn bank_setups(banks: &StageBanks) -> Vec<BankSetup> {
     banks
         .banks()
         .iter()
+        .cloned()
+        .chain(std::iter::repeat_with(StageBank::default))
+        .take(STAGE_BANKS)
         .map(|bank| BankSetup {
             used: bank.used,
             key: bank.key,

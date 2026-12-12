@@ -849,7 +849,7 @@ fn check(world: &World, templates: &Templates, case: &GlueCase) -> Result<(), Te
     let conti = setup(&case.base, &cups);
     let initial = state(&conti);
     let mut ours = ContiSeason::new();
-    ours.conti = conti;
+    ours.conti = conti.into();
     let mut play = Play {
         world,
         cups: &cups,

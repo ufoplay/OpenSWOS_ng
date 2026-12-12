@@ -22,7 +22,7 @@ mod ties;
 
 use std::ops::Range;
 
-use openswos_common::TeamFileNumber;
+use openswos_common::{Shared, TeamFileNumber};
 use thiserror::Error;
 
 use super::european_entries::NONE;
@@ -136,12 +136,12 @@ pub struct UefaQualifying {
     /// The season's bracket and lists (`g_uqState`): the career's, saved with it.
     pub state: QualifyingState,
     /// The clubs seen's records (`s_rec`), by their slot.
-    records: Vec<[u8; RECORD_LEN]>,
+    records: Shared<Vec<[u8; RECORD_LEN]>>,
     /// The associations' rows by rank (`UQ_IN`'s).
-    rows: Vec<Row>,
+    rows: Shared<Vec<Row>>,
     /// The clubs seen, then the holders not seen, then the places past 9th (`UQ_IN.club`), all
     /// the slots.
-    clubs: Vec<SeenClub>,
+    clubs: Shared<Vec<SeenClub>>,
     /// The places past 9th seen this season end (`s_deep`).
     deep: usize,
     /// The records of the last table kept's places from the 9th (`s_below`, `s_nBelow`).
@@ -176,9 +176,9 @@ impl UefaQualifying {
     pub fn new() -> Self {
         Self {
             state: QualifyingState::default(),
-            records: vec![[0; RECORD_LEN]; CLUB_SLOTS],
-            rows: vec![Row::default(); RANK_SLOTS],
-            clubs: vec![SeenClub::default(); CLUB_SLOTS],
+            records: vec![[0; RECORD_LEN]; CLUB_SLOTS].into(),
+            rows: vec![Row::default(); RANK_SLOTS].into(),
+            clubs: vec![SeenClub::default(); CLUB_SLOTS].into(),
             deep: 0,
             below: Vec::new(),
             on: false,
@@ -260,8 +260,8 @@ impl UefaQualifying {
             if self.ranking.is_empty() {
                 self.ranking = coefficients.ranking(coefficient_world);
             }
-            self.rows = vec![Row::default(); RANK_SLOTS];
-            self.clubs = vec![SeenClub::default(); CLUB_SLOTS];
+            self.rows = vec![Row::default(); RANK_SLOTS].into();
+            self.clubs = vec![SeenClub::default(); CLUB_SLOTS].into();
             self.deep = 0;
         }
         let grids: &[[u8; RECORD_LEN]; COUNTRY_RECORDS] = records

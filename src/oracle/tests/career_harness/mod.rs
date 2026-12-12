@@ -283,15 +283,15 @@ pub fn load(
     } = &state.teams;
     let file = file
         .as_ref()
-        .map(|TeamFile { number, records }| (*number, records.clone()));
-    oracle.set_career_teams(&(selected.clone(), tmd.clone(), **current, file));
-    oracle.set_parked_teams(&(parked.count, parked.records.clone()));
+        .map(|TeamFile { number, records }| (*number, records.to_vec()));
+    oracle.set_career_teams(&(selected.to_vec(), tmd.to_vec(), **current, file));
+    oracle.set_parked_teams(&(parked.count, parked.records.to_vec()));
     let Contests {
         team_lists,
         dynamic,
         pick_list,
     } = &state.contests;
-    oracle.set_career_contests(&(team_lists.clone(), *dynamic, pick_list.map(CupPick::id)));
+    oracle.set_career_contests(&(team_lists.to_vec(), *dynamic, pick_list.map(CupPick::id)));
     oracle.set_season_records(&state.seasons);
     Ok(())
 }
@@ -334,11 +334,17 @@ pub fn read(oracle: &mut Oracle, fields: &[ScalarField]) -> Result<CareerState, 
     let (selected, tmd, current, file) = oracle.career_teams();
     let (count, records) = oracle.parked_teams();
     let teams = Teams {
-        selected,
-        tmd,
+        selected: selected.into(),
+        tmd: tmd.into(),
         current: Box::new(current),
-        file: file.map(|(number, records)| TeamFile { number, records }),
-        parked: Parked { count, records },
+        file: file.map(|(number, records)| TeamFile {
+            number,
+            records: records.into(),
+        }),
+        parked: Parked {
+            count,
+            records: records.into(),
+        },
     };
     let (team_lists, dynamic, ids) = oracle.career_contests();
     let mut pick_list = [CupPick::Empty; PICK_LIST_LEN];
@@ -352,11 +358,11 @@ pub fn read(oracle: &mut Oracle, fields: &[ScalarField]) -> Result<CareerState, 
         markets,
         teams,
         contests: Contests {
-            team_lists,
+            team_lists: team_lists.into(),
             dynamic,
             pick_list,
         },
-        seasons: oracle.season_records(),
+        seasons: oracle.season_records().into(),
         world: Default::default(),
     })
 }

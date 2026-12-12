@@ -168,7 +168,7 @@ fn contests_of(oracle: &mut Oracle, index: usize) -> Contests {
         }
     }
     Contests {
-        team_lists,
+        team_lists: team_lists.into(),
         ..Contests::default()
     }
 }
@@ -187,9 +187,9 @@ fn scratch_of(index: usize, (club, up): (u16, u16)) -> Vec<u8> {
 /// The career of case `index` prepared on ours for the season's start.
 fn prepare(ours: &mut Ours<'_, '_>, index: usize) {
     let showing = u16::try_from(index).expect("a season");
-    ours.state.seasons = vec![SeasonInformation::default(); ROWS];
-    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL];
-    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS];
+    ours.state.seasons = vec![SeasonInformation::default(); ROWS].into();
+    ours.state.teams.tmd = vec![[0; RECORD_LEN]; TMD_POOL].into();
+    ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS].into();
     ours.state.teams.file = None;
     let club = *ours.state.club;
     ours.state.teams.selected[0].copy_from_slice(&club[..RECORD_LEN]);

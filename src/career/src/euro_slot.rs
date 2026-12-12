@@ -341,7 +341,7 @@ pub(crate) mod tests {
         assert_eq!(copies.len(), CUPS, "the world's three cups");
         let mut state = career();
         let last = copies.iter().max().copied().unwrap_or_default();
-        state.contests.team_lists = vec![vec![UNWRITTEN; LIST_LEN]; last + 1];
+        state.contests.team_lists = vec![vec![UNWRITTEN; LIST_LEN]; last + 1].into();
         (world, state, copies)
     }
 

@@ -1365,7 +1365,7 @@ mod tests {
     #[test]
     fn a_contest_s_list_is_written_or_refused() {
         let mut contests = Contests {
-            team_lists: vec![vec![0; 4]],
+            team_lists: vec![vec![0; 4]].into(),
             ..Contests::default()
         };
         assert_eq!(write(&mut contests, 0, 1, 0x5003), Ok(()));
@@ -1397,7 +1397,7 @@ mod tests {
     #[test]
     fn groups_are_filled_a_column_at_a_time() {
         let mut contests = Contests {
-            team_lists: vec![vec![0; 8]; 28],
+            team_lists: vec![vec![0; 8]; 28].into(),
             ..Contests::default()
         };
         let mut sorted = Sorted {
@@ -1526,7 +1526,7 @@ mod tests {
             state.scalars.sel_team_number = u16::from_be_bytes([OTHER, 5]);
             state.scalars.some_team_flags = WORLD_QUALIFYING;
             state.scalars.world_cup_qualifying_team = u16::from_be_bytes([OTHER, 4]);
-            state.contests.team_lists = vec![vec![0; 8]; 34];
+            state.contests.team_lists = vec![vec![0; 8]; 34].into();
             let mut rng = fixed(1);
             let set_up = set_up_season(&mut state, (&world, reader), &mut rng);
             assert_eq!(set_up, Ok(NationalSeason { tour: 0 }));
@@ -1555,7 +1555,7 @@ mod tests {
         let mut state = career();
         state.scalars.sel_team_number = coach;
         state.scalars.some_team_flags = kind;
-        state.contests.team_lists = vec![vec![0; 8]; 34];
+        state.contests.team_lists = vec![vec![0; 8]; 34].into();
         state.contests.dynamic = dynamic;
         for &(contest, place) in listed {
             state.contests.team_lists[contest][place * 2..place * 2 + 2]
@@ -1674,7 +1674,7 @@ mod tests {
         // Groups of a count below one (a byte, signed) read nothing.
         world.world_cup.groups.size = 0x80;
         let mut state = loaded(coach, WORLD_QUALIFYING, [0x80, 0], &[(20, 0)]);
-        state.contests.team_lists = vec![Vec::new(); 34];
+        state.contests.team_lists = vec![Vec::new(); 34].into();
         restore_pick_list(&mut state, &world, &mut rng).expect("restored");
         assert_eq!(state.contests.pick_list[0], CupPick::Contest(5));
         // An invitation a tour by an odd draw, as the season's.
@@ -1705,7 +1705,7 @@ mod tests {
     #[test]
     fn a_long_group_is_read_to_its_scanned_teams() {
         let mut contests = Contests {
-            team_lists: vec![vec![0; 2 * 70]; 2],
+            team_lists: vec![vec![0; 2 * 70]; 2].into(),
             ..Contests::default()
         };
         let team: u16 = 0x5009;
@@ -1725,7 +1725,7 @@ mod tests {
             let mut state = career();
             state.scalars.sel_team_number = u16::from_be_bytes([GROUPED, 0]);
             state.scalars.some_team_flags = CHAMPIONSHIP_QUALIFYING;
-            state.contests.team_lists = vec![vec![0; 8]; 34];
+            state.contests.team_lists = vec![vec![0; 8]; 34].into();
             // Draws of 128: the group 128 * 7 >> 8 = 3.
             let set_up = set_up_season(&mut state, (&world, reader), &mut fixed(128));
             assert!(set_up.is_ok(), "{set_up:?}");
@@ -1756,14 +1756,14 @@ mod tests {
         with_reader(files(), |reader| {
             let mut state = career();
             state.scalars.sel_team_number = u16::from_be_bytes([OTHER, 5]);
-            state.contests.team_lists = vec![vec![0; 8]; 34];
+            state.contests.team_lists = vec![vec![0; 8]; 34].into();
             let set_up = set_up_season(&mut state, (&world, reader), &mut fixed(1));
             assert!(set_up.is_ok(), "{set_up:?}");
             assert_eq!(state.contests.pick_list[0], CupPick::Contest(33));
             assert_eq!(state.contests.pick_list[2], CupPick::Contest(33));
             let mut even = career();
             even.scalars.sel_team_number = u16::from_be_bytes([OTHER, 5]);
-            even.contests.team_lists = vec![vec![0; 8]; 34];
+            even.contests.team_lists = vec![vec![0; 8]; 34].into();
             let kept = set_up_season(&mut even, (&world, reader), &mut fixed(2));
             assert!(kept.is_ok(), "{kept:?}");
             assert_eq!(even.contests.pick_list, invited);
@@ -1771,7 +1771,7 @@ mod tests {
             // left.
             let mut short = career();
             short.scalars.sel_team_number = u16::from_be_bytes([OTHER, 5]);
-            short.contests.team_lists = vec![Vec::new(); 34];
+            short.contests.team_lists = vec![Vec::new(); 34].into();
             let before = short.clone();
             let mut rng = Rng::default();
             let generator = rng.clone();
@@ -1815,7 +1815,7 @@ mod tests {
         };
         let mut state = career();
         let coach = u16::from_be_bytes([OTHER, 9]);
-        state.contests.team_lists = vec![vec![0; 8]; 34];
+        state.contests.team_lists = vec![vec![0; 8]; 34].into();
         let mut club = MatchTeam::selected(state.club.first_chunk().expect("a record"));
         for slot in 0..VALUED_PLAYERS {
             club.set_price(slot, 40);
@@ -1889,7 +1889,7 @@ mod tests {
         world.friendlies.tours = &tours;
         for seed in 0..16 {
             let mut state = career();
-            state.contests.team_lists = vec![vec![0; 8]; 34];
+            state.contests.team_lists = vec![vec![0; 8]; 34].into();
             let mut rng = Rng::default();
             rng.primary = openswos_rng::Generator::new(seed, seed);
             let coach = u16::from_be_bytes([OTHER, 9]);

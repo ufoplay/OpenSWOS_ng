@@ -241,7 +241,7 @@ fn grid_after(grid: [u16; GRID], champions: &[u16]) -> [u16; GRID] {
         markets: Markets::default(),
         teams: CareerTeams::default(),
         contests: Contests::default(),
-        seasons: Vec::new(),
+        seasons: Vec::new().into(),
         world: Default::default(),
     };
     champions_first(&mut entrants, champions, &state, false);

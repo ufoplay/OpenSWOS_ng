@@ -95,7 +95,7 @@ mod tests {
         // The contest picks from a team of the club's country the career holds.
         let mut other = state.teams.selected[0];
         other[1] = 3;
-        state.teams.selected = vec![other];
+        state.teams.selected = vec![other].into();
         state.scalars.home_market_players = vec![0; 100];
         let params = CareerParams::default();
         let numbering = numbering(false);
