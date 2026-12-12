@@ -340,7 +340,7 @@ mod tests {
         );
         let tracked = MatchRules {
             cards_track: 1,
-            ..rules
+            ..rules.clone()
         };
         assert_eq!(
             try_booking_the_player(&mut state, &tracked, GOALIE),

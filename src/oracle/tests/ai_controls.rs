@@ -667,7 +667,7 @@ fn check(case: Case) -> Result<(), TestCaseError> {
     };
     let setting = Setting {
         style,
-        rules,
+        rules: rules.clone(),
         ..Setting::default()
     };
     let ours = |state: &mut MatchState| set_controls_direction(state, style, &rules, team);

@@ -7,7 +7,7 @@ use super::kit_variants::KitRule;
 pub use openswos_sim::StoppageEra;
 
 /// The rules a match is played by.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct MatchRules {
     /// The competition's suspensions' track (`_plgD3Param`, the kick-off's mode): 0 the game's
     /// own cards, else a competition's.
@@ -150,12 +150,12 @@ pub struct Picture {
 }
 
 /// Each picture's geometry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Pictures(pub [Picture; PICTURES]);
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Pictures(pub Box<[Picture; PICTURES]>);
 
 impl Default for Pictures {
     fn default() -> Self {
-        Self([Picture::default(); PICTURES])
+        Self(Box::new([Picture::default(); PICTURES]))
     }
 }
 

@@ -50,15 +50,15 @@ impl SummaryFlags {
     /// A tie's second leg (`CUPREC_LEG2`).
     pub(crate) const SECOND_LEG: u8 = 0x01;
     /// Extra time played (`CUPREC_ET`).
-    pub const EXTRA_TIME: u8 = 0x02;
+    pub(crate) const EXTRA_TIME: u8 = 0x02;
     /// Penalties, the match's `penalties` (`CUPREC_PENS`).
-    pub const PENALTIES: u8 = 0x04;
+    pub(crate) const PENALTIES: u8 = 0x04;
     /// The tie was decided by this match (`CUPREC_DECIDED`).
-    pub const DECIDED: u8 = 0x08;
+    pub(crate) const DECIDED: u8 = 0x08;
     /// The second side went through (`CUPREC_T2WON`).
-    pub const SECOND_WON: u8 = 0x10;
+    pub(crate) const SECOND_WON: u8 = 0x10;
     /// A group or league match, not a tie's (`CUPREC_LEAGUE`).
-    pub const LEAGUE: u8 = 0x20;
+    pub(crate) const LEAGUE: u8 = 0x20;
 }
 
 /// A match kept (`CupRecGame`).
@@ -130,7 +130,11 @@ impl CareerMatch {
     /// # Errors
     ///
     /// [`UnknownSide`] for a side of no selected team.
-    pub fn heard(&self, state: &CareerState, squads: &Squads) -> Result<HeardMatch, UnknownSide> {
+    pub(crate) fn heard(
+        &self,
+        state: &CareerState,
+        squads: &Squads,
+    ) -> Result<HeardMatch, UnknownSide> {
         let word = |identity: i32| -> Result<u16, UnknownSide> {
             if identity == CAREER_CLUB {
                 let [country, ordinal, ..] = &*state.club;
@@ -159,7 +163,7 @@ impl CareerMatch {
     /// # Errors
     ///
     /// [`UnknownSide`] for a side of no selected team.
-    pub fn tell(
+    pub(crate) fn tell(
         &self,
         host: &mut dyn CareerPhaseHost,
         (state, squads): (&mut CareerState, &Squads),

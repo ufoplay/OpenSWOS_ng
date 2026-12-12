@@ -1230,10 +1230,10 @@ mod tests {
     }
 
     /// `f` with a reader of `files`.
-    fn with_reader<T>(files: Files, f: impl FnOnce(&TeamReader<'_, Files>) -> T) -> T {
+    fn with_reader<T>(files: &Files, f: impl FnOnce(&TeamReader<'_, Files>) -> T) -> T {
         let numbering: TeamNumbering = numbering(false);
         f(&TeamReader {
-            files: &files,
+            files,
             numbering: &numbering,
             game: Game::Career,
             auto_advance: false,
@@ -1251,7 +1251,7 @@ mod tests {
                 team(GROUPED, 3, 3),
             ],
         )]);
-        with_reader(files, |reader| {
+        with_reader(&files, |reader| {
             let mut state = career();
             // Draws of 1: none swapped; equal prices' order kept.
             let mut rng = fixed(1);
@@ -1266,11 +1266,11 @@ mod tests {
             assert_eq!(swapped.teams, [0x5003, 0x5002, 0x5000, 0x5001]);
         });
         let crowded = Files(vec![(GROUPED, vec![team(GROUPED, 0, 0); SORT_BUFFER + 1])]);
-        with_reader(crowded, |reader| {
+        with_reader(&crowded, |reader| {
             let found = sorted(&mut career(), reader, GROUPED, &mut fixed(1));
             assert_eq!(found.err(), Some(NationalSeasonError::Sort(GROUPED)));
         });
-        with_reader(Files(Vec::new()), |reader| {
+        with_reader(&Files(Vec::new()), |reader| {
             let found = sorted(&mut career(), reader, GROUPED, &mut fixed(1));
             assert_eq!(
                 found.err(),
@@ -1495,7 +1495,7 @@ mod tests {
         let regions = regions();
         let national = nationals(&[10, 20, 30]);
         let world = world(&regions, &[], &national);
-        with_reader(files(), |reader| {
+        with_reader(&files(), |reader| {
             let mut state = career();
             let before = state.clone();
             let mut rng = fixed(1);
@@ -1515,7 +1515,7 @@ mod tests {
         }];
         let national = nationals(&[0, 0, 0, 0]);
         let world = world(&regions, &others, &national);
-        with_reader(files(), |reader| {
+        with_reader(&files(), |reader| {
             let mut state = career();
             state.scalars.sel_team_number = u16::from_be_bytes([OTHER, 5]);
             state.scalars.some_team_flags = WORLD_QUALIFYING;
@@ -1715,7 +1715,7 @@ mod tests {
         let regions = regions();
         let national = nationals(&[0, 0, 0, 0]);
         let world = world(&regions, &[], &national);
-        with_reader(files(), |reader| {
+        with_reader(&files(), |reader| {
             let mut state = career();
             state.scalars.sel_team_number = u16::from_be_bytes([GROUPED, 0]);
             state.scalars.some_team_flags = CHAMPIONSHIP_QUALIFYING;
@@ -1747,7 +1747,7 @@ mod tests {
         });
         let national = nationals(&[0, 0, 0, 0]);
         let world = world(&regions, &[], &national);
-        with_reader(files(), |reader| {
+        with_reader(&files(), |reader| {
             let mut state = career();
             state.scalars.sel_team_number = u16::from_be_bytes([OTHER, 5]);
             state.contests.team_lists = vec![vec![0; 8]; 34].into();

@@ -235,7 +235,7 @@ proptest! {
         }
         let setting = Setting {
             style,
-            rules,
+            rules: rules.clone(),
             tactics: Some(tactics_records),
             form: Some(FormSetup {
                 teams: records,

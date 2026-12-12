@@ -68,12 +68,14 @@ macro_rules! image_fields {
     ($($(#[$doc:meta])* $get:ident, $set:ident: $ty:ty = $offset:expr;)*) => {
         $(
             $(#[$doc])*
+            #[allow(unreachable_pub, reason = "the image may be its crate's own")]
             #[must_use]
             pub fn $get(&self) -> $ty {
                 self.get($offset)
             }
 
             $(#[$doc])*
+            #[allow(unreachable_pub, reason = "the image may be its crate's own")]
             pub fn $set(&mut self, value: $ty) {
                 self.set($offset, value);
             }
@@ -92,6 +94,7 @@ macro_rules! image_arrays {
             /// # Panics
             ///
             /// When `index` reaches past the image.
+            #[allow(unreachable_pub, reason = "the image may be its crate's own")]
             #[must_use]
             pub fn $get(&self, index: usize) -> $ty {
                 self.get($offset + index * <$ty as $crate::image::Field>::LEN)
@@ -102,6 +105,7 @@ macro_rules! image_arrays {
             /// # Panics
             ///
             /// When `index` reaches past the image.
+            #[allow(unreachable_pub, reason = "the image may be its crate's own")]
             pub fn $set(&mut self, index: usize, value: $ty) {
                 self.set($offset + index * <$ty as $crate::image::Field>::LEN, value);
             }

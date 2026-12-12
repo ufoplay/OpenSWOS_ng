@@ -98,7 +98,7 @@ impl CupSlot {
 /// with its cup's fields (`WorldCup`), `numbered_from` none when its rounds keep the engine's
 /// names. The rows and the cups are in step ([`install`] checks it first).
 #[must_use]
-pub fn draws(cups: &[WorldCupEntry], rows: &[CupRow]) -> NationalCups {
+pub(super) fn draws(cups: &[WorldCupEntry], rows: &[CupRow]) -> NationalCups {
     NationalCups {
         cups: cups
             .iter()

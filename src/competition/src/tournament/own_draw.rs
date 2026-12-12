@@ -63,6 +63,7 @@ pub struct OwnDraws(BTreeMap<u8, OwnDraw>);
 
 impl OwnDraws {
     /// The draws `draws`, each by its tournament's competition id.
+    #[must_use]
     pub fn new(draws: BTreeMap<u8, OwnDraw>) -> Self {
         Self(draws)
     }

@@ -9,12 +9,12 @@ use openswos_world_extract::error::ExtractError;
 
 /// A world's completion (`openswos_world_extract::commands::complete_2627`, `complete_8485`)
 /// into a folder.
-pub type Complete = fn(Option<&Path>) -> Result<Completed, ExtractError>;
+pub(crate) type Complete = fn(Option<&Path>) -> Result<Completed, ExtractError>;
 
 /// The world `complete` completes, written into the new folder `dir`, or `None` (the skip
 /// reported) without the oracle or the network. Once a process: the baked install writes the
 /// oracle's 96/97 tables for good.
-pub fn completed(complete: Complete, dir: &Path) -> Option<Completed> {
+pub(crate) fn completed(complete: Complete, dir: &Path) -> Option<Completed> {
     match complete(Some(dir)) {
         Ok(completed) => Some(completed),
         Err(ExtractError::Oracle(unavailable)) => {

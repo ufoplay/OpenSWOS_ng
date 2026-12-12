@@ -429,7 +429,7 @@ pub(crate) fn open_slot_menu<R: CareerLoads>(
                 }
             }
             CompetitionType::League => {
-                day.league_menu(state, (&mut *competition, &mut *tournament), driver)?
+                day.league_menu(state, (&mut *competition, &mut *tournament), driver)?;
             }
         }
         Ok(())

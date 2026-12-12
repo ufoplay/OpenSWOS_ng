@@ -123,12 +123,14 @@ const FILES: [(&str, &str); 10] = [
 ];
 
 /// The small world's package, without rosters.
+#[must_use]
 pub fn package() -> WorldPackage {
     package_with(&[])
 }
 
 /// The small world's package with `changes` made to its files' text: each `(file, from,
 /// to)` replaces the first `from` in `file`, which must hold it.
+#[must_use]
 pub fn package_with(changes: &[(&str, &str, &str)]) -> WorldPackage {
     let competitions = FILES
         .iter()
@@ -179,6 +181,7 @@ pub(crate) const NUMBERS_A_FILE: u16 = 10;
 /// 2 clubs' the home club first. Odd-sized tournament groups refused.
 /// The package with a world's cup: the cup winners' cup, Albania's league cup of its first two
 /// listed clubs (one tie) from its first division.
+#[must_use]
 pub fn package_of_cups() -> WorldPackage {
     let mut package = package();
     package.rules.national_cups = Some(NationalCups {
@@ -201,6 +204,7 @@ pub fn package_of_cups() -> WorldPackage {
 
 /// A world's cup of `clubs` clubs in a bracket of `bracket`: England's, of no real list, levels
 /// nor draws of its own.
+#[must_use]
 pub fn national_cup(clubs: u8, bracket: u8) -> NationalCup {
     NationalCup {
         cup: CupRef(0),
@@ -284,6 +288,7 @@ pub fn strings() -> Strings {
 
 /// The small world's classes: the friendly's career copy a national teams' competition, the
 /// European Cup and the friendly, each from its record and its copy, the continental track's.
+#[must_use]
 pub fn competition_classes() -> CompetitionClasses {
     let ids = |ids: &[&str]| ids.iter().map(|&id| SymbolId(id.to_owned())).collect();
     CompetitionClasses {
@@ -299,6 +304,7 @@ pub fn competition_classes() -> CompetitionClasses {
 /// The small world's rules: its calendar, its countries' continents and adjectives, ten global
 /// numbers a team file, its season ending through England then Albania, its fixture
 /// behaviours, its texts and its classes; no own draw.
+#[must_use]
 pub fn rules() -> Rules {
     let detail = |number: TeamFileNumber, adjective: &str| CountryDetail {
         number,
@@ -370,6 +376,7 @@ pub fn rules() -> Rules {
 }
 
 /// `count` teams of the PC game's `TEAM.085` (four), renumbered as `country`'s.
+#[must_use]
 pub fn teams_of(country: TeamFileNumber, count: usize) -> TeamFile {
     let bytes = std::fs::read(assets_path().join("TEAM/TEAM.085")).expect("the fixture");
     let mut file = TeamFileFormat::import(&bytes).expect("a team file");
@@ -384,6 +391,7 @@ pub fn teams_of(country: TeamFileNumber, count: usize) -> TeamFile {
 }
 
 /// A roster as World 1996-97's are made: derived ids and checksums.
+#[must_use]
 pub fn roster(file: &TeamFile, name: &str) -> TeamJsonDocument {
     TeamJsonDocument {
         file: TeamJsonFile::from_team_file(file, Some(name), |team| {
@@ -396,6 +404,7 @@ pub fn roster(file: &TeamFile, name: &str) -> TeamJsonDocument {
 }
 
 /// The small world's rosters: Albania's two teams, England's one, Europe none.
+#[must_use]
 pub fn teams() -> BTreeMap<String, TeamJsonDocument> {
     BTreeMap::from([
         (
@@ -410,6 +419,7 @@ pub fn teams() -> BTreeMap<String, TeamJsonDocument> {
 }
 
 /// A pool of one player: the fourth of Albania's second team.
+#[must_use]
 pub fn pool() -> PoolFile {
     let bytes = std::fs::read(assets_path().join("POOLPLYR/POOLPLYR.DAT")).expect("the fixture");
     let mut pool = PoolFileFormat::import(&bytes).expect("a pool");
@@ -425,6 +435,7 @@ pub fn pool() -> PoolFile {
 }
 
 /// The built-in tactics (`data/tactics/`).
+#[must_use]
 pub fn tactics() -> BTreeMap<PresetFile, TeamTactics> {
     read_folder(&tactics_path()).expect("the built-in tactics")
 }

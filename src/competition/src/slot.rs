@@ -119,10 +119,10 @@ impl SlotBuffer {
     pub fn store(&mut self, competition: &RunningCompetition, tournament: &TournamentState) {
         match self.kind() {
             Some(CompetitionType::League) => {
-                self.image[..IMAGE_LEN].copy_from_slice(competition.image())
+                self.image[..IMAGE_LEN].copy_from_slice(competition.image());
             }
             Some(CompetitionType::Cup) => {
-                self.image[..CUP_BYTES].copy_from_slice(&competition.image()[..CUP_BYTES])
+                self.image[..CUP_BYTES].copy_from_slice(&competition.image()[..CUP_BYTES]);
             }
             _ => {
                 self.image[..STATE_LEN].copy_from_slice(tournament.image());

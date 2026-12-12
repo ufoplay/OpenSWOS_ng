@@ -214,7 +214,7 @@ proptest! {
             };
         }
         let rules = MatchRules { scorer_font: scorer_font(font), ..MatchRules::default() };
-        let setting = Setting { rules, ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), ..Setting::default() };
         let ours = |state: &mut MatchState| goal_scored(state, &rules, team, Pointer::To(scorer));
         if ours(&mut state.clone()).is_err() {
             return Ok(());

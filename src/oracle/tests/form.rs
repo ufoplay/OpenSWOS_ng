@@ -124,7 +124,7 @@ proptest! {
             return Ok(());
         }
         let setting = Setting {
-            rules,
+            rules: rules.clone(),
             tactics: Some(tactics_records),
             form: Some(FormSetup {
                 teams: records,

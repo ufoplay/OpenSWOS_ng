@@ -218,7 +218,7 @@ proptest! {
             }
         }
         let rules = MatchRules { training, game_length, card_chance, more_fouls, cpu_cards, fixed_random: fixed, ..MatchRules::default() };
-        let setting = Setting { style, rules, ..Setting::default() };
+        let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let calls: [(u8, SpriteId, TeamSide); 7] = [
             (WEAK, player, team),
             (STRONG, player, team),
@@ -308,7 +308,7 @@ proptest! {
             }
         }
         let rules = MatchRules { training, game_length, fixed_random: draw, ..MatchRules::default() };
-        let setting = Setting { rules, ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), ..Setting::default() };
         prop_assume!(player_tackled(&mut state.clone(), &rules, victim, team).is_ok());
         alike_answer(&mut oracle, (&state, &setting), MatchFn::Tackle(TACKLED, victim.slot(), code(team)), |state| {
             player_tackled(state, &rules, victim, team).expect("the tackle");
@@ -371,7 +371,7 @@ proptest! {
         p.y = Fixed::from_parts(victim_y.wrapping_add(offset.1), 0);
         p.tackle_state = 0;
         let rules = MatchRules { card_chance, cpu_cards: true, fixed_random: fixed, ..MatchRules::default() };
-        let setting = Setting { style, rules, ..Setting::default() };
+        let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let foul = |state: &mut MatchState| player_tackling_test_foul(state, (&rules, style), player, team);
         prop_assume!(foul(&mut state.clone()).is_ok());
         alike_answer(&mut oracle, (&state, &setting), MatchFn::Tackle(TEST_FOUL, player.slot(), code(team)), |state| {
@@ -419,7 +419,7 @@ fn every_injury_s_severity_is_upstream_s() {
     state.bench.team1_num_allowed_injuries = 1;
     let rules = MatchRules::default();
     let setting = Setting {
-        rules,
+        rules: rules.clone(),
         ..Setting::default()
     };
     for bucket in 0..=SEVERITY_DRAW {

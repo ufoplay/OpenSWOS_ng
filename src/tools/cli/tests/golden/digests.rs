@@ -14,15 +14,15 @@ use sha2::{Digest, Sha256};
 
 /// Each golden career's saves' digests, by its name (tests/career_golden_careers.txt), its
 /// seasons' ends in turn.
-pub type Digests = BTreeMap<String, Vec<String>>;
+pub(crate) type Digests = BTreeMap<String, Vec<String>>;
 
 /// Where the digests are.
-pub fn digests_path() -> PathBuf {
+pub(crate) fn digests_path() -> PathBuf {
     assets_path().join("UPSTREAM_SAVES/digests.json")
 }
 
 /// The digests known.
-pub fn digests() -> Digests {
+pub(crate) fn digests() -> Digests {
     let path = digests_path();
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
@@ -32,7 +32,7 @@ pub fn digests() -> Digests {
 /// The digest of the save `bytes`, without its UEFA coefficients while no club is counted in
 /// them: upstream makes the block when it first draws a league's table (src/league_zones.c
 /// `LeagueZones_Begin`, which asks for the association's rank), which is the view's.
-pub fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     let mut save = CareerSaveFormat::import(bytes).expect("a career's save");
     if save.uefa_coef.as_ref().is_some_and(untouched) {
         save.uefa_coef = None;

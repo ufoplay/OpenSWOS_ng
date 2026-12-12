@@ -97,6 +97,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+unreachable_pub = "warn"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
@@ -104,6 +105,17 @@ wildcard_enum_match_arm = "deny"
 cast_possible_truncation = "deny"
 cast_sign_loss = "deny"
 cast_possible_wrap = "deny"
+fallible_impl_from = "deny"
+fn_params_excessive_bools = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+cloned_instead_of_copied = "warn"
+large_stack_frames = "warn"
+large_types_passed_by_value = "warn"
+manual_let_else = "warn"
+must_use_candidate = "warn"
+return_self_not_must_use = "warn"
+semicolon_if_nothing_returned = "warn"
+unnested_or_patterns = "warn"
 
 # Lightly optimised (the checks stay on): the tests that play whole careers and matches run
 # several times faster.

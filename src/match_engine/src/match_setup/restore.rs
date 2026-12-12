@@ -144,7 +144,7 @@ pub fn init_game_restore_teams(
     init_animated_patterns(state);
     let rules = MatchRules {
         card_chance,
-        ..*rules
+        ..rules.clone()
     };
     starting_match(state, style, &rules).map_err(SetUpError::Start)?;
     play_sample1_if_not_training(state, &rules);

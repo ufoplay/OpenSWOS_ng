@@ -284,15 +284,15 @@ pub(super) mod fixture {
     }
 
     /// Tables of `rows`, `counts` clubs a division.
-    pub(super) fn tables_of(counts: &[u8], rows: [[Row; CLUBS]; DIVISIONS]) -> Tables {
+    pub(super) fn tables_of(counts: &[u8], rows: &[[Row; CLUBS]; DIVISIONS]) -> Tables {
         let mut all = [0; DIVISIONS];
         all[..counts.len()].copy_from_slice(counts);
-        Tables::new(u8::try_from(counts.len()).expect("16"), all, rows).expect("tables")
+        Tables::new(u8::try_from(counts.len()).expect("16"), all, *rows).expect("tables")
     }
 
     /// Tables of `counts` clubs a division ([`rows`]).
     pub(super) fn tables(counts: &[u8]) -> Tables {
-        tables_of(counts, rows(counts))
+        tables_of(counts, &rows(counts))
     }
 
     /// A league of `divisions` and `spec`: no counts by place, no second teams, team words

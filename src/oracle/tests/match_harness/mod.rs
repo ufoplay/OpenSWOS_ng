@@ -275,7 +275,7 @@ const WRULE_OPPONENT_SQUAD: u32 = 1 << 5;
 
 /// What a call runs in: a game style, the rules, whether the computer's sides are booked by a
 /// world's rule (else by the tweak).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Setting {
     /// The game style.
     pub style: &'static dyn GameStyle,

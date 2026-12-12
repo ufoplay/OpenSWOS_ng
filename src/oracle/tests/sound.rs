@@ -148,7 +148,7 @@ proptest! {
         state.clock.current_game_tick = tick;
         state.unregistered.audio_flag = if gated { AUDIO_GATE } else { 0 };
         let rules = MatchRules { training, fixed_random: fixed, stoppage: None::<StoppageEra>, ..MatchRules::default() };
-        let setting = Setting { rules, ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), ..Setting::default() };
         for index in 0..u8::try_from(SOUND_FUNCTIONS.len()).expect("24") {
             let mut after = alike_answer(&mut oracle, (&state, &setting), MatchFn::Sound(index), |state| {
                 ours(index, state, &rules);

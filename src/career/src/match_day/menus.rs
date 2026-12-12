@@ -451,7 +451,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
                 return Ok(MenuFlow::Exit);
             }
             CupMenuStep::Matches | CupMenuStep::CupEnd | CupMenuStep::Other(_) => {
-                menu.copy = MATCH_VIEW
+                menu.copy = MATCH_VIEW;
             }
         }
         Ok(MenuFlow::Stay)

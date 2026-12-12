@@ -211,7 +211,7 @@ proptest! {
         if handle_instant_replay_state_switch(&mut state.clone(), &rules).is_err() {
             return Ok(());
         }
-        let setting = Setting { rules, ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), ..Setting::default() };
         alike_answer(&mut oracle, (&state, &setting), MatchFn::ReplaySwitch, |state| {
             handle_instant_replay_state_switch(state, &rules).expect("accepted");
             0

@@ -139,6 +139,10 @@ fn pretty(value: &serde_json::Value) -> String {
 /// # Panics
 ///
 /// When the import or the export fails, or the bytes differ.
+#[expect(
+    clippy::must_use_candidate,
+    reason = "most tests only check the round trip"
+)]
 pub fn assert_round_trip<F>(bytes: &[u8]) -> <F as Importer>::Model
 where
     F: Importer + Exporter<Model = <F as Importer>::Model>,

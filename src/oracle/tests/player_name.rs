@@ -116,7 +116,7 @@ proptest! {
         state.camera.camera_x = state.camera.camera_x.with_whole(camera_x);
         let view = SimView { width, ..SimView::default() };
         let rules = MatchRules { dos_view, view, ..MatchRules::default() };
-        let setting = Setting { rules, ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), ..Setting::default() };
         if set_current_player_name(&mut state.clone(), &rules).is_err() {
             return Ok(());
         }

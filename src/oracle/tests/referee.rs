@@ -118,7 +118,7 @@ proptest! {
         state.camera.camera_y = state.camera.camera_y.with_whole(camera_y);
         state.sprites[SpriteId::Referee].direction = direction;
         let rules = MatchRules { view: SimView { height, ..SimView::default() }, fixed_random: fixed, ..MatchRules::default() };
-        let setting = Setting { rules, ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), ..Setting::default() };
         if activate_referee(&mut state.clone(), &rules).is_ok() {
             alike_answer(&mut oracle, (&state, &setting), MatchFn::ActivateReferee, |state| {
                 activate_referee(state, &rules).expect("his animation");
@@ -213,7 +213,7 @@ proptest! {
             player.player_state = u8::from(PlayerState::Booked);
         }
         let rules = MatchRules { shirt_numbers_made: made, ..MatchRules::default() };
-        let setting = Setting { style, rules, ..Setting::default() };
+        let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         prop_assume!(update_booked_player_number_sprite(&mut state.clone(), &rules, style).is_ok());
         alike_answer(&mut oracle, (&state, &setting), MatchFn::UpdateBookedPlayerNumberSprite, |state| {
             update_booked_player_number_sprite(state, &rules, style).expect("the booking");
@@ -265,7 +265,7 @@ proptest! {
             }
         }
         let rules = MatchRules { training, shirt_numbers_made: made, ..MatchRules::default() };
-        let setting = Setting { rules, ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), ..Setting::default() };
         alike_answer(&mut oracle, (&state, &setting), MatchFn::UpdateControlledPlayerNumbers, |state| {
             update_controlled_player_numbers(state, &rules).expect("the records");
             0

@@ -116,7 +116,7 @@ proptest! {
             fans_sides_swapped: swapped,
             ..MatchRules::default()
         };
-        let setting = Setting { rules, ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), ..Setting::default() };
         if draw_animated_patterns(&mut state.clone(), &rules).is_err() {
             return Ok(());
         }

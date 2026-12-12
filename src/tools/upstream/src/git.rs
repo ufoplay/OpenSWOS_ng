@@ -270,7 +270,7 @@ pub(crate) mod test_repo {
     use std::process::Command;
 
     /// Runs git in `dir` with a neutral identity and no signing; panics on failure.
-    pub fn git(dir: &Path, args: &[&str]) -> String {
+    pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
         let output = Command::new("git")
             .arg("-C")
             .arg(dir)
@@ -299,13 +299,13 @@ pub(crate) mod test_repo {
     }
 
     /// A new repository in `dir`.
-    pub fn init(dir: &Path) {
+    pub(crate) fn init(dir: &Path) {
         std::fs::create_dir_all(dir).expect("repo dir");
         git(dir, &["init", "--quiet"]);
     }
 
     /// Writes `files` (path, content) and commits them; returns the commit hash.
-    pub fn commit(dir: &Path, files: &[(&str, &str)], message: &str) -> String {
+    pub(crate) fn commit(dir: &Path, files: &[(&str, &str)], message: &str) -> String {
         for (path, content) in files {
             let full = dir.join(path);
             if let Some(parent) = full.parent() {

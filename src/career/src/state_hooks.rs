@@ -116,7 +116,7 @@ pub(crate) struct StateHooks<'h> {
 
 impl<'h> StateHooks<'h> {
     /// `hooks` lent `career`, the tournament under way's copy's id `copy_id`.
-    pub fn new(
+    pub(crate) fn new(
         hooks: &'h mut dyn CareerCupHooks,
         career: &'h mut CareerState,
         copy_id: u8,
@@ -313,7 +313,7 @@ pub(crate) struct StateHost<'h> {
 
 impl<'h> StateHost<'h> {
     /// `host` lent `career`.
-    pub fn new(host: &'h mut dyn CareerPhaseHost, career: &'h mut CareerState) -> Self {
+    pub(crate) fn new(host: &'h mut dyn CareerPhaseHost, career: &'h mut CareerState) -> Self {
         Self { host, career }
     }
 }

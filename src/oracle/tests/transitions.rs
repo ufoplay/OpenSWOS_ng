@@ -149,7 +149,7 @@ proptest! {
             team2_controls: team2,
             ..MatchRules::default()
         };
-        let setting = Setting { style, rules, ..Setting::default() };
+        let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let ours = OURS[function];
         if !ours(&mut state.clone(), style, &rules) {
             return Ok(());

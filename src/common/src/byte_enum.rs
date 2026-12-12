@@ -9,6 +9,7 @@ macro_rules! byte_enum {
     ($name:ident, $error:ident, [$($variant:ident),+ $(,)?]) => {
         impl $name {
             /// Every variant, in code order.
+            #[allow(unreachable_pub, reason = "the enum may be its crate's own")]
             pub const ALL: &[Self] = &[$(Self::$variant),+];
         }
 

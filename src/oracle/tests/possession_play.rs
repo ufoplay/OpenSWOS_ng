@@ -279,7 +279,7 @@ proptest! {
             info.ball_control_turn_timer = turn_timer;
         }
         let rules = MatchRules { contest_own_ratings: own_ratings, fixed_random: fixed, ..MatchRules::default() };
-        let setting = Setting { rules, ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), ..Setting::default() };
         let (slot, side) = (player.slot(), code(team));
         let plays: [(u8, &Ours); 4] = [
             (0, &|state| do_pass(state, player, team).is_ok()),

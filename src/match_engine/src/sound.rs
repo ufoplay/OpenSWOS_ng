@@ -667,7 +667,7 @@ mod tests {
         state.crowd.current_crowd_sample = NO_SAMPLE;
         let fixed = MatchRules {
             fixed_random: Some(0),
-            ..rules
+            ..rules.clone()
         };
         play_crowd_chants(&mut state, &fixed);
         assert_eq!(

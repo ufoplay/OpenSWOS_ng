@@ -124,7 +124,7 @@ proptest! {
         if frames(&mut state.clone()).is_err() {
             return Ok(());
         }
-        let setting = Setting { rules, ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), ..Setting::default() };
         alike_answer(&mut oracle, (&state, &setting), MatchFn::DrawSprites(again), |state| {
             frames(state).expect("accepted");
             0

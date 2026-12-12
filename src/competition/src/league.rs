@@ -57,9 +57,9 @@ const MAX_MATCH_DAYS: usize = super::running::IMAGE_LEN - super::running::PHASE_
 /// shares are [`common`]'s).
 mod defaults {
     /// The teams.
-    pub const TEAMS: i16 = 2;
+    pub(super) const TEAMS: i16 = 2;
     /// A win's points.
-    pub const POINTS_FOR_WIN: u16 = 2;
+    pub(super) const POINTS_FOR_WIN: u16 = 2;
     /// The fewest substitutes.
     pub(crate) const MIN_SUBSTITUTES: u16 = 3;
     /// The most substitutes.

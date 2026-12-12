@@ -1254,7 +1254,7 @@ fn scene(oracle: &mut Oracle, case: &Case) -> Scene {
     };
     let setting = Setting {
         style,
-        rules,
+        rules: rules.clone(),
         tactics: Some(records),
         ..Setting::default()
     };
@@ -1348,7 +1348,7 @@ fn check_controls(case: &Case, controls: Controls) -> Result<(), TestCaseError> 
     state.clock.frame_count = frames;
     state.flow.team_switch_counter = counter;
     rules.fire_hold_lockout = lockout;
-    setting.rules = rules;
+    setting.rules = rules.clone();
     let controls = inputs.map(InputControls);
     let ours = |state: &mut MatchState| {
         update_and_apply_team_controls(state, (style, &rules), &tactics, controls)

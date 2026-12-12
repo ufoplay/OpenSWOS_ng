@@ -133,7 +133,7 @@ proptest! {
         if main_keys_check(&mut state.clone(), (&rules, &table), key).is_err() {
             return Ok(());
         }
-        let setting = Setting { rules, tactics: Some(records), ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), tactics: Some(records), ..Setting::default() };
         let mut after = alike_answer(&mut oracle, (&state, &setting), MatchFn::MainKeysCheck(key), |state| {
             answer(main_keys_check(state, (&rules, &table), key).expect("accepted"))
         })?;

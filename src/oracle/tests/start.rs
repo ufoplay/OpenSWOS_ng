@@ -108,7 +108,7 @@ proptest! {
             career,
         };
         let mut ours = state.clone();
-        let mut our_rules = rules;
+        let mut our_rules = rules.clone();
         let Ok(appearances) = set_up_teams(&mut ours, &mut our_rules, &mut start) else {
             return Ok(());
         };

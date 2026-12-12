@@ -2,7 +2,7 @@
 //! by the autopilot, its save at each season's end compared with upstream's own ([`digests`]),
 //! the last one read back against the world and played on for a season.
 
-pub mod digests;
+pub(crate) mod digests;
 
 use std::path::Path;
 
@@ -24,7 +24,7 @@ const ENGLAND: u8 = 8;
 
 /// The test switch a golden career is played with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Switch {
+pub(crate) enum Switch {
     /// None.
     None,
     /// The national coach's (`SWOS_TEST_NATIONAL_JOB`).
@@ -34,7 +34,12 @@ pub enum Switch {
 /// The golden career `name`: club `club` of country `country` (as the world names them) of the
 /// world at `world` played with `switch` for the seasons whose saves are known, each save
 /// upstream's; the last one read back and played on for a season.
-pub fn golden_career(world: &Path, name: &str, (country, club): (&str, &str), switch: Switch) {
+pub(crate) fn golden_career(
+    world: &Path,
+    name: &str,
+    (country, club): (&str, &str),
+    switch: Switch,
+) {
     let known = digests::digests();
     let known = known
         .get(name)
@@ -93,7 +98,7 @@ pub fn golden_career(world: &Path, name: &str, (country, club): (&str, &str), sw
 
 /// The golden career the test `test` plays: its name in upstream's list (`ENG2627-ARSENAL` for
 /// `eng2627_arsenal`).
-pub fn career_name(test: &str) -> String {
+pub(crate) fn career_name(test: &str) -> String {
     test.to_uppercase().replace('_', "-")
 }
 

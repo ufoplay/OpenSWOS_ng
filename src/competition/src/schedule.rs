@@ -33,6 +33,7 @@ pub struct Schedule {
 impl Schedule {
     /// The round robin of `teams` clubs that plays `pairs`, real rounds if `rounds`. The world
     /// checks it before it makes one.
+    #[must_use]
     pub fn new(teams: u8, rounds: bool, pairs: Vec<Pair>) -> Self {
         Self {
             teams,
@@ -87,6 +88,7 @@ pub struct Schedules {
 impl Schedules {
     /// The round robins `sizes`, and the competitions' `own`. The world checks them before it
     /// makes them.
+    #[must_use]
     pub fn new(sizes: BTreeMap<u8, Schedule>, own: BTreeMap<CompetitionRef, Schedule>) -> Self {
         Self { sizes, own }
     }

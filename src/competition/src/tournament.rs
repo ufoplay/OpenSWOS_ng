@@ -65,7 +65,7 @@ const TEAM_ID_LEN: usize = 2;
 /// are [`common`]'s).
 mod defaults {
     /// The slot's cache key (`compSlot`; upstream writes it and `slotId` as the word 2).
-    pub const COMP_SLOT: u8 = 2;
+    pub(super) const COMP_SLOT: u8 = 2;
     /// The fewest substitutes (`roundIterator`, which a stage hands on as them).
     pub(crate) const MIN_SUBSTITUTES: i16 = 3;
     /// The most substitutes (`numTeamsInStage`, likewise).
@@ -73,7 +73,7 @@ mod defaults {
     /// Each stage's legs, extra time and penalties.
     pub(crate) const ROUND_RULE: u16 = 1;
     /// Each stage's points for a win.
-    pub const POINTS_FOR_WIN: u16 = 2;
+    pub(super) const POINTS_FOR_WIN: u16 = 2;
 }
 
 /// Why a tournament's stages cannot be counted.

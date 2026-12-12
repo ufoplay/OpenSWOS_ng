@@ -161,7 +161,7 @@ proptest! {
         state.penalties.playing_penalties = shoot_out;
         state.flow.penalties_state = shoot_out_state;
         let rules = MatchRules { fixed_random: fixed, ..MatchRules::default() };
-        let setting = Setting { style, rules, ..Setting::default() };
+        let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let ours = |state: &mut MatchState| check_if_ball_out_of_play(state, style, &rules);
         if ours(&mut state.clone()).is_err() {
             return Ok(());

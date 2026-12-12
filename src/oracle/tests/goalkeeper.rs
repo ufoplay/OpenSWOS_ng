@@ -153,7 +153,7 @@ proptest! {
         info.goalkeeper_diving_right = i16::from(diving.0);
         info.goalkeeper_diving_left = i16::from(diving.1);
         let rules = MatchRules { stronger_keepers: stronger, fixed_random: fixed, ..MatchRules::default() };
-        let setting = Setting { style, rules, ..Setting::default() };
+        let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let (slot, ball, side) = (goalkeeper.slot(), SpriteId::Ball.slot(), code(team));
         if should_goalkeeper_dive(&mut state.clone(), (&rules, style), goalkeeper, team).is_ok() {
             alike_answer(&mut oracle, (&state, &setting), MatchFn::ShouldGoalkeeperDive(slot, ball, side), |state| {
@@ -220,7 +220,7 @@ proptest! {
         state.bench.penalty = 0;
         state.clock.current_game_tick = tick;
         let rules = MatchRules { stronger_keepers: stronger, ..MatchRules::default() };
-        let setting = Setting { style, rules, ..Setting::default() };
+        let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         let call = MatchFn::ShouldGoalkeeperDive(goalkeeper.slot(), SpriteId::Ball.slot(), code(team));
         alike_answer(&mut oracle, (&state, &setting), call, |state| {
             i64::from(should_goalkeeper_dive(state, (&rules, style), goalkeeper, team).expect("the table"))

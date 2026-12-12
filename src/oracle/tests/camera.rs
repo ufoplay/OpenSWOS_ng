@@ -222,7 +222,7 @@ proptest! {
         state.sprites[SpriteId::Goal2Bottom].image_index = image2;
         state.sprites[SpriteId::Goal2Bottom].on_screen = i16::from(shown2);
         let rules = MatchRules { view, training, ..MatchRules::default() };
-        let setting = Setting { style, rules, ..Setting::default() };
+        let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         alike_answer(&mut oracle, (&state, &setting), MatchFn::MoveCamera, |state| {
             move_camera(state, &rules, style).expect("pointers and directions");
             0

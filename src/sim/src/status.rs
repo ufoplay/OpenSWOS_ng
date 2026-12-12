@@ -345,7 +345,7 @@ fn record(team: &MatchTeam, slot: i8) -> Result<usize, SimError> {
 ///
 /// [`SimError`] when a place is past the line-up, names no record of the team or of the
 /// stand-ins.
-pub fn after_match(
+pub(crate) fn after_match(
     team: &mut MatchTeam,
     stand_ins: &[u8; CAREER_LINE_UP],
     rules: &SimRules,

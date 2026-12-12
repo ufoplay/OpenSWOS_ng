@@ -40,7 +40,7 @@ pub(super) mod defaults {
     /// Slot state C (a menu ordinal).
     pub(crate) const SLOT_STATE_C: i16 = 8;
     /// No competition id.
-    pub const COMP_ID: u8 = 0xFF;
+    pub(crate) const COMP_ID: u8 = 0xFF;
     /// The first month: the season's start, in eighths of a month.
     pub(crate) const START_MONTH: i8 = 0x38;
     /// The last month.

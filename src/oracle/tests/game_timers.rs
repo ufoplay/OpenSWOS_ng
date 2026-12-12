@@ -180,7 +180,7 @@ proptest! {
             *slot = TileSlot(tile);
         }
         let rules = MatchRules { training, ..MatchRules::default() };
-        let setting = Setting { rules, ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), ..Setting::default() };
         both(&mut oracle, (&state, &setting), MatchFn::ResetAnimatedPatterns, |state| {
             reset_animated_patterns_for_both_teams(state, &rules);
             true
@@ -206,7 +206,7 @@ proptest! {
         let style: &'static dyn GameStyle = if dos { &Dos70Hz } else { &Amiga50Hz };
         let view = SimView { width, ..SimView::default() };
         let rules = MatchRules { training, view, ..MatchRules::default() };
-        let setting = Setting { style, rules, ..Setting::default() };
+        let setting = Setting { style, rules: rules.clone(), ..Setting::default() };
         both(&mut oracle, (&state, &setting), MatchFn::GameOver, |state| {
             game_over(state, style, &rules).is_ok()
         })?;
@@ -396,7 +396,7 @@ fn check(case: Case) -> Result<(), TestCaseError> {
     };
     let setting = Setting {
         style,
-        rules,
+        rules: rules.clone(),
         ..Setting::default()
     };
     let controls = inputs.map(Controls);

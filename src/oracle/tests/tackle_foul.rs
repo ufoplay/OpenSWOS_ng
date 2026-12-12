@@ -139,7 +139,7 @@ proptest! {
     fn a_booking_is_upstream_s(case in case(3)) {
         let mut oracle = Oracle::lock();
         let (state, player, team) = state_of(&mut oracle, &case);
-        let setting = Setting { rules: case.rules, cpu_cards_by_world: case.by_world, ..Setting::default() };
+        let setting = Setting { rules: case.rules.clone(), cpu_cards_by_world: case.by_world, ..Setting::default() };
         let side = u8::from(team == TeamSide::Bottom);
         alike_answer(&mut oracle, (&state, &setting), MatchFn::TryBookingThePlayer(player.slot(), side), |state| {
             answer(try_booking_the_player(state, &case.rules, (player, team)).expect("a booking upstream reads within"))
@@ -150,7 +150,7 @@ proptest! {
     fn a_sending_off_is_upstream_s(case in case(1)) {
         let mut oracle = Oracle::lock();
         let (state, player, team) = state_of(&mut oracle, &case);
-        let setting = Setting { rules: case.rules, cpu_cards_by_world: case.by_world, ..Setting::default() };
+        let setting = Setting { rules: case.rules.clone(), cpu_cards_by_world: case.by_world, ..Setting::default() };
         let side = u8::from(team == TeamSide::Bottom);
         alike_answer(&mut oracle, (&state, &setting), MatchFn::TrySendingOffThePlayer(player.slot(), side), |state| {
             answer(try_sending_off_the_player(state, &case.rules, (player, team)).expect("a sending-off upstream reads within"))

@@ -237,7 +237,7 @@ mod tests {
         // The 3rd of division 1 level on points with the 2nd, more wins.
         better_record[1][2].points = better_record[1][1].points;
         better_record[1][2].won += 1;
-        let tables = tables_of(&counts, better_record);
+        let tables = tables_of(&counts, &better_record);
         let mut ties = Ties {
             tables: &tables,
             by_record: false,

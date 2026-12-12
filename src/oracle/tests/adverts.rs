@@ -151,7 +151,7 @@ proptest! {
         state.sprites[SpriteId::Advert0].visible = i16::from(visible);
         state.result.current_player_indicator_position = indicator;
         let rules = MatchRules { training, fixed_random: fixed, view, ..MatchRules::default() };
-        let setting = Setting { rules, display_local_ignored: true, ..Setting::default() };
+        let setting = Setting { rules: rules.clone(), display_local_ignored: true, ..Setting::default() };
         let ours = OURS[function];
         if !ours(&mut state.clone(), &rules) {
             return Ok(());

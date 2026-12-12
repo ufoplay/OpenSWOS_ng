@@ -94,13 +94,13 @@ impl CareerParams {
     /// `knob`'s value.
     #[must_use]
     pub fn unsigned(&self, knob: UnsignedKnob) -> u16 {
-        self.unsigned[position(UnsignedKnob::ALL, knob)]
+        self.unsigned[position(UnsignedKnob::ALL, &knob)]
     }
 
     /// `knob`'s value.
     #[must_use]
     pub fn signed(&self, knob: SignedKnob) -> i16 {
-        self.signed[position(SignedKnob::ALL, knob)]
+        self.signed[position(SignedKnob::ALL, &knob)]
     }
 
     /// Whether a capacity is past the original's (`CareerParams_CapacitiesRaised`): the foreign
@@ -120,7 +120,7 @@ impl CareerParams {
     /// `knob`'s values, the top division first.
     #[must_use]
     pub fn per_division(&self, knob: PerDivisionKnob) -> [u16; DIVISIONS] {
-        self.per_division[position(PerDivisionKnob::ALL, knob)]
+        self.per_division[position(PerDivisionKnob::ALL, &knob)]
     }
 }
 
@@ -150,9 +150,9 @@ fn division_values(document: &CareerParamsDocument, knob: PerDivisionKnob) -> &[
 }
 
 /// `knob`'s place in `all`.
-fn position<T: PartialEq>(all: &[T], knob: T) -> usize {
+fn position<T: PartialEq>(all: &[T], knob: &T) -> usize {
     all.iter()
-        .position(|other| *other == knob)
+        .position(|other| other == knob)
         .expect("every knob is of its kind's")
 }
 

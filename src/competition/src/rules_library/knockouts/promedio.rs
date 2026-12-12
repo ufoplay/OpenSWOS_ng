@@ -286,7 +286,7 @@ mod tests {
         let counts = [6, 4];
         let mut level = rows(&counts);
         level[0][5].points = level[0][4].points;
-        let tables = tables_of(&counts, level);
+        let tables = tables_of(&counts, &level);
         let league = league(2, None);
         for seed in 0..8 {
             let mut history = Promedio {

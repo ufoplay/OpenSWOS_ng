@@ -169,7 +169,7 @@ impl<P: PoolSources> PlayoffsEnd<'_, P> {
     /// # Errors
     ///
     /// [`DecideError`] for a club past the season's tables, or moves past the library's state.
-    pub fn decide(
+    pub(crate) fn decide(
         &mut self,
         country: TeamFileNumber,
         (state, entrants): (&mut CareerState, &mut Entrants),

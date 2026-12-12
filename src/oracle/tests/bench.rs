@@ -417,10 +417,10 @@ proptest! {
         }
         let draw_rules = MatchRules {
             view: SimView { width, ..SimView::default() },
-            ..match_rules
+            ..match_rules.clone()
         };
         if draw_bench_and_subs_menu(&mut drawn.clone(), &draw_rules).is_ok() {
-            let setting = Setting { style, rules: draw_rules, ..Setting::default() };
+            let setting = Setting { style, rules: draw_rules.clone(), ..Setting::default() };
             alike_answer(&mut oracle, (&drawn, &setting), MatchFn::DrawBenchAndSubsMenu, |state| {
                 draw_bench_and_subs_menu(state, &draw_rules).expect("accepted");
                 0
@@ -433,7 +433,7 @@ proptest! {
         }
         let setting = Setting {
             style,
-            rules: match_rules,
+            rules: match_rules.clone(),
             tactics: Some(tactics_records),
             form: Some(FormSetup {
                 teams: records,
