@@ -122,6 +122,18 @@ impl CoefWorld<'_> {
         usize::from(self.numbering.file_country(TeamFileNumber(file)).0)
     }
 
+    /// Each team file's association, none in a world that keeps no coefficients ([`Self::on`]).
+    #[must_use]
+    pub fn associations(&self) -> Option<Associations> {
+        self.on().then(|| {
+            Associations(
+                (0..=u8::MAX)
+                    .map(|file| self.numbering.file_country(TeamFileNumber(file)).0)
+                    .collect(),
+            )
+        })
+    }
+
     /// The associations ranked (upstream `rank_into`): the seeds' first 64 by their 5 seasons
     /// in `seasons`, best first, the pack's order on a tie.
     fn ranking(&self, seasons: &[[u32; ASSOCIATIONS]; SEASONS]) -> Vec<TeamFileNumber> {
@@ -144,6 +156,11 @@ impl CoefWorld<'_> {
         ranked.into_iter().map(|(country, _)| country).collect()
     }
 }
+
+/// Each team file's association (its country), by file number, in a world that keeps
+/// coefficients (upstream `assoc`, while `UefaCoef_On`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct Associations(Vec<u8>);
 
 /// A club's coefficient (`UefaClubCoef`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -281,6 +298,19 @@ impl Coefficients {
     /// the state stands, not made from the seeds.
     #[must_use]
     pub fn club_coefficient(&self, world: &CoefWorld<'_>, team: u16) -> u32 {
+        self.coefficient_in(world.association(team), team)
+    }
+
+    /// [`Self::club_coefficient`] of a world of these `associations`.
+    #[must_use]
+    pub fn coefficient_by(&self, associations: &Associations, team: u16) -> u32 {
+        let [file, _] = team.to_be_bytes();
+        let association = associations.0.get(usize::from(file)).copied();
+        self.coefficient_in(association.map_or(0, usize::from), team)
+    }
+
+    /// The coefficient of the club of team word `team` of association `association`.
+    fn coefficient_in(&self, association: usize, team: u16) -> u32 {
         let own = self
             .clubs
             .iter()
@@ -288,7 +318,6 @@ impl Coefficients {
             .map_or(0, |club| {
                 club.seasons.iter().map(|&units| u32::from(units)).sum()
             });
-        let association = world.association(team);
         let floor = self.seasons.iter().fold(0u32, |total, season| {
             total.wrapping_add(season[association])
         }) / FLOOR_DIVISOR;
@@ -527,6 +556,18 @@ pub(crate) mod tests {
         assert_eq!(state.club_coefficient(&world, word(ENGLAND, 1)), 100);
         assert_eq!(state.club_coefficient(&world, word(SECOND, 0)), 64);
         assert_eq!(state.club_coefficient(&world, word(ITALY, 0)), 80);
+        let associations = world.associations().expect("a world of coefficients");
+        for team in [word(ENGLAND, 1), word(SECOND, 0), word(ITALY, 0)] {
+            assert_eq!(
+                state.coefficient_by(&associations, team),
+                state.club_coefficient(&world, team)
+            );
+        }
+        let off = CoefWorld {
+            phases: false,
+            ..world
+        };
+        assert_eq!(off.associations(), None);
     }
 
     #[test]

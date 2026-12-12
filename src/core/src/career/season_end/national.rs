@@ -513,7 +513,7 @@ fn order_first<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     let resolved = WorldTournament::resolve(world, competition, Source::CareerCopy)
         .map_err(|_| SeasonEndError::Record)?;
     let start = resolved.start(end.pitch);
-    let held = Held::new(state, advancing.running.career);
+    let held = Held::new(state, advancing.running.career, advancing.play.phases);
     end_stage(
         advancing.tournament,
         advancing.competition,

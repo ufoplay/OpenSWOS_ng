@@ -57,7 +57,7 @@ pub(super) fn sort<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         splits: advancing.play.splits,
         phases: advancing.play.phases,
     };
-    let held = Held::new(state, advancing.running.career);
+    let held = Held::new(state, advancing.running.career, advancing.play.phases);
     sort_table(competition, &rules, &held)?;
     Ok(())
 }

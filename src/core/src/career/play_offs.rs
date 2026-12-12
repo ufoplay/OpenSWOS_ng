@@ -281,7 +281,7 @@ pub(crate) fn fill_play_offs<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     }
     buffer.load(competition, tournament);
     made(state, competition);
-    let held = Held::new(state, running.career);
+    let held = Held::new(state, running.career, play.phases);
     identities(competition, &|bytes| held.loaded(bytes))?;
     let kind = competition.competition_type();
     progress(
@@ -586,7 +586,7 @@ pub(crate) mod tests {
         let mut buffer = SlotBuffer::from_image(&[0; SLOT_LEN]);
         buffer.store(&cup, &TournamentState::default());
         build(&mut state, &buffer, (Game::Career, &[])).expect("the calendar");
-        let held = Held::new(&state, false);
+        let held = Held::new(&state, false, NO_PHASES);
         let mut stage = TournamentState::default();
         stage.set_current_round_index(1);
         let mut later = state.clone();

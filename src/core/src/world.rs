@@ -74,7 +74,7 @@ use crate::competition::national_cups::NationalCup;
 use crate::competition::schedule::Schedules;
 use crate::competition::tournament::OwnDraw;
 use crate::competition::uefa_access::CUPS;
-use crate::competition::uefa_coef::UefaSeeds;
+use crate::competition::uefa_coef::{CoefWorld, UefaSeeds};
 use crate::match_engine::rules::StoppageEra;
 use crate::sim::{GameType, ModRules};
 use crate::validation::{Invalid, Problems};
@@ -1142,6 +1142,12 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         .map(|cups| national_cups::national_cups(rules.national_cups, (&ids, cups), problems));
     let uefa_seeds =
         uefa_seeds::uefa_seeds(rules.uefa_seeds, (&countries, &team_numbering), problems);
+    let associations = CoefWorld {
+        seeds: uefa_seeds.as_ref().and_then(Option::as_ref),
+        phases: league_phases.as_ref().is_some_and(PhaseContests::plays_any),
+        numbering: &team_numbering,
+    }
+    .associations();
     let european_knockouts = knockouts::european_knockouts(
         package.rules.european_knockouts.as_ref(),
         &countries,
@@ -1222,7 +1228,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
             .map(|(championships, _)| championships),
         state_contests: state_championships?.map(|(_, contests)| contests),
         slot_header: slot_header?,
-        league_phases: league_phases?,
+        league_phases: league_phases?.with_associations(associations),
         qualifying_ties: qualifying_ties?,
         national_cups: national_cups??,
         uefa_seeds: uefa_seeds?,
@@ -2521,6 +2527,24 @@ mod tests {
             }]
         );
         assert_eq!(seeds.cup_only, TeamFileNumber(0));
+        // Its league phases' tables read the clubs' coefficients by them.
+        let coefficient = |package: &WorldPackage| {
+            let world = World::from_package(package).expect("valid");
+            let career = crate::competition::uefa_coef::Coefficients::new();
+            world.league_phases().club_coefficient(&career, 0x0803)
+        };
+        assert_eq!(coefficient(&package), None, "no league phase");
+        package.rules.league_phases = Some(rules_file::LeaguePhases {
+            contests: vec![rules_file::PhaseContest {
+                competition: 0,
+                pots: 4,
+            }],
+            qualifying_ties: Vec::new(),
+        });
+        assert_eq!(coefficient(&package), Some(0));
+        let mut seedless = package.clone();
+        seedless.rules.uefa_seeds = None;
+        assert_eq!(coefficient(&seedless), None, "no seeds");
         package.rules.uefa_seeds = Some(rules_file::UefaSeeds {
             associations: vec![association(8), association(5), association(8)],
             clubs: vec![club(8, 3), club(6, 0)],

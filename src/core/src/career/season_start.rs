@@ -211,7 +211,7 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         }
         pool::apply_all(state, game)?;
     }
-    let held = Held::new(state, false);
+    let held = Held::new(state, false, play.play.phases);
     let loader = |bytes| held.loaded(bytes);
     match start.record.start {
         RecordStart::Cup(cup) => {
@@ -258,7 +258,7 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     }
     // Upstream loads the slot again here; the competition and the tournament's state are the
     // slot's already (the calendar reads the slot alone).
-    let held = Held::new(state, false);
+    let held = Held::new(state, false, play.play.phases);
     progress(
         state,
         (competition, &*tournament),

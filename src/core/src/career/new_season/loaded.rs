@@ -238,7 +238,7 @@ pub fn restore_qualifiers<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
         splits: play.splits,
         phases: play.phases,
     };
-    let held = Held::new(state, false);
+    let held = Held::new(state, false, play.phases);
     update_qualifiers(competition, tournament, &rules, &held)?;
     Ok(true)
 }

@@ -400,7 +400,7 @@ pub fn open_slot_menu<R: CareerLoads>(
     let slot = current_slot(state)?;
     let buffer = slot.buffer(state)?;
     buffer.load(competition, tournament);
-    let held = ready(state, results, flags.running)?;
+    let held = ready(state, results, (flags.running, calls.play.phases))?;
     let remaining = entry_byte(state, REMAINING_AT)?;
     let mut day = Day {
         play: &mut *calls.play,

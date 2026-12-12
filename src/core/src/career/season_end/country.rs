@@ -757,7 +757,7 @@ pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
                 },
             )?;
             if end.own.league {
-                let held = Held::new(state, auto_advance);
+                let held = Held::new(state, auto_advance, advancing.play.phases);
                 components.restore_early_table(
                     state,
                     advancing.competition,
@@ -779,7 +779,7 @@ pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
             });
         }
         scratch.count_moves(state, advancing.competition)?;
-        let held = Held::new(state, auto_advance);
+        let held = Held::new(state, auto_advance, advancing.play.phases);
         components.keep_table(state, advancing.competition, &held, u16::from(division))?;
         gather_qualified(advancing.competition, &mut gathered)?;
         if gathered.len() > QUALIFIED_INDICES {

@@ -211,14 +211,18 @@ pub(crate) struct Held {
     state: CareerState,
     /// Whether an automatic advance runs (the cache's).
     auto_advance: bool,
+    /// The world's league phases (its clubs' coefficients' associations).
+    phases: PhaseContests,
 }
 
 impl Held {
-    /// The career's teams as `state` holds them now, an automatic advance running or not.
-    pub(crate) fn new(state: &CareerState, auto_advance: bool) -> Self {
+    /// The career's teams as `state` holds them now, an automatic advance running or not, in a
+    /// world of league phases `phases`.
+    pub(crate) fn new(state: &CareerState, auto_advance: bool, phases: &PhaseContests) -> Self {
         Self {
             state: state.clone(),
             auto_advance,
+            phases: phases.clone(),
         }
     }
 
@@ -267,6 +271,11 @@ impl TableTeams for Held {
 
     fn prices(&self, identity: i32) -> Option<Prices> {
         self.record(identity).map(prices_of)
+    }
+
+    fn coefficient(&self, word: u16) -> Option<u32> {
+        self.phases
+            .club_coefficient(&self.state.world.coefficients, word)
     }
 }
 
@@ -356,7 +365,7 @@ pub fn advance_from_record<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
         padded(competition, cup);
     }
     pool::apply_settled(state, game)?;
-    let held = Held::new(state, running.career);
+    let held = Held::new(state, running.career, play.phases);
     {
         let loader = |bytes: TeamBytes| held.loaded(bytes);
         match record.start {
@@ -530,5 +539,29 @@ mod tests {
         init_teams(&mut state, false).expect("readied");
         let cleared = state.club_team().expect("the club");
         assert_eq!((cleared.form(31), cleared.position_and_face(31)), (0, 0));
+    }
+
+    #[test]
+    fn a_held_club_s_coefficient_is_its_career_s_by_the_world_s_associations() {
+        use crate::competition::uefa_coef::{Associations, ClubCoef};
+
+        const TEAM: u16 = 0x0801;
+        let mut state = career();
+        state.world.coefficients.clubs.push(ClubCoef {
+            team: TEAM,
+            seasons: [20; 5],
+            ..ClubCoef::default()
+        });
+        let keeps = PhaseContests::none().with_associations(Some(Associations::default()));
+        assert_eq!(
+            Held::new(&state, false, &keeps).coefficient(TEAM),
+            Some(100)
+        );
+        assert_eq!(
+            Held::new(&state, false, &keeps).coefficient(TEAM + 1),
+            Some(0)
+        );
+        let none = PhaseContests::none();
+        assert_eq!(Held::new(&state, false, &none).coefficient(TEAM), None);
     }
 }

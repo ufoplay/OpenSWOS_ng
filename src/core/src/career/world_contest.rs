@@ -289,7 +289,7 @@ impl<'c, 'w, 'p, F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>
             return Ok(!cup_tie);
         };
         let ended = self.playing.0.clone();
-        let held = Held::new(self.state, self.results.1.career);
+        let held = Held::new(self.state, self.results.1.career, world.league_phases());
         let country = club_country(world, self.state);
         let header = slot_header(world)?;
         let end = LeagueEnd {
@@ -500,7 +500,7 @@ impl<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads> EarlySeasons
             &mut show,
             self.rng,
         )?;
-        let held = Held::new(self.state, running.career);
+        let held = Held::new(self.state, running.career, self.world.world.league_phases());
         let clubs = usize::from(competition.num_teams().cast_unsigned());
         let (rows, _) = final_table(competition, &held, clubs)?;
         self.state.restore_selected()?;

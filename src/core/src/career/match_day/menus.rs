@@ -556,8 +556,8 @@ pub(super) mod tests {
     use openswos_team_resource::TeamControls;
 
     use super::*;
-    use crate::career::auto_advance::tests::HomeWins;
     use crate::career::auto_advance::tests::started;
+    use crate::career::auto_advance::tests::{HomeWins, NO_PHASES};
     use crate::career::from_record::Held;
     use crate::career::from_record::Loads;
     use crate::career::match_day::slot::tests::{
@@ -599,7 +599,7 @@ pub(super) mod tests {
         let (mut competition, mut tournament) =
             (RunningCompetition::default(), TournamentState::default());
         buffer.load(&mut competition, &mut tournament);
-        let held = Held::new(state, false);
+        let held = Held::new(state, false, NO_PHASES);
         let mut rng = Rng::default();
         let (outcome, _) = on_day_with(results, |play, counted, results| {
             let mut day = Day {

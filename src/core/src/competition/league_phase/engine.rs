@@ -17,6 +17,7 @@ use crate::competition::running::RunningCompetition;
 use crate::competition::states::ContestHost;
 use crate::competition::table::{Line, Score, TableTeams};
 use crate::competition::tournament::TournamentState;
+use crate::competition::uefa_coef::{Associations, Coefficients};
 
 /// The groups of a league phase's stage (its 36 as the engine counts them: 2 groups of 18).
 const STAGE_GROUPS: u16 = 2;
@@ -85,34 +86,64 @@ const DRAWN_TEAMS: usize = 16;
 const PLAYOFF_WINNERS: usize = 8;
 
 /// The contests a world plays as league phases (`rules/league_phases.json`): each competition
-/// id's format, the first of an id's.
+/// id's format, the first of an id's; the clubs' associations, in a world that keeps
+/// coefficients.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
-pub struct PhaseContests(Vec<(u8, Format)>);
+pub struct PhaseContests {
+    /// Each contest's competition id and format.
+    contests: Vec<(u8, Format)>,
+    /// The associations the clubs' coefficients are read by, the table's last criterion but the
+    /// names (upstream `UefaCoef_On`).
+    associations: Option<Associations>,
+}
 
 impl PhaseContests {
     /// The contests `contests`, each its competition id and its format.
     #[must_use]
     pub fn new(contests: Vec<(u8, Format)>) -> Self {
-        Self(contests)
+        Self {
+            contests,
+            associations: None,
+        }
+    }
+
+    /// These contests in a world of `associations`, none when it keeps no coefficients.
+    #[must_use]
+    pub fn with_associations(self, associations: Option<Associations>) -> Self {
+        Self {
+            associations,
+            ..self
+        }
+    }
+
+    /// The coefficient of the club of team word `team` in a career's `coefficients` (upstream
+    /// `UefaCoef_Club`), none in a world that keeps none (`UefaCoef_On`).
+    #[must_use]
+    pub fn club_coefficient(&self, coefficients: &Coefficients, team: u16) -> Option<u32> {
+        let associations = self.associations.as_ref()?;
+        Some(coefficients.coefficient_by(associations, team))
     }
 
     /// None: a world that plays no league phase.
     #[must_use]
     pub const fn none() -> Self {
-        Self(Vec::new())
+        Self {
+            contests: Vec::new(),
+            associations: None,
+        }
     }
 
     /// Whether the world plays any league phase (upstream `World_LeaguePhaseCups`' any).
     #[must_use]
     pub fn plays_any(&self) -> bool {
-        !self.0.is_empty()
+        !self.contests.is_empty()
     }
 
     /// The format of competition `competition`'s league phase, none when it plays none
     /// (upstream `ours_id`).
     #[must_use]
     pub fn format(&self, competition: u8) -> Option<Format> {
-        self.0
+        self.contests
             .iter()
             .find(|&&(id, _)| id == competition)
             .map(|&(_, format)| format)
@@ -120,7 +151,7 @@ impl PhaseContests {
 
     /// The contests' competition ids, in their order.
     pub fn ids(&self) -> impl Iterator<Item = u8> + '_ {
-        self.0.iter().map(|&(id, _)| id)
+        self.contests.iter().map(|&(id, _)| id)
     }
 }
 

@@ -158,14 +158,14 @@ pub(super) fn store(
     slot.store(state, &buffer);
 }
 
-/// The teams the career holds for a match day, the results' squads and loads the career's, their
-/// simulations on the view's phase the calendar set.
+/// The teams the career holds for a match day in a world of league phases `phases`, the results'
+/// squads and loads the career's, their simulations on the view's phase the calendar set.
 pub(super) fn ready<R: CareerLoads>(
     state: &CareerState,
     results: &mut R,
-    running: Running,
+    (running, phases): (Running, &PhaseContests),
 ) -> Result<Held, MatchDayError> {
-    let held = Held::new(state, running.career);
+    let held = Held::new(state, running.career, phases);
     let counted = usize::from(state.scalars.num_selected_teams_inner);
     *results.squads_mut() = Squads {
         selected: state
@@ -521,7 +521,7 @@ pub fn simulate_until_club<R: CareerLoads>(
     let slot = current_slot(state)?;
     let buffer = slot.buffer(state)?;
     buffer.load(competition, tournament);
-    let held = ready(state, results, flags.running)?;
+    let held = ready(state, results, (flags.running, play.phases))?;
     let mut day = Day {
         play: &mut *play,
         records: &mut *records,
@@ -575,7 +575,7 @@ pub fn advance_slot<R: CareerLoads>(
         career: true,
         ..Running::default()
     };
-    let held = ready(state, results, running)?;
+    let held = ready(state, results, (running, play.phases))?;
     let advanced = {
         let loader = |bytes: TeamBytes| held.loaded(bytes);
         let mut advance = Play {
@@ -658,7 +658,7 @@ pub fn play_after_match<R: CareerLoads>(
     let slot = current_slot(state)?;
     let buffer = slot.buffer(state)?;
     buffer.load(competition, tournament);
-    let held = ready(state, results, flags.running)?;
+    let held = ready(state, results, (flags.running, play.phases))?;
     let mut day = Day {
         play: &mut *play,
         records: &mut *records,
@@ -814,7 +814,7 @@ pub(super) mod tests {
             },
             set: Vec::new(),
         };
-        ready(&state, &mut results, Running::default()).expect("ready");
+        ready(&state, &mut results, (Running::default(), NO_PHASES)).expect("ready");
         put_back(&mut state, &mut results).expect("put back");
         assert_eq!(results.set, [Some(PHASE), None]);
     }
@@ -1093,7 +1093,7 @@ pub(super) mod tests {
                 split: &mut SplitState::default(),
                 phase: &mut Quiet,
             },
-            &Held::new(&state, false),
+            &Held::new(&state, false, NO_PHASES),
         )
         .expect("the next fixture");
         assert!([next.home(), next.away()].contains(&club));
@@ -1293,7 +1293,7 @@ pub(super) mod tests {
                 competition.set_cup_round_result(tie, PLAYED | DECIDED);
             }
             let before = state.scalars.team_selection_key_cache.clone();
-            let held = Held::new(&state, false);
+            let held = Held::new(&state, false, NO_PHASES);
             let ((), _) = on_day(|play, counted, results| {
                 let mut day = Day {
                     play,
