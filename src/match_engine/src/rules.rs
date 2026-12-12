@@ -53,10 +53,10 @@ pub struct MatchRules {
     /// Whether the computer plays the game's second team (`_team2Computer`).
     pub team2_computer: bool,
     /// Who plays the game's first team (`_topTeamPlayerNo`, `_topTeamCoachNo`, `_pl1Coach`).
-    pub team1_controls: TeamControls,
+    pub team1_controls: TeamPlayers,
     /// Who plays the game's second team (`_bottomTeamPlayerNo`, `_bottomTeamCoachNo`,
     /// `_pl2Coach`).
-    pub team2_controls: TeamControls,
+    pub team2_controls: TeamPlayers,
     /// The small font a scorer's row is measured in, and a row's width: whether a scorer's next
     /// goal's minute fits his row or takes another (the view's metrics, `Text2Sprite`'s).
     pub scorer_font: ScorerFont,
@@ -313,7 +313,7 @@ impl Default for ScorerFont {
 /// Who plays a team of the game, as the kick-off's set-up decides it (upstream `SetupPlayers`):
 /// copied into the team's match info at each start (`InitTeamsData`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct TeamControls {
+pub struct TeamPlayers {
     /// The number of the player whose controls play the team, 0 none (`playerNumber`).
     pub player: u16,
     /// The number of the player who coaches it, 0 none (`playerCoachNumber`).

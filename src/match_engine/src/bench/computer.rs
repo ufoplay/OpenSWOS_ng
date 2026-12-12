@@ -9,38 +9,15 @@ use super::super::portable::{Pointer, TeamSide};
 use super::super::sound::{DosEvent, dos_event};
 use super::menu::SENT_OFF_CARDS;
 use super::places::{player, set_player, swap_names};
-use super::{Bench, BenchError, info};
+use super::{Bench, BenchError};
+use openswos_common::Position;
+use openswos_hil_resource::DosPlayerGame;
 
 /// The eleven's places.
 const ELEVEN: u16 = 11;
 
 /// The reserve goalkeeper's place (the bench's first).
 const RESERVE_KEEPER: u16 = 11;
-
-/// The positions (`POS_*`): the goalkeeper, the backs, the defenders, the wings, the
-/// midfielders, the attackers.
-const GOALKEEPER: u8 = 0;
-
-/// See [`GOALKEEPER`].
-const RIGHT_BACK: u8 = 1;
-
-/// See [`GOALKEEPER`].
-const LEFT_BACK: u8 = 2;
-
-/// See [`GOALKEEPER`].
-const DEFENDER: u8 = 3;
-
-/// See [`GOALKEEPER`].
-const RIGHT_WING: u8 = 4;
-
-/// See [`GOALKEEPER`].
-const LEFT_WING: u8 = 5;
-
-/// See [`GOALKEEPER`].
-const MIDFIELDER: u8 = 6;
-
-/// See [`GOALKEEPER`].
-const ATTACKER: u8 = 7;
 
 /// The costs of a position's change: a goalkeeper's, a side's, a line's, an attacker's from
 /// the midfield, any other.
@@ -70,20 +47,34 @@ const NO_MARK: i16 = -1;
 /// A position of no player (`-1`).
 const NO_POSITION: i8 = -1;
 
+/// The position of `player`, none once he is off.
+fn placed(player: &DosPlayerGame) -> Option<Position> {
+    u8::try_from(player.position)
+        .ok()
+        .and_then(|code| Position::try_from(code).ok())
+}
+
 /// The cost of a player of position `old` replaced by one of position `new` (upstream
 /// `aiSubPositionCost`).
-fn position_cost(old: u8, new: u8) -> i32 {
-    let swapped = |a: u8, b: u8| (old == a && new == b) || (old == b && new == a);
-    let midfield = |position: u8| (RIGHT_WING..=MIDFIELDER).contains(&position);
+fn position_cost(old: Position, new: Position) -> i32 {
+    let swapped = |a: Position, b: Position| (old == a && new == b) || (old == b && new == a);
+    let midfield =
+        |position: Position| (Position::RightWing..=Position::Midfielder).contains(&position);
     if old == new {
         0
-    } else if old == GOALKEEPER || new == GOALKEEPER {
+    } else if old == Position::Goalkeeper || new == Position::Goalkeeper {
         KEEPER_COST
-    } else if swapped(RIGHT_BACK, LEFT_BACK) || swapped(RIGHT_WING, LEFT_WING) {
+    } else if swapped(Position::RightBack, Position::LeftBack)
+        || swapped(Position::RightWing, Position::LeftWing)
+    {
         SIDE_COST
-    } else if (old <= DEFENDER && new <= DEFENDER) || (midfield(old) && midfield(new)) {
+    } else if (old <= Position::CentreDefender && new <= Position::CentreDefender)
+        || (midfield(old) && midfield(new))
+    {
         LINE_COST
-    } else if (old == ATTACKER && new >= RIGHT_WING) || (new == ATTACKER && old >= RIGHT_WING) {
+    } else if (old == Position::Striker && new >= Position::RightWing)
+        || (new == Position::Striker && old >= Position::RightWing)
+    {
         ATTACK_COST
     } else {
         OTHER_COST
@@ -114,7 +105,7 @@ impl Bench<'_> {
     /// skills, while the team may substitute; the two places swapped as a human's substitution,
     /// the man coming on well, the team's form and faces rolled again.
     fn replace_injured_player(&mut self, team: TeamSide) -> Result<(), BenchError> {
-        let team_info = info(self.state, team);
+        let team_info = self.state.teams.info(team);
         let made = match team {
             TeamSide::Top => self.state.bench.team1_num_subs,
             TeamSide::Bottom => self.state.bench.team2_num_subs,
@@ -147,10 +138,7 @@ impl Bench<'_> {
         replacement.is_injured = 0;
         set_player(self.state, team, entering, going)?;
         set_player(self.state, team, leaving, replacement)?;
-        let record = match team {
-            TeamSide::Top => &mut self.state.teams.top_team_in_game,
-            TeamSide::Bottom => &mut self.state.teams.bottom_team_in_game,
-        };
+        let record = self.state.teams.in_game_mut(team);
         let marked = record.marked_player;
         if marked == leaving.cast_signed() || marked == entering.cast_signed() {
             record.marked_player = NO_MARK;
@@ -199,14 +187,18 @@ impl Bench<'_> {
         let mut best = (NO_SCORE, None);
         for leaving in 0..ELEVEN {
             let hurt = player(self.state, team, leaving)?;
-            if hurt.is_injured == 0 || hurt.skip != 0 || hurt.position < 0 {
+            let Some(old) = placed(&hurt) else {
+                continue;
+            };
+            if hurt.is_injured == 0 || hurt.skip != 0 {
                 continue;
             }
-            let old = hurt.position.cast_unsigned();
             for entering in ELEVEN..self.rules.bench_places.0 {
                 let candidate = player(self.state, team, entering)?;
+                let Some(new) = placed(&candidate) else {
+                    continue;
+                };
                 if candidate.skip != 0
-                    || candidate.position < 0
                     || candidate.is_injured != 0
                     || candidate.num_yellow_cards.cast_unsigned() >= SENT_OFF_CARDS
                 {
@@ -226,8 +218,7 @@ impl Bench<'_> {
                 .map(i32::from)
                 .iter()
                 .sum::<i32>();
-                let score =
-                    position_cost(old, candidate.position.cast_unsigned()) * COST_WEIGHT - skills;
+                let score = position_cost(old, new) * COST_WEIGHT - skills;
                 if score < best.0 {
                     best = (score, Some((leaving, entering)));
                 }
@@ -249,13 +240,13 @@ mod tests {
         for (skill, replaced) in [(0, false), (5, true)] {
             let mut state = stopped();
             let players = &mut state.teams.top_team_in_game.players;
-            players[3].position = DEFENDER.cast_signed();
+            players[3].position = u8::from(Position::CentreDefender).cast_signed();
             players[3].is_injured = 1;
             for player in players.iter_mut().skip(usize::from(ELEVEN)) {
                 player.skip = 1;
             }
             players[12].skip = 0;
-            players[12].position = GOALKEEPER.cast_signed();
+            players[12].position = u8::from(Position::Goalkeeper).cast_signed();
             players[12].passing = skill;
             let rules = MatchRules {
                 max_subs: 3,
@@ -278,16 +269,49 @@ mod tests {
 
     #[test]
     fn a_position_s_change_costs_by_how_far_it_moves() {
-        assert_eq!(position_cost(DEFENDER, DEFENDER), 0);
-        assert_eq!(position_cost(GOALKEEPER, DEFENDER), KEEPER_COST);
-        assert_eq!(position_cost(DEFENDER, GOALKEEPER), KEEPER_COST);
-        assert_eq!(position_cost(LEFT_BACK, RIGHT_BACK), SIDE_COST);
-        assert_eq!(position_cost(RIGHT_WING, LEFT_WING), SIDE_COST);
-        assert_eq!(position_cost(RIGHT_BACK, DEFENDER), LINE_COST);
-        assert_eq!(position_cost(MIDFIELDER, LEFT_WING), LINE_COST);
-        assert_eq!(position_cost(ATTACKER, RIGHT_WING), ATTACK_COST);
-        assert_eq!(position_cost(MIDFIELDER, ATTACKER), ATTACK_COST);
-        assert_eq!(position_cost(DEFENDER, ATTACKER), OTHER_COST);
-        assert_eq!(position_cost(DEFENDER, MIDFIELDER), OTHER_COST);
+        assert_eq!(
+            position_cost(Position::CentreDefender, Position::CentreDefender),
+            0
+        );
+        assert_eq!(
+            position_cost(Position::Goalkeeper, Position::CentreDefender),
+            KEEPER_COST
+        );
+        assert_eq!(
+            position_cost(Position::CentreDefender, Position::Goalkeeper),
+            KEEPER_COST
+        );
+        assert_eq!(
+            position_cost(Position::LeftBack, Position::RightBack),
+            SIDE_COST
+        );
+        assert_eq!(
+            position_cost(Position::RightWing, Position::LeftWing),
+            SIDE_COST
+        );
+        assert_eq!(
+            position_cost(Position::RightBack, Position::CentreDefender),
+            LINE_COST
+        );
+        assert_eq!(
+            position_cost(Position::Midfielder, Position::LeftWing),
+            LINE_COST
+        );
+        assert_eq!(
+            position_cost(Position::Striker, Position::RightWing),
+            ATTACK_COST
+        );
+        assert_eq!(
+            position_cost(Position::Midfielder, Position::Striker),
+            ATTACK_COST
+        );
+        assert_eq!(
+            position_cost(Position::CentreDefender, Position::Striker),
+            OTHER_COST
+        );
+        assert_eq!(
+            position_cost(Position::CentreDefender, Position::Midfielder),
+            OTHER_COST
+        );
     }
 }

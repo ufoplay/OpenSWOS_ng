@@ -2,6 +2,7 @@
 //! `copy_identity`, `TeamPool_ApplyToFile`): in a career, a slot whose identity is not its own
 //! carries that identity's record, all but the slot's own bytes, in the team files loaded.
 
+use openswos_team_resource::layout::team_at;
 use openswos_world_rules_resource::TeamPool;
 
 use super::{POOL_QUEUE, POOL_SLOTS, TeamPools};
@@ -14,12 +15,6 @@ const SECOND_RECORDS: usize = 16;
 /// A record's bytes a slot keeps of its own: its country, ordinal, global number and controls
 /// (`copy_identity`'s `b > 4`).
 const OWN_HEAD: usize = 5;
-
-/// A record's flags byte, the slot's own (`copy_identity`'s 23).
-const FLAGS_AT: usize = 23;
-
-/// A record's division byte, the slot's own (`copy_identity`'s 25).
-const DIVISION_AT: usize = 25;
 
 /// The world's team files and rosters a pool's identities are read from (upstream's JSON loads:
 /// `DataJson_LoadTeamFileForCountry`, `DataJson_LoadWorldTeamFile`).
@@ -90,7 +85,7 @@ impl Identities {
             return;
         };
         for (byte, (to, from)) in record.iter_mut().zip(source).enumerate() {
-            if byte >= OWN_HEAD && byte != FLAGS_AT && byte != DIVISION_AT {
+            if byte >= OWN_HEAD && byte != team_at::MATCH_FLAGS && byte != team_at::LEAGUE {
                 *to = *from;
             }
         }
@@ -165,8 +160,8 @@ mod tests {
     fn record(fill: u8, own: u8) -> [u8; RECORD_LEN] {
         let mut record = [fill; RECORD_LEN];
         record[..OWN_HEAD].fill(own);
-        record[FLAGS_AT] = own;
-        record[DIVISION_AT] = own;
+        record[team_at::MATCH_FLAGS] = own;
+        record[team_at::LEAGUE] = own;
         record
     }
 

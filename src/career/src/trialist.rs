@@ -12,7 +12,10 @@
 use thiserror::Error;
 
 use openswos_common::TeamFileNumber;
-use openswos_rng::Rng;
+use openswos_math::{PERCENT, low_word};
+use openswos_rng::{Rng, scaled};
+use openswos_team_resource::layout::{player_at, team_at};
+use openswos_team_resource::{Form, POSITION_SHIFT, PlayerFlags};
 
 use super::pool::{PoolError, add_pool_player};
 use super::state::{CareerState, CareerStateError, HeldTeam};
@@ -25,23 +28,8 @@ use openswos_world::TeamNumbering;
 /// The draws a team's pick makes before it takes the last drawn (`retries = 100`).
 const RETRIES: u16 = 100;
 
-/// A draw's shift (`>> 8`).
-const DRAW_SHIFT: u32 = 8;
-
 /// The players a team's record holds, a draw's mask (`& 0xF`).
 const PLAYER_MASK: u16 = 0xF;
-
-/// A player's record's offsets: his name (23 bytes), his position and face.
-const NAME_AT: usize = 3;
-
-/// See [`NAME_AT`].
-const FACE_AT: usize = 26;
-
-/// A player's record's price's offset.
-const PRICE_AT: usize = 32;
-
-/// The first player's record's offset in a team's.
-const FIRST_PLAYER: usize = RECORD_LEN - PLAYER_LEN * 16;
 
 /// The face's bits of a player's position and face (`PF_FACE_MASK`).
 const FACE_MASK: u8 = 0x18;
@@ -70,24 +58,12 @@ const PRICE_STEPS: u16 = 3;
 /// The skill draw's percent: its least, its step.
 const DRAW_PERCENT: (i16, i16) = (-90, 10);
 
-/// A percent's whole.
-const PERCENT: u32 = 100;
-
 /// The most a skill factor is, in percent.
 const MOST_FACTOR: i16 = 100;
 
-/// A trialist's form byte (`PLAYER_FORM_TRIALIST`).
-const TRIALIST: u8 = 0x9B;
-
 /// The bits of a player's position and face a trialist of his own club clears: on loan
 /// (`PF_LOAN`), a trialist's mark (`PF_TRIALIST`), in form (`PF_INFORM`).
-const OWN_TRIALIST_CLEARED: u8 = 0x02 | 0x04 | 0x01;
-
-/// A player's position-and-face bit of being on loan (`PF_LOAN`), a generated trialist's.
-const ON_LOAN: u8 = 0x02;
-
-/// A player's goals' columns (`goalStats[4]`).
-const GOALS_COLUMNS: usize = 4;
+const OWN_TRIALIST_CLEARED: u8 = PlayerFlags::all().bits();
 
 /// The skills' nibbles a price sums (seven: `passing`'s high one always 0), a nibble's bits and
 /// mask.
@@ -98,9 +74,6 @@ const NIBBLE_BITS: u32 = 4;
 
 /// See [`SKILL_NIBBLES`].
 const NIBBLE: u8 = 0xF;
-
-/// The position bits' shift (`PF_POSITION_SHIFT`).
-const POSITION_SHIFT: u8 = 5;
 
 /// The restarts a name's draw makes at most before it is refused (upstream's never ends).
 const MOST_RESTARTS: u32 = 100_000;
@@ -160,7 +133,7 @@ pub struct Origin {
 
 /// A draw below `count` (`Rand2() × count >> 8`).
 fn draw(rng: &mut Rng, count: u16) -> usize {
-    usize::try_from((u32::from(rng.rand2()) * u32::from(count)) >> DRAW_SHIFT).expect("a word")
+    usize::try_from(scaled(rng.rand2(), u32::from(count))).expect("a word")
 }
 
 /// A team drawn for a trialist's origin (`pickRandomTeamRecordAvoidingTeam`): a transfer market's
@@ -219,7 +192,7 @@ fn draw_player<'a>(
 
 /// A player's name in `record`: its bytes to its 0.
 fn name_of(record: &[u8; RECORD_LEN], slot: usize) -> Result<&[u8], TrialistError> {
-    let start = FIRST_PLAYER + slot * PLAYER_LEN + NAME_AT;
+    let start = team_at::PLAYERS + slot * PLAYER_LEN + player_at::NAME;
     let tail = &record[start..];
     let end = tail
         .iter()
@@ -284,7 +257,8 @@ pub fn origin(
         return Ok(Origin {
             name,
             nationality: team.nationality(slot).cast_unsigned(),
-            face: record[FIRST_PLAYER + slot * PLAYER_LEN + FACE_AT] & FACE_MASK,
+            face: record[team_at::PLAYERS + slot * PLAYER_LEN + player_at::POSITION_AND_FACE]
+                & FACE_MASK,
         });
     }
     Err(TrialistError::NoName)
@@ -307,7 +281,10 @@ pub fn generate_trialist(
     let mut players = with_origin(state, numbering, slot, rng)?;
     players.set_skills(slot, [0; POSITION_LEN]);
     players.set_price(slot, 0);
-    players.set_position_and_face(slot, players.position_and_face(slot) | ON_LOAN);
+    players.set_position_and_face(
+        slot,
+        players.position_and_face(slot) | PlayerFlags::ON_LOAN.bits(),
+    );
     players.set_form(slot, 0);
     state.set_club_players(&players)?;
     Ok(())
@@ -331,7 +308,7 @@ pub fn convert_to_trialist(
 ) -> Result<(), TrialistError> {
     let mut players = with_origin(state, numbering, slot, rng)?;
     own_skills(state, &mut players, slot, rng)?;
-    players.set_form(slot, TRIALIST.cast_signed());
+    players.set_form(slot, Form::Trialist.into());
     players.set_position_and_face(
         slot,
         players.position_and_face(slot) & !OWN_TRIALIST_CLEARED,
@@ -363,7 +340,7 @@ fn with_origin(
     for (at, &letter) in found.name.iter().chain(&[0]).enumerate() {
         players.set_name_byte(slot, at, letter);
     }
-    for column in 0..GOALS_COLUMNS {
+    for column in 0..player_at::GOAL_COLUMNS {
         players.set_goals(slot, column, 0);
     }
     players.set_cards_injuries(slot, 0);
@@ -413,7 +390,7 @@ fn own_skills(
         }
     };
     let drawn_price = team.price(usize::from(rng.rand2() & PLAYER_MASK));
-    let mut roll = low_word((u32::from(rng.rand2()) * PERCENT) >> DRAW_SHIFT);
+    let mut roll = low_word(scaled(rng.rand2(), PERCENT));
     let (least, step) = DRAW_PERCENT;
     let mut adjust = least;
     for &chance in &TRIALIST_DISTRIBUTION {
@@ -482,8 +459,8 @@ fn other_level<F: TeamFiles>(
     for place in (0..PLACES).rev() {
         let player = player_at(state, reader, team, place)?;
         let bytes = player_record(state, player).ok_or(TrialistError::Record(player.record))?;
-        if bytes[FACE_AT] >> POSITION_SHIFT == position {
-            total = total.wrapping_add(u16::from(bytes[PRICE_AT]));
+        if bytes[player_at::POSITION_AND_FACE] >> POSITION_SHIFT == position {
+            total = total.wrapping_add(u16::from(bytes[player_at::PRICE]));
             count += 1;
         }
     }
@@ -537,7 +514,7 @@ pub fn convert_other_to_trialist<F: TeamFiles>(
     for (at, &letter) in found.name.iter().chain(&[0]).enumerate() {
         players.set_name_byte(slot, at, letter);
     }
-    for column in 0..GOALS_COLUMNS {
+    for column in 0..player_at::GOAL_COLUMNS {
         players.set_goals(slot, column, 0);
     }
     players.set_cards_injuries(slot, 0);
@@ -548,7 +525,7 @@ pub fn convert_other_to_trialist<F: TeamFiles>(
     *next
         .held_record_mut(player.team)
         .ok_or(TrialistError::Record(slot))? = image;
-    let start = FIRST_PLAYER + slot * PLAYER_LEN;
+    let start = team_at::PLAYERS + slot * PLAYER_LEN;
     let bytes: [u8; PLAYER_LEN] = image[start..start + PLAYER_LEN]
         .try_into()
         .expect("a player");
@@ -557,12 +534,6 @@ pub fn convert_other_to_trialist<F: TeamFiles>(
     next.scalars.transfer_pool_slots_used = next.scalars.transfer_pool_slots_used.wrapping_add(1);
     *state = next;
     Ok(())
-}
-
-/// The low word of `value`.
-fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
 }
 
 #[cfg(test)]
@@ -617,11 +588,14 @@ mod tests {
         for slot in 0..PLAYERS {
             let at = u8::try_from(slot).expect("a slot");
             team.set_nationality(slot, NATIONALITY + at.cast_signed());
-            team.set_position_and_face(slot, STRIKER | (at << FACE_SHIFT & FACE_MASK) | ON_LOAN);
+            team.set_position_and_face(
+                slot,
+                STRIKER | (at << FACE_SHIFT & FACE_MASK) | PlayerFlags::ON_LOAN.bits(),
+            );
         }
         let mut record: [u8; RECORD_LEN] = team.image().try_into().expect("a record");
         for (slot, name) in names.iter().cycle().take(PLAYERS).enumerate() {
-            let at = FIRST_PLAYER + slot * PLAYER_LEN + NAME_AT;
+            let at = team_at::PLAYERS + slot * PLAYER_LEN + player_at::NAME;
             record[at..at + name.len()].copy_from_slice(name);
         }
         record
@@ -847,7 +821,7 @@ mod tests {
     #[test]
     fn a_name_past_its_record_is_refused() {
         let mut record = team(COUNTRY, 2, &[b"AB"]);
-        record[FIRST_PLAYER..].fill(b'A');
+        record[team_at::PLAYERS..].fill(b'A');
         assert_eq!(
             origin(
                 &state(vec![record]),
@@ -864,7 +838,7 @@ mod tests {
     fn played() -> CareerState {
         let mut state = state(vec![team(COUNTRY, 2, &[b"AB CD EF"])]);
         let mut club = state.club_team().expect("the club");
-        for column in 0..GOALS_COLUMNS {
+        for column in 0..player_at::GOAL_COLUMNS {
             club.set_goals(SLOT, column, 2);
         }
         club.set_cards_injuries(SLOT, 0x05);
@@ -874,7 +848,7 @@ mod tests {
         club.set_form(SLOT, 7);
         club.set_position_and_face(
             SLOT,
-            STRIKER | FACE_MASK | (OWN_TRIALIST_CLEARED & !ON_LOAN),
+            STRIKER | FACE_MASK | (OWN_TRIALIST_CLEARED & !PlayerFlags::ON_LOAN.bits()),
         );
         state.set_club(&club).expect("the club set");
         state
@@ -903,7 +877,7 @@ mod tests {
             club.position_and_face(SLOT),
             STRIKER | found.face | OWN_TRIALIST_CLEARED
         );
-        assert!((0..GOALS_COLUMNS).all(|column| club.goals(SLOT, column) == 0));
+        assert!((0..player_at::GOAL_COLUMNS).all(|column| club.goals(SLOT, column) == 0));
         assert_eq!(club.cards_injuries(SLOT), 0);
         assert_eq!(club.price(SLOT), 0);
         assert_eq!(club.form(SLOT), 0);
@@ -933,10 +907,10 @@ mod tests {
             convert_to_trialist(&mut state, &numbering(), SLOT, &mut rng(seed))
                 .expect("a trialist");
             let club = state.club_team().expect("the club");
-            assert_eq!(club.form(SLOT), TRIALIST.cast_signed());
+            assert_eq!(Form::from(club.form(SLOT)), Form::Trialist);
             assert_eq!(club.position_and_face(SLOT) & !FACE_MASK, position);
             assert_eq!(club.name_byte(SLOT, 0), b'A');
-            assert!((0..GOALS_COLUMNS).all(|column| club.goals(SLOT, column) == 0));
+            assert!((0..player_at::GOAL_COLUMNS).all(|column| club.goals(SLOT, column) == 0));
             // Every price 0: the first level's template.
             let at = usize::from(position >> POSITION_SHIFT) * POSITION_LEN;
             let template = &TRIALIST_TEMPLATES[at..at + POSITION_LEN];

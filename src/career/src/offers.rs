@@ -19,7 +19,10 @@
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
-use openswos_rng::Rng;
+use openswos_math::{PERCENT, low_word};
+use openswos_rng::{Rng, scaled, scaled_word};
+use openswos_team_resource::layout::team_at;
+use openswos_team_resource::{Form, PlayerFlags};
 use openswos_world_rules_resource::BidRule;
 
 use super::market::transfer_list::{self, TransferListError};
@@ -33,17 +36,8 @@ use openswos_sim::{CAREER_LINE_UP, MatchTeam, PLAYERS, RECORD_LEN, StatusRules, 
 /// The availability's mode of an offer's players (`IsPlayerInjured(…, -1)`): injuries and cards.
 const OFFER_MODE: i16 = -1;
 
-/// A player's position-and-face bit of being on loan (`PF_LOAN`).
-const ON_LOAN: u8 = 0x02;
-
-/// A trialist's form byte, a reserve's.
-const TRIAL_FORMS: [u8; 2] = [0x9B, 0x9A];
-
 /// The chance in 256 of an unlisted player's offer (`threshold = 1`).
 const UNLISTED_CHANCE: u16 = 1;
-
-/// A draw's shift.
-const DRAW_SHIFT: u32 = 8;
 
 /// The chance in 256 an offer wants another player, offers one in part exchange, offers a
 /// second (`< 0x19`).
@@ -57,9 +51,6 @@ const SHARE: (u32, u16) = (0x23, 0x55);
 
 /// A raise's share, in percent: 105 and a draw of 20 (`× 0x14 >> 8 + 0x69`).
 const RAISE: (u32, u16) = (0x14, 0x69);
-
-/// A percent's whole.
-const PERCENT: u32 = 100;
 
 /// The share of an offer's value its cash is at least, in percent, else none.
 const CASH_FLOOR: u16 = 15;
@@ -103,9 +94,6 @@ const LIFESPAN_AT: usize = 12;
 
 /// See [`PRIMARY_AT`].
 const SEEN_AT: usize = 13;
-
-/// A team record's division (`league`).
-const LEAGUE_AT: usize = 25;
 
 /// The fewest and most a displayed value is.
 const VALUE_RANGE: (i16, u16) = (1, 80);
@@ -242,15 +230,15 @@ pub fn generate_offers<F: Fn(u8, u8) -> bool>(
     if usize::from(players) > CAREER_LINE_UP {
         return Err(OfferError::Players(players));
     }
-    let mut place = low_word((u32::from(rng.rand2()) * u32::from(players)) >> DRAW_SHIFT);
+    let mut place = low_word(scaled(rng.rand2(), u32::from(players)));
     for _ in 0..players {
         if usize::from(next.scalars.num_offers) == TRANSFER_OFFERS {
             break;
         }
         let record = ordered(&next, usize::from(place))?;
         let team = next.club_players()?;
-        let form = team.form(record).cast_unsigned();
-        if team.position_and_face(record) & ON_LOAN == 0 && !TRIAL_FORMS.contains(&form) {
+        let form = Form::from(team.form(record));
+        if team.position_and_face(record) & PlayerFlags::ON_LOAN.bits() == 0 && !form.on_trial() {
             let slot = u16::try_from(record).expect("a record");
             let chance = if transfer_list::find(&next, slot)? {
                 world.params.unsigned(UnsignedKnob::ListedBidChance)
@@ -327,7 +315,7 @@ pub fn create_offer<F: Fn(u8, u8) -> bool>(
         return Ok(false);
     }
     let count = u32::try_from(candidates.len()).expect("few");
-    let drawn = usize::from(low_word(u32::from(rng.rand2()) * count) >> DRAW_SHIFT);
+    let drawn = usize::from(scaled_word(rng.rand2(), low_word(count)));
     let index = usize::from(*candidates.get(drawn).ok_or(OfferError::Candidate(drawn))?);
     let record = *pool.get(index).ok_or(OfferError::Candidate(index))?;
     let team = u16::from_be_bytes([record[0], record[1]]);
@@ -350,7 +338,7 @@ pub fn create_offer<F: Fn(u8, u8) -> bool>(
         }
     }
     let (draws, least) = SHARE;
-    let share = (low_word(u32::from(rng.rand2()) * draws) >> DRAW_SHIFT) + least;
+    let share = scaled_word(rng.rand2(), low_word(draws)) + least;
     let target = low_word(u32::from(share) * u32::from(sum) / PERCENT);
     let (mut swap, mut extra_swap, mut swapped) = (NONE, NONE, 0u16);
     if remaining_pool_slots(state, world.params) != 0 && rng.rand2() < MORE_CHANCE {
@@ -445,7 +433,7 @@ fn raises(amount: u16, rng: &mut Rng) -> Result<(u16, u16), OfferError> {
 /// `amount` raised by the draw `draw`'s share, snapped.
 fn raise(amount: u16, draw: u16) -> Result<u16, OfferError> {
     let (draws, least) = RAISE;
-    let share = (low_word(u32::from(draw) * draws) >> DRAW_SHIFT) + least;
+    let share = scaled_word(draw, low_word(draws)) + least;
     snap(low_word(u32::from(share) * u32::from(amount) / PERCENT))
 }
 
@@ -473,7 +461,7 @@ fn eligible(
     (club, outside_league): (u16, &impl Fn(u8, u8) -> bool),
 ) -> bool {
     if u16::from_be_bytes([record[0], record[1]]) == club
-        || outside_league(record[0], record[LEAGUE_AT])
+        || outside_league(record[0], record[team_at::LEAGUE])
     {
         return false;
     }
@@ -506,7 +494,7 @@ fn domestic_eligible<F: Fn(u8, u8) -> bool>(
     }
     if world.params.unsigned(UnsignedKnob::DomesticBuyerMode) != 1
         || u16::from_be_bytes([record[0], record[1]]) == club
-        || (world.outside_league)(record[0], record[LEAGUE_AT])
+        || (world.outside_league)(record[0], record[team_at::LEAGUE])
     {
         return false;
     }
@@ -540,13 +528,12 @@ fn pick_extra(
     let players = u32::from(state.scalars.career_num_players);
     let team = state.club_players()?;
     for _ in 0..PICK_DRAWS {
-        let place =
-            usize::try_from((u32::from(rng.rand2()) * players) >> DRAW_SHIFT).expect("a word");
+        let place = usize::try_from(scaled(rng.rand2(), players)).expect("a word");
         let record = ordered(state, place)?;
-        let form = team.form(record).cast_unsigned();
+        let form = Form::from(team.form(record));
         if record == primary
-            || team.position_and_face(record) & ON_LOAN != 0
-            || TRIAL_FORMS.contains(&form)
+            || team.position_and_face(record) & PlayerFlags::ON_LOAN.bits() != 0
+            || form.on_trial()
             || team.price(record).cast_unsigned() > price
         {
             continue;
@@ -576,13 +563,12 @@ fn pick_swap(
     let team = MatchTeam::selected(record);
     let sixteen = u32::try_from(PLAYERS).expect("16");
     for _ in 0..PICK_DRAWS {
-        let slot =
-            usize::try_from((u32::from(rng.rand2()) * sixteen) >> DRAW_SHIFT).expect("a word");
-        let form = team.form(slot).cast_unsigned();
+        let slot = usize::try_from(scaled(rng.rand2(), sixteen)).expect("a word");
+        let form = Form::from(team.form(slot));
         let price = team.price(slot).cast_unsigned();
         if i16::try_from(slot).expect("16") == excluded
-            || team.position_and_face(slot) & ON_LOAN != 0
-            || TRIAL_FORMS.contains(&form)
+            || team.position_and_face(slot) & PlayerFlags::ON_LOAN.bits() != 0
+            || form.on_trial()
             || !(cheapest..=dearest).contains(&price)
         {
             continue;
@@ -605,7 +591,7 @@ pub(crate) fn value_of(state: &CareerState, team: u16, slot: usize) -> Result<u1
         };
         if team == scalars.current_team_number
             && slot < CAREER_LINE_UP
-            && TRIAL_FORMS.contains(&players.form(slot).cast_unsigned())
+            && Form::from(players.form(slot)).on_trial()
         {
             return Err(WageError::ShownModifier(slot).into());
         }
@@ -694,12 +680,6 @@ pub fn has_unseen_offer(state: &CareerState) -> Result<bool, OfferError> {
     Ok(offers.iter().any(|offer| offer[SEEN_AT] == 0))
 }
 
-/// The low word of `value`.
-fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -762,7 +742,7 @@ mod tests {
         spanning.set_price(3, 9);
         let spanning: [u8; RECORD_LEN] = spanning.image().try_into().expect("a record");
         assert!(eligible(&spanning, 6, (CLUB, &outside)));
-        record[LEAGUE_AT] = 4;
+        record[team_at::LEAGUE] = 4;
         assert!(!eligible(&record, 5, (CLUB, &outside)));
         let mut own = team(5);
         own[..2].copy_from_slice(&CLUB.to_be_bytes());

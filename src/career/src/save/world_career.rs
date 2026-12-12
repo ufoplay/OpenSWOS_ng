@@ -14,10 +14,10 @@ use openswos_career_save_resource::{
     WorldRules,
 };
 use openswos_save_json_resource::SaveString;
+use openswos_team_resource::PLAYER_NAME_LEN;
 
 use crate::squads::{
-    BTeamCall, BTeamCalls, Departed, DepartedPlayer, NAME_LEN, Name, Replacements, SquadsState,
-    UsedSquad,
+    BTeamCall, BTeamCalls, Departed, DepartedPlayer, Name, Replacements, SquadsState, UsedSquad,
 };
 use crate::world_money::{FairPlay, MoneyState, PrizeState, Switch};
 use openswos_sim::{KeeperDraws, ModRules};
@@ -301,19 +301,22 @@ pub fn loaded_rules(rules: ModRules, career: CareerRules, plays: bool) -> ModRul
 
 /// A name's bytes up to its first NUL.
 fn name_text(name: &Name) -> SaveString {
-    let len = name.iter().position(|&byte| byte == 0).unwrap_or(NAME_LEN);
+    let len = name
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(PLAYER_NAME_LEN);
     SaveString(name[..len].to_vec())
 }
 
 /// The name a save's `text` is (upstream's loader: none for an empty one or one past its
-/// buffer; its bytes to its first NUL, at most [`NAME_LEN`] - 1, the rest 0).
+/// buffer; its bytes to its first NUL, at most [`PLAYER_NAME_LEN`] - 1, the rest 0).
 fn saved_name(text: &SaveString) -> Option<Name> {
     let bytes = text.as_bytes();
     if bytes.is_empty() || bytes.len() >= NAME_BUFFER {
         return None;
     }
-    let mut name = [0; NAME_LEN];
-    for (slot, &byte) in name[..NAME_LEN - 1]
+    let mut name = [0; PLAYER_NAME_LEN];
+    for (slot, &byte) in name[..PLAYER_NAME_LEN - 1]
         .iter_mut()
         .zip(bytes.iter().take_while(|&&byte| byte != 0))
     {
@@ -328,7 +331,7 @@ mod tests {
 
     /// A name of `text`.
     fn name(text: &[u8]) -> Name {
-        let mut name = [0; NAME_LEN];
+        let mut name = [0; PLAYER_NAME_LEN];
         name[..text.len()].copy_from_slice(text);
         name
     }
@@ -414,7 +417,7 @@ mod tests {
         let departed = load_squads(None, Some(&extras), None).departed;
         assert_eq!(departed.ring(), 300 % 256);
         let names: Vec<Name> = departed.left().iter().map(|player| player.name).collect();
-        assert_eq!(names, vec![name(&[b'Y'; NAME_LEN - 1]), name(b"AB")]);
+        assert_eq!(names, vec![name(&[b'Y'; PLAYER_NAME_LEN - 1]), name(b"AB")]);
     }
 
     #[test]

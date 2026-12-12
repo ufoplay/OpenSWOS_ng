@@ -198,10 +198,7 @@ fn of(team: TeamSide, place: u16) -> SpriteId {
 }
 
 fn info(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
+    state.teams.info_mut(team)
 }
 
 /// Who a pointer points at: none, the sentinel, a man of the team by his place, any sprite.

@@ -11,7 +11,8 @@
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
-use openswos_rng::Rng;
+use openswos_rng::{Rng, scaled};
+use openswos_team_resource::layout::player_at;
 
 use super::{ENTRY_LEN, List, MarketError, add, find, remove};
 use crate::contest::{PickError, price_range};
@@ -24,9 +25,6 @@ const POOL_ORDINAL_AT: usize = 2;
 
 /// See [`POOL_ORDINAL_AT`].
 const POOL_PLAYER_AT: usize = 20;
-
-/// A player record's price's offset.
-const PRICE_AT: usize = 32;
 
 /// A foreign pool record's offsets: his place in his team, his player record.
 const MARKET_ORDINAL_AT: usize = 2;
@@ -46,9 +44,6 @@ const QUARTER_MASK: u16 = 3;
 
 /// A word's draw's shift (`mulu #900; lsr.l #16`).
 const WORD_SHIFT: u32 = 16;
-
-/// A draw's shift.
-const DRAW_SHIFT: u32 = 8;
 
 /// A fill's players at most, and its draw's cut (`15 - (Rand2() & 7)`).
 const FILL_MOST: u16 = 15;
@@ -189,7 +184,7 @@ pub fn add_foreign_market_player(
             u16::from_be_bytes([record[0], record[1]]),
             record[POOL_ORDINAL_AT],
         );
-        let price = record[POOL_PLAYER_AT + PRICE_AT];
+        let price = record[POOL_PLAYER_AT + player_at::PRICE];
         if left != 0 && !(lowest..=highest).contains(&price) {
             continue;
         }
@@ -264,8 +259,7 @@ pub fn update_foreign_market(
             if players == 0 {
                 break;
             }
-            let at = usize::try_from((u32::from(rng.rand2()) * u32::from(players)) >> DRAW_SHIFT)
-                .expect("a word")
+            let at = usize::try_from(scaled(rng.rand2(), u32::from(players))).expect("a word")
                 * ENTRY_LEN;
             let entry = next
                 .scalars
@@ -305,7 +299,7 @@ mod tests {
                 record[0] = COUNTRY + 1;
                 record[1] = high;
                 record[POOL_ORDINAL_AT] = low;
-                record[POOL_PLAYER_AT + PRICE_AT] = 5;
+                record[POOL_PLAYER_AT + player_at::PRICE] = 5;
                 record
             })
             .collect()

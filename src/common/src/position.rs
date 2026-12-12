@@ -27,6 +27,14 @@ pub enum Position {
     Striker = 7,
 }
 
+impl Position {
+    /// His row in a table by position.
+    #[must_use]
+    pub fn index(self) -> usize {
+        usize::from(u8::from(self))
+    }
+}
+
 /// A byte that is not a position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error("{0} is not a player position")]
@@ -81,5 +89,11 @@ mod tests {
             serde_json::from_str::<Position>("\"striker\"").expect("deserializes"),
             Position::Striker
         );
+    }
+
+    #[test]
+    fn a_position_s_row_is_its_code() {
+        assert_eq!(Position::Goalkeeper.index(), 0);
+        assert_eq!(Position::Striker.index(), 7);
     }
 }

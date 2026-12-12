@@ -12,7 +12,7 @@ use super::game_types::{GameState, PlayState};
 use super::portable::{Pointer, TeamSide};
 use super::records::TeamInfo;
 use super::sprites::SpriteId;
-use super::state::{MatchState, Teams};
+use super::state::MatchState;
 
 mod update;
 
@@ -182,22 +182,6 @@ fn side(pointer: Pointer<TeamSide>) -> Result<TeamSide, BallError> {
     }
 }
 
-/// The match info of `team`.
-fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
-}
-
-/// The match info of `team`, to change.
-fn info_mut(teams: &mut Teams, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut teams.top_team_data,
-        TeamSide::Bottom => &mut teams.bottom_team_data,
-    }
-}
-
 /// The entry of `table` for direction `direction`.
 fn by_direction<T: Copy>(table: &[T; DIRECTIONS], direction: i16) -> Result<T, BallError> {
     usize::try_from(direction)
@@ -225,7 +209,7 @@ pub fn player_record(
     player: SpriteId,
     team: TeamSide,
 ) -> Result<(TeamSide, usize), BallError> {
-    let record = side(info(state, team).in_game_team)?;
+    let record = side(state.teams.info(team).in_game_team)?;
     let ordinal = state.sprites[player].player_ordinal;
     let place = usize::from(ordinal.cast_unsigned().wrapping_sub(1));
     if place < RECORD_PLAYERS {
@@ -671,13 +655,13 @@ fn turn(team: &TeamInfo) -> Option<Option<i16>> {
 /// [`BallError`] when the opponents are no team, or a spin's direction or frame is past its
 /// tables (nothing changed).
 pub fn apply_ball_after_touch(state: &mut MatchState, team: TeamSide) -> Result<(), BallError> {
-    let held = info(state, team);
+    let held = state.teams.info(team);
     let opponents = side(held.opponents_team)?;
     let passing = held.pass_in_progress != 0;
     let keeper_holds = PlayState::of_word(state.flow.game_state_pl) != Some(PlayState::InProgress)
         && state.flow.game_state == u16::from(u8::from(GameState::KeeperHoldsBall));
-    if info(state, opponents).goalkeeper_saved_comment_timer < 0 || keeper_holds {
-        info_mut(&mut state.teams, team).spin_timer = SPIN_OFF;
+    if state.teams.info(opponents).goalkeeper_saved_comment_timer < 0 || keeper_holds {
+        state.teams.info_mut(team).spin_timer = SPIN_OFF;
         return Ok(());
     }
     let timer = held.spin_timer;
@@ -725,7 +709,7 @@ pub fn apply_ball_after_touch(state: &mut MatchState, team: TeamSide) -> Result<
     let turned = turn(held);
     let controlled = held.controlled_pl_direction;
     let (long, long_spin) = (held.long_pass, held.long_spin_pass);
-    let held = info_mut(&mut state.teams, team);
+    let held = state.teams.info_mut(team);
     if fresh {
         held.left_spin = 0;
         held.right_spin = 0;

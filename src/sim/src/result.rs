@@ -10,8 +10,10 @@
 //! the SWOS 96/97 Mod's rules in another world: [`ModRules`]). The career club's players' form
 //! changes with each match ([`line_up_form`]), but a national team's manager's.
 
+use openswos_math::PERCENT;
 use openswos_rng::Rng;
 use openswos_tac_resource::TeamTactics;
+use openswos_team_resource::TeamControls;
 
 use super::club_form::line_up_form;
 use super::mod_rules::{
@@ -32,12 +34,6 @@ use openswos_competition::results::{MatchSetup, Venue};
 use openswos_competition::running::{RunningCompetition, TeamBytes};
 use openswos_competition::start::LoadedTeam;
 use openswos_competition::table::Score;
-
-/// The controls of a team the computer plays (`TEAM_COMPUTER`).
-const COMPUTER: u8 = 1;
-
-/// A percentage's whole.
-const PERCENT: u32 = 100;
 
 /// The highest strength a side's goals are drawn by (a form's too).
 const MAX_STRENGTH: i16 = 31;
@@ -361,7 +357,9 @@ pub fn simulate(
         session.tactics,
         &rules.status,
     )?;
-    if !(pair.side(Home).controls() == COMPUTER && pair.side(Away).controls() == COMPUTER) {
+    if !(pair.side(Home).controls() == TeamControls::Computer
+        && pair.side(Away).controls() == TeamControls::Computer)
+    {
         let home_rank = price_rank(
             competition,
             pair.side(Home),

@@ -28,22 +28,6 @@ pub enum ControlError {
     SentinelPlayer,
 }
 
-/// The match info of `team`.
-fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
-}
-
-/// The match info of `team`, to change.
-fn info_mut(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
-}
-
 /// A team's 11 sprites, by its sprites' table.
 fn players(team: &TeamInfo) -> Result<Vec<SpriteId>, ControlError> {
     let Pointer::To(first) = team.sprites_table else {
@@ -110,8 +94,8 @@ pub fn update_controlled_player(
     state: &mut MatchState,
     team: TeamSide,
 ) -> Result<(), ControlError> {
-    let squad = players(info(state, team))?;
-    let held = info(state, team);
+    let squad = players(state.teams.info(team))?;
+    let held = state.teams.info(team);
     let (controlled, pass_to, kicker) = (
         held.controlled_player,
         held.pass_to_player,
@@ -174,11 +158,11 @@ pub fn update_controlled_player(
     if Pointer::To(found) != controlled {
         stop(state, controlled)?;
     }
-    info_mut(state, team).controlled_player = Pointer::To(found);
+    state.teams.info_mut(team).controlled_player = Pointer::To(found);
     // Faithful to the original: never the player passed to, who was left out above.
     if Pointer::To(found) == pass_to {
         stop(state, pass_to)?;
-        info_mut(state, team).pass_to_player = Pointer::Null;
+        state.teams.info_mut(team).pass_to_player = Pointer::Null;
     }
     Ok(())
 }
@@ -199,7 +183,7 @@ pub fn update_player_being_passed_to(
     let ball = &state.sprites[SpriteId::Ball];
     let (ball_x, ball_y) = (ball.x.whole(), ball.y.whole());
     let playing = in_progress(state);
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     held.ball_x = ball_x;
     held.ball_y = ball_y;
     if held.ball_in_play == 0
@@ -213,13 +197,13 @@ pub fn update_player_being_passed_to(
             return Ok(());
         }
         let shooter = state.penalties.penalty_shooter_sprite;
-        let held = info_mut(state, team);
+        let held = state.teams.info_mut(team);
         held.ball_in_play = 0;
         held.pass_to_player = shooter;
         return Ok(());
     }
-    let squad = players(info(state, team))?;
-    let held = info(state, team);
+    let squad = players(state.teams.info(team))?;
+    let held = state.teams.info(team);
     let (controlled, kicker, pass_to) = (
         held.controlled_player,
         held.passing_kicking_player,
@@ -246,7 +230,7 @@ pub fn update_player_being_passed_to(
     if playing && Pointer::To(found) != pass_to {
         stop(state, pass_to)?;
     }
-    info_mut(state, team).pass_to_player = Pointer::To(found);
+    state.teams.info_mut(team).pass_to_player = Pointer::To(found);
     Ok(())
 }
 

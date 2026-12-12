@@ -11,7 +11,6 @@ pub use controls::*;
 
 use super::ball_possession::faces;
 use super::portable::{Pointer, TeamSide};
-use super::records::TeamInfo;
 use super::sprites::SpriteId;
 use super::state::MatchState;
 use super::team_control::nearest;
@@ -88,22 +87,6 @@ pub enum AiError {
     TouchPastTables(i16),
 }
 
-/// The match info of `team`.
-fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
-}
-
-/// The match info of `team`, to change.
-fn info_mut(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
-}
-
 /// The low byte of `value`.
 const fn low_byte(value: i16) -> u8 {
     value.to_le_bytes()[0]
@@ -125,7 +108,7 @@ pub fn set_direction_toward_opponents_goal(state: &mut MatchState, team: TeamSid
         return;
     }
     let ball_x = state.sprites[SpriteId::Ball].x.whole();
-    info_mut(state, team).current_allowed_direction = if ball_x < AIM_LEFT_OF {
+    state.teams.info_mut(team).current_allowed_direction = if ball_x < AIM_LEFT_OF {
         right
     } else if ball_x > AIM_RIGHT_OF {
         left
@@ -149,10 +132,10 @@ pub fn kick(state: &mut MatchState, player: SpriteId, team: TeamSide) -> Result<
         return Ok(());
     }
     let direction = sprite.direction;
-    let Pointer::To(opponents) = info(state, team).opponents_team else {
+    let Pointer::To(opponents) = state.teams.info(team).opponents_team else {
         return Err(AiError::NoTeam);
     };
-    let opponents = info(state, opponents);
+    let opponents = state.teams.info(opponents);
     if opponents.player_has_ball == 0 {
         return Ok(());
     }
@@ -167,7 +150,7 @@ pub fn kick(state: &mut MatchState, player: SpriteId, team: TeamSide) -> Result<
     if (-TACKLE_SLACK..=TACKLE_SLACK).contains(&turned) {
         return Ok(());
     }
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     held.current_allowed_direction = direction;
     held.fire_pressed = 1;
     held.fire_this_frame = 1;
@@ -210,7 +193,7 @@ pub fn decide_whether_to_trigger_fire(
         .wrapping_add(HALF_TURN);
     let eighth = |full: u16| (u16::from(full.to_le_bytes()[0]) >> EIGHTH_SHIFT).cast_signed();
     let (reverse, rounded) = (eighth(full), eighth(full.wrapping_add(HALF_EIGHTH)));
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     held.fire_this_frame = 1;
     held.current_allowed_direction = reverse;
     if rounded != direction {
@@ -238,12 +221,12 @@ pub fn find_closest_player_to_ball_facing(
     full: u16,
     team: TeamSide,
 ) -> Result<Option<SpriteId>, AiError> {
-    let squad = |side: TeamSide| match info(state, side).sprites_table {
+    let squad = |side: TeamSide| match state.teams.info(side).sprites_table {
         Pointer::To(first) => first.players().ok_or(AiError::NoSprites),
         Pointer::Null | Pointer::Sentinel => Err(AiError::NoSprites),
     };
     let both = [squad(TeamSide::Top)?, squad(TeamSide::Bottom)?].concat();
-    let controlled = info(state, team).controlled_player;
+    let controlled = state.teams.info(team).controlled_player;
     let [facing, ..] = full.to_le_bytes();
     Ok(nearest(
         &both,

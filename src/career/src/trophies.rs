@@ -15,6 +15,7 @@ use openswos_competition::place::{PlaceError, Searched, Zones, find_team};
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_competition::value::{Prices, average_price};
+use openswos_math::{PERCENT, low_half, low_word};
 pub use openswos_world::Class;
 
 /// The competitions in play: the current one's class (`_currentCompetitionPtr`, the league's
@@ -69,10 +70,7 @@ const TOURNAMENT: i16 = 2;
 /// A standings row's bytes.
 const ROW_LEN: u32 = 18;
 
-/// A percent's whole; the rank reputation's divisor.
-const PERCENT: i32 = 100;
-
-/// See [`PERCENT`].
+/// See [`PERCENT.cast_signed()`].
 const RANK_DIVISOR: i32 = 200;
 
 /// A trophy's reputation's shifts: most cups' and the league title's.
@@ -349,7 +347,7 @@ pub fn update_reputation(state: &mut CareerState, played: &Played) -> Result<(),
         if teams == 0 {
             return Err(TrophyError::Teams);
         }
-        let percent = low_half(i32::from(lead) * PERCENT / teams);
+        let percent = low_half(i32::from(lead) * PERCENT.cast_signed() / teams);
         let delta = low_half(i32::from(percent) * i32::from(gate.cast_signed()) / RANK_DIVISOR);
         scalars.career_reputation_points = scalars.career_reputation_points.wrapping_add(delta);
     }
@@ -415,17 +413,6 @@ fn standing(league: &RunningCompetition, club: u16) -> Result<i16, TrophyError> 
         }
     }
     Err(TrophyError::Standing)
-}
-
-/// The low word of `value`.
-fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
-}
-
-/// The low half of `value`, signed.
-fn low_half(value: i32) -> i16 {
-    low_word(value.cast_unsigned()).cast_signed()
 }
 
 #[cfg(test)]

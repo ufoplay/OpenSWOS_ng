@@ -17,6 +17,8 @@ use thiserror::Error;
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_rng::Rng;
 use openswos_save_json_resource::SaveString;
+use openswos_team_resource::layout::team_at;
+use openswos_team_resource::{TEAM_NAME_LEN, TeamControls};
 
 use self::loaded::Loaded;
 use super::auto_advance::Running;
@@ -91,31 +93,12 @@ const LAST_MATCHES: usize = 256;
 /// No last match (`0xFF`).
 const NO_MATCH: u8 = u8::MAX;
 
-/// A team record's name's offset and bytes (`teamName[17]`), its coach's name's offset
-/// (`coachName`), its division's (`league`).
-const NAME_AT: usize = 5;
-
-/// See [`NAME_AT`].
-const NAME_LEN: usize = 17;
-
-/// See [`NAME_AT`].
-const COACH_AT: usize = 36;
-
-/// See [`NAME_AT`].
-const LEAGUE_AT: usize = 25;
-
 /// The coach's name's parts' separator (a space).
 const SEPARATOR: u8 = b' ';
 
 /// Upstream's halt for a national coach's team of no national team's record
 /// (`GetNationalityAndTeamFile`).
 const NO_NATIONAL_TEAM: u16 = 0x4543;
-
-/// A team record's controls' offset, the computer's controls (`teamControls` 1).
-const CONTROLS_AT: usize = 4;
-
-/// See [`CONTROLS_AT`].
-const COMPUTER: u8 = 1;
 
 /// The most a count walked down in a signed word walks.
 const SIGNED_COUNT: u16 = 0x8000;
@@ -572,7 +555,7 @@ where
         .selected
         .iter()
         .take(usize::from(walked))
-        .filter(|record| record[CONTROLS_AT] != COMPUTER)
+        .filter(|record| record[team_at::CONTROLS] != TeamControls::Computer)
         .map(|record| u16::from_be_bytes([record[0], record[1]]))
         .collect();
     let scalars = &mut state.scalars;
@@ -678,7 +661,7 @@ fn clear_board(state: &mut CareerState) {
 /// its 0, at most 17 bytes), no competitions' names, results, best scorer or manager's status.
 fn begin_row(state: &mut CareerState) -> Result<(), NewSeasonError> {
     let club = state.scalars.sel_team_number;
-    let name: Vec<u8> = state.club[NAME_AT..NAME_AT + NAME_LEN]
+    let name: Vec<u8> = state.club[team_at::NAME..team_at::NAME + TEAM_NAME_LEN]
         .iter()
         .copied()
         .take_while(|&byte| byte != 0)
@@ -720,7 +703,7 @@ fn club_division(state: &mut CareerState) -> Result<(), NewSeasonError> {
     let record = state
         .held_record_mut(held)
         .ok_or(NewSeasonError::NotLoaded(club))?;
-    record[LEAGUE_AT] = division.to_le_bytes()[0];
+    record[team_at::LEAGUE] = division.to_le_bytes()[0];
     Ok(())
 }
 
@@ -830,11 +813,11 @@ fn coach_name(state: &mut CareerState) -> Result<(), NewSeasonError> {
     let record = state
         .held_record_mut(held)
         .ok_or(NewSeasonError::NotLoaded(club))?;
-    let end = COACH_AT + name.len();
+    let end = team_at::COACH_NAME + name.len();
     if end > RECORD_LEN {
         return Err(NewSeasonError::Entries(end));
     }
-    record[COACH_AT..end].copy_from_slice(&name);
+    record[team_at::COACH_NAME..end].copy_from_slice(&name);
     Ok(())
 }
 
@@ -975,7 +958,7 @@ mod tests {
         state.scalars.career_team_league = 2;
         club_division(&mut state).expect("the division");
         assert_eq!(state.scalars.current_division_index, 1, "promoted");
-        assert_eq!(state.club[LEAGUE_AT], 1);
+        assert_eq!(state.club[team_at::LEAGUE], 1);
         state.scalars.diy_league_season_state_table.truncate(global);
         assert_eq!(
             club_division(&mut state),
@@ -990,11 +973,18 @@ mod tests {
         state.scalars.manager_name_buffer = SaveString(b"JOHN".to_vec());
         state.scalars.manager_surname_buffer = SaveString(b"SMITH".to_vec());
         coach_name(&mut state).expect("named");
-        assert_eq!(&state.club[COACH_AT..COACH_AT + 11], b"JOHN SMITH\0");
+        assert_eq!(
+            &state.club[team_at::COACH_NAME..team_at::COACH_NAME + 11],
+            b"JOHN SMITH\0"
+        );
         state.scalars.manager_name_buffer = SaveString(vec![b'A'; 20]);
         coach_name(&mut state).expect("named");
-        assert_eq!(state.club[COACH_AT + 20], SEPARATOR, "past its 23 bytes");
-        assert_eq!(state.club[COACH_AT + 26], 0);
+        assert_eq!(
+            state.club[team_at::COACH_NAME + 20],
+            SEPARATOR,
+            "past its 23 bytes"
+        );
+        assert_eq!(state.club[team_at::COACH_NAME + 26], 0);
     }
 
     #[test]
@@ -1063,8 +1053,8 @@ mod tests {
     fn the_season_s_row_is_begun_with_the_club_s_name() {
         let mut state = ready();
         state.scalars.current_season_showing = 2;
-        state.club[NAME_AT..NAME_AT + 4].copy_from_slice(b"LEED");
-        state.club[NAME_AT + 4] = 0;
+        state.club[team_at::NAME..team_at::NAME + 4].copy_from_slice(b"LEED");
+        state.club[team_at::NAME + 4] = 0;
         state.seasons[2].league = SaveString(b"OLD".to_vec());
         state.seasons[2].comp_2_result = 5;
         begin_row(&mut state).expect("begun");

@@ -21,7 +21,7 @@
 //! Upstream's `CpuRepl_MenuInit`, `label` and `BuyPlayerCpuReplacements` (BUY PLAYER's button:
 //! its switch is `from_squad`'s) are the menus'; `CpuRepl_SelfTest` its test's hook: not ported.
 
-use super::{FACE_AT, FIRST_EXTRA, NAME_AT, PRICE_AT, TeamExtras, WorldSquads, name_of};
+use super::{FIRST_EXTRA, TeamExtras, WorldSquads, name_of};
 use crate::market::{self, List};
 use crate::match_stats::Game;
 use crate::params::CareerParams;
@@ -31,29 +31,18 @@ use crate::state::CareerState;
 use crate::team_file::{TeamFileError, TeamFiles, TeamReader, player_of, player_record};
 use crate::transfer::TransferError;
 use openswos_sim::{PLAYER_LEN, PLAYERS};
+use openswos_team_resource::layout::player_at;
+use openswos_team_resource::{POSITION_MASK, POSITION_SHIFT};
 
 /// A club's players from place 17 on a replacement reads, at most (`EXTRAS_MAX`: more than the
 /// squads of 30 keep, [`super::EXTRAS_MAX`]; those past them are never there).
 const EXTRAS_READ: usize = 16;
-
-/// A player record's position bits (`PF_POSITION_MASK`: 0 GK, 1 RB, 2 LB, 3 D, 4 RW, 5 LW,
-/// 6 M, 7 F) and their shift.
-const POSITION_MASK: u8 = 0xE0;
-
-/// See [`POSITION_MASK`].
-const POSITION_SHIFT: u8 = 5;
 
 /// The last defender's position (D) and the last midfielder's (M).
 const LAST_DEFENDER: u8 = 3;
 
 /// See [`LAST_DEFENDER`].
 const LAST_MIDFIELDER: u8 = 6;
-
-/// A player record's goals (`goalStats[4]`).
-const GOALS: std::ops::Range<usize> = 33..37;
-
-/// A player record's cards and injuries (`cardsInjuries`).
-const CARDS_AT: usize = 27;
 
 /// A player's role group (cpurefill.py's: `positionAndFace >> 5` 0, 1-3, 4-6, 7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,7 +59,7 @@ enum Role {
 
 /// `player`'s role group (`role`).
 fn role(player: &[u8; PLAYER_LEN]) -> Role {
-    let position = (player[FACE_AT] & POSITION_MASK) >> POSITION_SHIFT;
+    let position = (player[player_at::POSITION_AND_FACE] & POSITION_MASK) >> POSITION_SHIFT;
     if position == 0 {
         Role::Keeper
     } else if position <= LAST_DEFENDER {
@@ -123,8 +112,8 @@ impl<X: TeamExtras> WorldSquads<'_, X> {
         let best = self.pick(&mut next, reader, (&extras, want, used), (team, slot))?;
         if let Some(best) = best {
             let mut player = extras[best];
-            player[GOALS].fill(0);
-            player[CARDS_AT] = 0;
+            player[player_at::GOALS_BYTES].fill(0);
+            player[player_at::CARDS_AND_INJURIES] = 0;
             if write_team_player(&mut next, params, (team, slot), &player)? {
                 let at = u8::try_from(best).expect("at most 16");
                 next.world.squads.replacements.mark_used(team, at);
@@ -132,7 +121,12 @@ impl<X: TeamExtras> WorldSquads<'_, X> {
                 let [place, _] = index.to_le_bytes();
                 // (none: the pick skips a player on the contest; kept as upstream's)
                 market::remove(&mut next, List::Contest, (team, place))?;
-                self.left(&mut next.world.squads, team, index, &player[NAME_AT]);
+                self.left(
+                    &mut next.world.squads,
+                    team,
+                    index,
+                    &player[player_at::NAME_BYTES],
+                );
             }
         }
         *state = next;
@@ -154,7 +148,7 @@ impl<X: TeamExtras> WorldSquads<'_, X> {
         let mut best: Option<(usize, bool)> = None;
         for (at, candidate) in extras.iter().enumerate() {
             // (a used one is gone from the club's squads of 30 as well; kept as upstream's)
-            if candidate[NAME_AT.start] == 0 || (used >> at) & 1 != 0 {
+            if candidate[player_at::NAME_BYTES.start] == 0 || (used >> at) & 1 != 0 {
                 continue;
             }
             let index = FIRST_EXTRA + u16::try_from(at).expect("at most 16");
@@ -173,7 +167,8 @@ impl<X: TeamExtras> WorldSquads<'_, X> {
             let same = role == want;
             let better = best.is_none_or(|(best, best_same)| {
                 (same && !best_same)
-                    || (same == best_same && candidate[PRICE_AT] > extras[best][PRICE_AT])
+                    || (same == best_same
+                        && candidate[player_at::PRICE] > extras[best][player_at::PRICE])
             });
             if better {
                 best = Some((at, same));
@@ -210,12 +205,10 @@ mod tests {
     use openswos_career_params_json_resource::UnsignedKnob;
     use openswos_competition::team_pool::TeamPools;
     use openswos_sim::RECORD_LEN;
+    use openswos_team_resource::layout::team_at;
 
     /// The club selling, a selected team.
     const SELLER: u16 = 0x0A02;
-
-    /// The offset of a team record's first player.
-    const FIRST_PLAYER: usize = RECORD_LEN - PLAYER_LEN * PLAYERS;
 
     /// The career contest's bytes.
     const CONTEST_LEN: usize = 100;
@@ -249,11 +242,11 @@ mod tests {
     /// and cards.
     fn player(name: &str, position: u8, price: u8) -> [u8; PLAYER_LEN] {
         let mut record = [0; PLAYER_LEN];
-        record[NAME_AT][..name.len()].copy_from_slice(name.as_bytes());
-        record[FACE_AT] = position << POSITION_SHIFT;
-        record[PRICE_AT] = price;
-        record[GOALS].fill(2);
-        record[CARDS_AT] = 3;
+        record[player_at::NAME_BYTES][..name.len()].copy_from_slice(name.as_bytes());
+        record[player_at::POSITION_AND_FACE] = position << POSITION_SHIFT;
+        record[player_at::PRICE] = price;
+        record[player_at::GOALS_BYTES].fill(2);
+        record[player_at::CARDS_AND_INJURIES] = 3;
         record
     }
 
@@ -284,7 +277,7 @@ mod tests {
                 9 => 7,
                 _ => 5,
             };
-            let start = FIRST_PLAYER + slot * PLAYER_LEN;
+            let start = team_at::PLAYERS + slot * PLAYER_LEN;
             seller[start..start + PLAYER_LEN].copy_from_slice(&player(
                 &format!("S{slot}"),
                 position,
@@ -299,7 +292,7 @@ mod tests {
 
     /// The seller's player in place `slot`.
     fn seller_at(state: &CareerState, slot: usize) -> [u8; PLAYER_LEN] {
-        let start = FIRST_PLAYER + slot * PLAYER_LEN;
+        let start = team_at::PLAYERS + slot * PLAYER_LEN;
         state.teams.selected[0][start..start + PLAYER_LEN]
             .try_into()
             .expect("a record")
@@ -337,8 +330,8 @@ mod tests {
         let mut state = state();
         replace(&files, &mut state, (5, Game::Career)).expect("replaced");
         let mut expected = player("D2", 3, 7);
-        expected[GOALS].fill(0);
-        expected[CARDS_AT] = 0;
+        expected[player_at::GOALS_BYTES].fill(0);
+        expected[player_at::CARDS_AND_INJURIES] = 0;
         assert_eq!(seller_at(&state, 5), expected, "goals and cards cleared");
         let replacements = &state.world.squads.replacements;
         assert_eq!(
@@ -356,8 +349,8 @@ mod tests {
         assert_eq!(pool[..3], [0x0A, 0x02, 5], "the pool holds him");
         // In place 4 (a midfielder) the 16's S3 is no longer another's name.
         let mut state = self::state();
-        let start = FIRST_PLAYER + 3 * PLAYER_LEN;
-        state.teams.selected[0][start + FACE_AT] = 2 << POSITION_SHIFT;
+        let start = team_at::PLAYERS + 3 * PLAYER_LEN;
+        state.teams.selected[0][start + player_at::POSITION_AND_FACE] = 2 << POSITION_SHIFT;
         replace(&files, &mut state, (3, Game::Career)).expect("replaced");
         assert_eq!(name_in(&seller_at(&state, 3)), name_in(&player("S3", 0, 0)));
     }

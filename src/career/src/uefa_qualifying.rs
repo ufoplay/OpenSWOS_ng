@@ -23,6 +23,7 @@ mod ties;
 use std::ops::Range;
 
 use openswos_common::{Shared, TeamFileNumber};
+use openswos_team_resource::PLAYERS_PER_TEAM;
 use thiserror::Error;
 
 use super::european_entries::NONE;
@@ -60,9 +61,6 @@ const CUP_WINNER: usize = TOP_PLACES;
 
 /// The last association rank with places (`rk > 55`: none).
 const LAST_RANK: usize = RANK_SLOTS - 1;
-
-/// The players a club's strength prices (its first 16).
-const PRICED_PLAYERS: usize = 16;
 
 /// The Mod's team word of our team number (`modId`: `file | ordinal << 8`), and back
 /// (`ourId`).
@@ -386,7 +384,7 @@ impl UefaQualifying {
     ) -> Club {
         let team = number(record);
         let players = MatchTeam::selected(record);
-        let strength = (0..PRICED_PLAYERS)
+        let strength = (0..PLAYERS_PER_TEAM)
             .map(|player| u32::from(players.price(player).cast_unsigned()))
             .sum();
         self.records[slot] = *record;
@@ -441,6 +439,7 @@ fn club_at(slot: usize) -> Club {
 mod tests {
     use openswos_common::TeamId;
     use openswos_common::TeamOrdinal;
+    use openswos_team_resource::layout::{player_at, team_at};
 
     use super::*;
     use openswos_competition::uefa_access::{MARK, Tie};
@@ -457,12 +456,6 @@ mod tests {
     /// A file of no UEFA association.
     const BRAZIL: u8 = 42;
 
-    /// A player record's price byte.
-    const PRICE: usize = 32;
-
-    /// The first player record's offset in a team's.
-    const FIRST_PLAYER: usize = RECORD_LEN - PLAYER_LEN * PRICED_PLAYERS;
-
     /// The team number of `file`'s `ordinal`.
     fn team(file: u8, ordinal: u8) -> u16 {
         u16::from_be_bytes([file, ordinal])
@@ -472,8 +465,8 @@ mod tests {
     fn record(number: u16, price: u8) -> [u8; RECORD_LEN] {
         let mut record = [0; RECORD_LEN];
         record[..2].copy_from_slice(&number.to_be_bytes());
-        for player in 0..PRICED_PLAYERS {
-            record[FIRST_PLAYER + player * PLAYER_LEN + PRICE] = price;
+        for player in 0..PLAYERS_PER_TEAM {
+            record[team_at::PLAYERS + player * PLAYER_LEN + player_at::PRICE] = price;
         }
         record
     }

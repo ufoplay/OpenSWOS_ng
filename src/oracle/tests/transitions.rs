@@ -19,7 +19,7 @@ use openswos_core::match_engine::match_setup::{
     start_penalties, starting_match,
 };
 use openswos_core::match_engine::portable::{Pointer, SpritesTableSlot};
-use openswos_core::match_engine::rules::{MatchRules, TeamControls};
+use openswos_core::match_engine::rules::{MatchRules, TeamPlayers};
 use openswos_core::match_engine::sprites::TEAM_PLAYERS;
 use openswos_core::match_engine::state::{MatchState, Shape};
 use openswos_game_style::{Amiga50Hz, Dos70Hz, GameStyle};
@@ -80,13 +80,13 @@ fn shoot_out() -> impl Strategy<Value = ShootOut> {
     )
 }
 
-fn controls() -> impl Strategy<Value = TeamControls> {
+fn controls() -> impl Strategy<Value = TeamPlayers> {
     (
         prop_oneof![0u16..=2, any::<u16>()],
         prop_oneof![0u16..=2, any::<u16>()],
         prop_oneof![Just(0u16), Just(0x00FFu16), any::<u16>()],
     )
-        .prop_map(|(player, coach, player_coaches)| TeamControls {
+        .prop_map(|(player, coach, player_coaches)| TeamPlayers {
             player,
             coach,
             player_coaches,

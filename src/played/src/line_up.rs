@@ -6,13 +6,8 @@
 //! games' rig, a live online match, a mod's match and the arcade mode take other branches (the
 //! platform's, out of scope).
 
-use openswos_match_engine::rules::TeamControls;
-
-/// A team file's controls: the computer's (`TEAM_COMPUTER`).
-const COMPUTER: u8 = 1;
-
-/// A team file's controls: a human coaching only (`TEAM_COACH`).
-const COACH: u8 = 3;
+use openswos_match_engine::rules::TeamPlayers;
+use openswos_team_resource::TeamControls;
 
 /// The players' bits a prompt offers: both, the first prompt's (`ShowPlayMatchMenu`'s `d0` 3).
 const BOTH_PLAYERS: u16 = 3;
@@ -93,7 +88,7 @@ pub enum Answer {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LineUp {
     /// Who plays each side (`_topTeamPlayerNo`, `_topTeamCoachNo`, `_pl1Coach`; the bottom's).
-    pub controls: [TeamControls; 2],
+    pub controls: [TeamPlayers; 2],
     /// Both sides humans' (`_twoPlayers`, set, never cleared).
     pub two_players: u16,
     /// Each side's tactics (`_pl1Tactics`, `_pl2Tactics`, the second prompt's side first when
@@ -114,13 +109,17 @@ pub struct LineUp {
 }
 
 /// Whether a side's file is the computer's.
-const fn computer(side: &Side) -> bool {
-    side.controls == COMPUTER
+fn computer(side: &Side) -> bool {
+    side.controls == TeamControls::Computer
 }
 
 /// A side's coach flag (`_pl1Coach`).
-const fn coach_flag(side: &Side) -> u16 {
-    if side.controls == COACH { COACHES } else { 0 }
+fn coach_flag(side: &Side) -> u16 {
+    if side.controls == TeamControls::Coach {
+        COACHES
+    } else {
+        0
+    }
 }
 
 /// The line-up of the game `call` (upstream `SetupPlayers`' own branch), each human's side asked
@@ -176,7 +175,7 @@ fn play(
         answer = player;
         line_up.coach_only = coach_only;
         if coach_only {
-            line_up.controls[0] = TeamControls::default();
+            line_up.controls[0] = TeamPlayers::default();
         }
         if !computer(first) && !call.watched {
             number(&mut line_up.controls[0], first, answer);
@@ -211,8 +210,8 @@ fn play(
 }
 
 /// A side's player or coach numbered `player` by its file's controls.
-fn number(controls: &mut TeamControls, side: &Side, player: u16) {
-    if side.controls == COACH {
+fn number(controls: &mut TeamPlayers, side: &Side, player: u16) {
+    if side.controls == TeamControls::Coach {
         controls.coach = player;
     } else {
         controls.player = player;
@@ -239,9 +238,6 @@ fn cancel(line_up: &mut LineUp, career_plays: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A human's side, playing and coaching.
-    const HUMAN: u8 = 2;
 
     /// A side of `controls`, its tactics `tactics`.
     fn side(controls: u8, tactics: u8) -> Side {
@@ -286,7 +282,10 @@ mod tests {
 
     #[test]
     fn two_humans_are_asked_in_turn_each_numbered() {
-        let call = call([side(HUMAN, 3), side(COACH, 0xFE)]);
+        let call = call([
+            side(TeamControls::PlayerCoach.into(), 3),
+            side(TeamControls::Coach.into(), 0xFE),
+        ]);
         let mut state = LineUp {
             ai_injury_subs: [true; 2],
             ..LineUp::default()
@@ -315,7 +314,10 @@ mod tests {
     fn the_computer_s_first_side_skips_the_first_prompt_both_the_computer_s_still_ask() {
         let mut state = LineUp::default();
         let (asked, _) = run(
-            &call([side(COMPUTER, 0), side(HUMAN, 0)]),
+            &call([
+                side(TeamControls::Computer.into(), 0),
+                side(TeamControls::PlayerCoach.into(), 0),
+            ]),
             &mut state,
             &[taken(2)],
         );
@@ -325,21 +327,28 @@ mod tests {
         assert_eq!(state.two_players, 0, "left as it was");
         let mut state = LineUp::default();
         let (both, _) = run(
-            &call([side(COMPUTER, 0), side(COMPUTER, 0)]),
+            &call([
+                side(TeamControls::Computer.into(), 0),
+                side(TeamControls::Computer.into(), 0),
+            ]),
             &mut state,
             &[taken(1)],
         );
         assert_eq!(both.len(), 1, "a match watched");
-        assert_eq!(state.controls, [TeamControls::default(); 2]);
+        assert_eq!(state.controls, [TeamPlayers::default(); 2]);
         assert_eq!(state.ai_injury_subs, [true; 2]);
     }
 
     #[test]
     fn a_managed_club_is_never_the_computer_s_to_substitute() {
-        let mut managed = side(COMPUTER, 0);
+        let mut managed = side(TeamControls::Computer.into(), 0);
         managed.managed = true;
         let mut state = LineUp::default();
-        run(&call([managed, side(COMPUTER, 0)]), &mut state, &[taken(1)]);
+        run(
+            &call([managed, side(TeamControls::Computer.into(), 0)]),
+            &mut state,
+            &[taken(1)],
+        );
         assert_eq!(state.ai_injury_subs, [false, true]);
     }
 
@@ -351,7 +360,10 @@ mod tests {
             coach_only: true,
         };
         let (asked, _) = run(
-            &call([side(HUMAN, 0), side(HUMAN, 0)]),
+            &call([
+                side(TeamControls::PlayerCoach.into(), 0),
+                side(TeamControls::PlayerCoach.into(), 0),
+            ]),
             &mut state,
             &[first],
         );
@@ -364,7 +376,10 @@ mod tests {
 
     #[test]
     fn a_watched_match_numbers_nobody_and_keeps_the_second_side_first() {
-        let mut watched = call([side(HUMAN, 4), side(HUMAN, 6)]);
+        let mut watched = call([
+            side(TeamControls::PlayerCoach.into(), 4),
+            side(TeamControls::PlayerCoach.into(), 6),
+        ]);
         watched.watched = true;
         let mut state = LineUp::default();
         run(&watched, &mut state, &[taken(1), taken(2)]);
@@ -375,12 +390,12 @@ mod tests {
 
     #[test]
     fn a_game_left_is_canceled_the_career_s_when_its_club_plays() {
-        let mut club = side(HUMAN, 0);
+        let mut club = side(TeamControls::PlayerCoach.into(), 0);
         club.career_club = true;
         let mut state = LineUp {
             controls: [
-                TeamControls::default(),
-                TeamControls {
+                TeamPlayers::default(),
+                TeamPlayers {
                     player: 2,
                     coach: 0,
                     player_coaches: 0,
@@ -389,14 +404,21 @@ mod tests {
             tactics: [7, 7],
             ..LineUp::default()
         };
-        let (_, remap) = run(&call([club, side(HUMAN, 0)]), &mut state, &[Answer::Left]);
+        let (_, remap) = run(
+            &call([club, side(TeamControls::PlayerCoach.into(), 0)]),
+            &mut state,
+            &[Answer::Left],
+        );
         assert!(state.exit && state.canceled && state.is_career);
         assert_eq!(state.controls[1].player, 2, "the second side not reached");
         assert_eq!(state.tactics, [7, 7], "no tactics set");
         assert!(!remap, "the career sets its players up");
         let mut state = LineUp::default();
         run(
-            &call([side(HUMAN, 0), side(HUMAN, 0)]),
+            &call([
+                side(TeamControls::PlayerCoach.into(), 0),
+                side(TeamControls::PlayerCoach.into(), 0),
+            ]),
             &mut state,
             &[taken(1), Answer::Left],
         );
@@ -406,9 +428,9 @@ mod tests {
 
     #[test]
     fn the_career_club_s_remap_is_made_again_when_it_does_not_set_up_its_players() {
-        let mut club = side(COMPUTER, 0);
+        let mut club = side(TeamControls::Computer.into(), 0);
         club.career_club = true;
-        let mut skipped = call([club, side(COMPUTER, 0)]);
+        let mut skipped = call([club, side(TeamControls::Computer.into(), 0)]);
         skipped.set_up_career = false;
         let mut state = LineUp::default();
         assert!(run(&skipped, &mut state, &[taken(1)]).1);

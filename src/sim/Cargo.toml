@@ -12,6 +12,7 @@ readme = "readme.md"
 [dependencies]
 openswos_common = { workspace = true }
 openswos_competition = { workspace = true }
+openswos_math = { workspace = true }
 openswos_rng = { workspace = true }
 openswos_tac_resource = { workspace = true }
 openswos_team_resource = { workspace = true }

@@ -12,7 +12,7 @@ use super::super::portable::TeamSide;
 use super::places::player;
 use super::{
     BENCH, Bench, BenchError, DOWN, FORMATION, LEFT, MARKING, NO_DIRECTION, OPPONENT, RIGHT,
-    SENDING_OFF, SUBSTITUTING, UP, info, side, word,
+    SENDING_OFF, SUBSTITUTING, UP, side, word,
 };
 
 /// The places of the eleven (a substitute's place is the bench's index plus 10).
@@ -199,8 +199,8 @@ impl Bench<'_> {
     /// team's bench, its game record.
     fn training_swap(&mut self) -> Result<(), BenchError> {
         let team = side(self.state.bench.bench_team)?;
-        let other = side(info(self.state, team).opponents_team)?;
-        let game = if info(self.state, other).team_number == 2 {
+        let other = side(self.state.teams.info(team).opponents_team)?;
+        let game = if self.state.teams.info(other).team_number == 2 {
             TeamSide::Bottom
         } else {
             TeamSide::Top
@@ -221,7 +221,7 @@ impl Bench<'_> {
     pub(super) fn ok_to_select(&self) -> Result<i16, BenchError> {
         let bench = &self.state.bench;
         let team = side(bench.bench_team)?;
-        let made = if info(self.state, team).team_number == 1 {
+        let made = if self.state.teams.info(team).team_number == 1 {
             bench.team1_num_subs
         } else {
             bench.team2_num_subs
@@ -284,7 +284,7 @@ impl Bench<'_> {
     /// The formation's menu (upstream `showFormationMenu`): its entry the team's tactics.
     pub(super) fn show_formation_menu(&mut self) -> Result<(), BenchError> {
         let team = side(self.state.bench.bench_team)?;
-        let tactics = info(self.state, team).tactics;
+        let tactics = self.state.teams.info(team).tactics;
         let bench = &mut self.state.bench;
         bench.subs_state = FORMATION;
         bench.subs_block_fire = 1;

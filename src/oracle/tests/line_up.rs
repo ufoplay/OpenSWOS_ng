@@ -6,7 +6,7 @@
 //! after alike.
 #![cfg(not(oracle_unavailable))]
 
-use openswos_core::match_engine::rules::TeamControls;
+use openswos_core::match_engine::rules::TeamPlayers;
 use openswos_core::played::line_up::{Answer, Call, LineUp, Prompt, Side, line_up};
 use openswos_oracle::Oracle;
 use openswos_oracle::line_up::{LineUpSetup, LineUpWords, MenuPrompt, MenuReply};
@@ -93,7 +93,7 @@ fn replies() -> impl Strategy<Value = Vec<MenuReply>> {
 
 /// Ours's line-up's globals as upstream's words.
 fn as_words(line_up: &LineUp) -> LineUpWords {
-    let controls = |side: TeamControls| (side.player, side.coach, side.player_coaches);
+    let controls = |side: TeamPlayers| (side.player, side.coach, side.player_coaches);
     LineUpWords {
         top: controls(line_up.controls[0]),
         bottom: controls(line_up.controls[1]),
@@ -110,7 +110,7 @@ fn as_words(line_up: &LineUp) -> LineUpWords {
 
 /// Upstream's words as ours's line-up's globals (the flags 0 or 1).
 fn of_words(words: &LineUpWords) -> LineUp {
-    let controls = |(player, coach, player_coaches)| TeamControls {
+    let controls = |(player, coach, player_coaches)| TeamPlayers {
         player,
         coach,
         player_coaches,

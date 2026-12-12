@@ -24,6 +24,7 @@
 //! `SquadExtras_TestRequests` its tests' hooks: not ported.
 
 use openswos_rng::Rng;
+use openswos_team_resource::layout::{player_at, team_at};
 
 use super::{Name, SquadsState, copy_name, name_field, same_name};
 use crate::params::CareerParams;
@@ -51,21 +52,6 @@ const FIRST_EXTRA: u16 = 16;
 
 /// The squad the club's players past its 16 join up to (`16 + SQX_MAX`).
 const SQUAD_MOST: u16 = 30;
-
-/// The offset of a team record's first player (`sizeof(TeamFile)`, `PF_OFF`).
-const FIRST_PLAYER: usize = 76;
-
-/// A player record's name (`playerName[23]`).
-const NAME_AT: std::ops::Range<usize> = 3..26;
-
-/// A player record's price step (`price`).
-const PRICE_AT: usize = 32;
-
-/// A player record's position and face (`positionAndFace`).
-const FACE_AT: usize = 26;
-
-/// A player record's form (`form`).
-const FORM_AT: usize = 37;
 
 /// A trialist's form byte (`PLAYER_FORM_TRIALIST`), a reserve's (`PLAYER_FORM_RESERVE`): their
 /// wage's share is decided before a club's own player past its 16 is looked for.
@@ -138,7 +124,9 @@ impl Block {
             }
         }
         for (at, player) in (0_u16..).zip(&self.players) {
-            if player[NAME_AT.start] == 0 || squads.b_team.holds(self.team, FIRST_EXTRA + at) {
+            if player[player_at::NAME_BYTES.start] == 0
+                || squads.b_team.holds(self.team, FIRST_EXTRA + at)
+            {
                 gone |= 1 << at;
             }
         }
@@ -154,7 +142,9 @@ impl Block {
 
 /// The name of the player record `player`.
 fn name_of(player: &[u8; PLAYER_LEN]) -> Name {
-    player[NAME_AT].try_into().expect("a name's bytes")
+    player[player_at::NAME_BYTES]
+        .try_into()
+        .expect("a name's bytes")
 }
 
 /// The clubs' players past their 16 a session keeps, and its departures' generation (upstream
@@ -332,7 +322,9 @@ impl<'a, X: TeamExtras> WorldSquads<'a, X> {
         let gone = block.gone;
         (0_u16..)
             .zip(&mut block.players)
-            .filter(|(at, player)| player[NAME_AT.start] != 0 && !(career && (gone >> at) & 1 != 0))
+            .filter(|(at, player)| {
+                player[player_at::NAME_BYTES.start] != 0 && !(career && (gone >> at) & 1 != 0)
+            })
             .zip(0_i32..)
             .find(|&(_, counted)| counted == n)
             .map(|((at, player), _)| (FIRST_EXTRA + at, player))
@@ -354,7 +346,7 @@ impl<'a, X: TeamExtras> WorldSquads<'a, X> {
         self.block(squads, team)
             .players
             .get_mut(at)
-            .filter(|player| player[NAME_AT.start] != 0)
+            .filter(|player| player[player_at::NAME_BYTES.start] != 0)
     }
 
     /// Team `team`'s player `index` (16..), named `name` (its field's bytes), gone from it
@@ -391,7 +383,7 @@ impl<'a, X: TeamExtras> WorldSquads<'a, X> {
     /// Whether the club's player `player` is one of its own past its 16 (`SquadExtras_IsOwnExtra`,
     /// by name): paid as a reserve.
     pub fn is_own_extra(&mut self, state: &CareerState, player: &[u8; PLAYER_LEN]) -> bool {
-        if !on(state) || player[NAME_AT.start] == 0 {
+        if !on(state) || player[player_at::NAME_BYTES.start] == 0 {
             return false;
         }
         self.own_index(state, &name_of(player)).is_some()
@@ -458,7 +450,7 @@ impl<X: TeamExtras> WorldSquad for WorldSquads<'_, X> {
         };
         let player = *player;
         let own_extra =
-            !SHARED_FORMS.contains(&player[FORM_AT]) && self.is_own_extra(state, &player);
+            !SHARED_FORMS.contains(&player[player_at::FORM]) && self.is_own_extra(state, &player);
         WageFacts {
             own_extra,
             match_call_up: state.world.squads.b_team.called_kind(&name_of(&player))
@@ -487,8 +479,8 @@ impl<X: TeamExtras> WorldSquad for WorldSquads<'_, X> {
 
     fn extra_player(&mut self, state: &CareerState, team: u16, pick: u16) -> Option<ExtraPlayer> {
         self.player(state, team, pick).map(|player| ExtraPlayer {
-            price: player[PRICE_AT],
-            position_and_face: player[FACE_AT],
+            price: player[player_at::PRICE],
+            position_and_face: player[player_at::POSITION_AND_FACE],
         })
     }
 
@@ -551,8 +543,8 @@ impl<X: TeamExtras> WorldSquad for WorldSquads<'_, X> {
             }
             let name = name_of(player);
             let taken = (0..PLAYERS).any(|record| {
-                let start = FIRST_PLAYER + record * PLAYER_LEN + NAME_AT.start;
-                let held: Name = state.club[start..start + NAME_AT.len()]
+                let start = team_at::PLAYERS + record * PLAYER_LEN + player_at::NAME_BYTES.start;
+                let held: Name = state.club[start..start + player_at::NAME_BYTES.len()]
                     .try_into()
                     .expect("a name's bytes");
                 same_name(&held, &name)
@@ -561,7 +553,7 @@ impl<X: TeamExtras> WorldSquad for WorldSquads<'_, X> {
                 continue;
             }
             let slot = state.scalars.career_num_players;
-            let start = FIRST_PLAYER + usize::from(slot) * PLAYER_LEN;
+            let start = team_at::PLAYERS + usize::from(slot) * PLAYER_LEN;
             state.club[start..start + PLAYER_LEN].copy_from_slice(player);
             if let Some(place) = state
                 .scalars
@@ -622,12 +614,10 @@ mod tests {
     use super::*;
     use crate::roster::tests::{CLUB, career, fixed};
     use crate::squads::{BTeamCall, BTeamCalls, Departed, DepartedPlayer, Replacements, UsedSquad};
+    use openswos_team_resource::Form;
 
     /// Another club of the world.
     const OTHER: u16 = 0x0A02;
-
-    /// A reserve's form byte.
-    const RESERVE: u8 = 0x9A;
 
     /// A world's players past the 16, counting its reads.
     #[derive(Default)]
@@ -653,9 +643,9 @@ mod tests {
     /// A player record named `name`, of price step `price`.
     fn player(name: &str, price: u8) -> [u8; PLAYER_LEN] {
         let mut record = [0; PLAYER_LEN];
-        record[NAME_AT][..name.len()].copy_from_slice(name.as_bytes());
-        record[PRICE_AT] = price;
-        record[FACE_AT] = price.wrapping_mul(2);
+        record[player_at::NAME_BYTES][..name.len()].copy_from_slice(name.as_bytes());
+        record[player_at::PRICE] = price;
+        record[player_at::POSITION_AND_FACE] = price.wrapping_mul(2);
         record
     }
 
@@ -694,7 +684,7 @@ mod tests {
         let mut state = career();
         state.scalars.career_num_players = 16;
         for slot in 0..CAREER_LINE_UP {
-            let start = FIRST_PLAYER + slot * PLAYER_LEN;
+            let start = team_at::PLAYERS + slot * PLAYER_LEN;
             state.club[start..start + PLAYER_LEN].copy_from_slice(&player(&format!("C{slot}"), 0));
         }
         state
@@ -802,7 +792,9 @@ mod tests {
             Some(&mut [0; PLAYER_LEN])
         );
         assert_eq!(
-            squads.get_player(&state, OTHER, 17).map(|p| p[PRICE_AT]),
+            squads
+                .get_player(&state, OTHER, 17)
+                .map(|p| p[player_at::PRICE]),
             Some(2)
         );
         assert_eq!(squads.nth(&state, OTHER, 0), Some(16));
@@ -936,12 +928,14 @@ mod tests {
         let mut cache = ExtrasCache::default();
         let state = state();
         let mut squads = WorldSquads::new(&files, &mut cache);
-        squads.extra_record(&state, OTHER, 16).expect("a record")[PRICE_AT] = 9;
+        squads.extra_record(&state, OTHER, 16).expect("a record")[player_at::PRICE] = 9;
         for ordinal in 3..=9 {
             squads.count(&state, u16::from_be_bytes([0x0A, ordinal]));
         }
         assert_eq!(
-            squads.player(&state, OTHER, 16).map(|p| p[PRICE_AT]),
+            squads
+                .player(&state, OTHER, 16)
+                .map(|p| p[player_at::PRICE]),
             Some(9),
             "kept"
         );
@@ -949,7 +943,9 @@ mod tests {
         squads.count(&state, 0x0A0A);
         assert_eq!(files.reads.get(), 9);
         assert_eq!(
-            squads.player(&state, OTHER, 16).map(|p| p[PRICE_AT]),
+            squads
+                .player(&state, OTHER, 16)
+                .map(|p| p[player_at::PRICE]),
             Some(1),
             "read again"
         );
@@ -1034,11 +1030,11 @@ mod tests {
         let mut cache = ExtrasCache::default();
         let mut state = state();
         let mut squads = WorldSquads::new(&files, &mut cache);
-        let start = FIRST_PLAYER + 20 * PLAYER_LEN;
+        let start = team_at::PLAYERS + 20 * PLAYER_LEN;
         state.club[start..start + PLAYER_LEN].copy_from_slice(&player("X3", 1));
         let mut reserve = player("X3", 1);
-        reserve[FORM_AT] = RESERVE;
-        let start = FIRST_PLAYER + 21 * PLAYER_LEN;
+        reserve[player_at::FORM] = i8::from(Form::Reserve).cast_unsigned();
+        let start = team_at::PLAYERS + 21 * PLAYER_LEN;
         state.club[start..start + PLAYER_LEN].copy_from_slice(&reserve);
         assert!(
             !squads.wage_facts(&state, 21).own_extra,
@@ -1100,7 +1096,7 @@ mod tests {
         let files = files();
         let mut cache = ExtrasCache::default();
         let mut state = state();
-        let start = FIRST_PLAYER + 20 * PLAYER_LEN;
+        let start = team_at::PLAYERS + 20 * PLAYER_LEN;
         state.club[start..start + PLAYER_LEN].copy_from_slice(&player("X0", 1));
         state.scalars.current_match_players.swap(2, 20);
         let mut squads = WorldSquads::new(&files, &mut cache);

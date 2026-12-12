@@ -3,6 +3,7 @@
 #![deny(clippy::indexing_slicing)]
 
 pub mod file;
+pub mod layout;
 pub mod looks;
 pub mod player;
 pub mod skill;
@@ -13,7 +14,8 @@ pub use looks::{Look, LookBits};
 pub use openswos_common::Nationality;
 pub use player::{
     Face, Form, FormLevel, GoalCounts, InvalidFace, InvalidPlayerFlags, NotAFormLevel,
-    PLAYER_NAME_LEN, PLAYER_RECORD_LEN, Player, PlayerFlags, PlayerRuntime, PriceId,
+    PLAYER_NAME_LEN, PLAYER_RECORD_LEN, POSITION_MASK, POSITION_SHIFT, Player, PlayerFlags,
+    PlayerRuntime, PriceId, position_of,
 };
 pub use skill::{InvalidSkill, InvalidSkillLevel, Skill, SkillLevel, Skills};
 pub use team::{

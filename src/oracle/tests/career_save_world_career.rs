@@ -15,8 +15,8 @@ use openswos_core::career::save::world_career::{
     load_squads, squad_extras, uefa_prizes, world_rules,
 };
 use openswos_core::career::squads::{
-    BTeamCall, BTeamCalls, CALL_UPS_MAX, Departed, DepartedPlayer, NAME_LEN, Name, Replacements,
-    SquadsState, UsedSquad,
+    BTeamCall, BTeamCalls, CALL_UPS_MAX, Departed, DepartedPlayer, Name, Replacements, SquadsState,
+    UsedSquad,
 };
 use openswos_core::career::world_money::{FairPlay, MoneyState, PrizeState, Switch};
 use openswos_core::sim::{KeeperDraws, ModRules};
@@ -26,6 +26,7 @@ use openswos_oracle::squad_extras::DepartedRaw;
 use openswos_oracle::world_career_save::WorldCareerParts;
 use openswos_oracle::world_finance::{FairPlayRaw, PrizeRaw};
 use openswos_save_json_resource::SaveString;
+use openswos_team_resource::PLAYER_NAME_LEN;
 use proptest::collection::vec;
 use proptest::prelude::*;
 
@@ -135,8 +136,8 @@ fn setup(money: &MoneyState, squads: &SquadsState, rules: u32, seed: u32) -> Wor
 
 /// A name: printable bytes, its last 0.
 fn name() -> impl Strategy<Value = Name> {
-    vec(0x20..=0x7Eu8, 0..NAME_LEN).prop_map(|bytes| {
-        let mut name = [0; NAME_LEN];
+    vec(0x20..=0x7Eu8, 0..PLAYER_NAME_LEN).prop_map(|bytes| {
+        let mut name = [0; PLAYER_NAME_LEN];
         name[..bytes.len()].copy_from_slice(&bytes);
         name
     })

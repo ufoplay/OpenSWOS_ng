@@ -8,12 +8,11 @@
 use thiserror::Error;
 
 use openswos_rng::Rng;
+use openswos_team_resource::{Form, PlayerFlags};
 
 use super::state::{CareerState, CareerStateError};
 use super::wages::{ClubWages, WageError};
-use openswos_sim::{
-    CAREER_LINE_UP, IN_FORM, MatchTeam, RESERVE, SimError, TRIALIST, form_after_match,
-};
+use openswos_sim::{CAREER_LINE_UP, MatchTeam, SimError, form_after_match};
 
 /// Why the form cannot change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -47,13 +46,13 @@ pub fn club_after_match(
     state.set_club(club)?;
     let looks = |club: &MatchTeam, slot: usize| {
         (
-            club.position_and_face(slot) & IN_FORM,
-            club.form(slot).cast_unsigned(),
+            club.position_and_face(slot) & PlayerFlags::IN_FORM.bits(),
+            Form::from(club.form(slot)),
         )
     };
     for slot in 0..CAREER_LINE_UP {
         let held = looks(&before, slot);
-        let on_trial = matches!(held, (0, TRIALIST | RESERVE));
+        let on_trial = matches!(held, (0, Form::Trialist | Form::Reserve));
         if on_trial && looks(club, slot) != held {
             wages.reckon(state, slot)?;
         }
@@ -91,16 +90,17 @@ mod tests {
     use crate::params::CareerParams;
     use crate::state::{Contests, Markets, SeasonTotals, Teams};
     use openswos_career_save_resource::CareerScalars;
-    use openswos_sim::{CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN};
+    use openswos_sim::{CAREER_RECORD_LEN, PLAYER_LEN};
+    use openswos_team_resource::layout::{player_at, team_at};
 
-    /// A player record's offsets: his position and face, his form.
-    const FACE: usize = 26;
+    /// A trialist's form byte.
+    const TRIALIST: u8 = 0x9B;
 
-    /// See [`FACE`].
-    const FORM: usize = 37;
+    /// A reserve's form byte.
+    const RESERVE: u8 = 0x9A;
 
-    /// The first record's offset.
-    const FIRST: usize = RECORD_LEN - PLAYER_LEN * 16;
+    /// The in-form flag.
+    const IN_FORM: u8 = 0x01;
 
     fn state() -> CareerState {
         let scalars = CareerScalars {
@@ -125,13 +125,16 @@ mod tests {
     }
 
     fn set(state: &mut CareerState, slot: usize, (face, form): (u8, u8)) {
-        state.club[FIRST + slot * PLAYER_LEN + FACE] = face;
-        state.club[FIRST + slot * PLAYER_LEN + FORM] = form;
+        state.club[team_at::PLAYERS + slot * PLAYER_LEN + player_at::POSITION_AND_FACE] = face;
+        state.club[team_at::PLAYERS + slot * PLAYER_LEN + player_at::FORM] = form;
     }
 
     fn form_of(state: &CareerState, slot: usize) -> (u8, u8) {
-        let at = FIRST + slot * PLAYER_LEN;
-        (state.club[at + FACE], state.club[at + FORM])
+        let at = team_at::PLAYERS + slot * PLAYER_LEN;
+        (
+            state.club[at + player_at::POSITION_AND_FACE],
+            state.club[at + player_at::FORM],
+        )
     }
 
     fn update(state: &mut CareerState, slot: usize, rng: &mut Rng) -> Result<(), FormError> {

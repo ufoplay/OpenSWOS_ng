@@ -15,12 +15,8 @@ use openswos_competition::league_phase;
 use openswos_competition::running::{RunningCompetition, STANDINGS_ROWS, StandingsRow};
 use openswos_competition::table::{Line, TableTeams};
 use openswos_competition::tournament::TournamentState;
-
-/// A team record's controls' offset (`teamControls`); a computer's controls.
-const CONTROLS_AT: usize = 4;
-
-/// See [`CONTROLS_AT`].
-pub(super) const COMPUTER: u8 = 1;
+use openswos_team_resource::TeamControls;
+use openswos_team_resource::layout::team_at;
 
 /// A team record's number's bytes (its first: `{country, ordinal}`).
 pub(super) const NUMBER_LEN: usize = 2;
@@ -92,7 +88,7 @@ pub(super) fn number_and_controls(team: &[u8]) -> Result<([u8; NUMBER_LEN], u8),
         .first_chunk::<NUMBER_LEN>()
         .copied()
         .ok_or(CalendarError::Past)?;
-    let controls = *team.get(CONTROLS_AT).ok_or(CalendarError::Past)?;
+    let controls = *team.get(team_at::CONTROLS).ok_or(CalendarError::Past)?;
     Ok((number, controls))
 }
 
@@ -215,8 +211,8 @@ pub fn record_bracket(
             if legs == SECOND_LEG {
                 std::mem::swap(&mut first, &mut second);
             }
-            let player = if first.1 == COMPUTER {
-                if second.1 == COMPUTER {
+            let player = if first.1 == TeamControls::Computer {
+                if second.1 == TeamControls::Computer {
                     continue;
                 }
                 PLAYER_SECOND
@@ -346,10 +342,10 @@ fn walk_league(
         let sides = [next.home(), next.away()].map(|row| competition.row(row).team);
         let first = number_and_controls(team_of(state, sides[0])?)?;
         let second = number_and_controls(team_of(state, sides[1])?)?;
-        if first.1 != COMPUTER || second.1 != COMPUTER {
+        if first.1 != TeamControls::Computer || second.1 != TeamControls::Computer {
             let marked = competition.play_each_team() != ONCE
                 || league_phase::showing(rules.phases, competition);
-            let player = if first.1 == COMPUTER {
+            let player = if first.1 == TeamControls::Computer {
                 PLAYER_SECOND
             } else {
                 PLAYER_FIRST
@@ -467,7 +463,7 @@ mod tests {
     fn record(ordinal: u8, controls: TeamControls) -> [u8; RECORD_LEN] {
         let mut record = [0; RECORD_LEN];
         record[1] = ordinal;
-        record[CONTROLS_AT] = controls as u8;
+        record[team_at::CONTROLS] = controls as u8;
         record
     }
 
@@ -490,7 +486,7 @@ mod tests {
             })
             .collect();
         state.scalars.num_selected_teams_inner = u16::from(count);
-        state.club[CONTROLS_AT] = TeamControls::PlayerCoach as u8;
+        state.club[team_at::CONTROLS] = TeamControls::PlayerCoach as u8;
         state.scalars.team_selection_key_cache = vec![0; KEY_CACHE_LEN];
         competition.set_comp_slot(slot);
         let mut buffer = SlotBuffer::from_image(&[0; SLOT_LEN]);

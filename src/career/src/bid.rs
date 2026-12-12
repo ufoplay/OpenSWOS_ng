@@ -13,7 +13,8 @@
 
 use thiserror::Error;
 
-use openswos_rng::{NothingSaved, Rng, SaveStackFull};
+use openswos_math::{PERCENT, low_word};
+use openswos_rng::{NothingSaved, Rng, SaveStackFull, scaled_word};
 
 use super::market::{List, MarketError, in_either, remaining_swap_slots, remove};
 use super::offers::{OfferError, snap, value_of};
@@ -30,9 +31,6 @@ const MOST_PLAYERS: u16 = 30;
 /// The chairman's message of a squad past its most (`_currentMessage` 2).
 pub const TOO_MANY_PLAYERS: u16 = 2;
 
-/// A draw's shift.
-const DRAW_SHIFT: u32 = 8;
-
 /// The month's reseed: 96 over a draw of 16 and one (`0x60 / (Rand2() × 16 >> 8 + 1)`).
 const MONTH_RESEED: (u16, u32) = (0x60, 0x10);
 
@@ -43,9 +41,6 @@ const OFFERED_SHARES: [(u32, u16); 2] = [(0x4B, 0x32), (0x32, 0x32)];
 /// The draws before the offered players' shares: the C's first reading's three and its second's
 /// one.
 const ABANDONED_DRAWS: usize = 4;
-
-/// A percent's whole.
-const PERCENT: u32 = 100;
 
 /// The club's level a club abroad asks more above: 140 percent of its average price.
 const LEVEL_SHARE: u32 = 0x8C;
@@ -213,7 +208,7 @@ fn weigh(
     );
     let kept = rng.rand2();
     let (most, draws) = MONTH_RESEED;
-    let divisor = (low_word(u32::from(rng.rand2()) * draws) >> DRAW_SHIFT) + 1;
+    let divisor = scaled_word(rng.rand2(), low_word(draws)) + 1;
     let month = u16::from(state.scalars.view_random_phase) % (most / divisor);
     rng.randomize2(month ^ kept, random_seed);
     let refused = swap.is_some()
@@ -243,7 +238,7 @@ fn weigh(
         let Some(player) = player else {
             break;
         };
-        let share = (low_word(u32::from(draw) * span) >> DRAW_SHIFT) + least;
+        let share = scaled_word(draw, low_word(span)) + least;
         let valued = low_word(
             u32::from(share) * u32::from(value_of(state, club, usize::from(player))?) / PERCENT,
         );
@@ -282,7 +277,7 @@ fn weigh(
         }
     };
     let (span, least) = ASKING[case];
-    let share = (low_word(u32::from(rng.rand2()) * span) >> DRAW_SHIFT) + least;
+    let share = scaled_word(rng.rand2(), low_word(span)) + least;
     let asking = low_word(u32::from(share) * u32::from(worth) / PERCENT);
     if total >= asking {
         return Ok(Verdict::Accepted);
@@ -293,7 +288,7 @@ fn weigh(
         return refusal(state, bid);
     }
     let (span, least) = COUNTER_SHARE;
-    let share = (low_word(u32::from(rng.rand2()) * span) >> DRAW_SHIFT) + least;
+    let share = scaled_word(rng.rand2(), low_word(span)) + least;
     let counter = snap_up(low_word(u32::from(share) * u32::from(asking) / PERCENT))?;
     Ok(Verdict::Countered(counter.wrapping_sub(total)))
 }
@@ -371,12 +366,6 @@ fn snap_up(value: u16) -> Result<u16, BidError> {
         .copied()
         .find(|&base| value <= base)
         .ok_or(OfferError::Value(value).into())
-}
-
-/// The low word of `value`.
-fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
 }
 
 #[cfg(test)]

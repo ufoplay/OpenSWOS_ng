@@ -8,6 +8,7 @@
 
 use openswos_career_save_resource::CareerScalars;
 use openswos_common::TeamFileNumber;
+use openswos_math::{PERCENT, THOUSAND};
 use openswos_world_rules_resource::{CupPrizes, Finance};
 
 use super::finances::{MOST_BALANCE, WorldMoney};
@@ -23,14 +24,8 @@ const WAGE_SHARE_TENTHS: u32 = 11;
 /// Tenths' divisor.
 const TENTHS: u32 = 10;
 
-/// The prizes are paid in whole thousands (upstream `/ 1000u * 1000u`).
-const THOUSAND: u32 = 1000;
-
 /// Half a thousand: the prizes' rounding (`+ 500u`).
 const HALF_THOUSAND: u32 = 500;
-
-/// A per cent's divisor (`FFP_LIMIT`'s).
-const PERCENT: i32 = 100;
 
 /// A rank of no association (upstream `assoc_rank`'s 255).
 const NO_RANK: u32 = 255;
@@ -306,9 +301,11 @@ impl WorldFinance<'_> {
     fn wages_limit(&self, fair_play: &FairPlay) -> i32 {
         let income = fair_play.last_income;
         let limit = self.finance.fair_play_limit;
-        (income / PERCENT)
+        (income / PERCENT.cast_signed())
             .wrapping_mul(limit)
-            .wrapping_add((income % PERCENT).wrapping_mul(limit) / PERCENT)
+            .wrapping_add(
+                (income % PERCENT.cast_signed()).wrapping_mul(limit) / PERCENT.cast_signed(),
+            )
     }
 
     /// The wage bill over financial fair play's limit (upstream `over_by`: above 0 over it).
@@ -1158,7 +1155,7 @@ mod tests {
         let bill = WEEKLY * i32::from(CHARGES);
         assert_eq!(state.world.money.wages_end, bill);
         let fine = money.season_start_after(&mut state);
-        let excess = bill - INCOME / PERCENT * LIMIT;
+        let excess = bill - INCOME / PERCENT.cast_signed() * LIMIT;
         let expected = excess / FINE_SHARE / FINE_ROUNDING * FINE_ROUNDING;
         assert_eq!(fine, Some(expected));
         assert_eq!(state.scalars.new_balance, -expected);

@@ -137,10 +137,7 @@ pub fn set_player_with_no_ball_destination(
 /// The slot of `team`'s tactics. Faithful to the original: read for every player, a
 /// goalkeeper's too.
 fn team_tactics(state: &MatchState, team: TeamSide) -> Result<Tactics, PositioningError> {
-    let held = match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    };
+    let held = state.teams.info(team);
     u8::try_from(held.tactics)
         .ok()
         .and_then(|code| Tactics::try_from(code).ok())

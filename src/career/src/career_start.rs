@@ -11,8 +11,11 @@ use thiserror::Error;
 
 use openswos_career_save_resource::SaveTactics;
 use openswos_common::Tactics;
-use openswos_rng::Rng;
+use openswos_math::{PERCENT, THOUSAND};
+use openswos_rng::{Rng, scaled};
 use openswos_tac_resource::TeamTactics;
+use openswos_team_resource::layout::team_at;
+use openswos_team_resource::{PlayerFlags, TeamControls};
 
 use super::european_entries::{EntrantsError, append_to_pool, in_pool, remove_from_pool};
 use super::pool::{PoolError, add_pool_player};
@@ -28,42 +31,11 @@ const NONE: u16 = u16::MAX;
 /// A game's first season's year (`_seasonPlaying` 96).
 pub(crate) const FIRST_YEAR: u8 = 96;
 
-/// A club's controls: the manager as its coach, as its player-coach (`teamControls` 2, 3).
-const COACH: u8 = 2;
-
-/// See [`COACH`].
-const PLAYER_COACH: u8 = 3;
-
-/// A team record's controls' offset, its line-up's (`playerNumbers[16]`), its players' first.
-const CONTROLS_AT: usize = 4;
-
-/// See [`CONTROLS_AT`].
-const LINE_UP_AT: usize = 60;
-
-/// See [`CONTROLS_AT`].
-const PLAYERS_AT: usize = 76;
-
 /// A team's file's players (`playerNumbers[16]`), a club's at its start.
 const FILE_PLAYERS: usize = 16;
 
-/// A player's flags cleared joining the pool: on loan (bit 1), in form (bit 0).
-const LOAN: u8 = 0x02;
-
-/// See [`LOAN`].
-const IN_FORM: u8 = 0x01;
-
-/// The funds' unit (thousands of pounds); the share's draw (`Rand2() × 25 >> 8`) and its least
-/// (80 to 104 percent).
-const THOUSAND: u32 = 1000;
-
 /// See [`THOUSAND`].
 const SHARE: (u32, u32) = (25, 80);
-
-/// A percent's whole.
-const PERCENT: u32 = 100;
-
-/// A draw's shift.
-const DRAW_SHIFT: u32 = 8;
 
 /// Why a career's club cannot be taken on as upstream's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -232,16 +204,16 @@ pub fn take_club<F: TeamFiles, W: WorldSquad>(
     *first = record;
     state.scalars.num_selected_teams_inner = 1;
     let controls = if state.scalars.coach_or_player != 0 {
-        COACH
+        TeamControls::PlayerCoach.into()
     } else {
-        PLAYER_COACH
+        TeamControls::Coach.into()
     };
-    state.club[CONTROLS_AT] = controls;
-    state.teams.selected[0][CONTROLS_AT] = controls;
+    state.club[team_at::CONTROLS] = controls;
+    state.teams.selected[0][team_at::CONTROLS] = controls;
     let held = team_pointer(state, reader, team)?;
     let line_up: [u8; FILE_PLAYERS] = state
         .held_record(held)
-        .ok_or(TeamFileError::NotInFile(team))?[LINE_UP_AT..LINE_UP_AT + FILE_PLAYERS]
+        .ok_or(TeamFileError::NotInFile(team))?[team_at::LINE_UP..team_at::LINE_UP + FILE_PLAYERS]
         .try_into()
         .expect("a line-up");
     let scalars = &mut state.scalars;
@@ -283,7 +255,7 @@ pub fn next_club<F: TeamFiles, W: WorldSquad>(
         |value: u32| u32::from(value.to_le_bytes()[0]) | u32::from(value.to_le_bytes()[1]) << 8;
     let thousands = low_word(funds / THOUSAND);
     let (range, least) = SHARE;
-    let share = ((u32::from(rng.rand2()) * range) >> DRAW_SHIFT) + least;
+    let share = scaled(rng.rand2(), range) + least;
     let adjusted = low_word(thousands * share / PERCENT);
     let balance = (adjusted * THOUSAND).cast_signed();
     take_club(state, (reader, world), (team, balance))
@@ -308,7 +280,7 @@ pub fn pool_from_club<W: WorldSquad>(
         .teams
         .selected
         .first()
-        .ok_or(CareerStartError::Past(0))?[LINE_UP_AT..LINE_UP_AT + FILE_PLAYERS]
+        .ok_or(CareerStartError::Past(0))?[team_at::LINE_UP..team_at::LINE_UP + FILE_PLAYERS]
         .try_into()
         .expect("a line-up");
     let mut temp: [u8; RECORD_LEN] = state.club[..RECORD_LEN].try_into().expect("a record");
@@ -319,7 +291,7 @@ pub fn pool_from_club<W: WorldSquad>(
         let source = player_bytes(&players, record)?;
         let offset = (i16::from(index.cast_signed()).cast_unsigned())
             .wrapping_mul(u16::try_from(PLAYER_LEN).expect("a player's bytes"));
-        let at = PLAYERS_AT + usize::from(offset);
+        let at = team_at::PLAYERS + usize::from(offset);
         temp.get_mut(at..at + PLAYER_LEN)
             .ok_or(CareerStartError::Past(at))?
             .copy_from_slice(&source);
@@ -340,7 +312,8 @@ pub fn pool_from_club<W: WorldSquad>(
         }
         players.set_position_and_face(
             record,
-            players.position_and_face(record) & !(LOAN | IN_FORM),
+            players.position_and_face(record)
+                & !(PlayerFlags::ON_LOAN.bits() | PlayerFlags::IN_FORM.bits()),
         );
         players.set_cards_injuries(record, 0);
         players.set_form(record, 0);
@@ -362,7 +335,7 @@ pub fn pool_from_club<W: WorldSquad>(
 
 /// The record bytes of `team`'s player of record `record`.
 fn player_bytes(team: &MatchTeam, record: usize) -> Result<[u8; PLAYER_LEN], CareerStartError> {
-    let at = PLAYERS_AT + record * PLAYER_LEN;
+    let at = team_at::PLAYERS + record * PLAYER_LEN;
     team.image()
         .get(at..at + PLAYER_LEN)
         .and_then(|bytes| bytes.try_into().ok())
@@ -480,7 +453,7 @@ pub(crate) mod tests {
                 record[0] = 3;
                 record[1] = ordinal;
                 record[25] = ordinal * 2;
-                for (place, byte) in record[LINE_UP_AT..LINE_UP_AT + FILE_PLAYERS]
+                for (place, byte) in record[team_at::LINE_UP..team_at::LINE_UP + FILE_PLAYERS]
                     .iter_mut()
                     .enumerate()
                 {
@@ -526,7 +499,7 @@ pub(crate) mod tests {
             (NONE, NONE)
         );
         assert_eq!(scalars.num_selected_teams_inner, 1);
-        assert_eq!(state.club[CONTROLS_AT], COACH);
+        assert_eq!(state.club[team_at::CONTROLS], TeamControls::PlayerCoach);
         assert_eq!(state.teams.selected[0][..2], [3, 1]);
         assert_eq!(
             state.club[25], 3,

@@ -66,10 +66,7 @@ fn info(
     state: &mut MatchState,
     team: TeamSide,
 ) -> &mut openswos_core::match_engine::records::TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
+    state.teams.info_mut(team)
 }
 
 /// A sprite's answer: its slot, -1 none.

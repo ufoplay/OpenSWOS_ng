@@ -9,6 +9,7 @@
 use super::play::{Club, place, tier};
 use crate::rules_library::generator::below;
 use crate::rules_library::table::{Row, Tables};
+use openswos_math::PERCENT;
 
 /// A tie's host: as listed (the first club), the better placed, drawn, neutral.
 pub(super) const HOST_LISTED: u8 = 0;
@@ -63,9 +64,6 @@ const OWN_WEIGHT: u32 = 2;
 const LEVEL_SINGLE: u32 = 22;
 /// See [`LEVEL_SINGLE`].
 const LEVEL_LEGS: u32 = 12;
-
-/// A percentage's whole.
-const PERCENT: u32 = 100;
 
 /// A series' games: best of three.
 const SERIES_GAMES: usize = 3;

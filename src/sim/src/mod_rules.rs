@@ -12,10 +12,12 @@
 //! gkinj.py, as upstream's world_rules.c ports them).
 
 use openswos_rng::{Generator, Rng};
+use openswos_team_resource::TeamControls;
+use openswos_team_resource::layout::status_bits;
 use openswos_world_rules_resource::RuleSettings;
 
 use super::countdown::count_down_open;
-use super::status::{COMPUTER, ComputerStatuses, GameType, STATUS_BUCKET};
+use super::status::{ComputerStatuses, GameType};
 use super::team::MatchTeam;
 use super::value::{SimError, StatusRules, unavailable};
 
@@ -144,7 +146,7 @@ fn out_at(team: &MatchTeam, place: usize, mode: i16) -> bool {
 /// computer's, or `rules` keeping neither status. Its order before, to put back after the
 /// match ([`restore_order`]).
 pub fn field_available(team: &mut MatchTeam, mode: i16, rules: &ModRules) -> Option<HeldOrder> {
-    if team.controls() != COMPUTER || !rules.computer_any() {
+    if team.controls() != TeamControls::Computer || !rules.computer_any() {
         return None;
     }
     let held = HeldOrder(std::array::from_fn(|place| team.player_number(place)));
@@ -232,7 +234,7 @@ pub fn keeper_injury(status: u8, computer: bool, roll: &mut KeeperRoll<'_>) -> u
     if computer && (!roll.rules.cpu_injuries || roll.game == GameType::NoCompetition) {
         return status;
     }
-    if status & STATUS_BUCKET != 0 {
+    if status & status_bits::BUCKET != 0 {
         return status;
     }
     if !roll.draws.next(roll.rng).is_multiple_of(KEEPER_ODDS) {
@@ -243,7 +245,7 @@ pub fn keeper_injury(status: u8, computer: bool, roll: &mut KeeperRoll<'_>) -> u
     } else {
         OUT_ONE
     };
-    (status & !STATUS_BUCKET) | out
+    (status & !status_bits::BUCKET) | out
 }
 
 /// `team`'s first-choice keeper after a simulated result (upstream `WorldRules_GkAfterSim`):
@@ -260,7 +262,7 @@ pub fn keeper_after_sim(team: &mut MatchTeam, training: bool, roll: &mut KeeperR
     else {
         return;
     };
-    let computer = team.controls() == COMPUTER;
+    let computer = team.controls() == TeamControls::Computer;
     let status = keeper_injury(team.cards_injuries(slot), computer, roll);
     team.set_cards_injuries(slot, status);
 }
@@ -283,7 +285,7 @@ pub fn computer_day(
     }
     for team in selected
         .iter_mut()
-        .filter(|team| team.controls() == COMPUTER)
+        .filter(|team| team.controls() == TeamControls::Computer)
     {
         count_down_open(team, status, rng)?;
     }
@@ -334,7 +336,7 @@ mod tests {
     /// twelfth players keepers.
     fn team() -> MatchTeam {
         let mut team = MatchTeam::selected(&[0; RECORD_LEN]);
-        team.set_controls(COMPUTER);
+        team.set_controls(TeamControls::Computer.into());
         for place in 0..LINE_UP_PLACES {
             team.set_player_number(place, u8::try_from(place).expect("a place"));
             team.set_position_and_face(place, DEFENDER);

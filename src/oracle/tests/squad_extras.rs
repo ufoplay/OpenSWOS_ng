@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::roster::WorldSquad;
 use openswos_core::career::squads::{
-    BTeamCall, BTeamCalls, Departed, DepartedPlayer, ExtrasCache, NAME_LEN, Replacements,
-    TeamExtras, UsedSquad, WorldSquads,
+    BTeamCall, BTeamCalls, Departed, DepartedPlayer, ExtrasCache, Replacements, TeamExtras,
+    UsedSquad, WorldSquads,
 };
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::sim::{CAREER_RECORD_LEN, PLAYER_LEN};
@@ -22,6 +22,7 @@ use openswos_oracle::squad_extras::{
     DepartedRaw, PLACES, SquadAnswer, SquadCareer, SquadOp, SquadSetup,
 };
 use openswos_rng::{Generator, Rng};
+use openswos_team_resource::PLAYER_NAME_LEN;
 use proptest::prelude::*;
 
 /// The career club.
@@ -72,8 +73,8 @@ impl TeamExtras for Files {
 }
 
 /// A name's field.
-fn name_field(index: usize) -> [u8; NAME_LEN] {
-    let mut field = [0; NAME_LEN];
+fn name_field(index: usize) -> [u8; PLAYER_NAME_LEN] {
+    let mut field = [0; PLAYER_NAME_LEN];
     let text = NAMES[index % NAMES.len()].as_bytes();
     field[..text.len()].copy_from_slice(text);
     field
@@ -109,7 +110,7 @@ fn index() -> impl Strategy<Value = u16> {
 }
 
 /// A departed list's entry.
-fn departed_entry() -> impl Strategy<Value = (u16, u8, [u8; NAME_LEN])> {
+fn departed_entry() -> impl Strategy<Value = (u16, u8, [u8; PLAYER_NAME_LEN])> {
     (
         (0..CLUBS).prop_map(|at| CLUB + at),
         12_u8..32,
@@ -259,7 +260,7 @@ fn state_of(career: &SquadCareer, departed: &DepartedRaw, setup: &SquadSetup) ->
                 kind: 0,
                 index: u8::try_from(index).expect("a place"),
                 team,
-                name: [0; NAME_LEN],
+                name: [0; PLAYER_NAME_LEN],
             })
             .collect(),
     );

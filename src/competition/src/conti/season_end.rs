@@ -2,6 +2,7 @@
 //! `ct_contest_id`, `ct_begin`, `ct_country`, `ct_go`): each country's final table and records
 //! into the engine's tables, then the next edition of every cup for the career club.
 
+use openswos_team_resource::layout::{player_at, team_at};
 use openswos_world_rules_resource::ContinentalCups;
 
 use super::edition::ranking_points;
@@ -12,12 +13,6 @@ use openswos_team_resource::{
 
 /// The records of a country's top division the season end gives, its first (`9`).
 pub const TOP_RECORDS: usize = 9;
-
-/// A record's first player's byte (`76`: the players fill its end).
-const PLAYERS_AT: usize = RECORD_LEN - PLAYER_LEN * PLAYERS;
-
-/// A player's price id's byte in his record (`32`).
-const PRICE_AT: usize = 32;
 
 /// No team word (`0xFFFF`).
 const NO_WORD: u16 = 0xFFFF;
@@ -39,7 +34,7 @@ const BELOW_SCALE: u32 = 16;
 #[must_use]
 pub fn record_strength(record: &[u8; RECORD_LEN]) -> u32 {
     (0..PLAYERS)
-        .map(|player| u32::from(record[PLAYERS_AT + PLAYER_LEN * player + PRICE_AT]))
+        .map(|player| u32::from(record[team_at::PLAYERS + PLAYER_LEN * player + player_at::PRICE]))
         .sum()
 }
 
@@ -224,7 +219,7 @@ mod tests {
         let mut record = [0; RECORD_LEN];
         record[..2].copy_from_slice(&word.to_le_bytes());
         for player in 0..PLAYERS {
-            record[PLAYERS_AT + PLAYER_LEN * player + PRICE_AT] = price;
+            record[team_at::PLAYERS + PLAYER_LEN * player + player_at::PRICE] = price;
         }
         record
     }
@@ -255,9 +250,9 @@ mod tests {
     #[test]
     fn a_record_s_strength_sums_its_players_price_ids() {
         let mut record = record_of(1, 3);
-        record[PLAYERS_AT + PRICE_AT] = 10;
+        record[team_at::PLAYERS + player_at::PRICE] = 10;
         assert_eq!(record_strength(&record), 15 * 3 + 10);
-        assert_eq!(PLAYERS_AT, 76);
+        assert_eq!(team_at::PLAYERS, 76);
     }
 
     #[test]

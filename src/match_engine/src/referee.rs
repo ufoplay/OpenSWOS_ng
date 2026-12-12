@@ -469,10 +469,7 @@ pub fn update_booked_player_number_sprite(
             let Pointer::To(team) = state.unregistered.last_team_booked else {
                 return Err(RefereeError::NoBooked);
             };
-            let info = match team {
-                TeamSide::Top => &state.teams.top_team_data,
-                TeamSide::Bottom => &state.teams.bottom_team_data,
-            };
+            let info = state.teams.info(team);
             let game = match info.in_game_team {
                 Pointer::To(TeamSide::Top) => &state.teams.top_team_in_game,
                 Pointer::To(TeamSide::Bottom) => &state.teams.bottom_team_in_game,

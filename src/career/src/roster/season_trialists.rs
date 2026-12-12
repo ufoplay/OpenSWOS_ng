@@ -6,11 +6,10 @@
 //! outfield players past the starters its substitutes.
 
 use openswos_rng::Rng;
+use openswos_team_resource::layout::team_at;
+use openswos_team_resource::{Form, POSITION_SHIFT};
 
-use super::{
-    RESERVE, Roster, RosterError, STARTERS, TRIALIST, WorldSquad, add_trial_player_at, checked,
-    ordered,
-};
+use super::{Roster, RosterError, STARTERS, WorldSquad, add_trial_player_at, checked, ordered};
 use crate::state::CareerState;
 use crate::wages::update_wage;
 use openswos_sim::CAREER_LINE_UP;
@@ -23,12 +22,6 @@ const RESERVE_DRAW: u16 = 0x99;
 
 /// The training match's substitutes' places: the first, the second (`[11]`, `[12]`).
 const SUBSTITUTES: (usize, usize) = (STARTERS, STARTERS + 1);
-
-/// A team record's tactics' offset (`TeamFile.tactics`).
-const TACTICS_AT: usize = 24;
-
-/// The position bits' shift (`PF_POSITION_SHIFT`): 0 the goalkeeper.
-const POSITION_SHIFT: u8 = 5;
 
 /// No candidate yet (a price of `0xFF`).
 const NONE: i8 = -1;
@@ -78,7 +71,7 @@ pub fn try_add_trial_player_at<W: WorldSquad>(
     let slot = add_trial_player_at(&mut next, roster, position, rng)?;
     if rng.rand2() >= RESERVE_DRAW {
         let mut team = next.club_players()?;
-        team.set_form(slot, RESERVE.cast_signed());
+        team.set_form(slot, Form::Reserve.into());
         next.set_club_players(&team)?;
         let players = usize::from(next.scalars.career_num_players);
         let record = usize::from(next.scalars.training_match_saved_players[players - 1]);
@@ -100,7 +93,7 @@ pub fn try_add_trial_player_at<W: WorldSquad>(
 pub fn use_match_team(state: &mut CareerState) -> Result<(), RosterError> {
     let mut next = state.clone();
     save_team_selection(&mut next)?;
-    next.teams.current[TACTICS_AT] = next.club[TACTICS_AT];
+    next.teams.current[team_at::TACTICS] = next.club[team_at::TACTICS];
     let [first, second] = best_substitutes(&next)?;
     let saved = &mut next.scalars.training_match_saved_players;
     for ((price, place), substitute) in [first, second]
@@ -190,7 +183,7 @@ fn best_substitutes(state: &CareerState) -> Result<[(i8, usize); 2], RosterError
 /// Faithful to the original: the prices are signed, so with none yet a player whose price is
 /// below zero is never better.
 fn better((form, price): (u8, i8), best_form: u8, best: i8) -> bool {
-    let trial = |form: u8| form == TRIALIST || form == RESERVE;
+    let trial = |form: u8| Form::from(form.cast_signed()).on_trial();
     if best >= 0 && trial(form) != trial(best_form) {
         return !trial(form);
     }
@@ -203,6 +196,12 @@ mod tests {
     use crate::params::CareerParams;
     use crate::roster::NoWorldSquad;
     use crate::roster::tests::{career, numbering};
+
+    /// A trialist's form byte.
+    const TRIALIST: u8 = 0x9B;
+
+    /// A reserve's form byte.
+    const RESERVE: u8 = 0x9A;
 
     /// A plain player's form.
     const PLAIN: u8 = 0;
@@ -277,7 +276,7 @@ mod tests {
     #[test]
     fn the_match_team_is_saved_and_its_substitutes_swapped() {
         let mut state = club_of(18, &[(15, 20, PLAIN), (16, 10, PLAIN)]);
-        state.club[TACTICS_AT] = 4;
+        state.club[team_at::TACTICS] = 4;
         state.scalars.sel_team_selected_player_position = 7;
         let line_up = state.scalars.current_match_players.clone();
         use_match_team(&mut state).expect("the match team");
@@ -288,7 +287,8 @@ mod tests {
         assert_eq!(saved[16], line_up[12]);
         assert_eq!(state.scalars.training_match_saved_tactics[0], 4);
         assert_eq!(
-            state.teams.current[TACTICS_AT], 4,
+            state.teams.current[team_at::TACTICS],
+            4,
             "the menus' team's tactics"
         );
         assert_eq!(state.scalars.training_match_saved_player_pos, 7);

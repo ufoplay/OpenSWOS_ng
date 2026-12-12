@@ -5,7 +5,7 @@
 //! strengths. The career club's results are lines of the season's record, frozen (the career
 //! keeps them, `career::season_extra`).
 
-use openswos_rng::Rng;
+use openswos_rng::{Rng, scaled};
 use openswos_world_rules_resource::{Club, FirstSeasonCup as FirstSeasonCupData};
 
 use crate::slot_cup::{SlotCup, SlotTie};
@@ -21,10 +21,6 @@ const WON: i8 = 1;
 
 /// The career club's line's result code for a round lost (upstream `decided`'s -100).
 const LOST: i8 = -100;
-
-/// The draw deciding a tie by strength: `Rand`'s 0 to 255 times the two strengths, shifted down
-/// by 8 bits, against the first's.
-const DRAW_SHIFT: u32 = 8;
 
 /// The country before the record's name: none (`teamNumber` -1).
 const NO_COUNTRY: i8 = -1;
@@ -154,8 +150,7 @@ impl FirstSeasonCup<'_> {
                     .then(|| self.build(state, round, (a, b), week.wrapping_add(1)));
             }
             let (strength_a, strength_b) = (self.strength(a), self.strength(b));
-            let draw = u32::from(rng.rand()).wrapping_mul(strength_a.wrapping_add(strength_b))
-                >> DRAW_SHIFT;
+            let draw = scaled(rng.rand(), strength_a.wrapping_add(strength_b));
             let winner = if draw < strength_a { a } else { b };
             self.decided(state, round, (a, b, winner), career.club, lines);
         }
@@ -418,7 +413,7 @@ pub(crate) mod tests {
         let mut rng = Rng::default();
         rng.primary = generator;
         let mut expected = generator;
-        let draw = (u32::from(expected.next_value()) * (70 + 70)) >> DRAW_SHIFT;
+        let draw = scaled(expected.next_value(), 70 + 70);
         cup.step(&mut state, &career(9), 10, (&mut rng, &mut Vec::new()));
         let winner = if draw < 70 { club(5) } else { club(3) };
         assert_eq!(state.winners[1], word(winner));

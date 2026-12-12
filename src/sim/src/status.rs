@@ -7,20 +7,14 @@
 //! the SWOS 96/97 Mod's rules open them in another world). A friendly club's long bench
 //! (`LongBench_FrOrder`, `SquadExtras_BenchRecord`) joins with its component (M5 #9).
 
+use openswos_common::Position;
 use openswos_rng::Rng;
+use openswos_team_resource::TeamControls;
+use openswos_team_resource::layout::status_bits;
 
 use super::tables::STATUS_BUCKET_ODDS;
 use super::team::{CAREER_LINE_UP, MatchTeam, PLAYERS};
 use super::value::{SimError, StatusRules, unavailable};
-
-/// The controls of a team the computer plays (`TEAM_COMPUTER`).
-pub(super) const COMPUTER: u8 = 1;
-
-/// The goalkeeper's position.
-const GOALKEEPER: u8 = 0;
-
-/// How far a player's position is shifted in `positionAndFace`.
-const POSITION_SHIFT: u8 = 5;
 
 /// The mode in which both a player's cards and his injuries keep him out.
 const BOTH: i16 = -1;
@@ -49,12 +43,6 @@ const RED_CARD_DRAW: u16 = 0x1D;
 /// A red card's cards bits.
 pub(super) const RED_CARD: u8 = 2;
 
-/// A player's cards (`cardsInjuries` bits 1-0).
-pub(super) const CARD_BITS: u8 = 0x03;
-
-/// A player's injuries (bits 4-2).
-pub(super) const INJURY_BITS: u8 = 0x1C;
-
 /// A minor injury, which keeps no player out.
 const MINOR_INJURY: u8 = 0x04;
 
@@ -78,9 +66,6 @@ const BUCKET_DRAW: u16 = 0x3F;
 
 /// The minor status bucket, the first.
 pub(super) const MINOR_BUCKET: u8 = 0x20;
-
-/// A player's status bucket (`cardsInjuries` bits 7-5).
-pub(super) const STATUS_BUCKET: u8 = 0xE0;
 
 /// A player's cards and injuries (bits 4-0).
 pub(super) const CARDS_AND_INJURIES: u8 = 0x1F;
@@ -145,11 +130,6 @@ pub struct Availability {
 /// The first substitute's line-up place (the twelfth: upstream's walk's end, 11).
 const FIRST_SUBSTITUTE: u16 = 11;
 
-/// A player's position (`positionAndFace` bits 7-5).
-fn role(position_and_face: u8) -> u8 {
-    position_and_face >> POSITION_SHIFT
-}
-
 /// The record line-up place `place` fields, checked within the team's records.
 pub(super) fn place_slot(team: &MatchTeam, place: usize) -> Result<usize, SimError> {
     let slot = team
@@ -210,7 +190,7 @@ pub fn available_keepers(team: &MatchTeam, rules: &StatusRules) -> Result<Availa
     let (mut out, mut available): (u16, u16) = (0, 0);
     for place in (0..walked(squad(team))).rev() {
         let slot = place_slot(team, place)?;
-        if role(team.position_and_face(slot)) != GOALKEEPER {
+        if team.position(slot) != Position::Goalkeeper {
             continue;
         }
         if unavailable(team.cards_injuries(slot), rules) {
@@ -231,7 +211,7 @@ pub fn available_keepers(team: &MatchTeam, rules: &StatusRules) -> Result<Availa
 pub fn keepers(team: &MatchTeam, places: u16) -> Result<u16, SimError> {
     let mut count: u16 = 0;
     for place in (0..walked(places)).rev() {
-        if role(team.position_and_face(place_slot(team, place)?)) == GOALKEEPER {
+        if team.position(place_slot(team, place)?) == Position::Goalkeeper {
             count += 1;
         }
     }
@@ -252,7 +232,7 @@ pub fn substitute_keepers(team: &MatchTeam, extra: u16) -> Result<u16, SimError>
         .wrapping_add((FIRST_SUBSTITUTE - 1).cast_signed());
     let mut count: u16 = 0;
     for place in (usize::from(FIRST_SUBSTITUTE)..=usize::try_from(last).unwrap_or_default()).rev() {
-        if role(team.position_and_face(place_slot(team, place)?)) == GOALKEEPER {
+        if team.position(place_slot(team, place)?) == Position::Goalkeeper {
             count += 1;
         }
     }
@@ -269,7 +249,7 @@ pub fn available_starters(team: &MatchTeam, rules: &StatusRules) -> Result<Avail
     let (mut out, mut available): (u16, u16) = (0, 0);
     for place in (0..walked(squad(team))).rev() {
         let slot = place_slot(team, place)?;
-        if role(team.position_and_face(slot)) == GOALKEEPER {
+        if team.position(slot) == Position::Goalkeeper {
             continue;
         }
         if unavailable(team.cards_injuries(slot), rules) {
@@ -312,7 +292,7 @@ fn computer_kept(
     draws: impl FnOnce(&mut MatchTeam) -> Result<(), SimError>,
 ) -> Result<(), SimError> {
     let mut kept: u8 = 0;
-    if team.controls() == COMPUTER {
+    if team.controls() == TeamControls::Computer {
         if !rules.computer.cards && !rules.computer.injuries {
             return Ok(());
         }
@@ -320,7 +300,7 @@ fn computer_kept(
             kept |= CARDS_AND_INJURIES;
         }
         if !rules.computer.injuries {
-            kept |= STATUS_BUCKET;
+            kept |= status_bits::BUCKET;
         }
     }
     let was: Vec<u8> = (0..PLAYERS).map(|slot| team.cards_injuries(slot)).collect();
@@ -413,14 +393,12 @@ fn card_draws(
         }
         let slot = record(team, slot)?;
         let status = team.cards_injuries(slot);
-        let (mut injury, mut cards) = (status & INJURY_BITS, status & CARD_BITS);
+        let (mut injury, mut cards) = (status & status_bits::INJURY, status & status_bits::CARDS);
         let odds = if place == 0 { KEEPER_ODDS } else { PLAYER_ODDS };
         if draw >= odds {
             continue;
         }
-        if role(team.position_and_face(slot)) == GOALKEEPER
-            && available_keepers(team, &both)?.out != 0
-        {
+        if team.position(slot) == Position::Goalkeeper && available_keepers(team, &both)?.out != 0 {
             continue;
         }
         let pick = rng.rand2() & STATUS_DRAW;
@@ -450,8 +428,11 @@ fn card_draws(
             };
             injury = if statuses_apply { worse } else { INJURED };
         }
-        let status = (status & !INJURY_BITS) | (injury & INJURY_BITS);
-        team.set_cards_injuries(slot, (status & !CARD_BITS) | (cards & CARD_BITS));
+        let status = (status & !status_bits::INJURY) | (injury & status_bits::INJURY);
+        team.set_cards_injuries(
+            slot,
+            (status & !status_bits::CARDS) | (cards & status_bits::CARDS),
+        );
         budget = budget.wrapping_sub(1);
         if budget == 0 {
             return Ok(());
@@ -511,13 +492,11 @@ fn bucket_draws(
         if place == 0 && draw >= KEEPER_ODDS {
             continue;
         }
-        if role(team.position_and_face(slot)) == GOALKEEPER
-            && available_keepers(team, &both)?.out != 0
-        {
+        if team.position(slot) == Position::Goalkeeper && available_keepers(team, &both)?.out != 0 {
             continue;
         }
         let status = team.cards_injuries(slot);
-        let odds = match status & STATUS_BUCKET {
+        let odds = match status & status_bits::BUCKET {
             0 => NEW_BUCKET_ODDS,
             MINOR_BUCKET => MINOR_BUCKET_ODDS,
             _ => continue,
@@ -538,7 +517,7 @@ fn bucket_draws(
         let [bucket, _] = bucket.to_le_bytes();
         team.set_cards_injuries(
             slot,
-            (status & CARDS_AND_INJURIES) | (bucket & STATUS_BUCKET),
+            (status & CARDS_AND_INJURIES) | (bucket & status_bits::BUCKET),
         );
         budget -= 1;
         if budget == 0 {
@@ -670,7 +649,7 @@ mod tests {
     fn a_computer_club_keeps_only_the_kinds_its_world_opens() {
         let mut rng = Rng::default();
         rng.fixed = Some(0);
-        let mut team = team(COMPUTER);
+        let mut team = team(TeamControls::Computer.into());
         status_buckets(&mut team, None, &RULES, &mut rng).expect("none drawn");
         assert!((0..PLAYERS).all(|slot| team.cards_injuries(slot) == 0));
         let cards_only = SimRules {

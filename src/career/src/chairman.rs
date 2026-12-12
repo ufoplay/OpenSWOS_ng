@@ -7,7 +7,8 @@
 
 use thiserror::Error;
 
-use openswos_rng::Rng;
+use openswos_math::{PERCENT, low_half};
+use openswos_rng::{Rng, scaled};
 
 use super::finances::clear_overdraft_if_recovered;
 use super::job_offers::generate::TestNationalJob;
@@ -159,17 +160,11 @@ const NOT_RENEWED: [u16; 3] = [0x20, 0x55, 0xAA];
 /// A cooldown's draw (`Rand2() × 5 >> 8`) and its least (4 to 8 matches).
 const COOLDOWN: (u32, u16) = (5, 4);
 
-/// A draw's shift.
-const DRAW_SHIFT: u32 = 8;
-
 /// A tournament's type (`competitionType`): its league's warnings always apply.
 const TOURNAMENT: i16 = 2;
 
 /// How far below the expected rank a club is warned, in percent of its league's teams.
 const WARNED_BELOW: i32 = -25;
-
-/// A percent's whole.
-const PERCENT: i32 = 100;
 
 /// The warning state from which the countdown to the sack runs.
 const COUNTDOWN: u16 = 3;
@@ -208,7 +203,7 @@ fn slot(bytes: &[u8]) -> Result<SlotBuffer, ChairmanError> {
 /// A warning's cooldown, drawn from the second generator: 4 to 8 matches.
 fn cooldown(rng: &mut Rng) -> u16 {
     let (range, least) = COOLDOWN;
-    let [low, high, _, _] = ((u32::from(rng.rand2()) * range) >> DRAW_SHIFT).to_le_bytes();
+    let [low, high, _, _] = (scaled(rng.rand2(), range)).to_le_bytes();
     u16::from_le_bytes([low, high]) + least
 }
 
@@ -317,7 +312,7 @@ pub fn warnings_after_match(
             if teams == 0 {
                 return Err(ChairmanError::Teams);
             }
-            if i32::from(lead) * PERCENT / i32::from(teams) > WARNED_BELOW {
+            if i32::from(lead) * PERCENT.cast_signed() / i32::from(teams) > WARNED_BELOW {
                 Below::Clear
             } else {
                 Below::Warned
@@ -492,12 +487,6 @@ fn overdraft_warning(
             Some(ChairmanMessage::YoureSacked)
         }
     }
-}
-
-/// The low half of `value`, signed.
-fn low_half(value: i32) -> i16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    i16::from_le_bytes([low, high])
 }
 
 #[cfg(test)]

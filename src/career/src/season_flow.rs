@@ -12,6 +12,8 @@ use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_rng::Rng;
+use openswos_team_resource::TeamControls;
+use openswos_team_resource::layout::team_at;
 
 use super::auto_advance::Show;
 use super::board::{BoardError, push_confidence_history, update_confidence_score};
@@ -37,12 +39,6 @@ use openswos_competition::tournament::TournamentState;
 
 /// No club (`_selTeamNumber` `0xFFFF`).
 const NONE: u16 = u16::MAX;
-
-/// A team record's controls' offset (`teamControls`), the computer's.
-const CONTROLS_AT: usize = 4;
-
-/// See [`CONTROLS_AT`].
-const COMPUTER: u8 = 1;
 
 /// The job offers' waves of the params' (`job_offer_waves`): the original's one or two a match
 /// (any but this).
@@ -318,9 +314,9 @@ where
     if state.scalars.is_national_selector != 0 {
         return handle_retirement(state, world, play, rng);
     }
-    let (club, controls) = (state.scalars.sel_team_number, state.club[CONTROLS_AT]);
+    let (club, controls) = (state.scalars.sel_team_number, state.club[team_at::CONTROLS]);
     state.scalars.sel_team_number = NONE;
-    state.club[CONTROLS_AT] = COMPUTER;
+    state.club[team_at::CONTROLS] = TeamControls::Computer.into();
     let Loaded { in_play, cups } = *world.loaded;
     let slots = [
         (CareerSlot::Primary, true),
@@ -340,7 +336,7 @@ where
             rng,
         )?;
     }
-    state.club[CONTROLS_AT] = controls;
+    state.club[team_at::CONTROLS] = controls;
     state.scalars.sel_team_number = club;
     handle_retirement(state, world, play, rng)
 }

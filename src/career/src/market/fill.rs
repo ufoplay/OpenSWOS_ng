@@ -3,7 +3,8 @@
 //! teams' players (two fifths of their sixteens, a draw's cut, at most 25), and its updates (each
 //! one in the backlog a sixteenth of its players out, as many picked in while there is room).
 
-use openswos_rng::Rng;
+use openswos_math::low_word;
+use openswos_rng::{Rng, scaled};
 
 use super::{ENTRY_LEN, List, remove};
 use crate::contest::{PickError, pick_contest_player};
@@ -23,9 +24,6 @@ const CUT_MASK: u16 = 0x1F;
 
 /// See [`CUT_MASK`].
 const PAST_MOST_MASK: u16 = 7;
-
-/// A draw's shift.
-const DRAW_SHIFT: u32 = 8;
 
 /// The players an update's change counts in, rounded up (`+ 15 >> 4`).
 const CHANGE_ROUND: u16 = 15;
@@ -53,8 +51,7 @@ pub fn fill_home_market<W: WorldSquad>(
         let teams = u32::from(next.scalars.num_selected_teams_inner);
         let mut count = low_word(teams * sixteens / fortieths);
         if count != 0 {
-            let cut = u32::from(rng.rand2() & CUT_MASK);
-            count -= low_word((cut * u32::from(count)) >> DRAW_SHIFT);
+            count -= low_word(scaled(rng.rand2() & CUT_MASK, u32::from(count)));
             if count > HOME_MOST {
                 count = HOME_MOST - (rng.rand2() & PAST_MOST_MASK);
             }
@@ -97,8 +94,7 @@ pub fn update_home_market<W: WorldSquad>(
             if players == 0 {
                 break;
             }
-            let at = usize::try_from((u32::from(rng.rand2()) * u32::from(players)) >> DRAW_SHIFT)
-                .expect("a word")
+            let at = usize::try_from(scaled(rng.rand2(), u32::from(players))).expect("a word")
                 * ENTRY_LEN;
             let entry = next
                 .scalars
@@ -117,12 +113,6 @@ pub fn update_home_market<W: WorldSquad>(
     }
     *state = next;
     Ok(())
-}
-
-/// The low word of `value`.
-fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
 }
 
 #[cfg(test)]
@@ -164,7 +154,7 @@ mod tests {
         // 10 × 16 / 40: 4, the cut a draw of 0's none.
         let mut rng = seeded(1);
         let mut first = rng.clone();
-        let cut = (u32::from(first.rand2() & CUT_MASK) * 4) >> DRAW_SHIFT;
+        let cut = scaled(first.rand2() & CUT_MASK, 4);
         fill_home_market(
             &mut state,
             (&params, &numbering(false)),

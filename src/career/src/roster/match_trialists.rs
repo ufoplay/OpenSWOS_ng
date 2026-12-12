@@ -6,7 +6,8 @@
 //! match needs fit, while it has fewer than 30 players.
 
 use openswos_career_params_json_resource::UnsignedKnob;
-use openswos_rng::Rng;
+use openswos_rng::{Rng, scaled};
+use openswos_team_resource::PlayerFlags;
 
 use super::removal::remove_from_roster;
 use super::{
@@ -17,12 +18,6 @@ use crate::state::{CareerState, HeldTeam};
 use crate::trialist::generate_trialist;
 use crate::wages::update_wage;
 use openswos_sim::{CareerLineUp, MatchTeam, StatusRules, available_keepers, available_starters};
-
-/// A player's loan bit (`PF_LOAN`), his trialist's (`PF_TRIALIST`).
-const ON_LOAN: u8 = 0x02;
-
-/// See [`ON_LOAN`].
-const TRIALIST_BIT: u8 = 0x04;
 
 /// The goalkeepers fit past which one on loan is dropped, and the least a match wants (`2`).
 const KEEPERS: u16 = 2;
@@ -36,9 +31,6 @@ const GOALKEEPER: u8 = 0;
 
 /// See [`GOALKEEPER`].
 const OUTFIELD_DRAWS: u32 = 7;
-
-/// A draw's shift.
-const DRAW_SHIFT: u32 = 8;
 
 /// The starters (`11`; a training game's sides 22).
 const STARTERS: u16 = 11;
@@ -96,7 +88,10 @@ pub fn add_match_trialist<W: WorldSquad>(
         .get_mut(players)
         .ok_or(RosterError::Players(count))? = free;
     let mut team = next.club_players()?;
-    team.set_position_and_face(slot, team.position_and_face(slot) | TRIALIST_BIT);
+    team.set_position_and_face(
+        slot,
+        team.position_and_face(slot) | PlayerFlags::TRIALIST.bits(),
+    );
     team.set_shirt(slot, TRIAL_SHIRT);
     next.set_club_players(&team)?;
     let club = next.club_team()?;
@@ -169,7 +164,7 @@ pub fn adjust_for_trialists<W: WorldSquad>(
         if outfield_fit(&next, team, &rules)?.cast_signed() >= required.cast_signed() {
             break;
         }
-        let draw = (u32::from(rng.rand2()) * OUTFIELD_DRAWS) >> DRAW_SHIFT;
+        let draw = scaled(rng.rand2(), OUTFIELD_DRAWS);
         let position = u8::try_from(draw).expect("a draw of 7") + 1;
         add_match_trialist(&mut next, roster, position, rng)?;
     }
@@ -193,7 +188,7 @@ fn drop_on_loan<W: WorldSquad>(
         if ((face >> POSITION_SHIFT) == GOALKEEPER) != keeper {
             continue;
         }
-        if face & ON_LOAN != 0 && !roster.world.called_up(state, record) {
+        if face & PlayerFlags::ON_LOAN.bits() != 0 && !roster.world.called_up(state, record) {
             return remove_from_roster(state, roster, record, rng);
         }
     }
@@ -313,20 +308,23 @@ mod tests {
         assert_eq!(scalars.current_match_players[20], 20);
         assert_eq!(scalars.training_match_saved_players[20], 20);
         let team = state.club_team().expect("the club");
-        assert_eq!(team.position_and_face(20), 3 << POSITION_SHIFT | ON_LOAN);
+        assert_eq!(
+            team.position_and_face(20),
+            3 << POSITION_SHIFT | PlayerFlags::ON_LOAN.bits()
+        );
         assert_eq!(team.shirt(20), TRIAL_SHIRT);
     }
 
     #[test]
     fn a_third_fit_goalkeeper_on_loan_is_dropped() {
         let loaned = KEEPER_RECORDS[2];
-        let mut state = with_face(career(), loaned, ON_LOAN);
+        let mut state = with_face(career(), loaned, PlayerFlags::ON_LOAN.bits());
         adjust(&mut state, MATCH, BENCH).expect("adjusted");
         assert_eq!(state.scalars.career_num_players, PLAYERS - 1);
         let fielded = &state.scalars.current_match_players[..usize::from(PLAYERS - 1)];
         assert!(!fielded.contains(&u8::try_from(loaned).expect("a record")));
         // A training game drops none, and wants 22 and its doubled bench less two: 30.
-        let mut training = with_face(career(), loaned, ON_LOAN);
+        let mut training = with_face(career(), loaned, PlayerFlags::ON_LOAN.bits());
         let rules = StatusRules {
             training: true,
             ..MATCH

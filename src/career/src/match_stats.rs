@@ -10,15 +10,13 @@ use thiserror::Error;
 use super::match_form::ClubSide;
 use super::state::{CareerState, CareerStateError};
 use openswos_competition::running::RunningCompetition;
+use openswos_team_resource::TeamControls;
 
 /// A league's competition type (`compType` 0).
 const LEAGUE: u16 = 0;
 
 /// A match's flag of a shoot-out (`flags & 8`).
 const SHOOT_OUT: u16 = 8;
-
-/// A team's controls by the computer (`teamControls` 1).
-const COMPUTER: u8 = 1;
 
 /// A key cache entry's offsets: its slots' count (`totalElements`), its slots left
 /// (`remainingElements`, a signed byte), its first slot.
@@ -206,7 +204,7 @@ pub fn stats_after_match(
         Sides::Club(ClubSide::Second, other) => [other, club_side(state)?],
         Sides::Neither(sides) => sides,
     };
-    if (first.controls != COMPUTER || second.controls != COMPUTER)
+    if (first.controls != TeamControls::Computer || second.controls != TeamControls::Computer)
         && players_match(&next, [first.number, second.number], game)?
     {
         record(&mut next, played, [first.number, second.number])?;
@@ -300,7 +298,7 @@ mod tests {
     /// Another team, the player's not.
     const OTHER: Side = Side {
         number: 0x0B02,
-        controls: COMPUTER,
+        controls: TeamControls::Computer as u8,
     };
 
     /// A cup's type (`compType` 1).

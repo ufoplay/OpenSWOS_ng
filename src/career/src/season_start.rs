@@ -300,6 +300,7 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
 pub(crate) mod tests {
     use openswos_competitions_json_resource::SymbolId;
     use openswos_team_resource::TeamControls;
+    use openswos_team_resource::layout::team_at;
 
     use super::*;
     use crate::auto_advance::tests::{NO_PHASES, Quiet};
@@ -318,9 +319,6 @@ pub(crate) mod tests {
     use openswos_world::WorldKnockout;
     use openswos_world::fixture::{national_cup, package};
     use openswos_world::{Source, World};
-
-    /// A team record's controls' offset.
-    const CONTROLS_AT: usize = 4;
 
     /// The play-offs' slot's index.
     const PLAY_OFFS: u8 = 4;
@@ -621,7 +619,7 @@ pub(crate) mod tests {
                 let mut team = [0; RECORD_LEN];
                 team[0] = country;
                 team[1] = ordinal + teams;
-                team[CONTROLS_AT] = TeamControls::Computer as u8;
+                team[team_at::CONTROLS] = TeamControls::Computer as u8;
                 team
             })
             .collect();

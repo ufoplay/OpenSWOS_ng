@@ -12,6 +12,7 @@
 //! (upstream's one `_careerTeam`) is set from it before the club's records and back after.
 
 use openswos_rng::Rng;
+use openswos_team_resource::layout::team_at;
 use thiserror::Error;
 
 mod menus;
@@ -99,9 +100,6 @@ const LEAGUE_MATCH: u16 = 0;
 
 /// See [`LEAGUE_MATCH`].
 const CUP_MATCH: u16 = 1;
-
-/// A team record's controls' offset (`teamControls`).
-const CONTROLS_AT: usize = 4;
 
 /// What the career's records of a match read of the world: the career's params, the teams'
 /// reader, the offers' and the job offers' worlds, the world's money, the availability's rules.
@@ -357,7 +355,7 @@ fn stat_sides(state: &CareerState, sides: [i32; 2]) -> Result<StatSides, MatchDa
         let record = selected(state, identity)?;
         Ok(Side {
             number: u16::from_be_bytes([record[0], record[1]]),
-            controls: record[CONTROLS_AT],
+            controls: record[team_at::CONTROLS],
         })
     };
     Ok(match sides {

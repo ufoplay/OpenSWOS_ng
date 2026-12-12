@@ -20,7 +20,6 @@ use super::match_setup::{
 };
 use super::portable::{Pointer, TeamSide};
 use super::random::rand;
-use super::records::TeamInfo;
 use super::rules::MatchRules;
 use super::sound::{
     DosEvent, dos_event, dos_score_event, play_goal_kick_off_sample,
@@ -183,14 +182,6 @@ pub enum OutOfPlayError {
     NoTeam,
 }
 
-/// The match info of `team`.
-fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
-}
-
 /// The restart set (upstream `writeRestartGlobalsAndStopPlayers`): play stopped, its place, its
 /// taker's facing and turns, `team` to take it, the stoppage counted from 0, the players and
 /// the camera stopped.
@@ -242,8 +233,8 @@ fn goal(
     goal_scored(state, rules, scoring, scorer)?;
     state.camera.goal_camera_mode = GOAL_CAMERA;
     state.ball.team_scored_data_ptr = Pointer::To(team);
-    state.ball.team_scored_game_ptr = info(state, team).in_game_team;
-    let opponents = info(state, team).opponents_team;
+    state.ball.team_scored_game_ptr = state.teams.info(team).in_game_team;
+    let opponents = state.teams.info(team).opponents_team;
     let kick_off = if opponents == Pointer::To(TeamSide::Top) {
         TOP_KICK_OFF
     } else {
@@ -307,7 +298,7 @@ fn whistle(state: &mut MatchState) {
 
 /// A corner won by `team`: its statistics' corners counted.
 fn corner_won(state: &mut MatchState, team: TeamSide) -> Result<(), OutOfPlayError> {
-    let stats = match info(state, team).team_stats {
+    let stats = match state.teams.info(team).team_stats {
         Pointer::To(TeamSide::Top) => &mut state.teams.team1_stats_data,
         Pointer::To(TeamSide::Bottom) => &mut state.teams.team2_stats_data,
         Pointer::Null | Pointer::Sentinel => return Err(OutOfPlayError::NoTeam),
@@ -338,7 +329,7 @@ fn over_the_line(
     } else {
         state.flow.goal_out = 1;
         let (mut at, game_state) = GOAL_KICKS[flag];
-        if info(state, defending).player_number == 0 {
+        if state.teams.info(defending).player_number == 0 {
             at.turns &= COMPUTER_KICK_TURNS;
         }
         (defending, (at, game_state))
@@ -359,7 +350,7 @@ fn over_the_touchline(
     let Pointer::To(played) = state.ball.last_team_played else {
         return Err(OutOfPlayError::NoTeam);
     };
-    let taker = info(state, played).opponents_team;
+    let taker = state.teams.info(played).opponents_team;
     let side = usize::from(x < MIDDLE_X);
     let (line, direction, turns) = TOUCHLINES[side];
     let third = if y < UPPER_THIRD {

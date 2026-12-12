@@ -22,6 +22,7 @@ pub use play::{
 pub(super) use play::{CAREER_CLUB, keep_progress, place_row};
 
 use openswos_competitions_json_resource::{CompetitionType, Cup, League};
+use openswos_math::low_word;
 use openswos_rng::Rng;
 use thiserror::Error;
 
@@ -29,8 +30,8 @@ use super::draw::shuffle;
 use super::running::{RunningCompetition, STANDINGS_ROWS, StandingsRow, TeamBytes};
 use super::schedule::Schedules;
 use super::start::{
-    LoadedTeam, NIBBLE_MASK, NIBBLE_SHIFT, Pitch, copy_string, defaults as common, low_word,
-    months, set_pitch, write_name,
+    LoadedTeam, NIBBLE_MASK, NIBBLE_SHIFT, Pitch, copy_string, defaults as common, months,
+    set_pitch, write_name,
 };
 use super::table::Line;
 use super::value::strength;

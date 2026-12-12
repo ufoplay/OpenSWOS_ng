@@ -14,6 +14,7 @@ use super::random::rand;
 use super::rules::MatchRules;
 use super::sprites::SpriteId;
 use super::state::MatchState;
+use openswos_rng::scaled_word;
 
 /// The advert sprites, in their order.
 const ADVERT_SPRITES: [SpriteId; 8] = [
@@ -60,9 +61,6 @@ const PAUSE_FRAMES: u16 = 0x28;
 
 /// See [`PAUSE_LINE`].
 const LAST_LINE: u16 = 0x0D;
-
-/// The shift of a draw times a count to its pick of the count.
-const DRAW_SHIFT: u32 = 8;
 
 /// No advert until the next break (`_advertIndex` -1).
 const NO_ADVERT: u16 = 0xFFFF;
@@ -189,7 +187,7 @@ pub fn manage_advertisements(
             advert += 1;
             if foul <= MIDDLE_TO {
                 let three = u16::try_from(ADVERTS.len()).expect("3");
-                advert = (rand(state, rules).wrapping_mul(three) >> DRAW_SHIFT) + 1;
+                advert = scaled_word(rand(state, rules), three) + 1;
             }
         }
         state.adverts.advert_index = advert;

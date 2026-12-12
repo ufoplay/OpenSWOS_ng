@@ -418,10 +418,7 @@ fn assign_fake_goals_to_scorers(
         .ok_or(KeysError::PastFormations(chosen))?;
     for _ in 0..goals.max(0) {
         let draw = rand2(state, rules);
-        let record = match team {
-            TeamSide::Top => &mut state.teams.top_team_in_game,
-            TeamSide::Bottom => &mut state.teams.bottom_team_in_game,
-        };
+        let record = state.teams.in_game_mut(team);
         if draw & 0xFF >= OWN_GOAL_DRAW {
             record.num_own_goals = record.num_own_goals.wrapping_add(1);
             continue;
@@ -447,10 +444,7 @@ fn assign_fake_goals_to_scorers(
             }
         };
         let index = order[place];
-        let record = match team {
-            TeamSide::Top => &mut state.teams.top_team_in_game,
-            TeamSide::Bottom => &mut state.teams.bottom_team_in_game,
-        };
+        let record = state.teams.in_game_mut(team);
         let player = record
             .players
             .get_mut(usize::from(index))

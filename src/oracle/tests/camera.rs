@@ -85,10 +85,7 @@ fn info(
     state: &mut MatchState,
     team: TeamSide,
 ) -> &mut openswos_core::match_engine::records::TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
+    state.teams.info_mut(team)
 }
 
 /// The camera's random situation: a booking, a shoot-out, the bench's timers and menu, the play's

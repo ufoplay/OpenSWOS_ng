@@ -7,7 +7,7 @@
 use super::game_types::PlayState;
 use super::portable::{Pointer, SpritesTableSlot, TeamSide};
 use super::records::TeamInfo;
-use super::rules::{MatchRules, TeamControls};
+use super::rules::{MatchRules, TeamPlayers};
 use super::sprites::TEAM_PLAYERS;
 use super::state::MatchState;
 
@@ -42,7 +42,7 @@ struct GameTeam {
     records: TeamSide,
     sprites: SpritesTableSlot,
     number: i16,
-    controls: TeamControls,
+    controls: TeamPlayers,
     tactics: u16,
 }
 
@@ -151,12 +151,12 @@ mod tests {
     /// Rules with the game's first team a player's and the second a coach's.
     fn rules() -> MatchRules {
         MatchRules {
-            team1_controls: TeamControls {
+            team1_controls: TeamPlayers {
                 player: 1,
                 coach: 0,
                 player_coaches: 0,
             },
-            team2_controls: TeamControls {
+            team2_controls: TeamPlayers {
                 player: 0,
                 coach: 2,
                 player_coaches: 0x00FF,

@@ -173,10 +173,7 @@ proptest! {
         let mut oracle = Oracle::lock();
         let mut state = random_state(&mut oracle, seed, Shape::default());
         state.sprites[player].player_ordinal = ordinal;
-        let info = match team {
-            TeamSide::Top => &mut state.teams.top_team_data,
-            TeamSide::Bottom => &mut state.teams.bottom_team_data,
-        };
+        let info = state.teams.info_mut(team);
         info.in_game_team = Pointer::To(record);
         let call = MatchFn::PlayerRecord(player.slot(), code(team));
         alike_answer(&mut oracle, (&state, &Setting::default()), call, |state| {

@@ -15,6 +15,7 @@ pub mod transfer_list;
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_math::low_half;
 
 use super::params::CareerParams;
 use super::state::{CareerState, TRANSFER_OFFER_LEN, TRANSFER_OFFERS};
@@ -364,12 +365,6 @@ pub fn remove(state: &mut CareerState, list: List, player: (u16, u8)) -> Result<
     bytes.copy_within(from + ENTRY_LEN..end, from);
     *count -= 1;
     Ok(())
-}
-
-/// The low half of `value`, signed.
-fn low_half(value: i32) -> i16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    i16::from_le_bytes([low, high])
 }
 
 #[cfg(test)]

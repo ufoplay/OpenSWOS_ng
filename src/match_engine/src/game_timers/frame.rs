@@ -24,7 +24,6 @@ use super::super::match_setup::{
 };
 use super::super::player_anim::{AnimError, set_player_animation_table};
 use super::super::portable::{Pointer, TeamSide};
-use super::super::records::TeamInfo;
 use super::super::rules::MatchRules;
 use super::super::sound::play_referee_whistle_sample;
 use super::super::sprites::{SpriteId, TEAM_PLAYERS};
@@ -100,14 +99,6 @@ pub enum TimersError {
     Anim(#[from] AnimError),
 }
 
-/// The match info of `team`, to change.
-fn info_mut(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
-}
-
 /// The restart's team (`_lastTeamPlayedBeforeBreak`).
 fn restart_team(state: &MatchState) -> Result<TeamSide, TimersError> {
     match state.ball.last_team_played_before_break {
@@ -172,7 +163,7 @@ pub fn update_game_timers_and_camera_break_mode(
         let team = restart_team(state)?;
         let waited = i32::from(state.flow.stoppage_timer_active)
             >= i32::from(style.timers().kickoff_stoppage);
-        if info_mut(state, team).player_number == 0 && waited {
+        if state.teams.info_mut(team).player_number == 0 && waited {
             prepare_for_initial_kick(state, style)?;
         }
         return Ok(());
@@ -426,7 +417,7 @@ fn wait_for_card(state: &mut MatchState, keeper_holds: bool) -> Result<(), Timer
         waiting_on_player(state);
     }
     for team in [TeamSide::Top, TeamSide::Bottom] {
-        let held = info_mut(state, team);
+        let held = state.teams.info_mut(team);
         if held.reset_controls != 0 {
             continue;
         }
@@ -479,14 +470,14 @@ fn give_ball(
     keeper_holds: bool,
 ) -> Result<(), TimersError> {
     let team = restart_team(state)?;
-    info_mut(state, team).ball_in_play = 1;
+    state.teams.info_mut(team).ball_in_play = 1;
     let flow = &mut state.flow;
     flow.ball_out_of_game_timer = flow.ball_out_of_game_timer.wrapping_add(1);
     if i32::from(flow.ball_out_of_game_timer) >= i32::from(style.timers().ball_out_of_game_timer) {
         check_if_goalkeeper_claimed_the_ball(state, style)?;
         return Ok(());
     }
-    let controlled = match info_mut(state, team).controlled_player {
+    let controlled = match state.teams.info_mut(team).controlled_player {
         Pointer::Null => return Ok(()),
         Pointer::Sentinel => return Err(TimersError::SentinelPlayer),
         Pointer::To(player) => player,
@@ -497,7 +488,7 @@ fn give_ball(
         AnimTable::PlayerNormalStanding
     };
     set_player_animation_table(state, table, controlled)?;
-    info_mut(state, team).ball_out_of_play = 1;
+    state.teams.info_mut(team).ball_out_of_play = 1;
     state.flow.break_camera_mode = WHISTLE;
     if !keeper_holds && state.bench.in_substitutes_menu == 0 {
         state.flow.result_timer = RESULT_SHOWN;

@@ -13,12 +13,7 @@ use super::trophies::{Class, Played};
 use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_competition::tournament::TournamentState;
 use openswos_sim::CAREER_LINE_UP;
-
-/// A player's injury bits (`CI_INJURY_BITS`).
-const INJURY_BITS: u8 = 0x1C;
-
-/// A player's status bucket's bits (`CI_STATUS_BUCKET`), which a match's statuses leave.
-const STATUS_BUCKET: u8 = 0xE0;
+use openswos_team_resource::layout::status_bits;
 
 /// The unavailable players the list holds.
 pub const UNAVAILABLE: usize = 4;
@@ -178,7 +173,7 @@ pub fn build_unavailable(state: &mut CareerState, played: &Played) -> Result<(),
         let mut written = 0;
         for place in places(state)?.rev() {
             let record = record_of(state, place)?;
-            if club.cards_injuries(record) & INJURY_BITS == 0 {
+            if club.cards_injuries(record) & status_bits::INJURY == 0 {
                 continue;
             }
             let entry = table
@@ -205,7 +200,7 @@ pub fn clear_status_buckets(state: &mut CareerState) -> Result<(), SquadError> {
     let mut club = state.club_team()?;
     for place in places(state)? {
         let record = record_of(state, place)?;
-        club.set_cards_injuries(record, club.cards_injuries(record) & !STATUS_BUCKET);
+        club.set_cards_injuries(record, club.cards_injuries(record) & !status_bits::BUCKET);
     }
     state.set_club(&club)?;
     Ok(())
@@ -235,13 +230,8 @@ mod tests {
     use super::*;
     use crate::state::{Contests, Markets, SeasonTotals, Teams};
     use openswos_career_save_resource::CareerScalars;
-    use openswos_sim::{CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN};
-
-    /// A player's record's status byte, the first record's offset.
-    const STATUS: usize = 27;
-
-    /// See [`STATUS`].
-    const FIRST: usize = RECORD_LEN - PLAYER_LEN * 16;
+    use openswos_sim::{CAREER_RECORD_LEN, PLAYER_LEN};
+    use openswos_team_resource::layout::{player_at, team_at};
 
     /// A slot whose match started and whose club is involved, or not.
     fn slot(on: bool) -> Vec<u8> {
@@ -266,7 +256,8 @@ mod tests {
         };
         let mut club = Box::new([0; CAREER_RECORD_LEN]);
         for record in [1, 4] {
-            club[FIRST + record * PLAYER_LEN + STATUS] = 0x04 | 0x40;
+            club[team_at::PLAYERS + record * PLAYER_LEN + player_at::CARDS_AND_INJURIES] =
+                0x04 | 0x40;
         }
         CareerState {
             scalars,
@@ -349,7 +340,7 @@ mod tests {
         let mut state = state();
         clear_status_buckets(&mut state).expect("cleared");
         assert_eq!(
-            state.club[FIRST + PLAYER_LEN + STATUS],
+            state.club[team_at::PLAYERS + PLAYER_LEN + player_at::CARDS_AND_INJURIES],
             0x04,
             "the injury kept"
         );

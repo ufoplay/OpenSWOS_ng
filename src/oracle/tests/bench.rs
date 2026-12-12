@@ -98,10 +98,7 @@ fn call(cue: Cue) -> AudioCall {
 
 /// The match info of `team`, to change.
 fn info(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
+    state.teams.info_mut(team)
 }
 
 /// A team's record: random bytes, its prices within the steps.
@@ -278,10 +275,7 @@ proptest! {
         state.teams.pl1_tactics %= 18;
         state.teams.pl2_tactics %= 18;
         for (team, drawn) in [(TeamSide::Top, &players.0), (TeamSide::Bottom, &players.1)] {
-            let game = match team {
-                TeamSide::Top => &mut state.teams.top_team_in_game,
-                TeamSide::Bottom => &mut state.teams.bottom_team_in_game,
-            };
+            let game = state.teams.in_game_mut(team);
             game.marked_player = marked;
             for (index, (player, &(skip, position, injured, cards, flags))) in
                 (0i8..).zip(game.players.iter_mut().zip(drawn.iter()))

@@ -8,12 +8,10 @@
 
 use super::play::{Club, Play};
 use super::{DRAWN_POT, ENTRANT, GROUP, GroupFigures, HEADER, PAIR};
+use openswos_math::PERCENT;
 
 /// The odds in 100 of a group match drawn.
 const DRAW_ODDS: u32 = 26;
-
-/// A percentage's whole.
-const PERCENT: u32 = 100;
 
 /// The goals of a drawn match, and the winner's above one: below 3.
 const GOALS: u32 = 3;

@@ -95,10 +95,7 @@ proptest! {
         records[1][COUNTRY] = records[0][COUNTRY];
         records[1][ORDINAL] = records[0][ORDINAL] ^ 1;
         let team = if bottom { TeamSide::Bottom } else { TeamSide::Top };
-        let game = match team {
-            TeamSide::Top => &mut state.teams.top_team_in_game,
-            TeamSide::Bottom => &mut state.teams.bottom_team_in_game,
-        };
+        let game = state.teams.in_game_mut(team);
         for (player, &index) in game.players.iter_mut().zip(&indices.0) {
             player.player_index = index;
         }

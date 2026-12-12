@@ -22,8 +22,8 @@ use openswos_core::career::match_stats::Game;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::roster::WorldSquad;
 use openswos_core::career::squads::{
-    BTeamCalls, Departed, DepartedPlayer, ExtrasCache, NAME_LEN, Replacements, SquadsState,
-    TeamExtras, UsedSquad, WorldSquads,
+    BTeamCalls, Departed, DepartedPlayer, ExtrasCache, Replacements, SquadsState, TeamExtras,
+    UsedSquad, WorldSquads,
 };
 use openswos_core::career::state::{
     CareerState, Contests, MARKET_PLAYER_LEN, Markets, SeasonTotals, Teams,
@@ -35,6 +35,7 @@ use openswos_core::sim::{CAREER_RECORD_LEN, PLAYER_LEN, PLAYERS, RECORD_LEN};
 use openswos_core::world::TEAM_FILES;
 use openswos_oracle::Oracle;
 use openswos_oracle::squad_extras::{DepartedRaw, Replaced, SquadSetup};
+use openswos_team_resource::PLAYER_NAME_LEN;
 use proptest::prelude::*;
 use squad_names::{COUNTRY, FIRST, NAME_AT, PRICE_AT, WORLD, name, team};
 use std::path::PathBuf;
@@ -142,7 +143,7 @@ fn extras() -> impl Strategy<Value = Vec<([u8; PLAYER_LEN], Option<u8>)>> {
     )
         .prop_map(|(bytes, name, position, price, named)| {
             let mut player: [u8; PLAYER_LEN] = bytes.try_into().expect("a record");
-            player[NAME_AT..NAME_AT + NAME_LEN].fill(0);
+            player[NAME_AT..NAME_AT + PLAYER_NAME_LEN].fill(0);
             player[NAME_AT..NAME_AT + name.len()].copy_from_slice(&name);
             player[FACE_AT] =
                 position << POSITION_SHIFT | player[FACE_AT] & !(u8::MAX << POSITION_SHIFT);
@@ -197,8 +198,8 @@ fn used() -> impl Strategy<Value = (Option<(u16, prop::sample::Index)>, Vec<u16>
 }
 
 /// The name field of a player's record.
-fn name_field(player: &[u8; PLAYER_LEN]) -> [u8; NAME_LEN] {
-    player[NAME_AT..NAME_AT + NAME_LEN]
+fn name_field(player: &[u8; PLAYER_LEN]) -> [u8; PLAYER_NAME_LEN] {
+    player[NAME_AT..NAME_AT + PLAYER_NAME_LEN]
         .try_into()
         .expect("a name")
 }
@@ -310,14 +311,14 @@ proptest! {
         let extras: Vec<[u8; PLAYER_LEN]> = extras.into_iter().map(|(mut player, named)| {
             if let Some(slot) = named {
                 let at = FIRST + usize::from(slot) * PLAYER_LEN + NAME_AT;
-                player[NAME_AT..NAME_AT + NAME_LEN].copy_from_slice(&seller_record[at..at + NAME_LEN]);
+                player[NAME_AT..NAME_AT + PLAYER_NAME_LEN].copy_from_slice(&seller_record[at..at + PLAYER_NAME_LEN]);
             }
             player
         }).collect();
         // The departed list: the seller's by place (and name), or by name at another place.
         let (ring, entries) = departed;
-        let left: Vec<(u16, u8, [u8; NAME_LEN])> = entries.into_iter().map(|(of_seller, team, index, text)| {
-            let mut other_name = [0; NAME_LEN];
+        let left: Vec<(u16, u8, [u8; PLAYER_NAME_LEN])> = entries.into_iter().map(|(of_seller, team, index, text)| {
+            let mut other_name = [0; PLAYER_NAME_LEN];
             other_name[..text.len()].copy_from_slice(&text);
             match of_seller.and_then(|(at, by_name)| extras.get(usize::from(at)).map(|player| (at, by_name, player))) {
                 Some((at, by_name, player)) => {

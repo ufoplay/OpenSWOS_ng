@@ -8,6 +8,7 @@
 use openswos_common::FixedName;
 use openswos_game_style::GameStyle;
 use openswos_hil_resource::{JSON_GAME_NAME_LEN, JsonFrame, JsonHilFile, JsonScene, JsonSprite};
+use openswos_math::low_word;
 use openswos_save_json_resource::SchemaVersion;
 
 use openswos_match_engine::highlight::{HilScenes, SCENE_LEN};
@@ -158,12 +159,6 @@ pub fn json_scene(slot: &[u8; SCENE_LEN]) -> JsonScene {
         eos_offset: u32::try_from(end).expect("a slot's offset"),
         trailing: slot.get(end..).unwrap_or_default().to_vec(),
     }
-}
-
-/// A long's low word.
-const fn low_word(long: u32) -> u16 {
-    let [_, _, high, low] = long.to_be_bytes();
-    u16::from_be_bytes([high, low])
 }
 
 #[cfg(test)]

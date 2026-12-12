@@ -10,6 +10,8 @@
 //! offers pruned.
 
 use openswos_rng::Rng;
+use openswos_team_resource::PlayerValues;
+use openswos_team_resource::layout::player_at;
 
 use super::{
     POSITION_SHIFT, Roster, RosterError, STARTERS, WorldSquad, checked, numbers_kept, ordered,
@@ -50,12 +52,6 @@ const REMOVED_NAME: &[u8] = b"*ERR* ";
 /// A trialist's form byte (`PLAYER_FORM_TRIALIST`), a reserve's (`PLAYER_FORM_RESERVE`).
 const TRIAL_FORMS: [u8; 2] = [0x9B, 0x9A];
 
-/// A team's players' values to be reckoned again (`TEAM_VALUES_DIRTY`).
-const VALUES_DIRTY: u8 = 1;
-
-/// A player's goals' columns (`goalStats[4]`).
-const GOALS_COLUMNS: usize = 4;
-
 /// The club's player of record `slot` removed (`RemovePlayerFromTeam`): his offers gone
 /// (`RemovePlayerFromTransferOffers`), his place on the transfer list, the selected player's
 /// place when his; his record from the squad (`remove_from_roster`); the club's values to be
@@ -84,7 +80,7 @@ pub fn remove_player<W: WorldSquad>(
     }
     remove_from_roster(&mut next, roster, slot, rng)?;
     let mut club = next.club_team()?;
-    club.set_values_dirty(VALUES_DIRTY);
+    club.set_values_dirty(PlayerValues::Dirty.into());
     next.set_club(&club)?;
     prune_offers(&mut next, roster.params)?;
     *state = next;
@@ -112,7 +108,7 @@ pub(crate) fn remove_from_roster<W: WorldSquad>(
         .removed_player_stat_accum
         .first_mut()
         .ok_or(RosterError::Entries(0))?;
-    for column in 0..GOALS_COLUMNS {
+    for column in 0..player_at::GOAL_COLUMNS {
         *accum = accum.wrapping_add(u16::from(team.goals(slot, column)));
     }
     remove_wage(state, slot)?;
@@ -312,7 +308,7 @@ mod tests {
     fn a_reserve_leaves_and_the_line_up_and_the_training_match_close_up() {
         let mut state = career();
         let mut team = state.club_team().expect("the club");
-        for column in 0..GOALS_COLUMNS {
+        for column in 0..player_at::GOAL_COLUMNS {
             team.set_goals(18, column, u8::try_from(column + 1).expect("goals"));
         }
         team.set_values_dirty(0);
@@ -333,7 +329,7 @@ mod tests {
             .map(|at| team.name_byte(18, at))
             .collect();
         assert_eq!(name, REMOVED_NAME);
-        assert_eq!(team.values_dirty(), VALUES_DIRTY);
+        assert_eq!(team.values_dirty(), u8::from(PlayerValues::Dirty));
     }
 
     #[test]

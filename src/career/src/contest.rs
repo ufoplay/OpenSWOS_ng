@@ -9,7 +9,8 @@
 use thiserror::Error;
 
 use openswos_common::TeamFileNumber;
-use openswos_rng::Rng;
+use openswos_rng::{Rng, scaled};
+use openswos_team_resource::PlayerFlags;
 
 use super::market::{List, MarketError, add, find};
 use super::params::CareerParams;
@@ -18,17 +19,11 @@ use super::state::{CareerState, CareerStateError};
 use openswos_sim::{CAREER_LINE_UP, MatchTeam, PLAYERS};
 use openswos_world::TeamNumbering;
 
-/// A draw's shift.
-const DRAW_SHIFT: u32 = 8;
-
 /// The players a draw picks among (`& 0xF`).
 const PLAYER_MASK: u16 = 0xF;
 
 /// The steps past the club's dearest a pick may be priced (`addq.w #3`, in a byte).
 const DEARER: u8 = 3;
-
-/// A player's position-and-face bit of a trialist (`PF_TRIALIST`).
-const TRIALIST_BIT: u8 = 0x04;
 
 /// The draws a pick makes at most before it is refused (upstream's never end).
 const MOST_DRAWS: u32 = 1 << 20;
@@ -112,8 +107,7 @@ pub fn pick_contest_player<W: WorldSquad>(
     let mut left = if rng.rand2() & 1 == 0 { teams >> 1 } else { 1 };
     for _ in 0..MOST_DRAWS {
         left = left.wrapping_sub(1);
-        let at = usize::try_from((u32::from(rng.rand2()) * u32::from(teams)) >> DRAW_SHIFT)
-            .expect("a word");
+        let at = usize::try_from(scaled(rng.rand2(), u32::from(teams))).expect("a word");
         let record = state.teams.selected.get(at).ok_or(PickError::Team(at))?;
         if numbering.file_country(TeamFileNumber(record[0])) != home {
             continue;
@@ -138,7 +132,7 @@ pub fn pick_contest_player<W: WorldSquad>(
                 continue;
             };
             let priced = (lowest..=highest).contains(&player.price);
-            if !priced || player.position_and_face & TRIALIST_BIT != 0 {
+            if !priced || player.position_and_face & PlayerFlags::TRIALIST.bits() != 0 {
                 continue;
             }
         }
@@ -264,7 +258,7 @@ mod tests {
         // Four teams: a checked draw (the trialist left), then the unchecked one takes him.
         let mut trialist = with_teams(vec![team(COUNTRY, 2, 5); 4]);
         let mut drawn = MatchTeam::selected(&trialist.teams.selected[0]);
-        drawn.set_position_and_face(0, TRIALIST_BIT);
+        drawn.set_position_and_face(0, PlayerFlags::TRIALIST.bits());
         trialist.teams.selected[0] = drawn.image().try_into().expect("a record");
         picked(&mut trialist, 0).expect("picked");
         assert_eq!(contest(&trialist), [(u16::from_be_bytes([COUNTRY, 2]), 0)]);

@@ -12,6 +12,8 @@ pub mod generate;
 
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_rng::Rng;
+use openswos_team_resource::TEAM_NAME_LEN;
+use openswos_team_resource::layout::team_at;
 
 use super::board::BoardError;
 use super::params::CareerParams;
@@ -31,12 +33,6 @@ const AMOUNT_END: usize = 24;
 
 /// An offer's name unset (`0xFF`).
 const UNSET: u8 = 0xFF;
-
-/// A team record's name's offset and bytes (`teamName[17]`, `SWOS_TEAM_NAME_BYTES`).
-const TEAM_NAME_AT: usize = 5;
-
-/// See [`TEAM_NAME_AT`].
-const TEAM_NAME_LEN: usize = 17;
 
 /// The manager's status in the season's record once he accepts a job (`managerStatus` 1).
 const ACCEPTED: i8 = 1;
@@ -282,7 +278,7 @@ pub fn fill_names<F: TeamFiles>(
         }
         let held = team_pointer(&mut next, reader, team_of(&offer))?;
         let record = next.held_record(held).expect("the team read");
-        let name = &record[TEAM_NAME_AT..TEAM_NAME_AT + TEAM_NAME_LEN];
+        let name = &record[team_at::NAME..team_at::NAME + TEAM_NAME_LEN];
         let len = name
             .iter()
             .position(|&byte| byte == 0)
@@ -515,7 +511,7 @@ pub(crate) mod tests {
     #[test]
     fn an_unset_name_is_its_club_s() {
         let mut state = with_offers(&[offer(SELECTED, &[UNSET], 3)], &[]);
-        state.teams.selected[0][TEAM_NAME_AT..TEAM_NAME_AT + 4].copy_from_slice(b"ABC\0");
+        state.teams.selected[0][team_at::NAME..team_at::NAME + 4].copy_from_slice(b"ABC\0");
         let numbering = numbering(false);
         let reader = TeamReader {
             files: &NoFiles,

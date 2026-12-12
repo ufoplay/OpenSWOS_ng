@@ -12,7 +12,8 @@ pub mod new_season;
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
-use openswos_rng::Rng;
+use openswos_math::{THOUSAND, low_half, low_word};
+use openswos_rng::{Rng, scaled};
 
 use super::gate::{GateError, gate_base};
 use super::params::CareerParams;
@@ -35,10 +36,6 @@ const CUP: i16 = 1;
 /// A round's or a stage's legs when it plays two.
 const TWO_LEGS: u16 = 2;
 
-/// A value's unit (thousands of pounds) and the running costs' steps (`divu #$3E8`, `mulu
-/// #$CF`, `divu #$1800`, `mulu #$60`).
-const THOUSAND: u32 = 1000;
-
 /// See [`THOUSAND`].
 const RUNNING_COSTS: (u32, u32, u32) = (207, 6144, 96);
 
@@ -58,9 +55,6 @@ const RUNNING_COSTS_BRACKETS: [(i64, i64); 4] =
 
 /// The starting balance's random part's percents: from, and its range (`Rand2() × 20 >> 8`).
 const RANDOM_PERCENT: (u16, u32) = (90, 20);
-
-/// A draw's shift (`>> 8`).
-const DRAW_SHIFT: u32 = 8;
 
 /// A cup won's bonus a trophy point, by the club's division (the top's twice): the top,
 /// the second, the third, below.
@@ -383,7 +377,7 @@ pub fn starting_balance(
         return Err(SeasonMoneyError::Halt(PROMOTED_TO_TOP_HALT));
     }
     let (from, range) = RANDOM_PERCENT;
-    let drawn = low_word((u32::from(rng.rand2()) * range) >> DRAW_SHIFT) + from;
+    let drawn = low_word(scaled(rng.rand2(), range)) + from;
     let balance = (u32::from(low_word(u32::from(drawn) * u32::from(adjusted) / 100)) * THOUSAND)
         .cast_signed();
     state.scalars.starting_balance = bonuses(state, balance)?;
@@ -452,21 +446,10 @@ fn value_base(gate: u16) -> Result<u16, SeasonMoneyError> {
     Ok(VALUE_BASES[usize::from(index.cast_unsigned())])
 }
 
-/// The low word of `value`.
-fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
-}
-
 /// The low 32 bits of `value`, signed (a C cast to `int32_t`).
 fn low_i32(value: i64) -> i32 {
     let [a, b, c, d, ..] = value.to_le_bytes();
     i32::from_le_bytes([a, b, c, d])
-}
-
-/// The low half of `value`, signed.
-fn low_half(value: i32) -> i16 {
-    low_word(value.cast_unsigned()).cast_signed()
 }
 
 #[cfg(test)]

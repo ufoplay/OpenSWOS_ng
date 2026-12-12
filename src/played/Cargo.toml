@@ -15,6 +15,7 @@ openswos_competition = { workspace = true }
 openswos_game_style = { workspace = true }
 openswos_hil_resource = { workspace = true }
 openswos_match_engine = { workspace = true }
+openswos_math = { workspace = true }
 openswos_rng = { workspace = true }
 openswos_save_json_resource = { workspace = true }
 openswos_sim = { workspace = true }

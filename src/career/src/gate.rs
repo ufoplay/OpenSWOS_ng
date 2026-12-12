@@ -8,6 +8,7 @@
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_math::{PERCENT, THOUSAND, low_half, low_word};
 
 use super::finances::{WorldMoney, clamp_balance, clear_overdraft_if_recovered};
 use super::params::CareerParams;
@@ -69,17 +70,11 @@ const LEAGUE_ROUND_PERCENTS: [u16; 6] = [400, 300, 200, 150, 125, 100];
 /// (`cupMatchReceiptsMultiplierTable`).
 const CUP_ROUND_PERCENTS: [u16; 6] = [800, 600, 400, 300, 250, 200];
 
-/// A percent's whole.
-const PERCENT: u32 = 100;
-
 /// The shift of a gate's factor (`lsr.l #4`) and of its receipts (`<<= 4`).
 const GATE_SHIFT: u32 = 4;
 
 /// The most a gate's factor is (a word).
 const MOST_FACTOR: u32 = 0xFFFF;
-
-/// A value base's unit, in pounds.
-const THOUSAND: u32 = 1000;
 
 /// The divisor and the multiplier of a team's gate base (`divu.w #768`, `mulu.w #1536`).
 const GATE_BASE: (u32, u32) = (768, 1536);
@@ -471,17 +466,6 @@ fn club_prices(state: &CareerState) -> Result<Prices, GateError> {
 pub(crate) fn saturating_add(a: i32, b: i64) -> i32 {
     let sum = (i64::from(a) + b).clamp(i64::from(i32::MIN), i64::from(i32::MAX));
     i32::try_from(sum).expect("clamped to a word")
-}
-
-/// The low word of `value`.
-fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
-}
-
-/// The low half of `value`, signed (a C cast to `int16_t`).
-fn low_half(value: i32) -> i16 {
-    low_word(value.cast_unsigned()).cast_signed()
 }
 
 #[cfg(test)]

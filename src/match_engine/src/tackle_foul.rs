@@ -116,20 +116,12 @@ struct Booked {
 
 /// The records of `team` and `player`.
 fn booked(state: &MatchState, player: SpriteId, team: TeamSide) -> Result<Booked, CardError> {
-    let info = team_info(state, team);
+    let info = state.teams.info(team);
     Ok(Booked {
         game: side(info.in_game_team)?,
         stats: side(info.team_stats)?,
         place: place(state.sprites[player].player_ordinal)?,
     })
-}
-
-/// The match info of team `team`.
-fn team_info(state: &MatchState, team: TeamSide) -> &super::records::TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
 }
 
 /// The injuries a team may still have, the top's or the bottom's.
@@ -151,7 +143,7 @@ fn stats(state: &mut MatchState, side: TeamSide) -> &mut [u16] {
 
 /// Whether a human controls `team` (a player or a coach).
 fn human(state: &MatchState, team: TeamSide) -> bool {
-    let info = team_info(state, team);
+    let info = state.teams.info(team);
     info.player_number != 0 || info.player_coach_number != 0
 }
 
@@ -177,16 +169,13 @@ pub fn try_booking_the_player(
     if !rules.cpu_cards && !human(state, team) && (rules.cards_track == 0 || cards != 0) {
         return Ok(Card::NotEligible);
     }
-    let team_one = team_info(state, team).team_number == TEAM_ONE;
+    let team_one = state.teams.info(team).team_number == TEAM_ONE;
     if cards != 0 && *allowed_injuries(state, team_one) == 0 {
         return Ok(Card::NotEligible);
     }
     let record = booked(state, player, team)?;
     let next = usize::from(cards) + 1;
-    let game = match record.game {
-        TeamSide::Top => &mut state.teams.top_team_in_game,
-        TeamSide::Bottom => &mut state.teams.bottom_team_in_game,
-    };
+    let game = state.teams.in_game_mut(record.game);
     let info = &mut game.players[record.place];
     info.num_yellow_cards = if rules.cards_track == 0 {
         let table = if info.previous_cards == 0 {
@@ -236,16 +225,13 @@ pub fn try_sending_off_the_player(
     if rules.no_injuries_cards || (!human(state, team) && !rules.cpu_cards) {
         return Ok(Card::NotEligible);
     }
-    let team_one = team_info(state, team).team_number == TEAM_ONE;
+    let team_one = state.teams.info(team).team_number == TEAM_ONE;
     if *allowed_injuries(state, team_one) == 0 {
         return Ok(Card::NotEligible);
     }
     let record = booked(state, player, team)?;
     let cards = state.sprites[player].cards.cast_unsigned();
-    let game = match record.game {
-        TeamSide::Top => &mut state.teams.top_team_in_game,
-        TeamSide::Bottom => &mut state.teams.bottom_team_in_game,
-    };
+    let game = state.teams.in_game_mut(record.game);
     let info = &mut game.players[record.place];
     info.num_yellow_cards = if rules.cards_track == 0 {
         let table = if info.previous_cards == 0 {
@@ -283,16 +269,13 @@ pub fn send_player_away(
     state: &mut MatchState,
     (player, team): (SpriteId, TeamSide),
 ) -> Result<(), CardError> {
-    let game = side(team_info(state, team).in_game_team)?;
+    let game = side(state.teams.info(team).in_game_team)?;
     let ordinal = state.sprites[player]
         .player_ordinal
         .cast_unsigned()
         .wrapping_sub(1)
         .cast_signed();
-    let game = match game {
-        TeamSide::Top => &mut state.teams.top_team_in_game,
-        TeamSide::Bottom => &mut state.teams.bottom_team_in_game,
-    };
+    let game = state.teams.in_game_mut(game);
     if ordinal == game.marked_player {
         game.marked_player = NO_MARKED_PLAYER;
     }

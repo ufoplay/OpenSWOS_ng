@@ -642,6 +642,7 @@ dependencies = [
  "openswos_competition_save_resource",
  "openswos_competitions_json_resource",
  "openswos_match_engine",
+ "openswos_math",
  "openswos_national_teams_json_resource",
  "openswos_played",
  "openswos_rng",
@@ -728,6 +729,7 @@ version = "0.1.0"
 dependencies = [
  "openswos_common",
  "openswos_competitions_json_resource",
+ "openswos_math",
  "openswos_rng",
  "openswos_team_resource",
  "openswos_world_rules_resource",
@@ -878,6 +880,7 @@ dependencies = [
  "openswos_game_style",
  "openswos_hil_resource",
  "openswos_match_engine",
+ "openswos_math",
  "openswos_rng",
  "openswos_save_json_resource",
  "openswos_sim",
@@ -950,6 +953,7 @@ version = "0.1.0"
 dependencies = [
  "openswos_common",
  "openswos_competition",
+ "openswos_math",
  "openswos_rng",
  "openswos_tac_resource",
  "openswos_team_resource",

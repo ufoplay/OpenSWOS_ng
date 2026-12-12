@@ -26,6 +26,7 @@ use super::generator::below;
 use super::league::League;
 use super::moves::{Move, MoveRule};
 use super::table::{Row, RulesError, Tables};
+use openswos_math::PERCENT;
 
 /// A tier's clubs the brackets hold (dplay.c `NT`).
 const TIER_CLUBS: usize = 24;
@@ -93,9 +94,6 @@ const TENTHS: u32 = 10;
 const LEVEL_SINGLE: u32 = 22;
 /// See [`LEVEL_SINGLE`].
 const LEVEL_LEGS: u32 = 12;
-
-/// A percentage's whole.
-const PERCENT: u32 = 100;
 
 /// The seed's multiplier over the tables.
 const SEED_MULTIPLIER: u32 = 31;

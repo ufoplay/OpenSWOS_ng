@@ -64,10 +64,7 @@ fn call(cue: Cue) -> AudioCall {
 
 /// The match info of `team`, to change.
 fn info(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
+    state.teams.info_mut(team)
 }
 
 /// `state`'s teams the game's: their tables, opponents, numbers; their players' teams.

@@ -335,6 +335,42 @@ pub struct Teams {
     pub pl2_tactics: u16,
 }
 
+impl Teams {
+    /// The match info of the team of `side`.
+    #[must_use]
+    pub fn info(&self, side: TeamSide) -> &TeamInfo {
+        match side {
+            TeamSide::Top => &self.top_team_data,
+            TeamSide::Bottom => &self.bottom_team_data,
+        }
+    }
+
+    /// The match info of the team of `side`, to change.
+    pub fn info_mut(&mut self, side: TeamSide) -> &mut TeamInfo {
+        match side {
+            TeamSide::Top => &mut self.top_team_data,
+            TeamSide::Bottom => &mut self.bottom_team_data,
+        }
+    }
+
+    /// The game's record of the team of `side`.
+    #[must_use]
+    pub fn in_game(&self, side: TeamSide) -> &TeamGame {
+        match side {
+            TeamSide::Top => &self.top_team_in_game,
+            TeamSide::Bottom => &self.bottom_team_in_game,
+        }
+    }
+
+    /// The game's record of the team of `side`, to change.
+    pub fn in_game_mut(&mut self, side: TeamSide) -> &mut TeamGame {
+        match side {
+            TeamSide::Top => &mut self.top_team_in_game,
+            TeamSide::Bottom => &mut self.bottom_team_in_game,
+        }
+    }
+}
+
 impl Default for Teams {
     fn default() -> Self {
         Self {

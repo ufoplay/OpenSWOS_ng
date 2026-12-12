@@ -167,14 +167,6 @@ fn goal_text(goal: &GoalInfo, last: bool) -> Result<Vec<u8>, GoalError> {
     Ok(c_string(&marked).to_vec())
 }
 
-/// The game record of `side`.
-fn record(state: &mut MatchState, side: TeamSide) -> &mut TeamGame {
-    match side {
-        TeamSide::Top => &mut state.teams.top_team_in_game,
-        TeamSide::Bottom => &mut state.teams.bottom_team_in_game,
-    }
-}
-
 /// The other side.
 const fn other(side: TeamSide) -> TeamSide {
     match side {
@@ -330,7 +322,7 @@ pub fn goal_scored(
         TeamSide::Top
     };
     if own {
-        let theirs = record(state, other(scorers_side));
+        let theirs = state.teams.in_game_mut(other(scorers_side));
         theirs.num_own_goals = theirs.num_own_goals.wrapping_add(1);
         state.ball.last_player_scored = Pointer::Null;
     }
@@ -339,7 +331,7 @@ pub fn goal_scored(
         .and_then(|place| usize::try_from(place).ok())
         .filter(|&place| place < TEAM_GAME_PLAYERS)
         .ok_or(GoalError::PastRecord(ordinal))?;
-    let player = &mut record(state, scorers_side).players[place];
+    let player = &mut state.teams.in_game_mut(scorers_side).players[place];
     if !own {
         player.goals_scored = player.goals_scored.wrapping_add(1);
     }
@@ -420,7 +412,7 @@ fn list_scorer(
     slot.num_goals = goals + 1;
     let total = usize::try_from(slot.num_goals).expect("1 to 10 goals");
     let goals = slot.goals;
-    let name = short_name(record(state, listed.record), listed.place)?;
+    let name = short_name(state.teams.in_game_mut(listed.record), listed.place)?;
     let Some(name_width) = fits(font, 0, &name)? else {
         return Err(GoalError::NameTooWide);
     };

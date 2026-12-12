@@ -12,12 +12,14 @@
 //! each day, M7).
 
 use openswos_rng::Rng;
+use openswos_team_resource::TeamControls;
+use openswos_team_resource::layout::status_bits;
 
 use super::pair::MatchSide::{Away, Home};
 use super::pair::Pair;
 use super::status::{
-    CARD_BITS, CARDS_AND_INJURIES, COMPUTER, GameType, INJURED, INJURY_BITS, MINOR_BUCKET,
-    MODERATE_INJURY, RED_CARD, SERIOUS_INJURY, STATUS_BUCKET, SimRules, place_slot, squad, walked,
+    CARDS_AND_INJURIES, GameType, INJURED, MINOR_BUCKET, MODERATE_INJURY, RED_CARD, SERIOUS_INJURY,
+    SimRules, place_slot, squad, walked,
 };
 use super::team::{MatchTeam, PLAYERS};
 use super::value::{SimError, StatusRules};
@@ -25,8 +27,8 @@ use super::value::{SimError, StatusRules};
 /// The sixth status bucket, which a player leaves only by a draw in eight.
 const SIXTH_BUCKET: u8 = 0xC0;
 
-/// The seventh status bucket, which a player never leaves (all of `STATUS_BUCKET`'s bits).
-const SEVENTH_BUCKET: u8 = STATUS_BUCKET;
+/// The seventh status bucket, which a player never leaves (all of `status_bits::BUCKET`'s bits).
+const SEVENTH_BUCKET: u8 = status_bits::BUCKET;
 
 /// The bits of a draw that, all clear, take a player out of the sixth bucket (one in eight).
 const SIXTH_BUCKET_ODDS: u16 = 0x07;
@@ -44,13 +46,13 @@ const YELLOW_CARD: u8 = 1;
 /// computer club's only where `open` (the world opens the kind) in a DIY or a preset
 /// competition (upstream `WorldRules_CpuCountdown`).
 fn counts_down(team: &MatchTeam, open: bool, game: GameType) -> bool {
-    team.controls() != COMPUTER || (open && game == GameType::Competition)
+    team.controls() != TeamControls::Computer || (open && game == GameType::Competition)
 }
 
 /// A player's `status` with its bucket fallen (upstream `maybeDecayPlayerStatusBucket`), drawn
 /// by `rng`: none for a player in no bucket.
 fn decayed(status: u8, rng: &mut Rng) -> u8 {
-    let bucket = status & STATUS_BUCKET;
+    let bucket = status & status_bits::BUCKET;
     let fallen = match bucket {
         0 | SEVENTH_BUCKET => return status,
         MINOR_BUCKET => {
@@ -108,19 +110,19 @@ fn decay_all(team: &mut MatchTeam, rng: &mut Rng) -> Result<(), SimError> {
 /// injury healed a step.
 fn cycled(status: u8, cards: bool) -> u8 {
     if cards {
-        let card = match status & CARD_BITS {
+        let card = match status & status_bits::CARDS {
             RED_CARD => YELLOW_CARD,
             _ => 0,
         };
-        return (status & !CARD_BITS) | card;
+        return (status & !status_bits::CARDS) | card;
     }
-    let healed = match status & INJURY_BITS {
+    let healed = match status & status_bits::INJURY {
         SERIOUS_INJURY => MODERATE_INJURY,
         MODERATE_INJURY => INJURED,
         INJURED => 0,
         _ => return status,
     };
-    (status & !INJURY_BITS) | healed
+    (status & !status_bits::INJURY) | healed
 }
 
 /// `team`'s cards or injuries counted down (upstream `cyclePlayerStatusFlagsForTeam`): none in
@@ -313,7 +315,7 @@ mod tests {
     fn a_computer_club_counts_down_only_what_a_competition_s_world_opens() {
         let status = 0x40 | 0x10 | 0x02;
         let counted = |computer: ComputerStatuses, game: GameType| {
-            let (mut home, mut away) = (team(COMPUTER), team(0));
+            let (mut home, mut away) = (team(TeamControls::Computer.into()), team(0));
             home.set_cards_injuries(0, status);
             let rules = SimRules {
                 computer,

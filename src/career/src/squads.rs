@@ -7,6 +7,8 @@
 //! A club's players are numbered as upstream's `GetPlayer` takes them: 0..15 its record's,
 //! 16.. its players past them (the 17th player is index 16).
 
+use openswos_team_resource::PLAYER_NAME_LEN;
+
 pub mod extras;
 
 pub use extras::{
@@ -14,11 +16,8 @@ pub use extras::{
     TeamExtras, WorldSquads,
 };
 
-/// The bytes of a player's name (`playerName[23]`, `SqxLeft.name`, `BTeamCall.name`).
-pub const NAME_LEN: usize = 23;
-
 /// A player's name as upstream's fields hold it: its bytes to its 0, the rest 0.
-pub type Name = [u8; NAME_LEN];
+pub type Name = [u8; PLAYER_NAME_LEN];
 
 /// The departed list's entries at most (`SQX_LEFT_MAX`: the Mod's XS 128 and XL; the oldest
 /// dropped once full).
@@ -258,7 +257,7 @@ impl BTeamCalls {
 }
 
 /// Whether two names are the same (upstream's `same_name`): their bytes alike to the first 0,
-/// or all [`NAME_LEN`].
+/// or all [`PLAYER_NAME_LEN`].
 fn same_name(a: &Name, b: &Name) -> bool {
     for (x, y) in a.iter().zip(b) {
         if x != y {
@@ -274,8 +273,8 @@ fn same_name(a: &Name, b: &Name) -> bool {
 /// The name `name`'s bytes give (upstream's `copy_name`): at most its first 22 to a 0, the
 /// rest 0.
 fn copy_name(name: &[u8]) -> Name {
-    let mut copied = [0; NAME_LEN];
-    for (to, &from) in copied[..NAME_LEN - 1]
+    let mut copied = [0; PLAYER_NAME_LEN];
+    for (to, &from) in copied[..PLAYER_NAME_LEN - 1]
         .iter_mut()
         .zip(name.iter().take_while(|&&byte| byte != 0))
     {
@@ -284,9 +283,9 @@ fn copy_name(name: &[u8]) -> Name {
     copied
 }
 
-/// The name field `name`'s bytes make (its bytes, then 0s; past [`NAME_LEN`] none read).
+/// The name field `name`'s bytes make (its bytes, then 0s; past [`PLAYER_NAME_LEN`] none read).
 fn name_field(name: &[u8]) -> Name {
-    let mut field = [0; NAME_LEN];
+    let mut field = [0; PLAYER_NAME_LEN];
     for (to, &from) in field.iter_mut().zip(name) {
         *to = from;
     }
@@ -312,19 +311,19 @@ mod tests {
         a[10] = b'A';
         b[10] = b'B';
         assert!(same_name(&a, &b), "past the 0 nothing is read");
-        let full = [b'A'; NAME_LEN];
+        let full = [b'A'; PLAYER_NAME_LEN];
         assert!(same_name(&full, &full));
         let mut other = full;
-        other[NAME_LEN - 1] = b'B';
+        other[PLAYER_NAME_LEN - 1] = b'B';
         assert!(!same_name(&full, &other));
     }
 
     #[test]
     fn a_copied_name_keeps_22_bytes_to_its_zero() {
         assert_eq!(copy_name(b"ROSSI"), name("ROSSI"));
-        let copied = copy_name(&[b'A'; NAME_LEN]);
-        assert_eq!(copied[..NAME_LEN - 1], [b'A'; NAME_LEN - 1]);
-        assert_eq!(copied[NAME_LEN - 1], 0);
+        let copied = copy_name(&[b'A'; PLAYER_NAME_LEN]);
+        assert_eq!(copied[..PLAYER_NAME_LEN - 1], [b'A'; PLAYER_NAME_LEN - 1]);
+        assert_eq!(copied[PLAYER_NAME_LEN - 1], 0);
         assert_eq!(copy_name(b"AB\0CD"), name("AB"));
     }
 
@@ -421,7 +420,7 @@ mod tests {
             "the first's, its low bits"
         );
         assert_eq!(calls.called_kind(&name("VERDI")), 0);
-        assert_eq!(calls.called_kind(&[0; NAME_LEN]), 0);
+        assert_eq!(calls.called_kind(&[0; PLAYER_NAME_LEN]), 0);
         assert_eq!(BTeamCalls::default().called_kind(&name("BIANCHI")), 0);
     }
 }

@@ -18,8 +18,7 @@ use super::super::sprites::SpriteId;
 use super::menu::SENT_OFF_CARDS;
 use super::places::{bench_player, player, set_player, swap_names, swap_players};
 use super::{
-    BENCH, Bench, BenchError, DOWN, LEFT, MARKING, NO_DIRECTION, RIGHT, SENDING_OFF, UP, info,
-    info_mut, side,
+    BENCH, Bench, BenchError, DOWN, LEFT, MARKING, NO_DIRECTION, RIGHT, SENDING_OFF, UP, side,
 };
 
 /// The eleven's line-up places: the goalkeeper's first, the last.
@@ -96,7 +95,7 @@ impl Bench<'_> {
 
     /// The sprite of the bench's team's sprites' table's place `place`.
     pub(super) fn table_sprite(&self, team: TeamSide, place: u16) -> Result<SpriteId, BenchError> {
-        let Pointer::To(first) = info(self.state, team).sprites_table else {
+        let Pointer::To(first) = self.state.teams.info(team).sprites_table else {
             return Err(BenchError::NoSprite(place));
         };
         first
@@ -117,7 +116,7 @@ impl Bench<'_> {
         let keeper = self.state.bench.pl_to_enter_game_index == RESERVE_KEEPER;
         let bench = &mut self.state.bench;
         bench.substitute_in_progress = 1;
-        let (made, keepers) = if info(self.state, team).team_number == 1 {
+        let (made, keepers) = if self.state.teams.info(team).team_number == 1 {
             (
                 &mut self.state.bench.team1_num_subs,
                 &mut self.state.bench.team1_goalkeeper_replaced,
@@ -312,7 +311,7 @@ impl Bench<'_> {
         let (_, game) = self.teams()?;
         let out = self.state.bench.pl_to_be_substituted_pos;
         let on = self.state.bench.pl_to_enter_game_index;
-        let record = self.game_mut(game);
+        let record = self.state.teams.in_game_mut(game);
         if record.marked_player.cast_unsigned() == out {
             record.marked_player = NO_MARK;
         }
@@ -344,7 +343,7 @@ impl Bench<'_> {
             if marked.num_yellow_cards.cast_unsigned() < SENT_OFF_CARDS
                 && self.state.bench.subs_fire_timer == MARK_HOLD
             {
-                let record = self.game_mut(game);
+                let record = self.state.teams.in_game_mut(game);
                 record.marked_player = if record.marked_player.cast_unsigned() == cursor {
                     NO_MARK
                 } else {
@@ -375,7 +374,7 @@ impl Bench<'_> {
             }
             return Ok(());
         }
-        let record = self.game_mut(game);
+        let record = self.state.teams.in_game_mut(game);
         if record.marked_player.cast_unsigned() == cursor {
             record.marked_player = selected.cast_signed();
         } else if record.marked_player.cast_unsigned() == selected {
@@ -425,7 +424,7 @@ impl Bench<'_> {
         self.state.unregistered.overlay_active = 0;
         let (team, game) = self.teams()?;
         let entry = self.state.bench.selected_formation_entry;
-        let info = info_mut(self.state, team);
+        let info = self.state.teams.info_mut(team);
         info.tactics = entry.cast_signed();
         if info.team_number == 1 {
             self.state.teams.pl1_tactics = entry;
@@ -474,7 +473,7 @@ impl Bench<'_> {
     /// throw the ball in stands normally again, the ball shown; the keeper's claim checked.
     pub(super) fn check_for_throw_in_and_goalkeepers_ball(&mut self) -> Result<(), BenchError> {
         let team = side(self.state.ball.last_team_played_before_break)?;
-        match info(self.state, team).controlled_player {
+        match self.state.teams.info(team).controlled_player {
             Pointer::To(taker) => {
                 if PlayerState::try_from(self.state.sprites[taker].player_state)
                     == Ok(PlayerState::ThrowIn)
@@ -489,14 +488,6 @@ impl Bench<'_> {
             Pointer::Sentinel => return Err(BenchError::NoTeam),
         }
         check_if_goalkeeper_claimed_the_ball(self.state, self.style).map_err(BenchError::Keeper)
-    }
-
-    /// `game`'s game record.
-    fn game_mut(&mut self, game: TeamSide) -> &mut openswos_hil_resource::TeamGame {
-        match game {
-            TeamSide::Top => &mut self.state.teams.top_team_in_game,
-            TeamSide::Bottom => &mut self.state.teams.bottom_team_in_game,
-        }
     }
 }
 

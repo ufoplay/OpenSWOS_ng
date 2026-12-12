@@ -46,9 +46,7 @@ pub fn computer_clubs_day(
 mod tests {
     use super::*;
     use crate::roster::tests::career;
-
-    /// The computer's controls.
-    const COMPUTER: u8 = 1;
+    use openswos_team_resource::TeamControls;
 
     /// A moderate injury: a step to heal.
     const MODERATE: u8 = 0x0C;
@@ -91,7 +89,12 @@ mod tests {
     #[test]
     fn the_computer_s_counted_clubs_count_down_once_a_day() {
         let mut state = career();
-        state.teams.selected = vec![selected(COMPUTER), selected(0), selected(COMPUTER)].into();
+        state.teams.selected = vec![
+            selected(TeamControls::Computer.into()),
+            selected(0),
+            selected(TeamControls::Computer.into()),
+        ]
+        .into();
         state.scalars.num_selected_teams_inner = 2;
         let mut rng = Rng::default();
         let none = ModRules {
@@ -109,7 +112,7 @@ mod tests {
         assert_eq!(status(&state, 2), MODERATE, "past those counted");
         assert_eq!(
             MatchTeam::selected(&state.teams.selected[0]).controls(),
-            COMPUTER
+            TeamControls::Computer
         );
         let mut training = state.clone();
         let rules = StatusRules {
@@ -127,10 +130,10 @@ mod tests {
     #[test]
     fn a_club_whose_line_up_names_no_record_stops_the_day() {
         let mut state = career();
-        let mut broken = MatchTeam::selected(&selected(COMPUTER));
+        let mut broken = MatchTeam::selected(&selected(TeamControls::Computer.into()));
         broken.set_player_number(0, u8::MAX);
         state.teams.selected = vec![
-            selected(COMPUTER),
+            selected(TeamControls::Computer.into()),
             broken.image().try_into().expect("image"),
         ]
         .into();

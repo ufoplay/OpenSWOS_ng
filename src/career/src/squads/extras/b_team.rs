@@ -27,14 +27,14 @@
 //! refusals' [`Display`](std::fmt::Display)) are the view's; `BTeam_SelfTest` and
 //! `BTeam_TestShowCalled` tests' hooks, `BTeam_TestRequests` the golden careers' (M8 #6m).
 
-use std::ops::Range;
-
 use openswos_rng::Rng;
+use openswos_team_resource::layout::player_at;
+use openswos_team_resource::{PLAYER_NAME_LEN, POSITION_MASK, PlayerFlags, PlayerValues};
 use openswos_world_package_resource::bteams::MAX_TEAMS;
 use openswos_world_package_resource::{BTeams, CallUpRules};
 use thiserror::Error;
 
-use super::{FACE_AT, FIRST_EXTRA, NAME_AT, SQUAD_MOST, TeamExtras, WorldSquads, name_of};
+use super::{FIRST_EXTRA, SQUAD_MOST, TeamExtras, WorldSquads, name_of};
 use crate::career_start::FIRST_YEAR;
 use crate::match_stats::Game;
 use crate::params::CareerParams;
@@ -43,9 +43,7 @@ use crate::roster::removal::remove_from_roster;
 use crate::roster::{
     Roster, RosterError, WorldSquad, checked, free_squad_number, insert_place, record_of,
 };
-use crate::squads::{
-    BTeamCall, BTeamCalls, CALL_KIND, CALL_UPS_MAX, NAME_LEN, Name, SquadsState, same_name,
-};
+use crate::squads::{BTeamCall, BTeamCalls, CALL_KIND, CALL_UPS_MAX, Name, SquadsState, same_name};
 use crate::state::{CareerState, CareerStateError, HeldTeam};
 use crate::team_file::{
     PlayerRef, TeamFileError, TeamFiles, TeamReader, player_of, player_record, player_record_mut,
@@ -84,15 +82,6 @@ const NO_WEEK: u8 = 0xFF;
 /// A key cache entry's byte of its week (`sortKey`).
 const SORT_KEY: usize = 1;
 
-/// A player's position-and-face bits of his position (`PF_POSITION_MASK`): none a goalkeeper.
-const POSITION_MASK: u8 = 0xE0;
-
-/// A player's position-and-face bit of being on loan (`PF_LOAN`).
-const ON_LOAN: u8 = 0x02;
-
-/// A player record's goals' columns (`goalStats[4]`).
-const GOALS: Range<usize> = 33..37;
-
 /// The bytes of a player's name a call-up copies (`memcpy(c->name, tmp.playerName, 22)`): as
 /// they are, past the name's 0 too; the last 0.
 const NAME_COPIED: usize = 22;
@@ -103,9 +92,6 @@ const CENTURY: u16 = 1900;
 
 /// A century's years: a season byte below the game's first season's reads the next century's.
 const CENTURY_YEARS: u16 = 100;
-
-/// A team's values to be reckoned again (`TEAM_VALUES_DIRTY`).
-const VALUES_DIRTY: u8 = 1;
 
 /// A call-up's kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -341,8 +327,8 @@ impl<X: TeamExtras> WorldSquads<'_, X> {
             .training_match_saved_players
             .get_mut(players)
             .ok_or(RosterError::Players(count))? = free;
-        player[FACE_AT] |= ON_LOAN;
-        player[GOALS].fill(0);
+        player[player_at::POSITION_AND_FACE] |= PlayerFlags::ON_LOAN.bits();
+        player[player_at::GOALS_BYTES].fill(0);
         let own = PlayerRef {
             team: HeldTeam::Club,
             record: slot,
@@ -352,8 +338,8 @@ impl<X: TeamExtras> WorldSquads<'_, X> {
         let line_up = &mut next.scalars.current_match_players;
         line_up.copy_within(place..players, place + 1);
         line_up[place] = free;
-        let mut name = [0; NAME_LEN];
-        name[..NAME_COPIED].copy_from_slice(&player[NAME_AT][..NAME_COPIED]);
+        let mut name = [0; PLAYER_NAME_LEN];
+        name[..NAME_COPIED].copy_from_slice(&player[player_at::NAME_BYTES][..NAME_COPIED]);
         let place_in_team = u8::try_from(index).expect("a place of the B team's 30");
         next.world.squads.b_team.push(BTeamCall {
             kind: kind.bits() | (window << WINDOW_SHIFT) | (u8::from(over) << OVER_AGE_SHIFT),
@@ -414,7 +400,7 @@ impl<X: TeamExtras> WorldSquads<'_, X> {
             return Ok(Err(CallUpRefused::ListFull));
         }
         let born = self.born(team, index);
-        let keeper = player[FACE_AT] & POSITION_MASK == 0;
+        let keeper = player[player_at::POSITION_AND_FACE] & POSITION_MASK == 0;
         let year = i32::from(world.season_year(state.scalars.season_playing));
         // (born before: 23 or older this season)
         let over = born != 0
@@ -488,7 +474,7 @@ impl<X: TeamExtras> WorldSquads<'_, X> {
                 None => return Ok(None),
             }
         };
-        Ok((player[NAME_AT.start] != 0).then_some(player))
+        Ok((player[player_at::NAME_BYTES.start] != 0).then_some(player))
     }
 
     /// The call-ups for the next match back to their B team (`BTeam_ReturnMatch`: the
@@ -559,7 +545,7 @@ impl<X: TeamExtras> WorldSquads<'_, X> {
                     record: slot,
                 };
                 let mut player = *player_record(state, own).ok_or(BTeamError::Record(slot))?;
-                player[FACE_AT] &= !ON_LOAN;
+                player[player_at::POSITION_AND_FACE] &= !PlayerFlags::ON_LOAN.bits();
                 write_team_player(state, params, (call.team, u16::from(call.index)), &player)?;
             }
             let mut roster = Roster {
@@ -614,7 +600,7 @@ fn slot_of(state: &CareerState, name: &Name) -> Result<Option<usize>, RosterErro
 /// The club's values to be reckoned again (`_careerTeam.team.playerValuesDirty`).
 fn mark_club_values(state: &mut CareerState) -> Result<(), CareerStateError> {
     let mut club = state.club_team()?;
-    club.set_values_dirty(VALUES_DIRTY);
+    club.set_values_dirty(PlayerValues::Dirty.into());
     state.set_club(&club)
 }
 
@@ -623,17 +609,15 @@ mod tests {
     use super::*;
     use crate::roster::tests::{CLUB, PLAYERS as CLUB_PLAYERS, career, fixed, numbering};
     use crate::squads::extras::ExtrasCache;
-    use crate::team_file::LINE_UP_AT;
     use openswos_common::TeamId;
     use openswos_competition::team_pool::TeamPools;
     use openswos_sim::RECORD_LEN;
+    use openswos_team_resource::POSITION_SHIFT;
+    use openswos_team_resource::layout::team_at;
     use openswos_world_package_resource::{BTeam, CallUpWindow};
 
     /// The club's B team: the selected team of its country the shared career holds.
     const B_TEAM: u16 = 0x0A02;
-
-    /// The offset of a team record's first player.
-    const FIRST: usize = RECORD_LEN - PLAYER_LEN * PLAYERS;
 
     /// The career contest's and the foreign market's bytes.
     const MARKET_LEN: usize = 100;
@@ -658,9 +642,6 @@ mod tests {
 
     /// The country's over-age players a match may call up.
     const CAP: u8 = 1;
-
-    /// A player's position's shift in his position and face.
-    const POSITION_SHIFT: u8 = 5;
 
     /// The positions the B team's players cycle through.
     const POSITIONS: usize = 8;
@@ -702,9 +683,9 @@ mod tests {
     /// A player record named `name`, of position `position`, with goals.
     fn player(name: &str, position: u8) -> [u8; PLAYER_LEN] {
         let mut record = [0; PLAYER_LEN];
-        record[NAME_AT][..name.len()].copy_from_slice(name.as_bytes());
-        record[FACE_AT] = position << POSITION_SHIFT;
-        record[GOALS].fill(2);
+        record[player_at::NAME_BYTES][..name.len()].copy_from_slice(name.as_bytes());
+        record[player_at::POSITION_AND_FACE] = position << POSITION_SHIFT;
+        record[player_at::GOALS_BYTES].fill(2);
         record
     }
 
@@ -750,10 +731,10 @@ mod tests {
         let mut state = career();
         let mut record = state.teams.selected[0];
         for slot in 0..PLAYERS {
-            let at = FIRST + slot * PLAYER_LEN;
+            let at = team_at::PLAYERS + slot * PLAYER_LEN;
             let position = u8::try_from(slot % POSITIONS).expect("a position");
             record[at..at + PLAYER_LEN].copy_from_slice(&player(&format!("B{slot}"), position));
-            record[LINE_UP_AT + slot] = u8::try_from(slot).expect("a record");
+            record[team_at::LINE_UP + slot] = u8::try_from(slot).expect("a record");
         }
         state.teams.selected[0] = record;
         state.scalars.home_market_players = vec![0; MARKET_LEN];
@@ -766,7 +747,7 @@ mod tests {
 
     /// A call-up of kind `kind` of the B team's player `index`, named `name`.
     fn listed(kind: u8, index: u8, name: &str) -> BTeamCall {
-        let mut bytes = [0; NAME_LEN];
+        let mut bytes = [0; PLAYER_NAME_LEN];
         bytes[..name.len()].copy_from_slice(name.as_bytes());
         BTeamCall {
             kind,
@@ -842,7 +823,7 @@ mod tests {
 
     /// The B team's player of record `slot`.
     fn b_team_at(state: &CareerState, slot: usize) -> [u8; PLAYER_LEN] {
-        let at = FIRST + slot * PLAYER_LEN;
+        let at = team_at::PLAYERS + slot * PLAYER_LEN;
         state.teams.selected[0][at..at + PLAYER_LEN]
             .try_into()
             .expect("a player")
@@ -854,9 +835,12 @@ mod tests {
         let before = b_team_at(&state, 2);
         assert_eq!(call(&mut state, (CallUpKind::NextMatch, 2)), Ok(Ok(20)));
         let joined = club_at(&state, 20);
-        assert_eq!(joined[NAME_AT], before[NAME_AT]);
-        assert_eq!(joined[FACE_AT] & ON_LOAN, ON_LOAN);
-        assert_eq!(joined[GOALS], [0; 4]);
+        assert_eq!(joined[player_at::NAME_BYTES], before[player_at::NAME_BYTES]);
+        assert_eq!(
+            joined[player_at::POSITION_AND_FACE] & PlayerFlags::ON_LOAN.bits(),
+            PlayerFlags::ON_LOAN.bits()
+        );
+        assert_eq!(joined[player_at::GOALS_BYTES], [0; 4]);
         let scalars = &state.scalars;
         assert_eq!(scalars.career_num_players, CLUB_PLAYERS + 1);
         // Five legs past the eleven: his place 16.
@@ -883,14 +867,17 @@ mod tests {
             state.world.squads.b_team.called()[0].kind,
             (1 << WINDOW_SHIFT) | SEASON
         );
-        assert_ne!(b_team_at(&state, 5)[NAME_AT], club_at(&state, 20)[NAME_AT]);
+        assert_ne!(
+            b_team_at(&state, 5)[player_at::NAME_BYTES],
+            club_at(&state, 20)[player_at::NAME_BYTES]
+        );
         assert_eq!(
             state.scalars.num_foreign_market_players_2, 1,
             "into the pool"
         );
         // One of its players past its 16: nobody in his place, gone from them.
         assert_eq!(call(&mut state, (CallUpKind::Season, 16)), Ok(Ok(21)));
-        assert_eq!(club_at(&state, 21)[NAME_AT][..2], *b"X0");
+        assert_eq!(club_at(&state, 21)[player_at::NAME_BYTES][..2], *b"X0");
         assert_eq!(
             state.world.squads.b_team.called()[1],
             listed(
@@ -908,11 +895,11 @@ mod tests {
     #[test]
     fn the_name_listed_is_the_record_s_first_22_bytes() {
         let mut state = state();
-        let at = FIRST + 4 * PLAYER_LEN + NAME_AT.start;
-        state.teams.selected[0][at..at + NAME_LEN].copy_from_slice(&[b'Z'; NAME_LEN]);
+        let at = team_at::PLAYERS + 4 * PLAYER_LEN + player_at::NAME_BYTES.start;
+        state.teams.selected[0][at..at + PLAYER_NAME_LEN].copy_from_slice(&[b'Z'; PLAYER_NAME_LEN]);
         state.teams.selected[0][at + 1] = 0;
         assert_eq!(call(&mut state, (CallUpKind::NextMatch, 4)), Ok(Ok(20)));
-        let mut name = [b'Z'; NAME_LEN];
+        let mut name = [b'Z'; PLAYER_NAME_LEN];
         name[1] = 0;
         name[NAME_COPIED] = 0;
         assert_eq!(state.world.squads.b_team.called()[0].name, name);
@@ -1078,9 +1065,16 @@ mod tests {
         assert!(state.world.squads.b_team.called().is_empty());
         assert_eq!(state.scalars.career_num_players, CLUB_PLAYERS);
         let returned = b_team_at(&state, 5);
-        assert_eq!(returned[NAME_AT], before[NAME_AT], "back in his place");
-        assert_eq!(returned[FACE_AT] & ON_LOAN, 0);
-        assert_eq!(returned[GOALS], [0; 4], "as he is now");
+        assert_eq!(
+            returned[player_at::NAME_BYTES],
+            before[player_at::NAME_BYTES],
+            "back in his place"
+        );
+        assert_eq!(
+            returned[player_at::POSITION_AND_FACE] & PlayerFlags::ON_LOAN.bits(),
+            0
+        );
+        assert_eq!(returned[player_at::GOALS_BYTES], [0; 4], "as he is now");
     }
 
     #[test]

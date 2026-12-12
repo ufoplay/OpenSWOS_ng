@@ -10,7 +10,7 @@ use thiserror::Error;
 pub mod b_team;
 pub mod game;
 
-pub use b_team::{SIDE_NAME_LEN, SideNames, build_b_team};
+pub use b_team::{SideNames, build_b_team};
 pub use game::{TrainingPlayer, play_training_game};
 
 use super::state::{CareerState, CareerStateError};

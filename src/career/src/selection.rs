@@ -13,9 +13,11 @@
 //! `WorldCups_Padded`) are their component's (none in World 1996-97).
 
 use openswos_common::Shared;
+use openswos_team_resource::TeamControls;
+use openswos_team_resource::layout::team_at;
 use thiserror::Error;
 
-use openswos_rng::Rng;
+use openswos_rng::{Rng, scaled};
 
 use super::match_stats::Game;
 use super::state::CareerState;
@@ -28,15 +30,6 @@ pub const SELECTED_TEAMS: usize = 160;
 
 /// The teams a record lists at most (`teamIdsLE[64]`).
 const MOST_LISTED: usize = 64;
-
-/// A team record's controls' offset (`team.teamControls`), the computer's (`1`).
-const CONTROLS_AT: usize = 4;
-
-/// See [`CONTROLS_AT`].
-const COMPUTER: u8 = 1;
-
-/// A team record's league's offset (`team.league`).
-const LEAGUE_AT: usize = 25;
 
 /// The draws a pick tries (`for (tries = 0x3E8; tries >= 0; tries--)`).
 const TRIES: usize = 0x3E8;
@@ -59,9 +52,6 @@ const TWO: u16 = 2;
 
 /// See [`TWO`].
 const THREE: u16 = 3;
-
-/// A draw's shift.
-const DRAW_SHIFT: u32 = 8;
 
 /// Upstream's halt for a division whose team file holds another count of its clubs.
 const DIVISION_COUNT: u16 = 0x8885;
@@ -169,7 +159,7 @@ fn append(state: &mut CareerState, record: &[u8; RECORD_LEN]) -> Result<(), Sele
         return Err(SelectionError::Full);
     }
     let mut copy = *record;
-    copy[CONTROLS_AT] = COMPUTER;
+    copy[team_at::CONTROLS] = TeamControls::Computer.into();
     let selected = &mut state.teams.selected;
     match selected.len().cmp(&count) {
         std::cmp::Ordering::Greater => selected[count] = copy,
@@ -285,7 +275,7 @@ fn division_of_loaded(
 ) -> Result<Vec<u16>, SelectionError> {
     let mut numbers = Vec::new();
     for &record in &file_records(state) {
-        if record[LEAGUE_AT] != division {
+        if record[team_at::LEAGUE] != division {
             continue;
         }
         let team = number_of(&record);
@@ -311,7 +301,7 @@ fn division_teams<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     let counted = |state: &CareerState| {
         let count = file_records(state)
             .iter()
-            .filter(|record| record[LEAGUE_AT] == division)
+            .filter(|record| record[team_at::LEAGUE] == division)
             .count();
         i16::try_from(count).unwrap_or(i16::MAX)
     };
@@ -335,7 +325,7 @@ fn division_teams<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
 /// A draw below `count` (`(Rand2() × count) >> 8`).
 fn draw(rng: &mut Rng, count: usize) -> usize {
     let count = u32::try_from(count).expect("few teams");
-    usize::try_from((u32::from(rng.rand2()) * count) >> DRAW_SHIFT).expect("a draw")
+    usize::try_from(scaled(rng.rand2(), count)).expect("a draw")
 }
 
 /// A cup's or a tournament's clubs drawn (`fillCupTeamSelectionFromFile`,
@@ -373,7 +363,7 @@ fn drawn<F: TeamFiles>(
                 .selected
                 .get(at)
                 .ok_or(SelectionError::Records)?;
-            if record[CONTROLS_AT] == COMPUTER {
+            if record[team_at::CONTROLS] == TeamControls::Computer {
                 continue;
             }
             let team = number_of(&record);
@@ -433,7 +423,7 @@ fn drawn<F: TeamFiles>(
     while remaining > 0 {
         let records = file_records(state);
         if !records.iter().any(|record| {
-            regions.contains(&record[LEAGUE_AT]) && !numbers.contains(&number_of(record))
+            regions.contains(&record[team_at::LEAGUE]) && !numbers.contains(&number_of(record))
         }) {
             return Err(SelectionError::NoTeams);
         }
@@ -464,7 +454,7 @@ fn pick(
     let Some(record) = records.get(at) else {
         return Err(SelectionError::NoTeams);
     };
-    if record[LEAGUE_AT] != region {
+    if record[team_at::LEAGUE] != region {
         return Ok(());
     }
     let team = number_of(record);
@@ -503,7 +493,7 @@ mod tests {
         let mut record = [0; RECORD_LEN];
         record[0] = file;
         record[1] = ordinal;
-        record[LEAGUE_AT] = league;
+        record[team_at::LEAGUE] = league;
         record
     }
 
@@ -584,7 +574,10 @@ mod tests {
                 .expect("selected");
             assert_eq!(numbers, [0x0E06, 0x0E07, 0x0E08, 0x0E09]);
             assert_eq!(state.scalars.num_selected_teams_inner, 4);
-            assert_eq!(state.teams.selected[0][CONTROLS_AT], COMPUTER);
+            assert_eq!(
+                state.teams.selected[0][team_at::CONTROLS],
+                TeamControls::Computer
+            );
             // Another count than its file's: halts.
             let mut other = self::state();
             let wrong = Spec::Division {

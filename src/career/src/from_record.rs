@@ -15,7 +15,8 @@
 use thiserror::Error;
 
 use openswos_rng::{NothingSaved, Rng, SaveStackFull};
-use openswos_team_resource::TeamControls;
+use openswos_team_resource::layout::team_at;
+use openswos_team_resource::{PlayerFlags, PlayerValues, TEAM_NAME_LEN, TeamControls};
 
 use super::auto_advance::{
     AdvanceError, CareerSquads, Play, Running, Show, advance_cup, advance_league, advance_stages,
@@ -42,9 +43,6 @@ use openswos_competition::tournament::{
 };
 use openswos_competition::value::Prices;
 use openswos_sim::{MatchTeam, RECORD_LEN, Simulation, Squads};
-/// A team's players' values to compute again (`TEAM_VALUES_DIRTY`).
-const VALUES_DIRTY: u8 = 1;
-
 /// The players a selected team's readying clears (`teamInit(…, 15)`: its 16), the career
 /// club's (`teamInit(&_careerTeam, 31)`: its 32).
 const SELECTED_PLAYERS: usize = 16;
@@ -54,12 +52,6 @@ const CLUB_PLAYERS: usize = 32;
 
 /// A team's match flags' bit its readying clears (`andWith0xFE &= 0xFE`).
 const MATCH_FLAG: u8 = 0x01;
-
-/// A player's position-and-face bits its readying clears: on loan (`PF_LOAN`), bit 2.
-const ON_LOAN: u8 = 0x02;
-
-/// See [`ON_LOAN`].
-const BIT_2: u8 = 0x04;
 
 /// A player's goals' columns (`goalStats[4]`).
 const GOAL_COLUMNS: usize = 4;
@@ -72,16 +64,22 @@ const NONE: u16 = u16::MAX;
 /// unless `kept` (the career club staying in its old club) his loan and his form none, his
 /// position-and-face's bit 2 cleared, his goals none.
 fn ready(team: &mut MatchTeam, players: usize, kept: bool) {
-    team.set_values_dirty(VALUES_DIRTY);
+    team.set_values_dirty(PlayerValues::Dirty.into());
     team.set_own_goals(0);
     team.set_match_flags(team.match_flags() & !MATCH_FLAG);
     for slot in 0..players {
         team.set_cards_injuries(slot, 0);
         if !kept {
-            team.set_position_and_face(slot, team.position_and_face(slot) & !ON_LOAN);
+            team.set_position_and_face(
+                slot,
+                team.position_and_face(slot) & !PlayerFlags::ON_LOAN.bits(),
+            );
             team.set_form(slot, 0);
         }
-        team.set_position_and_face(slot, team.position_and_face(slot) & !BIT_2);
+        team.set_position_and_face(
+            slot,
+            team.position_and_face(slot) & !PlayerFlags::TRIALIST.bits(),
+        );
         for column in 0..GOAL_COLUMNS {
             team.set_goals(slot, column, 0);
         }
@@ -114,12 +112,6 @@ pub fn init_teams(state: &mut CareerState, loaded: bool) -> Result<(), CareerSta
     }
     Ok(())
 }
-
-/// A team record's name's offset and length (`team.teamName[17]`).
-const NAME_AT: usize = 5;
-
-/// See [`NAME_AT`].
-const NAME_LEN: usize = 17;
 
 /// The career club's identity in a competition.
 const CAREER_CLUB: i32 = -1;
@@ -250,7 +242,7 @@ impl Held {
         let record = self.record(identity)?;
         Some(LoadedTeam {
             identity,
-            controls: TeamControls::try_from(record[CONTROLS_AT]).ok()?,
+            controls: TeamControls::try_from(record[team_at::CONTROLS]).ok()?,
             prices: prices_of(record),
         })
     }
@@ -258,7 +250,7 @@ impl Held {
 
 impl TableTeams for Held {
     fn name(&self, identity: i32) -> Option<Vec<u8>> {
-        let name = &self.record(identity)?[NAME_AT..NAME_AT + NAME_LEN];
+        let name = &self.record(identity)?[team_at::NAME..team_at::NAME + TEAM_NAME_LEN];
         Some(name.iter().copied().take_while(|&byte| byte != 0).collect())
     }
 
@@ -295,9 +287,6 @@ impl CareerLoads for Simulation<'_, Loads> {
         self.set_teams(loads);
     }
 }
-
-/// A team record's controls' offset (`team.teamControls`).
-const CONTROLS_AT: usize = 4;
 
 /// A team record's valued players' prices.
 fn prices_of(record: &[u8; RECORD_LEN]) -> Prices {
@@ -505,12 +494,15 @@ mod tests {
         state.scalars.num_selected_teams_inner = 1;
         init_teams(&mut state, true).expect("readied");
         let team = MatchTeam::selected(&state.teams.selected[0]);
-        assert_eq!(team.values_dirty(), VALUES_DIRTY);
+        assert_eq!(team.values_dirty(), u8::from(PlayerValues::Dirty));
         assert_eq!(team.own_goals(), 0);
         assert_eq!(team.match_flags(), 0xFE);
         assert_eq!(team.cards_injuries(0), 0);
         assert_eq!(team.form(15), 0);
-        assert_eq!(team.position_and_face(15), !ON_LOAN & !BIT_2);
+        assert_eq!(
+            team.position_and_face(15),
+            !PlayerFlags::ON_LOAN.bits() & !PlayerFlags::TRIALIST.bits()
+        );
         assert_eq!(team.goals(15, 3), 0);
         // Past those counted: left.
         assert_eq!(state.teams.selected[1], record(0xFF));
@@ -525,7 +517,10 @@ mod tests {
         for slot in 0..CLUB_PLAYERS {
             club.set_cards_injuries(slot, 1);
             club.set_form(slot, 1);
-            club.set_position_and_face(slot, ON_LOAN | BIT_2);
+            club.set_position_and_face(
+                slot,
+                PlayerFlags::ON_LOAN.bits() | PlayerFlags::TRIALIST.bits(),
+            );
         }
         state.set_club(&club).expect("set");
         let before = state.clone();
@@ -536,7 +531,7 @@ mod tests {
         let kept = state.club_team().expect("the club");
         assert_eq!(kept.cards_injuries(31), 0);
         assert_eq!(kept.form(31), 1, "its form kept while it stays");
-        assert_eq!(kept.position_and_face(31), ON_LOAN);
+        assert_eq!(kept.position_and_face(31), PlayerFlags::ON_LOAN.bits());
         state.scalars.staying_in_old_club = 0;
         init_teams(&mut state, false).expect("readied");
         let cleared = state.club_team().expect("the club");

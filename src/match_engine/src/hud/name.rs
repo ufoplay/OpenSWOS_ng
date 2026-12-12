@@ -174,8 +174,7 @@ fn counted(state: &mut MatchState, name: Name) -> Name {
 /// The match info `team` points at.
 fn info(state: &MatchState, team: Pointer<TeamSide>) -> Result<&TeamInfo, HudError> {
     match team {
-        Pointer::To(TeamSide::Top) => Ok(&state.teams.top_team_data),
-        Pointer::To(TeamSide::Bottom) => Ok(&state.teams.bottom_team_data),
+        Pointer::To(side) => Ok(state.teams.info(side)),
         Pointer::Null | Pointer::Sentinel => Err(HudError::NoTeam),
     }
 }

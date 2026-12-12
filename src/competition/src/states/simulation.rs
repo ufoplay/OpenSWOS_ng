@@ -10,6 +10,7 @@
 //! Its generator is its own: the Mod's linear congruential one, seeded by the season's word and
 //! the played ranking.
 
+use openswos_math::PERCENT;
 use openswos_world_rules_resource::{Relegation, RoundSides, SimulatedStage, State};
 
 use super::{CLUBS, STATES};
@@ -53,9 +54,6 @@ const HUNDREDTHS: u32 = 100;
 
 /// A match is drawn when a draw below 100 falls below 26.
 const DRAW_CHANCE: u32 = 26;
-
-/// See [`DRAW_CHANCE`].
-const PERCENT: u32 = 100;
 
 /// A drawn match's goals, each side's: a draw below 3.
 const DRAWN_GOALS: u32 = 3;

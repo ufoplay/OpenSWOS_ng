@@ -9,6 +9,7 @@
 
 use super::rounds::{Lcg, weight};
 use super::{Club, Input, LEAGUE_PLACES};
+use openswos_math::PERCENT;
 
 /// A spec's play-off's header's bytes: its kind, its entrants, its rounds, three more.
 const SPEC_HEADER: usize = 6;
@@ -77,9 +78,6 @@ const LEVEL_BETTER: u8 = 0;
 
 /// A round's level rule: extra time, then the better placed through.
 const LEVEL_EXTRA_TIME_BETTER: u8 = 2;
-
-/// A level tie's chances' scale.
-const PERCENT: u32 = 100;
 
 /// The deepest league place, from 1, a European play-off of `spec` may reach (upstream
 /// `eplay_depth`): its 'europe' play-offs' entrants' first places (those from a place), and

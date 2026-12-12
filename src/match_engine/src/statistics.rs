@@ -11,7 +11,6 @@ use super::game_state::{STATS_SHOWN, statistics_off};
 use super::game_types::PlayState;
 use super::input::{Controls, Player, player_status};
 use super::portable::{Pointer, TeamSide};
-use super::records::TeamInfo;
 use super::sprites::SpriteId;
 use super::state::MatchState;
 
@@ -80,17 +79,9 @@ pub fn update_statistics(
     Ok(())
 }
 
-/// The match info of `team`.
-fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
-}
-
 /// `word` of the statistics `team`'s match info points at, counted once.
 fn count(state: &mut MatchState, team: TeamSide, word: usize) -> Result<(), StatisticsError> {
-    let stats = match info(state, team).team_stats {
+    let stats = match state.teams.info(team).team_stats {
         Pointer::To(TeamSide::Top) => &mut state.teams.team1_stats_data,
         Pointer::To(TeamSide::Bottom) => &mut state.teams.team2_stats_data,
         Pointer::Null | Pointer::Sentinel => return Err(StatisticsError::NoStats),
@@ -136,7 +127,7 @@ fn count_play(state: &mut MatchState) -> Result<(), StatisticsError> {
     let strike = state.flow.strike_dest_x;
     if towards > 0
         && last == Pointer::To(attacking)
-        && info(state, attacking).player_has_ball == 0
+        && state.teams.info(attacking).player_has_ball == 0
         && ATTEMPT_XS.contains(&strike)
     {
         if ON_TARGET_XS.contains(&strike) {

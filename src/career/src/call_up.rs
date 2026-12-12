@@ -8,6 +8,8 @@
 use thiserror::Error;
 
 use openswos_tac_resource::TeamTactics;
+use openswos_team_resource::POSITION_SHIFT;
+use openswos_team_resource::layout::{player_at, team_at};
 
 use super::state::{CareerState, CareerStateError};
 use super::team_file::{
@@ -25,30 +27,8 @@ const SQUAD: usize = 20;
 /// The starters, whose places the formation orders (`slot < 11`).
 const STARTERS: usize = 11;
 
-/// The offset of a team record's first player (`sizeof(TeamFile)`).
-const PLAYERS_AT: usize = RECORD_LEN - PLAYER_LEN * PLAYERS;
-
-/// A team record's name's offset (`teamName` at 5).
-const TEAM_NAME_AT: usize = 5;
-
-/// A player record's offsets: his shirt (`shirtNumber`), his name's first byte (`playerName`),
-/// his position and face (`positionAndFace`), his goals (`goalStats[4]`).
-const SHIRT_AT: usize = 2;
-
-/// See [`SHIRT_AT`].
-const NAME_AT: usize = 3;
-
-/// See [`SHIRT_AT`].
-const POSITION_AT: usize = 26;
-
-/// See [`SHIRT_AT`].
-const GOALS: std::ops::Range<usize> = 33..37;
-
 /// A player's name's first byte when his place is empty (`0xFF`).
 const EMPTY: u8 = 0xFF;
-
-/// A position's shift in its byte (`PF_POSITION_MASK >> 5`): 0 the goalkeeper's.
-const POSITION_SHIFT: u8 = 5;
 
 /// The squad's unavailable players' names' entries' bytes (`_careerUnavailablePlayerNames`, 17).
 const NAME_ENTRY: usize = 17;
@@ -170,7 +150,7 @@ pub fn add_picked<F: TeamFiles>(
     let mut next = state.clone();
     let held = team_pointer(&mut next, reader, team)?;
     let source = *next.held_record(held).ok_or(CallUpError::Record(slot))?;
-    let player_at_slot = PLAYERS_AT + slot * PLAYER_LEN;
+    let player_at_slot = team_at::PLAYERS + slot * PLAYER_LEN;
     let player: [u8; PLAYER_LEN] = source
         .get(player_at_slot..player_at_slot + PLAYER_LEN)
         .and_then(|bytes| bytes.try_into().ok())
@@ -217,7 +197,7 @@ fn put_in<F: TeamFiles>(
         };
         let found = player_at(state, reader, number, u16::from(place))?;
         let record = player_record(state, found).ok_or(CallUpError::Record(found.record))?;
-        if record[NAME_AT] != EMPTY || (position(record) == 0) != goalkeeper {
+        if record[player_at::NAME] != EMPTY || (position(record) == 0) != goalkeeper {
             continue;
         }
         if usize::from(place) >= PLAYERS {
@@ -225,10 +205,10 @@ fn put_in<F: TeamFiles>(
         }
         copy_in(state, (team, slot), source, found.record)?;
         let target = player_record_mut(state, found).ok_or(CallUpError::Record(found.record))?;
-        let shirt = target[SHIRT_AT];
+        let shirt = target[player_at::SHIRT];
         *target = *player;
-        target[SHIRT_AT] = shirt;
-        target[GOALS].fill(0);
+        target[player_at::SHIRT] = shirt;
+        target[player_at::GOALS_BYTES].fill(0);
         set_bench_numbers(state, reader)?;
         state.scalars.career_num_players += 1;
         return Ok(Picked::InSquad);
@@ -238,7 +218,7 @@ fn put_in<F: TeamFiles>(
 
 /// A player record's position (`(positionAndFace & PF_POSITION_MASK) >> 5`).
 fn position(player: &[u8; PLAYER_LEN]) -> u8 {
-    player[POSITION_AT] >> POSITION_SHIFT
+    player[player_at::POSITION_AND_FACE] >> POSITION_SHIFT
 }
 
 /// The squad's place `place` past its 16 moved down to its lowest one of no player (of the club's
@@ -259,7 +239,7 @@ fn turn_down<F: TeamFiles>(
             u16::try_from(at).expect("a place of 20"),
         )?;
         let record = player_record(state, found).ok_or(CallUpError::Record(found.record))?;
-        if record[NAME_AT] == EMPTY {
+        if record[player_at::NAME] == EMPTY {
             home = at;
             break;
         }
@@ -283,7 +263,7 @@ fn copy_in(
     source: &[u8; RECORD_LEN],
     record: usize,
 ) -> Result<(), CallUpError> {
-    let name = &source[TEAM_NAME_AT..];
+    let name = &source[team_at::NAME..];
     let end = name
         .iter()
         .position(|&byte| byte == 0)
@@ -355,12 +335,12 @@ mod tests {
         scalars.current_match_players = (0..32).collect();
         scalars.career_num_players = 18;
         let selected = &mut state.teams.selected[0];
-        selected[TEAM_NAME_AT..TEAM_NAME_AT + 4].copy_from_slice(b"SEL\0");
-        let at = PLAYERS_AT + 3 * PLAYER_LEN;
+        selected[team_at::NAME..team_at::NAME + 4].copy_from_slice(b"SEL\0");
+        let at = team_at::PLAYERS + 3 * PLAYER_LEN;
         selected[at] = NATIONALITY;
-        selected[at + POSITION_AT] = 7 << POSITION_SHIFT;
+        selected[at + player_at::POSITION_AND_FACE] = 7 << POSITION_SHIFT;
         selected[at + 32] = 9;
-        selected[at + GOALS.start] = 4;
+        selected[at + player_at::GOALS_BYTES.start] = 4;
         state
     }
 
@@ -397,7 +377,7 @@ mod tests {
         club.scalars.is_national_selector = 0;
         assert!(!may(&club, 3), "a club's manager");
         let mut gone = coach();
-        gone.teams.selected[0][PLAYERS_AT + 3 * PLAYER_LEN + NAME_AT] = EMPTY;
+        gone.teams.selected[0][team_at::PLAYERS + 3 * PLAYER_LEN + player_at::NAME] = EMPTY;
         assert!(!may(&gone, 3), "no player");
     }
 

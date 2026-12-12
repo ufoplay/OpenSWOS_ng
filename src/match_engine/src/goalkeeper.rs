@@ -16,7 +16,6 @@ use super::match_setup::{StopError, stop_all_players};
 use super::player_anim::{AnimError, set_player_animation_table};
 use super::portable::{Pointer, TeamSide};
 use super::random::rand;
-use super::records::TeamInfo;
 use super::rules::MatchRules;
 use super::shot_chance::{MEDIUM_DEFLECTION, REACH_FIRST, SHOT_CHANCE_WORDS, STRONG_DEFLECTION};
 use super::sound::play_kick_sample;
@@ -156,28 +155,12 @@ pub enum KeeperError {
     Stop(#[from] StopError),
 }
 
-/// The match info of `team`.
-fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
-}
-
-/// The match info of `team`, to change.
-fn info_mut(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
-}
-
 /// The words of `team`'s shot-chance table.
 fn shot_chance(
     state: &MatchState,
     team: TeamSide,
 ) -> Result<&'static [i16; SHOT_CHANCE_WORDS], KeeperError> {
-    match info(state, team).shot_chance_table {
+    match state.teams.info(team).shot_chance_table {
         Pointer::To(table) => table.words().ok_or(KeeperError::NoTeam),
         Pointer::Null | Pointer::Sentinel => Err(KeeperError::NoTeam),
     }
@@ -374,7 +357,7 @@ pub fn goalkeeper_claimed_the_ball(
         TeamSide::Bottom => (BOTTOM_HOLD_CAMERA, BOTTOM_HOLD_TURNS),
         TeamSide::Top => (TOP_HOLD_CAMERA, TOP_HOLD_TURNS),
     };
-    if info(state, team).player_number == 0 {
+    if state.teams.info(team).player_number == 0 {
         turns &= COMPUTER_HOLD_TURNS;
     }
     state.camera.camera_direction = camera;
@@ -384,11 +367,11 @@ pub fn goalkeeper_claimed_the_ball(
     state.flow.foul_xcoordinate = ball.x.whole().cast_unsigned();
     state.flow.foul_ycoordinate = ball.y.whole().cast_unsigned();
     break_for_the_keeper(state, style, Pointer::To(team))?;
-    let held = info(state, team);
+    let held = state.teams.info(team);
     if held.goalkeeper_diving_right != 0 || held.goalkeeper_diving_left != 0 {
         return Ok(());
     }
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     held.controlled_player = Pointer::To(keeper);
     held.ball_out_of_play_or_keeper = 1;
     held.goalie_playing_or_out = 1;
@@ -414,7 +397,7 @@ pub fn check_if_goalkeeper_claimed_the_ball(
         let Pointer::To(team) = state.ball.last_team_played_before_break else {
             return Err(KeeperError::NoTeam);
         };
-        let Pointer::To(first) = info(state, team).sprites_table else {
+        let Pointer::To(first) = state.teams.info(team).sprites_table else {
             return Err(KeeperError::NoTeam);
         };
         let keeper = first
@@ -485,7 +468,7 @@ pub fn goalkeeper_jumping(
     sprite.player_down_timer = JUMP_DOWN;
     sprite.dest_x = sprite.x.whole().wrapping_add(dx);
     sprite.dest_y = sprite.y.whole().wrapping_add(dy);
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     held.field_46 &= LOW_BYTE;
     held.goalkeeper_diving_right = 0;
     held.controlled_pl_direction = dive;

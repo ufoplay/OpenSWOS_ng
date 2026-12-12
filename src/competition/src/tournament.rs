@@ -30,8 +30,9 @@ use thiserror::Error;
 
 use super::league_phase::{self, PhaseContests, PhaseHost};
 use super::running::{RunningCompetition, TeamBytes};
-use super::start::{LoadedTeam, copied, defaults as common, low_word, months};
+use super::start::{LoadedTeam, copied, defaults as common, months};
 use super::value::strength;
+use openswos_math::low_word;
 
 /// The stages the reset lays out (upstream `diyTournamentInitTable`): the World Cup's, 24 teams
 /// in six groups of four, then knockouts of 16, 8, 4 and 2, and a stage of one. Each is its

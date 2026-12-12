@@ -11,6 +11,7 @@
 use thiserror::Error;
 
 use openswos_rng::Rng;
+use openswos_team_resource::POSITION_SHIFT;
 
 use super::state::{CareerState, CareerStateError};
 use super::tables::FORM_DELTAS;
@@ -46,9 +47,6 @@ const BONUS_DRAWS: (u16, u16) = (1, 3);
 
 /// The form's least and most (`PLAYER_FORM_MIN`, `PLAYER_FORM_MAX`).
 const FORM_RANGE: (i8, i8) = (-100, 100);
-
-/// The position bits' shift (`PF_POSITION_SHIFT`).
-const POSITION_SHIFT: u8 = 5;
 
 /// The club's side in a match (upstream's `team1 == &_careerTeam`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

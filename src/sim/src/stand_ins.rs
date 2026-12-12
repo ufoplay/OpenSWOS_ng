@@ -3,7 +3,9 @@
 //! team's substitutes, each standing in for a place of the eleven his position may take, by the
 //! formation's defensive order. A stand-in may score a place's goal, or take its status.
 
+use openswos_common::Position;
 use openswos_rng::Rng;
+use openswos_team_resource::layout::status_bits;
 
 use super::tables::{ROLE_SLOTS, STAND_IN_CANDIDATES, STAND_IN_PICKS};
 use super::team::{CAREER_LINE_UP, MatchTeam};
@@ -12,23 +14,8 @@ use super::value::SimError;
 /// No stand-in for a record (upstream's table filled with 0xFF).
 pub const NONE: u8 = 0xFF;
 
-/// How far a player's position is shifted in `positionAndFace`.
-const POSITION_SHIFT: u8 = 5;
-
-/// The goalkeeper's position.
-const GOALKEEPER: u8 = 0;
-
-/// A player's status bucket (`cardsInjuries` bits 7-5).
-const STATUS_BUCKET: u8 = 0xE0;
-
-/// A player's injuries (bits 4-2).
-const INJURY_BITS: u8 = 0x1C;
-
 /// The first injury that keeps a stand-in out.
 const SERIOUS_INJURY: u8 = 0x08;
-
-/// A player's cards (bits 1-0).
-const CARD_BITS: u8 = 0x03;
 
 /// The bits of a draw a pick count is drawn by (of eight).
 const PICK_DRAW: u16 = 0x07;
@@ -54,11 +41,6 @@ pub struct StandIns {
     pub count: u16,
     /// The records picked, a bit each.
     pub mask: u32,
-}
-
-/// A player's position (`positionAndFace` bits 7-5).
-fn role(position_and_face: u8) -> u8 {
-    position_and_face >> POSITION_SHIFT
 }
 
 /// The record line-up place `place` fields (a byte), checked within the line-up.
@@ -141,23 +123,23 @@ pub fn stand_ins(
             return Err(SimError::PlayerPastTeam(record.cast_signed()));
         }
         let status = team.cards_injuries(slot);
-        if status & STATUS_BUCKET != 0 {
+        if status & status_bits::BUCKET != 0 {
             continue;
         }
         let out = if mode == 0 {
-            status & INJURY_BITS >= SERIOUS_INJURY
+            status & status_bits::INJURY >= SERIOUS_INJURY
         } else {
-            status & CARD_BITS != 0
+            status & status_bits::CARDS != 0
         };
         if out {
             continue;
         }
-        let position = role(team.position_and_face(slot));
-        if position == GOALKEEPER && rng.rand2() >= KEEPER_ODDS {
+        let position = team.position(slot);
+        if position == Position::Goalkeeper && rng.rand2() >= KEEPER_ODDS {
             left += 1;
             continue;
         }
-        let slots = &ROLE_SLOTS[usize::from(position)];
+        let slots = &ROLE_SLOTS[position.index()];
         let mut target = slot_record(team, orders, slots[usize::from(rng.rand2() & SLOT_DRAW)])?;
         if entry(&stand_ins.table, target)?.cast_signed() >= 0 {
             target = slot_record(team, orders, slots[usize::from(rng.rand2() & SLOT_DRAW)])?;
@@ -176,6 +158,7 @@ pub fn stand_ins(
 mod tests {
     use super::*;
     use crate::team::{PLAYERS, RECORD_LEN};
+    use openswos_team_resource::POSITION_SHIFT;
 
     /// A selected team fielding its records in order, every player a striker, its tactics 0.
     fn team() -> MatchTeam {

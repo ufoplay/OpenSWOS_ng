@@ -23,9 +23,9 @@ use openswos_common::Importer;
 use openswos_core::competition::results::{MatchSetup, Venue};
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::sim::{
-    CAREER_RECORD_LEN, CareerLineUp, ComputerStatuses, Day, GameType, IN_FORM, KeeperDraws,
-    MatchTeam, PLAYER_LEN, PLAYERS as PLAYERS_HELD, Pair, RECORD_LEN, RESERVE, Session, SimError,
-    SimRules, StatusRules, TRIALIST, countdown, extra_time, formation_orders, penalties, simulate,
+    CAREER_RECORD_LEN, CareerLineUp, ComputerStatuses, Day, GameType, KeeperDraws, MatchTeam,
+    PLAYER_LEN, PLAYERS as PLAYERS_HELD, Pair, RECORD_LEN, Session, SimError, SimRules,
+    StatusRules, countdown, extra_time, formation_orders, penalties, simulate,
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::cup::SelectedTeam;
@@ -44,6 +44,15 @@ use sim_setup::{
     tactics_record, team,
 };
 use world_setup::{mod_rules, world};
+
+/// A trialist's form byte, a reserve's (`PLAYER_FORM_TRIALIST`, `PLAYER_FORM_RESERVE`).
+const TRIALIST: u8 = 0x9B;
+
+/// See [`TRIALIST`].
+const RESERVE: u8 = 0x9A;
+
+/// A player's in-form flag (`PF_INFORM`).
+const IN_FORM: u8 = 0x01;
 
 /// The mode flag of a neutral ground (upstream's 0xFF).
 const NEUTRAL: u16 = 0xFF;

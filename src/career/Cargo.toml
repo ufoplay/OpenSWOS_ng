@@ -19,6 +19,7 @@ openswos_competitions_json_resource = { workspace = true }
 openswos_match_engine = { workspace = true }
 openswos_national_teams_json_resource = { workspace = true }
 openswos_played = { workspace = true }
+openswos_math = { workspace = true }
 openswos_rng = { workspace = true }
 openswos_save_json_resource = { workspace = true }
 openswos_sim = { workspace = true }

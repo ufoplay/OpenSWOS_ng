@@ -29,6 +29,7 @@ mod own_order;
 use std::ops::RangeInclusive;
 
 use openswos_common::TeamFileNumber;
+use openswos_team_resource::layout::team_at;
 use openswos_world_rules_resource::{Benches, DivisionBench, TitleBench};
 
 pub use own_order::{
@@ -67,9 +68,6 @@ const GAME_PLACES: usize = 16;
 
 /// A world club's players' indices past its 16 (`16 + SQX_MAX`'s).
 const EXTRA_INDICES: std::ops::Range<u16> = 16..30;
-
-/// The offset of a team record's first player (`sizeof(TeamFile)`).
-const FIRST_PLAYER: usize = 76;
 
 /// A club as a bench reads it: its team file number (`countryNumber`) and its division
 /// (`league`).
@@ -330,7 +328,7 @@ pub fn squad(record: &[u8; RECORD_LEN], extras: &[(u16, [u8; PLAYER_LEN])]) -> M
     image[..RECORD_LEN].copy_from_slice(record);
     for (index, player) in extras {
         if EXTRA_INDICES.contains(index) {
-            let at = FIRST_PLAYER + usize::from(*index) * PLAYER_LEN;
+            let at = team_at::PLAYERS + usize::from(*index) * PLAYER_LEN;
             image[at..at + PLAYER_LEN].copy_from_slice(player);
         }
     }

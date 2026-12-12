@@ -15,8 +15,8 @@ use super::super::portable::Pointer;
 use super::super::sprites::SpriteId;
 use super::super::tackle_foul::player_begin_tackling;
 use super::{
-    Frame, Label, PlayersError, SPIN_OFF, break_fire_gate, face_allowed, game_state, in_play, info,
-    info_mut, played_by, restart_taken, turn_allowed,
+    Frame, Label, PlayersError, SPIN_OFF, break_fire_gate, face_allowed, game_state, in_play,
+    played_by, restart_taken, turn_allowed,
 };
 
 /// The pitch's edges past which the held direction does not take him further: the x of the
@@ -88,7 +88,7 @@ fn to_his_place(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
             held.ball_control_turn_timer = 0;
         }
         held.player_has_ball = 1;
-        info_mut(frame.state, opponents).spin_timer = SPIN_OFF;
+        frame.state.teams.info_mut(opponents).spin_timer = SPIN_OFF;
     }
     held_direction(frame)
 }
@@ -123,7 +123,7 @@ fn held_direction(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
 fn win_the_ball(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     let direction = frame.info().current_allowed_direction;
     let opponents = frame.opponents()?;
-    if info(frame.state, opponents).player_has_ball == 0 {
+    if frame.state.teams.info(opponents).player_has_ball == 0 {
         frame.info_mut().won_the_ball_timer = 0;
     }
     let held = frame.info();
@@ -141,7 +141,7 @@ fn win_the_ball(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     held.ball_controlling_player_direction = direction;
     played_by(frame.state, frame.team, frame.player);
     frame.state.bench.penalty = 0;
-    let had = info(frame.state, opponents).player_has_ball != 0;
+    let had = frame.state.teams.info(opponents).player_has_ball != 0;
     frame.state.ball.player_had_ball = u16::from(had);
     calculate_if_player_wins_ball(
         frame.state,
@@ -150,7 +150,7 @@ fn win_the_ball(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
         frame.player,
         frame.team,
     )?;
-    let them = info_mut(frame.state, opponents);
+    let them = frame.state.teams.info_mut(opponents);
     them.spin_timer = SPIN_OFF;
     them.passing_to_player = 0;
     them.passing_kicking_player = Pointer::Null;

@@ -6,12 +6,13 @@
 //! the player controls as the frozen table has it, or none (a day it does not play).
 
 use super::progress::{
-    COMPUTER, FIRST_AT, MARKER_AT, NUMBER_LEN, PLAYER_FIRST, PLAYER_SECOND, SECOND_AT, ZERO_AT,
+    FIRST_AT, MARKER_AT, NUMBER_LEN, PLAYER_FIRST, PLAYER_SECOND, SECOND_AT, ZERO_AT,
     number_and_controls, put, team_of,
 };
 use super::{COMP_SLOT, CalendarError, HEADER, KEY_CACHE_LEN, MATCH_LEN, REMAINING, STRIDE, TOTAL};
 use crate::state::CareerState;
 use openswos_competition::league::split::SplitDays;
+use openswos_team_resource::TeamControls;
 
 /// A team's record as the calendar reads it: its number (its record's first bytes) and its
 /// controls.
@@ -96,7 +97,10 @@ fn rewrite_day(
     for &[home, away] in matches {
         let (first, first_controls) = team(home)?;
         let (second, second_controls) = team(away)?;
-        let marker = match (first_controls == COMPUTER, second_controls == COMPUTER) {
+        let marker = match (
+            first_controls == TeamControls::Computer,
+            second_controls == TeamControls::Computer,
+        ) {
             (true, true) => continue,
             (true, false) => PLAYER_SECOND,
             (false, true | false) => PLAYER_FIRST,
@@ -154,7 +158,14 @@ mod tests {
     /// Identity `n`'s record: number `[n, n]`, the computer's controls for an odd one.
     fn team(identity: i32) -> Result<DayTeam, CalendarError> {
         let byte = u8::try_from(identity).map_err(|_| CalendarError::NoTeam(identity))?;
-        Ok(([byte, byte], if byte % 2 == 1 { COMPUTER } else { 2 }))
+        Ok((
+            [byte, byte],
+            if byte % 2 == 1 {
+                TeamControls::Computer.into()
+            } else {
+                2
+            },
+        ))
     }
 
     /// Days from day 1 after the split: day 1 a match of two computer's teams then one of the
@@ -276,7 +287,7 @@ mod tests {
         assert_eq!(split_days(&mut state, &days), Err(CalendarError::NoTeam(0)));
         let mut computer = [0; RECORD_LEN];
         computer[..NUMBER_LEN].copy_from_slice(&[8, 8]);
-        computer[4] = COMPUTER;
+        computer[4] = TeamControls::Computer.into();
         state.teams.selected.push(computer);
         split_days(&mut state, &days).expect("written");
         let cache = &state.scalars.team_selection_key_cache;

@@ -6,6 +6,7 @@
 //! long bench (`LongBench_LeagueMatch`) is its component's.
 
 use openswos_rng::Rng;
+use openswos_team_resource::TeamControls;
 use thiserror::Error;
 
 use super::{
@@ -25,12 +26,6 @@ use openswos_competition::start::LoadedTeam;
 use openswos_competition::table::TableTeams;
 use openswos_competition::tournament::TournamentState;
 use openswos_sim::{Simulation, Squads};
-
-/// A team file's controls: a human playing and coaching (`TEAM_PLAYER`).
-const HUMAN: u8 = 2;
-
-/// A team file's controls: a human coaching only (`TEAM_COACH`).
-const COACH: u8 = 3;
 
 /// The selectors' codes: RESULT, VIEW MATCH, MATCH, the match watched.
 const SELECTORS: [Selector; 4] = [
@@ -118,7 +113,9 @@ impl Selector {
         };
         match self {
             Self::Result => {
-                let human = controls.iter().any(|&side| side == HUMAN || side == COACH);
+                let human = controls
+                    .iter()
+                    .any(|&side| side == TeamControls::PlayerCoach || side == TeamControls::Coach);
                 (human && !advancing).then(|| asked(false, false))
             }
             Self::ViewMatch => Some(asked(squad_changes, false)),
@@ -309,7 +306,7 @@ mod tests {
         competition.set_points_for_win(3);
         competition.set_substitutes_count(2);
         let computer = [1, 1];
-        let human = [1, COACH];
+        let human = [1, TeamControls::Coach.into()];
         let asked = |selector: Selector, cup, how| selector.line_up(&competition, cup, how);
         assert_eq!(
             asked(Selector::Result, false, (true, computer, false)),
@@ -325,7 +322,11 @@ mod tests {
             })
         );
         assert_eq!(
-            asked(Selector::Result, false, (true, [HUMAN, 1], true)),
+            asked(
+                Selector::Result,
+                false,
+                (true, [TeamControls::PlayerCoach.into(), 1], true)
+            ),
             None,
             "advancing"
         );

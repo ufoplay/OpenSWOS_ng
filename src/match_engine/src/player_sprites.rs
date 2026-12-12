@@ -189,10 +189,7 @@ pub fn initialize_player_sprite_frame_indices(
             if !faces.individual {
                 continue;
             }
-            let player = match team {
-                TeamSide::Top => &state.teams.top_team_in_game.players[place],
-                TeamSide::Bottom => &state.teams.bottom_team_in_game.players[place],
-            };
+            let player = &state.teams.in_game(team).players[place];
             let face = player.face;
             let offset = if place == GOALKEEPER {
                 let set = usize::try_from(face)

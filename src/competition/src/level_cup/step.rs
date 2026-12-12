@@ -2,6 +2,7 @@
 //! `cd_make`, `begin_round`, `host_of`, `cd_sim`, `build_tie`, `build_cup64`).
 
 use openswos_common::TeamFileNumber;
+use openswos_math::PERCENT;
 use openswos_world_rules_resource::{RoundHost, TieWinner};
 
 use super::{
@@ -20,9 +21,6 @@ const ROUND_SEED: u32 = 131;
 
 /// A host's strength, per cent of its own (`* 121 / 100`).
 const HOME_PERCENT: u32 = 121;
-
-/// The hundred of a per cent.
-const PERCENT: u32 = 100;
 
 /// A leg drawn: 26 in 100.
 const DRAW_CHANCE: u32 = 26;

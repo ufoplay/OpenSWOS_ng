@@ -14,6 +14,8 @@
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_team_resource::PLAYER_NAME_LEN;
+use openswos_team_resource::layout::{player_at, team_at};
 
 use super::match_stats::Game;
 use super::params::CareerParams;
@@ -30,15 +32,6 @@ const PHASE_AT: usize = 3;
 
 /// See [`ORDINAL_AT`].
 const PLAYER_AT: usize = 4;
-
-/// The offset of a team record's first player (`sizeof(TeamFile)`).
-const FIRST_PLAYER: usize = RECORD_LEN - PLAYER_LEN * PLAYERS;
-
-/// A player record's name's offset (`playerName`).
-const NAME_AT: usize = 3;
-
-/// A player record's name's bytes (`playerName[23]`).
-const NAME_LEN: usize = 23;
 
 /// Why the career pool cannot change a team as upstream's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -146,7 +139,7 @@ pub fn write_team_player(
         }
         add_pool_player(&mut next, (team, ordinal), player)?;
     }
-    let at = FIRST_PLAYER + usize::from(slot) * PLAYER_LEN;
+    let at = team_at::PLAYERS + usize::from(slot) * PLAYER_LEN;
     let scalars = &next.scalars;
     let (selected, tmd) = (scalars.num_selected_teams_inner, scalars.tmd_team_count);
     let teams = &mut next.teams;
@@ -231,15 +224,15 @@ fn trimmed(name: &[u8]) -> &[u8] {
 pub fn lacks_changes(state: &CareerState, record: &[u8; RECORD_LEN]) -> Result<bool, PoolError> {
     let entries = entries(state, 0..state.scalars.num_foreign_market_players_2)?;
     let name_of = |player: usize| {
-        let at = FIRST_PLAYER + player * PLAYER_LEN + NAME_AT;
-        trimmed(&record[at..at + NAME_LEN])
+        let at = team_at::PLAYERS + player * PLAYER_LEN + player_at::NAME;
+        trimmed(&record[at..at + PLAYER_NAME_LEN])
     };
     Ok(entries
         .iter()
         .filter(|entry| entry[..ORDINAL_AT] == record[..ORDINAL_AT])
         .any(|entry| {
-            let at = PLAYER_AT + NAME_AT;
-            let name = trimmed(&entry[at..at + NAME_LEN]);
+            let at = PLAYER_AT + player_at::NAME;
+            let name = trimmed(&entry[at..at + PLAYER_NAME_LEN]);
             (0..PLAYERS).all(|player| name_of(player) != name)
         }))
 }
@@ -383,7 +376,7 @@ fn entries(
 /// The pool's `entry` put on `team`'s record, in his place.
 fn put(team: &mut [u8; RECORD_LEN], entry: &[u8; MARKET_PLAYER_LEN]) -> Result<(), PoolError> {
     let ordinal = entry[ORDINAL_AT];
-    let at = FIRST_PLAYER + usize::from(ordinal) * PLAYER_LEN;
+    let at = team_at::PLAYERS + usize::from(ordinal) * PLAYER_LEN;
     team.get_mut(at..at + PLAYER_LEN)
         .ok_or(PoolError::Ordinal(ordinal))?
         .copy_from_slice(&entry[PLAYER_AT..]);
@@ -416,7 +409,7 @@ mod tests {
 
     /// The player in place `ordinal` of `record`.
     fn at(record: &[u8; RECORD_LEN], ordinal: usize) -> &[u8] {
-        let start = FIRST_PLAYER + ordinal * PLAYER_LEN;
+        let start = team_at::PLAYERS + ordinal * PLAYER_LEN;
         &record[start..start + PLAYER_LEN]
     }
 
@@ -481,8 +474,8 @@ mod tests {
 
     /// `record` with player `ordinal` named `name`.
     fn named(mut record: [u8; RECORD_LEN], ordinal: usize, name: &[u8]) -> [u8; RECORD_LEN] {
-        let at = FIRST_PLAYER + ordinal * PLAYER_LEN + NAME_AT;
-        record[at..at + NAME_LEN].fill(0);
+        let at = team_at::PLAYERS + ordinal * PLAYER_LEN + player_at::NAME;
+        record[at..at + PLAYER_NAME_LEN].fill(0);
         record[at..at + name.len()].copy_from_slice(name);
         record
     }
@@ -492,7 +485,7 @@ mod tests {
         let mut state = career();
         state.scalars.game_type = CAREER_GAME;
         let mut bought = player(0);
-        bought[NAME_AT..NAME_AT + 7].copy_from_slice(b"CAMARDA");
+        bought[player_at::NAME..player_at::NAME + 7].copy_from_slice(b"CAMARDA");
         add_pool_player(&mut state, (OTHER, 9), &bought).expect("added");
         add_pool_player(&mut state, (THIRD, 2), &player(5)).expect("added");
         assert_eq!(
@@ -652,7 +645,7 @@ mod tests {
 
     /// The current team's player in place `ordinal`.
     fn current_at(state: &CareerState, ordinal: usize) -> &[u8] {
-        let start = FIRST_PLAYER + ordinal * PLAYER_LEN;
+        let start = team_at::PLAYERS + ordinal * PLAYER_LEN;
         &state.teams.current[start..start + PLAYER_LEN]
     }
 

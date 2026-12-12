@@ -12,8 +12,10 @@ use thiserror::Error;
 
 use openswos_common::FixedName;
 use openswos_hil_resource::{DosPlayerGame, TeamGame};
+use openswos_math::PERCENT;
 use openswos_tac_resource::TeamTactics;
-use openswos_team_resource::TeamControls;
+use openswos_team_resource::layout::{player_at, status_bits, team_at};
+use openswos_team_resource::{PLAYER_NAME_LEN, PLAYER_RECORD_LEN, POSITION_SHIFT, TeamControls};
 
 use super::bench::{place_player, set_place_player};
 use super::portable::TeamSide;
@@ -35,30 +37,11 @@ const ELEVEN: usize = 11;
 /// A training game's own team: its places from this one are its first's.
 const TRAINING_PLACES: usize = 13;
 
-/// A player record's shirt number's byte (`shirtNumber`).
-const SHIRT_AT: usize = 2;
-
-/// A player record's name's first byte and its bytes (`playerName[23]`).
-const NAME_AT: usize = 3;
-
-/// See [`NAME_AT`].
-const NAME_LEN: usize = 23;
-
-/// A player record's bytes from the team's first (`sizeof(TeamFile)`), each record's
-/// (`sizeof(PlayerFile)`).
-const PLAYERS_AT: usize = 76;
-
-/// See [`PLAYERS_AT`].
-const PLAYER_LEN: usize = 38;
-
 /// The face's shift in `positionAndFace` and its bits shifted down (`PF_FACE_MASK`'s `0x18`).
 const FACE_SHIFT: u32 = 3;
 
 /// See [`FACE_SHIFT`].
 const FACE_BITS: u8 = 0x03;
-
-/// The position's shift in `positionAndFace`: its top bits (`PF_POSITION_MASK`'s `0xE0`).
-const POSITION_SHIFT: u32 = 5;
 
 /// Face 3: a black player with blond hair, drawn in face 2's skin.
 const BLOND_FACE: u8 = 3;
@@ -80,9 +63,6 @@ const LEAGUE_CARDS: u8 = 0x07;
 /// See [`LEAGUE_CARDS_SHIFT`].
 const CUP_CARDS: u8 = 0x03;
 
-/// See [`LEAGUE_CARDS_SHIFT`].
-const INJURIES: u8 = 0xE0;
-
 /// A cup's or career's suspension counted as two yellow cards.
 const SUSPENDED_CARDS: i8 = 2;
 
@@ -94,9 +74,6 @@ pub const NONE_PICKED: u16 = 0xFFFF;
 
 /// A team's players' appearance when no game of equal teams evens it, percent.
 const FULL_APPEARANCE: u16 = 100;
-
-/// See [`FULL_APPEARANCE`]: the percent's scale.
-const PERCENT: u32 = 100;
 
 /// What a game of equal teams adds to a player-coached team's appearance, percent.
 const EQUAL_TEAMS_BONUS: u32 = 6;
@@ -344,13 +321,13 @@ pub fn in_game_player(
     set_up: &TeamSetUp<'_>,
 ) -> Result<(), TeamSetUpError> {
     let record = record
-        .get(..PLAYER_LEN)
+        .get(..PLAYER_RECORD_LEN)
         .ok_or(TeamSetUpError::UnendedName)?;
     player.player_index = index.cast_signed();
     player.goals_scored = 0;
     player.half_played = 0;
     player.short_name = copied(&player.short_name, &short_name(name(record)?))?;
-    let looks = record[NAME_AT + NAME_LEN];
+    let looks = record[player_at::NAME + PLAYER_NAME_LEN];
     let face = looks >> FACE_SHIFT & FACE_BITS;
     player.field_7 = i8::from(face == BLOND_FACE);
     player.face = if face == BLOND_FACE {
@@ -360,7 +337,7 @@ pub fn in_game_player(
     };
     player.position = (looks >> POSITION_SHIFT).cast_signed();
     player.skip = 0;
-    let cards_injuries = record[NAME_AT + NAME_LEN + 1];
+    let cards_injuries = record[player_at::NAME + PLAYER_NAME_LEN + 1];
     let eleven = u16::try_from(ELEVEN).expect("11 places");
     if place >= eleven {
         let status = StatusRules {
@@ -385,9 +362,9 @@ pub fn in_game_player(
     player.previous_cards = player.num_yellow_cards;
     player.is_injured = 0;
     player.field_b = 0;
-    player.injuries_bitfield = (cards_injuries & INJURIES).cast_signed();
+    player.injuries_bitfield = (cards_injuries & status_bits::BUCKET).cast_signed();
     player.field_8 = 0;
-    player.shirt_number = record[SHIRT_AT].cast_signed();
+    player.shirt_number = record[player_at::SHIRT].cast_signed();
     Ok(())
 }
 
@@ -400,10 +377,11 @@ pub fn in_game_player(
 /// short.
 pub fn name_and_face(player: &mut DosPlayerGame, record: &[u8]) -> Result<(), TeamSetUpError> {
     let record = record
-        .get(..PLAYER_LEN)
+        .get(..PLAYER_RECORD_LEN)
         .ok_or(TeamSetUpError::UnendedName)?;
     player.full_name = copied(&player.full_name, name(record)?)?;
-    player.face2 = (record[NAME_AT + NAME_LEN] >> FACE_SHIFT & FACE_BITS).cast_signed();
+    player.face2 =
+        (record[player_at::NAME + PLAYER_NAME_LEN] >> FACE_SHIFT & FACE_BITS).cast_signed();
     Ok(())
 }
 
@@ -441,17 +419,17 @@ fn break_position(
 
 /// Player record `index`'s bytes.
 fn player_record<'a>(source: &TeamSource<'a>, index: u8) -> Result<&'a [u8], TeamSetUpError> {
-    let from = PLAYERS_AT + usize::from(index) * PLAYER_LEN;
+    let from = team_at::PLAYERS + usize::from(index) * PLAYER_RECORD_LEN;
     source
         .team
         .image()
-        .get(from..from + PLAYER_LEN)
+        .get(from..from + PLAYER_RECORD_LEN)
         .ok_or(TeamSetUpError::PastRecords(index))
 }
 
 /// A player record's name, to its end.
 fn name(record: &[u8]) -> Result<&[u8], TeamSetUpError> {
-    let bytes = &record[NAME_AT..NAME_AT + NAME_LEN];
+    let bytes = &record[player_at::NAME..player_at::NAME + PLAYER_NAME_LEN];
     let end = bytes
         .iter()
         .position(|&byte| byte == 0)
@@ -541,11 +519,12 @@ mod tests {
         let mut image = [0; RECORD_LEN];
         for (number, place) in (0..16u8).zip(60..76) {
             image[place] = number;
-            let record = PLAYERS_AT + usize::from(number) * PLAYER_LEN;
-            image[record + SHIRT_AT] = number + 1;
+            let record = team_at::PLAYERS + usize::from(number) * PLAYER_RECORD_LEN;
+            image[record + player_at::SHIRT] = number + 1;
             let name = format!("P{number} NAME");
-            image[record + NAME_AT..record + NAME_AT + name.len()].copy_from_slice(name.as_bytes());
-            image[record + NAME_AT + NAME_LEN] =
+            image[record + player_at::NAME..record + player_at::NAME + name.len()]
+                .copy_from_slice(name.as_bytes());
+            image[record + player_at::NAME + PLAYER_NAME_LEN] =
                 (number % 8) << POSITION_SHIFT | (number % 4) << FACE_SHIFT;
         }
         MatchTeam::selected(&image)
@@ -557,7 +536,7 @@ mod tests {
             let mut image = [0; RECORD_LEN];
             image[4] = u8::from(controls);
             for number in 0..16 {
-                image[PLAYERS_AT + number * PLAYER_LEN + 32] = price;
+                image[team_at::PLAYERS + number * PLAYER_RECORD_LEN + 32] = price;
             }
             MatchTeam::selected(&image)
         };
@@ -694,7 +673,7 @@ mod tests {
 
     /// Player record `index` of `team`.
     fn player_record_of(team: &MatchTeam, index: u8) -> &[u8] {
-        let from = PLAYERS_AT + usize::from(index) * PLAYER_LEN;
-        &team.image()[from..from + PLAYER_LEN]
+        let from = team_at::PLAYERS + usize::from(index) * PLAYER_RECORD_LEN;
+        &team.image()[from..from + PLAYER_RECORD_LEN]
     }
 }

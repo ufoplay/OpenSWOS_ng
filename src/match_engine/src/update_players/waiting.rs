@@ -17,7 +17,7 @@ use super::super::shot_chance::SHOT_CHANCE_WORDS;
 use super::super::sound::{DosEvent, dos_event, play_miss_goal_sample};
 use super::super::sprites::SpriteId;
 use super::super::tackle_foul::STATS_GOAL_ATTEMPTS;
-use super::{Frame, Label, PlayersError, game_state, in_play, info_mut, played_by, shot_chance};
+use super::{Frame, Label, PlayersError, game_state, in_play, played_by, shot_chance};
 
 /// The ball's height in a goalkeeper's hands.
 const HELD_HEIGHT: i16 = 5;
@@ -325,7 +325,7 @@ fn reaches(frame: &mut Frame<'_>) -> Result<bool, PlayersError> {
         // Amiga's only below (upstream's comment: swos.asm cseg_805A7).
         let opponents = frame.opponents()?;
         frame.info_mut().pass_kick_timer = SAVE_KICK_FRAMES;
-        let them = info_mut(frame.state, opponents);
+        let them = frame.state.teams.info_mut(opponents);
         them.passing_to_player = 0;
         them.passing_kicking_player = Pointer::Null;
     }
@@ -355,7 +355,7 @@ fn save(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     forget_their_pass(frame)?;
     if frame.state.ball.ball_in_goalkeeper_area == 0 {
         let opponents = frame.opponents()?;
-        let stats = match super::info(frame.state, opponents).team_stats {
+        let stats = match frame.state.teams.info(opponents).team_stats {
             Pointer::To(TeamSide::Top) => &mut frame.state.teams.team1_stats_data,
             Pointer::To(TeamSide::Bottom) => &mut frame.state.teams.team2_stats_data,
             Pointer::Null | Pointer::Sentinel => return Err(PlayersError::NoTeam),
@@ -398,7 +398,7 @@ fn forget_their_pass(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
     let opponents = frame.opponents()?;
     let saved = frame.info().goalkeeper_saved_comment_timer >= 0;
     frame.info_mut().pass_kick_timer = SAVE_KICK_FRAMES;
-    let them = info_mut(frame.state, opponents);
+    let them = frame.state.teams.info_mut(opponents);
     them.passing_to_player = 0;
     if saved {
         them.passing_kicking_player = Pointer::Null;

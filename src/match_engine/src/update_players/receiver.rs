@@ -18,8 +18,7 @@ use super::super::portable::{Pointer, TeamSide};
 use super::super::sprites::SpriteId;
 use super::super::tackle_foul::player_begin_tackling;
 use super::{
-    DIRECTIONS, Frame, Label, PlayersError, game_state, in_play, info_mut, played_by,
-    throw_in_state,
+    DIRECTIONS, Frame, Label, PlayersError, game_state, in_play, played_by, throw_in_state,
 };
 
 /// The pitch's x and y within which a receiver waits for the pass.
@@ -295,7 +294,7 @@ fn slide_or_take(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
             frame.info_mut().header_or_tackle = 1;
             player_begin_tackling(frame.state, direction, frame.player, frame.team)?;
             frame.info_mut().ball_can_be_controlled = 0;
-            let them = info_mut(frame.state, opponents);
+            let them = frame.state.teams.info_mut(opponents);
             them.passing_to_player = 0;
             them.passing_kicking_player = Pointer::Null;
             return Ok(Label::Finalize);

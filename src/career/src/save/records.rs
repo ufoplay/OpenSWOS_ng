@@ -10,14 +10,12 @@ use openswos_career_save_resource::{
     JOB_OFFER_TEAM_NAME_LEN, JobOffer, MarketPlayer, SavePlayer, SaveTeam, TransferOffer,
 };
 use openswos_common::{ByteReader, ByteWriter, ReadError};
+use openswos_team_resource::layout::team_at;
 use openswos_team_resource::{GlobalTeamNumber, PLAYER_RECORD_LEN, Player, RecordError, Team};
 
 use crate::state::{JOB_OFFER_LEN, MARKET_PLAYER_LEN, TRANSFER_OFFER_LEN};
 use openswos_match_engine::kit_variants::normalise_team;
 use openswos_sim::RECORD_LEN;
-
-/// A team record's global number (`globalTeamNumber`): the host's word, at its offset.
-const GLOBAL_AT: usize = 2;
 
 /// A foreign market's record's fields' offsets: past its team (`teamId`), the player's place
 /// in it (`playerOrdinal`), the header's last byte (`padding`), the player.
@@ -85,7 +83,7 @@ pub fn save_team(record: &[u8; RECORD_LEN]) -> Result<SaveTeam, SaveRecordError>
     let mut written = *record;
     normalise_team(&mut written);
     let mut team = Team::read(&mut ByteReader::new(&written))?;
-    team.global_number = GlobalTeamNumber(i16::from_le_bytes(word(record, GLOBAL_AT)));
+    team.global_number = GlobalTeamNumber(i16::from_le_bytes(word(record, team_at::GLOBAL_NUMBER)));
     Ok(SaveTeam(team))
 }
 
@@ -98,7 +96,8 @@ pub fn team_record(team: &SaveTeam) -> [u8; RECORD_LEN] {
         .into_bytes()
         .try_into()
         .expect("a team record's bytes");
-    record[GLOBAL_AT..GLOBAL_AT + 2].copy_from_slice(&team.0.global_number.0.to_le_bytes());
+    record[team_at::GLOBAL_NUMBER..team_at::GLOBAL_NUMBER + 2]
+        .copy_from_slice(&team.0.global_number.0.to_le_bytes());
     record
 }
 
@@ -223,6 +222,7 @@ pub fn job_record(offer: &JobOffer) -> [u8; JOB_OFFER_LEN] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use openswos_team_resource::layout::team_at;
 
     /// A fixture's global number and a team's name (its 17 bytes, past its end zeros).
     const GLOBAL: i16 = 0x0123;
@@ -230,21 +230,16 @@ mod tests {
     /// See [`GLOBAL`].
     const TEAM: &[u8] = b"TEAM";
 
-    /// A team record's controls' and name's offsets (`teamControls`, `teamName`).
-    const CONTROLS_AT: usize = 4;
-
-    /// See [`CONTROLS_AT`].
-    const TEAM_NAME_AT: usize = 5;
-
     #[test]
     fn a_team_s_global_number_is_the_host_s_word() {
         let mut record = [0; RECORD_LEN];
-        record[GLOBAL_AT..GLOBAL_AT + 2].copy_from_slice(&GLOBAL.to_le_bytes());
-        record[TEAM_NAME_AT..TEAM_NAME_AT + TEAM.len()].copy_from_slice(TEAM);
+        record[team_at::GLOBAL_NUMBER..team_at::GLOBAL_NUMBER + 2]
+            .copy_from_slice(&GLOBAL.to_le_bytes());
+        record[team_at::NAME..team_at::NAME + TEAM.len()].copy_from_slice(TEAM);
         let team = save_team(&record).expect("a team");
         assert_eq!(team.0.global_number, GlobalTeamNumber(GLOBAL));
         assert_eq!(team_record(&team), record);
-        record[CONTROLS_AT] = u8::MAX;
+        record[team_at::CONTROLS] = u8::MAX;
         assert!(
             matches!(save_team(&record), Err(SaveRecordError::Team(_))),
             "no team controls of that code"
@@ -258,7 +253,7 @@ mod tests {
         /// See [`BASIC_AT`].
         const PURPLE: u8 = 10;
         let mut record = [0; RECORD_LEN];
-        record[TEAM_NAME_AT..TEAM_NAME_AT + TEAM.len()].copy_from_slice(TEAM);
+        record[team_at::NAME..team_at::NAME + TEAM.len()].copy_from_slice(TEAM);
         record[BASIC_AT] = PURPLE;
         let saved = team_record(&save_team(&record).expect("a team"));
         assert_eq!(saved[BASIC_AT], 0x56, "burgundy's fifth variant");

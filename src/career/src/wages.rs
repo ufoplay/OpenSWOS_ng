@@ -15,11 +15,13 @@
 use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
+use openswos_math::{PERCENT, THOUSAND, low_word};
+use openswos_team_resource::{Form, PlayerFlags};
 
 use super::params::CareerParams;
 use super::state::{CareerState, CareerStateError};
 use super::tables::{FORM_DIVISORS, VALUE_BASES, VALUE_INDICES};
-use openswos_sim::{CAREER_LINE_UP, IN_FORM, MatchTeam, RESERVE, TRIALIST};
+use openswos_sim::{CAREER_LINE_UP, MatchTeam};
 
 /// The fewest a displayed value is.
 const FEWEST_VALUE: i16 = 1;
@@ -27,14 +29,8 @@ const FEWEST_VALUE: i16 = 1;
 /// The most a displayed value is (`0x50`).
 const MOST_VALUE: u16 = 80;
 
-/// A value base's unit, in pounds (thousands).
-const THOUSAND: u32 = 1000;
-
 /// The divisor of a wage's scale (`768`: the original's 96 a 768th of the value).
 const WAGE_DIVISOR: u32 = 768;
-
-/// A percent's whole.
-const PERCENT: u32 = 100;
 
 /// What a world's components say of a player's wage (src/squad_extras.c, src/bteam.c): none in
 /// a world without them.
@@ -106,18 +102,18 @@ pub fn age_adjusted_form(
 ) -> Result<i16, WageError> {
     let price = step(club, slot)?;
     let divisor = FORM_DIVISORS[usize::from(price)];
-    let form = club.form(slot).cast_unsigned();
-    let value = if form == TRIALIST || form == RESERVE {
+    let form = club.form(slot);
+    let value = if Form::from(form).on_trial() {
         let modifiers = &state.scalars.player_form_modifiers;
         let modifier = modifiers
             .get(slot)
             .filter(|_| modifiers.len() == CAREER_LINE_UP)
             .ok_or(WageError::Entries(modifiers.len()))?;
         i16::from(modifier.cast_signed()) << 1
-    } else if club.position_and_face(slot) & IN_FORM != 0 {
-        i16::from(form.cast_signed()) << 1
+    } else if club.position_and_face(slot) & PlayerFlags::IN_FORM.bits() != 0 {
+        i16::from(form) << 1
     } else {
-        i16::from(form.cast_signed())
+        i16::from(form)
     };
     Ok(value / i16::from(divisor))
 }
@@ -204,14 +200,14 @@ pub fn update_wage(
     if slot >= CAREER_LINE_UP {
         return Err(WageError::Player(slot));
     }
-    let form = club.form(slot).cast_unsigned();
-    if state.club_players_in_current() && (form == TRIALIST || form == RESERVE) {
+    let form = Form::from(club.form(slot));
+    if state.club_players_in_current() && form.on_trial() {
         return Err(WageError::ShownModifier(slot));
     }
     let base = value_base(state, &club, slot)?;
-    let share = if form == TRIALIST {
+    let share = if form == Form::Trialist {
         Some(UnsignedKnob::WageTrialistPct)
-    } else if form == RESERVE || facts.own_extra {
+    } else if form == Form::Reserve || facts.own_extra {
         Some(UnsignedKnob::WageReservePct)
     } else {
         None
@@ -288,26 +284,19 @@ pub fn total_wages(state: &CareerState, wages: &[i32]) -> Result<u32, WageError>
         .map(i32::cast_unsigned)
 }
 
-/// The low word of `value`.
-fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::state::{Contests, Markets, SeasonTotals, Teams};
     use openswos_career_save_resource::CareerScalars;
-    use openswos_sim::{CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN};
+    use openswos_sim::{CAREER_RECORD_LEN, PLAYER_LEN};
+    use openswos_team_resource::layout::{player_at, team_at};
 
-    /// A player record's price and form bytes, and its position-and-face byte.
-    const PRICE: usize = 32;
-    const FORM: usize = 37;
-    const FACE: usize = 26;
+    /// A trialist's form byte.
+    const TRIALIST: u8 = 0x9B;
 
-    /// The first player record's offset in the club's.
-    const FIRST: usize = RECORD_LEN - PLAYER_LEN * 16;
+    /// The in-form flag.
+    const IN_FORM: u8 = 0x01;
 
     /// The club's number (the menus' current team none).
     const CLUB: u16 = 0x0B01;
@@ -336,24 +325,24 @@ mod tests {
     }
 
     fn set(state: &mut CareerState, slot: usize, at: usize, byte: u8) {
-        state.club[FIRST + slot * PLAYER_LEN + at] = byte;
+        state.club[team_at::PLAYERS + slot * PLAYER_LEN + at] = byte;
     }
 
     #[test]
     fn a_form_is_halved_or_more_by_the_price() {
         let mut state = career(2);
-        set(&mut state, 0, FORM, 9);
-        set(&mut state, 0, PRICE, 0);
+        set(&mut state, 0, player_at::FORM, 9);
+        set(&mut state, 0, player_at::PRICE, 0);
         let club = state.club_team().expect("the club");
         assert_eq!(age_adjusted_form(&state, &club, 0), Ok(2), "9 / 4");
-        set(&mut state, 0, FACE, IN_FORM);
-        set(&mut state, 0, PRICE, 49);
+        set(&mut state, 0, player_at::POSITION_AND_FACE, IN_FORM);
+        set(&mut state, 0, player_at::PRICE, 49);
         let club = state.club_team().expect("the club");
         assert_eq!(age_adjusted_form(&state, &club, 0), Ok(1), "18 / 15");
-        set(&mut state, 0, FORM, (-9i8).cast_unsigned());
+        set(&mut state, 0, player_at::FORM, (-9i8).cast_unsigned());
         let club = state.club_team().expect("the club");
         assert_eq!(age_adjusted_form(&state, &club, 0), Ok(-1), "towards zero");
-        set(&mut state, 0, FORM, TRIALIST);
+        set(&mut state, 0, player_at::FORM, TRIALIST);
         state.scalars.player_form_modifiers[0] = 30;
         let club = state.club_team().expect("the club");
         assert_eq!(
@@ -366,7 +355,7 @@ mod tests {
     #[test]
     fn a_price_past_the_steps_is_refused() {
         let mut state = career(2);
-        set(&mut state, 3, PRICE, 50);
+        set(&mut state, 3, player_at::PRICE, 50);
         let club = state.club_team().expect("the club");
         assert_eq!(
             displayed_value(&state, &club, 3),
@@ -381,12 +370,12 @@ mod tests {
     #[test]
     fn a_displayed_value_is_within_1_and_80() {
         let mut state = career(2);
-        set(&mut state, 0, PRICE, 49);
-        set(&mut state, 0, FORM, 120);
+        set(&mut state, 0, player_at::PRICE, 49);
+        set(&mut state, 0, player_at::FORM, 120);
         let club = state.club_team().expect("the club");
         assert_eq!(displayed_value(&state, &club, 0), Ok(MOST_VALUE));
-        set(&mut state, 0, PRICE, 0);
-        set(&mut state, 0, FORM, (-100i8).cast_unsigned());
+        set(&mut state, 0, player_at::PRICE, 0);
+        set(&mut state, 0, player_at::FORM, (-100i8).cast_unsigned());
         let club = state.club_team().expect("the club");
         assert_eq!(displayed_value(&state, &club, 0), Ok(1));
     }
@@ -395,7 +384,7 @@ mod tests {
     fn a_wage_is_its_value_s_base_scaled() {
         let mut state = career(3);
         state.scalars.current_match_players[0] = 5;
-        set(&mut state, 5, PRICE, 10);
+        set(&mut state, 5, player_at::PRICE, 10);
         state.scalars.weekly_wage_by_player_index[1] = 7;
         let params = CareerParams::default();
         update_wage(&mut state, &params, 5, WageFacts::default()).expect("a wage");
@@ -426,13 +415,13 @@ mod tests {
     fn a_wage_reads_the_menus_copy_of_the_club_when_it_shows_it() {
         let mut state = career(3);
         state.scalars.current_team_number = CLUB;
-        set(&mut state, 5, PRICE, 10);
+        set(&mut state, 5, player_at::PRICE, 10);
         let params = CareerParams::default();
         update_wage(&mut state, &params, 5, WageFacts::default()).expect("a wage");
         // The copy's player: price 0, value index 5, its base 25 (thousands).
         let wage = 25 * 1000 / 768 * 96;
         assert_eq!(state.scalars.weekly_wage_by_player_index[5], wage);
-        state.teams.current[FIRST + 5 * PLAYER_LEN + FORM] = TRIALIST;
+        state.teams.current[team_at::PLAYERS + 5 * PLAYER_LEN + player_at::FORM] = TRIALIST;
         assert_eq!(
             update_wage(&mut state, &params, 5, WageFacts::default()),
             Err(WageError::ShownModifier(5))

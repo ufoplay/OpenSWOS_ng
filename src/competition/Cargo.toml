@@ -16,6 +16,7 @@ testing = []
 [dependencies]
 openswos_common = { workspace = true }
 openswos_competitions_json_resource = { workspace = true }
+openswos_math = { workspace = true }
 openswos_rng = { workspace = true }
 openswos_team_resource = { workspace = true }
 openswos_world_rules_resource = { workspace = true }

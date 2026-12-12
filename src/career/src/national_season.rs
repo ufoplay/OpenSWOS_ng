@@ -16,7 +16,8 @@
 
 use thiserror::Error;
 
-use openswos_rng::Rng;
+use openswos_math::PERCENT;
+use openswos_rng::{Rng, scaled};
 
 use super::national::NationalTeam;
 use super::national_cycles::{NationalCycles, NationalFinals};
@@ -44,9 +45,6 @@ const NO_REGION: u16 = 0x4434;
 /// Upstream's halt for a season of no kind the region knows.
 const NO_KIND: u16 = 0x3775;
 
-/// A draw's shift (`lsr.w #8`).
-const DRAW_SHIFT: u32 = 8;
-
 /// The draws a national team is drawn by its price for (`retries = 99`, down to -1).
 const PRICED_DRAWS: i16 = 99;
 
@@ -56,9 +54,6 @@ const BAND_LOW: u32 = 75;
 
 /// See [`BAND_LOW`].
 const BAND_HIGH: u32 = 125;
-
-/// See [`BAND_LOW`].
-const PERCENT: u32 = 100;
 
 /// A tour's teams' prices (`pickRandomNationalTeamId(0, 0x31, …)`).
 const TOUR_PRICES: (u16, u16) = (0, 0x31);
@@ -890,8 +885,7 @@ fn championship_groups<F: TeamFiles>(
 ) -> Result<(), NationalSeasonError> {
     let mut sorted = sorted(state, reader, file, rng)?;
     let drawable = u32::try_from(GROUPS - 1).expect("few groups");
-    let chosen =
-        usize::try_from((u32::from(rng.rand2()) * drawable) >> DRAW_SHIFT).expect("a group");
+    let chosen = usize::try_from(scaled(rng.rand2(), drawable)).expect("a group");
     let last = i16::from(groups.last);
     let places = groups_places(groups.size, last)?;
     fill_groups(
@@ -938,7 +932,7 @@ fn friendlies(
         rng,
     )?;
     let tours = u32::try_from(cups.tours.len()).expect("few tours");
-    let tour = usize::try_from((u32::from(rng.rand()) * tours) >> DRAW_SHIFT).expect("a tour");
+    let tour = usize::try_from(scaled(rng.rand(), tours)).expect("a tour");
     let region = cups.tours.get(tour).ok_or(NationalSeasonError::NoTour)?;
     state.world.session.tour = Some(TourName {
         contest: cups.tour.index,
@@ -992,7 +986,7 @@ fn draw_national(
     let count = u32::try_from(national.len()).expect("few national teams");
     let mut priced = PRICED_DRAWS;
     loop {
-        let at = usize::try_from((u32::from(rng.rand()) * count) >> DRAW_SHIFT).expect("a team");
+        let at = usize::try_from(scaled(rng.rand(), count)).expect("a team");
         let candidate = national[at];
         if !of_region(&candidate) || candidate.team == team {
             continue;

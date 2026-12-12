@@ -9,6 +9,7 @@ use thiserror::Error;
 
 use openswos_career_params_json_resource::{SignedKnob, UnsignedKnob};
 use openswos_common::TeamFileNumber;
+use openswos_math::PERCENT;
 
 use super::chairman::ChairmanMessage;
 use super::national::{NationalTeam, of_club_file, of_nationality};
@@ -27,9 +28,6 @@ const NONE: u16 = u16::MAX;
 
 /// See [`NONE`].
 const NO_NATIONALITY: u8 = 0xFF;
-
-/// A percent's whole.
-const PERCENT: i32 = 100;
 
 /// The review's lead thresholds, in percent of the teams: good, average, poor, terrible.
 const LEADS: (i16, i16, i16, i16) = (30, 10, -10, -30);
@@ -144,7 +142,8 @@ fn lead_of(
     if teams == 0 {
         return Err(ReviewError::Teams);
     }
-    let lead = i32::from(rank.cast_signed().wrapping_sub(place)) * PERCENT / i32::from(teams);
+    let lead = i32::from(rank.cast_signed().wrapping_sub(place)) * PERCENT.cast_signed()
+        / i32::from(teams);
     let lead = i16::from_le_bytes(lead.to_le_bytes()[..2].try_into().expect("a word"));
     let percentile = place.cast_unsigned().wrapping_mul(PERCENT_WORD) / teams.cast_unsigned();
     Ok((lead, percentile))

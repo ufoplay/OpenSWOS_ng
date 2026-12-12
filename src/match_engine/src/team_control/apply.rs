@@ -14,9 +14,7 @@ use super::super::portable::TeamSide;
 use super::super::rules::MatchRules;
 use super::super::state::MatchState;
 use super::super::update_players::{PlayersError, Tactics, update_players};
-use super::{
-    ControlError, info, info_mut, update_controlled_player, update_player_being_passed_to,
-};
+use super::{ControlError, update_controlled_player, update_player_being_passed_to};
 
 /// No direction held.
 const NO_DIRECTION: i16 = -1;
@@ -89,7 +87,7 @@ pub fn update_and_apply_team_controls(
     };
     update_controlled_player(state, team)?;
     update_player_being_passed_to(state, team)?;
-    let (player, input) = match info(state, team).player_number {
+    let (player, input) = match state.teams.info(team).player_number {
         0 => return computer(state, (style, rules), tactics, team),
         2 => (Player::Two, inputs[1]),
         _ => (Player::One, inputs[0]),
@@ -103,7 +101,7 @@ fn controls_cleared(state: &mut MatchState, team: TeamSide) {
     if state.bench.in_substitutes_menu == 0 {
         return;
     }
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     held.current_allowed_direction = NO_DIRECTION;
     held.quick_fire = 0;
     held.normal_fire = 0;
@@ -121,12 +119,12 @@ fn computer(
     tactics: Tactics<'_>,
     team: TeamSide,
 ) -> Result<(), ApplyError> {
-    if info(state, team).reset_controls != 0 {
+    if state.teams.info(team).reset_controls != 0 {
         return Ok(());
     }
     controls_cleared(state, team);
     update_players(state, (style, rules), tactics, team)?;
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     if held.header_or_tackle != 0 {
         held.header_or_tackle = 0;
         if rules.fire_hold_lockout {
@@ -161,7 +159,7 @@ fn human(
             c.pl2_fire_counter,
         ),
     };
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     held.current_allowed_direction = direction.cast_signed();
     held.direction = direction.cast_signed();
     held.fire_this_frame = tapped.cast_signed();
@@ -177,12 +175,12 @@ fn human(
     if spent {
         spend_hold(state, player);
     }
-    if info(state, team).reset_controls != 0 {
+    if state.teams.info(team).reset_controls != 0 {
         return Ok(());
     }
     controls_cleared(state, team);
     update_players(state, (style, rules), tactics, team)?;
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     if held.header_or_tackle != 0 {
         held.header_or_tackle = 0;
         spend_hold(state, player);

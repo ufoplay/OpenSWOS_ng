@@ -370,7 +370,7 @@ mod tests {
             vec![DepartedPlayer {
                 team: 1,
                 index: 17,
-                name: [0; crate::squads::NAME_LEN],
+                name: [0; openswos_team_resource::PLAYER_NAME_LEN],
             }],
         );
         parts.squads.replacements = Replacements::new(false, vec![UsedSquad { team: 1, mask: 1 }]);
@@ -378,7 +378,7 @@ mod tests {
             kind: 1,
             index: 0,
             team: 1,
-            name: [0; crate::squads::NAME_LEN],
+            name: [0; openswos_team_resource::PLAYER_NAME_LEN],
         }]);
         parts.money.prizes.season = 4;
         let mut components = WorldComponents {

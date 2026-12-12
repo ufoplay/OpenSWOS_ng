@@ -38,7 +38,17 @@ pub const PLAYER_NAME_LEN: usize = 23;
 
 /// Where the position starts in the position-and-face byte: bits 5-7 (upstream
 /// `PF_POSITION_SHIFT`).
-const POSITION_SHIFT: u32 = 5;
+pub const POSITION_SHIFT: u32 = 5;
+
+/// The position's bits of the position-and-face byte (upstream `PF_POSITION_MASK`).
+pub const POSITION_MASK: u8 = 0b111 << POSITION_SHIFT;
+
+/// The position in the position-and-face byte `position_and_face`.
+#[must_use]
+pub fn position_of(position_and_face: u8) -> Position {
+    Position::try_from(position_and_face >> POSITION_SHIFT)
+        .expect("the top 3 bits always hold a position")
+}
 
 /// Where the face starts in the position-and-face byte: bits 3-4 (upstream
 /// `PF_FACE_SHIFT`).
@@ -159,6 +169,17 @@ impl TryFrom<i8> for FormLevel {
     }
 }
 
+impl Form {
+    /// Whether he is not in the first team: a trialist or a reserve.
+    #[must_use]
+    pub fn on_trial(self) -> bool {
+        match self {
+            Self::Trialist | Self::Reserve => true,
+            Self::Level(_) => false,
+        }
+    }
+}
+
 impl From<i8> for Form {
     fn from(value: i8) -> Self {
         match value {
@@ -254,8 +275,7 @@ impl Player {
             nationality,
             shirt_number,
             name,
-            position: Position::try_from(position_and_face >> POSITION_SHIFT)
-                .expect("the top 3 bits always hold a position"),
+            position: position_of(position_and_face),
             face: Face::try_from((position_and_face >> FACE_SHIFT) & FACE_MASK)
                 .expect("2 bits always hold a face"),
             skills: Skills {

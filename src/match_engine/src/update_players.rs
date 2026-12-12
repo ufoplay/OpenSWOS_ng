@@ -193,12 +193,12 @@ struct Frame<'a> {
 impl Frame<'_> {
     /// The team's match info.
     fn info(&self) -> &TeamInfo {
-        info(self.state, self.team)
+        self.state.teams.info(self.team)
     }
 
     /// The team's match info, to change.
     fn info_mut(&mut self) -> &mut TeamInfo {
-        info_mut(self.state, self.team)
+        self.state.teams.info_mut(self.team)
     }
 
     /// The opponents (upstream `team->opponentsTeam`).
@@ -222,22 +222,6 @@ impl Frame<'_> {
     }
 }
 
-/// The match info of `team`.
-fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
-}
-
-/// The match info of `team`, to change.
-fn info_mut(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
-}
-
 /// The team `pointer` points at.
 fn side(pointer: Pointer<TeamSide>) -> Result<TeamSide, PlayersError> {
     match pointer {
@@ -251,7 +235,7 @@ fn shot_chance(
     state: &MatchState,
     team: TeamSide,
 ) -> Result<&'static [i16; SHOT_CHANCE_WORDS], PlayersError> {
-    match info(state, team).shot_chance_table {
+    match state.teams.info(team).shot_chance_table {
         Pointer::To(table) => table.words().ok_or(PlayersError::NoTeam),
         Pointer::Null | Pointer::Sentinel => Err(PlayersError::NoTeam),
     }
@@ -357,7 +341,7 @@ fn restart_taken(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
     let held = frame.info_mut();
     held.ball_in_play = 1;
     held.ball_out_of_play = 1;
-    let them = info_mut(frame.state, opponents);
+    let them = frame.state.teams.info_mut(opponents);
     them.ball_in_play = 1;
     them.ball_out_of_play = 1;
     them.spin_timer = SPIN_OFF;
@@ -366,7 +350,7 @@ fn restart_taken(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
     held.passing_kicking_player = Pointer::To(player);
     held.pass_kick_timer = KICK_FRAMES;
     held.ball_can_be_controlled = 0;
-    let them = info_mut(frame.state, opponents);
+    let them = frame.state.teams.info_mut(opponents);
     them.passing_to_player = 0;
     them.passing_kicking_player = Pointer::Null;
     Ok(())
@@ -388,7 +372,7 @@ pub fn update_players(
     let prev_last_player = state.ball.last_player_played;
     let prev_last_team = state.ball.last_team_played;
     preamble(state, team)?;
-    let players = match info(state, team).sprites_table {
+    let players = match state.teams.info(team).sprites_table {
         Pointer::To(slot) => slot.players().ok_or(PlayersError::NoSprites)?,
         Pointer::Null | Pointer::Sentinel => return Err(PlayersError::NoSprites),
     };
@@ -421,7 +405,7 @@ fn preamble(state: &mut MatchState, team: TeamSide) -> Result<(), PlayersError> 
     {
         state.ball.last_keeper_played = Pointer::Null;
     }
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     let comment = held.goalkeeper_saved_comment_timer;
     if comment > 0 {
         held.goalkeeper_saved_comment_timer = comment.wrapping_sub(1);
@@ -471,7 +455,7 @@ fn preamble(state: &mut MatchState, team: TeamSide) -> Result<(), PlayersError> 
     {
         state.flow.goal_out = 0;
     }
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     held.update_player_index = held.update_player_index.wrapping_add(1);
     if held.update_player_index >= PLAYERS {
         held.update_player_index = 0;

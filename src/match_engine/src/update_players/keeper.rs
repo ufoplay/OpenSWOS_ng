@@ -17,7 +17,7 @@ use super::super::goalkeeper::{
 use super::super::portable::{Pointer, TeamSide};
 use super::super::sprites::SpriteId;
 use super::super::tackle_foul::goalkeeper_caught_the_ball;
-use super::{Frame, Label, PlayersError, in_play, info, info_mut, played_by};
+use super::{Frame, Label, PlayersError, in_play, played_by};
 
 /// His speed in a match, stopped or in play (upstream `_kGoalkeeperSpeedWhenGameStopped`,
 /// `_kGoalkeeperGameSpeed`: both 1024).
@@ -462,7 +462,7 @@ fn meet(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
             return Ok(Keeper::Stay.into());
         }
     }
-    let them = info(frame.state, frame.opponents()?);
+    let them = frame.state.teams.info(frame.opponents()?);
     for rival in [them.controlled_player, them.pass_to_player] {
         if nearer(frame, rival, mine)? {
             return Ok(Keeper::Stay.into());
@@ -509,7 +509,7 @@ fn goal_attempt(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
 /// burst; a fast one his dive; a slow, low, loose one near him he goes for, else he runs to
 /// where it is low.
 fn far_shot(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
-    let them = info(frame.state, frame.opponents()?);
+    let them = frame.state.teams.info(frame.opponents()?);
     let held = frame.info();
     if them.player_has_ball != 0 || held.player_has_ball != 0 || held.pl_very_close_to_ball != 0 {
         return Ok(Keeper::Chase.into());
@@ -542,7 +542,7 @@ fn shot_at_goal(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
         return Ok(Keeper::SaveAttempt.into());
     }
     let opponents = frame.opponents()?;
-    let them = info(frame.state, opponents);
+    let them = frame.state.teams.info(opponents);
     if them.fire_pressed == 0 || (them.player_has_ball == 0 && them.pass_kick_timer < SHOT_TIMER) {
         return Ok(Keeper::SaveAttempt.into());
     }
@@ -573,7 +573,7 @@ fn shot_at_goal(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
         DIVE_RIGHT
     };
     frame.state.sprites[frame.player].direction = dive;
-    info_mut(frame.state, opponents).spin_timer = SPIN_OFF;
+    frame.state.teams.info_mut(opponents).spin_timer = SPIN_OFF;
     let ball = &mut frame.state.sprites[SpriteId::Ball];
     ball.speed = ball.speed.min(BEATEN_BALL_SPEED);
     dive_at(frame, (dive, BEATEN_VARIANT, dive))
@@ -582,10 +582,7 @@ fn shot_at_goal(frame: &mut Frame<'_>) -> Result<Step, PlayersError> {
 /// The finishing and goalkeeping skills of `player`'s place in the team's record.
 fn skills(frame: &Frame<'_>, player: SpriteId) -> Result<(i8, i8), PlayersError> {
     let (record, place) = player_record(frame.state, player, frame.team)?;
-    let game = match record {
-        TeamSide::Top => &frame.state.teams.top_team_in_game,
-        TeamSide::Bottom => &frame.state.teams.bottom_team_in_game,
-    };
+    let game = frame.state.teams.in_game(record);
     let player = &game.players[place];
     Ok((player.finishing, player.goalie_skill))
 }

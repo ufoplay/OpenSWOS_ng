@@ -13,6 +13,8 @@
 use super::match_day::{CupCommand, CupMenu, LeagueCommand, LeagueMenu, MenuDriver};
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_tac_resource::TeamTactics;
+use openswos_team_resource::TeamControls;
+use openswos_team_resource::layout::team_at;
 
 use super::call_up::{CallUpError, Picked, add_picked, may_call_up};
 use super::job_offers::{JobOfferError, Queue, accept, fill_names, listed, remove_withdrawn, show};
@@ -26,12 +28,6 @@ use openswos_rng::{Generator, Rng};
 use openswos_sim::Squads;
 use openswos_sim::{MatchTeam, PLAYERS};
 use openswos_world::{TableContent, World};
-
-/// A team record's controls' offset (`teamControls`), the computer's.
-const CONTROLS_AT: usize = 4;
-
-/// See [`CONTROLS_AT`].
-const COMPUTER: u8 = 1;
 
 /// No offer accepted (`_teamNoOfferAccepted` `0xFFFF`).
 const NO_OFFER: u16 = u16::MAX;
@@ -134,7 +130,7 @@ pub fn hub_action(state: &CareerState, params: &CareerParams) -> HubAction {
 /// The club's matches simulated as every other fixture (upstream's autopilot, each pass): its
 /// record's controls the computer's.
 pub fn club_simulated(state: &mut CareerState) {
-    state.club[CONTROLS_AT] = COMPUTER;
+    state.club[team_at::CONTROLS] = TeamControls::Computer.into();
 }
 
 /// A job offer the autopilot takes up: its queue, its place in it, its club, its funds.
@@ -605,7 +601,7 @@ mod tests {
         let mut state = league_career();
         state.scalars.career_unavailable_player_list = vec![0; UNAVAILABLE_BYTES];
         club_simulated(&mut state);
-        assert_eq!(state.club[CONTROLS_AT], COMPUTER);
+        assert_eq!(state.club[team_at::CONTROLS], TeamControls::Computer);
         let (mut competition, mut tournament) =
             (RunningCompetition::default(), TournamentState::default());
         let mut driver = Recorded::default();

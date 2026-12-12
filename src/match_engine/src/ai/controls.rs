@@ -18,8 +18,7 @@ use super::super::sprites::SpriteId;
 use super::super::state::MatchState;
 use super::{
     AiError, EIGHTH, EIGHTH_SHIFT, decide_whether_to_trigger_fire,
-    find_closest_player_to_ball_facing, info, info_mut, low_byte,
-    set_direction_toward_opponents_goal,
+    find_closest_player_to_ball_facing, low_byte, set_direction_toward_opponents_goal,
 };
 
 /// The goals' centre's x: the pitch's middle.
@@ -379,7 +378,7 @@ pub fn set_controls_direction(
     rules: &MatchRules,
     team: TeamSide,
 ) -> Result<(), AiError> {
-    let held = info(state, team);
+    let held = state.teams.info(team);
     if held.reset_controls != 0 {
         return Ok(());
     }
@@ -393,7 +392,7 @@ pub fn set_controls_direction(
     ai.ai_counter = ai.ai_counter.saturating_sub(1);
     ai.ai_resume_play_timer = ai.ai_resume_play_timer.saturating_sub(1);
     state.ai.ai_rand = rand(state, rules);
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     held.ai_timer = held.ai_timer.wrapping_add(1);
     held.current_allowed_direction = NO_DIRECTION;
     held.fire_pressed = 0;
@@ -466,7 +465,7 @@ fn out_of_play(
             timers.halftime_stoppage
         };
         if state.flow.stoppage_timer_total.cast_signed() >= shown {
-            info_mut(state, aim.team).fire_pressed = 1;
+            state.teams.info_mut(aim.team).fire_pressed = 1;
         }
         return Ok(());
     }
@@ -538,7 +537,7 @@ fn set_direction(state: &mut MatchState, aim: Aim, moment: Moment) {
     match moment {
         Moment::KeepersBall | Moment::ThrowIn(_) => turn_step(state, aim),
         Moment::Foul | Moment::FreeKick => {
-            info_mut(state, aim.team).current_allowed_direction = eighth(aim.goal_angle);
+            state.teams.info_mut(aim.team).current_allowed_direction = eighth(aim.goal_angle);
         }
         Moment::AfterGoal
         | Moment::Corner
@@ -554,7 +553,7 @@ fn set_direction(state: &mut MatchState, aim: Aim, moment: Moment) {
 fn penalty_kick(state: &mut MatchState, aim: Aim, moment: Moment) -> Result<(), AiError> {
     let drawn = state.ai.ai_rand & DIRECTION_MASK.cast_unsigned();
     if state.ball.player_turn_flags & (1 << drawn) != 0 {
-        info_mut(state, aim.team).current_allowed_direction = drawn.cast_signed();
+        state.teams.info_mut(aim.team).current_allowed_direction = drawn.cast_signed();
         return Ok(());
     }
     let player = aim.player.ok_or(AiError::NoPlayer)?;
@@ -575,7 +574,7 @@ fn foul(state: &mut MatchState, aim: Aim, moment: Moment) -> Result<(), AiError>
     if toward == aim.facing {
         fire_decision(state, aim, moment);
     } else {
-        info_mut(state, aim.team).current_allowed_direction = toward;
+        state.teams.info_mut(aim.team).current_allowed_direction = toward;
     }
     Ok(())
 }
@@ -654,7 +653,7 @@ fn fire_decision(state: &mut MatchState, aim: Aim, moment: Moment) {
         | Moment::Break { .. }
         | Moment::Unknown => spin_against(turned),
     };
-    let held = info_mut(state, aim.team);
+    let held = state.teams.info_mut(aim.team);
     held.ai_after_touch_strength = strength;
     held.current_allowed_direction = aim.facing;
     held.normal_fire = 1;
@@ -687,7 +686,7 @@ fn look_for_team_mate(state: &mut MatchState, aim: Aim) -> Result<(), AiError> {
 /// computer not waiting to kick, a quick pass in its direction.
 fn pass_to_team_mate(state: &mut MatchState, aim: Aim) {
     let waiting = state.ai.ai_resume_play_timer != 0;
-    let held = info_mut(state, aim.team);
+    let held = state.teams.info_mut(aim.team);
     held.field_84 = 0;
     if waiting || held.pass_kick_timer >= RESUME_DELAY {
         return;
@@ -731,7 +730,7 @@ fn turn_step(state: &mut MatchState, aim: Aim) {
     };
     let toward = aim.facing.wrapping_add(way) & DIRECTION_MASK;
     if state.ball.player_turn_flags & (1 << toward) != 0 {
-        info_mut(state, aim.team).current_allowed_direction = toward;
+        state.teams.info_mut(aim.team).current_allowed_direction = toward;
     } else {
         state.ai.ai_turn_direction = back.cast_unsigned();
     }
@@ -742,14 +741,14 @@ fn turn_step(state: &mut MatchState, aim: Aim) {
 /// the ball.
 fn in_play(state: &mut MatchState, style: &dyn GameStyle, aim: Aim) -> Result<(), AiError> {
     let shoot_out = state.penalties.playing_penalties != 0 || state.bench.penalty != 0;
-    if shoot_out && info(state, aim.team).spin_timer >= 0 {
+    if shoot_out && state.teams.info(aim.team).spin_timer >= 0 {
         return spin(state, aim.team);
     }
     set_direction_toward_opponents_goal(state, aim.team);
     let Some(player) = aim.player else {
         return Ok(());
     };
-    let held = info(state, aim.team);
+    let held = state.teams.info(aim.team);
     if held.spin_timer >= 0 {
         spin(state, aim.team)
     } else if held.pl_very_close_to_ball != 0 || held.pl_close_to_ball != 0 {
@@ -791,7 +790,7 @@ fn near_the_ball(state: &mut MatchState, aim: Aim, player: SpriteId) -> Result<(
         return fallback(state, aim, player);
     }
     let waiting = state.ai.ai_resume_play_timer != 0;
-    let held = info_mut(state, aim.team);
+    let held = state.teams.info_mut(aim.team);
     if waiting || held.pass_kick_timer >= RESUME_DELAY {
         return Ok(());
     }
@@ -838,7 +837,7 @@ fn marking(state: &MatchState, pointer: Pointer<SpriteId>) -> Result<Option<Mark
 /// next frame; near the goal, a turn; else by the opponents' marking (their controlled man,
 /// else the one they pass to): a look for a team-mate or a kick on.
 fn fallback(state: &mut MatchState, aim: Aim, player: SpriteId) -> Result<(), AiError> {
-    let held = info_mut(state, aim.team);
+    let held = state.teams.info_mut(aim.team);
     if held.field_84 != 0 {
         held.field_84 = held.field_84.wrapping_sub(1);
         let found = find_closest_player_to_ball_facing(state, full_of(aim.facing), aim.team)?;
@@ -853,10 +852,10 @@ fn fallback(state: &mut MatchState, aim: Aim, player: SpriteId) -> Result<(), Ai
         turn_to_goal(state, aim, player);
         return Ok(());
     }
-    let Pointer::To(opponents) = info(state, aim.team).opponents_team else {
+    let Pointer::To(opponents) = state.teams.info(aim.team).opponents_team else {
         return Err(AiError::NoTeam);
     };
-    let them = info(state, opponents);
+    let them = state.teams.info(opponents);
     let (controlled, passed_to) = (them.controlled_player, them.pass_to_player);
     let marked = match marking(state, controlled)? {
         Some(marked) => Some(marked),
@@ -899,7 +898,7 @@ fn fallback(state: &mut MatchState, aim: Aim, player: SpriteId) -> Result<(), Ai
 /// window, a look begun and a turn; else a turn to the goal.
 fn start_looking(state: &mut MatchState, aim: Aim, player: SpriteId) {
     let frame = state.clock.frame_count;
-    let held = info_mut(state, aim.team);
+    let held = state.teams.info_mut(aim.team);
     if held.field_84 != 0 || frame & LOOK_PERIOD >= LOOK_WINDOW {
         turn_to_goal(state, aim, player);
         return;
@@ -913,7 +912,7 @@ fn start_looking(state: &mut MatchState, aim: Aim, player: SpriteId) {
 fn turn_off_the_ball(state: &mut MatchState, aim: Aim, player: SpriteId) {
     let direction = state.sprites[player].direction;
     let clockwise = state.clock.current_game_tick & CLOCKWISE_TICK != 0;
-    let held = info_mut(state, aim.team);
+    let held = state.teams.info_mut(aim.team);
     held.current_allowed_direction = if held.pl_very_close_to_ball == 0 {
         direction
     } else if clockwise {
@@ -927,7 +926,7 @@ fn turn_off_the_ball(state: &mut MatchState, aim: Aim, player: SpriteId) {
 /// else his direction kept.
 fn turn_to_goal(state: &mut MatchState, aim: Aim, player: SpriteId) {
     let direction = state.sprites[player].direction;
-    let held = info_mut(state, aim.team);
+    let held = state.teams.info_mut(aim.team);
     held.current_allowed_direction = if held.pl_very_close_to_ball == 0 {
         direction
     } else {
@@ -984,7 +983,7 @@ fn kick_on(state: &mut MatchState, aim: Aim) {
     } else {
         0
     };
-    let held = info_mut(state, aim.team);
+    let held = state.teams.info_mut(aim.team);
     held.ai_after_touch_strength = if aim.goal_distance <= MEDIUM_KICK {
         MEDIUM_TOUCH
     } else {
@@ -1009,7 +1008,7 @@ fn no_one_near(
     if decide_whether_to_trigger_fire(state, player, aim.team, aim.facing) {
         return Ok(());
     }
-    let held = info(state, aim.team);
+    let held = state.teams.info(aim.team);
     let mate = match held.pass_to_player {
         Pointer::Null => {
             by_full_direction(state, aim, player);
@@ -1022,7 +1021,7 @@ fn no_one_near(
         .ball_distance
         .wrapping_sub(state.sprites[player].ball_distance);
     if lead >= PASS_LEAD {
-        let held = info_mut(state, aim.team);
+        let held = state.teams.info_mut(aim.team);
         std::mem::swap(&mut held.pass_to_player, &mut held.controlled_player);
         return Ok(());
     }
@@ -1046,7 +1045,7 @@ fn no_one_near(
             }
         }
     };
-    info_mut(state, aim.team).current_allowed_direction = direction;
+    state.teams.info_mut(aim.team).current_allowed_direction = direction;
     Ok(())
 }
 
@@ -1060,7 +1059,7 @@ fn by_full_direction(state: &mut MatchState, aim: Aim, player: SpriteId) {
         && sprite.ball_distance >= CLOSE_MARKING
         && state.clock.current_game_tick & TURN_TICKS != 0;
     let direction = if keeps { sprite.direction } else { rounded };
-    info_mut(state, aim.team).current_allowed_direction = direction;
+    state.teams.info_mut(aim.team).current_allowed_direction = direction;
 }
 
 /// The turn of a ball being spun (`we_have_ball_spin`), from the controlled player's direction:
@@ -1074,7 +1073,7 @@ fn by_full_direction(state: &mut MatchState, aim: Aim, player: SpriteId) {
 fn spin(state: &mut MatchState, team: TeamSide) -> Result<(), AiError> {
     let shoot_out = state.penalties.playing_penalties != 0 || state.bench.penalty != 0;
     let draw = state.ai.ai_rand;
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     let (from, strength) = (held.controlled_pl_direction, held.ai_after_touch_strength);
     let by_touch = |table: &[i16; 3]| {
         usize::try_from(strength.min(STRONG_TOUCH))

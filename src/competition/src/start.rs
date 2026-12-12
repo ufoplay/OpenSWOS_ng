@@ -4,6 +4,7 @@
 //! diy_competition.c `setPitchTypeFields`, `copyCompetitionName`, `StringCopy`,
 //! `DIY_RecomputeCompetitionDerivedProgressionTable`, `DIY_InitCupBracketProgressionTable`).
 
+use openswos_math::low_word;
 use openswos_team_resource::TeamControls;
 
 use super::running::{NAME_LEN, RunningCompetition};
@@ -135,12 +136,6 @@ pub(super) fn set_pitch(competition: &mut RunningCompetition, pitch: Pitch) {
 /// `bytes` up to their first 0.
 fn until_nul(bytes: &[u8]) -> &[u8] {
     bytes.split(|&byte| byte == 0).next().unwrap_or_default()
-}
-
-/// The low word of `value`, as upstream keeps a quotient.
-pub(super) fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
 }
 
 /// The months of `count` matches, from `start` to `end` in even steps (upstream

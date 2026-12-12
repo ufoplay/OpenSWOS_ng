@@ -16,7 +16,7 @@ use std::ops::Range;
 use thiserror::Error;
 
 use openswos_common::TeamFileNumber;
-use openswos_rng::Rng;
+use openswos_rng::{Rng, scaled};
 
 use super::europe::{CUPS, Qualification};
 use super::pool::{PoolError, patch_pooled};
@@ -70,9 +70,6 @@ const POOL_FULL: u16 = 0x3444;
 
 /// See [`IN_POOL`].
 const SWAP_COUNT: u16 = 0x8997;
-
-/// A draw's shift (`lsr`, by 8).
-const DRAW_SHIFT: u32 = 8;
 
 /// A team's number's bytes in a list.
 const TEAM_BYTES: usize = 2;
@@ -407,8 +404,7 @@ pub fn draw_holders<E>(
             return Err(EntrantsError::NoSwap);
         }
         let at = loop {
-            let at = usize::try_from((u32::from(rng.rand2()) * u32::from(count)) >> DRAW_SHIFT)
-                .expect("a place");
+            let at = usize::try_from(scaled(rng.rand2(), u32::from(count))).expect("a place");
             if swappable(entrants_of(list, at)?) {
                 break at;
             }

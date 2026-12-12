@@ -6,22 +6,14 @@
 //! last change are the career's ([`openswos_career::form`]).
 
 use openswos_rng::Rng;
+use openswos_team_resource::{Form, PlayerFlags};
 
 use super::tables::ELEVEN;
 use super::team::{CAREER_LINE_UP, MatchTeam};
 use super::value::SimError;
 
-/// A trialist's form byte (`PLAYER_FORM_TRIALIST`).
-pub const TRIALIST: u8 = 0x9B;
-
-/// A reserve's form byte (`PLAYER_FORM_RESERVE`).
-pub const RESERVE: u8 = 0x9A;
-
-/// A player's position-and-face bit of being in form (`PF_INFORM`).
-pub const IN_FORM: u8 = 0x01;
-
 /// An in-form player's form's rise a match.
-const RISE: u8 = 2;
+const RISE: i8 = 2;
 
 /// The most a form is (`PLAYER_FORM_MAX`).
 const MOST_FORM: i8 = 100;
@@ -48,18 +40,25 @@ pub fn form_after_match(club: &mut MatchTeam, slot: usize, rng: &mut Rng) -> Res
         .form_modifiers;
     let modifier = *modifiers.get(slot).ok_or(SimError::RecordPastTeam(slot))?;
     let face = club.position_and_face(slot);
-    let form = club.form(slot).cast_unsigned();
-    if face & IN_FORM != 0 {
-        let risen = form.wrapping_add(RISE).cast_signed();
+    let in_form = PlayerFlags::IN_FORM.bits();
+    let form = club.form(slot);
+    if face & in_form != 0 {
+        let risen = form.wrapping_add(RISE);
         if risen < 0 {
-            club.set_position_and_face(slot, face & !IN_FORM);
+            club.set_position_and_face(slot, face & !in_form);
         }
         club.set_form(slot, risen.min(MOST_FORM));
-    } else if form == TRIALIST {
-        club.set_form(slot, RESERVE.cast_signed());
-    } else if form == RESERVE && rng.rand() < BACK_TO_FORM {
-        club.set_form(slot, modifier.cast_signed());
-        club.set_position_and_face(slot, face | IN_FORM);
+        return Ok(());
+    }
+    match Form::from(form) {
+        Form::Trialist => club.set_form(slot, Form::Reserve.into()),
+        Form::Reserve => {
+            if rng.rand() < BACK_TO_FORM {
+                club.set_form(slot, modifier.cast_signed());
+                club.set_position_and_face(slot, face | in_form);
+            }
+        }
+        Form::Level(_) => {}
     }
     Ok(())
 }
@@ -99,6 +98,15 @@ pub fn line_up_form(
 mod tests {
     use super::*;
     use crate::{CAREER_RECORD_LEN, CareerLineUp, NONE, RECORD_LEN};
+
+    /// A trialist's form byte.
+    const TRIALIST: u8 = 0x9B;
+
+    /// A reserve's form byte.
+    const RESERVE: u8 = 0x9A;
+
+    /// The in-form flag.
+    const IN_FORM: u8 = 0x01;
 
     /// A club whose line-up is its records in order, each modifier his record's and 10.
     fn club() -> MatchTeam {

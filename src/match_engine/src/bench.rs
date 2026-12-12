@@ -178,14 +178,6 @@ fn side(pointer: Pointer<TeamSide>) -> Result<TeamSide, BenchError> {
     }
 }
 
-/// The match info of `team`.
-fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
-}
-
 /// Whether the taps of the player behind team `info` call no bench (upstream `bench_taps_off`):
 /// his own setting of `settings` (the team's player's, else its player-coach's); a team of no
 /// player's, the computer's, counts them.
@@ -201,14 +193,6 @@ fn taps_off(settings: &[bool; 2], info: &TeamInfo) -> bool {
         .and_then(|at| settings.get(at))
         .copied()
         .unwrap_or(false)
-}
-
-/// As [`info`].
-fn info_mut(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
 }
 
 /// The bench's frame (upstream `BenchCheckControls`): its menu by its player's stick while it
@@ -243,9 +227,9 @@ impl Bench<'_> {
             }
             let mut team = side(self.state.bench.bench_team)?;
             if self.state.bench.subs_teams_swapped != 0 {
-                team = side(info(self.state, team).opponents_team)?;
+                team = side(self.state.teams.info(team).opponents_team)?;
             }
-            let info = info(self.state, team);
+            let info = self.state.teams.info(team);
             let player = if info.player_number == 1
                 || (info.player_number != 2 && info.player_coach_number == 1)
             {
@@ -298,7 +282,7 @@ impl Bench<'_> {
         } else {
             TeamSide::Bottom
         };
-        let info = *info(self.state, team);
+        let info = *self.state.teams.info(team);
         if info.player_number != 0 {
             self.state.bench.subs_direction = info.direction.cast_unsigned();
             self.state.controls.subs_fire = info.fire_pressed.cast_unsigned();
@@ -362,7 +346,7 @@ impl Bench<'_> {
     /// counters, the bottom's by the second's): the second tap of the same direction within the
     /// timeout calls the bench.
     fn double_tap(&mut self, team: TeamSide) -> Result<(), BenchError> {
-        if taps_off(&self.rules.bench_taps_off, info(self.state, team)) {
+        if taps_off(&self.rules.bench_taps_off, self.state.teams.info(team)) {
             self.state.bench.subs_direction = NO_DIRECTION;
         }
         let bench = &self.state.bench;
@@ -406,7 +390,7 @@ impl Bench<'_> {
     /// `team`'s bench opened (upstream `activate_bench`): its menu at its coach, the timers
     /// negated, the benches placed, a throw-in's taker and a keeper's ball settled.
     fn activate(&mut self, team: TeamSide) -> Result<(), BenchError> {
-        let game = if info(self.state, team).team_number == 2 {
+        let game = if self.state.teams.info(team).team_number == 2 {
             TeamSide::Bottom
         } else {
             TeamSide::Top
@@ -637,7 +621,7 @@ mod tests {
             (TeamSide::Top, TeamSide::Bottom, 0, 1),
             (TeamSide::Bottom, TeamSide::Top, 11, 2),
         ] {
-            let held = info_mut(&mut state, team);
+            let held = state.teams.info_mut(team);
             held.sprites_table = Pointer::To(SpritesTableSlot(first));
             held.opponents_team = Pointer::To(other);
             held.team_number = number;

@@ -16,7 +16,8 @@
 
 use openswos_game_style::GameStyle;
 use openswos_tac_resource::TeamTactics;
-use openswos_team_resource::TeamControls;
+use openswos_team_resource::layout::team_at;
+use openswos_team_resource::{TEAM_NAME_LEN, TeamControls};
 use thiserror::Error;
 
 use super::FixtureGame;
@@ -36,21 +37,6 @@ use openswos_match_engine::start::{
 use openswos_match_engine::state::{Generators, MatchState, Shape};
 use openswos_match_engine::team_set_up::{LONG_BENCH_PLACES, NONE_PICKED, TeamSetUp};
 use openswos_sim::{Day, MatchTeam, ModRules, PLAYER_LEN, RECORD_LEN, field_available};
-
-/// The offset of a team record's controls (`teamControls`).
-const CONTROLS_AT: usize = 4;
-
-/// The offset of a team record's tactics (`tactics`).
-const TACTICS_AT: usize = 24;
-
-/// The offset of a team record's name (`teamName[17]`).
-const NAME_AT: usize = 5;
-
-/// A team record's name's bytes, its end included.
-const NAME_LEN: usize = 17;
-
-/// The offset of a team record's line-up (`playerNumbers[16]`).
-const LINE_UP_AT: usize = 60;
 
 /// The line-up's places.
 const PLACES: usize = 16;
@@ -160,7 +146,7 @@ pub fn kick_off_friendly(friendly: &Friendly<'_>) -> Result<(Match, Pitch), Frie
     // Each side's tactics its file's (`SetupPlayers`: `(int16_t)(int8_t)team->tactics`).
     let [top_tactics, bottom_tactics] = friendly
         .teams
-        .map(|record| i16::from(record[TACTICS_AT].cast_signed()).cast_unsigned());
+        .map(|record| i16::from(record[team_at::TACTICS].cast_signed()).cast_unsigned());
     state.teams.pl1_tactics = top_tactics;
     state.teams.pl2_tactics = bottom_tactics;
     let mut rules = MatchRules::default();
@@ -257,7 +243,7 @@ pub fn kick_off_friendly(friendly: &Friendly<'_>) -> Result<(Match, Pitch), Frie
 /// card mode `mode` where `rules` keep a computer club's statuses ([`field_available`]).
 fn fielded(record: &[u8; RECORD_LEN], mode: i16, rules: &ModRules) -> [u8; RECORD_LEN] {
     let mut record = *record;
-    record[CONTROLS_AT] = TeamControls::Computer.into();
+    record[team_at::CONTROLS] = TeamControls::Computer.into();
     let mut file = MatchTeam::selected(&record);
     if field_available(&mut file, mode, rules).is_some() {
         record.copy_from_slice(file.image());
@@ -271,9 +257,9 @@ fn fielded(record: &[u8; RECORD_LEN], mode: i16, rules: &ModRules) -> [u8; RECOR
 fn start_team(record: &[u8; RECORD_LEN], extras: &[(u16, [u8; PLAYER_LEN])]) -> StartTeam {
     let record = *record;
     let mut order = [0; PLACES];
-    order.copy_from_slice(&record[LINE_UP_AT..LINE_UP_AT + PLACES]);
-    let mut name = [0; NAME_LEN];
-    name.copy_from_slice(&record[NAME_AT..NAME_AT + NAME_LEN]);
+    order.copy_from_slice(&record[team_at::LINE_UP..team_at::LINE_UP + PLACES]);
+    let mut name = [0; TEAM_NAME_LEN];
+    name.copy_from_slice(&record[team_at::NAME..team_at::NAME + TEAM_NAME_LEN]);
     let (file, bench) = if extras.is_empty() {
         (MatchTeam::selected(&record), [None; LONG_BENCH_PLACES])
     } else {

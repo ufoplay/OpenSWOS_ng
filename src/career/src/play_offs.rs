@@ -419,6 +419,7 @@ pub(crate) mod tests {
     use openswos_competition::slot::SLOT_LEN;
     use openswos_competition::team_pool::TeamPools;
     use openswos_sim::{RECORD_LEN, Squads};
+    use openswos_team_resource::layout::team_at;
 
     /// The small world's divisions' links' offsets: the first none.
     pub(crate) const LINKS: [i16; 4] = [0, 46, 120, -62];
@@ -428,9 +429,6 @@ pub(crate) mod tests {
 
     /// The play-offs' slot's byte.
     const PLAY_OFFS: u8 = 4;
-
-    /// A team record's controls' offset.
-    const CONTROLS_AT: usize = 4;
 
     /// A calendar entry's matches' offset.
     const TOTAL_AT: usize = 5;
@@ -564,7 +562,7 @@ pub(crate) mod tests {
             .map(|ordinal: u8| {
                 let mut record = [0; RECORD_LEN];
                 record[1] = ordinal;
-                record[CONTROLS_AT] = if ordinal == 1 {
+                record[team_at::CONTROLS] = if ordinal == 1 {
                     TeamControls::PlayerCoach as u8
                 } else {
                     TeamControls::Computer as u8

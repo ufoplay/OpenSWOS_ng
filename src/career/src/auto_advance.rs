@@ -16,6 +16,7 @@
 use thiserror::Error;
 
 use openswos_rng::Rng;
+use openswos_team_resource::layout::team_at;
 
 use super::calendar::{CalendarError, record_bracket};
 use super::cup_record::{CareerMatch, UnknownSide};
@@ -509,7 +510,7 @@ fn career_stats(
         let record = team.image();
         Ok(Side {
             number: u16::from_be_bytes([record[0], record[1]]),
-            controls: record[CONTROLS_AT],
+            controls: record[team_at::CONTROLS],
         })
     };
     let sides = match sides {
@@ -535,9 +536,6 @@ const LEAGUE_MATCH: u16 = 0;
 
 /// See [`LEAGUE_MATCH`].
 const CUP_MATCH: u16 = 1;
-
-/// A team record's controls' offset (`teamControls`).
-const CONTROLS_AT: usize = 4;
 
 /// Where an advance's play stopped.
 enum Stop {
@@ -948,7 +946,7 @@ pub(crate) mod tests {
             .map(|ordinal| {
                 let mut record = [0; RECORD_LEN];
                 record[1] = ordinal;
-                record[CONTROLS_AT] = if player == Some(ordinal) {
+                record[team_at::CONTROLS] = if player == Some(ordinal) {
                     TeamControls::PlayerCoach
                 } else {
                     TeamControls::Computer
@@ -1178,7 +1176,7 @@ pub(crate) mod tests {
         let mut state = career();
         state.scalars.career_last_match_index_by_competition_slot =
             vec![0; usize::from(COMP_ID) + 1];
-        state.club[CONTROLS_AT] = TeamControls::Computer as u8;
+        state.club[team_at::CONTROLS] = TeamControls::Computer as u8;
         state
     }
 
@@ -1629,7 +1627,7 @@ pub(crate) mod tests {
         let mut state = cup_career();
         state.scalars.career_loaded_flag = u16::from(loaded);
         for record in &mut state.teams.selected {
-            record[CONTROLS_AT] = TeamControls::PlayerCoach as u8;
+            record[team_at::CONTROLS] = TeamControls::PlayerCoach as u8;
         }
         let buffer = CareerSlot::Secondary.buffer(&state).expect("the slot");
         let mut competition = buffer.competition();

@@ -544,10 +544,7 @@ fn set_focus(
             them.player_has_ball = i16::from(normal);
             them.pass_kick_timer = pass_timer;
             them.last_heading_tackling_player = Pointer::To(of(opponents, finisher));
-            let record = match team {
-                TeamSide::Top => &mut state.teams.top_team_in_game,
-                TeamSide::Bottom => &mut state.teams.bottom_team_in_game,
-            };
+            let record = state.teams.in_game_mut(team);
             record.players[usize::from(finisher)].finishing = finishing;
             record.players[0].goalie_skill = goalkeeping;
             let index = usize::try_from(finishing - goalkeeping + SKILL_OFFSET).expect("a chance");
@@ -750,10 +747,7 @@ fn other(team: TeamSide) -> TeamSide {
 
 /// The match info of `team`.
 fn info(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
+    state.teams.info_mut(team)
 }
 
 /// A player as drawn: his state, his down timer, his tackling timer, his ball distance, his

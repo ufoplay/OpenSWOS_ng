@@ -8,7 +8,7 @@ use openswos_hil_resource::{DosPlayerGame, PLAYER_GAME_LEN};
 
 use super::super::portable::TeamSide;
 use super::super::state::MatchState;
-use super::{BenchError, info, side};
+use super::{BenchError, side};
 use openswos_sim::tables::LINE_UP_ORDERS;
 
 /// The places the places' table holds (`_ingameTeamPlayerOffsets[26]`: a long bench's too).
@@ -49,10 +49,7 @@ pub fn player(state: &MatchState, team: TeamSide, place: u16) -> Result<DosPlaye
         return Err(BenchError::PastPlaces(i32::from(place)));
     }
     if place < GAME_PLACES {
-        let game = match team {
-            TeamSide::Top => &state.teams.top_team_in_game,
-            TeamSide::Bottom => &state.teams.bottom_team_in_game,
-        };
+        let game = state.teams.in_game(team);
         return Ok(game.players[usize::from(place)].clone());
     }
     let long = state
@@ -81,10 +78,7 @@ pub(crate) fn set_player(
         return Err(BenchError::PastPlaces(i32::from(place)));
     }
     if place < GAME_PLACES {
-        let game = match team {
-            TeamSide::Top => &mut state.teams.top_team_in_game,
-            TeamSide::Bottom => &mut state.teams.bottom_team_in_game,
-        };
+        let game = state.teams.in_game_mut(team);
         game.players[usize::from(place)] = player;
         return Ok(());
     }
@@ -230,7 +224,7 @@ pub(super) fn bench_player(
     index: u16,
 ) -> Result<(DosPlayerGame, u16), BenchError> {
     let team = side(state.bench.bench_team)?;
-    let tactics = if info(state, team).team_number == 1 {
+    let tactics = if state.teams.info(team).team_number == 1 {
         state.teams.pl1_tactics
     } else {
         state.teams.pl2_tactics

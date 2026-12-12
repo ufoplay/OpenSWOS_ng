@@ -7,7 +7,12 @@
 //! value into the edit-tactics screen's `_playerPositionsArray` and the strength into
 //! `_teamSkillCurrent` (the view's).
 
+use super::status::place_slot;
+use openswos_common::Position;
+use openswos_math::low_word;
 use openswos_tac_resource::{BALL_AREA_COLUMNS, PlayerSpots, TeamTactics};
+use openswos_team_resource::layout::status_bits;
+use openswos_team_resource::{PlayerFlags, TeamControls, position_of};
 
 use super::tables::{
     AREA_DISTANCES, AREA_PONDERS, AREAS, POSITION_WEIGHTS, PRICE_RISES, SKILL_PONDERS, SKILLS,
@@ -16,35 +21,14 @@ use super::tables::{
 use super::team::MatchTeam;
 pub use openswos_competition::results::SimError;
 
-/// The controls of a team the computer plays (`TEAM_COMPUTER`).
-const COMPUTER: u8 = 1;
-
-/// The goalkeeper's position.
-const GOALKEEPER: u8 = 0;
-
-/// How far a player's position is shifted in `positionAndFace` (`PF_POSITION_SHIFT`).
-const POSITION_SHIFT: u8 = 5;
-
-/// A player on loan (`PF_LOAN`).
-const ON_LOAN: u8 = 0x02;
-
 /// The goalkeeper's place in the line-up.
 const KEEPER_PLACE: usize = 0;
 
 /// The first substitute's place in the line-up (the eleven before it the team).
 const FIRST_SUBSTITUTE: usize = 11;
 
-/// A player's cards (`cardsInjuries` bits 1-0).
-const CARD_BITS: u8 = 0x03;
-
-/// A player's injuries (bits 4-2).
-const INJURY_BITS: u8 = 0x1C;
-
 /// The injury that does not keep a player out.
 const MINOR_INJURY: u8 = 0x04;
-
-/// A player's status bucket (bits 7-5).
-const STATUS_BUCKET: u8 = 0xE0;
 
 /// The status bucket that does not keep a player out.
 const MINOR_BUCKET: u8 = 0x20;
@@ -119,18 +103,13 @@ pub struct StatusRules {
 /// A player's match value and his position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MatchValue {
-    /// His position (0 the goalkeeper to 7 the striker).
-    pub role: u8,
+    /// His position.
+    pub role: Position,
     /// His value (a signed byte's, as a word).
     pub value: u16,
     /// The areas' sum his price was stepped from (upstream's `_totalSkillsFactorSum`, the match
     /// state a price leaves: [`player_price_and_sum`]); none when no price was reckoned.
     pub skills_sum: Option<u16>,
-}
-
-/// A player's position (`positionAndFace` bits 7-5).
-fn role(position_and_face: u8) -> u8 {
-    position_and_face >> POSITION_SHIFT
 }
 
 /// Whether a player of `cards_injuries` is unavailable under `rules` (upstream
@@ -144,16 +123,17 @@ pub fn unavailable(cards_injuries: u8, rules: &StatusRules) -> bool {
     }
     if !rules.training {
         if rules.mode != CARDS_MODE {
-            let injury = cards_injuries & INJURY_BITS;
+            let injury = cards_injuries & status_bits::INJURY;
             if injury != 0 && injury != MINOR_INJURY {
                 return true;
             }
         }
-        if (rules.mode == CARDS_MODE || rules.mode < 0) && cards_injuries & CARD_BITS != 0 {
+        if (rules.mode == CARDS_MODE || rules.mode < 0) && cards_injuries & status_bits::CARDS != 0
+        {
             return true;
         }
     }
-    let bucket = cards_injuries & STATUS_BUCKET;
+    let bucket = cards_injuries & status_bits::BUCKET;
     bucket != 0 && bucket != MINOR_BUCKET
 }
 
@@ -215,12 +195,6 @@ pub fn nearness(
     Ok(low_word(scaled))
 }
 
-/// The low word of `value`.
-fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
-}
-
 /// The price of the player of record `slot` at line-up place `place` (1 to 10) for his place
 /// in `team`'s tactics (upstream `GetPlayerPrice`): over the 35 ball areas, his seven skills
 /// (each 1 to 8) weighed by the area's ponders, halved, by how much the area counts for his
@@ -269,7 +243,7 @@ fn price_and_sum(
     if slot >= players.records() {
         return Err(SimError::RecordPastTeam(slot));
     }
-    let position = usize::from(role(players.position_and_face(slot)));
+    let position = players.position(slot);
     let skills = u32::from_be_bytes(players.skills(slot)) & SKILL_NIBBLES;
     let skills = skills + SKILL_ONE;
     let tactics = team_tactics(team, tactics)?;
@@ -277,7 +251,7 @@ fn price_and_sum(
         .checked_sub(1)
         .and_then(|player| tactics.players.get(player))
         .ok_or(SimError::PlayerPastTactics(place))?;
-    let human = team.controls() != COMPUTER;
+    let human = team.controls() != TeamControls::Computer;
     let mut sum: u16 = 0;
     for area in (0..AREAS).rev() {
         let ball = spot_area(spot(spots, area))?;
@@ -303,11 +277,9 @@ fn price_and_sum(
             ponders >>= NIBBLE_BITS;
         }
         weighed >>= 1;
-        let weight = if position == usize::from(GOALKEEPER) {
-            0
-        } else {
-            POSITION_WEIGHTS[position - 1][ball]
-        };
+        // No row is the goalkeeper's: nothing of his is weighed.
+        let row = position.index().checked_sub(1);
+        let weight = row.map_or(0, |row| POSITION_WEIGHTS[row][ball]);
         let weighted = low_word(u32::from(weighed) * u32::from(weight));
         let mut distant =
             (u32::from(weighted) * u32::from(AREA_DISTANCES[area][ball])) >> DISTANCE_SHIFT;
@@ -344,17 +316,6 @@ fn price_and_sum(
     Ok((i16::from(rise.wrapping_add(price)), sum))
 }
 
-/// The record line-up place `place` fields, checked within the team's records.
-fn place_slot(team: &MatchTeam, place: usize) -> Result<usize, SimError> {
-    let slot = team
-        .line_up(place)
-        .ok_or(SimError::LineUpPastOrder(place))?;
-    usize::try_from(slot)
-        .ok()
-        .filter(|&slot| slot < team.records())
-        .ok_or(SimError::PlayerPastTeam(slot))
-}
-
 /// The match value of the player at line-up place `place` of `team` (upstream
 /// `UpdatePlayerPositionAndReturnRole`), kept in his record: the value kept, while the team's
 /// values are; else a goalkeeper's price in goal, a substitute's price, an outfield player's
@@ -379,7 +340,7 @@ pub fn match_value(
     let players: &MatchTeam = squad.as_deref().unwrap_or(team);
     let slot = place_slot(players, place)?;
     let position_and_face = players.position_and_face(slot);
-    let role = role(position_and_face);
+    let role = position_of(position_and_face);
     if team.values_dirty() == 0 {
         let value = i16::from(players.match_value(slot)).cast_unsigned();
         return Ok(MatchValue {
@@ -391,12 +352,12 @@ pub fn match_value(
     let in_goal = place == KEEPER_PLACE;
     let mut skills_sum = None;
     let value = if in_goal || place >= FIRST_SUBSTITUTE {
-        if in_goal && role != GOALKEEPER {
+        if in_goal && role != Position::Goalkeeper {
             None
         } else {
             Some(i16::from(players.price(slot)))
         }
-    } else if role == GOALKEEPER {
+    } else if role == Position::Goalkeeper {
         None
     } else {
         let (price, sum) = price_and_sum(team, players, slot, place, tactics)?;
@@ -407,8 +368,8 @@ pub fn match_value(
         None => 0,
         Some(value) => {
             let mut value = if value == 0 { 1 } else { value };
-            if team.controls() != COMPUTER {
-                if position_and_face & ON_LOAN != 0 {
+            if team.controls() != TeamControls::Computer {
+                if position_and_face & PlayerFlags::ON_LOAN.bits() != 0 {
                     value = 1;
                 }
                 if unavailable(players.cards_injuries(slot), rules) {
@@ -476,7 +437,7 @@ pub fn strength_and_sum(
                 skills_sum,
             } = match_value(team, squad.as_deref_mut(), place, tactics, rules)?;
             last_sum = skills_sum.or(last_sum);
-            let (scaled, weighs) = if role == GOALKEEPER {
+            let (scaled, weighs) = if role == Position::Goalkeeper {
                 (value, 1)
             } else {
                 (value << SUBSTITUTE_SHIFT, SUBSTITUTE_WEIGHT)
@@ -497,7 +458,7 @@ pub fn strength_and_sum(
             skills_sum,
         } = match_value(team, squad.as_deref_mut(), place, tactics, rules)?;
         last_sum = skills_sum.or(last_sum);
-        if value == 0 && role != GOALKEEPER {
+        if value == 0 && role != Position::Goalkeeper {
             divisor += 1;
         }
         sum = sum.wrapping_add(value);
@@ -506,7 +467,7 @@ pub fn strength_and_sum(
     // Faithful to the original: the keeper's role is the copy's own (its line-up, its record),
     // the career team's only for the career team itself (a test of its pointer alone).
     let keeper = place_slot(team, KEEPER_PLACE)?;
-    if role(team.position_and_face(keeper)) != GOALKEEPER {
+    if team.position(keeper) != Position::Goalkeeper {
         strength >>= 1;
     }
     team.set_values_dirty(0);
@@ -541,7 +502,7 @@ mod tests {
                 form_modifiers: [0; CAREER_LINE_UP],
             },
         );
-        club.set_controls(COMPUTER);
+        club.set_controls(TeamControls::Computer.into());
         club.set_price(20, 9);
         let value = |copy: &mut MatchTeam, club: &mut MatchTeam| {
             match_value(copy, Some(club), FIRST_SUBSTITUTE, &[], &INJURIES).map(|value| value.value)
@@ -554,7 +515,7 @@ mod tests {
         );
         assert_eq!(club.match_value(20), 9, "kept in the club's record");
         assert_eq!(copy, before, "the copy's left");
-        club.set_position_and_face(20, ON_LOAN);
+        club.set_position_and_face(20, PlayerFlags::ON_LOAN.bits());
         assert_eq!(
             value(&mut copy, &mut club),
             Ok(1),

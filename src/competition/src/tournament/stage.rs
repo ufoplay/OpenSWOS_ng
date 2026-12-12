@@ -10,6 +10,7 @@
 //! ([`league_phase`](crate::league_phase), `LeaguePhase_StageStart`,
 //! `LeaguePhase_KnockoutDraw`, M5 #9b6b).
 
+use openswos_math::low_word;
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 use thiserror::Error;
@@ -337,12 +338,6 @@ fn copy_settings(state: &TournamentState, competition: &mut RunningCompetition) 
     competition.set_start_month(state.start_month());
     competition.set_end_month(state.end_month());
     competition.set_substitutes_count(state.substitutes_count());
-}
-
-/// The low word of `value`.
-fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
 }
 
 /// The first `count` places of the state's team order.

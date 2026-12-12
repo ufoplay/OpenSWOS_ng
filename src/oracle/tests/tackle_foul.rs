@@ -162,10 +162,7 @@ proptest! {
         let mut oracle = Oracle::lock();
         let (mut state, player, team) = state_of(&mut oracle, &case);
         if marked {
-            let game = match team {
-                TeamSide::Top => &mut state.teams.top_team_in_game,
-                TeamSide::Bottom => &mut state.teams.bottom_team_in_game,
-            };
+            let game = state.teams.in_game_mut(team);
             game.marked_player = case.ordinal - 1;
         }
         let side = u8::from(team == TeamSide::Bottom);

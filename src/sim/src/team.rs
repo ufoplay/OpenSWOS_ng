@@ -7,9 +7,10 @@
 //! own (`_currentMatchPlayers`), not its record's; a world's club in a match with a long bench as
 //! many, its players past its 16 after them ([`MatchTeam::squad`]).
 
-use openswos_common::ByteWriter;
+use openswos_common::{ByteWriter, Position};
+use openswos_team_resource::layout::{player_at, team_at};
 use openswos_team_resource::{
-    PLAYER_RECORD_LEN, PLAYERS_PER_TEAM, TEAM_HEADER_LEN, TEAM_RECORD_LEN, Team,
+    PLAYER_RECORD_LEN, PLAYERS_PER_TEAM, TEAM_HEADER_LEN, TEAM_RECORD_LEN, Team, position_of,
 };
 
 use openswos_common::image::Field;
@@ -37,15 +38,6 @@ const PLAYERS_OFFSET: usize = TEAM_HEADER_LEN;
 
 /// The bytes of a player's record (`PLAYERFILE_SIZE`).
 pub const PLAYER_LEN: usize = PLAYER_RECORD_LEN;
-
-/// The offset of the line-up (`playerNumbers[16]`).
-const LINE_UP: usize = 60;
-
-/// The offset of a player's goals (`goalStats[4]`).
-const GOAL_STATS: usize = 33;
-
-/// The offset of a player's name (`playerName[23]`).
-const PLAYER_NAME: usize = 3;
 
 /// The career club's line-up (upstream `_currentMatchPlayers`, `_careerNumPlayers`): each place
 /// the player record it fields, how many it holds, and what its reserves' form comes back to.
@@ -197,7 +189,7 @@ impl MatchTeam {
     pub fn line_up(&self, place: usize) -> Option<i8> {
         match &self.career {
             Some(line_up) => line_up.order.get(place).map(|&slot| slot.cast_signed()),
-            None => (LINE_UP + place < self.image.len())
+            None => (team_at::LINE_UP + place < self.image.len())
                 .then(|| self.player_number(place).cast_signed()),
         }
     }
@@ -236,7 +228,7 @@ impl MatchTeam {
 
     image_arrays! {
         /// The record each line-up place fields (`playerNumbers[16]`).
-        player_number, set_player_number: u8 = LINE_UP;
+        player_number, set_player_number: u8 = team_at::LINE_UP;
     }
 
     player_fields! {
@@ -266,6 +258,16 @@ impl MatchTeam {
         form, set_form: i8 = 37;
     }
 
+    /// The position of the player of record `slot`.
+    ///
+    /// # Panics
+    ///
+    /// When `slot` reaches past the image.
+    #[must_use]
+    pub fn position(&self, slot: usize) -> Position {
+        position_of(self.position_and_face(slot))
+    }
+
     /// Byte `at` of a player's name (`playerName[23]`: a byte past the name reaches the bytes
     /// after it).
     ///
@@ -274,7 +276,7 @@ impl MatchTeam {
     /// When the byte reaches past the image.
     #[must_use]
     pub fn name_byte(&self, slot: usize, at: usize) -> u8 {
-        self.get(PLAYERS_OFFSET + slot * PLAYER_LEN + PLAYER_NAME + at)
+        self.get(PLAYERS_OFFSET + slot * PLAYER_LEN + player_at::NAME + at)
     }
 
     /// Sets byte `at` of a player's name.
@@ -283,7 +285,10 @@ impl MatchTeam {
     ///
     /// When the byte reaches past the image.
     pub fn set_name_byte(&mut self, slot: usize, at: usize, byte: u8) {
-        self.set(PLAYERS_OFFSET + slot * PLAYER_LEN + PLAYER_NAME + at, byte);
+        self.set(
+            PLAYERS_OFFSET + slot * PLAYER_LEN + player_at::NAME + at,
+            byte,
+        );
     }
 
     /// A player's goals in competition column `column` (`goalStats[4]`: a column past the four
@@ -294,13 +299,13 @@ impl MatchTeam {
     /// When the goals reach past the image.
     #[must_use]
     pub fn goals(&self, slot: usize, column: usize) -> u8 {
-        self.get(PLAYERS_OFFSET + slot * PLAYER_LEN + GOAL_STATS + column)
+        self.get(PLAYERS_OFFSET + slot * PLAYER_LEN + player_at::GOALS + column)
     }
 
     /// Whether a player's goals in competition column `column` lie within the image.
     #[must_use]
     pub fn has_goals(&self, slot: usize, column: usize) -> bool {
-        PLAYERS_OFFSET + slot * PLAYER_LEN + GOAL_STATS + column < self.image.len()
+        PLAYERS_OFFSET + slot * PLAYER_LEN + player_at::GOALS + column < self.image.len()
     }
 
     /// Sets a player's goals in competition column `column`.
@@ -310,7 +315,7 @@ impl MatchTeam {
     /// When the goals reach past the image.
     pub fn set_goals(&mut self, slot: usize, column: usize, goals: u8) {
         self.set(
-            PLAYERS_OFFSET + slot * PLAYER_LEN + GOAL_STATS + column,
+            PLAYERS_OFFSET + slot * PLAYER_LEN + player_at::GOALS + column,
             goals,
         );
     }
@@ -423,7 +428,7 @@ mod tests {
     fn a_squad_reaches_its_named_players_past_its_16_up_to_its_30() {
         let mut image = [0; CAREER_RECORD_LEN];
         for slot in [0, 16, 29, 30] {
-            image[PLAYERS_OFFSET + slot * PLAYER_LEN + PLAYER_NAME] = b'A';
+            image[PLAYERS_OFFSET + slot * PLAYER_LEN + player_at::NAME] = b'A';
         }
         let squad = MatchTeam::squad(&image);
         assert!(!squad.is_career());

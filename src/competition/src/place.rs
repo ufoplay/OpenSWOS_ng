@@ -14,6 +14,7 @@ use super::running::{RunningCompetition, TeamBytes};
 use super::slot::SlotBuffer;
 use super::tournament::TournamentState;
 use super::value::{Prices, average_price};
+use openswos_math::low_word;
 
 /// A competition's type (`competitionType`): a league.
 const LEAGUE: i16 = 0;
@@ -417,12 +418,6 @@ impl Teams {
         };
         team.ok_or(PlaceError::PastImage)
     }
-}
-
-/// The low word of `value`.
-fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
 }
 
 #[cfg(test)]

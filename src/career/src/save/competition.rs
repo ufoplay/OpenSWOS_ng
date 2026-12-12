@@ -213,6 +213,7 @@ pub fn from_competition_save(
 mod tests {
     use openswos_career_save_resource::SaveTactics;
     use openswos_common::FixedName;
+    use openswos_team_resource::layout::team_at;
 
     use super::*;
     use crate::roster::tests::career;
@@ -220,9 +221,6 @@ mod tests {
     use crate::save::slots::tests::tournament_slot;
     use openswos_competition::running::{NAME_POINTER, NAMED};
     use openswos_sim::RECORD_LEN;
-
-    /// A team record's name (`teamName` at 5).
-    const TEAM_NAME_AT: usize = 5;
 
     /// The fixtures' world's tag.
     const TAG: &[u8] = b"9697";
@@ -326,7 +324,7 @@ mod tests {
     #[test]
     fn the_writer_clears_the_teams_names_tails_and_marks_the_name_pointer() {
         let mut state = league_career(1, 1);
-        let name = TEAM_NAME_AT..TEAM_NAME_AT + NAME.len();
+        let name = team_at::NAME..team_at::NAME + NAME.len();
         state.teams.selected[0][name.clone()].copy_from_slice(NAME);
         state.scalars.primary_competition_context[NAME_POINTER.start] = 1;
         state.scalars.primary_competition_context[NAME_POINTER.start + 1] = 1;

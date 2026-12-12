@@ -76,13 +76,8 @@ pub fn shirt_number_sprite(rules: &MatchRules, number: i8) -> i16 {
 
 /// The game record of `team`'s match info.
 fn record(state: &MatchState, team: TeamSide) -> Result<&TeamGame, HudError> {
-    let info = match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    };
-    match info.in_game_team {
-        Pointer::To(TeamSide::Top) => Ok(&state.teams.top_team_in_game),
-        Pointer::To(TeamSide::Bottom) => Ok(&state.teams.bottom_team_in_game),
+    match state.teams.info(team).in_game_team {
+        Pointer::To(side) => Ok(state.teams.in_game(side)),
         Pointer::Null | Pointer::Sentinel => Err(HudError::NoTeam),
     }
 }
@@ -117,10 +112,7 @@ pub fn update_controlled_player_numbers(
         (SpriteId::Team1CurPlayerNum, TeamSide::Top, true),
         (SpriteId::Team2CurPlayerNum, TeamSide::Bottom, false),
     ] {
-        let info = match team {
-            TeamSide::Top => &state.teams.top_team_data,
-            TeamSide::Bottom => &state.teams.bottom_team_data,
-        };
+        let info = state.teams.info(team);
         let human = info.is_pl_coach != 0 || info.player_number != 0 || rules.training;
         let controlled = info.controlled_player;
         let picture = match (human, controlled) {
@@ -169,10 +161,7 @@ pub fn mark_player(state: &mut MatchState) -> Result<(), HudError> {
     if !(0..ON_PITCH).contains(&marked) {
         return Ok(());
     }
-    let info = match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    };
+    let info = state.teams.info(team);
     let Pointer::To(first) = info.sprites_table else {
         return Err(HudError::NoTeam);
     };

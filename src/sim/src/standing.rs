@@ -7,7 +7,9 @@
 //! (`LeagueSplit_ZoneFind`, `LeagueSplit_ZoneOfTeam`, `LeagueSplit_ZoneScale`): with World
 //! 2026-27's components (M5 #9).
 
+use openswos_math::{PERCENT, low_half};
 use openswos_rng::random_byte;
+use openswos_team_resource::TeamControls;
 
 use super::tables::{FORM_BIAS_ENTRIES, FORM_BIASES, FORM_OFFSETS};
 use super::team::MatchTeam;
@@ -15,9 +17,6 @@ use super::value::SimError;
 use openswos_competition::running::{RunningCompetition, TeamBytes};
 use openswos_competition::start::LoadedTeam;
 use openswos_competition::value::average_price;
-
-/// The controls of a team the computer plays (`TEAM_COMPUTER`).
-const COMPUTER: u8 = 1;
 
 /// A league's type (`competitionType`).
 const LEAGUE: i16 = 0;
@@ -30,9 +29,6 @@ const HUMAN_GAMES: u16 = 10;
 
 /// The bytes of a standings row: an entry offset counts in them.
 const ROW_BYTES: u32 = 18;
-
-/// A percentage's whole.
-const PERCENT: i32 = 100;
 
 /// The most a rank moves a team's strength, in percent (then halved).
 const MAX_RANK_PERCENT: i16 = 50;
@@ -68,12 +64,6 @@ pub struct Form {
     pub first: i16,
     /// The second half's (extra time's).
     pub second: i16,
-}
-
-/// The low half of `value`, signed.
-fn low_i16(value: i32) -> i16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    i16::from_le_bytes([low, high])
 }
 
 /// The league's team `index`, checked within the image.
@@ -155,7 +145,7 @@ pub fn price_rank(
         return Ok(0);
     }
     let games = competition.row(0).line.played;
-    let needed = if team.controls() == COMPUTER {
+    let needed = if team.controls() == TeamControls::Computer {
         COMPUTER_GAMES
     } else {
         HUMAN_GAMES
@@ -171,7 +161,7 @@ pub fn price_rank(
     if others == 0 {
         return Ok(0);
     }
-    let percent = low_i16(difference * PERCENT / i32::from(others));
+    let percent = low_half(difference * PERCENT.cast_signed() / i32::from(others));
     Ok(percent.clamp(-MAX_RANK_PERCENT, MAX_RANK_PERCENT) >> 1)
 }
 
@@ -187,7 +177,7 @@ pub fn form(team: &MatchTeam, day: &Day) -> Form {
     let at = drawn.wrapping_add(day.phase);
     let offset = |at: u8| 2 * i16::from(FORM_OFFSETS[usize::from(at)]);
     let (mut first, mut second) = (offset(at), offset(at.wrapping_add(SECOND_HALF)));
-    if team.controls() == COMPUTER {
+    if team.controls() == TeamControls::Computer {
         let pick = (usize::from(drawn) + usize::from(day.phase >> PHASE_SHIFT)) % FORM_BIAS_ENTRIES;
         let bias = 2 * i16::from(FORM_BIASES[pick]);
         first += bias;
@@ -247,11 +237,11 @@ mod tests {
     }
 
     /// Team `[1, ordinal]` of `controls`.
-    fn team(ordinal: u8, controls: u8) -> MatchTeam {
+    fn team(ordinal: u8, controls: TeamControls) -> MatchTeam {
         let mut team = MatchTeam::selected(&[0; RECORD_LEN]);
         team.set_country(1);
         team.set_ordinal(ordinal);
-        team.set_controls(controls);
+        team.set_controls(controls.into());
         team
     }
 
@@ -259,30 +249,41 @@ mod tests {
     fn a_team_ranked_above_its_price_plays_up() {
         // Team 0 is first, three dearer: (3 - 0) × 100 / 3, at most 50, halved.
         assert_eq!(
-            price_rank(&league(3), &team(0, COMPUTER), teams, false),
+            price_rank(&league(3), &team(0, TeamControls::Computer), teams, false),
             Ok(25)
         );
         // Team 3 is last, none dearer: -100, at least -50, halved.
         assert_eq!(
-            price_rank(&league(3), &team(3, COMPUTER), teams, false),
+            price_rank(&league(3), &team(3, TeamControls::Computer), teams, false),
             Ok(-25)
         );
         // Too early in the season for another club.
-        assert_eq!(price_rank(&league(9), &team(0, 0), teams, false), Ok(0));
+        assert_eq!(
+            price_rank(
+                &league(9),
+                &team(0, TeamControls::NotSelected),
+                teams,
+                false
+            ),
+            Ok(0)
+        );
         let mut cup = league(3);
         cup.set_competition_type(1);
-        assert_eq!(price_rank(&cup, &team(0, COMPUTER), teams, false), Ok(0));
+        assert_eq!(
+            price_rank(&cup, &team(0, TeamControls::Computer), teams, false),
+            Ok(0)
+        );
     }
 
     #[test]
     fn a_team_not_in_its_league_is_refused_but_for_a_selector() {
         assert_eq!(
-            price_rank(&league(3), &team(9, COMPUTER), teams, false),
+            price_rank(&league(3), &team(9, TeamControls::Computer), teams, false),
             Err(SimError::NotInCompetition([1, 9]))
         );
         // Place 0xFFFF: no team dearer, less it, a word: 1 × 100 / 3, halved.
         assert_eq!(
-            price_rank(&league(3), &team(9, COMPUTER), teams, true),
+            price_rank(&league(3), &team(9, TeamControls::Computer), teams, true),
             Ok(16)
         );
     }
@@ -297,9 +298,12 @@ mod tests {
         let drawn = random_byte(0);
         let base = 2 * i16::from(FORM_OFFSETS[usize::from(drawn)]);
         let bias = 2 * i16::from(FORM_BIASES[usize::from(drawn) % FORM_BIAS_ENTRIES]);
-        assert_eq!(form(&team(0, 0), &day).first, (base - 1).clamp(-12, 12));
         assert_eq!(
-            form(&team(0, COMPUTER), &day).first,
+            form(&team(0, TeamControls::NotSelected), &day).first,
+            (base - 1).clamp(-12, 12)
+        );
+        assert_eq!(
+            form(&team(0, TeamControls::Computer), &day).first,
             (base + bias).clamp(-12, 12)
         );
     }

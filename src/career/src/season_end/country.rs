@@ -9,6 +9,8 @@
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
+use openswos_team_resource::TeamControls;
+use openswos_team_resource::layout::team_at;
 use thiserror::Error;
 
 use super::menus::{show_cup, show_table};
@@ -44,12 +46,6 @@ use openswos_world::{
 /// No team (`0xFFFF`): the tertiary's cached winner cleared, the club's number while a
 /// play-off plays.
 const NONE: u16 = u16::MAX;
-
-/// The career club's controls while a play-off plays: the computer's (`teamControls` 1).
-const COMPUTER: u8 = 1;
-
-/// A team record's controls' offset (`team.teamControls`).
-const CONTROLS_AT: usize = 4;
 
 /// The qualified teams' indices a country's divisions gather at most
 /// (`_diyQualifiedTeamIndices[16]`).
@@ -553,9 +549,9 @@ fn play_off<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     }
     // Faithful to the original: its teams a signed byte's count (none below 1).
     let count = usize::try_from(record.teams.byte().cast_signed()).unwrap_or_default();
-    let saved = (state.scalars.sel_team_number, state.club[CONTROLS_AT]);
+    let saved = (state.scalars.sel_team_number, state.club[team_at::CONTROLS]);
     state.scalars.sel_team_number = NONE;
-    state.club[CONTROLS_AT] = COMPUTER;
+    state.club[team_at::CONTROLS] = TeamControls::Computer.into();
     if record.comp.team_list_offset.byte() == 0 {
         return Err(SeasonEndError::Halt(WRONG_RECORD));
     }
@@ -594,7 +590,7 @@ fn play_off<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         (&mut *advancing.competition, weights),
         advancing.running.career,
     )?;
-    (state.scalars.sel_team_number, state.club[CONTROLS_AT]) = saved;
+    (state.scalars.sel_team_number, state.club[team_at::CONTROLS]) = saved;
     Ok(())
 }
 

@@ -16,7 +16,6 @@ use super::super::match_setup::{StopError, stop_all_players};
 use super::super::player_anim::{AnimError, set_player_animation_table};
 use super::super::portable::{Pointer, TeamSide};
 use super::super::random::rand;
-use super::super::records::TeamInfo;
 use super::super::referee::{RefereeError, activate_referee};
 use super::super::rules::MatchRules;
 use super::super::sound::{
@@ -247,22 +246,6 @@ pub enum TackleError {
     Stop(#[from] StopError),
 }
 
-/// The match info of `team`.
-fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
-}
-
-/// The match info of `team`, to change.
-fn info_mut(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
-}
-
 /// The team of `pointer`.
 fn side(pointer: Pointer<TeamSide>) -> Result<TeamSide, TackleError> {
     match pointer {
@@ -299,7 +282,7 @@ fn ball_towards(state: &mut MatchState, direction: i16) -> Result<(), TackleErro
 /// The direction a tackle sends the ball: the tackler's, an eighth towards the controls' turn.
 fn tackle_direction(state: &MatchState, player: SpriteId, team: TeamSide) -> i16 {
     let facing = state.sprites[player].direction;
-    let held = info(state, team).current_allowed_direction;
+    let held = state.teams.info(team).current_allowed_direction;
     let held = if held < 0 { facing } else { held };
     let turn = facing.wrapping_sub(held);
     let direction = if turn == 0 || turn & DIRECTION_MASK == HALF_TURN {
@@ -319,7 +302,7 @@ fn clear_of_the_tackler(
     player: SpriteId,
     opponents: TeamSide,
 ) -> Result<bool, TackleError> {
-    match info(state, opponents).controlled_player {
+    match state.teams.info(opponents).controlled_player {
         Pointer::Null => Ok(false),
         Pointer::Sentinel => Err(TackleError::SentinelPlayer),
         Pointer::To(holder) => Ok(state.sprites[holder].ball_distance >= ON_THE_BALL
@@ -340,11 +323,11 @@ pub fn player_tackled_the_ball_weak(
     player: SpriteId,
     team: TeamSide,
 ) -> Result<(), TackleError> {
-    let opponents = side(info(state, team).opponents_team)?;
+    let opponents = side(state.teams.info(team).opponents_team)?;
     let good = clear_of_the_tackler(state, player, opponents)?;
-    info_mut(state, team).pass_in_progress = 0;
+    state.teams.info_mut(team).pass_in_progress = 0;
     let direction = tackle_direction(state, player, team);
-    info_mut(state, team).controlled_pl_direction = direction;
+    state.teams.info_mut(team).controlled_pl_direction = direction;
     ball_towards(state, direction)?;
     let sprite = &mut state.sprites[player];
     let half = sprite.speed >> 1;
@@ -369,12 +352,12 @@ pub fn player_tackled_the_ball_strong(
     player: SpriteId,
     team: TeamSide,
 ) -> Result<(), TackleError> {
-    let opponents = side(info(state, team).opponents_team)?;
+    let opponents = side(state.teams.info(team).opponents_team)?;
     let good = clear_of_the_tackler(state, player, opponents)?;
     let direction = tackle_direction(state, player, team);
-    info_mut(state, team).controlled_pl_direction = direction;
+    state.teams.info_mut(team).controlled_pl_direction = direction;
     ball_towards(state, direction)?;
-    let human = info(state, team).player_number != 0;
+    let human = state.teams.info(team).player_number != 0;
     let sprite = &mut state.sprites[player];
     let speed = sprite.speed.cast_unsigned();
     let ball_speed = if human {
@@ -406,7 +389,7 @@ pub fn set_player_downtime_after_tackle(
 ) -> Result<(), TackleError> {
     let (record, place) = player_record(state, player, team)
         .map_err(|_| TackleError::NoPlace(state.sprites[player].player_ordinal))?;
-    let skill = game(state, record).players[place].tackling;
+    let skill = state.teams.in_game(record).players[place].tackling;
     let table = if state.sprites[player].tackling_timer.cast_unsigned() == COMPUTER_TACKLING {
         &COMPUTER_DOWN_TIME
     } else {
@@ -420,14 +403,6 @@ pub fn set_player_downtime_after_tackle(
     let [low, _] = down.to_le_bytes();
     state.sprites[player].player_down_timer = low.cast_signed();
     Ok(())
-}
-
-/// The game record of `team`.
-fn game(state: &MatchState, team: TeamSide) -> &openswos_hil_resource::TeamGame {
-    match team {
-        TeamSide::Top => &state.teams.top_team_in_game,
-        TeamSide::Bottom => &state.teams.bottom_team_in_game,
-    }
 }
 
 /// `player` of `team` tackled (upstream `PlayerTackled`): while his team may still lose one (in
@@ -446,14 +421,16 @@ pub fn player_tackled(
 ) -> Result<(), TackleError> {
     let ordinal = state.sprites[player].player_ordinal;
     let mut injurable = !rules.training || rand(state, rules) & TRAINING_DRAW == 0;
-    let team_one = info(state, team).team_number == 1;
+    let team_one = state.teams.info(team).team_number == 1;
     if injurable && *super::allowed_injuries(state, team_one) == 0 {
         injurable = false;
     }
     if injurable {
-        let record = side(info(state, team).in_game_team)?;
+        let record = side(state.teams.info(team).in_game_team)?;
         let place = usize::from(ordinal.cast_unsigned().wrapping_sub(1));
-        let injuries = game(state, record)
+        let injuries = state
+            .teams
+            .in_game(record)
             .players
             .get(place)
             .ok_or(TackleError::NoPlace(ordinal))?
@@ -484,11 +461,8 @@ pub fn player_tackled(
                 severity += SEVERITY_STEP;
             }
             let [severity_byte, _] = severity.to_le_bytes();
-            let human = info(state, team).player_number != 0;
-            let record_player = match record {
-                TeamSide::Top => &mut state.teams.top_team_in_game.players[place],
-                TeamSide::Bottom => &mut state.teams.bottom_team_in_game.players[place],
-            };
+            let human = state.teams.info(team).player_number != 0;
+            let record_player = &mut state.teams.in_game_mut(record).players[place];
             record_player.is_injured = 1;
             if severity_byte > record_player.injuries_bitfield.cast_unsigned() {
                 record_player.injuries_bitfield = severity_byte.cast_signed();
@@ -547,7 +521,7 @@ fn booking(
                 TeamSide::Bottom => BOTTOM_GOAL_Y,
             },
         );
-        let Pointer::To(first) = info(state, team).sprites_table else {
+        let Pointer::To(first) = state.teams.info(team).sprites_table else {
             return Err(TackleError::NoTeam);
         };
         let squad = first.players().ok_or(TackleError::NoTeam)?;
@@ -599,8 +573,8 @@ pub fn player_tackling_test_foul(
     player: SpriteId,
     team: TeamSide,
 ) -> Result<(), TackleError> {
-    let opponents = side(info(state, team).opponents_team)?;
-    let victim = match info(state, opponents).controlled_player {
+    let opponents = side(state.teams.info(team).opponents_team)?;
+    let victim = match state.teams.info(opponents).controlled_player {
         Pointer::Null => return Ok(()),
         Pointer::Sentinel => return Err(TackleError::SentinelPlayer),
         Pointer::To(victim) => victim,
@@ -640,7 +614,7 @@ pub fn player_tackling_test_foul(
             return Ok(());
         }
     }
-    let stats = side(info(state, team).team_stats)?;
+    let stats = side(state.teams.info(team).team_stats)?;
     let fouls = &mut super::stats(state, stats)[STATS_FOULS];
     *fouls = fouls.wrapping_add(1);
     let given = match booking(state, rules, (player, victim), team)? {
@@ -673,7 +647,7 @@ pub fn test_foul_for_penalty_and_free_kick(
     if PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::Stopped) {
         return Ok(());
     }
-    let opponents = info(state, team).opponents_team;
+    let opponents = state.teams.info(team).opponents_team;
     play_foul_whistle_sample(state);
     let (x, y) = place(state, victim);
     let (camera, spot, turns, in_area, in_band, free_kicks) = match team {
@@ -751,7 +725,7 @@ pub fn goalkeeper_caught_the_ball(
         state.sprites[keeper].direction = before;
         return Err(error.into());
     }
-    info_mut(state, team).goalkeeper_diving_left = 0;
+    state.teams.info_mut(team).goalkeeper_diving_left = 0;
     let (land_x, land_y) = (
         state.ball.ball_next_ground_x.cast_signed(),
         state.ball.ball_next_yground_y.cast_signed(),
@@ -788,7 +762,7 @@ pub fn player_begin_tackling(
         state.sprites[player].direction = before;
         return Err(error.into());
     }
-    info_mut(state, team).controlled_pl_direction = pressed;
+    state.teams.info_mut(team).controlled_pl_direction = pressed;
     let sprite = &mut state.sprites[player];
     sprite.tackle_state = TACKLE_BEGUN;
     sprite.player_state = u8::from(PlayerState::Tackling);
@@ -817,7 +791,7 @@ mod tests {
                 TeamSide::Top => TeamSide::Bottom,
                 TeamSide::Bottom => TeamSide::Top,
             };
-            let info = info_mut(&mut state, team);
+            let info = state.teams.info_mut(team);
             info.in_game_team = Pointer::To(team);
             info.sprites_table = Pointer::To(SpritesTableSlot(slot));
             info.opponents_team = Pointer::To(other);

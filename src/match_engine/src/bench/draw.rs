@@ -12,7 +12,7 @@ use super::super::camera::{
 use super::super::portable::TeamSide;
 use super::super::rules::MatchRules;
 use super::super::state::{BENCH_COLORS_LEN, MatchState};
-use super::{BENCH_X_LIMIT, BenchError, FORMATION, MARKING, SENDING_OFF, SUBSTITUTING, info, side};
+use super::{BENCH_X_LIMIT, BenchError, FORMATION, MARKING, SENDING_OFF, SUBSTITUTING, side};
 
 /// How far past its x limit the bench reaches (`_benchXLimit + 8`).
 const BENCH_REACH: u16 = 8;
@@ -64,7 +64,7 @@ pub fn draw_bench_and_subs_menu(
         return Ok(());
     }
     let team = side(state.bench.bench_team)?;
-    side(info(state, team).opponents_team)?;
+    side(state.teams.info(team).opponents_team)?;
     let game = side(state.bench.bench_team_game)?;
     let subs_state = state.bench.subs_state;
     if subs_state == SENDING_OFF {
@@ -100,10 +100,7 @@ fn holding_camera(state: &MatchState, rules: &MatchRules) -> bool {
 /// highlight the next such not the background, its entries' frame the first that is neither
 /// (the highlight when that is the end).
 fn pick_menu_colours(state: &mut MatchState, game: TeamSide) {
-    let record = match game {
-        TeamSide::Top => &state.teams.top_team_in_game,
-        TeamSide::Bottom => &state.teams.bottom_team_in_game,
-    };
+    let record = state.teams.in_game(game);
     let kit = &record.primary_kit;
     let kit_colours = [
         kit.shirt_colour,

@@ -257,6 +257,13 @@ openswos_common::byte_enum!(
     [NotSelected, Computer, PlayerCoach, Coach]
 );
 
+/// A record's control byte as read, which may be no control's, against a control.
+impl PartialEq<TeamControls> for u8 {
+    fn eq(&self, controls: &TeamControls) -> bool {
+        *self == Self::from(*controls)
+    }
+}
+
 /// Whether a team's cached player match values are up to date (upstream
 /// `playerValuesDirty`, `TEAM_VALUES_*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -471,14 +478,9 @@ impl Team {
 #[allow(clippy::indexing_slicing)] // fixed offsets into fixed-size test records
 mod tests {
     use super::*;
+    use crate::layout::team_at;
     use openswos_common::{TeamFileNumber, TeamOrdinal};
     use proptest::prelude::*;
-
-    /// Offset of the team control in a record.
-    const CONTROLS_AT: usize = 4;
-
-    /// Offset of the tactics in a record.
-    const TACTICS_AT: usize = 24;
 
     /// Offsets of the kits' shirt types in a record.
     const SHIRT_TYPES_AT: [usize; 2] = [26, 31];
@@ -596,13 +598,13 @@ mod tests {
                 "11 is not a kit colour",
             ),
             (
-                TACTICS_AT,
+                team_at::TACTICS,
                 18,
                 RecordError::Tactics(InvalidTactics(18)),
                 "18 is not a tactic slot",
             ),
             (
-                CONTROLS_AT,
+                team_at::CONTROLS,
                 4,
                 RecordError::TeamControls(InvalidTeamControls(4)),
                 "4 is not a team control",
@@ -716,8 +718,8 @@ mod tests {
         )
             .prop_map(
                 |(mut bytes, controls, tactics, shirt_types, colours, values)| {
-                    bytes[CONTROLS_AT] = controls;
-                    bytes[TACTICS_AT] = tactics;
+                    bytes[team_at::CONTROLS] = controls;
+                    bytes[team_at::TACTICS] = tactics;
                     for (offset, shirt_type) in SHIRT_TYPES_AT.into_iter().zip(shirt_types) {
                         bytes[offset] = shirt_type;
                     }

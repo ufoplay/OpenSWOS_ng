@@ -18,7 +18,9 @@ use std::cell::Cell;
 
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_common::TeamFileNumber;
-use openswos_rng::Rng;
+use openswos_math::low_word;
+use openswos_rng::{Rng, scaled, scaled_word};
+use openswos_team_resource::layout::team_at;
 
 use super::{JobOfferError, Queue, add_new, holds};
 use crate::board::BoardError;
@@ -75,9 +77,6 @@ const NATIONAL_SEASONS: u16 = 2;
 /// A search's draws (`tries = 99..0`).
 const TRIES: u16 = 100;
 
-/// A draw's shift.
-const DRAW_SHIFT: u32 = 8;
-
 /// The window's widening when a national search or a sacked one finds none (`-= 8`).
 const WIDEN: u16 = 8;
 
@@ -86,9 +85,6 @@ const FIRST_NATIONAL_SEASON: u16 = 3;
 
 /// The national team file whose selector's seasons are the first mask's (`0x50`).
 const FIRST_MASK_FILE: u8 = 0x50;
-
-/// A team record's division's offset (`league`).
-const LEAGUE_AT: usize = 25;
 
 /// Upstream's golden careers' national coach (`SWOS_TEST_NATIONAL_JOB`, a test switch of its SDL
 /// build: src/job_offers.c, src/career_status.c): the manager's own national team offers him its
@@ -417,7 +413,7 @@ where
 
 /// A draw below `count` (`(Rand() × count) >> 8`, in a word).
 fn draw(rng: &mut Rng, count: u16) -> usize {
-    usize::from(rng.rand().wrapping_mul(count) >> DRAW_SHIFT)
+    usize::from(scaled_word(rng.rand(), count))
 }
 
 /// Whether `record`'s team may offer the job: in its league, of a worth within `window`, no
@@ -435,7 +431,7 @@ where
     let team_record = MatchTeam::selected(record);
     let prices = std::array::from_fn(|slot| team_record.price(slot).cast_unsigned());
     let worth = average_price(&prices);
-    Ok((!(world.outside_league)(record[0], record[LEAGUE_AT])
+    Ok((!(world.outside_league)(record[0], record[team_at::LEAGUE])
         && (low..=high).contains(&worth)
         && !holds(state, Queue::New, team)?
         && !holds(state, Queue::Shown, team)?)
@@ -477,7 +473,7 @@ where
         let Some(team) = offers(state, world, record, window)? else {
             continue;
         };
-        if division.to_le_bytes()[0] != record[LEAGUE_AT] {
+        if division.to_le_bytes()[0] != record[team_at::LEAGUE] {
             return Ok(Some(team));
         }
         let bytes = &scalars.primary_competition_context;
@@ -551,9 +547,7 @@ fn search_national<O, C, P>(
     let scalars = &state.scalars;
     loop {
         for _ in 0..TRIES {
-            let at =
-                usize::try_from((u32::from(rng.rand()) * u32::from(world.picks)) >> DRAW_SHIFT)
-                    .expect("a draw");
+            let at = usize::try_from(scaled(rng.rand(), u32::from(world.picks))).expect("a draw");
             let job = world.national.get(at).ok_or(JobOfferError::Team(at))?;
             if !(low..=high).contains(&job.skill)
                 || job.team == scalars.sel_team_number
@@ -648,19 +642,10 @@ pub fn starting_balance<F: TeamFiles>(
     let base = VALUE_BASES[usize::from(index.cast_unsigned())];
     let knob = |knob| params.unsigned(knob);
     let multiple = base.wrapping_mul(knob(UnsignedKnob::StartBalanceValueMult));
-    let drawn = rng
-        .rand2()
-        .wrapping_mul(knob(UnsignedKnob::StartBalancePctRange))
-        >> DRAW_SHIFT;
+    let drawn = scaled_word(rng.rand2(), knob(UnsignedKnob::StartBalancePctRange));
     let percent = drawn.wrapping_add(knob(UnsignedKnob::StartBalancePctMin));
     let funds = low_word(u32::from(percent) * u32::from(multiple) / u32::from(PERCENT));
     Ok(u32::from(funds).wrapping_mul(u32::from(knob(UnsignedKnob::StartBalanceScale))))
-}
-
-/// The low word of `value`.
-fn low_word(value: u32) -> u16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
 }
 
 /// Whether national team file `file`'s selector hires this season

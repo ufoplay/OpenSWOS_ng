@@ -10,7 +10,6 @@ use super::super::ball_physics::{player_record, reset_both_team_spin_timers};
 use super::super::game_types::{GameState, PlayState, PlayerState};
 use super::super::portable::{Pointer, ShotChance, TeamSide};
 use super::super::random::rand;
-use super::super::records::TeamInfo;
 use super::super::rules::MatchRules;
 use super::super::sound::{DosEvent, dos_event, play_good_pass_sample, play_kick_sample};
 use super::super::sprites::SpriteId;
@@ -187,22 +186,6 @@ const DELAY_LEAST: i16 = 6;
 /// The goalkeepers' skill tables (`& 7`).
 const GOALIE_SKILLS: u8 = 7;
 
-/// The match info of `team`.
-fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
-}
-
-/// The match info of `team`, to change.
-fn info_mut(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
-}
-
 /// The team of `pointer`.
 fn side(pointer: Pointer<TeamSide>) -> Result<TeamSide, PossessionError> {
     match pointer {
@@ -219,10 +202,7 @@ fn record(
 ) -> Result<&openswos_hil_resource::DosPlayerGame, PossessionError> {
     let (record, place) = player_record(state, player, team)
         .map_err(|_| PossessionError::NoPlace(state.sprites[player].player_ordinal))?;
-    let game: &TeamGame = match record {
-        TeamSide::Top => &state.teams.top_team_in_game,
-        TeamSide::Bottom => &state.teams.bottom_team_in_game,
-    };
+    let game: &TeamGame = state.teams.in_game(record);
     Ok(&game.players[place])
 }
 
@@ -276,7 +256,7 @@ pub fn do_pass(
 ) -> Result<(), PossessionError> {
     let direction = state.sprites[player].direction;
     let found = closest_non_controlled_in_direction(state, direction.cast_unsigned(), team)?;
-    info_mut(state, team).controlled_pl_direction = direction;
+    state.teams.info_mut(team).controlled_pl_direction = direction;
     let in_play = PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress);
     let to_team_mate = found.is_some();
     match found {
@@ -291,13 +271,13 @@ pub fn do_pass(
             let passing = record(state, player, team)?.passing;
             let botch_chance = by_skill(&BOTCHED_PASS, passing)?;
             let bonus = by_skill(&PASSING_SPEED, passing)?;
-            let held = info_mut(state, team);
+            let held = state.teams.info_mut(team);
             held.pass_to_player = Pointer::To(mate);
             held.passing_ball = 1;
             held.passing_to_player = 1;
             let tick = state.clock.current_game_tick;
             let botched = in_play
-                && info(state, team).player_number == 0
+                && state.teams.info(team).player_number == 0
                 && ((tick & BOTCH_TICK_BITS) >> 1).cast_signed() < botch_chance;
             let (mate_x, mate_y) = (state.sprites[mate].x.whole(), state.sprites[mate].y.whole());
             let ball = &state.sprites[SpriteId::Ball];
@@ -342,7 +322,7 @@ pub fn do_pass(
         }
     }
     reset_both_team_spin_timers(state);
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     if held.player_number != 0 {
         held.spin_timer = 0;
     }
@@ -374,7 +354,7 @@ pub fn player_kicking_ball(
 ) -> Result<(), PossessionError> {
     let direction = state.sprites[player].direction;
     let (dx, dy) = by_direction(ball_dest_table(state), direction)?;
-    info_mut(state, team).controlled_pl_direction = direction;
+    state.teams.info_mut(team).controlled_pl_direction = direction;
     let ball = &mut state.sprites[SpriteId::Ball];
     ball.dest_x = ball.x.whole().wrapping_add(dx);
     ball.dest_y = ball.y.whole().wrapping_add(dy);
@@ -405,12 +385,12 @@ pub fn player_kicking_ball(
     let keeper_sideways =
         sprite.player_ordinal == GOALKEEPER_ORDINAL && SIDEWAYS.contains(&sprite.direction);
     if !keeper_sideways {
-        let opponents = side(info(state, team).opponents_team)?;
-        if info(state, opponents).goalkeeper_saved_comment_timer >= 0 {
-            info_mut(state, team).spin_timer = 0;
+        let opponents = side(state.teams.info(team).opponents_team)?;
+        if state.teams.info(opponents).goalkeeper_saved_comment_timer >= 0 {
+            state.teams.info_mut(team).spin_timer = 0;
         }
     }
-    info_mut(state, team).pass_in_progress = 0;
+    state.teams.info_mut(team).pass_in_progress = 0;
     play_kick_sample(state);
     Ok(())
 }
@@ -437,8 +417,8 @@ fn contest(
     player: SpriteId,
     team: TeamSide,
 ) -> Result<Option<TeamSide>, PossessionError> {
-    let opponents = side(info(state, team).opponents_team)?;
-    let held = info(state, opponents);
+    let opponents = side(state.teams.info(team).opponents_team)?;
+    let held = state.teams.info(opponents);
     if held.won_the_ball_timer != 0
         || held.player_has_ball == 0
         || held.current_allowed_direction < 0
@@ -456,7 +436,7 @@ fn contest(
         theirs
     };
     let ours_rating = contest_rating(state, rated, team)?;
-    let Pointer::To(at_ball) = info(state, opponents).controlled_player else {
+    let Pointer::To(at_ball) = state.teams.info(opponents).controlled_player else {
         return Ok(None);
     };
     let theirs_rating = contest_rating(state, at_ball, opponents)?;
@@ -464,7 +444,7 @@ fn contest(
     let mut winner = opponents;
     if difference < 0 {
         difference = difference.wrapping_neg();
-        winner = side(info(state, winner).opponents_team)?;
+        winner = side(state.teams.info(winner).opponents_team)?;
     }
     let chance = usize::try_from(difference)
         .ok()
@@ -472,7 +452,7 @@ fn contest(
         .copied()
         .ok_or(PossessionError::PastTable(i32::from(difference)))?;
     if rand(state, rules) & CONTEST_DRAW >= chance {
-        winner = side(info(state, winner).opponents_team)?;
+        winner = side(state.teams.info(winner).opponents_team)?;
     }
     Ok(Some(winner))
 }
@@ -494,9 +474,9 @@ pub fn calculate_if_player_wins_ball(
     player: SpriteId,
     team: TeamSide,
 ) -> Result<(), PossessionError> {
-    info_mut(state, team).pass_in_progress = 0;
+    state.teams.info_mut(team).pass_in_progress = 0;
     if let Some(winner) = contest(state, rules, player, team)? {
-        info_mut(state, winner).won_the_ball_timer = CONTEST_WON;
+        state.teams.info_mut(winner).won_the_ball_timer = CONTEST_WON;
         let ball = &mut state.sprites[SpriteId::Ball];
         ball.speed = 0;
         ball.dest_x = ball.x.whole();
@@ -517,7 +497,7 @@ pub fn calculate_if_player_wins_ball(
     } else {
         Some(by_skill(&TURN_THRESHOLDS, control)?)
     };
-    info_mut(state, team).controlled_pl_direction = direction;
+    state.teams.info_mut(team).controlled_pl_direction = direction;
     let sprite = &state.sprites[player];
     let (player_x, player_y, speed) = (sprite.x.whole(), sprite.y.whole(), sprite.speed);
     let full = sprite.full_direction.cast_unsigned();
@@ -541,7 +521,7 @@ pub fn calculate_if_player_wins_ball(
     if SPEEDING_TURN.contains(&turned_round) {
         ball.speed = ball.speed.wrapping_add(TURNED_ROUND_SPEED);
     }
-    let held = info_mut(state, team);
+    let held = state.teams.info_mut(team);
     if let Some(threshold) = threshold {
         held.ball_control_turn_timer = held.ball_control_turn_timer.wrapping_add(1);
         if threshold <= held.ball_control_turn_timer {
@@ -568,7 +548,7 @@ pub fn update_player_speed(
 ) -> Result<(), PossessionError> {
     let in_play = PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress);
     let sprite = &state.sprites[player];
-    let held = info(state, team);
+    let held = state.teams.info(team);
     if PlayerState::try_from(sprite.player_state) != Ok(PlayerState::Normal)
         || (in_play
             && sprite.player_ordinal == GOALKEEPER_ORDINAL
@@ -593,7 +573,7 @@ pub fn update_player_speed(
         let quarter = speed >> 2;
         speed = speed.wrapping_sub(quarter).wrapping_sub(quarter >> 1);
     }
-    let held = info(state, team);
+    let held = state.teams.info(team);
     if (held.player_number != 0 || held.player_coach_number != 0) && injuries != 0 {
         let handicap = INJURY_SPEED[usize::from((injuries & SEVERITY_BITS) >> SEVERITY_SHIFT)];
         speed = speed.wrapping_add(handicap);
@@ -663,7 +643,7 @@ pub fn update_player_shot_chance_table(
     } else {
         ShotChance::Goalie(player_record.goalie_skill.cast_unsigned() & GOALIE_SKILLS)
     };
-    info_mut(state, team).shot_chance_table = Pointer::To(table);
+    state.teams.info_mut(team).shot_chance_table = Pointer::To(table);
     Ok(())
 }
 
@@ -682,7 +662,7 @@ mod tests {
             (TeamSide::Top, 0, TeamSide::Bottom),
             (TeamSide::Bottom, TEAM_PLAYERS, TeamSide::Top),
         ] {
-            let held = info_mut(&mut state, team);
+            let held = state.teams.info_mut(team);
             held.in_game_team = Pointer::To(team);
             held.sprites_table = Pointer::To(SpritesTableSlot(slot));
             held.opponents_team = Pointer::To(other);

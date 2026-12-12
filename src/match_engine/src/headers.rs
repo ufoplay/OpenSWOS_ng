@@ -15,7 +15,6 @@ use super::player_anim::{
     AnimError, set_player_animation_table, set_player_animation_table_and_picture,
 };
 use super::portable::{Pointer, TeamSide};
-use super::records::TeamInfo;
 use super::sound::{DosEvent, dos_event, play_kick_sample};
 use super::sprites::SpriteId;
 use super::state::MatchState;
@@ -82,22 +81,6 @@ pub enum HeaderError {
     Anim(#[from] AnimError),
 }
 
-/// The match info of `team`, to change.
-fn info_mut(state: &mut MatchState, team: TeamSide) -> &mut TeamInfo {
-    match team {
-        TeamSide::Top => &mut state.teams.top_team_data,
-        TeamSide::Bottom => &mut state.teams.bottom_team_data,
-    }
-}
-
-/// The match info of `team`.
-fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
-}
-
 /// The destination of direction `direction` from `(x, y)`.
 fn towards((x, y): (i16, i16), direction: i16) -> Result<(i16, i16), HeaderError> {
     let (dx, dy) = usize::try_from(direction)
@@ -110,10 +93,7 @@ fn towards((x, y): (i16, i16), direction: i16) -> Result<(i16, i16), HeaderError
 /// What `player`'s heading skill adds to the ball's speed.
 fn skill_speed(state: &MatchState, player: SpriteId, team: TeamSide) -> Result<i16, HeaderError> {
     let (record, place) = player_record(state, player, team).map_err(|_| HeaderError::NoRecord)?;
-    let game = match record {
-        TeamSide::Top => &state.teams.top_team_in_game,
-        TeamSide::Bottom => &state.teams.bottom_team_in_game,
-    };
+    let game = state.teams.in_game(record);
     let skill = game.players[place].heading;
     usize::try_from(skill)
         .ok()
@@ -194,8 +174,8 @@ pub fn player_hitting_jump_header(
     team: TeamSide,
 ) -> Result<(), HeaderError> {
     let bonus = skill_speed(state, player, team)?;
-    info_mut(state, team).pass_in_progress = 0;
-    let allowed = info(state, team).current_allowed_direction;
+    state.teams.info_mut(team).pass_in_progress = 0;
+    let allowed = state.teams.info(team).current_allowed_direction;
     let facing = state.sprites[player].direction;
     let held = if allowed < 0 { facing } else { allowed };
     let speed = state.sprites[player].speed.cast_unsigned();
@@ -245,7 +225,7 @@ pub fn player_hitting_jump_header(
         Turn::Up => facing.wrapping_add(1),
         Turn::Down => facing.wrapping_sub(1),
     } & DIRECTION_MASK;
-    info_mut(state, team).controlled_pl_direction = direction;
+    state.teams.info_mut(team).controlled_pl_direction = direction;
     let ball = &state.sprites[SpriteId::Ball];
     let (dest_x, dest_y) = towards((ball.x.whole(), ball.y.whole()), direction)?;
     let ball = &mut state.sprites[SpriteId::Ball];
@@ -255,7 +235,7 @@ pub fn player_hitting_jump_header(
     let sprite = &mut state.sprites[player];
     sprite.speed = (sprite.speed.cast_unsigned() >> 1).cast_signed();
     sprite.heading = 1;
-    let human = info(state, team).player_number != 0;
+    let human = state.teams.info(team).player_number != 0;
     dos_event(state, DosEvent::Header, human);
     play_kick_sample(state);
     reset_both_team_spin_timers(state);
@@ -276,7 +256,7 @@ pub fn set_static_header_direction(
     player: SpriteId,
     team: TeamSide,
 ) -> Result<(), HeaderError> {
-    let allowed = info(state, team).current_allowed_direction;
+    let allowed = state.teams.info(team).current_allowed_direction;
     let sprite = &mut state.sprites[player];
     if allowed < 0
         || sprite.player_down_timer.cast_unsigned() > AIM_DOWN_TIMER
@@ -317,8 +297,8 @@ pub fn player_hitting_static_header(
     team: TeamSide,
 ) -> Result<(), HeaderError> {
     let bonus = skill_speed(state, player, team)?;
-    info_mut(state, team).pass_in_progress = 0;
-    let allowed = info(state, team).current_allowed_direction;
+    state.teams.info_mut(team).pass_in_progress = 0;
+    let allowed = state.teams.info(team).current_allowed_direction;
     let sprite = &mut state.sprites[player];
     if sprite.animation_table != Pointer::To(AnimTable::StaticHeaderHit) {
         let turn = allowed.wrapping_sub(sprite.direction);
@@ -341,7 +321,7 @@ pub fn player_hitting_static_header(
     } else {
         allowed
     };
-    info_mut(state, team).controlled_pl_direction = shot;
+    state.teams.info_mut(team).controlled_pl_direction = shot;
     let ball = &state.sprites[SpriteId::Ball];
     let (dest_x, dest_y) = towards((ball.x.whole(), ball.y.whole()), shot)?;
     let ball = &mut state.sprites[SpriteId::Ball];
@@ -350,7 +330,7 @@ pub fn player_hitting_static_header(
     ball.speed = STATIC_HEADER_BALL_SPEED.wrapping_add(bonus);
     ball.delta_z = Fixed::from_raw(ball.delta_z.raw().wrapping_neg() >> 1);
     state.sprites[player].heading = 1;
-    let human = info(state, team).player_number != 0;
+    let human = state.teams.info(team).player_number != 0;
     dos_event(state, DosEvent::Header, human);
     play_kick_sample(state);
     reset_both_team_spin_timers(state);

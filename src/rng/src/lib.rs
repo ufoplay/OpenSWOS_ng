@@ -4,8 +4,10 @@
 
 mod generator;
 mod rng;
+mod scaled;
 mod table;
 
 pub use generator::Generator;
 pub use rng::{NothingSaved, Rng, SAVE_STACK_FULL_REASON, SAVE_STACK_LEN, SaveStackFull};
+pub use scaled::{scaled, scaled_word};
 pub use table::{RANDOM_TABLE, RANDOM_TABLE_LEN, random_byte};

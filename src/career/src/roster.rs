@@ -18,7 +18,8 @@ pub mod season_trialists;
 
 use thiserror::Error;
 
-use openswos_rng::Rng;
+use openswos_rng::{Rng, scaled};
+use openswos_team_resource::{Form, PLAYER_NAME_LEN, POSITION_SHIFT};
 
 use super::chairman::ChairmanMessage;
 use super::market::MarketError;
@@ -47,17 +48,8 @@ const TRIAL_JOINS: u16 = 25;
 /// The chance in 256 a trialist leaves, a reserve.
 const LEAVES: (u16, u16) = (5, 2);
 
-/// A trialist's form byte (`PLAYER_FORM_TRIALIST`), a reserve's (`PLAYER_FORM_RESERVE`).
-const TRIALIST: u8 = 0x9B;
-
-/// See [`TRIALIST`].
-const RESERVE: u8 = 0x9A;
-
 /// The positions a new trialist's draw is of (`Rand() × 11 >> 8`).
 const TRIAL_DRAWS: u32 = 11;
-
-/// A draw's shift.
-const DRAW_SHIFT: u32 = 8;
 
 /// A new trialist's form modifier's draw (`Rand() × 50 >> 8`) and its least: 40 to 89, made
 /// negative.
@@ -65,9 +57,6 @@ const MODIFIER: (u32, u16) = (50, 40);
 
 /// The shirt a new trialist is given before his number is freed (`0x10`).
 const TRIAL_SHIRT: i8 = 0x10;
-
-/// The position bits' shift (`PF_POSITION_SHIFT`).
-const POSITION_SHIFT: u8 = 5;
 
 /// A tournament's type (`competitionType` 2): a new trialist's place is after its stage's
 /// teams' count, a league's or a cup's after its first round's legs (upstream reads the slot's
@@ -85,9 +74,6 @@ const KEEPER_NUMBER: u8 = 1;
 
 /// A team's flag of its numbers kept (`SHIRT_NUMBERS_KEPT`, its record's `andWith0xFE`).
 const NUMBERS_KEPT: u8 = 0x80;
-
-/// A player's name's bytes (`playerName[23]`).
-const NAME_LEN: usize = 23;
 
 /// A world's say in the club's squad (src/squad_extras.c, src/bteam.c): none in a world without
 /// its components.
@@ -341,10 +327,10 @@ pub fn leaving_coming<W: WorldSquad>(
     for place in (0..players).rev() {
         let record = ordered(&next, place)?;
         let team = next.club_players()?;
-        let (chance, message) = match team.form(record).cast_unsigned() {
-            TRIALIST => (LEAVES.0, ChairmanMessage::TrialPlayerLeft),
-            RESERVE => (LEAVES.1, ChairmanMessage::ReservePlayerLeft),
-            _ => continue,
+        let (chance, message) = match Form::from(team.form(record)) {
+            Form::Trialist => (LEAVES.0, ChairmanMessage::TrialPlayerLeft),
+            Form::Reserve => (LEAVES.1, ChairmanMessage::ReservePlayerLeft),
+            Form::Level(_) => continue,
         };
         if rng.rand() >= chance {
             continue;
@@ -369,7 +355,7 @@ pub fn add_trial_player<W: WorldSquad>(
     roster: &mut Roster<'_, W>,
     rng: &mut Rng,
 ) -> Result<usize, RosterError> {
-    let draw = (u32::from(rng.rand()) * TRIAL_DRAWS) >> DRAW_SHIFT;
+    let draw = scaled(rng.rand(), TRIAL_DRAWS);
     let position = TRIAL_POSITIONS[usize::try_from(draw).expect("a draw of 11")];
     add_trial_player_at(state, roster, position, rng)
 }
@@ -429,7 +415,7 @@ pub fn add_trial_player_at<W: WorldSquad>(
     line_up.copy_within(place..players, place + 1);
     line_up[place] = free;
     let (draws, least) = MODIFIER;
-    let draw = u16::try_from((u32::from(rng.rand()) * draws) >> DRAW_SHIFT).expect("a draw");
+    let draw = u16::try_from(scaled(rng.rand(), draws)).expect("a draw");
     let modifier = (draw + least).cast_signed().wrapping_neg();
     next.scalars.player_form_modifiers[slot] = modifier.to_le_bytes()[0];
     next.scalars.career_num_players = count + 1;
@@ -552,7 +538,7 @@ fn ordered(state: &CareerState, place: usize) -> Result<usize, RosterError> {
 
 /// The name of `team`'s player of record `slot`: its bytes to its 0, at most a name's.
 fn name_of(team: &MatchTeam, slot: usize) -> Vec<u8> {
-    (0..NAME_LEN)
+    (0..PLAYER_NAME_LEN)
         .map(|at| team.name_byte(slot, at))
         .take_while(|&byte| byte != 0)
         .collect()
@@ -565,6 +551,13 @@ pub(crate) mod tests {
     use openswos_career_save_resource::CareerScalars;
     use openswos_competition::running::{IMAGE_LEN, RunningCompetition};
     use openswos_sim::{CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN};
+    use openswos_team_resource::layout::{player_at, team_at};
+
+    /// A trialist's form byte.
+    const TRIALIST: u8 = 0x9B;
+
+    /// A reserve's form byte.
+    const RESERVE: u8 = 0x9A;
 
     /// The club's country, its number.
     pub(crate) const COUNTRY: u8 = 0x0A;
@@ -582,12 +575,6 @@ pub(crate) mod tests {
     /// The primary slot's first round's legs: a trialist's place 16.
     const LEGS: u16 = 5;
 
-    /// The first player record's offset in a team's (`sizeof(TeamFile)`).
-    const FIRST: usize = RECORD_LEN - PLAYER_LEN * 16;
-
-    /// A player's name's offset in his record.
-    const NAME_AT: usize = 3;
-
     /// The selected team's players' names, the club's.
     pub(crate) const DRAWN_NAME: &[u8] = b"AB CD";
 
@@ -600,7 +587,7 @@ pub(crate) mod tests {
         record[0] = COUNTRY;
         record[1] = 2;
         for slot in 0..16 {
-            let at = FIRST + slot * PLAYER_LEN + NAME_AT;
+            let at = team_at::PLAYERS + slot * PLAYER_LEN + player_at::NAME;
             record[at..at + DRAWN_NAME.len()].copy_from_slice(DRAWN_NAME);
         }
         record

@@ -10,8 +10,10 @@
 //! controls, or (after that match) on to the day's end, the slot stored back.
 
 use openswos_rng::Rng;
+use openswos_team_resource::TeamControls;
+use openswos_team_resource::layout::team_at;
 
-use super::{CONTROLS_AT, ClubRecords, Day, MatchDayError};
+use super::{ClubRecords, Day, MatchDayError};
 use crate::auto_advance::{
     Play, Running, Show, advance_cup, advance_league, advance_stages, follow_competition_phase,
 };
@@ -34,9 +36,6 @@ use openswos_competition::slot::SlotBuffer;
 use openswos_competition::tournament::{Advance, StageRules, TournamentState, next_stage};
 use openswos_played::selector::{MatchAsked, MatchPlayer, Selector};
 use openswos_sim::{MatchTeam, Squads};
-
-/// A team's controls: a computer's (`teamControls` 1).
-const COMPUTER: u8 = 1;
 
 /// A slot's type word: a cup's, a tournament's (any other a league's).
 const CUP_SLOT: u16 = 1;
@@ -203,16 +202,16 @@ fn controls(state: &CareerState, identity: i32) -> Result<u8, MatchDayError> {
             .teams
             .selected
             .get(index)
-            .map(|record| record[CONTROLS_AT])
+            .map(|record| record[team_at::CONTROLS])
             .ok_or(MatchDayError::Team(identity)),
-        Err(_) => Ok(state.club[CONTROLS_AT]),
+        Err(_) => Ok(state.club[team_at::CONTROLS]),
     }
 }
 
 /// Whether both `sides` are the computer's.
 fn computers(state: &CareerState, sides: [i32; 2]) -> Result<bool, MatchDayError> {
     for identity in sides {
-        if controls(state, identity)? != COMPUTER {
+        if controls(state, identity)? != TeamControls::Computer {
             return Ok(false);
         }
     }
@@ -834,7 +833,7 @@ pub(super) mod tests {
     pub(in crate::match_day) fn record(ordinal: u8, controls: TeamControls) -> [u8; RECORD_LEN] {
         let mut record = [0; RECORD_LEN];
         record[1] = ordinal;
-        record[CONTROLS_AT] = controls as u8;
+        record[team_at::CONTROLS] = controls as u8;
         record
     }
 
@@ -860,7 +859,7 @@ pub(super) mod tests {
         state.scalars.num_selected_teams_inner = u16::from(count);
         // No menus' current team.
         state.scalars.current_team_number = u16::MAX;
-        state.club[CONTROLS_AT] = club as u8;
+        state.club[team_at::CONTROLS] = club as u8;
         state.scalars.team_selection_key_cache = vec![0; KEY_CACHE_LEN];
         let byte = match slot {
             CareerSlot::Primary => 0,

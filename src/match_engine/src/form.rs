@@ -11,7 +11,9 @@
 
 use thiserror::Error;
 
-use openswos_rng::{Generator, random_byte};
+use openswos_math::{PERCENT, low_word};
+use openswos_rng::{Generator, random_byte, scaled, scaled_word};
+use openswos_team_resource::{POSITION_SHIFT, TeamControls};
 
 use super::player_positioning::TacticsTable;
 use super::portable::TeamSide;
@@ -20,12 +22,6 @@ use super::rules::MatchRules;
 use super::state::MatchState;
 use openswos_hil_resource::DosPlayerGame;
 use openswos_sim::{Day, MatchTeam, SimError, player_price_and_sum};
-
-/// A team's controls: the computer (`TEAM_COMPUTER`).
-const COMPUTER: u8 = 1;
-
-/// A team's controls: a player and his coach (`TEAM_PLAYER_COACH`).
-const PLAYER_COACH: u8 = 2;
 
 /// The byte of a tactics record its players' cells start at (`_plPositions`, `+ 9`: after its
 /// name).
@@ -36,9 +32,6 @@ const ON_PITCH: usize = 11;
 
 /// The goalkeeper's place.
 const GOALKEEPER: usize = 0;
-
-/// A percent's whole.
-const PERCENT: u32 = 100;
 
 /// A computer team's factor: its players as their file says.
 const COMPUTER_FACTOR: i16 = 100;
@@ -51,9 +44,6 @@ const MOVE_SPAN: u16 = 24;
 
 /// See [`MOVE_SPAN`]: its lowest.
 const MOVE_LOW: i16 = 12;
-
-/// A draw's scale: a byte's (`>> 8`).
-const DRAW_SHIFT: u32 = 8;
 
 /// The factor's clamp in a skill's scaling (percent).
 const FACTOR_RANGE: std::ops::RangeInclusive<i16> = 75..=125;
@@ -73,10 +63,6 @@ const SKILLS: usize = 7;
 
 /// A skill's best.
 const BEST_SKILL: u16 = 7;
-
-/// The shift of a record's position's bits (`PF_POSITION_MASK`'s, the byte's top three): 0 the
-/// goalkeeper.
-const POSITION_SHIFT: u32 = 5;
 
 /// The bits of a record's position and face the player's draw keeps (`0xFB`).
 const DRAW_FACE_MASK: u8 = 0xFB;
@@ -162,10 +148,7 @@ pub fn apply_team_tactics(
     let mut record = own.record.clone();
     record.set_tactics(chosen.to_le_bytes()[0]);
     for place in 0..ON_PITCH {
-        let player = match team {
-            TeamSide::Top => &state.teams.top_team_in_game.players[place],
-            TeamSide::Bottom => &state.teams.bottom_team_in_game.players[place],
-        };
+        let player = &state.teams.in_game(team).players[place];
         let slot = usize::try_from(player.player_index)
             .ok()
             .filter(|&slot| slot < record.records())
@@ -182,10 +165,7 @@ pub fn apply_team_tactics(
             (form, tactics, seed),
             &mut draws,
         )?;
-        let player = match team {
-            TeamSide::Top => &mut state.teams.top_team_in_game.players[place],
-            TeamSide::Bottom => &mut state.teams.bottom_team_in_game.players[place],
-        };
+        let player = &mut state.teams.in_game_mut(team).players[place];
         set_skills(player, rolled);
         // Faithful to the original: a price leaves its sum and the tactics it read in the state.
         if let (_, _, Some(sum)) = rolled {
@@ -251,20 +231,20 @@ fn roll(
     let percent = u32::from(price.cast_unsigned()) * PERCENT / u32::from(divisor.cast_unsigned());
     let mut factor = low_word(percent).cast_signed();
     let controls = (record.controls(), other.record.controls());
-    if controls.0 == COMPUTER {
+    if controls.0 == TeamControls::Computer {
         factor = COMPUTER_FACTOR;
     }
-    let spared = controls.0 == COMPUTER && controls.1 == PLAYER_COACH;
+    let spared = controls.0 == TeamControls::Computer && controls.1 == TeamControls::PlayerCoach;
     if !form.random_pitch && team == TeamSide::Bottom && !spared {
         factor = (factor - AWAY_HANDICAP).max(0);
     }
-    if !form.friendly && controls.0 != PLAYER_COACH {
+    if !form.friendly && controls.0 != TeamControls::PlayerCoach {
         // Faithful to the original: the player's seed is added to his factor.
         factor = factor
             .wrapping_add(seed.cast_signed())
             .wrapping_add(own.price_rank);
     }
-    let moved = low_word((u32::from(draws.next()) * u32::from(MOVE_SPAN)) >> DRAW_SHIFT);
+    let moved = low_word(scaled(draws.next(), u32::from(MOVE_SPAN)));
     factor = factor
         .wrapping_add(moved.cast_signed())
         .wrapping_sub(MOVE_LOW);
@@ -291,7 +271,7 @@ fn scale_skill(skill: u16, factor: i16, appearance: u16, draws: &mut Draws) -> u
     let factor = low_word(u32::from(factor.cast_unsigned()) * u32::from(appearance) / PERCENT);
     let product = u32::from(skill) * u32::from(factor);
     let (scaled, remainder) = (low_word(product / PERCENT), low_word(product % PERCENT));
-    let draw = low_word(u32::from(draws.next()) * PERCENT) >> DRAW_SHIFT;
+    let draw = scaled_word(draws.next(), low_word(PERCENT));
     if draw < remainder {
         scaled.wrapping_add(1)
     } else {
@@ -314,26 +294,18 @@ fn keeper_skill(price: i16, team: TeamSide, game_draw: u16, controls: (u8, u8)) 
         .cast_signed()
         .wrapping_add(bit.cast_signed())
         .wrapping_add(1);
+    let keeper = TeamControls::PlayerCoach;
+    if controls.1 == keeper {
+        skill = skill.wrapping_add(KEEPER_LIFT);
+    }
     // Faithful to the original: its third case, the computer facing a player and his coach, is
     // the first's.
-    let clamped = match controls {
-        (_, PLAYER_COACH) => {
-            skill = skill.wrapping_add(KEEPER_LIFT);
-            true
-        }
-        (PLAYER_COACH, COMPUTER) => true,
-        _ => false,
-    };
+    let clamped =
+        controls.1 == keeper || (controls.0 == keeper && controls.1 == TeamControls::Computer);
     if clamped {
         skill = skill.clamp(*KEEPER_RANGE.start(), *KEEPER_RANGE.end());
     }
     skill
-}
-
-/// A long's low word.
-fn low_word(value: u32) -> u16 {
-    let [low, high, ..] = value.to_le_bytes();
-    u16::from_le_bytes([low, high])
 }
 
 /// `player`'s skills set to `rolled`'s (each its low byte).
@@ -392,14 +364,38 @@ mod tests {
         assert_eq!(keeper_skill(25, TeamSide::Top, 0b01, (0, 0)), 6);
         assert_eq!(keeper_skill(25, TeamSide::Bottom, 0b01, (0, 0)), 5);
         // Against a player and his coach: lifted, then clamped.
-        assert_eq!(keeper_skill(25, TeamSide::Top, 0b01, (0, PLAYER_COACH)), 7);
+        assert_eq!(
+            keeper_skill(
+                25,
+                TeamSide::Top,
+                0b01,
+                (0, TeamControls::PlayerCoach.into())
+            ),
+            7
+        );
         assert_eq!(keeper_skill(60, TeamSide::Top, 0, (0, 0)), 10);
         assert_eq!(
-            keeper_skill(60, TeamSide::Top, 0, (PLAYER_COACH, COMPUTER)),
+            keeper_skill(
+                60,
+                TeamSide::Top,
+                0,
+                (
+                    TeamControls::PlayerCoach.into(),
+                    TeamControls::Computer.into()
+                )
+            ),
             7
         );
         assert_eq!(
-            keeper_skill(60, TeamSide::Top, 0, (COMPUTER, PLAYER_COACH)),
+            keeper_skill(
+                60,
+                TeamSide::Top,
+                0,
+                (
+                    TeamControls::Computer.into(),
+                    TeamControls::PlayerCoach.into()
+                )
+            ),
             7
         );
         // A negative price: its long's unsigned sevenths.

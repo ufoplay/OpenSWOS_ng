@@ -15,6 +15,7 @@ use super::super::random::rand;
 use super::super::rules::MatchRules;
 use super::super::state::{MatchState, PITCH_DAT_BUFFER_TOP_FANS_LEN};
 use super::{LAST_FAN_TILE, NO_PATTERN};
+use openswos_rng::scaled_word;
 
 /// The crowd's moods (`_animPatternsState`): none, out of play, the greatest cheers, the middle
 /// cheers, still for the other team's goal, the cheers fading, before the kick-off, in play.
@@ -91,9 +92,6 @@ const TABLE: u16 = 64;
 
 /// See [`TABLE`].
 const TABLE_SPAN: u16 = 63;
-
-/// The shift of a draw times a span to its pick.
-const DRAW_SHIFT: u32 = 8;
 
 /// The stands' first fan sprites' offsets from a draw: the top's, the bottom's.
 const TOP_FANS: i16 = 21;
@@ -173,8 +171,8 @@ fn turn(slot: &mut TileSlot, animate: bool) -> bool {
 /// Two of the draws' table's entries swapped by two draws (upstream
 /// `swapTwoRandomIndicesFromAnimPatternsTable`).
 fn swap_two(state: &mut MatchState, rules: &MatchRules) {
-    let first = usize::from(rand(state, rules).wrapping_mul(TABLE_SPAN) >> DRAW_SHIFT);
-    let second = usize::from(rand(state, rules).wrapping_mul(TABLE_SPAN) >> DRAW_SHIFT);
+    let first = usize::from(scaled_word(rand(state, rules), TABLE_SPAN));
+    let second = usize::from(scaled_word(rand(state, rules), TABLE_SPAN));
     state
         .animation
         .anim_patterns_random_table

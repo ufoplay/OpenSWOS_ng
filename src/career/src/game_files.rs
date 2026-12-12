@@ -8,7 +8,8 @@
 
 use openswos_common::{ByteWriter, TeamFileNumber, TeamOrdinal};
 use openswos_team_json_resource::{BirthYear, EntryExtras};
-use openswos_team_resource::Team;
+use openswos_team_resource::layout::team_at;
+use openswos_team_resource::{TEAM_NAME_LEN, Team};
 use openswos_world_rules_resource::TodaysNames;
 
 use super::match_stats::Game;
@@ -17,12 +18,6 @@ use super::team_file::TeamFiles;
 use openswos_competition::team_pool::{PoolSources, TeamPools};
 use openswos_sim::{PLAYER_LEN, PLAYERS, RECORD_LEN};
 use openswos_world::data::GameData;
-
-/// The offset of a team record's name (`teamName`).
-const NAME_AT: usize = 5;
-
-/// A team record's name's bytes, its terminator's included (`teamName[17]`).
-const NAME_LEN: usize = 17;
 
 /// The team files of a world's game data: each country's roster.
 #[derive(Debug, Clone, Copy)]
@@ -71,7 +66,7 @@ fn rename(names: &TodaysNames, number: u8, records: &mut [[u8; RECORD_LEN]]) {
     }
     for record in records {
         for todays in &names.names {
-            let name = &record[NAME_AT..];
+            let name = &record[team_at::NAME..];
             let held = name
                 .iter()
                 .position(|&byte| byte == 0)
@@ -79,9 +74,9 @@ fn rename(names: &TodaysNames, number: u8, records: &mut [[u8; RECORD_LEN]]) {
             if name[..held] != *todays.name.as_bytes() {
                 continue;
             }
-            let field = &mut record[NAME_AT..NAME_AT + NAME_LEN];
+            let field = &mut record[team_at::NAME..team_at::NAME + TEAM_NAME_LEN];
             field.fill(0);
-            for (to, &from) in field[..NAME_LEN - 1].iter_mut().zip(
+            for (to, &from) in field[..TEAM_NAME_LEN - 1].iter_mut().zip(
                 todays
                     .today
                     .as_bytes()
@@ -252,8 +247,11 @@ mod tests {
 
     /// The name a record holds, to its terminator.
     fn name_of(record: &[u8; RECORD_LEN]) -> &[u8] {
-        let field = &record[NAME_AT..NAME_AT + NAME_LEN];
-        let held = field.iter().position(|&byte| byte == 0).unwrap_or(NAME_LEN);
+        let field = &record[team_at::NAME..team_at::NAME + TEAM_NAME_LEN];
+        let held = field
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(TEAM_NAME_LEN);
         &field[..held]
     }
 
@@ -425,11 +423,15 @@ mod tests {
             let mut amended = records.clone();
             files.amend(ALBANIA.0, &mut amended, game, &mut TeamPools::new());
             assert_eq!(name_of(&amended[0]), b"A NAME OF TODAY,", "its first 16");
-            assert_eq!(amended[0][NAME_AT + NAME_LEN - 1], 0, "terminated");
-            assert_eq!(amended[0][..NAME_AT], records[0][..NAME_AT]);
             assert_eq!(
-                amended[0][NAME_AT + NAME_LEN..],
-                records[0][NAME_AT + NAME_LEN..]
+                amended[0][team_at::NAME + TEAM_NAME_LEN - 1],
+                0,
+                "terminated"
+            );
+            assert_eq!(amended[0][..team_at::NAME], records[0][..team_at::NAME]);
+            assert_eq!(
+                amended[0][team_at::NAME + TEAM_NAME_LEN..],
+                records[0][team_at::NAME + TEAM_NAME_LEN..]
             );
             assert_eq!(amended[1], records[1], "another name");
         }
@@ -459,15 +461,16 @@ mod tests {
             }],
         };
         let mut record = [0xAA; RECORD_LEN];
-        record[NAME_AT..NAME_AT + NAME_LEN].fill(0);
-        record[NAME_AT..NAME_AT + "CZECH REPUBLIC".len()].copy_from_slice(b"CZECH REPUBLIC");
+        record[team_at::NAME..team_at::NAME + TEAM_NAME_LEN].fill(0);
+        record[team_at::NAME..team_at::NAME + "CZECH REPUBLIC".len()]
+            .copy_from_slice(b"CZECH REPUBLIC");
         let mut prefix = record;
-        prefix[NAME_AT + "CZECH".len()] = 0;
+        prefix[team_at::NAME + "CZECH".len()] = 0;
         let mut renamed = [record, prefix];
         rename(&names, ALBANIA.0, &mut renamed);
         assert_eq!(name_of(&renamed[0]), b"CZECHIA");
         assert!(
-            renamed[0][NAME_AT + "CZECHIA".len()..NAME_AT + NAME_LEN]
+            renamed[0][team_at::NAME + "CZECHIA".len()..team_at::NAME + TEAM_NAME_LEN]
                 .iter()
                 .all(|&byte| byte == 0),
             "the old name's tail cleared"

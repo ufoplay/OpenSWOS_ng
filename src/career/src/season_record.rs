@@ -12,6 +12,7 @@
 
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_save_json_resource::SaveString;
+use openswos_team_resource::PLAYER_NAME_LEN;
 use thiserror::Error;
 
 use super::match_stats::Game;
@@ -140,9 +141,6 @@ const STAGE_TEAMS: [(u16, i16); 3] = [(2, RUNNER_UP), (4, SEMI_FINAL), (8, QUART
 
 /// A player's goals' columns (`goalStats[4]`).
 const GOAL_COLUMNS: usize = 4;
-
-/// A player's name's bytes (`playerName[23]`, its terminator among them).
-const NAME_LEN: usize = 23;
 
 /// What a world's own components add to the season's trophies (upstream World 2026-27's
 /// src/world_supercup.c, world_playoff.c, league_phase.c, conti_season.c): World 1996-97's none.
@@ -508,7 +506,9 @@ fn best_scorers(
         let Some(record) = record else {
             return Ok(SaveString::default());
         };
-        let bytes: Vec<u8> = (0..NAME_LEN).map(|at| team.name_byte(record, at)).collect();
+        let bytes: Vec<u8> = (0..PLAYER_NAME_LEN)
+            .map(|at| team.name_byte(record, at))
+            .collect();
         let end = bytes
             .iter()
             .position(|&byte| byte == 0)

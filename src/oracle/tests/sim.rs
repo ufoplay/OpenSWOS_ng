@@ -138,7 +138,7 @@ proptest! {
         let value = ours.expect("reckoned");
         let setup = TeamSetup { team: record, career, squad: None, tactics: records, status };
         let theirs = Oracle::lock().match_value(&setup, place);
-        prop_assert_eq!(u32::from(value.role) << 16 | u32::from(value.value), theirs.answer);
+        prop_assert_eq!(u32::from(u8::from(value.role)) << 16 | u32::from(value.value), theirs.answer);
         prop_assert_eq!(team.image(), &theirs.team[..]);
     }
 
@@ -182,7 +182,7 @@ proptest! {
         // Refused where upstream reads past its records or tables: not compared.
         if let Ok(value) = match_value(&mut team, Some(&mut club), usize::from(place), &tactics, &rules) {
             let theirs = Oracle::lock().match_value(&setup, place);
-            prop_assert_eq!(u32::from(value.role) << 16 | u32::from(value.value), theirs.answer);
+            prop_assert_eq!(u32::from(u8::from(value.role)) << 16 | u32::from(value.value), theirs.answer);
             prop_assert_eq!(team.image(), &theirs.team[..]);
             prop_assert_eq!(Some(club.image().to_vec()), theirs.squad);
         }
@@ -263,7 +263,7 @@ fn a_real_team_file_s_teams_play_at_upstream_s_values() {
                         .unwrap_or_else(|error| panic!("team {index}, place {place}: {error}"));
                     let theirs = oracle.match_value(&setup, u16::try_from(place).expect("16"));
                     assert_eq!(
-                        u32::from(value.role) << 16 | u32::from(value.value),
+                        u32::from(u8::from(value.role)) << 16 | u32::from(value.value),
                         theirs.answer,
                         "team {index}, place {place}"
                     );

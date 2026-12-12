@@ -16,7 +16,7 @@ use super::super::tackle_foul::{
     player_tackled_the_ball_strong, player_tackled_the_ball_weak, player_tackling_test_foul,
     set_player_downtime_after_tackle,
 };
-use super::{Frame, Label, PlayersError, in_play, info_mut, played_by};
+use super::{Frame, Label, PlayersError, in_play, played_by};
 
 /// The speed a player loses each frame on the ground (upstream `_kPlayerGroundConstant`), and
 /// in the air (`_kPlayerAirConstant`).
@@ -134,7 +134,7 @@ fn distance(frame: &Frame<'_>) -> u32 {
 fn their_pass_forgotten(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
     let opponents = frame.opponents()?;
     frame.info_mut().pass_kick_timer = HIT_KICK_FRAMES;
-    let them = info_mut(frame.state, opponents);
+    let them = frame.state.teams.info_mut(opponents);
     them.passing_to_player = 0;
     them.passing_kicking_player = Pointer::Null;
     Ok(())
@@ -210,7 +210,7 @@ fn won_by_tackle(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     played_by(frame.state, frame.team, frame.player);
     frame.state.bench.penalty = 0;
     frame.state.ball.player_had_ball =
-        u16::from(super::info(frame.state, opponents).player_has_ball != 0);
+        u16::from(frame.state.teams.info(opponents).player_has_ball != 0);
     if frame.state.sprites[frame.player].tackling_timer == WEAK {
         player_tackled_the_ball_weak(frame.state, frame.player, frame.team)?;
     } else {
@@ -219,7 +219,7 @@ fn won_by_tackle(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     let player = frame.player;
     frame.info_mut().last_heading_tackling_player = Pointer::To(player);
     their_pass_forgotten(frame)?;
-    let them = info_mut(frame.state, opponents);
+    let them = frame.state.teams.info_mut(opponents);
     them.spin_timer = SPIN_OFF;
     them.won_the_ball_timer = WON_BALL_FRAMES;
     Ok(Label::Finalize)

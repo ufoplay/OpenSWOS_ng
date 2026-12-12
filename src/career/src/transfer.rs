@@ -12,7 +12,10 @@
 
 use thiserror::Error;
 
+use openswos_math::THOUSAND;
 use openswos_rng::Rng;
+use openswos_team_resource::layout::player_at;
+use openswos_team_resource::{POSITION_SHIFT, PlayerFlags, PlayerValues};
 
 use super::chairman::ChairmanMessage;
 use super::finances::{WorldMoney, clamp_balance, clear_overdraft_if_recovered, commit_balance};
@@ -35,31 +38,6 @@ use super::trialist::{TrialistError, convert_other_to_trialist};
 use super::wages::{WageError, update_wage};
 use openswos_sim::{MatchTeam, PLAYER_LEN, PLAYERS, RECORD_LEN};
 
-/// A player record's offsets: his shirt, his position and face, his goals' columns, his form.
-const SHIRT_AT: usize = 2;
-
-/// See [`SHIRT_AT`].
-const FACE_AT: usize = 26;
-
-/// See [`SHIRT_AT`].
-const GOALS_AT: usize = 33;
-
-/// See [`SHIRT_AT`].
-const FORM_AT: usize = 37;
-
-/// A player's goals' columns (`goalStats[4]`).
-const GOALS_COLUMNS: usize = 4;
-
-/// A player's position and face's bits: a trialist's mark (`PF_TRIALIST`), in form
-/// (`PF_INFORM`); the position's shift.
-const TRIALIST_BIT: u8 = 0x04;
-
-/// See [`TRIALIST_BIT`].
-const IN_FORM: u8 = 0x01;
-
-/// See [`TRIALIST_BIT`].
-const POSITION_SHIFT: u8 = 5;
-
 /// None (a selected player's place: `0xFFFF`).
 const NONE: u16 = u16::MAX;
 
@@ -72,12 +50,6 @@ pub const NO_REPLACEMENT: u16 = 0x7272;
 /// A price no player is cheaper than, which a player of it is taken for none
 /// (`bestPrice = 0xFF`).
 const DEAREST: u8 = 0xFF;
-
-/// A deal's thousands of pounds (`offerAmount * 1000`).
-const THOUSAND: u32 = 1000;
-
-/// A team's players' values to be reckoned again (`TEAM_VALUES_DIRTY`).
-const VALUES_DIRTY: u8 = 1;
 
 /// What buying and selling take: the roster's (the params, the numbering, the world's squad),
 /// the world's team files, a career's game or a season's, whether an automatic advance is in
@@ -281,7 +253,7 @@ pub fn buy_player<F: TeamFiles, W: WorldSquad>(
     update_wage(&mut next, market.roster.params, slot, facts)?;
     if usize::from(ordinal) >= PLAYERS {
         let player = player_record(&next, own).ok_or(TransferError::Record(slot))?;
-        let name: Vec<u8> = player[NAME_RANGE]
+        let name: Vec<u8> = player[player_at::NAME_BYTES]
             .iter()
             .copied()
             .take_while(|&byte| byte != 0)
@@ -314,13 +286,10 @@ enum Source {
 /// The player record `player` of a player bought: marked a trialist, his goals cleared (where
 /// his team holds him); its bytes.
 fn mark_bought(player: &mut [u8; PLAYER_LEN]) -> [u8; PLAYER_LEN] {
-    player[FACE_AT] |= TRIALIST_BIT;
-    player[GOALS_AT..GOALS_AT + GOALS_COLUMNS].fill(0);
+    player[player_at::POSITION_AND_FACE] |= PlayerFlags::TRIALIST.bits();
+    player[player_at::GOALS..player_at::GOALS + player_at::GOAL_COLUMNS].fill(0);
     *player
 }
-
-/// A player record's name's bytes (`playerName[23]`).
-const NAME_RANGE: std::ops::Range<usize> = 3..26;
 
 /// The club's player of record `ordinal` sold to team `team`
 /// (`Career_TransferPlayerAndAddReplacedToMarketPool`): off the markets; by his position's order
@@ -349,7 +318,7 @@ pub fn sell_player<F: TeamFiles, W: WorldSquad>(
     let buyer = team_pointer(&mut next, &reader, team)?;
     let record: [u8; RECORD_LEN] = *next.held_record(buyer).ok_or(TransferError::Record(0))?;
     let players = MatchTeam::selected(&record);
-    let position = usize::from(sold[FACE_AT] >> POSITION_SHIFT);
+    let position = usize::from(sold[player_at::POSITION_AND_FACE] >> POSITION_SHIFT);
     let order = TRANSFER_REPLACEMENT_ORDERS
         .get(position)
         .ok_or(TransferError::Halt(NO_REPLACEMENT))?;
@@ -375,12 +344,14 @@ pub fn sell_player<F: TeamFiles, W: WorldSquad>(
     };
     let bytes = {
         let player = player_record_mut(&mut next, place).ok_or(TransferError::Record(replaced))?;
-        let shirt = player[SHIRT_AT];
+        let shirt = player[player_at::SHIRT];
         *player = sold;
-        player[SHIRT_AT] = shirt;
-        player[FACE_AT] = (player[FACE_AT] | TRIALIST_BIT) & !IN_FORM;
-        player[FORM_AT] = 0;
-        player[GOALS_AT..GOALS_AT + GOALS_COLUMNS].fill(0);
+        player[player_at::SHIRT] = shirt;
+        player[player_at::POSITION_AND_FACE] = (player[player_at::POSITION_AND_FACE]
+            | PlayerFlags::TRIALIST.bits())
+            & !PlayerFlags::IN_FORM.bits();
+        player[player_at::FORM] = 0;
+        player[player_at::GOALS..player_at::GOALS + player_at::GOAL_COLUMNS].fill(0);
         *player
     };
     let replaced = u8::try_from(replaced).expect("a team's record");
@@ -406,8 +377,8 @@ pub(crate) fn set_bench_numbers<F: TeamFiles>(
     for place in BENCH {
         let player = player_at(state, reader, number, place)?;
         let shirt = u8::try_from(place + 1).expect("a shirt");
-        player_record_mut(state, player).ok_or(TransferError::Record(player.record))?[SHIRT_AT] =
-            shirt;
+        player_record_mut(state, player).ok_or(TransferError::Record(player.record))?
+            [player_at::SHIRT] = shirt;
     }
     Ok(())
 }
@@ -424,10 +395,10 @@ fn mark_values<F: TeamFiles>(
         .held_record_mut(held)
         .ok_or(TransferError::Record(0))?;
     let mut values = MatchTeam::selected(record);
-    values.set_values_dirty(VALUES_DIRTY);
+    values.set_values_dirty(PlayerValues::Dirty.into());
     *record = values.image().try_into().expect("a record");
     let mut club = state.club_team()?;
-    club.set_values_dirty(VALUES_DIRTY);
+    club.set_values_dirty(PlayerValues::Dirty.into());
     state.set_club(&club)?;
     Ok(())
 }
@@ -533,12 +504,10 @@ mod tests {
     use crate::wages::WageFacts;
     use openswos_competition::team_pool::TeamPools;
     use openswos_sim::PLAYER_LEN;
+    use openswos_team_resource::layout::team_at;
 
     /// The selected team of the club's country the shared career holds.
     const SELLER: u16 = 0x0A02;
-
-    /// The offset of a team record's first player.
-    const FIRST: usize = RECORD_LEN - PLAYER_LEN * PLAYERS;
 
     /// A world without files (the career's teams all held), amending none.
     struct NoFiles;
@@ -637,7 +606,7 @@ mod tests {
 
     /// The seller's player of record `slot`'s bytes.
     fn seller_player(state: &CareerState, slot: usize) -> [u8; PLAYER_LEN] {
-        let at = FIRST + slot * PLAYER_LEN;
+        let at = team_at::PLAYERS + slot * PLAYER_LEN;
         state.teams.selected[0][at..at + PLAYER_LEN]
             .try_into()
             .expect("a player")
@@ -683,8 +652,11 @@ mod tests {
         // Five legs past the eleven: his place 16.
         assert_eq!(scalars.current_match_players[16], 20);
         let club = state.club_team().expect("the club");
-        assert_eq!(club.position_and_face(20) & TRIALIST_BIT, TRIALIST_BIT);
-        assert_eq!(club.name_byte(20, 0), bought[NAME_RANGE.start]);
+        assert_eq!(
+            club.position_and_face(20) & PlayerFlags::TRIALIST.bits(),
+            PlayerFlags::TRIALIST.bits()
+        );
+        assert_eq!(club.name_byte(20, 0), bought[player_at::NAME_BYTES.start]);
         // The bench numbered 12 to 16 by its places.
         let bench = usize::from(scalars.current_match_players[13]);
         assert_eq!(club.shirt(bench), 14);
@@ -720,9 +692,12 @@ mod tests {
         })
         .expect("sold");
         let taken = seller_player(&state, 9);
-        assert_eq!(taken[NAME_RANGE], sold[NAME_RANGE]);
-        assert_eq!(taken[SHIRT_AT], 50);
-        assert_eq!(taken[FACE_AT] & TRIALIST_BIT, TRIALIST_BIT);
+        assert_eq!(taken[player_at::NAME_BYTES], sold[player_at::NAME_BYTES]);
+        assert_eq!(taken[player_at::SHIRT], 50);
+        assert_eq!(
+            taken[player_at::POSITION_AND_FACE] & PlayerFlags::TRIALIST.bits(),
+            PlayerFlags::TRIALIST.bits()
+        );
         assert_eq!(state.scalars.career_num_players, CLUB_PLAYERS - 1);
         assert_eq!(state.scalars.num_foreign_market_players_2, 1);
         assert_eq!(state.scalars.offer_swap_slots_used, 1);

@@ -14,6 +14,7 @@
 use thiserror::Error;
 
 use openswos_hil_resource::TeamGame;
+use openswos_math::PERCENT;
 use openswos_team_resource::TeamControls;
 
 use super::camera::set_camera_coordinates;
@@ -78,9 +79,6 @@ const SEASON_ODDS: [[u8; SURFACES]; MONTHS] = [
 /// an eighth of none). A draw's percent is below 100: the last surface takes the rest, the
 /// eighth is never reached.
 const STANDARD_ODDS: [u8; SURFACES + 1] = [5, 5, 10, 20, 30, 20, 10, 0];
-
-/// The odds' scale: a draw's byte taken to a percent.
-const PERCENT: u32 = 100;
 
 /// See [`PERCENT`]: a draw's byte's range.
 const BYTE_RANGE: u32 = 256;

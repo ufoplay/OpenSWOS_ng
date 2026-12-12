@@ -9,6 +9,7 @@ use super::state::CareerState;
 use openswos_competition::place::{PlaceError, Searched, Zones, find_team};
 use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_competition::value::Prices;
+use openswos_math::{PERCENT, low_half};
 
 /// A season's review's confidence, in percent, by its verdict (`seasonReviewConfidenceDeltaTable`:
 /// excellent to terrible).
@@ -27,9 +28,6 @@ const TROPHIES: [i16; 7] = [100, 50, 50, 50, 25, 150, 100];
 
 /// The most the trophies' score is.
 const MOST_SCORE: i16 = 200;
-
-/// A percent's whole.
-const PERCENT: i32 = 100;
 
 /// Why the board's confidence cannot be reckoned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -95,7 +93,7 @@ pub fn confidence_delta(
     if teams == 0 {
         return Err(BoardError::Teams);
     }
-    Ok(low_half(i32::from(lead) * PERCENT / teams))
+    Ok(low_half(i32::from(lead) * PERCENT.cast_signed() / teams))
 }
 
 /// The board's confidence (`GetBoardConfidenceScore`): the delta, the last three seasons' and
@@ -171,12 +169,6 @@ fn history(state: &CareerState) -> Result<[u16; HISTORY], BoardError> {
         .as_slice()
         .try_into()
         .map_err(|_| BoardError::History(history.len()))
-}
-
-/// The low half of `value`, signed.
-fn low_half(value: i32) -> i16 {
-    let [low, high, _, _] = value.to_le_bytes();
-    i16::from_le_bytes([low, high])
 }
 
 #[cfg(test)]

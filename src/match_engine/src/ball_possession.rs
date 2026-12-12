@@ -215,14 +215,6 @@ pub fn ball_dest_table(state: &MatchState) -> BallDestTable {
     }
 }
 
-/// The match info of `team`.
-fn info(state: &MatchState, team: TeamSide) -> &TeamInfo {
-    match team {
-        TeamSide::Top => &state.teams.top_team_data,
-        TeamSide::Bottom => &state.teams.bottom_team_data,
-    }
-}
-
 /// A team's 11 sprites, by its sprites' table.
 fn players(team: &TeamInfo) -> Result<Vec<SpriteId>, PossessionError> {
     let Pointer::To(first) = team.sprites_table else {
@@ -261,7 +253,7 @@ pub fn closest_non_controlled_in_direction(
     direction: u16,
     team: TeamSide,
 ) -> Result<Option<SpriteId>, PossessionError> {
-    let held = info(state, team);
+    let held = state.teams.info(team);
     let squad = players(held)?;
     let [facing, ..] = direction.wrapping_shl(EIGHTH_SHIFT).to_le_bytes();
     let controlled = held.controlled_player;

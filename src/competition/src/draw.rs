@@ -4,12 +4,8 @@
 //! `DIY_SortAndShuffleTeamsByValue`). They draw from the second generator, in upstream's
 //! order.
 
-use openswos_rng::Rng;
+use openswos_rng::{Rng, scaled};
 use thiserror::Error;
-
-/// How far a draw is shifted down: `Rand2()` gives 0 to 255, so `draw × n >> 8` is a place
-/// below `n`.
-const DRAW_SHIFT: u32 = u8::BITS;
 
 /// The pots of a knockout's seeded draw: four, each a quarter of the teams.
 const QUARTERS: usize = 4;
@@ -21,7 +17,7 @@ const UNSHUFFLED_QUARTER: usize = 2;
 /// A place below `count`, drawn from the second generator (`Rand2() × count >> 8`).
 fn draw_place(count: usize, rng: &mut Rng) -> usize {
     let count = u32::try_from(count).expect("a draw's places fit a word");
-    usize::try_from((u32::from(rng.rand2()) * count) >> DRAW_SHIFT).expect("below the count")
+    usize::try_from(scaled(rng.rand2(), count)).expect("below the count")
 }
 
 /// Shuffles `items` as every draw of upstream's does: from the last place to the first, each
