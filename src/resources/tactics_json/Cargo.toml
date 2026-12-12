@@ -4,7 +4,6 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 description = "Reader and writer for OpenSWOS's built-in tactics JSON (bin/data_json/tactics/*.json)"
 readme = "readme.md"

@@ -24,7 +24,6 @@ edition = "2024"
 version = "0.1.0"
 license = "GPL-3.0-or-later"
 authors = ["Francesco Cina <ufoscout@gmail.com>"]
-homepage = "https://github.com/ufoplay/OpenSWOS_ng"
 repository = "https://github.com/ufoplay/OpenSWOS_ng"
 
 [workspace.dependencies]
@@ -51,8 +50,6 @@ openswos_national_teams_json_resource = { path = "src/resources/national_teams_j
 openswos_hil_resource = { path = "src/resources/hil", version = "0.1.0" }
 openswos_settings_ini_resource = { path = "src/resources/settings_ini", version = "0.1.0" }
 openswos_poolplyr_resource = { path = "src/resources/poolplyr", version = "0.1.0" }
-openswos_rgd_resource = { path = "src/resources/rgd", version = "0.1.0" }
-openswos_srp_resource = { path = "src/resources/srp", version = "0.1.0" }
 openswos_save_json_resource = { path = "src/resources/save_json", version = "0.1.0" }
 openswos_tac_resource = { path = "src/resources/tac", version = "0.1.0" }
 openswos_tactics_json_resource = { path = "src/resources/tactics_json", version = "0.1.0" }

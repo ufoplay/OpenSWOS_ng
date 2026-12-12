@@ -4,7 +4,6 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 description = "The OpenSWOS_ng fixtures played by the match engine instead of simulated"
 readme = "readme.md"

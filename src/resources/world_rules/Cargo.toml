@@ -4,7 +4,6 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 description = "Reader and writer for a world package's rules/ files: what upstream hardcodes or bakes into C, as data (docs/PLAN.md §5.2)"
 readme = "readme.md"

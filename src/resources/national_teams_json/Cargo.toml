@@ -4,7 +4,6 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 description = "Reader and writer for OpenSWOS's national teams JSON (national_teams.json): the national teams' records and the career manager's nationalities"
 readme = "readme.md"

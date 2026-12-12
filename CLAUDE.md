@@ -25,6 +25,7 @@ starting a task.
   `HashMap`/`HashSet`.
 - **Bit-exact with upstream.** Integer widths mirror the C and wrap only where the C wraps.
   RNG call order is preserved. Quirks are kept and commented `Faithful to the original:`.
+- **Bugs are fixed by default**, each with a `BugFixes` switch (D13).
 - **Rules are data (D6).** `core` holds no world ids and no `if original` branches. A rule
   the original hardcodes becomes World 1996-97 package data, or a behaviour component that
   the data selects.

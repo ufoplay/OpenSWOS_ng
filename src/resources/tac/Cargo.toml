@@ -4,7 +4,6 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 description = "Reader and writer for the SWOS 96/97 tactics files (.TAC), binary and OpenSWOS's JSON"
 readme = "readme.md"

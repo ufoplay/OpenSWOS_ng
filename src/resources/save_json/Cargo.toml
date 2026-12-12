@@ -4,7 +4,6 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 description = "The JSON dialect of OpenSWOS's saves (.CAR, .SEA, .PRE, .DIY, .HIL, .TAC): byte strings, integers, upstream's layout"
 readme = "readme.md"

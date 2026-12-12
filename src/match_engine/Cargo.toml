@@ -4,7 +4,6 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 description = "The OpenSWOS_ng match engine: a match played a frame at a time, bit-exact with the original"
 readme = "readme.md"

@@ -4,7 +4,6 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 description = "Reader and writer for replays: the DOS game's highlights (.HIL) and whole matches (.RPL), OpenSWOS's JSON highlights (.HIL)"
 readme = "readme.md"
