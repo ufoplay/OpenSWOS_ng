@@ -40,7 +40,7 @@ use proptest::collection::vec;
 use proptest::prelude::*;
 use tournaments::{
     CAREER_COUNTRY, DIY_CUP, DIY_LEAGUE, DIY_TOURNAMENT, LEAGUE, MIN_TOURNAMENTS, SEASONAL,
-    SELECTED_TEAMS, WORLD, assert_alike, core_record, own_draw, record, selected, selected_loader,
+    SELECTED_TEAMS, WORLD, assert_alike, core_record, record, selected, selected_loader,
     start_9697, tournaments, world_teams,
 };
 
@@ -219,7 +219,7 @@ proptest! {
             prefix: prefix.as_deref(),
             reset_names: ResetNames { tournament: DIY_TOURNAMENT, league: DIY_LEAGUE, cup: DIY_CUP },
             continental,
-            own_draw: own_draw(record.header[0]),
+            own_draws: WORLD.own_draws(),
             odd_groups,
             splits: &[],
             phases: NO_PHASES,

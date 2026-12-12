@@ -478,7 +478,7 @@ fn plays_through(case: &Case) -> Result<(), TestCaseError> {
             cup: DIY_CUP,
         },
         continental: false,
-        own_draw: None,
+        own_draws: WORLD.own_draws(),
         odd_groups: true,
         splits: &[],
         phases: &contests,

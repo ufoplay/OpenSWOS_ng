@@ -4,6 +4,8 @@
 //! `buildCompSpecificTeamShuffle`, picked by competition id; `DIY_AdjustWorldCupBracketScores`).
 //! Built and checked from the world's data ([`crate::world`]).
 
+use std::collections::BTreeMap;
+
 use super::TournamentState;
 use super::stage::LoadError;
 
@@ -52,6 +54,30 @@ pub struct BestPlaced {
     pub(crate) patterns: Vec<(u8, Vec<u8>)>,
     /// Each place of the stage: the team of a place before, or the next best placed.
     pub(crate) places: Vec<Option<u8>>,
+}
+
+/// The own draws of a world's tournaments, each by its record's competition id, which its
+/// career's copy shares (upstream picks its tables by `compId`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct OwnDraws(BTreeMap<u8, OwnDraw>);
+
+impl OwnDraws {
+    /// The draws `draws`, each by its tournament's competition id.
+    pub(crate) fn new(draws: BTreeMap<u8, OwnDraw>) -> Self {
+        Self(draws)
+    }
+
+    /// None: every tournament the engine's draw.
+    #[must_use]
+    pub const fn none() -> Self {
+        Self(BTreeMap::new())
+    }
+
+    /// The own draw of the tournament of competition id `comp_id`, none for the engine's.
+    #[must_use]
+    pub fn of(&self, comp_id: u8) -> Option<&OwnDraw> {
+        self.0.get(&comp_id)
+    }
 }
 
 /// A tournament's own draw: its ranking and each stage's draw (a stage past the list drawn as

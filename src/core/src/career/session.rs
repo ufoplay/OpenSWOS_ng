@@ -712,7 +712,7 @@ fn with_day_play<F: TeamExtras, T>(
                 league: texts.league_reset_name(),
                 cup: texts.cup_reset_name(),
             },
-            own_draw: None,
+            own_draws: world.world.own_draws(),
             splits: world.world.splits(),
             phases: world.world.league_phases(),
         },

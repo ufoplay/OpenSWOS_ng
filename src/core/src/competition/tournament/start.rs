@@ -7,7 +7,7 @@
 use openswos_rng::Rng;
 use thiserror::Error;
 
-use super::own_draw::OwnDraw;
+use super::own_draw::OwnDraws;
 use super::record::TournamentRecord;
 use super::stage::{LoadError, StageRules, load};
 use super::{STAGES, StagesError, TEAMS, TournamentState, recalculate, reset};
@@ -55,10 +55,10 @@ pub struct TournamentStart<'a> {
     pub reset_names: ResetNames<'a>,
     /// Whether its suspensions are the continental track's (upstream `continental_record`).
     pub continental: bool,
-    /// Its own draw, when the world draws its stages by its own tables (`rules/draws.json`;
-    /// upstream `buildCompSpecificTeamList`, `buildCompSpecificTeamShuffle`, picked by
-    /// competition id).
-    pub own_draw: Option<&'a OwnDraw>,
+    /// The world's tournaments' own draws, the stages of one drawn by its own tables
+    /// (`rules/draws.json`; upstream `buildCompSpecificTeamList`,
+    /// `buildCompSpecificTeamShuffle`, picked by competition id).
+    pub own_draws: &'a OwnDraws,
     /// Whether its groups may hold an odd number of teams (`rules/fixtures.json`; upstream
     /// halts in the original's world).
     pub odd_groups: bool,
@@ -76,7 +76,7 @@ impl<'a> TournamentStart<'a> {
     pub fn stage_rules(&self) -> StageRules<'a> {
         StageRules {
             reset_names: self.reset_names,
-            own_draw: self.own_draw,
+            own_draws: self.own_draws,
             splits: self.splits,
             phases: self.phases,
         }
@@ -251,10 +251,13 @@ mod tests {
 
     use super::*;
     use crate::competition::league_phase::testing::Quiet;
-    use crate::competition::tournament::own_draw::{Ranking, StageDraw};
+    use crate::competition::tournament::own_draw::{OwnDraw, Ranking, StageDraw};
 
     /// No league phase.
     const NO_PHASES: &PhaseContests = &PhaseContests::none();
+
+    /// No own draw.
+    const NO_DRAWS: &OwnDraws = &OwnDraws::none();
 
     /// The teams' names for the tables, by identity.
     fn names(identity: i32) -> Option<Vec<u8>> {
@@ -302,7 +305,7 @@ mod tests {
                 cup: b"DIY CUP",
             },
             continental: false,
-            own_draw: None,
+            own_draws: NO_DRAWS,
             odd_groups: false,
             splits: &[],
             phases: NO_PHASES,
@@ -419,7 +422,9 @@ mod tests {
             let mut record = record();
             change(&mut record);
             let mut start = start(&record);
-            start.own_draw = own_draw;
+            let drawn = own_draw.map(|draw| (start.record.comp_id, draw.clone()));
+            let own_draws = OwnDraws::new(drawn.into_iter().collect());
+            start.own_draws = &own_draws;
             started(&start).map(|_| ()).expect_err("refused")
         };
         assert_eq!(

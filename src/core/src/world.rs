@@ -73,7 +73,7 @@ use crate::competition::league_playoffs::PlayoffRules;
 use crate::competition::national_cups::NationalCup;
 use crate::competition::running::RunningCompetition;
 use crate::competition::schedule::{Schedule, Schedules};
-use crate::competition::tournament::OwnDraw;
+use crate::competition::tournament::OwnDraws;
 use crate::competition::uefa_access::CUPS;
 use crate::competition::uefa_coef::{CoefWorld, UefaSeeds};
 use crate::match_engine::rules::StoppageEra;
@@ -158,7 +158,7 @@ pub struct World {
     /// another record.
     season_classes: SeasonClasses,
     /// Its tournaments drawn by their own tables, with the places a first stage keeps.
-    own_draws: BTreeMap<TournamentRef, OwnDraw>,
+    own_draws: OwnDraws,
     /// The divisions its careers' cups and tournaments draw their clubs from
     /// (`rules/draws.json`).
     region_weights: RegionWeights,
@@ -497,14 +497,11 @@ impl World {
         self.adjective(TeamFileNumber(country))
     }
 
-    /// `competition`'s own draw when its stages are drawn by their own tables
-    /// (`rules/draws.json`): none for the engine's draw.
+    /// Its tournaments' own draws, whose stages are drawn by their own tables
+    /// (`rules/draws.json`): every other the engine's.
     #[must_use]
-    pub fn own_draw(&self, competition: CompetitionRef) -> Option<&OwnDraw> {
-        match competition {
-            CompetitionRef::Tournament(tournament) => self.own_draws.get(&tournament),
-            CompetitionRef::League(_) | CompetitionRef::Cup(_) | CompetitionRef::Playoff(_) => None,
-        }
+    pub fn own_draws(&self) -> &OwnDraws {
+        &self.own_draws
     }
 
     /// The divisions its careers' cups and tournaments draw their clubs from
@@ -1172,6 +1169,13 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
     );
     let (leagues, league_blocks) = (leagues?, league_blocks?);
     let (cups, tournaments) = (cups?, tournaments?);
+    let own_draws = own_draws?
+        .into_iter()
+        .map(|(tournament, draw): (TournamentRef, _)| {
+            let record = &tournaments[tournament.0].record;
+            (record.comp.comp_id.byte(), draw)
+        })
+        .collect();
     let unqualified = unqualified(
         &rules.competition_classes.appended_contests,
         season_end.as_ref(),
@@ -1220,7 +1224,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
         texts,
         classes: classes?,
         season_classes: season_classes?,
-        own_draws: own_draws?,
+        own_draws: OwnDraws::new(own_draws),
         region_weights: rules.draws.region_weights,
         splits: splits?,
         play_off_rules: play_off_rules?,
@@ -2153,14 +2157,18 @@ mod tests {
         let euro_cup = world
             .competition(&id("_euroCup"))
             .expect("the European Cup");
-        let drawn = world.own_draw(euro_cup).expect("its own draw");
+        let of = |competition| {
+            let comp_id = world.header(competition).comp_id.byte();
+            world.own_draws().of(comp_id)
+        };
+        let drawn = of(euro_cup).expect("its own draw");
         assert_eq!(drawn.ranking(), Ranking::ByGroup);
         assert_eq!(
             drawn.stage(3),
             &crate::competition::tournament::StageDraw::Order(vec![1, 0])
         );
         let cup = world.competition(&id("_albanianCup")).expect("a cup");
-        assert_eq!(world.own_draw(cup), None);
+        assert_eq!(of(cup), None);
         let draws = package.rules.draws.as_mut().expect("the draws");
         draws.own_draws = vec![
             own_draw(&["_euroCup", "_albanianCup"], vec![StageDraw::Keep(0)]),

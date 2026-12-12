@@ -7,7 +7,7 @@
 
 use openswos_common::TeamFileNumber;
 
-use super::own_draw::OwnDraw;
+use super::own_draw::OwnDraws;
 use super::record::{RecordError, SeedRoom, TournamentRecord};
 use super::start::{ResetNames, TournamentStart};
 use crate::competition::league::split::Split;
@@ -29,8 +29,8 @@ pub struct WorldTournament {
     reset_names: [Vec<u8>; 3],
     /// Whether its suspensions are the continental track's.
     continental: bool,
-    /// Its own draw, when the world draws it by its own tables.
-    own_draw: Option<OwnDraw>,
+    /// The world's tournaments' own draws.
+    own_draws: OwnDraws,
     /// Whether its groups may hold an odd number of teams.
     odd_groups: bool,
     /// The world's splits, which its stages' sorts run.
@@ -92,7 +92,7 @@ impl WorldTournament {
                 texts.cup_reset_name().to_vec(),
             ],
             continental: world.is_continental(competition, source),
-            own_draw: world.own_draw(competition).cloned(),
+            own_draws: world.own_draws().clone(),
             odd_groups: world.odd_tournament_groups(),
             splits: world.splits().to_vec(),
             phases: world.league_phases().clone(),
@@ -103,8 +103,7 @@ impl WorldTournament {
     /// record of `template` (upstream src/states.c `make_contest`'s `s_state`, src/conti_season.c
     /// `make_main`'s `s_groups`; records in no class): its template's country's adjective before
     /// its name (none for none, `team_number` -1), the resets' names, its suspensions' track the
-    /// continental one when `continental` (upstream `continental_record`'s ids), the engine's
-    /// draw.
+    /// continental one when `continental` (upstream `continental_record`'s ids).
     #[must_use]
     pub fn written_over(
         world: &World,
@@ -126,7 +125,7 @@ impl WorldTournament {
                 texts.cup_reset_name().to_vec(),
             ],
             continental,
-            own_draw: None,
+            own_draws: world.own_draws().clone(),
             odd_groups: world.odd_tournament_groups(),
             splits: world.splits().to_vec(),
             phases: world.league_phases().clone(),
@@ -175,7 +174,7 @@ impl WorldTournament {
                 cup,
             },
             continental: self.continental,
-            own_draw: self.own_draw.as_ref(),
+            own_draws: &self.own_draws,
             odd_groups: self.odd_groups,
             splits: &self.splits,
             phases: &self.phases,
@@ -210,7 +209,7 @@ mod tests {
         assert_eq!(start.reset_names.league, b"DIY LEAGUE");
         assert_eq!(start.reset_names.cup, b"DIY CUP");
         assert!(start.continental);
-        assert_eq!(start.own_draw, None);
+        assert_eq!(start.own_draws, &OwnDraws::none());
         assert!(!start.odd_groups, "the small world refuses them");
         // TIRANA, Albania's first club.
         assert_eq!(&start.record.seeds[..2], &[[0, 0], [0, 0]]);
@@ -239,9 +238,12 @@ mod tests {
         let tournament = resolved(&world, "_euroCup", Source::CareerCopy).expect("resolved");
         assert_eq!(tournament.name, b"LEAGUE");
         let start = tournament.start(Pitch::Seasonal);
-        let own_draw = start.own_draw.expect("its own draw");
+        let own_draw = start
+            .own_draws
+            .of(start.record.comp_id)
+            .expect("its own draw");
         assert_eq!(own_draw.stage(0), &super::super::StageDraw::Keep(16));
-        assert_eq!(start.stage_rules().own_draw, Some(own_draw));
+        assert_eq!(start.stage_rules().own_draws, start.own_draws);
         assert!(tournament.continental, "its copy too");
     }
 

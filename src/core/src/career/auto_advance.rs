@@ -864,7 +864,7 @@ pub(crate) mod tests {
     use crate::competition::states::ContestHost;
     use crate::competition::table::Score;
     use crate::competition::tournament::{
-        ResetNames, SEEDS, TournamentRecord, TournamentStart, start_tournament,
+        OwnDraws, ResetNames, SEEDS, TournamentRecord, TournamentStart, start_tournament,
     };
     use crate::sim::{RECORD_LEN, SimError};
 
@@ -1136,6 +1136,9 @@ pub(crate) mod tests {
     /// No league phase.
     pub(crate) const NO_PHASES: &PhaseContests = &PhaseContests::none();
 
+    /// No own draw.
+    pub(crate) const NO_DRAWS: &OwnDraws = &OwnDraws::none();
+
     /// The career, its last matches' indices past the tests' league's id, its club the
     /// computer's (its matches none of the key cache's).
     fn state() -> CareerState {
@@ -1208,7 +1211,7 @@ pub(crate) mod tests {
             hooks: &mut hooks,
             stages: StageRules {
                 reset_names: RESET_NAMES,
-                own_draw: None,
+                own_draws: NO_DRAWS,
                 splits: &[],
                 phases: NO_PHASES,
             },
@@ -1455,7 +1458,7 @@ pub(crate) mod tests {
             prefix: None,
             reset_names: RESET_NAMES,
             continental: false,
-            own_draw: None,
+            own_draws: NO_DRAWS,
             odd_groups: false,
             splits: &[],
             phases: NO_PHASES,

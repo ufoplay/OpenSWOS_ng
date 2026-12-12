@@ -14,7 +14,7 @@ use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 use thiserror::Error;
 
-use super::own_draw::OwnDraw;
+use super::own_draw::{OwnDraw, OwnDraws};
 use super::start::ResetNames;
 use super::{TEAMS, TournamentState};
 use crate::competition::draw::{Pots, seed_by_value, shuffle};
@@ -39,14 +39,15 @@ const ROW_BYTES: i16 = 18;
 const MIN_KNOCKOUT_TEAMS: u16 = 2;
 
 /// What a stage's load and end take from the world: the names the resets write first, the
-/// tournament's own draw, the world's splits (a table's sort runs a split's, whose state a
+/// tournaments' own draws, the world's splits (a table's sort runs a split's, whose state a
 /// league before may have left).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StageRules<'a> {
     /// The names the resets write first.
     pub reset_names: ResetNames<'a>,
-    /// The tournament's own draw (`rules/draws.json`): none for the engine's.
-    pub own_draw: Option<&'a OwnDraw>,
+    /// The world's tournaments' own draws ([`World::own_draws`](crate::World::own_draws)): the
+    /// one of the tournament's competition id, none for the engine's.
+    pub own_draws: &'a OwnDraws,
     /// The world's splits ([`World::splits`](crate::World::splits)).
     pub splits: &'a [Split],
     /// The contests the world plays as league phases
@@ -228,7 +229,8 @@ fn group_stage(
     for team in 0..stored_teams(state) {
         competition.set_league_team(team, state.team(team));
     }
-    group_draw(state, competition, stage, rules.own_draw, teams, rng)?;
+    let own_draw = rules.own_draws.of(state.comp_id());
+    group_draw(state, competition, stage, own_draw, teams, rng)?;
     competition.set_play_each_team(state.slot_play_each_team(stage).cast_signed());
     competition.set_start_month(state.slot_month(stage, 0).cast_signed());
     league::derive(competition, teams)?;
@@ -520,7 +522,7 @@ fn knockout_draw(
 ) -> Result<(), LoadError> {
     let count = state.slot_num_teams(stage);
     let places = usize::from(count);
-    if let Some(own_draw) = rules.own_draw {
+    if let Some(own_draw) = rules.own_draws.of(state.comp_id()) {
         let drawn = own_drawn(state, own_draw, stage)?;
         set_order(state, &drawn);
     } else if league_phase::knockout_drawn(state, rules.phases, count, host) {

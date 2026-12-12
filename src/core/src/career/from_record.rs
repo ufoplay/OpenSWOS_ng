@@ -37,7 +37,8 @@ use crate::competition::schedule::{RoundRobin, Schedules};
 use crate::competition::start::LoadedTeam;
 use crate::competition::table::{TableTeams, TeamNumbers};
 use crate::competition::tournament::{
-    StartError as TournamentStartError, TournamentStart, TournamentState, start_tournament,
+    OwnDraws, StartError as TournamentStartError, TournamentStart, TournamentState,
+    start_tournament,
 };
 use crate::competition::value::Prices;
 use crate::sim::{MatchTeam, RECORD_LEN, Simulation, Squads};
@@ -412,13 +413,14 @@ pub fn advance_from_record<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
         let stages = match record.start {
             RecordStart::Tournament(start) => start.stage_rules(),
             RecordStart::Cup(_) | RecordStart::Division(_) => {
+                const NO_DRAWS: &OwnDraws = &OwnDraws::none();
                 crate::competition::tournament::StageRules {
                     reset_names: crate::competition::tournament::ResetNames {
                         tournament: &[],
                         league: &[],
                         cup: &[],
                     },
-                    own_draw: None,
+                    own_draws: NO_DRAWS,
                     splits: play.splits,
                     phases: play.phases,
                 }

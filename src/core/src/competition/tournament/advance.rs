@@ -176,7 +176,8 @@ pub fn end_stage(
     let current = state.round_complete().cast_unsigned();
     let stage = slot(current).map_err(|_| NextStageError::StagePastState(current))?;
     let ranking = rules
-        .own_draw
+        .own_draws
+        .of(state.comp_id())
         .map_or(Ranking::ByPlace, |draw| draw.ranking());
     let league = rules.league();
     if state.slot_is_league_format(stage) != 0 {
@@ -446,6 +447,7 @@ mod tests {
     use crate::competition::league_phase::testing::Quiet;
     use crate::competition::running::StandingsRow;
     use crate::competition::table::Line;
+    use crate::competition::tournament::OwnDraws;
 
     /// The names of the teams of identity 0 up: `A`, `B`, ...
     fn name(identity: i32) -> Option<Vec<u8>> {
@@ -461,7 +463,7 @@ mod tests {
                 league: b"L",
                 cup: b"C",
             },
-            own_draw: None,
+            own_draws: NO_DRAWS,
             splits: &[],
             phases: NO_PHASES,
         }
@@ -469,6 +471,9 @@ mod tests {
 
     /// No league phase.
     const NO_PHASES: &PhaseContests = &PhaseContests::none();
+
+    /// No own draw.
+    const NO_DRAWS: &OwnDraws = &OwnDraws::none();
 
     /// The league rules of `splits`, no league phase.
     fn league(splits: &[Split]) -> LeagueRules<'_> {

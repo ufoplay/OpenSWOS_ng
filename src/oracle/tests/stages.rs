@@ -55,8 +55,8 @@ use sim_setup::core_tactics;
 use simulated::{Recorded, Sim, england_numbered, squads_alike, variant};
 use tournaments::{
     BothStarted, DIY_CUP, DIY_LEAGUE, DIY_TOURNAMENT, LEAGUE, MIN_TOURNAMENTS, NAME_POINTER,
-    SEASONAL, SELECTED_TEAMS, WORLD, core_record, own_draw, record, selected, selected_loader,
-    start_9697, state_teams, tournaments, world_teams,
+    SEASONAL, SELECTED_TEAMS, WORLD, core_record, record, selected, selected_loader, start_9697,
+    state_teams, tournaments, world_teams,
 };
 
 /// The identity of the career club among the teams.
@@ -650,7 +650,7 @@ proptest! {
             prefix: adjective.as_deref(),
             reset_names: ResetNames { tournament: DIY_TOURNAMENT, league: DIY_LEAGUE, cup: DIY_CUP },
             continental: false,
-            own_draw: own_draw(record.header[0]),
+            own_draws: WORLD.own_draws(),
             odd_groups: true,
             splits: &[],
             phases: NO_PHASES,

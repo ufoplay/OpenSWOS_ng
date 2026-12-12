@@ -13,8 +13,8 @@ use openswos_competitions_json_resource::{
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::start::{LoadedTeam, Pitch};
 use openswos_core::competition::tournament::{
-    OwnDraw, STAGES, SeedRoom, StartError, TEAMS, TournamentRecord, TournamentState,
-    WorldTournament, start_tournament,
+    STAGES, SeedRoom, StartError, TEAMS, TournamentRecord, TournamentState, WorldTournament,
+    start_tournament,
 };
 use openswos_core::world::{CompetitionRef, Source, World};
 use openswos_oracle::Oracle;
@@ -63,23 +63,6 @@ pub(crate) const TOURNAMENT: u8 = 2;
 /// The competition ids a record takes here: below World 2026-27's continental contests, which
 /// `continental_record` names by id (the Copa, 162, and up).
 pub(crate) const IDS: std::ops::RangeInclusive<u8> = 0..=161;
-
-/// The own draw upstream draws a competition of id `comp_id` by (diy_competition.c: the World
-/// Cup's `buildCompSpecificTeamList`, the European Championships'
-/// `buildCompSpecificTeamShuffle`): World 1996-97's `rules/draws.json`'s, none for the
-/// engine's draw.
-pub(crate) fn own_draw(comp_id: u8) -> Option<&'static OwnDraw> {
-    let id = match comp_id {
-        4 => "_worldCup",
-        21 | 22 => "_europeanChampionships",
-        _ => return None,
-    };
-    let world = &*WORLD;
-    let competition = world
-        .competition(&SymbolId(id.to_owned()))
-        .expect("a tournament of the world");
-    Some(world.own_draw(competition).expect("its own draw"))
-}
 
 /// A name: ASCII letters and spaces, up to past the 35 the buffer takes.
 pub(crate) fn name() -> impl Strategy<Value = Vec<u8>> {

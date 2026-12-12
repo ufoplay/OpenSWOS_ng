@@ -144,7 +144,7 @@ fn flow_on_ours(ours: &mut Ours<'_, '_>, call: SeasonFlowCall) -> Result<(), Flo
                 league: &[],
                 cup: &[],
             },
-            own_draw: None,
+            own_draws: WORLD.own_draws(),
             splits: WORLD.splits(),
             phases: NO_PHASES,
         },

@@ -698,7 +698,8 @@ pub(super) mod tests {
     use super::super::{DECIDED, DayMatch, PLAYED};
     use super::*;
     use crate::career::auto_advance::tests::{
-        HomeWins, NO_PHASES, Quiet, TWO_KNOCKOUTS_TEAMS, by_size, schedules, started, two_knockouts,
+        HomeWins, NO_DRAWS, NO_PHASES, Quiet, TWO_KNOCKOUTS_TEAMS, by_size, schedules, started,
+        two_knockouts,
     };
     use crate::career::calendar::{KEY_CACHE_LEN, build};
     use crate::career::cup_record::HeardMatch;
@@ -961,7 +962,7 @@ pub(super) mod tests {
                     league: &[],
                     cup: &[],
                 },
-                own_draw: None,
+                own_draws: NO_DRAWS,
                 splits: &[],
                 phases,
             },
