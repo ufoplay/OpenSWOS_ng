@@ -420,6 +420,7 @@ mod tests {
     use crate::career::auto_advance::tests::{NO_PHASES, schedules, started as league_of_four};
     use crate::career::match_stats::Game;
     use crate::career::roster::tests::{CLUB, career};
+    use crate::career::round_names::engine_names;
     use crate::competition::cup::play_tests::{ONE_LEG, REPLAYED, TWO_LEGGED, started as cup_of};
     use crate::competition::league_phase::NoPhaseHost;
     use crate::competition::schedule::Schedule;
@@ -498,7 +499,7 @@ mod tests {
         competition.set_comp_slot(slot);
         let mut buffer = SlotBuffer::from_image(&[0; SLOT_LEN]);
         buffer.store(competition, &TournamentState::default());
-        build(&mut state, &buffer, (Game::Career, &[])).expect("the calendar");
+        build(&mut state, &buffer, (Game::Career, &engine_names)).expect("the calendar");
         state
     }
 

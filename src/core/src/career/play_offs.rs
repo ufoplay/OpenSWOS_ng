@@ -415,6 +415,7 @@ pub(crate) mod tests {
     use crate::career::auto_advance::tests::{HomeWins, NO_PHASES, Quiet};
     use crate::career::params::CareerParams;
     use crate::career::roster::tests::{career, numbering};
+    use crate::career::round_names::engine_names;
     use crate::career::season_end::tests::{england, playoff, world};
     use crate::career::selection::SelectionWorld;
     use crate::career::team_file::TeamReader;
@@ -584,7 +585,7 @@ pub(crate) mod tests {
         cup.set_comp_slot(PLAY_OFFS);
         let mut buffer = SlotBuffer::from_image(&[0; SLOT_LEN]);
         buffer.store(&cup, &TournamentState::default());
-        build(&mut state, &buffer, (Game::Career, &[])).expect("the calendar");
+        build(&mut state, &buffer, (Game::Career, &engine_names)).expect("the calendar");
         let held = Held::new(&state, false, NO_PHASES);
         let mut stage = TournamentState::default();
         stage.set_current_round_index(1);

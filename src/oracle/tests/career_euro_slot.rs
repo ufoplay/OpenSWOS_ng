@@ -26,6 +26,7 @@ use openswos_core::career::conti_season::MAIN_INDEX;
 use openswos_core::career::euro_slot::{BuiltContest, EuroContest, EuroSlotError, into_euro_slot};
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::new_season::Placing;
+use openswos_core::career::round_names::engine_names;
 use openswos_core::career::season_end::Quaternary;
 use openswos_core::career::season_start::StartPlay;
 use openswos_core::career::state::Contests;
@@ -315,7 +316,7 @@ fn into_slot_on_ours(
     let none = |_: &RunningCompetition| false;
     let mut play = StartPlay {
         play: &mut *ours.play,
-        cups: &[],
+        round_names: &engine_names,
         friendly: &none,
     };
     let mut placing = Placing {

@@ -26,6 +26,7 @@ use openswos_core::career::new_season::{NewSeasonWorld, NoNewSeasonComponents};
 use openswos_core::career::opening::{OpeningData, template_contests};
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::roster::NoWorldSquad;
+use openswos_core::career::round_names::engine_names;
 use openswos_core::career::season_start::StartPlay;
 use openswos_core::career::selection::SELECTED_TEAMS;
 use openswos_core::career::slots::CareerSlot;
@@ -311,7 +312,7 @@ fn a_new_career_begins_as_upstream_s() {
                 let none = |_: &RunningCompetition| false;
                 let mut play = StartPlay {
                     play: &mut *ours.play,
-                    cups: &[],
+                    round_names: &engine_names,
                     friendly: &none,
                 };
                 let opening = data.opening(club, tick);
@@ -488,7 +489,7 @@ fn a_season_game_begins_as_upstream_s() {
                 let none = |_: &RunningCompetition| false;
                 let mut play = StartPlay {
                     play: &mut record_play,
-                    cups: &[],
+                    round_names: &engine_names,
                     friendly: &none,
                 };
                 season_game(

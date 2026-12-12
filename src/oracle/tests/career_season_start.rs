@@ -18,6 +18,7 @@ use openswos_common::TeamFileNumber;
 use openswos_core::career::european_entries::TMD_POOL;
 use openswos_core::career::from_record::{FromRecord, RecordStart};
 use openswos_core::career::match_stats::Game;
+use openswos_core::career::round_names::engine_names;
 use openswos_core::career::season_start::{SeasonStartError, SlotStart, StartPlay, set_slot};
 use openswos_core::career::selection::{SELECTED_TEAMS, Spec};
 use openswos_core::career::slots::CareerSlot;
@@ -123,7 +124,7 @@ fn set_on_ours(ours: &mut Ours<'_, '_>, cup: bool) -> Result<(), SeasonStartErro
     let none = |_: &RunningCompetition| false;
     let mut play = StartPlay {
         play: &mut *ours.play,
-        cups: &[],
+        round_names: &engine_names,
         friendly: &none,
     };
     set_slot(

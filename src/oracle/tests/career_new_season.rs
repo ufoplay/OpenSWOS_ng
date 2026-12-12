@@ -30,6 +30,7 @@ use openswos_core::career::new_season::{
 };
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::roster::NoWorldSquad;
+use openswos_core::career::round_names::engine_names;
 use openswos_core::career::season_scratch::{GLOBAL_TEAM_NUMBERS, Scratch};
 use openswos_core::career::season_start::StartPlay;
 use openswos_core::career::selection::SELECTED_TEAMS;
@@ -249,7 +250,7 @@ fn on_ours(
     let none = |_: &RunningCompetition| false;
     let mut play = StartPlay {
         play: &mut *ours.play,
-        cups: &[],
+        round_names: &engine_names,
         friendly: &none,
     };
     let mut scratch = Scratch {

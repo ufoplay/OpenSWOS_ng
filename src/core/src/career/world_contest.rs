@@ -19,6 +19,7 @@ use super::from_record::{CareerLoads, FromRecordError, Held, advance_from_record
 use super::match_stats::Game;
 use super::new_season::Placing;
 use super::play_offs::{PlayOffsError, PlayOffsWorld, advance_division};
+use super::round_names::round_names;
 use super::season_end::with_cup_record;
 use super::season_start::StartPlay;
 use super::slot_cups::SlotCupError;
@@ -368,9 +369,10 @@ impl<'c, 'w, 'p, F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>
             &knockout,
         );
         let (running, game) = (self.results.1, self.results.2);
+        let round_names = round_names(world);
         let mut play = StartPlay {
             play: &mut *self.world.play,
-            cups: world.national_cups(),
+            round_names: &round_names,
             friendly: self.world.friendly,
         };
         write_contest(
@@ -411,9 +413,10 @@ impl<'c, 'w, 'p, F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>
         let Some(groups) = groups? else {
             return Ok(());
         };
+        let round_names = round_names(world);
         let mut play = StartPlay {
             play: &mut *self.world.play,
-            cups: world.national_cups(),
+            round_names: &round_names,
             friendly: self.world.friendly,
         };
         let mut placing = Placing {

@@ -49,6 +49,7 @@ use super::offers::OfferWorld;
 use super::params::CareerParams;
 use super::play_offs::{PlayOffsError, PlayOffsWorld};
 use super::roster::{Roster, WorldSquad};
+use super::round_names::round_names;
 use super::season_end::{SeasonEndComponents, SeasonUpdate, UpdateRecords};
 use super::season_flow::{
     Finished, FlowError, FlowWorld, handle_retirement, post_match_update, season_finished,
@@ -243,9 +244,10 @@ pub fn begin<F: TeamFiles + TeamExtras>(
     let mut money = world.money();
     let outcome = with_record_play(world, |play| {
         let friendly = |competition: &RunningCompetition| world.national.is_friendly(competition);
+        let round_names = round_names(world.world);
         let mut start = StartPlay {
             play,
-            cups: world.world.national_cups(),
+            round_names: &round_names,
             friendly: &friendly,
         };
         let (mut season, mut career) = (components, components);
@@ -374,9 +376,10 @@ pub fn next_match<F: TeamFiles + TeamExtras>(
         hooks: &mut start_hooks,
         ..offs_play
     };
+    let round_names = round_names(world.world);
     let mut start = StartPlay {
         play: &mut calendar_play,
-        cups: world.world.national_cups(),
+        round_names: &round_names,
         friendly: &friendly,
     };
     let mut calendar_components = WorldCalendar {
@@ -576,9 +579,10 @@ pub fn next_season<F: TeamFiles + TeamExtras>(
     let outcome = with_record_play(world, |play| {
         // A national coach's season starts its friendly, whose fixtures mark his side.
         let friendly = |competition: &RunningCompetition| world.national.is_friendly(competition);
+        let round_names = round_names(world.world);
         let mut start = StartPlay {
             play,
-            cups: world.world.national_cups(),
+            round_names: &round_names,
             friendly: &friendly,
         };
         let records = UpdateRecords {

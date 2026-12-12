@@ -195,6 +195,7 @@ mod tests {
     use super::*;
     use crate::career::play_offs::tests::{LINKS, with_world};
     use crate::career::roster::tests::career;
+    use crate::career::round_names::engine_names;
     use crate::career::season_end::tests::world;
     use crate::career::season_start::SeasonStartError;
     use crate::career::slots::SlotError;
@@ -246,7 +247,7 @@ mod tests {
         let written = with_world(&world, |play_offs| {
             let mut play = StartPlay {
                 play: &mut *play_offs.play,
-                cups: &[],
+                round_names: &engine_names,
                 friendly: play_offs.friendly,
             };
             write_contest(

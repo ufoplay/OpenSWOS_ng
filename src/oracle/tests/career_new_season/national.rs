@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 
 use openswos_core::career::national_data::NationalData;
+use openswos_core::career::round_names::engine_names;
 use openswos_core::career::season_start::SeasonStartError;
 use openswos_core::career::selection::SelectionError;
 use openswos_core::career::world_components::{CareerSettings, WorldComponents};
@@ -137,7 +138,7 @@ fn on_ours_national(
     let friendly = |competition: &RunningCompetition| data.is_friendly(competition);
     let mut play = StartPlay {
         play: &mut *ours.play,
-        cups: &[],
+        round_names: &engine_names,
         friendly: &friendly,
     };
     let mut scratch = Scratch {

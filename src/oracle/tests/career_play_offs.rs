@@ -22,6 +22,7 @@ use openswos_core::career::calendar::build;
 use openswos_core::career::european_entries::TMD_POOL;
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::play_offs::{PlayOffsWorld, rebuild_play_offs, slot4_link};
+use openswos_core::career::round_names::engine_names;
 use openswos_core::career::selection::SELECTED_TEAMS;
 use openswos_core::career::slots::CareerSlot;
 use openswos_core::career::state::{CareerState, Contests};
@@ -152,7 +153,7 @@ fn prepare(ours: &mut Ours<'_, '_>, index: usize, division: u16) {
     let mut buffer = SlotBuffer::from_image(&[0; SLOT_LEN]);
     buffer.store(&cup, &TournamentState::default());
     CareerSlot::Diy.store(&mut ours.state, &buffer);
-    build(&mut ours.state, &buffer, (Game::Career, &[])).expect("the calendar");
+    build(&mut ours.state, &buffer, (Game::Career, &engine_names)).expect("the calendar");
 }
 
 /// The play-offs' slot's cup's teams.

@@ -221,6 +221,7 @@ pub(crate) mod tests {
     use crate::career::match_stats::Game;
     use crate::career::play_offs::tests::{NoFiles, with_world};
     use crate::career::roster::tests::career;
+    use crate::career::round_names::engine_names;
     use crate::career::season_start::StartPlay;
     use crate::competition::slot_cup::SlotCup;
     use crate::competition::start::Pitch;
@@ -244,7 +245,7 @@ pub(crate) mod tests {
         with_world(world, |play_offs| {
             let mut play = StartPlay {
                 play: &mut *play_offs.play,
-                cups: &[],
+                round_names: &engine_names,
                 friendly: play_offs.friendly,
             };
             let mut placing = Placing {

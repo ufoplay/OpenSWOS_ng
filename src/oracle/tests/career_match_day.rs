@@ -41,6 +41,7 @@ use openswos_core::career::match_stats::Game;
 use openswos_core::career::offers::OfferWorld;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::play_offs::PlayOffsError;
+use openswos_core::career::round_names::engine_names;
 use openswos_core::career::selection::SELECTED_TEAMS;
 use openswos_core::career::state::{CareerState, Contests};
 use openswos_core::career::trophies::{Class, Played};
@@ -186,7 +187,7 @@ fn prepare(ours: &mut Ours<'_, '_>, index: usize, recorded: bool) {
         .restore_selected()
         .expect("the league's selection");
     let slot = primary(&ours.state);
-    build(&mut ours.state, &slot, (Game::Career, &[])).expect("the calendar");
+    build(&mut ours.state, &slot, (Game::Career, &engine_names)).expect("the calendar");
     if recorded {
         let mut competition = slot.competition();
         let schedule = schedule_of(&competition);

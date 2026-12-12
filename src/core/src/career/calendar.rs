@@ -29,13 +29,13 @@ pub use split::{DayTeam, rewrite_split_days, split_days};
 
 use super::finances::{FinanceError, WorldMoney, deduct_weeks};
 use super::match_stats::Game;
+use super::round_names::RoundNames;
 use super::season_record::SeasonRecordError;
 use super::squads::BTeamError;
 use super::state::CareerState;
 use super::world_calendar::WorldDayError;
 use crate::competition::cup::{round_name, stage_name};
 use crate::competition::league::PlayError;
-use crate::competition::national_cups::{NationalCup, round_name_index};
 use crate::competition::running::{
     CUP_ROUND_LEGS, CUP_ROUND_PENALTIES, PHASE_START_MONTHS, PROG_TABLE, RunningCompetition,
 };
@@ -386,8 +386,7 @@ fn slot_word(image: &[u8; SLOT_LEN], at: usize) -> Result<u16, CalendarError> {
 /// The calendar's entries of the competition in `slot`
 /// (`TeamSelectionKeyCache_BuildFromCompetitionBlock`), each sorted in by its day's key: a
 /// league's, one a match day (its phases' months); a cup's, one a round (its progression's
-/// months), its round's name the world's national cup's or the round's (`cups`), a tie its
-/// second leg's, a round of replays its replay's (a replay its phase's flag set); a
+/// months), its round's name the contest's own (`names`) or the round's, a tie its second leg's, a round of replays its replay's (a replay its phase's flag set); a
 /// tournament's, one a knockout stage's round as a cup's (its round's name the stage's), one a
 /// league stage's match day. A career's entries hold one match.
 ///
@@ -397,7 +396,7 @@ fn slot_word(image: &[u8; SLOT_LEN], at: usize) -> Result<u16, CalendarError> {
 pub fn build(
     state: &mut CareerState,
     slot: &SlotBuffer,
-    (game, cups): (Game, &[NationalCup]),
+    (game, names): (Game, RoundNames<'_>),
 ) -> Result<(), CalendarError> {
     let image = slot.image();
     let competition = slot.competition();
@@ -419,17 +418,14 @@ pub fn build(
             let key = slot_byte(image, month)?;
             month += 1;
             let at = add_entry(state, (key, comp_slot), bytes)?;
-            let name = round_name_index(cups, competition.comp_id(), round, rounds)
-                .and_then(|name| u16::try_from(name).ok())
-                .unwrap_or_else(|| {
-                    round_name(
-                        round,
-                        rounds,
-                        competition.sub_round_counter().cast_unsigned(),
-                    )
-                });
+            let name = match names(state, competition.comp_id(), (round, rounds)) {
+                Some(name) => name,
+                None => {
+                    let added = competition.sub_round_counter().cast_unsigned();
+                    round_name(round, rounds, added).to_le_bytes()[0]
+                }
+            };
             let cache = &mut state.scalars.team_selection_key_cache;
-            let [name, _] = name.to_le_bytes();
             let [round, _] = round.to_le_bytes();
             cache[at + ROUND_NAME] = name;
             cache[at + ROUND] = round;
@@ -793,6 +789,7 @@ mod tests {
     use crate::career::finances::NoWorldMoney;
     use crate::career::retired_rows::HeldNames;
     use crate::career::roster::tests::career;
+    use crate::career::round_names::engine_names;
     use crate::competition::running::{IMAGE_LEN, RunningCompetition};
     use crate::competition::tournament::STATE_LEN;
 
@@ -895,12 +892,17 @@ mod tests {
         for (day, month) in [7, 1, 4].into_iter().enumerate() {
             league.set_phase_start_month(day, month);
         }
-        build(&mut state, &slot_of(&league), (Game::Career, &[])).expect("built");
+        build(&mut state, &slot_of(&league), (Game::Career, &engine_names)).expect("built");
         assert_eq!(keys(&state), [1, 4, 7]);
         assert_eq!(state.scalars.team_selection_key_cache[COMP_SLOT], 2);
         // A season's game: an entry of each match of the round (two of four teams).
         let mut season = self::state();
-        build(&mut season, &slot_of(&league), (Game::Season, &[])).expect("built");
+        build(
+            &mut season,
+            &slot_of(&league),
+            (Game::Season, &engine_names),
+        )
+        .expect("built");
         assert_eq!(
             stride(&season.scalars.team_selection_key_cache, 0),
             Ok(HEADER + 2 * MATCH_LEN)
@@ -921,7 +923,7 @@ mod tests {
         // The first round a tie, the final a single match of no replay.
         cup.set_cup_round_legs(0, TIE_LEGS);
         cup.set_cup_round_penalties(1, NO_REPLAY);
-        build(&mut state, &slot_of(&cup), (Game::Career, &[])).expect("built");
+        build(&mut state, &slot_of(&cup), (Game::Career, &engine_names)).expect("built");
         assert_eq!(keys(&state), [2, 3, 6]);
         let cache = &state.scalars.team_selection_key_cache;
         let one = usize::from(ONE);
@@ -933,6 +935,16 @@ mod tests {
         assert_eq!(cache[2 * one + ROUND], 1);
         assert_eq!(cache[2 * one + ROUND_NAME], 8);
         assert_eq!(state.scalars.team_selection_key_cache_count, 3);
+        // A contest's own names, for the rounds it names.
+        let contest = cup.comp_id();
+        let names = |_: &CareerState, comp_id, rounds| {
+            (comp_id == contest && rounds == (0, 2)).then_some(5)
+        };
+        let mut named = self::state();
+        build(&mut named, &slot_of(&cup), (Game::Career, &names)).expect("built");
+        let cache = &named.scalars.team_selection_key_cache;
+        let names = [0, one, 2 * one].map(|at| cache[at + ROUND_NAME]);
+        assert_eq!(names, [5, 5, 8]);
     }
 
     #[test]
@@ -955,7 +967,7 @@ mod tests {
         build(
             &mut state,
             &SlotBuffer::from_image(&image),
-            (Game::Career, &[]),
+            (Game::Career, &engine_names),
         )
         .expect("built");
         assert_eq!(keys(&state), [4, 5, 9, 10]);

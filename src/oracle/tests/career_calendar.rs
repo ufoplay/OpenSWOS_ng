@@ -22,6 +22,7 @@ use openswos_core::career::finances::NoWorldMoney;
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::retired_rows::{HeldNames, RetiredRows};
+use openswos_core::career::round_names::engine_names;
 use openswos_core::career::season_record::{RecordComponents, fill_current_season};
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::trophies::{Class, Played};
@@ -304,7 +305,7 @@ proptest! {
             ),
             Call::Build(slot) => {
                 let image: [u8; SLOT_LEN] = slot.as_slice().try_into().expect("a slot");
-                let outcome = build(&mut ours, &SlotBuffer::from_image(&image), (game, &[])).map(|()| 0);
+                let outcome = build(&mut ours, &SlotBuffer::from_image(&image), (game, &engine_names)).map(|()| 0);
                 if outcome == Err(CalendarError::Past) {
                     return Ok(());
                 }

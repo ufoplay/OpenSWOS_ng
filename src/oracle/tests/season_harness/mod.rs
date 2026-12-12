@@ -24,6 +24,7 @@ use openswos_core::career::from_record::{
 };
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::params::CareerParams;
+use openswos_core::career::round_names::engine_names;
 use openswos_core::career::season_scratch::GLOBAL_TEAM_NUMBERS;
 use openswos_core::career::season_start::{SlotStart, StartPlay, set_slot};
 use openswos_core::career::selection::{SELECTED_TEAMS, SelectionWorld, Spec};
@@ -271,7 +272,7 @@ pub fn english_career(ours: &mut Ours<'_, '_>, index: usize) {
     let none = |_: &RunningCompetition| false;
     let mut play = StartPlay {
         play: &mut *ours.play,
-        cups: &[],
+        round_names: &engine_names,
         friendly: &none,
     };
     set_slot(

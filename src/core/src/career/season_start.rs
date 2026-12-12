@@ -12,6 +12,7 @@ use super::match_stats::Game;
 use super::play_offs::progress;
 use super::pool::{self, PoolError};
 use super::retired_rows::HeldNames;
+use super::round_names::RoundNames;
 use super::selection::{Selecting, SelectionError, Spec, select_teams};
 use super::slots::{CareerSlot, SlotError};
 use super::state::{CareerState, CareerStateError};
@@ -19,7 +20,7 @@ use super::state_hooks::{StateHooks, StateHost};
 use super::team_file::TeamFiles;
 use crate::competition::cup::{StartError as CupStartError, start_cup};
 use crate::competition::league::{StartError as LeagueStartError, start_division};
-use crate::competition::national_cups::{NationalCup, padded};
+use crate::competition::national_cups::padded;
 use crate::competition::running::RunningCompetition;
 use crate::competition::tournament::{
     StartError as TournamentStartError, TournamentState, start_tournament,
@@ -88,13 +89,13 @@ pub enum SeasonStartError {
     State(#[from] CareerStateError),
 }
 
-/// What the records' starts play with: the records' play, the world's national cups (the
-/// calendar's rounds' names), whether a competition's name is the friendly's.
+/// What the records' starts play with: the records' play, the contests' own rounds' names (the
+/// calendar's), whether a competition's name is the friendly's.
 pub struct StartPlay<'a, 'p, F, S> {
     /// The records' play.
     pub play: &'a mut RecordPlay<'p, F, S>,
-    /// The world's national cups.
-    pub cups: &'a [NationalCup],
+    /// The contests' own rounds' names.
+    pub round_names: RoundNames<'a>,
     /// Whether a competition's name is the friendly's.
     pub friendly: &'a dyn Fn(&RunningCompetition) -> bool,
 }
@@ -252,7 +253,7 @@ pub fn set_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     buffer.set_kind(kind);
     buffer.store(competition, tournament);
     slot.store(state, &buffer);
-    build(state, &buffer, (game, play.cups))?;
+    build(state, &buffer, (game, play.round_names))?;
     if slot == CareerSlot::Diy {
         return Ok(());
     }
@@ -278,6 +279,7 @@ pub(crate) mod tests {
     use crate::career::calendar::KEY_CACHE_LEN;
     use crate::career::params::CareerParams;
     use crate::career::roster::tests::{career, numbering};
+    use crate::career::round_names::engine_names;
     use crate::career::selection::{SelectionWorld, WEIGHTS};
     use crate::career::team_file::TeamReader;
     use crate::competition::cup::{NoComponents, WorldKnockout};
@@ -349,7 +351,7 @@ pub(crate) mod tests {
         let none = |_: &RunningCompetition| false;
         let mut start = StartPlay {
             play: &mut play,
-            cups: &[],
+            round_names: &engine_names,
             friendly: &none,
         };
         f(&mut start)

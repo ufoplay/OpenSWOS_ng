@@ -707,6 +707,7 @@ pub(super) mod tests {
     use crate::career::match_form::Score as FormScore;
     use crate::career::params::CareerParams;
     use crate::career::roster::tests::career;
+    use crate::career::round_names::engine_names;
     use crate::competition::cup::NoComponents;
     use crate::competition::cup::play_tests::{ONE_LEG, started as cup_of};
     use crate::competition::league::PlayError;
@@ -893,7 +894,7 @@ pub(super) mod tests {
         let mut buffer = SlotBuffer::from_image(&image);
         buffer.store(competition, &TournamentState::default());
         slot.store(&mut state, &buffer);
-        build(&mut state, &buffer, (Game::Career, &[])).expect("the calendar");
+        build(&mut state, &buffer, (Game::Career, &engine_names)).expect("the calendar");
         state
     }
 

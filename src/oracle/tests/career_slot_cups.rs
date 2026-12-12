@@ -22,6 +22,7 @@ use std::sync::LazyLock;
 use openswos_common::TeamFileNumber;
 use openswos_competitions_json_resource::SymbolId;
 use openswos_core::career::match_stats::Game;
+use openswos_core::career::round_names::engine_names;
 use openswos_core::career::season_start::StartPlay;
 use openswos_core::career::slot_cups::{SlotCupError, write_slot_cup};
 use openswos_core::career::state::Contests;
@@ -226,7 +227,7 @@ fn write_on_ours(ours: &mut Ours<'_, '_>, build: &SlotBuild) -> Result<(), SlotC
     let none = |_: &RunningCompetition| false;
     let mut play = StartPlay {
         play: &mut *ours.play,
-        cups: &[],
+        round_names: &engine_names,
         friendly: &none,
     };
     write_slot_cup(

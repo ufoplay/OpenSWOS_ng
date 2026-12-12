@@ -12,6 +12,7 @@ use openswos_core::career::national::NationalTeam;
 use openswos_core::career::new_season::{NewSeasonWorld, NoNewSeasonComponents};
 use openswos_core::career::params::CareerParams;
 use openswos_core::career::roster::NoWorldSquad;
+use openswos_core::career::round_names::engine_names;
 use openswos_core::career::season_start::StartPlay;
 use openswos_core::career::slots::CareerSlot;
 use openswos_core::career::state::{
@@ -265,7 +266,7 @@ fn check_next(oracle: &mut Oracle, index: usize, national: &[NationalTeam]) -> E
         let none = |_: &RunningCompetition| false;
         let mut play = StartPlay {
             play: &mut *ours.play,
-            cups: &[],
+            round_names: &engine_names,
             friendly: &none,
         };
         next_season(
