@@ -3,6 +3,7 @@
 use openswos_career_save_resource::CareerSaveError;
 use openswos_core::Invalid;
 use openswos_core::career::career_start::CareerStartError;
+use openswos_core::career::job_offers::JobOfferError;
 use openswos_core::career::national_data::NationalDataError;
 use openswos_core::career::opening::OpeningError;
 use openswos_core::career::save::{LoadError, SaveError};
@@ -64,6 +65,9 @@ pub enum CliError {
     /// A career's step refused.
     #[error("the career: {0}")]
     Session(#[from] SessionError),
+    /// A sacked manager's next job refused.
+    #[error("the job offers: {0}")]
+    JobOffer(#[from] JobOfferError),
     /// The manager's retirement refused.
     #[error("the retirement: {0}")]
     Retirement(#[from] CareerStartError),

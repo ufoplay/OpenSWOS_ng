@@ -196,7 +196,7 @@ fn a_golden_career_s_seasons_are_upstream_s() {
 }
 
 #[test]
-fn a_sacked_golden_manager_s_season_is_upstream_s() {
+fn a_sacked_golden_manager_s_season_and_his_next_job_are_upstream_s() {
     let game = require!(game_dir());
     let golden = Golden::of(&game);
     let mut oracle = Oracle::lock();
@@ -204,21 +204,17 @@ fn a_sacked_golden_manager_s_season_is_upstream_s() {
     let empty = empty_lists(&mut oracle);
     let run = Run {
         sack: Some(SACKED_DAY),
-        seasons: 1,
+        seasons: 2,
         retiring: false,
         national: false,
     };
     for (index, golden_club) in GOLDEN.into_iter().enumerate() {
         let went = golden_career(&mut oracle, &golden, (golden_club, index), (&empty, &run));
+        assert!(went.sackings > 0, "{golden_club:?}: sacked on {SACKED_DAY}");
         assert_eq!(
-            went,
-            Went {
-                seasons: 1,
-                sackings: 1,
-                retired: false,
-                national: false,
-            },
-            "{golden_club:?}: sacked on day {SACKED_DAY}, the season ended"
+            (went.seasons, went.retired),
+            (2, false),
+            "{golden_club:?}: his next job's season ended"
         );
     }
 }

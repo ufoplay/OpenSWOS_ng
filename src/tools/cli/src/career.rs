@@ -1,20 +1,24 @@
 //! A career on the CLI (docs/PLAN.md M8 #5c): a club's career begun on a new career's storage,
 //! then played under the autopilot from hub to hub, as upstream's golden careers play it
 //! (src/career_autopilot.c `CareerAutopilot_Tick`, `at_hub`): NEXT MATCH (the day, the career
-//! after its match, a sacked manager's season played out), FINISH SEASON, CONTINUE CAREER (the
-//! next season; after the career's last, the manager retired), to the seasons asked or the
-//! career's end. Each step is core's ([`session`]); the CLI holds the career between them.
+//! after its match, a sacked manager's season played out), FINISH SEASON, JOB OFFERS (a sacked
+//! manager's next job), CONTINUE CAREER (the next season; after the career's last, the manager
+//! retired), to the seasons asked or the career's end. Each step is core's ([`session`]); the
+//! CLI holds the career between them.
 
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_career_save_resource::{CareerSave, ExactContinuation};
 use openswos_core::career::auto_advance::{Show, Shown};
-use openswos_core::career::autopilot::{Autopilot, HubAction, club_simulated, hub_action};
+use openswos_core::career::autopilot::{
+    Autopilot, HubAction, club_simulated, hub_action, take_offer,
+};
 use openswos_core::career::career_start::load_user_tactics;
 use openswos_core::career::chairman::ChairmanMessage;
 use openswos_core::career::continue_career::retire;
 use openswos_core::career::europe::EuropeanSeeds;
 use openswos_core::career::european_entries::Entrants;
 use openswos_core::career::from_record::Loads;
+use openswos_core::career::match_stats;
 use openswos_core::career::new_season::loaded::Loaded;
 use openswos_core::career::new_season::primary_country;
 use openswos_core::career::opening::template_contests;
@@ -26,7 +30,7 @@ use openswos_core::career::save::from_save;
 use openswos_core::career::session::{self, CareerParts, CareerWorld, FlowCall, SessionError};
 use openswos_core::career::squads::extras::TeamExtras;
 use openswos_core::career::state::CareerState;
-use openswos_core::career::team_file::TeamFiles;
+use openswos_core::career::team_file::{TeamFiles, TeamReader};
 use openswos_core::career::world_components::CareerSettings;
 use openswos_core::career::world_season_end::WorldSeasonEnd;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
@@ -218,12 +222,15 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
         }
     };
     // A save made at a season's end resumes there: that season ended before this run.
-    let ended_before = matches!(options.start, CareerStart::Load(_))
-        && matches!(hub_action(&state, world.params), HubAction::ContinueCareer);
+    let counted = matches!(options.start, CareerStart::Load(_))
+        && match hub_action(&state, world.params) {
+            HubAction::ContinueCareer | HubAction::TakeJob => true,
+            HubAction::NextMatch | HubAction::FinishSeason | HubAction::Over => false,
+        };
     let mut hubs = Hubs {
         season,
         fallback,
-        ended_before,
+        counted,
         seasons: 0,
         sackings: 0,
         said,
@@ -280,8 +287,9 @@ struct Hubs {
     season: Loaded,
     /// The country a career of no club plays in (the club's it began at, a save's).
     fallback: u8,
-    /// The career resumes at the end of a season that ended before (a save's), not counted.
-    ended_before: bool,
+    /// The season whose end's hub the career is at is counted (or ended before this run, a
+    /// save's).
+    counted: bool,
     /// The seasons ended.
     seasons: usize,
     /// The sackings.
@@ -331,17 +339,27 @@ impl Hubs {
                     let call: (FlowCall, Show<'_>) = (FlowCall::Finished, &mut show);
                     session::season_flow(parts, world, (&played, &self.season), call)?;
                 }
-                HubAction::ContinueCareer => {
-                    let counted = !std::mem::take(&mut self.ended_before);
-                    if counted {
-                        self.seasons += 1;
+                HubAction::TakeJob => {
+                    if self.season_ended() && self.seasons >= options.seasons {
+                        return Ok(Ending::Seasons);
                     }
+                    let reader = TeamReader {
+                        files: world.files,
+                        numbering: world.world.team_numbering(),
+                        game: match_stats::Game::Career,
+                        auto_advance: false,
+                    };
+                    take_offer(parts.state, &reader)?;
+                }
+                HubAction::ContinueCareer => {
+                    let ended = self.season_ended();
                     if parts.state.scalars.current_season_showing == last {
                         return Ok(Ending::Retired);
                     }
-                    if counted && self.seasons >= options.seasons {
+                    if ended && self.seasons >= options.seasons {
                         return Ok(Ending::Seasons);
                     }
+                    self.counted = false;
                     let mut season_end = WorldSeasonEnd {
                         components: world.components(),
                         sources: world.files,
@@ -362,6 +380,15 @@ impl Hubs {
             }
         }
         Err(CliError::Runaway(days))
+    }
+
+    /// The season whose end's hub the career is at counted, once: whether it was now.
+    fn season_ended(&mut self) -> bool {
+        let now = !std::mem::replace(&mut self.counted, true);
+        if now {
+            self.seasons += 1;
+        }
+        now
     }
 
     /// The chairman's `message`, when told, at the season `state` shows.

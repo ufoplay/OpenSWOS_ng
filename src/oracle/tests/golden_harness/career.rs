@@ -11,7 +11,7 @@ use openswos_core::career::session::{self, FlowCall};
 use openswos_oracle::play::SeasonOwn;
 
 use super::day::{Recorded, career_world, day_on_ours, flow_on_ours, next_season_on_ours};
-use super::national;
+use super::national::{self, Taking};
 use super::*;
 
 /// A national squad's places (upstream's autopilot calls up while `_careerNumPlayers < 20`).
@@ -119,7 +119,12 @@ pub fn golden_career(
         {
             taken = true;
             let id = format!("{at}, accepted");
-            carried = national::accepted(oracle, (golden, &setting), (&carried, &id));
+            carried = national::accepted(
+                oracle,
+                (golden, &setting),
+                (&carried, &id),
+                Taking::National,
+            );
         }
         match action {
             HubAction::NextMatch => {
@@ -204,6 +209,12 @@ pub fn golden_career(
                 );
                 assert_primary_country(oracle, golden, (&carried, club, &id));
                 day = 0;
+            }
+            // The hub again after: its season's end counted as its manager goes on.
+            HubAction::TakeJob => {
+                let id = format!("{at}, a job taken");
+                carried =
+                    national::accepted(oracle, (golden, &setting), (&carried, &id), Taking::First);
             }
             HubAction::Over => {
                 return Went {

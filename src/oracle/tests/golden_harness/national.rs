@@ -1,9 +1,9 @@
 //! A golden national coach's steps at the hubs (upstream's autopilot, src/career_autopilot.c,
 //! under `SWOS_TEST_NATIONAL_JOB`): his nation's offer considered in the season
-//! (`national_offer`), accepted at its end (`at_hub`), his squad called up (`national_callups`),
-//! on both sides, compared.
+//! (`national_offer`), accepted at its end (`at_hub`; a sacked manager's first offer too), his
+//! squad called up (`national_callups`), on both sides, compared.
 
-use openswos_core::career::autopilot::{OfferRow, national_call_ups, offer_row};
+use openswos_core::career::autopilot::{OfferRow, national_call_ups, offer_row, take_offer};
 use openswos_core::career::job_offers::{self, JobOfferError, Queue};
 use openswos_core::career::state::CareerState;
 use openswos_core::career::team_file::team_pointer;
@@ -84,7 +84,16 @@ fn consider_on_ours(
     job_offers::remove_withdrawn(&mut ours.state)
 }
 
-/// Case `id`'s national team's offer accepted at the season's end's hub (`at_hub`: JOB OFFERS,
+/// Which offer is accepted at a season's end's hub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Taking {
+    /// The national team's (`SWOS_TEST_NATIONAL_JOB`).
+    National,
+    /// The first the autopilot can fire, a sacked manager's ([`take_offer`]).
+    First,
+}
+
+/// Case `id`'s offer `taking` accepted at the season's end's hub (`at_hub`: JOB OFFERS,
 /// whose screen fills the new offers' names; the offer's row, its screen reading its club;
 /// ACCEPT) on both sides (ours `carried`, its setting `setting`), compared: ours after.
 ///
@@ -95,6 +104,7 @@ pub fn accepted(
     oracle: &mut Oracle,
     (golden, setting): (&Golden, &Setting),
     (carried, id): (&Played, &str),
+    taking: Taking,
 ) -> Played {
     let mut taken = None;
     let (outcome, after) = play_continued_in(
@@ -102,7 +112,7 @@ pub fn accepted(
         setting,
         carried,
         autopiloted,
-        |ours| accept_on_ours(ours, &mut taken),
+        |ours| accept_on_ours(ours, taking, &mut taken),
     );
     outcome.unwrap_or_else(|error| panic!("{id}: refused: {error}"));
     let row = taken.unwrap_or_else(|| panic!("{id}: an offer to accept"));
@@ -124,9 +134,14 @@ pub fn accepted(
 /// Ours' offer accepted (see [`accepted`]), the row fired told `taken`.
 fn accept_on_ours(
     ours: &mut Ours<'_, '_>,
+    taking: Taking,
     taken: &mut Option<OfferRow>,
 ) -> Result<(), JobOfferError> {
     let reader = ours.play.reader;
+    if taking == Taking::First {
+        *taken = take_offer(&mut ours.state, reader)?;
+        return Ok(());
+    }
     job_offers::fill_names(&mut ours.state, reader)?;
     let Some(row) = national_row(&ours.state)? else {
         return Ok(());

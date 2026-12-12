@@ -15,10 +15,10 @@ use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_tac_resource::TeamTactics;
 
 use super::call_up::{CallUpError, Picked, add_picked, may_call_up};
-use super::job_offers::{JobOfferError, Queue, listed};
+use super::job_offers::{JobOfferError, Queue, accept, fill_names, listed, remove_withdrawn};
 use super::params::CareerParams;
 use super::state::CareerState;
-use super::team_file::{TeamFiles, TeamReader, peek_file, peek_in};
+use super::team_file::{TeamFiles, TeamReader, peek_file, peek_in, team_pointer};
 use crate::competition::results::Played;
 use crate::competition::running::RunningCompetition;
 use crate::played::selector::{MatchAsked, MatchPlayer};
@@ -74,17 +74,20 @@ pub enum HubAction {
     /// CONTINUE CAREER at the season's end's hub (`ContinueCareer`): the next season, or after
     /// the career's last the manager retired.
     ContinueCareer,
-    /// The career over: sacked, no offer accepted and none left (CONTINUE CAREER disabled).
+    /// JOB OFFERS at the season's end's hub of a sacked manager who has accepted none (CONTINUE
+    /// CAREER disabled until he does): the first offer taken ([`take_offer`]), the hub again.
+    TakeJob,
+    /// The career over: sacked, no offer accepted and none left (CONTINUE CAREER disabled, JOB
+    /// OFFERS too).
     Over,
 }
 
 /// The autopilot's next action at the hub `state` is at (upstream's `CareerAutopilot_Tick`):
 /// once the manager's year is closed (`_retired`, the season's end's hub), CONTINUE CAREER
-/// unless it is disabled (a sacked manager of no offer accepted and none left, short of the
-/// career's last season: the career over); else NEXT MATCH, FINISH SEASON once the season is
-/// over (NEXT MATCH disabled). Faithful to the original: a sacked manager of offers continues
-/// his career without taking one (the hub's CONTINUE CAREER is enabled), and the autopilot
-/// takes no job (its JOB OFFERS shows none once CONTINUE CAREER is disabled).
+/// unless it is disabled (a sacked manager of no offer accepted, short of the career's last
+/// season: src/menus.c `CareerOverFinish`, its entry at `$150`): then JOB OFFERS, the career
+/// over without any; else NEXT MATCH, FINISH SEASON once the season is over (NEXT MATCH
+/// disabled).
 #[must_use]
 pub fn hub_action(state: &CareerState, params: &CareerParams) -> HubAction {
     let scalars = &state.scalars;
@@ -96,13 +99,13 @@ pub fn hub_action(state: &CareerState, params: &CareerParams) -> HubAction {
         };
     }
     let last = params.unsigned(UnsignedKnob::NumSeasons).wrapping_sub(1);
-    let offers = scalars.num_new_job_offers != 0 || scalars.num_job_offers != 0;
-    let stranded =
-        scalars.team_no_offer_accepted == NO_OFFER && scalars.youre_sacked != 0 && !offers;
-    if scalars.current_season_showing != last && stranded {
-        HubAction::Over
-    } else {
+    let jobless = scalars.team_no_offer_accepted == NO_OFFER && scalars.youre_sacked != 0;
+    if scalars.current_season_showing == last || !jobless {
         HubAction::ContinueCareer
+    } else if scalars.num_new_job_offers != 0 || scalars.num_job_offers != 0 {
+        HubAction::TakeJob
+    } else {
+        HubAction::Over
     }
 }
 
@@ -156,6 +159,29 @@ pub fn offer_row(state: &CareerState, season_end: bool) -> Result<Option<OfferRo
                 funds,
             })
     }))
+}
+
+/// The first job offered taken at the season's end's hub (upstream's autopilot at `at_hub`, JOB
+/// OFFERS, then at `JobOffersInit` and `GotJobOfferInit`): the new offers' names filled
+/// ([`fill_names`]), the offer it opens ([`offer_row`]), its club's team read, accepted
+/// ([`accept`]): which. None when the screen's first page has no row it can fire: its EXIT, the
+/// withdrawn offers removed ([`remove_withdrawn`]).
+///
+/// # Errors
+///
+/// A [`JobOfferError`]; the state is left part changed.
+pub fn take_offer<F: TeamFiles>(
+    state: &mut CareerState,
+    reader: &TeamReader<'_, F>,
+) -> Result<Option<OfferRow>, JobOfferError> {
+    fill_names(state, reader)?;
+    let Some(row) = offer_row(state, true)? else {
+        remove_withdrawn(state)?;
+        return Ok(None);
+    };
+    team_pointer(state, reader, row.team)?;
+    accept(state, (row.queue, row.ordinal))?;
+    Ok(Some(row))
 }
 
 /// A player the call-ups may take: his team, his place in it, his price.
@@ -320,6 +346,7 @@ impl MenuDriver for Autopilot {
 
 #[cfg(test)]
 mod tests {
+    use openswos_career_save_resource::SeasonInformation;
     use openswos_rng::Rng;
 
     use super::*;
@@ -328,9 +355,12 @@ mod tests {
         cup_career, flags, games, league_career, opened_cup, opened_league, with_driver,
     };
     use crate::career::match_day::{MatchDayError, next_match};
-    use crate::career::roster::tests::career;
+    use crate::career::match_stats::Game;
+    use crate::career::roster::tests::{career, numbering};
     use crate::career::slots::CareerSlot;
+    use crate::competition::team_pool::TeamPools;
     use crate::competition::tournament::TournamentState;
+    use crate::sim::RECORD_LEN;
 
     /// The slots' state C's entry: VIEW RESULT (upstream's career's slots' default).
     const VIEW_RESULT: u16 = 8;
@@ -409,6 +439,42 @@ mod tests {
         );
     }
 
+    /// A world without files, amending none.
+    struct NoFiles;
+
+    impl TeamFiles for NoFiles {
+        fn records(&self, _: u8) -> Option<Vec<[u8; RECORD_LEN]>> {
+            None
+        }
+
+        fn amend(&self, _: u8, _: &mut [[u8; RECORD_LEN]], _: Game, _: &mut TeamPools) {}
+    }
+
+    #[test]
+    fn a_sacked_manager_takes_the_first_offer_or_leaves_the_withdrawn_ones() {
+        /// The shared career's selected team, read without a file.
+        const CLUB: u16 = 0x0A02;
+        let numbering = numbering(false);
+        let reader = TeamReader {
+            files: &NoFiles,
+            numbering: &numbering,
+            game: Game::Career,
+            auto_advance: false,
+        };
+        let mut state = with_offers(&[offer(0x0A05, b"W\0", 0), offer(CLUB, b"B\0", 9)], &[]);
+        state.seasons = vec![SeasonInformation::default()];
+        state.scalars.youre_sacked = 1;
+        state.scalars.team_no_offer_accepted = NO_OFFER;
+        let taken = take_offer(&mut state, &reader).expect("taken");
+        assert_eq!(taken.map(|row| (row.team, row.funds)), Some((CLUB, 9)));
+        assert_eq!(state.scalars.team_no_offer_accepted, CLUB);
+        let mut withdrawn = with_offers(&[offer(0x0A05, b"W\0", 0)], &[]);
+        withdrawn.scalars.team_no_offer_accepted = NO_OFFER;
+        assert_eq!(take_offer(&mut withdrawn, &reader), Ok(None));
+        assert_eq!(withdrawn.scalars.num_new_job_offers, 0, "removed");
+        assert_eq!(withdrawn.scalars.team_no_offer_accepted, NO_OFFER);
+    }
+
     #[test]
     fn the_hub_s_next_action_is_upstream_autopilot_s() {
         let params = CareerParams::default();
@@ -430,8 +496,8 @@ mod tests {
             state.scalars.num_job_offers = shown;
             assert_eq!(
                 hub_action(&state, &params),
-                HubAction::ContinueCareer,
-                "an offer left: the career goes on without it"
+                HubAction::TakeJob,
+                "an offer left"
             );
         }
         state.scalars.num_new_job_offers = 0;
