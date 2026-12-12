@@ -201,6 +201,8 @@ fn rules(package: &WorldPackage, bases: Vec<u16>) -> Result<Rules, ExtractError>
         european_knockouts: None,
         national_competitions: None,
         cup_clubs: None,
+        // The original's bids.
+        transfer_market: None,
     })
 }
 

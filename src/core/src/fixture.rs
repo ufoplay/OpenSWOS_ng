@@ -363,6 +363,7 @@ pub(crate) fn rules() -> Rules {
         european_knockouts: None,
         national_competitions: None,
         cup_clubs: None,
+        transfer_market: None,
     }
 }
 

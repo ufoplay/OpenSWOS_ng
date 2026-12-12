@@ -296,7 +296,7 @@ fn day_on_ours(
     let offers = OfferWorld {
         params: &params,
         outside_league: |_: u8, _: u8| false,
-        top_twelve: false,
+        bids: None,
         rules,
     };
     let jobs = JobWorld {
@@ -662,7 +662,7 @@ fn play_match_on_ours(
     let offers = OfferWorld {
         params: &params,
         outside_league: |_: u8, _: u8| false,
-        top_twelve: false,
+        bids: None,
         rules,
     };
     let jobs = JobWorld {

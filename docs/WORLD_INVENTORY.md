@@ -189,8 +189,9 @@ default. The sources are upstream files. The
 
 | file | holds | 96/97 | 2026-27 | 1984-85 |
 |---|---|---|---|---|
-| `career.json` | `modules`: the career modules that run and are saved (finance, FFP, UEFA prizes, squad extras, B teams, CPU replacements, match rules); `season_review` weights and bonuses; `market.outgoing_offer_rank`; the foreign pool's file | none; career_season.c (8/6/4/1/3, -2 for a continental win); no offer rule; the game's POOLPLYR.DAT | all; top 12, margin 2; `teams/POOLPLYR.DAT` | all; top 12, margin 2; `teams/POOLPLYR.DAT` (upstream's `write_pool` gives every world one) |
+| `career.json` | `modules`: the career modules that run and are saved (finance, FFP, UEFA prizes, squad extras, B teams, CPU replacements, match rules); `season_review` weights and bonuses; the foreign pool's file | none; career_season.c (8/6/4/1/3, -2 for a continental win); no offer rule; the game's POOLPLYR.DAT | all; top 12, margin 2; `teams/POOLPLYR.DAT` | all; top 12, margin 2; `teams/POOLPLYR.DAT` (upstream's `write_pool` gives every world one) |
 | `finance.json` | TV income by level, gate saturation, FFP, UEFA prize money | absent: the gate wraps at 16 bits | world_finance.c (`kTvBase`, 40 %, prizes at 1/20) | as 2026-27; prizes inert (no league phase) |
+| `transfer_market.json` | `bids`: which of the career club's players a club bids for | absent: any | transfer_market.c `offerRuleA`: among its 12 best, by 2 above his price | as 2026-27 |
 | `match.json` | stoppage-time caps for career and other matches; long benches by division and title | none | stoppage.c (today's caps for careers); world_benches.c (107 divisions, 93 titles) | 1996's caps; no long benches |
 | `career_params.json` | upstream's 53 career knobs (§3.3) | upstream's file | the same | the same |
 | `limits.json` | capacities (§8) | the original's | the worlds' | the worlds' |
@@ -476,7 +477,8 @@ The area files proposed names independently. They map to this design as follows.
 | `countries.json` `continent`, `adjective` | `rules/country_details.json` |
 | `rules/nationality_codes.json` | `rules/nationalities.json` |
 | `rules/match_rules.json`, `benches.json` | `rules/match.json`, plus `mod.json` settings |
-| `rules/market.json`, `season_review.json` | `rules/career.json` |
+| `rules/market.json` | `rules/transfer_market.json` |
+| `rules/season_review.json` | `rules/career.json` |
 | `competitions/career.json` `first_season_foreign_clubs`; `european_cups.json` `first_season_pool` | `rules/europe.json` (`first_season_clubs`) |
 | `rules/presets.json` | view data (§10) |
 | `WORLD.ini` `base_world` | none (§9) |

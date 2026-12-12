@@ -72,7 +72,7 @@ The header has no branch points.
 | 4645-4653 | Career_RemovePlayerAndAddAsTrialist | what fills a computer club's slot after the career club buys its player | invented trialist (`Career_ConvertPlayerToTrialistFromName`) | an extra bought: no replacement. Else invented, or FROM SQUAD (`CpuRepl_AfterSale`) | same choice, but no extras (unsure) | COMPONENT | `CpuSaleReplacement`: Invented / FromSquad / None-for-extra. Default from settings.cpu_replacements. |
 | 4692-4696, 4708-4712 | pickRandomTeamRecordAvoidingTeam | same-country test for a generated replacement's donor club | own file | FileCountry (identity) | identity | DATA | `competitions/countries.json` `second_team_file`. |
 | 5194-5197, 5220-5223 | TrainingMatch_AdjustSelectedTeamRosterForTrialists | a B-team call-up (PF_LOAN) is not dropped as a surplus filler | n/a | kept | kept if call-ups | DATA | `competitions/bteams.json`. |
-| 5636-5650; called 5696-5697, 5722-5723 | offerRuleA in CreateRandomTransferOfferForPlayer | a club bids for your player only if he would be in its best 12 (fewer than 12 of its 16 priced above his price + 2) | no filter | filter | filter | DATA | `rules/market.json` `outgoing_offer_rank: {top_n: 12, price_margin: 2}` (transfer_market.c:5639-5640 OFFER_RULE_N, OFFER_RULE_MARGIN; 9697: absent). |
+| 5636-5650; called 5696-5697, 5722-5723 | offerRuleA in CreateRandomTransferOfferForPlayer | a club bids for your player only if he would be in its best 12 (fewer than 12 of its 16 priced above his price + 2) | no filter | filter | filter | DATA | `rules/transfer_market.json` `bids: {best: 12, margin: 2}` (transfer_market.c:5639-5640 OFFER_RULE_N, OFFER_RULE_MARGIN; 9697: absent). |
 
 ## src/job_offers.c
 | line(s) | function | what is decided | 9697 | 2627 | 8485 | class | mapping |
@@ -229,7 +229,7 @@ is called from teams.c:1337, outside this area.
   - `gate_saturates`: bool.
   - `financial_fair_play`: {limit_pct 40, fine_divisor 2, fine_round 1000}.
   - `uefa_prizes`: {scale_div 20, per-cup amounts (kEuros), value pillar (kValueEuros), market_first [8,35,14,20,13], replaces_season_start_bonus}. Only takes effect where a league phase exists (2627).
-- `rules/market.json`: `outgoing_offer_rank` {top_n 12, price_margin 2}. Absent in 9697.
+- `rules/transfer_market.json`: `bids` {best 12, margin 2}. Absent in 9697.
 - `rules/benches.json`: `divisions[]` and `titles[]` {named, et}. 2627 only (world_benches.c).
 - `rules/team_pools.json`: `pools[]` {country, roster file, count, areas}. 2627: 6 pools (world_data.c kWorld2627Pools).
 - `rules/nationals.json`: holder, points_for_win, cycles[] {wc_host, ec_host, wcq[8], ecq[8], direct[]}. 8485 only (kWorld8485Nationals).

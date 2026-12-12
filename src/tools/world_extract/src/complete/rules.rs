@@ -14,10 +14,10 @@ use openswos_team_json_resource::TeamJsonDocument;
 use openswos_world_package_resource::TEAMS_FOLDER;
 use openswos_world_rules_resource::league_splits::table;
 use openswos_world_rules_resource::{
-    Benches, Calendar, CompetitionClasses, CountryDetails, CupPrizes, Draws, EuropeanEnd, Finance,
-    FinanceSettings, Fixtures, GuestFile, LeagueSplits, MatchRules, NationalSeasons, RuleSettings,
-    Rules, RulesFile, Season, SeasonEnd, SecondFile, StoppageEra, Strings, TeamFiles, TodaysName,
-    TodaysNames,
+    Benches, BidRule, Calendar, CompetitionClasses, CountryDetails, CupPrizes, Draws, EuropeanEnd,
+    Finance, FinanceSettings, Fixtures, GuestFile, LeagueSplits, MatchRules, NationalSeasons,
+    RuleSettings, Rules, RulesFile, Season, SeasonEnd, SecondFile, StoppageEra, Strings, TeamFiles,
+    TodaysName, TodaysNames, TransferMarket,
 };
 use openswos_world_rules_resource::{
     CompetitionCycle, CupClubs, CycleGroup, DivisionBench, EuropeanKnockouts, KnockoutPlaces,
@@ -143,6 +143,15 @@ fn match_rules(first_year: u16) -> MatchRules {
         defaults: RULES_ON,
     }
 }
+
+/// A completed world's bids for the career club's players: the SWOS 96/97 Mod's (upstream
+/// src/transfer_market.c `offerRuleA`, every world but 96/97).
+const TRANSFER_MARKET: TransferMarket = TransferMarket {
+    bids: BidRule {
+        best: 12,
+        margin: 2,
+    },
+};
 
 /// World 2026-27's TV and commercial money a season, by the club's level, the top division's
 /// first (src/world_finance.c `kTvBase`).
@@ -468,6 +477,7 @@ pub(super) fn world(
             .map(|groups| CupClubs {
                 countries: groups.leagues,
             }),
+        transfer_market: Some(TRANSFER_MARKET),
     })
 }
 
@@ -1224,6 +1234,7 @@ mod tests {
             european_knockouts: None,
             national_competitions: None,
             cup_clubs: None,
+            transfer_market: None,
         }
     }
 
@@ -1333,6 +1344,11 @@ mod tests {
             "a career's today's"
         );
         assert_eq!(matches.defaults, RULES_ON);
+        assert_eq!(
+            rules.transfer_market,
+            Some(TRANSFER_MARKET),
+            "the Mod's bids"
+        );
         assert_eq!(rules.finance, Some(finance()), "the Mod's money");
         assert_eq!(
             rules.benches,

@@ -28,6 +28,7 @@
   "rules/season.json": "0f0d384644dfd3b0c3bb8502879df2ea844712f9da3a42e40e64115cbfcf1cbf",
   "rules/strings.json": "b14c8ad6126fa29594ad121b467e1f4688ac422950c7cfcf32cfcbc65e4dd8ab",
   "rules/team_files.json": "fec7e9934e82fa444279cc9425c48c20d682f0dcf02c51c66c92d3fe43b8d4f3",
+  "rules/transfer_market.json": "a947d571f97e8a92ca52b4b3f71c0377f57c435469107cde78d5cddec96f2479",
   "teams/AFRICA.json": "724ea2fcc4b58c47da4c6a7a3e74e32c143b7c8306d4fe37db9fa0313f8db576",
   "teams/ALBANIA.json": "9acf381257b86b69759526f72875c4221cbf83e92abfdb9f2b61d5d33acbcaad",
   "teams/ASIA.json": "11cfe1a8bb4162e7dd73e997ab0850eb21a29ead3c32750efc593ea32bd6e518",

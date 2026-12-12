@@ -42,9 +42,17 @@ use openswos_oracle::Oracle;
 use openswos_oracle::career::OfferCall;
 use openswos_oracle::rng::RandState;
 use openswos_rng::{Generator, Rng};
+use openswos_world_rules_resource::BidRule;
 use proptest::prelude::*;
 use std::path::PathBuf;
 use std::sync::OnceLock;
+
+/// The SWOS 96/97 Mod's bids, as upstream's other worlds play (`OFFER_RULE_N`,
+/// `OFFER_RULE_MARGIN`).
+const BIDS: BidRule = BidRule {
+    best: 12,
+    margin: 2,
+};
 
 /// The club's country and number, another country.
 const COUNTRY: u8 = 0x0A;
@@ -338,7 +346,7 @@ proptest! {
         let world = OfferWorld {
             params: &params,
             outside_league,
-            top_twelve: rule_a,
+            bids: rule_a.then_some(BIDS),
             rules: StatusRules { mode: 0, training, no_injuries_cards: false },
         };
         let (kind, place) = call;

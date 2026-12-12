@@ -325,7 +325,7 @@ pub fn next_match<F: TeamFiles + TeamExtras>(
     let offers = OfferWorld {
         params,
         outside_league: outside_of(world.world),
-        top_twelve: false,
+        bids: world.world.bid_rule(),
         rules,
     };
     let jobs = jobs_of(world);

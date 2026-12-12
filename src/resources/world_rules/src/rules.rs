@@ -29,6 +29,7 @@ use crate::strings::Strings;
 use crate::super_cups::SuperCups;
 use crate::team_files::TeamFiles;
 use crate::team_pools::TeamPools;
+use crate::transfer_market::TransferMarket;
 use crate::uefa_seeds::UefaSeeds;
 
 /// A file of `rules/` this crate reads.
@@ -88,11 +89,13 @@ pub enum RulesFileKind {
     NationalCompetitions,
     /// `cup_clubs.json`.
     CupClubs,
+    /// `transfer_market.json`.
+    TransferMarket,
 }
 
 impl RulesFileKind {
     /// Every kind, in the order the files are written.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Calendar,
         Self::CountryDetails,
         Self::TeamFiles,
@@ -120,6 +123,7 @@ impl RulesFileKind {
         Self::EuropeanKnockouts,
         Self::NationalCompetitions,
         Self::CupClubs,
+        Self::TransferMarket,
     ];
 
     /// Its file name in `rules/`.
@@ -153,6 +157,7 @@ impl RulesFileKind {
             Self::EuropeanKnockouts => EuropeanKnockouts::FILE_NAME,
             Self::NationalCompetitions => NationalCompetitions::FILE_NAME,
             Self::CupClubs => CupClubs::FILE_NAME,
+            Self::TransferMarket => TransferMarket::FILE_NAME,
         }
     }
 
@@ -230,6 +235,8 @@ pub struct Rules {
     pub national_competitions: Option<NationalCompetitions>,
     /// `cup_clubs.json` (optional: none, a country without groups plays its cups' lists).
     pub cup_clubs: Option<CupClubs>,
+    /// `transfer_market.json` (optional: none, the original's bids).
+    pub transfer_market: Option<TransferMarket>,
 }
 
 impl Rules {
@@ -299,6 +306,9 @@ impl Rules {
                 self.national_competitions = Some(read(bytes).map_err(error)?);
             }
             RulesFileKind::CupClubs => self.cup_clubs = Some(read(bytes).map_err(error)?),
+            RulesFileKind::TransferMarket => {
+                self.transfer_market = Some(read(bytes).map_err(error)?);
+            }
         }
         Ok(())
     }
@@ -342,6 +352,7 @@ impl Rules {
             RulesFileKind::EuropeanKnockouts => self.european_knockouts.as_ref().map(write),
             RulesFileKind::NationalCompetitions => self.national_competitions.as_ref().map(write),
             RulesFileKind::CupClubs => self.cup_clubs.as_ref().map(write),
+            RulesFileKind::TransferMarket => self.transfer_market.as_ref().map(write),
         }
     }
 }

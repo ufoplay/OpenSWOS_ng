@@ -794,6 +794,7 @@ mod tests {
             european_knockouts: None,
             national_competitions: None,
             cup_clubs: None,
+            transfer_market: None,
         };
         let picked = checked(|problems| pick(&rules, problems)).expect("picked");
         assert!(picked.fixtures.odd_tournament_groups);

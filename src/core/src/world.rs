@@ -41,7 +41,7 @@ use openswos_national_teams_json_resource::NationalTeams;
 use openswos_tmd_resource::TmdFileFormat;
 use openswos_world_package_resource::{BTeams, WorldPackage, WorldTag};
 use openswos_world_rules_resource::{
-    Benches, ContinentalCups, CopaQualifying, EuropeanKnockouts, Finance, FinanceSettings,
+    Benches, BidRule, ContinentalCups, CopaQualifying, EuropeanKnockouts, Finance, FinanceSettings,
     FirstSeasonFile, KNOCKOUT_CUPS, NationalCompetitions, NationalSeasons, RegionWeights,
     RuleSettings, SeasonEnd, SimulatedCups, StateChampionships, StateCountry, SuperCups,
     TieContest,
@@ -215,6 +215,8 @@ pub struct World {
     national_competitions: Option<NationalCompetitions>,
     /// The clubs its countries' cups draw from (`rules/cup_clubs.json`), in their order.
     cup_clubs: Vec<GroupLeague>,
+    /// Which players its clubs bid for (`rules/transfer_market.json`), none for the original's.
+    bid_rule: Option<BidRule>,
     /// Its national teams (`competitions/national_teams.json`), none for none.
     national_teams: Option<NationalTeams>,
     /// Its B teams and their countries' call-up rules (`competitions/bteams.json`), none for
@@ -606,6 +608,13 @@ impl World {
     #[must_use]
     pub fn finance(&self) -> Option<&Finance> {
         self.finance.as_ref()
+    }
+
+    /// Which of the career club's players its clubs bid for (`rules/transfer_market.json`;
+    /// upstream `offerRuleA`), none for none: whoever else a club has, as in the original.
+    #[must_use]
+    pub fn bid_rule(&self) -> Option<BidRule> {
+        self.bid_rule
     }
 
     /// The Mod's money's switches a new career starts with, each by its default
@@ -1226,6 +1235,7 @@ fn build(package: &WorldPackage, problems: &mut Problems) -> Option<World> {
             .as_ref()
             .map(|file| file.countries.clone())
             .unwrap_or_default(),
+        bid_rule: package.rules.transfer_market.map(|market| market.bids),
         national_teams: package
             .national_teams
             .as_ref()
@@ -1329,6 +1339,20 @@ mod tests {
         package.rules.benches = Some(benches.clone());
         let world = World::from_package(&package).expect("a valid world");
         assert_eq!(world.benches(), Some(&benches));
+    }
+
+    #[test]
+    fn a_world_s_bid_rule_is_its_package_s() {
+        let mut package = package();
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.bid_rule(), None, "the original's");
+        let bids = BidRule {
+            best: 12,
+            margin: 2,
+        };
+        package.rules.transfer_market = Some(rules_file::TransferMarket { bids });
+        let world = World::from_package(&package).expect("a valid world");
+        assert_eq!(world.bid_rule(), Some(bids));
     }
 
     #[test]

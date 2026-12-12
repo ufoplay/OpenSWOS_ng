@@ -36,6 +36,7 @@ an error.
 | `national_cups.json` | `cups[]`: each world cup's draw (upstream include/world_cups.h `WorldCup`): its record's `id` (`cups.json`), its `country` and `slot` (1 the national cup, 2 the league cup), its `clubs`, round 1's real `ties`, its `europe` place, the first season's `rounds`, each later round's `flips`, round 1's `order1` bracket places, the `quotas` (division, clubs, byes) from the second season, its rounds `numbered_from` a round. Optional: none, the cups' records as they are (M5 #9b7a) |
 | `league_phases.json` | `contests[]`: each contest played as a 36-club league phase (upstream src/league_phase.c, `ours_id`): its `competition` id and its `pots`, 4 or 6. Optional: none, no league phase (M5 #9b6b) |
 | `fixtures.json` | `odd_tournament_groups`: whether a tournament's groups may be odd-sized; `schedules[]`: each size's round robin, `{teams, rounds, pairs}` (one cycle's `[home, away]` pairs in playing order; `rounds`: every club at most once a match day, which a career league needs: upstream `FixtureRounds_Real`); `competition_schedules[]`: `{competitions, schedule}`, competitions that play their own (upstream `getCurrentFixtureTeamPtrs`: the European Championships') | not a world |
+| `transfer_market.json` | `bids`: a club bids for one of the career club's players only if fewer than `best` of its sixteen are priced above his price plus `margin` (upstream src/transfer_market.c `offerRuleA`; the SWOS 96/97 Mod's tools/sella.py, MIT) | the original's bids |
 
 ## Tests
 

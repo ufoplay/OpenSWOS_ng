@@ -20,6 +20,7 @@ use thiserror::Error;
 
 use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_rng::Rng;
+use openswos_world_rules_resource::BidRule;
 
 use super::market::transfer_list::{self, TransferListError};
 use super::market::{MarketError, remaining_pool_slots, remaining_swap_slots, remove_offer};
@@ -69,10 +70,6 @@ const MOST_PLAYERS: i16 = 30;
 /// The draws a pick of a player makes (`retries = 15`, one more).
 const PICK_DRAWS: u16 = 16;
 
-/// A club of rule A's bids for a player among its 12 best: fewer of its 16 priced above his price
-/// and 2 (`OFFER_RULE_N`, `OFFER_RULE_MARGIN`).
-const RULE_A: (usize, u32) = (12, 2);
-
 /// An offer's lives, by a draw of 16 (src/swos_data_bulk_imports.c `_offerLifespanTable`).
 const LIFESPANS: [u8; 16] = [1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 4, 5, 6];
 
@@ -118,15 +115,17 @@ const NONE: i16 = -1;
 
 /// What the offers take of the world: the career's params, whether a club is outside its
 /// country's league (`Team_IsOutsideLeague`: by its country and division, the world's leagues'
-/// divisions), whether its clubs bid for a player among their 12 best only (rule A, the SWOS
-/// 96/97 Mod's: a world's rule), the availability's rules (their mode the offers').
+/// divisions), which players its clubs bid for (the world's [`bid_rule`], none whoever else a
+/// club has), the availability's rules (their mode the offers').
+///
+/// [`bid_rule`]: crate::world::World::bid_rule
 pub struct OfferWorld<'a, F> {
     /// The career's params.
     pub params: &'a CareerParams,
     /// Whether a club of a country and a division is outside the country's league.
     pub outside_league: F,
-    /// Rule A.
-    pub top_twelve: bool,
+    /// Which players a club bids for.
+    pub bids: Option<BidRule>,
     /// The availability's rules.
     pub rules: StatusRules,
 }
@@ -320,7 +319,7 @@ pub fn create_offer<F: Fn(u8, u8) -> bool>(
             } else {
                 record[0] != country && eligible(record, price, (club, &world.outside_league))
             };
-            Ok((fits && rule_a(record, price, world.top_twelve)).then(|| at.to_le_bytes()[0]))
+            Ok((fits && among_its_best(record, price, world.bids)).then(|| at.to_le_bytes()[0]))
         })
         .filter_map(Result::transpose)
         .collect::<Result<_, OfferError>>()?;
@@ -516,19 +515,18 @@ fn domestic_eligible<F: Fn(u8, u8) -> bool>(
     (0..PLAYERS).any(|slot| u16::from(team.price(slot).cast_unsigned()) >= least)
 }
 
-/// Whether a club bids for a player of price `price` under rule A (`offerRuleA`): fewer than 12
-/// of its 16 priced above his price and 2; any where the world does not play it.
-fn rule_a(record: &[u8; RECORD_LEN], price: u8, on: bool) -> bool {
-    if !on {
+/// Whether a club bids for a player of price `price` under the world's rule (`offerRuleA`): fewer
+/// than `best` of its 16 priced above his price and `margin`; any player where the world has none.
+fn among_its_best(record: &[u8; RECORD_LEN], price: u8, rule: Option<BidRule>) -> bool {
+    let Some(BidRule { best, margin }) = rule else {
         return true;
-    }
-    let (best, margin) = RULE_A;
+    };
     let team = MatchTeam::selected(record);
-    let above = u32::from(price) + margin;
+    let above = u32::from(price) + u32::from(margin);
     (0..PLAYERS)
         .filter(|&slot| u32::from(team.price(slot).cast_unsigned()) > above)
         .count()
-        < best
+        < usize::from(best)
 }
 
 /// A second player of the club's an offer wants (`PickRandomEligibleExtraPlayerOrdinal`): of 16
@@ -724,12 +722,18 @@ mod tests {
         false
     }
 
-    /// The offers' world of `params`, no club outside its league, rule A `top_twelve`.
-    fn world(params: &CareerParams, top_twelve: bool) -> OfferWorld<'_, fn(u8, u8) -> bool> {
+    /// The SWOS 96/97 Mod's bids: for a player among a club's 12 best, by 2 above his price.
+    const BIDS: BidRule = BidRule {
+        best: 12,
+        margin: 2,
+    };
+
+    /// The offers' world of `params`, no club outside its league, its clubs bidding by `bids`.
+    fn world(params: &CareerParams, bids: Option<BidRule>) -> OfferWorld<'_, fn(u8, u8) -> bool> {
         OfferWorld {
             params,
             outside_league: inside,
-            top_twelve,
+            bids,
             rules: StatusRules {
                 mode: 0,
                 training: false,
@@ -766,18 +770,18 @@ mod tests {
     }
 
     #[test]
-    fn rule_a_keeps_a_player_among_the_twelve_best() {
+    fn a_club_bids_by_the_rule_for_a_player_among_its_best() {
         let mut team = MatchTeam::selected(&team(20));
         for slot in 0..11 {
             team.set_price(slot, 30);
         }
         let record: [u8; RECORD_LEN] = team.image().try_into().expect("a record");
-        assert!(rule_a(&record, 20, true));
+        assert!(among_its_best(&record, 20, Some(BIDS)));
         let mut team = MatchTeam::selected(&record);
         team.set_price(11, 30);
         let record: [u8; RECORD_LEN] = team.image().try_into().expect("a record");
-        assert!(!rule_a(&record, 20, true));
-        assert!(rule_a(&record, 20, false));
+        assert!(!among_its_best(&record, 20, Some(BIDS)));
+        assert!(among_its_best(&record, 20, None));
     }
 
     #[test]
@@ -787,7 +791,7 @@ mod tests {
         let params = CareerParams::default();
         // A draw of 128: past the foreign bids' 8, the home's; its share 102 percent.
         assert_eq!(
-            create_offer(&mut state, &world(&params, false), 5, &mut fixed(0x80)),
+            create_offer(&mut state, &world(&params, None), 5, &mut fixed(0x80)),
             Ok(true)
         );
         assert_eq!(state.scalars.num_offers, 1);
@@ -800,7 +804,7 @@ mod tests {
         assert_eq!(has_unseen_offer(&state), Ok(true));
         // The same again: none twice for a player.
         assert_eq!(
-            create_offer(&mut state, &world(&params, false), 5, &mut fixed(0x80)),
+            create_offer(&mut state, &world(&params, None), 5, &mut fixed(0x80)),
             Ok(false)
         );
     }
@@ -814,20 +818,20 @@ mod tests {
         club.set_cards_injuries(5, 1);
         hurt.set_club(&club).expect("the club set");
         assert_eq!(
-            create_offer(&mut hurt, &world(&params, false), 5, &mut fixed(0x80)),
+            create_offer(&mut hurt, &world(&params, None), 5, &mut fixed(0x80)),
             Ok(false)
         );
         let mut none = career();
         none.teams.selected = vec![team(40)];
         assert_eq!(
-            create_offer(&mut none, &world(&params, false), 5, &mut fixed(0x80)),
+            create_offer(&mut none, &world(&params, None), 5, &mut fixed(0x80)),
             Ok(false)
         );
         let mut full = career();
         full.teams.selected = vec![team(5)];
         full.scalars.career_num_players = 32;
         assert_eq!(
-            create_offer(&mut full, &world(&params, false), 5, &mut fixed(0x80)),
+            create_offer(&mut full, &world(&params, None), 5, &mut fixed(0x80)),
             Ok(false)
         );
         assert_eq!(full.scalars.num_offers, 0);
@@ -844,20 +848,20 @@ mod tests {
         state.markets.transfer_offers[1][PRIMARY_AT] = 9;
         let params = CareerParams::default();
         // The draws all 255: no new offer.
-        update_offers(&mut state, &world(&params, false), &mut fixed(u8::MAX)).expect("updated");
+        update_offers(&mut state, &world(&params, None), &mut fixed(u8::MAX)).expect("updated");
         assert_eq!(state.scalars.num_offers, 1);
         assert_eq!(state.markets.transfer_offers[0][PRIMARY_AT], 9);
         assert_eq!(state.markets.transfer_offers[0][LIFESPAN_AT], 2);
         let mut weeks = state.clone();
         weeks.scalars.offer_expiry_iterations_remaining = 2;
-        count_down(&mut weeks, &world(&params, false), &mut fixed(u8::MAX)).expect("counted");
+        count_down(&mut weeks, &world(&params, None), &mut fixed(u8::MAX)).expect("counted");
         assert_eq!(weeks.scalars.offer_expiry_iterations_remaining, 0);
         assert_eq!(weeks.scalars.num_offers, 0);
         let mut national = state.clone();
         national.scalars.is_national_selector = 1;
         national.scalars.offer_expiry_iterations_remaining = 2;
         let before = national.clone();
-        count_down(&mut national, &world(&params, false), &mut fixed(u8::MAX)).expect("none");
+        count_down(&mut national, &world(&params, None), &mut fixed(u8::MAX)).expect("none");
         assert_eq!(national, before);
     }
 
@@ -867,7 +871,7 @@ mod tests {
         state.scalars.num_offers = 5;
         let before = state.clone();
         let params = CareerParams::default();
-        generate_offers(&mut state, &world(&params, false), &mut fixed(0)).expect("none");
+        generate_offers(&mut state, &world(&params, None), &mut fixed(0)).expect("none");
         assert_eq!(state.scalars.num_offers, before.scalars.num_offers);
         state.scalars.num_offers = 6;
         assert_eq!(has_unseen_offer(&state), Err(OfferError::Offers(6)));
@@ -889,7 +893,7 @@ mod tests {
         assert!(!domestic_eligible(
             &record,
             6,
-            (CLUB, &world(&params, false))
+            (CLUB, &world(&params, None))
         ));
         params = CareerParams::of(Some(
             &<openswos_career_params_json_resource::CareerParamsJsonFormat as openswos_common::Importer>::import(
@@ -898,15 +902,11 @@ mod tests {
             .expect("params"),
         ));
         // Half of 6: 3, held; of 7: 4, not.
-        assert!(domestic_eligible(
-            &record,
-            6,
-            (CLUB, &world(&params, false))
-        ));
+        assert!(domestic_eligible(&record, 6, (CLUB, &world(&params, None))));
         assert!(!domestic_eligible(
             &record,
             7,
-            (CLUB, &world(&params, false))
+            (CLUB, &world(&params, None))
         ));
     }
 
@@ -920,7 +920,7 @@ mod tests {
         state.markets.transfer_offers[0][SECOND_AT] = 5;
         let params = CareerParams::default();
         assert_eq!(
-            create_offer(&mut state, &world(&params, false), 5, &mut fixed(0x80)),
+            create_offer(&mut state, &world(&params, None), 5, &mut fixed(0x80)),
             Ok(false)
         );
     }
