@@ -513,7 +513,7 @@ pub fn play_game_state_whistle_sample(state: &mut MatchState, rules: &MatchRules
     if rules.training {
         return;
     }
-    let penalty = GameState::of_word(state.flow.game_state) == Some(GameState::Penalty);
+    let penalty = state.game_state() == Some(GameState::Penalty);
     if !(penalty && state.crowd.sfx_queue_write_idx != 0) {
         play_penalty_sample(state, rules);
     }

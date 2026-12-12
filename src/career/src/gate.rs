@@ -325,7 +325,7 @@ fn league_gate(
     if others == 0 {
         return Err(GateError::Teams(teams));
     }
-    let percent = low_word((below * 100).cast_unsigned() / others);
+    let percent = low_word((below * PERCENT.cast_signed()).cast_unsigned() / others);
     let range = i32::from(top - bottom);
     let part = low_word((i32::from(percent) * range).cast_unsigned() / PERCENT);
     let index = low_half(i32::from(bottom) + i32::from(part.cast_signed()));
@@ -335,7 +335,7 @@ fn league_gate(
     let price = average_price(&club).max(1);
     let ratio = low_word(product / u32::from(price));
     let factor = i32::from(low_word(factor).cast_signed());
-    let gate = low_half(factor * i32::from(ratio.cast_signed()) / 100);
+    let gate = low_half(factor * i32::from(ratio.cast_signed()) / PERCENT.cast_signed());
     Ok((index.cast_unsigned(), gate))
 }
 

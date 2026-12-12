@@ -7,7 +7,7 @@ use openswos_hil_resource::TeamGame;
 use openswos_math::{PERCENT, low_word, shift_left_16};
 
 use super::super::ball_physics::{player_record, reset_both_team_spin_timers};
-use super::super::game_types::{GameState, PlayState, PlayerState};
+use super::super::game_types::{GameState, PlayerState};
 use super::super::portable::{Pointer, ShotChance, TeamSide};
 use super::super::random::rand;
 use super::super::rules::MatchRules;
@@ -215,9 +215,9 @@ fn by_direction(table: BallDestTable, direction: i16) -> Result<(i16, i16), Poss
 
 /// Whether play is stopped for a throw-in.
 fn throw_in(state: &MatchState) -> bool {
-    PlayState::of_word(state.flow.game_state_pl) != Some(PlayState::InProgress)
+    !state.in_play()
         && matches!(
-            GameState::of_word(state.flow.game_state),
+            state.game_state(),
             Some(
                 GameState::ThrowInForwardRight
                     | GameState::ThrowInCenterRight
@@ -247,7 +247,7 @@ pub fn do_pass(
     let direction = state.sprites[player].direction;
     let found = closest_non_controlled_in_direction(state, direction.cast_unsigned(), team)?;
     state.teams.info_mut(team).controlled_pl_direction = direction;
-    let in_play = PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress);
+    let in_play = state.in_play();
     let to_team_mate = found.is_some();
     match found {
         None => {
@@ -536,7 +536,7 @@ pub fn update_player_speed(
     player: SpriteId,
     team: TeamSide,
 ) -> Result<(), PossessionError> {
-    let in_play = PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress);
+    let in_play = state.in_play();
     let sprite = &state.sprites[player];
     let held = state.teams.info(team);
     if PlayerState::try_from(sprite.player_state) != Ok(PlayerState::Normal)
@@ -594,20 +594,22 @@ pub fn update_player_speed(
     }
     if !in_play {
         let stoppage = state.flow.stoppage_timer_total.cast_signed();
-        match GameState::of_word(state.flow.game_state) {
-            Some(GameState::FirstHalfEnded | GameState::GameEnded) => {
-                speed = speed
-                    .wrapping_sub(stoppage.wrapping_mul(HALF_END_SLOWING))
-                    .max(0);
-            }
-            Some(GameState::GoingToHalftime | GameState::PlayersGoingToShower) => {
-                let factor = stoppage.wrapping_mul(WALK_OFF_SLOWING);
-                let factor = factor.min(HUNDRED.cast_signed()).cast_unsigned();
-                let scaled = u32::from(speed.cast_unsigned()) * u32::from(factor) / PERCENT;
-                let [low, high, ..] = scaled.to_le_bytes();
-                speed = i16::from_le_bytes([low, high]);
-            }
-            _ => {}
+        let game_state = state.game_state();
+        if matches!(
+            game_state,
+            Some(GameState::FirstHalfEnded | GameState::GameEnded)
+        ) {
+            speed = speed
+                .wrapping_sub(stoppage.wrapping_mul(HALF_END_SLOWING))
+                .max(0);
+        } else if matches!(
+            game_state,
+            Some(GameState::GoingToHalftime | GameState::PlayersGoingToShower)
+        ) {
+            let factor = stoppage.wrapping_mul(WALK_OFF_SLOWING);
+            let factor = factor.min(HUNDRED.cast_signed()).cast_unsigned();
+            let scaled = u32::from(speed.cast_unsigned()) * u32::from(factor) / PERCENT;
+            speed = low_word(scaled).cast_signed();
         }
     }
     let sprite = &mut state.sprites[player];
@@ -642,6 +644,7 @@ mod tests {
     use openswos_math::Fixed;
 
     use super::*;
+    use crate::game_types::PlayState;
     use crate::portable::SpritesTableSlot;
     use crate::sprites::TEAM_PLAYERS;
 

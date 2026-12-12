@@ -165,9 +165,11 @@ impl PlayoffState {
             .this_seasons(read, false)
             .then(|| self.spec_in(read.leagues))
             .flatten();
-        let stage = spec.and_then(|spec| match kind_and_stage(spec) {
-            (Some(PlayOffKind::Stage), Some(byte)) => Some(byte & STAGE_MASK),
-            _ => None,
+        let stage = spec.and_then(|spec| {
+            let (kind, stage) = kind_and_stage(spec);
+            stage
+                .filter(|_| kind == Some(PlayOffKind::Stage))
+                .map(|byte| byte & STAGE_MASK)
         });
         let mut wins = 0;
         for (index, title) in read.titles.iter().enumerate().take(STAGES) {

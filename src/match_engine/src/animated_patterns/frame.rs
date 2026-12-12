@@ -9,7 +9,7 @@
 use thiserror::Error;
 
 use super::super::camera::sim_draw_camera_x;
-use super::super::game_types::{GameState, PlayState};
+use super::super::game_types::GameState;
 use super::super::portable::{Pointer, TeamSide, TileSlot};
 use super::super::random::rand;
 use super::super::rules::MatchRules;
@@ -208,13 +208,14 @@ fn mood(state: &mut MatchState, rules: &MatchRules) -> Result<Option<u16>, Patte
         animation.show_fans_counter -= 1;
     }
     animation.other_team_scored = 0;
+    let counter = animation.patterns_goal_counter;
     if animation.show_fans_counter != 0 {
         return Ok(Some(HASNT_STARTED));
     }
-    if PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress) {
+    if state.in_play() {
         return Ok(Some(IN_PROGRESS));
     }
-    if GameState::of_word(state.flow.game_state) == Some(GameState::KeeperHoldsBall) {
+    if state.game_state() == Some(GameState::KeeperHoldsBall) {
         // Faithful to the original: the restart's team's controlled player is read, then
         // ignored.
         if state.ball.last_team_played_before_break == Pointer::Sentinel {
@@ -222,7 +223,6 @@ fn mood(state: &mut MatchState, rules: &MatchRules) -> Result<Option<u16>, Patte
         }
         return Ok(Some(IN_PROGRESS));
     }
-    let counter = animation.patterns_goal_counter;
     if counter == 0 {
         return Ok(Some(BALL_OUT_OF_PLAY));
     }
@@ -363,6 +363,7 @@ fn fill(
 mod tests {
     use super::super::super::state::ANIMATED_PATTERNS_LEN;
     use super::*;
+    use crate::game_types::PlayState;
     use openswos_math::Fixed;
 
     /// A drawn entry the bottom stand's fan 84 makes: the pitch's first row past its last.

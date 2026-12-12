@@ -8,7 +8,7 @@
 //! `_teamSkillCurrent` (the view's).
 
 use super::status::place_slot;
-use openswos_common::Position;
+use openswos_common::{Nibble, Position};
 use openswos_math::low_word;
 use openswos_tac_resource::{BALL_AREA_COLUMNS, PlayerSpots, TeamTactics};
 use openswos_team_resource::layout::status_bits;
@@ -156,10 +156,10 @@ fn spot(spots: &PlayerSpots, area: usize) -> u8 {
 
 /// The ball area of spot `spot` (upstream `_quadrantCoordinatesToBallQuadrant`).
 fn spot_area(spot: u8) -> Result<usize, SimError> {
-    let [row, column] = [spot >> NIBBLE_BITS, spot & 0xF];
+    let (row, column) = Nibble::split(spot);
     SPOT_AREAS
-        .get(usize::from(row))
-        .map(|row| usize::from(row[usize::from(column)]))
+        .get(usize::from(row.value()))
+        .map(|row| usize::from(row[usize::from(column.value())]))
         .ok_or(SimError::SpotPastPitch(spot))
 }
 

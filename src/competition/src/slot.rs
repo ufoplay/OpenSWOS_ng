@@ -107,7 +107,7 @@ impl SlotBuffer {
                 image[..CUP_BYTES].copy_from_slice(&self.image[..CUP_BYTES]);
                 *competition = RunningCompetition::from_image(&image);
             }
-            _ => {
+            Some(CompetitionType::Tournament) | None => {
                 *tournament = self.tournament();
                 *competition = self.stage();
             }
@@ -124,7 +124,7 @@ impl SlotBuffer {
             Some(CompetitionType::Cup) => {
                 self.image[..CUP_BYTES].copy_from_slice(&competition.image()[..CUP_BYTES]);
             }
-            _ => {
+            Some(CompetitionType::Tournament) | None => {
                 self.image[..STATE_LEN].copy_from_slice(tournament.image());
                 self.image[STATE_LEN..].copy_from_slice(competition.image());
             }

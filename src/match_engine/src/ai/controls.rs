@@ -10,7 +10,7 @@
 use openswos_game_style::{GameStyle, Release};
 use openswos_math::{Point, calculate_delta};
 
-use super::super::game_types::{GameState, PlayState};
+use super::super::game_types::GameState;
 use super::super::portable::{Pointer, TeamSide};
 use super::super::random::rand;
 use super::super::rules::MatchRules;
@@ -382,7 +382,7 @@ pub fn set_controls_direction(
         return Ok(());
     }
     let aim = aim(state, style, team, player);
-    if PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress) {
+    if state.in_play() {
         in_play(state, style, aim)
     } else {
         out_of_play(state, style, rules, aim)
@@ -1075,6 +1075,7 @@ mod tests {
     use openswos_math::Fixed;
 
     use super::*;
+    use crate::game_types::PlayState;
     use crate::game_types::PlayerState;
     use crate::portable::SpritesTableSlot;
     use crate::sprites::TEAM_PLAYERS;

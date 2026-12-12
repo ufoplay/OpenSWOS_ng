@@ -446,7 +446,7 @@ mod tests {
     }
 
     fn game_state(state: &MatchState) -> Option<GameState> {
-        GameState::of_word(state.flow.game_state)
+        state.game_state()
     }
 
     #[test]

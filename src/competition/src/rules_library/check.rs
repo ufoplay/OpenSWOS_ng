@@ -11,7 +11,9 @@
 use super::league::League;
 use super::table::{CLUBS, DIVISIONS};
 use crate::rules_library::codes::{EntrantSource, PlayOffKind};
-use crate::rules_library::layout::{BEST_LOSER, ENTRANT, GROUP, HEADER, LOW_BITS, MEMBER_INDEX};
+use crate::rules_library::layout::{
+    BEST_LOSER, ENTRANT, GROUP, HEADER, LEVEL_AT, LOW_BITS, MEMBER_INDEX, PAIRING_AT, TABLE_AT,
+};
 
 /// A play-off's entrants at most (gplay.c `GN`).
 const ENTRANTS: usize = 64;
@@ -124,20 +126,21 @@ pub fn spec_check(spec: &[u8], divisions: i32) -> Result<(), CheckError> {
         if spec[at] == 0 {
             return Ok(());
         }
-        if len - at < HEADER {
+        let Some(&[kind, entrants, rounds, matches, loser_division, _]) =
+            spec[at..].first_chunk::<HEADER>()
+        else {
             return Err(fault(CheckCode::Truncated, index, at, "play-off header"));
-        }
-        let header = &spec[at..at + HEADER];
-        let (kind, entrants, rounds) = (header[0], usize::from(header[1]), header[2]);
+        };
+        let entrants = usize::from(entrants);
         if !KINDS.contains(&kind) {
             return Err(fault(CheckCode::Value, index, at, "kind"));
         }
         if PlayOffKind::from(kind) == PlayOffKind::Promedio {
             if entrants != 0
                 || rounds != 0
-                || header[3] == 0
-                || header[4] == 0
-                || usize::from(header[4]) >= divisions
+                || matches == 0
+                || loser_division == 0
+                || usize::from(loser_division) >= divisions
             {
                 return Err(fault(
                     CheckCode::Value,
@@ -164,16 +167,15 @@ pub fn spec_check(spec: &[u8], divisions: i32) -> Result<(), CheckError> {
         if len - at < ENTRANT * entrants {
             return Err(fault(CheckCode::Truncated, index, at, "entrants"));
         }
-        for _ in 0..entrants {
-            let entrant = &spec[at..at + ENTRANT];
-            let kind = entrant[0];
+        let (listed, _) = spec[at..at + ENTRANT * entrants].as_chunks::<ENTRANT>();
+        for &[kind, division, place, table] in listed {
             if kind > ENTRANT_TYPES {
                 return Err(fault(CheckCode::Value, index, at, "entrant type"));
             }
-            if DIVISION_TYPES.contains(&kind) && usize::from(entrant[1]) >= divisions {
+            if DIVISION_TYPES.contains(&kind) && usize::from(division) >= divisions {
                 return Err(fault(CheckCode::Index, index, at + 1, "entrant division"));
             }
-            if EntrantSource::from(kind) == EntrantSource::Place && entrant[2] < 1 {
+            if EntrantSource::from(kind) == EntrantSource::Place && place < 1 {
                 return Err(fault(
                     CheckCode::Index,
                     index,
@@ -181,7 +183,6 @@ pub fn spec_check(spec: &[u8], divisions: i32) -> Result<(), CheckError> {
                     "entrant place (from 1)",
                 ));
             }
-            let table = entrant[3];
             if EntrantSource::from(kind) == EntrantSource::StagePlace
                 && !(table < KEPT_TABLES
                     || (FIRST_STAGE_TABLE..FIRST_STAGE_TABLE + STAGE_TABLES).contains(&table))
@@ -189,7 +190,7 @@ pub fn spec_check(spec: &[u8], divisions: i32) -> Result<(), CheckError> {
                 return Err(fault(
                     CheckCode::Index,
                     index,
-                    at + 3,
+                    at + TABLE_AT,
                     "entrant stage table",
                 ));
             }
@@ -197,12 +198,11 @@ pub fn spec_check(spec: &[u8], divisions: i32) -> Result<(), CheckError> {
         }
         let (mut placings, mut ties_so_far) = (0usize, 0usize);
         for round in 0..rounds {
-            if len - at < HEADER {
+            let Some(&[ties, legs, host, level, pairing, _]) = spec[at..].first_chunk::<HEADER>()
+            else {
                 return Err(fault(CheckCode::Truncated, index, at, "round header"));
-            }
-            let header = &spec[at..at + HEADER];
-            let (ties, legs) = (usize::from(header[0]), header[1]);
-            let (host, level) = (header[2] & LOW_BITS, header[3]);
+            };
+            let (ties, host) = (usize::from(ties), host & LOW_BITS);
             let group = legs & GROUP != 0;
             let members = if group { ties } else { 2 * ties };
             if if group { ties > CLUBS } else { ties > ENTRANTS } {
@@ -229,13 +229,13 @@ pub fn spec_check(spec: &[u8], divisions: i32) -> Result<(), CheckError> {
                 return Err(fault(CheckCode::Value, index, at + 2, "host"));
             }
             if level > LEVELS {
-                return Err(fault(CheckCode::Value, index, at + 3, "level"));
+                return Err(fault(CheckCode::Value, index, at + LEVEL_AT, "level"));
             }
-            if !group && usize::from(header[4] & LOW_BITS) > 2 * ties {
+            if !group && usize::from(pairing & LOW_BITS) > 2 * ties {
                 return Err(fault(
                     CheckCode::Count,
                     index,
-                    at + 4,
+                    at + PAIRING_AT,
                     "pairing (at most the round's clubs)",
                 ));
             }
@@ -283,6 +283,9 @@ pub fn spec_check(spec: &[u8], divisions: i32) -> Result<(), CheckError> {
     unreachable!("the play-offs end in a 0 or a fault")
 }
 
+/// The groups a lower tier of fixed tiers has (upstream `serie_c`'s 2 to 4).
+const LOWER_GROUPS: std::ops::RangeInclusive<u8> = 2..=4;
+
 /// A league's rules checked (upstream `sr_league_check`): at most 16 divisions; its fixed
 /// tiers' 2 to 4 groups and its upper tier within its divisions; its spec, when it has one, of
 /// some bytes and sound ([`spec_check`]).
@@ -296,8 +299,7 @@ pub fn league_check(league: &League) -> Result<(), CheckError> {
         return Err(fault(CheckCode::Count, None, 0, "divisions (at most 16)"));
     }
     if let Some(tiers) = league.fixed_tiers
-        && (tiers.lower_groups < 2
-            || tiers.lower_groups > 4
+        && (!LOWER_GROUPS.contains(&tiers.lower_groups)
             || u16::from(tiers.lower_first) + u16::from(tiers.lower_groups) > u16::from(divisions)
             || tiers.upper >= divisions)
     {

@@ -9,6 +9,7 @@
 use super::{BEST_LOSER, ENTRANT, GROUP, HEADER, LOW_BITS, PAIR, SUPERCUP, WINNERS_OF};
 use crate::round_rules::{EXTRA_TIME, ONE_MATCH_EXTRA_TIME, ONE_MATCH_PENALTIES, TWO_LEGS};
 use crate::rules_library::codes::{EntrantSource, PlayOffKind, TieLegs, TieLevel};
+use crate::rules_library::layout::{LEGS_AT, LEVEL_AT};
 use crate::rules_library::league::League;
 use crate::rules_library::table::RulesError;
 
@@ -255,7 +256,7 @@ pub fn group_shape_of(spec: &[u8]) -> Result<Option<GroupShape>, RulesError> {
     let mut stages: Vec<KnockoutStage> = Vec::with_capacity(STAGES);
     let mut qualified = 0u8;
     while round < rounds {
-        let legs = byte(spec, at + 1)?;
+        let legs = byte(spec, at + LEGS_AT)?;
         let legs = match TieLegs::from(legs) {
             TieLegs::One => StageLegs::One,
             TieLegs::Two => StageLegs::Two,
@@ -269,7 +270,7 @@ pub fn group_shape_of(spec: &[u8]) -> Result<Option<GroupShape>, RulesError> {
             // Faithful to the original: a byte, wrapping.
             qualified = ties.wrapping_mul(TIE_CLUBS);
         }
-        let level = match TieLevel::from(byte(spec, at + 3)?) {
+        let level = match TieLevel::from(byte(spec, at + LEVEL_AT)?) {
             TieLevel::Penalties => StageLevel::Penalties,
             TieLevel::ExtraTimePenalties => StageLevel::ExtraTimePenalties,
             TieLevel::ExtraTimeBetter => StageLevel::ExtraTimeBetter,

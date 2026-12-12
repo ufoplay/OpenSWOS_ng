@@ -19,6 +19,15 @@ pub(crate) const ENTRANT: usize = 4;
 /// A round's byte of its legs.
 pub(crate) const LEGS_AT: usize = 1;
 
+/// A round's byte of its level tie's rule.
+pub(crate) const LEVEL_AT: usize = 3;
+
+/// A round's byte of its pairing.
+pub(crate) const PAIRING_AT: usize = 4;
+
+/// An entrant's byte of its stage's table.
+pub(crate) const TABLE_AT: usize = 3;
+
 /// The host's bits of a round's host byte (bit 7 another flag).
 pub(crate) const HOST_MASK: u8 = 0x7F;
 

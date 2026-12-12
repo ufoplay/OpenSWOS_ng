@@ -7,7 +7,7 @@
 //! module).
 
 use super::play::{Club, Play};
-use super::{DRAWN_POT, ENTRANT, GROUP, GroupFigures, HEADER, PAIR};
+use super::{DRAWN_POT, ENTRANT, FLAGS_AT, GROUP, GroupFigures, HEADER, PAIR};
 use openswos_math::PERCENT;
 
 /// The odds in 100 of a group match drawn.
@@ -127,7 +127,7 @@ impl Play<'_, '_> {
     pub(super) fn pot_permutation(&mut self, spec: &[u8]) -> Vec<usize> {
         let entrants = usize::from(spec[1]);
         let mut order: Vec<usize> = (0..entrants).collect();
-        if spec[5] & DRAWN_POT == 0 {
+        if spec[FLAGS_AT] & DRAWN_POT == 0 {
             return order;
         }
         let mut heads = 0;

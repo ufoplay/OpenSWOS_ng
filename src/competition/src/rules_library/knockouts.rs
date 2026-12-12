@@ -57,6 +57,9 @@ const TITLES: usize = 3;
 /// A tie's clubs; a knockout round's member bytes are as many per tie.
 const PAIR: usize = 2;
 
+/// A play-off's header's byte of its flags.
+const FLAGS_AT: usize = 5;
+
 /// A play-off's flag of the drawn pot.
 const DRAWN_POT: u8 = 8;
 

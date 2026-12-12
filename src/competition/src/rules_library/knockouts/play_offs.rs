@@ -698,7 +698,24 @@ impl Play<'_, '_> {
                     self.move_entrant(club, to(club, club == winner) - tier(club))?;
                 }
             }
-            _ => {}
+            // Nothing decided it, or the season end plays none of its kind.
+            (
+                PlayOffKind::Title
+                | PlayOffKind::Continental
+                | PlayOffKind::Promotion
+                | PlayOffKind::PlayOut,
+                _,
+                None,
+            )
+            | (
+                PlayOffKind::None
+                | PlayOffKind::Placement
+                | PlayOffKind::Promedio
+                | PlayOffKind::Stage
+                | PlayOffKind::Other(_),
+                _,
+                _,
+            ) => {}
         }
         Ok(None)
     }

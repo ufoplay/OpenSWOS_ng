@@ -314,7 +314,7 @@ pub fn show_result(
         }
     }
     if matches!(
-        GameState::of_word(state.flow.game_state),
+        state.game_state(),
         Some(GameState::ResultOnHalftime | GameState::ResultAfterTheGame)
     ) {
         state.flow.stats_timer = STATISTICS_AFTER;
@@ -331,7 +331,7 @@ pub fn show_result(
 /// wider than two), the names, the goals' digits (the tens when there are), the dash, the rows
 /// of scorers listed (none in a shoot-out).
 fn show_panel(state: &mut MatchState, rules: &MatchRules) -> Result<(), DisplayError> {
-    let game_state = GameState::of_word(state.flow.game_state);
+    let game_state = state.game_state();
     let sprites = &mut state.sprites;
     if game_state == Some(GameState::ResultOnHalftime) {
         sprites[SpriteId::ResultOnHalftime].visible = 1;

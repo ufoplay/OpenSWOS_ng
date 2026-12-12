@@ -252,7 +252,7 @@ fn drift(direction: i16) -> Result<(i32, i32), CameraError> {
 /// controlled player's, else the camera's own direction's, else none.
 fn heading(state: &MatchState) -> Result<(i32, i32), CameraError> {
     let ball = &state.sprites[SpriteId::Ball];
-    if PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress) {
+    if state.in_play() {
         return Ok((ball.delta_x.raw(), ball.delta_y.raw()));
     }
     let player = match state.ball.last_team_played_before_break {

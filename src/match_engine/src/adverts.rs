@@ -9,7 +9,7 @@
 
 use super::camera::{render_camera_x, sim_draw_camera_x};
 use super::display::{DisplayError, init_display_sprites};
-use super::game_types::{GameState, PlayState};
+use super::game_types::GameState;
 use super::random::rand;
 use super::rules::MatchRules;
 use super::sprites::SpriteId;
@@ -154,12 +154,12 @@ pub fn manage_advertisements(
     if rules.training {
         return Ok(());
     }
-    let in_play = PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress);
+    let in_play = state.in_play();
     if in_play || state.camera.camera_y.whole() > ADVERTS_IN_SIGHT {
         state.adverts.advert_index = 0;
         return clear(state);
     }
-    let game = GameState::of_word(state.flow.game_state);
+    let game = state.game_state();
     if state.camera.goal_camera_mode != 0
         || state.adverts.advert_index.cast_signed() < 0
         || matches!(
@@ -303,6 +303,7 @@ pub fn spin_big_s_sprite(state: &mut MatchState, rules: &MatchRules) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game_types::PlayState;
     use openswos_math::Fixed;
 
     #[test]

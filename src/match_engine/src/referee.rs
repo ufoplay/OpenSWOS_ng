@@ -8,7 +8,7 @@ use openswos_math::{Point, calculate_delta};
 use thiserror::Error;
 
 use super::display::{DisplayError, init_display_sprites};
-use super::game_types::{PlayState, PlayerState};
+use super::game_types::PlayerState;
 use super::hud::shirt_number_sprite;
 use super::ids::AnimTable;
 use super::player_anim::{AnimError, step_axis, word};
@@ -322,7 +322,7 @@ pub fn update_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(
         return Ok(());
     }
     if state.sprites[SpriteId::Referee].on_screen == 0 {
-        if PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress) {
+        if state.in_play() {
             let referee = &mut state.sprites[SpriteId::Referee];
             let (dest_x, dest_y) = (referee.dest_x, referee.dest_y);
             step_axis(&mut referee.x, &mut referee.delta_x, dest_x);

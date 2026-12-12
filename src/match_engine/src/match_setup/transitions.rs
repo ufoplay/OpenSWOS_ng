@@ -142,7 +142,7 @@ pub fn init_players_before_entering_pitch(
 ) -> Result<(), TransitionError> {
     remove_referee(state)?;
     let up = state.flow.team_playing_up;
-    let starting = GameState::of_word(state.flow.game_state) == Some(GameState::StartingGame);
+    let starting = state.game_state() == Some(GameState::StartingGame);
     let order = [team_players(up == 1), team_players(up == 2)].concat();
     for (&player, &(x, y)) in order.iter().zip(&STARTING_PLACES) {
         let jitter = (rand(state, rules) & STARTING_JITTER).cast_signed();

@@ -85,7 +85,10 @@ const WALK_OUT_GOALS: u16 = 5;
 /// A highlights' scene number of none chosen (`_hilSceneNumber`'s -1).
 const NO_SCENE: u16 = 0xFFFF;
 
-/// A walk-out's goal's draw over which it is an own goal (`248`).
+/// A walk-out's goal's draw's byte (`& 0xFF`).
+const DRAW_BYTE: u16 = 0xFF;
+
+/// The draw from which it is an own goal (`248`).
 const OWN_GOAL_DRAW: u16 = 248;
 
 /// A draw's bits a scorer's weights take (`0x7F`).
@@ -215,7 +218,7 @@ pub fn main_keys_check(
     }
     // Faithful to the original: the highlights' playback's flag (`_normalReplayRunning`) is
     // the view's, never on in a match.
-    let game_state = GameState::of_word(state.flow.game_state);
+    let game_state = state.game_state();
     match key {
         REPLAY => {
             if state.flow.fade_state == 0
@@ -341,7 +344,7 @@ fn escape(
     state.unregistered.overlay_active = 0;
     if state.flow.game_state_pl != PlayState::InProgress.word()
         && matches!(
-            GameState::of_word(state.flow.game_state),
+            state.game_state(),
             Some(GameState::PlayersGoingToShower | GameState::ResultAfterTheGame)
         )
     {
@@ -419,7 +422,7 @@ fn assign_fake_goals_to_scorers(
     for _ in 0..goals.max(0) {
         let draw = rand2(state, rules);
         let record = state.teams.in_game_mut(team);
-        if draw & 0xFF >= OWN_GOAL_DRAW {
+        if draw & DRAW_BYTE >= OWN_GOAL_DRAW {
             record.num_own_goals = record.num_own_goals.wrapping_add(1);
             continue;
         }

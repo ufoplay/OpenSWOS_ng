@@ -290,7 +290,7 @@ fn height(
     rules: &MatchRules,
 ) -> Result<(), UpdateBallError> {
     let dz = state.sprites[SpriteId::Ball].delta_z.raw();
-    let step = if GameState::of_word(state.flow.game_state) == Some(GameState::KeeperHoldsBall) {
+    let step = if state.game_state() == Some(GameState::KeeperHoldsBall) {
         held_step(state)?
     } else if dz == 0 {
         return Ok(());
@@ -337,7 +337,7 @@ fn restore(state: &mut MatchState, (x, y, z): (i32, i32, i32)) {
 /// While play is stopped, the ball back off the pitch's sides and ends: its destination
 /// reflected, its speed halved, its step undone.
 fn bounce_off_the_edges(state: &mut MatchState, saved: (i32, i32, i32)) {
-    if PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress) {
+    if state.in_play() {
         return;
     }
     let ball = &mut state.sprites[SpriteId::Ball];
@@ -457,7 +457,7 @@ fn off_the_goal(state: &mut MatchState, saved: (i32, i32, i32)) {
 /// into the goal line reflected and deflected across. Each slows it a quarter, with the miss's
 /// samples.
 fn off_the_woodwork(state: &mut MatchState, rules: &MatchRules, saved: (i32, i32, i32)) {
-    if PlayState::of_word(state.flow.game_state_pl) != Some(PlayState::InProgress) {
+    if !state.in_play() {
         return;
     }
     let ball = &state.sprites[SpriteId::Ball];
@@ -630,9 +630,7 @@ pub fn update_ball(
     off_the_woodwork(state, rules, saved);
     let ball = &state.sprites[SpriteId::Ball];
     let (x, y) = (ball.x.whole(), ball.y.whole());
-    if PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress)
-        && (!IN_PLAY_X.contains(&x) || !ON_THE_PITCH.contains(&y))
-    {
+    if state.in_play() && (!IN_PLAY_X.contains(&x) || !ON_THE_PITCH.contains(&y)) {
         check_if_ball_out_of_play(state, style, rules)?;
     }
     let ball = &state.sprites[SpriteId::Ball];

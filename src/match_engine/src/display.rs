@@ -134,7 +134,7 @@ pub fn sprite_anim_visible(state: &MatchState, sprite: SpriteId) -> bool {
 #[must_use]
 pub fn sprite_walked_off(state: &MatchState, sprite: &Sprite) -> bool {
     let leaving = matches!(
-        GameState::of_word(state.flow.game_state),
+        state.game_state(),
         Some(
             GameState::GoingToHalftime
                 | GameState::PlayersGoingToShower

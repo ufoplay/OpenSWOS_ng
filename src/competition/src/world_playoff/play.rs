@@ -251,7 +251,8 @@ impl PlayoffState {
                 .and_then(|spec| {
                     let games = games(spec)?;
                     let game = games.get(usize::try_from(game).ok()?)?;
-                    Some(header(spec, i32::from(game.round))?[3])
+                    let [_, _, _, level, _, _] = header(spec, i32::from(game.round))?;
+                    Some(level)
                 })
                 .unwrap_or(NO_SPEC_LEVEL);
             if !BETTER_THROUGH.contains(&level) {

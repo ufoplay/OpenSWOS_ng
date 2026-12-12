@@ -7,7 +7,7 @@ use openswos_math::Fixed;
 use thiserror::Error;
 
 use super::display::sprite_anim_visible;
-use super::game_types::{PlayState, PlayerState};
+use super::game_types::PlayerState;
 use super::ids::AnimTable;
 use super::portable::{FrameRef, Pointer};
 use super::sprites::{SpriteId, TEAM_PLAYERS};
@@ -271,7 +271,7 @@ pub(crate) fn step_axis(position: &mut Fixed, delta: &mut Fixed, dest: i16) {
 /// animation set.
 fn move_player(state: &mut MatchState, player: SpriteId) -> Result<(), AnimError> {
     let shown = state.sprites[player].on_screen != 0 || sprite_anim_visible(state, player);
-    let in_play = PlayState::of_word(state.flow.game_state_pl) == Some(PlayState::InProgress);
+    let in_play = state.in_play();
     let walking = state.flow.break_camera_mode == BreakStep::WaitForPlayers;
     let sprite = &mut state.sprites[player];
     step_axis(&mut sprite.x, &mut sprite.delta_x, sprite.dest_x);
@@ -310,6 +310,7 @@ pub fn move_players(state: &mut MatchState) -> Result<(), AnimError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game_types::PlayState;
 
     /// A state with `player` of the top team facing `direction`, on the pitch.
     fn facing(player: SpriteId, direction: i16) -> MatchState {

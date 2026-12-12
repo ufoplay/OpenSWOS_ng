@@ -174,7 +174,7 @@ pub fn ball_dest_table(state: &MatchState) -> BallDestTable {
     let foul_x = state.flow.foul_xcoordinate.cast_signed();
     let foul_y = state.flow.foul_ycoordinate.cast_signed();
     let right = foul_x > MIDDLE_X;
-    let restart = GameState::of_word(state.flow.game_state);
+    let restart = state.game_state();
     if matches!(
         restart,
         Some(

@@ -13,7 +13,7 @@ use thiserror::Error;
 use openswos_career_save_resource::SaveTactics;
 use openswos_common::Tactics;
 use openswos_competition::codes::GameKind;
-use openswos_math::{PERCENT, THOUSAND};
+use openswos_math::{PERCENT, THOUSAND, low_word};
 use openswos_rng::{Rng, scaled};
 use openswos_tac_resource::TeamTactics;
 use openswos_team_resource::layout::team_at;
@@ -251,12 +251,10 @@ pub fn next_club<F: TeamFiles, W: WorldSquad>(
     if state.scalars.is_national_selector == 0 {
         pool_from_club(state, world)?;
     }
-    let low_word =
-        |value: u32| u32::from(value.to_le_bytes()[0]) | u32::from(value.to_le_bytes()[1]) << 8;
-    let thousands = low_word(funds / THOUSAND);
+    let thousands = u32::from(low_word(funds / THOUSAND));
     let (range, least) = SHARE;
     let share = scaled(rng.rand2(), range) + least;
-    let adjusted = low_word(thousands * share / PERCENT);
+    let adjusted = u32::from(low_word(thousands * share / PERCENT));
     let balance = (adjusted * THOUSAND).cast_signed();
     take_club(state, (reader, world), (team, balance))
 }

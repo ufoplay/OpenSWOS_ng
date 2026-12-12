@@ -390,7 +390,7 @@ pub fn check_if_goalkeeper_claimed_the_ball(
     state: &mut MatchState,
     style: &dyn GameStyle,
 ) -> Result<(), KeeperError> {
-    if GameState::of_word(state.flow.game_state) == Some(GameState::KeeperHoldsBall) {
+    if state.game_state() == Some(GameState::KeeperHoldsBall) {
         let Pointer::To(team) = state.ball.last_team_played_before_break else {
             return Err(KeeperError::NoTeam);
         };

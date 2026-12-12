@@ -10,6 +10,7 @@
 use super::rounds::{Lcg, weight};
 use super::{Club, Input, LEAGUE_PLACES};
 use crate::rules_library::codes::{TieLegs, TieLevel};
+use crate::rules_library::layout::{LEGS_AT, LEVEL_AT, PAIRING_AT};
 use openswos_math::PERCENT;
 
 /// A spec's play-off's header's bytes: its kind, its entrants, its rounds, three more.
@@ -226,9 +227,9 @@ impl Playoff<'_> {
         for _ in 0..rounds {
             let declared = usize::from(self.at(round));
             let ties = declared.min(WINNERS);
-            let legs = TieLegs::from(self.at(round + 1));
-            let level = TieLevel::from(self.at(round + 3));
-            let paired = usize::from(self.at(round + 4)).min(2 * ties);
+            let legs = TieLegs::from(self.at(round + LEGS_AT));
+            let level = TieLevel::from(self.at(round + LEVEL_AT));
+            let paired = usize::from(self.at(round + PAIRING_AT)).min(2 * ties);
             let members = round + ROUND_HEADER;
             let mut drawn: Vec<Option<Club>> = (0..2 * ties)
                 .map(|index| {

@@ -116,7 +116,7 @@ pub fn set_player_with_no_ball_destination(
 ) -> Result<(), PositioningError> {
     let mut tactic = tactics.get(team_tactics(state, team)?);
     if matches!(
-        GameState::of_word(state.flow.game_state),
+        state.game_state(),
         Some(GameState::KeeperHoldsBall | GameState::GoalOutLeft | GameState::GoalOutRight)
     ) {
         tactic = tactics.get(tactic.ball_out_of_play);

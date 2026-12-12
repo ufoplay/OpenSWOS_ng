@@ -358,8 +358,9 @@ pub fn starting_balance(
     let lead = low_half(
         i32::from(scalars.expected_league_rank_index.cast_signed()) - i32::from(rank.cast_signed()),
     );
-    let percent = (low_half(i32::from(lead) * 100 / teams) >> 1).wrapping_add(100);
-    let adjusted = low_word(u32::from(percent.cast_unsigned()) * u32::from(base) / 100);
+    let whole = PERCENT.cast_signed();
+    let percent = (low_half(i32::from(lead) * whole / teams) >> 1).wrapping_add(low_half(whole));
+    let adjusted = low_word(u32::from(percent.cast_unsigned()) * u32::from(base) / PERCENT);
     if scalars.play_win_cup_animation == 0
         && scalars.play_promoted_animation != 0
         && scalars.current_division_index == 0
@@ -368,7 +369,8 @@ pub fn starting_balance(
     }
     let (from, range) = RANDOM_PERCENT;
     let drawn = low_word(scaled(rng.rand2(), range)) + from;
-    let balance = (u32::from(low_word(u32::from(drawn) * u32::from(adjusted) / 100)) * THOUSAND)
+    let balance = (u32::from(low_word(u32::from(drawn) * u32::from(adjusted) / PERCENT))
+        * THOUSAND)
         .cast_signed();
     state.scalars.starting_balance = bonuses(state, balance)?;
     Ok(())

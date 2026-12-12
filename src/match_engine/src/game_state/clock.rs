@@ -12,7 +12,6 @@ use thiserror::Error;
 
 use super::super::camera::render_camera_x;
 use super::super::display::{DisplayError, init_display_sprites};
-use super::super::game_types::PlayState;
 use super::super::match_setup::{
     ShootOutError, TransitionError, end_first_extra_time, end_first_half, end_of_game,
     start_first_extra_time, start_penalties,
@@ -261,9 +260,7 @@ pub fn update_time(
     }
     let after = if state.clock.game_seconds.cast_signed() < 0 {
         last_minute(state, style, rules)?
-    } else if PlayState::of_word(state.flow.game_state_pl) != Some(PlayState::InProgress)
-        || state.penalties.playing_penalties != 0
-    {
+    } else if !state.in_play() || state.penalties.playing_penalties != 0 {
         After::Kept
     } else {
         let step = usize::from(rules.game_length);
@@ -351,7 +348,7 @@ fn last_minute(
     if flow.end_game_counter.cast_signed() < 0 {
         return check_game_end(state, style, rules);
     }
-    if PlayState::of_word(state.flow.game_state_pl) != Some(PlayState::InProgress) {
+    if !state.in_play() {
         last_cycle(state, style);
         return Ok(After::Kept);
     }
@@ -374,6 +371,7 @@ mod tests {
 
     use super::*;
     use crate::game_types::GameState;
+    use crate::game_types::PlayState;
     use crate::rules::SecondLeg;
 
     /// A state in play, the clock at `time`'s minute with `seconds` played.

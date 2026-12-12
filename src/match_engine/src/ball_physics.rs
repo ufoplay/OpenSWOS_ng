@@ -8,7 +8,7 @@ use openswos_game_style::GameStyle;
 use openswos_math::Fixed;
 use thiserror::Error;
 
-use super::game_types::{GameState, PlayState};
+use super::game_types::GameState;
 use super::portable::{Pointer, TeamSide};
 use super::records::TeamInfo;
 use super::sprites::SpriteId;
@@ -648,7 +648,7 @@ pub fn apply_ball_after_touch(state: &mut MatchState, team: TeamSide) -> Result<
     let held = state.teams.info(team);
     let opponents = side(held.opponents_team)?;
     let passing = held.pass_in_progress != 0;
-    let keeper_holds = PlayState::of_word(state.flow.game_state_pl) != Some(PlayState::InProgress)
+    let keeper_holds = !state.in_play()
         && state.flow.game_state == u16::from(u8::from(GameState::KeeperHoldsBall));
     if state.teams.info(opponents).goalkeeper_saved_comment_timer < 0 || keeper_holds {
         state.teams.info_mut(team).spin_timer = SPIN_OFF;
@@ -772,6 +772,7 @@ mod tests {
     use openswos_game_style::Amiga50Hz;
 
     use super::*;
+    use crate::game_types::PlayState;
 
     /// A pixel, 16.16.
     const PIXEL: i32 = ONE_PIXEL;
