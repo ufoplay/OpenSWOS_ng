@@ -556,7 +556,9 @@ fn encode(
 ) -> Result<i16, SeasonRecordError> {
     let place = place.wrapping_add(1);
     let competition = slot.competition();
-    let kind = competition.kind();
+    // Faithful to the original: the type by its word's low byte alone, as nowhere else.
+    let [kind, _] = competition.competition_type().to_le_bytes();
+    let kind = CompetitionType::try_from(kind).ok();
     if kind == Some(CompetitionType::League) {
         if competition.match_started() == 0 {
             return Ok(NOT_STARTED);
@@ -807,6 +809,16 @@ mod tests {
         idle[..IMAGE_LEN].fill(0);
         let idle = slot(&idle).expect("a slot");
         assert_eq!(encode(&idle, (0, true), Class::Other), Ok(NOT_STARTED));
+    }
+
+    #[test]
+    fn a_result_s_type_is_its_word_s_low_byte() {
+        // The cup's type (1) under a wild high byte.
+        let mut wild = cup_slot(32, 0, true).image().to_vec();
+        wild[1] = 0x4E;
+        let wild = slot(&wild).expect("a slot");
+        assert_eq!(wild.kind(), None);
+        assert_eq!(encode(&wild, (3, false), Class::Other), Ok(SEMI_FINAL));
     }
 
     #[test]
