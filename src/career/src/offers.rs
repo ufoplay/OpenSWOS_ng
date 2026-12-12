@@ -32,10 +32,9 @@ use super::params::CareerParams;
 use super::state::{CareerState, CareerStateError, TRANSFER_OFFER_LEN, TRANSFER_OFFERS};
 use super::tables::{VALUE_BASES, VALUE_INDICES};
 use super::wages::{WageError, value_base};
-use openswos_sim::{CAREER_LINE_UP, MatchTeam, PLAYERS, RECORD_LEN, StatusRules, unavailable};
-
-/// The availability's mode of an offer's players (`IsPlayerInjured(…, -1)`): injuries and cards.
-const OFFER_MODE: i16 = -1;
+use openswos_sim::{
+    CAREER_LINE_UP, MatchTeam, PLAYERS, RECORD_LEN, StatusMode, StatusRules, unavailable,
+};
 
 /// The chance in 256 of an unlisted player's offer (`threshold = 1`).
 const UNLISTED_CHANCE: u16 = 1;
@@ -280,7 +279,7 @@ pub fn create_offer<F: Fn(u8, u8) -> bool>(
 ) -> Result<bool, OfferError> {
     let club = state.scalars.sel_team_number;
     let rules = StatusRules {
-        mode: OFFER_MODE,
+        mode: StatusMode::Both,
         ..world.rules
     };
     let mut sum = value_of(state, club, slot)?;
@@ -714,7 +713,7 @@ mod tests {
             outside_league: inside,
             bids,
             rules: StatusRules {
-                mode: 0,
+                mode: StatusMode::Injuries,
                 training: false,
                 no_injuries_cards: false,
             },

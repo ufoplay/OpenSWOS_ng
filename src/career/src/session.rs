@@ -858,7 +858,7 @@ mod tests {
     use openswos_competitions_json_resource::SymbolId;
     use openswos_sim::{
         ComputerStatuses, Day, GameType, ModRules, PLAYER_LEN, RECORD_LEN, Session, SimRules,
-        Squads, StatusRules,
+        Squads, StatusMode, StatusRules,
     };
     use openswos_world::CompetitionRef;
 
@@ -900,7 +900,7 @@ mod tests {
             orders: &[],
             rules: SimRules {
                 status: StatusRules {
-                    mode: 0,
+                    mode: StatusMode::Injuries,
                     training: false,
                     no_injuries_cards: false,
                 },

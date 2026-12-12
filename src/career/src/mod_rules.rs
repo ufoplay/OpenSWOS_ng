@@ -46,6 +46,7 @@ pub(crate) fn computer_clubs_day(
 mod tests {
     use super::*;
     use crate::roster::tests::career;
+    use openswos_sim::StatusMode;
     use openswos_team_resource::TeamControls;
 
     /// A moderate injury: a step to heal.
@@ -64,7 +65,7 @@ mod tests {
 
     /// The injuries' track, out of a training game.
     const STATUS: StatusRules = StatusRules {
-        mode: 0,
+        mode: StatusMode::Injuries,
         training: false,
         no_injuries_cards: false,
     };

@@ -31,7 +31,7 @@ use super::state::MatchState;
 use crate::team_set_up::{CUP_CARDS, LEAGUE_CARDS_SHIFT, PLACES};
 use openswos_sim::{
     ComputerStatuses, GameType, KeeperDraws, KeeperRoll, MatchTeam, ModRules, Pair, SimError,
-    SimRules, StatusRules, countdown, keeper_injury,
+    SimRules, StatusMode, StatusRules, countdown, keeper_injury,
 };
 
 /// A long bench's places past the 16 at most, each team's (`LB_EXTRA_PLACES`).
@@ -241,7 +241,7 @@ pub fn count_down(
 ) -> Result<(), EndError> {
     let sim_rules = SimRules {
         status: StatusRules {
-            mode: rules.cards_track.cast_signed(),
+            mode: StatusMode::from(rules.cards_track.cast_signed()),
             training: rules.training,
             no_injuries_cards: rules.no_injuries_cards,
         },

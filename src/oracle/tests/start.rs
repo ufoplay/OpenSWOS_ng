@@ -103,7 +103,7 @@ proptest! {
             kits_chosen,
             set_up,
             counted_bench: set_up.bench_size,
-            value_mode,
+            value_mode: value_mode.into(),
             friendly,
             career,
         };

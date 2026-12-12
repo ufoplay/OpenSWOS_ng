@@ -15,11 +15,7 @@ use crate::state::{CareerState, HeldTeam, NO_TEAM};
 use crate::team_file::{TeamFiles, TeamReader};
 use openswos_played::selector::LineUpAsked;
 use openswos_played::{FixtureGame, friendly_game, friendly_line_up};
-use openswos_sim::StatusRules;
-
-/// A training game's trialists' count's mode (`TrainingMatch_AdjustSelectedTeamRosterForTrialists`'
-/// `excludeFlags` 1), its bench (2).
-const TRIALS_MODE: i16 = 1;
+use openswos_sim::{StatusMode, StatusRules};
 
 /// A training game's benches: two substitutes a side, two named (`_minSubstitutes`,
 /// `_maxSubstitutes`).
@@ -69,7 +65,8 @@ pub fn play_training_game<W: WorldSquad, F: TeamFiles>(
         (
             HeldTeam::Club,
             StatusRules {
-                mode: TRIALS_MODE,
+                // `TrainingMatch_AdjustSelectedTeamRosterForTrialists`' `excludeFlags` 1.
+                mode: StatusMode::Cards,
                 ..training
             },
             TRAINING_BENCH,

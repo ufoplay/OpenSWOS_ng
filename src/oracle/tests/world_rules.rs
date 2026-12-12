@@ -53,7 +53,7 @@ proptest! {
         // Upstream counts the first `_numSelectedTeams` of its storage: those the test writes.
         let count = counted % (selected.len() + 1);
         let mut ours: Vec<MatchTeam> = selected.iter().map(MatchTeam::selected).collect();
-        let status = StatusRules { mode: mode.cast_signed(), training, no_injuries_cards: false };
+        let status = StatusRules { mode: mode.cast_signed().into(), training, no_injuries_cards: false };
         let [primary, secondary] = rand.map(|(seed, xor_index, xor_key)| Generator { seed, xor_index, xor_key });
         let mut rng = Rng::default();
         rng.primary = primary;

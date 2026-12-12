@@ -36,7 +36,7 @@ use openswos_match_engine::start::{
 };
 use openswos_match_engine::state::{Generators, MatchState, Shape};
 use openswos_match_engine::team_set_up::{LONG_BENCH_PLACES, NONE_PICKED, TeamSetUp};
-use openswos_sim::{Day, MatchTeam, ModRules, PLAYER_LEN, RECORD_LEN, field_available};
+use openswos_sim::{Day, MatchTeam, ModRules, PLAYER_LEN, RECORD_LEN, StatusMode, field_available};
 
 /// The line-up's places.
 const PLACES: usize = 16;
@@ -48,9 +48,6 @@ const STADIUM_BLANKS: u16 = 150;
 
 /// The audio's flag while the game starts: no sample under way.
 const NO_AUDIO: u8 = 0;
-
-/// The mode a player's availability is read in outside the tactics editor (`_inEditTactics` 0).
-const OUTSIDE_EDITOR: i16 = 0;
 
 /// A friendly's standing's move of a team's strength: none (`_isGameFriendly`).
 const NO_PRICE_RANK: i16 = 0;
@@ -159,7 +156,7 @@ pub fn kick_off_friendly(friendly: &Friendly<'_>) -> Result<(Match, Pitch), Frie
     (rules.auto_replays, rules.auto_save_highlights) = friendly.replays_highlights;
     rules.cpu_cards = friendly.mod_rules.cpu_cards;
     rules.stoppage = friendly.stoppage;
-    let mode = rules.cards_track.cast_signed();
+    let mode = StatusMode::from(rules.cards_track.cast_signed());
     let teams = friendly
         .teams
         .map(|record| fielded(record, mode, &friendly.mod_rules));
@@ -180,7 +177,7 @@ pub fn kick_off_friendly(friendly: &Friendly<'_>) -> Result<(Match, Pitch), Frie
             tactics: friendly.tactics,
         },
         counted_bench: bench.counted,
-        value_mode: OUTSIDE_EDITOR,
+        value_mode: StatusMode::Injuries,
         friendly: true,
         career: false,
     };
@@ -241,7 +238,7 @@ pub fn kick_off_friendly(friendly: &Friendly<'_>) -> Result<(Match, Pitch), Frie
 
 /// `record` the computer's, its unavailable starters changed places with its substitutes by
 /// card mode `mode` where `rules` keep a computer club's statuses ([`field_available`]).
-fn fielded(record: &[u8; RECORD_LEN], mode: i16, rules: &ModRules) -> [u8; RECORD_LEN] {
+fn fielded(record: &[u8; RECORD_LEN], mode: StatusMode, rules: &ModRules) -> [u8; RECORD_LEN] {
     let mut record = *record;
     record[team_at::CONTROLS] = TeamControls::Computer.into();
     let mut file = MatchTeam::selected(&record);
@@ -475,12 +472,12 @@ mod tests {
         };
         let number = |record: &[u8; RECORD_LEN]| MatchTeam::selected(record).player_number(1);
         assert_ne!(
-            number(&fielded(&injured[0], 0, &all)),
+            number(&fielded(&injured[0], StatusMode::Injuries, &all)),
             number(&injured[0]),
             "the injured out"
         );
         assert_eq!(
-            number(&fielded(&injured[0], 0, &ModRules::NONE)),
+            number(&fielded(&injured[0], StatusMode::Injuries, &ModRules::NONE)),
             number(&injured[0]),
             "no rules: he plays"
         );

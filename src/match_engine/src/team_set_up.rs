@@ -23,7 +23,7 @@ use super::rules::BenchPlaces;
 use super::state::MatchState;
 use openswos_competition::value::{Prices, average_price};
 use openswos_sim::tables::LINE_UP_ORDERS;
-use openswos_sim::{MatchTeam, StatusRules, unavailable};
+use openswos_sim::{MatchTeam, StatusMode, StatusRules, unavailable};
 
 /// The places a team's record holds (`LB_GAME_PLACES`).
 pub(crate) const PLACES: usize = 16;
@@ -341,7 +341,7 @@ pub fn in_game_player(
     let eleven = u16::try_from(ELEVEN).expect("11 places");
     if place >= eleven {
         let status = StatusRules {
-            mode: set_up.cards_track.cast_signed(),
+            mode: StatusMode::from(set_up.cards_track.cast_signed()),
             training: set_up.training,
             no_injuries_cards: set_up.no_injuries_cards,
         };

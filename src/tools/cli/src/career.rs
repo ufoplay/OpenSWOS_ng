@@ -42,7 +42,8 @@ use openswos_core::competition::tournament::{STATE_LEN, TournamentState};
 use openswos_core::data::CpuTactics;
 use openswos_core::sim::tables::ELEVEN;
 use openswos_core::sim::{
-    Day, GameType, ModRules, Session, SimRules, Simulation, Squads, StatusRules, formation_orders,
+    Day, GameType, ModRules, Session, SimRules, Simulation, Squads, StatusMode, StatusRules,
+    formation_orders,
 };
 use openswos_game_style::Release;
 use openswos_rng::Rng;
@@ -576,7 +577,7 @@ pub(crate) fn results<'a>(
         orders,
         rules: SimRules {
             status: StatusRules {
-                mode: 0,
+                mode: StatusMode::Injuries,
                 training: false,
                 no_injuries_cards: false,
             },
@@ -613,7 +614,7 @@ mod tests {
         assert_eq!(
             rules.status,
             StatusRules {
-                mode: 0,
+                mode: StatusMode::Injuries,
                 training: false,
                 no_injuries_cards: false,
             }

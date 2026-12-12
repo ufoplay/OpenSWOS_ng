@@ -17,7 +17,9 @@ use super::{
 use crate::state::{CareerState, HeldTeam};
 use crate::trialist::generate_trialist;
 use crate::wages::update_wage;
-use openswos_sim::{CareerLineUp, MatchTeam, StatusRules, available_keepers, available_starters};
+use openswos_sim::{
+    CareerLineUp, MatchTeam, StatusMode, StatusRules, available_keepers, available_starters,
+};
 
 /// The goalkeepers fit past which one on loan is dropped, and the least a match wants (`2`).
 const KEEPERS: u16 = 2;
@@ -41,9 +43,6 @@ const SHORT_BENCH: u16 = 2;
 /// The trialists' count's mode of Career+ (`trialist_count_mode` 1): a match counts injured and
 /// suspended players out, a training game none.
 const CAREER_PLUS: u16 = 1;
-
-/// A count's mode of both cards and injuries keeping a player out, of none.
-const BOTH: i16 = -1;
 
 /// Where a new player of the club goes in its order (`Career_NewPlayerSquadPos`): a trialist's
 /// place, after the starters and the primary slot's bench, at most after its players.
@@ -138,7 +137,11 @@ pub fn adjust_for_trialists<W: WorldSquad>(
     let training = rules.training;
     let bench = if training { bench << 1 } else { bench };
     let mode = if roster.params.unsigned(UnsignedKnob::TrialistCountMode) == CAREER_PLUS {
-        if training { 0 } else { BOTH }
+        if training {
+            StatusMode::Injuries
+        } else {
+            StatusMode::Both
+        }
     } else {
         rules.mode
     };
@@ -257,7 +260,7 @@ mod tests {
 
     /// The rules of a match counting injuries (`mode` 0), not a training game.
     const MATCH: StatusRules = StatusRules {
-        mode: 0,
+        mode: StatusMode::Injuries,
         training: false,
         no_injuries_cards: false,
     };
@@ -374,7 +377,10 @@ mod tests {
                 state.set_club(&team).expect("the club set");
                 state
             });
-        let cards = StatusRules { mode: 1, ..MATCH };
+        let cards = StatusRules {
+            mode: StatusMode::Cards,
+            ..MATCH
+        };
         let mut original = state.clone();
         adjust(&mut original, cards, BENCH).expect("adjusted");
         assert_eq!(

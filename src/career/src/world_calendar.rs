@@ -275,7 +275,7 @@ mod tests {
     use crate::params::CareerParams;
     use crate::roster::tests::career;
     use crate::world_components::CareerSettings;
-    use openswos_sim::PLAYER_LEN;
+    use openswos_sim::{PLAYER_LEN, StatusMode};
     use openswos_world::World;
     use openswos_world::fixture::package;
 
@@ -308,7 +308,7 @@ mod tests {
     ) -> Result<Option<Quaternary>, CalendarError> {
         let params = CareerParams::default();
         let status = StatusRules {
-            mode: 0,
+            mode: StatusMode::Injuries,
             training: false,
             no_injuries_cards: false,
         };

@@ -28,7 +28,7 @@ use openswos_core::career::match_stats::{
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::tables::FORM_DELTAS;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
-use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN, StatusRules};
+use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN, StatusMode, StatusRules};
 use openswos_oracle::Oracle;
 use openswos_oracle::career::StatsSides;
 use openswos_oracle::rng::RandState;
@@ -266,7 +266,7 @@ proptest! {
         let side = if club_first { ClubSide::First } else { ClubSide::Second };
         let [first, second] = &scorers;
         let score = Score { goals, scorers: [first, second] };
-        let rules = StatusRules { mode: 0, training, no_injuries_cards: false };
+        let rules = StatusRules { mode: StatusMode::Injuries, training, no_injuries_cards: false };
         let mut ours = state.clone();
         if let Err(error) = form_after_match(&mut ours, (&competition, working), (side, &score), rules, &mut rng) {
             let legitimate = match error {

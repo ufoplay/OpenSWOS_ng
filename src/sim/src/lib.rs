@@ -46,6 +46,6 @@ pub use team::{
     record_number,
 };
 pub use value::{
-    SimError, StatusRules, match_value, nearness, player_price, player_price_and_sum, strength,
-    strength_and_sum, unavailable,
+    SimError, StatusMode, StatusRules, match_value, nearness, player_price, player_price_and_sum,
+    strength, strength_and_sum, unavailable,
 };

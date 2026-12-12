@@ -37,7 +37,9 @@ use openswos_core::career::state::{
 };
 use openswos_core::career::tables::VALUE_BASES;
 use openswos_core::career::wages::WageError;
-use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN, StatusRules};
+use openswos_core::sim::{
+    CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN, StatusMode, StatusRules,
+};
 use openswos_oracle::Oracle;
 use openswos_oracle::career::OfferCall;
 use openswos_oracle::rng::RandState;
@@ -347,7 +349,7 @@ proptest! {
             params: &params,
             outside_league,
             bids: rule_a.then_some(BIDS),
-            rules: StatusRules { mode: 0, training, no_injuries_cards: false },
+            rules: StatusRules { mode: StatusMode::Injuries, training, no_injuries_cards: false },
         };
         let (kind, place) = call;
         let players = usize::from(state.scalars.career_num_players).clamp(1, CAREER_LINE_UP);

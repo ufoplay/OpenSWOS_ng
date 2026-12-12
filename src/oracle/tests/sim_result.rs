@@ -398,7 +398,7 @@ proptest! {
         }
         let (mut home, mut away) = (core_side(&sides[0], [0; CAREER_LINE_UP]), core_side(&sides[1], [0; CAREER_LINE_UP]));
         let rules = SimRules {
-            status: StatusRules { mode: mode.cast_signed(), training, no_injuries_cards: false },
+            status: StatusRules { mode: mode.cast_signed().into(), training, no_injuries_cards: false },
             game,
             computer: ComputerStatuses { cards: computer.0, injuries: computer.1 },
         };

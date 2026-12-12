@@ -15,10 +15,7 @@ use openswos_team_resource::layout::status_bits;
 
 use super::tables::STATUS_BUCKET_ODDS;
 use super::team::{CAREER_LINE_UP, MatchTeam, PLAYERS};
-use super::value::{SimError, StatusRules, unavailable};
-
-/// The mode in which both a player's cards and his injuries keep him out.
-const BOTH: i16 = -1;
+use super::value::{SimError, StatusMode, StatusRules, unavailable};
 
 /// The players a career game's simulated match may put in a status bucket.
 const CAREER_BUDGET: i16 = 4;
@@ -368,7 +365,7 @@ fn card_draws(
         return Ok(());
     }
     let both = StatusRules {
-        mode: BOTH,
+        mode: StatusMode::Both,
         ..rules.status
     };
     let out = available_players(team, 0, &both)?.out;
@@ -377,7 +374,7 @@ fn card_draws(
     if budget == 0 {
         return Ok(());
     }
-    let cards_track = rules.status.mode != 0;
+    let cards_track = rules.status.mode != StatusMode::Injuries;
     for place in (0..=LAST_OF_ELEVEN).rev() {
         let mut slot = team
             .line_up(place)
@@ -448,7 +445,7 @@ fn bucket_draws(
         return Ok(());
     }
     let both = StatusRules {
-        mode: BOTH,
+        mode: StatusMode::Both,
         ..rules.status
     };
     let out = available_players(team, 0, &both)?.out;
@@ -531,7 +528,7 @@ mod tests {
     /// The rules of a competition whose injuries count, nothing kept from a computer club.
     const RULES: SimRules = SimRules {
         status: StatusRules {
-            mode: 0,
+            mode: StatusMode::Injuries,
             training: false,
             no_injuries_cards: false,
         },

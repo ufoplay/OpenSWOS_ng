@@ -32,7 +32,9 @@ use super::state::{
 use super::team_set_up::{
     LONG_BENCH_PLACES, TeamSetUp, TeamSetUpError, TeamSource, init_in_game_team, init_long_bench,
 };
-use openswos_sim::{MatchTeam, SimError, StatusRules, available_players, strength_and_sum};
+use openswos_sim::{
+    MatchTeam, SimError, StatusMode, StatusRules, available_players, strength_and_sum,
+};
 
 /// A team's line-up places (`playerNumbers[16]`).
 const LINE_UP: usize = 16;
@@ -48,10 +50,6 @@ const OTHER_INJURIES: i16 = 2;
 
 /// The injuries a team may suffer in a friendly, whatever its players out.
 const FRIENDLY_INJURIES: u16 = 4;
-
-/// Both injuries and cards keep a player out (`GetNumberOfAvailablePlayers`' mode -1: any below
-/// 0 alike).
-const ALL_STATUS: i16 = -1;
 
 /// The surfaces a pitch can have.
 const SURFACES: usize = 7;
@@ -145,7 +143,7 @@ pub struct TeamsStart<'a> {
     pub counted_bench: u16,
     /// The mode a player's availability is read in as his match value is reckoned
     /// (`_inEditTactics`: the menus' last, 0 outside the tactics editor).
-    pub value_mode: i16,
+    pub value_mode: StatusMode,
     /// A friendly (`_isGameFriendly`).
     pub friendly: bool,
     /// A career's match (`_gameType` `GAME_TYPE_CAREER`).
@@ -280,7 +278,7 @@ pub fn set_up_teams(
         .map_err(StartError::Team)?;
     }
     let status = StatusRules {
-        mode: ALL_STATUS,
+        mode: StatusMode::Both,
         training: start.set_up.training,
         no_injuries_cards: start.set_up.no_injuries_cards,
     };
@@ -526,7 +524,7 @@ mod tests {
                 tactics,
             },
             counted_bench: 3,
-            value_mode: 0,
+            value_mode: StatusMode::Injuries,
             friendly: false,
             career: false,
         }

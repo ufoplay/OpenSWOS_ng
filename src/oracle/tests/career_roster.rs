@@ -63,7 +63,7 @@ use openswos_core::competition::team_pool::TeamPools;
 use openswos_core::played::selector::LineUpAsked;
 use openswos_core::played::{FixtureGame, friendly_game, friendly_line_up};
 use openswos_core::sim::{
-    CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN, SimError, StatusRules,
+    CAREER_LINE_UP, CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN, SimError, StatusMode, StatusRules,
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::career::{RosterCall, RosterOutcome, WageFacts as OracleFacts};
@@ -737,7 +737,7 @@ proptest! {
                     1 => HeldTeam::Current,
                     selected => HeldTeam::Selected(usize::from(selected - 2)),
                 };
-                let rules = StatusRules { mode, training, no_injuries_cards: false };
+                let rules = StatusRules { mode: mode.into(), training, no_injuries_cards: false };
                 adjust_for_trialists(&mut ours, &mut roster, (team, rules, bench), &mut rng)
                     .map(|()| Vec::new())
                     .map_err(Refusal::Roster)
@@ -773,7 +773,7 @@ proptest! {
                     .map(|record| TeamTactics::read(&mut ByteReader::new(record)).expect("a tactics record"))
                     .collect();
                 let reader = TeamReader { files: &NoFiles, numbering: &numbering, game: Game::Career, auto_advance: false };
-                let rules = StatusRules { mode: 0, training, no_injuries_cards: false };
+                let rules = StatusRules { mode: StatusMode::Injuries, training, no_injuries_cards: false };
                 build_b_team(&mut ours, (&reader, &tactics), &rules)
                     .map(|names| {
                         built = Some(names);
@@ -788,7 +788,7 @@ proptest! {
                     .map(|record| TeamTactics::read(&mut ByteReader::new(record)).expect("a tactics record"))
                     .collect();
                 let reader = TeamReader { files: &NoFiles, numbering: &numbering, game: Game::Career, auto_advance: false };
-                let rules = StatusRules { mode: 0, training: false, no_injuries_cards: false };
+                let rules = StatusRules { mode: StatusMode::Injuries, training: false, no_injuries_cards: false };
                 play_training_game(&mut ours, (&mut roster, &reader, &tactics), (&rules, &mut watched), &mut rng)
                     .map(|_| Vec::new())
                     .map_err(Refusal::Training)

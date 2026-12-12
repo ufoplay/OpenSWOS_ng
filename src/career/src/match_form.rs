@@ -17,7 +17,7 @@ use super::state::{CareerState, CareerStateError};
 use super::tables::FORM_DELTAS;
 use crate::roster::match_trialists::STARTERS;
 use openswos_competition::running::RunningCompetition;
-use openswos_sim::{CAREER_LINE_UP, StatusRules, unavailable};
+use openswos_sim::{CAREER_LINE_UP, StatusMode, StatusRules, unavailable};
 
 /// The chance in 256 (`Rand2() > 0x33` none) a goalkeeper's, a substitute's who played or an
 /// unavailable player's form changes; an unused substitute's (`> 0x55`).
@@ -103,7 +103,7 @@ pub fn form_after_match(
         ClubSide::Second => (score.scorers[1], first),
     };
     let rules = StatusRules {
-        mode: competition.substitutes_count(),
+        mode: StatusMode::from(competition.substitutes_count()),
         ..rules
     };
     let played = if working {
@@ -216,7 +216,7 @@ mod tests {
             scorers: [scorers, &NO_GOALS],
         };
         let rules = StatusRules {
-            mode: 0,
+            mode: StatusMode::Injuries,
             training: false,
             no_injuries_cards: false,
         };

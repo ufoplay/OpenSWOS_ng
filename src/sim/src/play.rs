@@ -16,7 +16,7 @@ use super::mod_rules::KeeperDraws;
 use super::pair::{MatchSide, Pair};
 use super::result::{MatchSquads, Session, Simulated, extra_time, penalties, simulate};
 use super::team::{CAREER_LINE_UP, MatchTeam};
-use super::value::SimError;
+use super::value::{SimError, StatusMode};
 use openswos_competition::results::{MatchResults, MatchSetup, Played, Sides};
 use openswos_competition::running::{RunningCompetition, TeamBytes};
 use openswos_competition::start::LoadedTeam;
@@ -226,7 +226,7 @@ impl<L: Fn(TeamBytes) -> Option<LoadedTeam>> MatchResults for Simulation<'_, L> 
             return Ok(score);
         }
         let mut session = self.session;
-        session.rules.status.mode = competition.substitutes_count();
+        session.rules.status.mode = StatusMode::from(competition.substitutes_count());
         session.day.phase = self
             .view_phase
             .unwrap_or_else(|| competition.view_random_phase());
@@ -328,7 +328,7 @@ mod tests {
         let orders = formation_orders(&tactics);
         let rules = SimRules {
             status: StatusRules {
-                mode: 0,
+                mode: StatusMode::Injuries,
                 training: false,
                 no_injuries_cards: false,
             },
@@ -447,7 +447,7 @@ mod tests {
             orders: &orders,
             rules: SimRules {
                 status: StatusRules {
-                    mode: 0,
+                    mode: StatusMode::Injuries,
                     training: false,
                     no_injuries_cards: false,
                 },
@@ -508,7 +508,7 @@ mod tests {
             orders: &orders,
             rules: SimRules {
                 status: StatusRules {
-                    mode: 0,
+                    mode: StatusMode::Injuries,
                     training: false,
                     no_injuries_cards: false,
                 },
@@ -556,7 +556,7 @@ mod tests {
         let one =
             simulation.normal_time(&competition, Sides { home: 1, away: 1 }, &SETUP, &mut rng);
         let mut day = session;
-        day.rules.status.mode = competition.substitutes_count();
+        day.rules.status.mode = StatusMode::from(competition.substitutes_count());
         day.day.phase = competition.view_random_phase();
         let mut pair = Pair::One(&mut alone);
         countdown(&mut pair, &day.rules, &mut by_hand).expect("counted down");
@@ -585,7 +585,7 @@ mod tests {
             orders: &orders,
             rules: SimRules {
                 status: StatusRules {
-                    mode: 0,
+                    mode: StatusMode::Injuries,
                     training: false,
                     no_injuries_cards: false,
                 },

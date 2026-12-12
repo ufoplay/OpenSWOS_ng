@@ -19,7 +19,7 @@ use openswos_world_rules_resource::RuleSettings;
 use super::countdown::count_down_open;
 use super::status::{ComputerStatuses, GameType};
 use super::team::MatchTeam;
-use super::value::{SimError, StatusRules, unavailable};
+use super::value::{SimError, StatusMode, StatusRules, unavailable};
 
 /// The places of a team's line-up (`playerNumbers[16]`).
 const LINE_UP_PLACES: usize = 16;
@@ -130,7 +130,7 @@ fn keeper_at(team: &MatchTeam, place: usize) -> bool {
 
 /// Whether `team`'s player of line-up place `place` cannot play under card mode `mode`
 /// (upstream `unavailable`: `IsPlayerInjured`'s test, training and the testers' rule aside).
-fn out_at(team: &MatchTeam, place: usize, mode: i16) -> bool {
+fn out_at(team: &MatchTeam, place: usize, mode: StatusMode) -> bool {
     let slot = usize::from(team.player_number(place) & RECORD_BITS);
     let rules = StatusRules {
         mode,
@@ -145,7 +145,11 @@ fn out_at(team: &MatchTeam, place: usize, mode: i16) -> bool {
 /// available of his role (a keeper or not), else the first available; none for a team not the
 /// computer's, or `rules` keeping neither status. Its order before, to put back after the
 /// match ([`restore_order`]).
-pub fn field_available(team: &mut MatchTeam, mode: i16, rules: &ModRules) -> Option<HeldOrder> {
+pub fn field_available(
+    team: &mut MatchTeam,
+    mode: StatusMode,
+    rules: &ModRules,
+) -> Option<HeldOrder> {
     if team.controls() != TeamControls::Computer || !rules.computer_any() {
         return None;
     }
@@ -364,7 +368,8 @@ mod tests {
         // Starter 5 suspended: fit by card mode 0.
         fielded.set_cards_injuries(5, RED);
         let before = fielded.clone();
-        let held = field_available(&mut fielded, 0, &ALL).expect("the computer's");
+        let held =
+            field_available(&mut fielded, StatusMode::Injuries, &ALL).expect("the computer's");
         let mut expected = order(&before);
         expected.swap(0, STARTERS);
         expected.swap(3, STARTERS + 1);
@@ -373,7 +378,7 @@ mod tests {
         assert_eq!(fielded, before, "its order back");
         // By card mode 1 only the suspended one is out: the first fit outfield substitute in.
         let mut carded = before.clone();
-        field_available(&mut carded, 1, &ALL).expect("the computer's");
+        field_available(&mut carded, StatusMode::Cards, &ALL).expect("the computer's");
         assert_eq!(order(&carded)[5], u8::try_from(STARTERS + 1).expect("13th"));
     }
 
@@ -384,13 +389,13 @@ mod tests {
             fielded.set_cards_injuries(place, INJURED);
         }
         let before = fielded.clone();
-        assert!(field_available(&mut fielded, 0, &ALL).is_some());
+        assert!(field_available(&mut fielded, StatusMode::Injuries, &ALL).is_some());
         assert_eq!(fielded, before, "none fit");
         // With the keeper's substitute out, an outfield substitute goes in goal.
         let mut keeper_out = team();
         keeper_out.set_cards_injuries(0, INJURED);
         keeper_out.set_cards_injuries(STARTERS, INJURED);
-        field_available(&mut keeper_out, 0, &ALL);
+        field_available(&mut keeper_out, StatusMode::Injuries, &ALL);
         assert_eq!(
             order(&keeper_out)[0],
             u8::try_from(STARTERS + 1).expect("13th")
@@ -399,7 +404,10 @@ mod tests {
         human.set_controls(0);
         human.set_cards_injuries(0, INJURED);
         let before = human.clone();
-        assert_eq!(field_available(&mut human, 0, &ALL), None);
+        assert_eq!(
+            field_available(&mut human, StatusMode::Injuries, &ALL),
+            None
+        );
         assert_eq!(human, before);
         let neither = ModRules {
             cpu_cards: false,
@@ -408,7 +416,10 @@ mod tests {
         };
         let mut computer = team();
         computer.set_cards_injuries(0, INJURED);
-        assert_eq!(field_available(&mut computer, 0, &neither), None);
+        assert_eq!(
+            field_available(&mut computer, StatusMode::Injuries, &neither),
+            None
+        );
     }
 
     #[test]
@@ -515,7 +526,7 @@ mod tests {
     #[test]
     fn a_day_counts_the_computer_s_clubs_down_alone() {
         let status = StatusRules {
-            mode: 0,
+            mode: StatusMode::Injuries,
             training: false,
             no_injuries_cards: false,
         };

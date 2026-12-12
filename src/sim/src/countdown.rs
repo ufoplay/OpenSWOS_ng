@@ -23,7 +23,7 @@ use super::status::{
     SimRules, place_slot, squad,
 };
 use super::team::{MatchTeam, PLAYERS};
-use super::value::{SimError, StatusRules};
+use super::value::{SimError, StatusMode, StatusRules};
 
 /// The sixth status bucket, which a player leaves only by a draw in eight.
 const SIXTH_BUCKET: u8 = 0xC0;
@@ -132,7 +132,7 @@ fn cycle_statuses(team: &mut MatchTeam, rules: &SimRules) -> Result<(), SimError
     if rules.status.training || !counts_down(team, rules.computer.cards, rules.game) {
         return Ok(());
     }
-    cycle_all(team, rules.status.mode != 0)
+    cycle_all(team, rules.status.mode != StatusMode::Injuries)
 }
 
 /// `team`'s cards (`cards`) or injuries counted down, whoever plays it ([`cycle_statuses`]'
@@ -177,7 +177,7 @@ pub(super) fn count_down_open(
     if status.training {
         return Ok(());
     }
-    cycle_all(team, status.mode != 0)
+    cycle_all(team, status.mode != StatusMode::Injuries)
 }
 
 #[cfg(test)]
@@ -190,7 +190,7 @@ mod tests {
     /// A competition's rules, its injuries counted down, a computer club's statuses not.
     const RULES: SimRules = SimRules {
         status: StatusRules {
-            mode: 0,
+            mode: StatusMode::Injuries,
             training: false,
             no_injuries_cards: false,
         },
@@ -276,7 +276,7 @@ mod tests {
         assert_eq!(away.cards_injuries(15), 0x40 | 0x08);
         let cards = SimRules {
             status: StatusRules {
-                mode: 1,
+                mode: StatusMode::Cards,
                 ..RULES.status
             },
             ..RULES

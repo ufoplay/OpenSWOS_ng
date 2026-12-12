@@ -10,7 +10,7 @@ use openswos_team_resource::{Form, POSITION_SHIFT, TEAM_NAME_LEN, TeamControls};
 use super::TrainingError;
 use crate::state::CareerState;
 use crate::team_file::{TeamFiles, TeamReader, player_at, player_record};
-use openswos_sim::{PLAYER_LEN, StatusRules, unavailable};
+use openswos_sim::{PLAYER_LEN, StatusMode, StatusRules, unavailable};
 
 /// The B team's ordinal (`0x99`), its controls (the computer's).
 const B_ORDINAL: u8 = 0x99;
@@ -155,7 +155,10 @@ fn reserves<F: TeamFiles>(
     state.scalars.num_players = 0;
     let club = state.scalars.sel_team_number;
     // `IsPlayerInjured`'s mode 0.
-    let rules = StatusRules { mode: 0, ..*rules };
+    let rules = StatusRules {
+        mode: StatusMode::Injuries,
+        ..*rules
+    };
     // Faithful to the original: a club of no players walks from place 0xFFFF.
     let mut place = state.scalars.career_num_players.wrapping_sub(1);
     let mut copied: u8 = 0;
@@ -331,7 +334,7 @@ mod tests {
             auto_advance: false,
         };
         let rules = StatusRules {
-            mode: 0,
+            mode: StatusMode::Injuries,
             training: true,
             no_injuries_cards: false,
         };

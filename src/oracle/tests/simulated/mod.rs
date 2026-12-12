@@ -21,7 +21,7 @@ use openswos_core::competition::table::Score;
 use openswos_core::sim::tables::ELEVEN;
 use openswos_core::sim::{
     CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, ComputerStatuses, Day, GameType, MatchTeam,
-    ModRules, Session, SimError, SimRules, Simulation, Squads, StatusRules,
+    ModRules, Session, SimError, SimRules, Simulation, Squads, StatusMode, StatusRules,
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::cup::SelectedTeam;
@@ -340,7 +340,7 @@ impl Variant {
             orders,
             rules: SimRules {
                 status: StatusRules {
-                    mode: 0,
+                    mode: StatusMode::Injuries,
                     training: false,
                     no_injuries_cards: false,
                 },

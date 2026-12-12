@@ -33,9 +33,6 @@ const MINOR_INJURY: u8 = 0x04;
 /// The status bucket that does not keep a player out.
 const MINOR_BUCKET: u8 = 0x20;
 
-/// The mode in which a player's cards keep him out, not his injuries.
-const CARDS_MODE: i16 = 1;
-
 /// The bits of each skill nibble a value counts (3 of 4).
 const SKILL_NIBBLES: u32 = 0x0777_7777;
 
@@ -86,13 +83,45 @@ const SUBSTITUTE_SHIFT: u16 = 2;
 /// What the team's summed values are divided by.
 const STRENGTH_DIVISOR: u16 = 15;
 
+openswos_common::code_enum! {
+    /// Which of a player's statuses keep him out of a match: upstream's mode (`IsPlayerInjured`'s
+    /// argument; `_inEditTactics`, which a simulated result sets to its competition's
+    /// suspensions' track, `substitutesCount`). Any other code below 0 counts both, any other
+    /// above 1 his injuries.
+    pub enum StatusMode: i16 {
+        /// His injuries (a league's or a cup's match, the menus).
+        Injuries = 0,
+        /// His cards, not his injuries.
+        Cards = 1,
+        /// Both.
+        Both = -1,
+    }
+}
+
+impl StatusMode {
+    /// Whether a player's injuries keep him out.
+    const fn injuries(self) -> bool {
+        match self {
+            Self::Cards => false,
+            Self::Injuries | Self::Both | Self::Other(_) => true,
+        }
+    }
+
+    /// Whether a player's cards keep him out.
+    const fn cards(self) -> bool {
+        match self {
+            Self::Injuries => false,
+            Self::Cards | Self::Both => true,
+            Self::Other(code) => code < 0,
+        }
+    }
+}
+
 /// What makes a player unavailable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StatusRules {
-    /// Upstream's mode (`_inEditTactics`; a simulated result sets it to the competition's
-    /// suspensions' track, `substitutesCount`): 1, a player's cards keep him out; 0 or above,
-    /// his injuries; below 0, both.
-    pub mode: i16,
+    /// The statuses that count.
+    pub mode: StatusMode,
     /// A training game (`_trainingGame`): only the status bucket counts.
     pub training: bool,
     /// The testers' rule (`TestRules_NoInjuriesCards`, SWOS.ini's `[testing]
@@ -122,14 +151,13 @@ pub fn unavailable(cards_injuries: u8, rules: &StatusRules) -> bool {
         return false;
     }
     if !rules.training {
-        if rules.mode != CARDS_MODE {
+        if rules.mode.injuries() {
             let injury = cards_injuries & status_bits::INJURY;
             if injury != 0 && injury != MINOR_INJURY {
                 return true;
             }
         }
-        if (rules.mode == CARDS_MODE || rules.mode < 0) && cards_injuries & status_bits::CARDS != 0
-        {
+        if rules.mode.cards() && cards_injuries & status_bits::CARDS != 0 {
             return true;
         }
     }
@@ -480,10 +508,25 @@ mod tests {
 
     /// The rules of a competition whose injuries count.
     const INJURIES: StatusRules = StatusRules {
-        mode: 0,
+        mode: StatusMode::Injuries,
         training: false,
         no_injuries_cards: false,
     };
+
+    #[test]
+    fn a_mode_s_statuses_are_its_code_s() {
+        for (code, injuries, cards) in [
+            (0, true, false),
+            (1, false, true),
+            (-1, true, true),
+            (-2, true, true),
+            (2, true, false),
+        ] {
+            let mode = StatusMode::from(code);
+            assert_eq!((mode.injuries(), mode.cards()), (injuries, cards), "{code}");
+            assert_eq!(i16::from(mode), code);
+        }
+    }
 
     #[test]
     fn a_copy_of_the_career_team_values_its_players_by_its_own_header() {
@@ -538,11 +581,11 @@ mod tests {
     #[test]
     fn a_player_is_out_by_his_injuries_his_cards_or_his_bucket_as_the_mode_says() {
         let cards = StatusRules {
-            mode: CARDS_MODE,
+            mode: StatusMode::Cards,
             ..INJURIES
         };
         let both = StatusRules {
-            mode: -1,
+            mode: StatusMode::Both,
             ..INJURIES
         };
         // A serious injury (8), a minor one (4), a card (1), a serious bucket (0x40).

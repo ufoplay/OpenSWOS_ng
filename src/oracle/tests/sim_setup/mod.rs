@@ -137,7 +137,7 @@ pub(crate) fn status() -> impl Strategy<Value = Status> {
 /// The core's rules of `status`.
 pub(crate) fn core_status(status: Status) -> StatusRules {
     StatusRules {
-        mode: status.mode.cast_signed(),
+        mode: status.mode.cast_signed().into(),
         training: status.training,
         no_injuries_cards: status.testers_rule,
     }

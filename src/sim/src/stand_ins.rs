@@ -9,7 +9,7 @@ use openswos_team_resource::layout::status_bits;
 
 use super::tables::{ROLE_SLOTS, STAND_IN_CANDIDATES, STAND_IN_PICKS};
 use super::team::{CAREER_LINE_UP, MatchTeam};
-use super::value::SimError;
+use super::value::{SimError, StatusMode};
 
 /// No stand-in for a record (upstream's table filled with 0xFF).
 pub const NONE: u8 = 0xFF;
@@ -85,7 +85,7 @@ pub fn stand_ins(
     team: &MatchTeam,
     (fewest, most): (u16, u16),
     orders: &[[u8; 11]],
-    mode: i16,
+    mode: StatusMode,
     rng: &mut Rng,
 ) -> Result<StandIns, SimError> {
     let mut stand_ins = StandIns {
@@ -126,7 +126,7 @@ pub fn stand_ins(
         if status & status_bits::BUCKET != 0 {
             continue;
         }
-        let out = if mode == 0 {
+        let out = if mode == StatusMode::Injuries {
             status & status_bits::INJURY >= SERIOUS_INJURY
         } else {
             status & status_bits::CARDS != 0
@@ -174,7 +174,8 @@ mod tests {
     fn no_substitutes_pick_no_stand_in() {
         let mut rng = Rng::default();
         rng.fixed = Some(0);
-        let stand_ins = stand_ins(&team(), (0, 1), &[[0; 11]], 0, &mut rng).expect("drawn");
+        let stand_ins =
+            stand_ins(&team(), (0, 1), &[[0; 11]], StatusMode::Injuries, &mut rng).expect("drawn");
         assert_eq!(stand_ins.count, 0);
         assert!(stand_ins.table.iter().all(|&entry| entry == NONE));
     }
@@ -184,7 +185,7 @@ mod tests {
         let mut rng = Rng::default();
         rng.fixed = Some(0);
         assert_eq!(
-            stand_ins(&team(), (6, 1), &[[0; 11]], 0, &mut rng),
+            stand_ins(&team(), (6, 1), &[[0; 11]], StatusMode::Injuries, &mut rng),
             Err(SimError::SubstitutesPastTable(6))
         );
     }

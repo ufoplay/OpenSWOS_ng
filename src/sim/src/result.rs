@@ -29,7 +29,7 @@ use super::tables::{
     GOALS_BY_STRENGTH, HIGH_GOAL_DRAWS, HIGH_GOALS, LINE_UP_ORDERS, SCORER_ODDS, SHOOT_OUT_RESULTS,
 };
 use super::team::{CAREER_LINE_UP, MatchTeam};
-use super::value::{SimError, strength};
+use super::value::{SimError, StatusMode, strength};
 use openswos_competition::results::{MatchSetup, Venue};
 use openswos_competition::running::{RunningCompetition, TeamBytes};
 use openswos_competition::start::LoadedTeam;
@@ -290,7 +290,7 @@ pub fn simulate(
     rng: &mut Rng,
 ) -> Result<(Score, Simulated), SimError> {
     let mut rules = session.rules;
-    rules.status.mode = competition.substitutes_count();
+    rules.status.mode = StatusMode::from(competition.substitutes_count());
     let mode = rules.status.mode;
     let held = [
         field_available(pair.side(Home), mode, &session.mod_rules),

@@ -31,7 +31,7 @@ use openswos_core::match_engine::start::{
 };
 use openswos_core::match_engine::state::{Shape, Tiers};
 use openswos_core::match_engine::team_set_up::TeamSetUp;
-use openswos_core::sim::Day;
+use openswos_core::sim::{Day, StatusMode};
 use openswos_game_style::{Amiga50Hz, Dos70Hz, GameStyle};
 use openswos_oracle::Oracle;
 use openswos_oracle::match_call::{
@@ -117,7 +117,7 @@ proptest! {
             kits_chosen,
             set_up,
             counted_bench: set_up.bench_size,
-            value_mode: 0,
+            value_mode: StatusMode::Injuries,
             friendly: true,
             career: false,
         };
