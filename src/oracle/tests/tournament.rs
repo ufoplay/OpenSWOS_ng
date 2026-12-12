@@ -128,9 +128,7 @@ proptest! {
                 ],
                 slot.words
             );
-            for month in 0..MONTHS {
-                prop_assert_eq!(ours.slot_month(stage, month), slot.months[month]);
-            }
+            prop_assert_eq!((0..MONTHS).map(|month| ours.slot_month(stage, month)).collect::<Vec<_>>(), slot.months);
         }
     }
 

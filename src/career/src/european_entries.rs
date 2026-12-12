@@ -1066,9 +1066,7 @@ mod tests {
             let mut state = pool_state();
             let mut qualification = places_of([0, 1, 0]);
             let mut entrants = italy();
-            for at in CUP_FIRST..GRIDS {
-                entrants.records[at] = record(of(ITALY, 0), 1);
-            }
+            entrants.records[CUP_FIRST..GRIDS].fill(record(of(ITALY, 0), 1));
             let walked = qualify_country(
                 &mut state,
                 (&mut qualification, &mut entrants),
@@ -1080,9 +1078,7 @@ mod tests {
             let mut state = pool_state();
             let mut qualification = places_of([0, 0, 2]);
             let mut entrants = italy();
-            for at in 0..GRIDS {
-                entrants.records[at] = record(of(ITALY, 1), 1);
-            }
+            entrants.records[..GRIDS].fill(record(of(ITALY, 1), 1));
             entrants.primary[0] = of(ITALY, 1);
             let none = qualify_country(
                 &mut state,

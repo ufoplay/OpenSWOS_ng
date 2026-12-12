@@ -435,8 +435,8 @@ impl Brackets<'_> {
         let played = self.season.lower_play_off;
         if played != 0 {
             for group in 1..=groups {
-                for at in 0..self.counts[group] {
-                    if self.rows[group][at].team == played {
+                for (at, row) in self.rows[group].iter().enumerate().take(self.counts[group]) {
+                    if row.team == played {
                         winner = group * TIER_CLUBS + at;
                     }
                 }

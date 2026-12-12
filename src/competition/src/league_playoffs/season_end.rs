@@ -323,9 +323,10 @@ pub fn decide(
     )?;
     let mut out = Vec::new();
     for division in 0..divisions {
-        for place in 0..usize::from(finals.counts[division]) {
+        let clubs = usize::from(finals.counts[division]);
+        for (place, &wanted) in wants.0[division].iter().enumerate().take(clubs) {
             let global = tables.row(division, place).glob;
-            let mut want = wants.0[division][place];
+            let mut want = wanted;
             if want > 0 && division >= lowest {
                 if global != end.career_global
                     && let Some(slot) = global.checked_sub(base)

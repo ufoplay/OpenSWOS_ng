@@ -418,8 +418,9 @@ impl Play<'_, '_> {
         let named = usize::from(code & MEMBER_INDEX);
         if code == BEST_LOSER {
             let mut best = NONE;
-            for tie in rounds.last_round..(rounds.last_round + rounds.last_ties).min(rounds.ties) {
-                let loser = match rounds.losses[tie] {
+            let end = (rounds.last_round + rounds.last_ties).min(rounds.ties);
+            for &loss in rounds.losses.iter().take(end).skip(rounds.last_round) {
+                let loser = match loss {
                     Some(loser) => loser,
                     None => self.unplayed_where(group || self.by_record),
                 };

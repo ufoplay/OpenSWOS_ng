@@ -77,9 +77,7 @@ proptest! {
             c.bytes
         );
         prop_assert_eq!(ours.global_number(), c.global_number);
-        for place in 0..LINE_UP_LEN {
-            prop_assert_eq!(ours.player_number(place), c.line_up[place]);
-        }
+        prop_assert_eq!((0..LINE_UP_LEN).map(|place| ours.player_number(place)).collect::<Vec<_>>(), c.line_up);
         for (slot, player) in c.players.iter().enumerate() {
             prop_assert_eq!(
                 [

@@ -92,7 +92,7 @@ pub fn final_moves(
     let divisions = checked(league)?;
     for division in 0..divisions {
         let clubs = tables.count(division);
-        for place in 0..clubs {
+        for (place, wanted) in wants.0[division].iter_mut().enumerate().take(clubs) {
             let glob = tables.row(division, place).glob;
             let promoted = usize::from(league.promoted[division]);
             let relegated = i32::from(league.relegated[division]);
@@ -110,7 +110,7 @@ pub fn final_moves(
                 .filter(|played| played.glob == glob)
                 .map(|played| i32::from(played.delta))
                 .sum::<i32>();
-            wants.0[division][place] = sign(want);
+            *wanted = sign(want);
         }
     }
     second_team_moves(tables, wants, league, levels, base);

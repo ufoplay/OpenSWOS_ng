@@ -213,12 +213,13 @@ fn tables(layout: &Layout) -> impl Strategy<Value = RulesTables> + use<> {
             for (division, &count) in layout.counts.iter().enumerate() {
                 counts[division] = count;
                 let mut points = top;
-                for place in 0..usize::from(count) {
+                let clubs = rows[division].iter_mut().enumerate();
+                for (place, row) in clubs.take(usize::from(count)) {
                     let club = (place + shifts[division]) % usize::from(count);
                     let at = division * CLUBS + place;
                     points = points.saturating_sub(drops[at]);
                     let [won, gf, ga] = records[at].map(u16::from);
-                    rows[division][place] = [
+                    *row = [
                         layout.team(division, club),
                         Layout::glob(division, club),
                         won % 20,

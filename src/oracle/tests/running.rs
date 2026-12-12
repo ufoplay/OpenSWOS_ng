@@ -79,9 +79,7 @@ proptest! {
             prop_assert_eq!(ours.team_entry_offset(place), c.team_entry_offsets[place]);
             prop_assert_eq!(ours.shuffle_and_pad(place), c.shuffle_and_pad[place]);
         }
-        for team in 0..LEAGUE_TEAMS {
-            prop_assert_eq!(word(ours.league_team(team)), c.league_team_ids[team]);
-        }
+        prop_assert_eq!((0..LEAGUE_TEAMS).map(|team| word(ours.league_team(team))).collect::<Vec<_>>(), c.league_team_ids);
         prop_assert_eq!((ours.competition_format(), ours.round_format()), (c.competition_format, c.round_format));
         prop_assert_eq!(ours.cup_current_match_index(), c.cup_current_match_index);
         for round in 0..CUP_ROUNDS {
@@ -90,16 +88,10 @@ proptest! {
                 [c.cup_round_rules[0][round], c.cup_round_rules[1][round], c.cup_round_rules[2][round]]
             );
         }
-        for result in 0..CUP_RESULTS {
-            prop_assert_eq!(ours.cup_round_result(result), c.cup_round_results[result]);
-        }
+        prop_assert_eq!((0..CUP_RESULTS).map(|result| ours.cup_round_result(result)).collect::<Vec<_>>(), c.cup_round_results);
         // The rest.
-        for score in 0..AGGREGATES {
-            prop_assert_eq!(ours.cup_aggregate_score(score), c.cup_aggregate_scores[score]);
-        }
-        for division in 0..DIVISIONS {
-            prop_assert_eq!(ours.qualified_team_by_division(division), c.qualified_teams_by_division[division]);
-        }
+        prop_assert_eq!((0..AGGREGATES).map(|score| ours.cup_aggregate_score(score)).collect::<Vec<_>>(), c.cup_aggregate_scores);
+        prop_assert_eq!((0..DIVISIONS).map(|division| ours.qualified_team_by_division(division)).collect::<Vec<_>>(), c.qualified_teams_by_division);
         prop_assert_eq!(
             [ours.matches_played_count(), ours.league_current_slot(), ours.league_match_progress(), ours.league_total_matches()],
             c.league_counters
@@ -108,27 +100,19 @@ proptest! {
             [ours.half_group_count(), ours.matches_per_half(), ours.half_groups_counter(), ours.section_matches_progress()],
             c.section_words
         );
-        for phase in 0..PHASES {
-            prop_assert_eq!(ours.phase_start_month(phase), c.phase_start_months[phase]);
-        }
+        prop_assert_eq!((0..PHASES).map(|phase| ours.phase_start_month(phase)).collect::<Vec<_>>(), c.phase_start_months);
         for team in 0..PLACES {
             prop_assert_eq!(word(ours.cup_team(team)), c.cup_team_ids[team]);
             prop_assert_eq!(ours.grid_pairing(team), c.team_grid_pairings[team]);
             prop_assert_eq!(ours.team_offset(team), c.team_offset_table[team]);
         }
-        for place in 0..SHUFFLE {
-            prop_assert_eq!(ours.shuffle_order(place), c.team_shuffle_order[place]);
-        }
+        prop_assert_eq!((0..SHUFFLE).map(|place| ours.shuffle_order(place)).collect::<Vec<_>>(), c.team_shuffle_order);
         prop_assert_eq!(
             [ours.second_leg_counter(), ours.group_section_flag(), ours.match_count(), ours.total_matches(), ours.cur_month_idx()],
             c.scratch_words
         );
-        for byte in 0..PROG {
-            prop_assert_eq!(ours.prog_table(byte), c.prog_table[byte]);
-        }
-        for byte in 0..TAIL {
-            prop_assert_eq!(ours.scratch_tail(byte), c.scratch_tail[byte]);
-        }
+        prop_assert_eq!((0..PROG).map(|byte| ours.prog_table(byte)).collect::<Vec<_>>(), c.prog_table);
+        prop_assert_eq!((0..TAIL).map(|byte| ours.scratch_tail(byte)).collect::<Vec<_>>(), c.scratch_tail);
         let split = &c.league_split;
         prop_assert_eq!(ours.split_magic(), split.magic);
         prop_assert_eq!(

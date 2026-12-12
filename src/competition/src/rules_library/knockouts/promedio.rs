@@ -349,10 +349,10 @@ mod tests {
         };
         // The annual table: the final table upside down.
         bank.counts[ANNUAL] = 4;
-        for place in 0..4 {
+        for (place, annual) in bank.tables[ANNUAL].iter_mut().enumerate().take(4) {
             let mut row = tables.row(0, 3 - place);
             row.points = 50 - 3 * u16::try_from(place).expect("4");
-            bank.tables[ANNUAL][place] = row;
+            *annual = row;
         }
         let mut history = Promedio {
             init: true,

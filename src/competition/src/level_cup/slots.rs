@@ -449,8 +449,8 @@ mod tests {
             slot2: 1,
             ..LevelCupState::default()
         };
-        for at in 0..32 {
-            state.results[at] = Some(Side::of(at % 2 == 1));
+        for (at, result) in state.results.iter_mut().enumerate().take(32) {
+            *result = Some(Side::of(at % 2 == 1));
         }
         // The list: clubs 1 to 64 in turn.
         let teams: Vec<u16> = (1..=64u8)
@@ -495,9 +495,7 @@ mod tests {
         state.round = 5;
         state.results[61] = Some(Side::First);
         state.results[60] = Some(Side::First);
-        for at in 0..60 {
-            state.results[at] = Some(Side::First);
-        }
+        state.results[..60].fill(Some(Side::First));
         let (a, b) = cup.sides(&state, 62);
         cup.tie_decided(&mut state, 202, (a.swap_bytes(), b.swap_bytes(), true));
         assert_eq!((state.results[62], state.round), (Some(Side::Second), 6));
