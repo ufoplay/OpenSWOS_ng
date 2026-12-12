@@ -14,10 +14,10 @@ use super::generator::below;
 use super::table::{DIVISIONS, RulesError};
 
 /// A generated preliminary round's ties at most (`SR_CUPD_PRE`).
-pub const PRELIMINARY_TIES: usize = 41;
+pub(crate) const PRELIMINARY_TIES: usize = 41;
 
 /// A generated first round's ties at most (`SR_CUPD_R1`).
-pub const FIRST_ROUND_TIES: usize = 64;
+pub(crate) const FIRST_ROUND_TIES: usize = 64;
 
 /// The sides the two rounds hold.
 pub const SIDES: usize = 2 * (PRELIMINARY_TIES + FIRST_ROUND_TIES);

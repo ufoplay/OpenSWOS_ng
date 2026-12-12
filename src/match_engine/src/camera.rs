@@ -156,14 +156,14 @@ pub fn sim_draw_camera_x(state: &MatchState, view: SimView) -> i16 {
 /// match is simulated in: the game camera's to a view no wider than the original's, scaled
 /// onto a wider one's pan.
 #[must_use]
-pub fn render_camera_x(state: &MatchState, view: SimView) -> i16 {
+pub(crate) fn render_camera_x(state: &MatchState, view: SimView) -> i16 {
     Fixed::from_raw(view_origin_x(state.camera.camera_x, i32::from(view.width))).whole()
 }
 
 /// The camera's y as the screen sees it (upstream `Render_CameraY`), the screen the view the
 /// match is simulated in: the game camera's.
 #[must_use]
-pub fn render_camera_y(state: &MatchState, view: SimView) -> i16 {
+pub(crate) fn render_camera_y(state: &MatchState, view: SimView) -> i16 {
     Fixed::from_raw(view_origin_y(
         state.camera.camera_y,
         view,

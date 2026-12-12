@@ -45,7 +45,7 @@ const NONE: u16 = u16::MAX;
 const BENCH: std::ops::Range<u16> = 11..16;
 
 /// A buying club without a player of any position of the order (upstream halts).
-pub const NO_REPLACEMENT: u16 = 0x7272;
+pub(crate) const NO_REPLACEMENT: u16 = 0x7272;
 
 /// A price no player is cheaper than, which a player of it is taken for none
 /// (`bestPrice = 0xFF`).

@@ -32,21 +32,21 @@ const MONTHS_WRAP: u8 = 0x60;
 /// `InitDIYCup`).
 pub(super) mod defaults {
     /// No result yet (`resultCode`).
-    pub const RESULT_CODE: i16 = -1;
+    pub(crate) const RESULT_CODE: i16 = -1;
     /// Slot state A (a menu ordinal).
-    pub const SLOT_STATE_A: i16 = 3;
+    pub(crate) const SLOT_STATE_A: i16 = 3;
     /// Slot state B.
-    pub const SLOT_STATE_B: i16 = 2;
+    pub(crate) const SLOT_STATE_B: i16 = 2;
     /// Slot state C (a menu ordinal).
-    pub const SLOT_STATE_C: i16 = 8;
+    pub(crate) const SLOT_STATE_C: i16 = 8;
     /// No competition id.
     pub const COMP_ID: u8 = 0xFF;
     /// The first month: the season's start, in eighths of a month.
-    pub const START_MONTH: i8 = 0x38;
+    pub(crate) const START_MONTH: i8 = 0x38;
     /// The last month.
-    pub const END_MONTH: i8 = 0x20;
+    pub(crate) const END_MONTH: i8 = 0x20;
     /// No pitch type: the season's.
-    pub const PITCH_TYPE: i16 = -1;
+    pub(crate) const PITCH_TYPE: i16 = -1;
 }
 
 /// The pitch the session plays on (upstream `_pitchType`).

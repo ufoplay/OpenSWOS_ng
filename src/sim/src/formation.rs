@@ -29,7 +29,7 @@ pub const FORMATIONS: usize = 18;
 /// place 0 the goalkeeper's (0), then the outfield players' numbers (1 to 10), the most
 /// defensive first (upstream's exchange sort, equals kept in their order).
 #[must_use]
-pub fn defensive_order(tactics: &TeamTactics) -> [u8; ELEVEN] {
+pub(crate) fn defensive_order(tactics: &TeamTactics) -> [u8; ELEVEN] {
     let mut order = [0u8; ELEVEN];
     let mut defensiveness = [0u16; ELEVEN];
     for player in 1..=OUTFIELD_PLAYERS {

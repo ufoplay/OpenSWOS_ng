@@ -14,7 +14,7 @@ use super::portable::{
 use super::sprites::SpriteId;
 
 /// A sprite's six bytes at offset 0x3E (`field_3E`).
-pub const SPRITE_BYTES_3E: usize = 6;
+pub(crate) const SPRITE_BYTES_3E: usize = 6;
 
 /// A scorer's goals kept (`goals[10]`).
 pub const SCORER_GOALS: usize = 10;
@@ -153,7 +153,7 @@ impl Sprite {
     /// The sprite as upstream's display-local fields count it in the checksum: a HUD
     /// sprite's `x` and `onScreen` 0 (`k_hudSpriteFields`).
     #[must_use]
-    pub fn hashed_as_hud(&self) -> Self {
+    pub(crate) fn hashed_as_hud(&self) -> Self {
         Self {
             x: Fixed::default(),
             on_screen: 0,

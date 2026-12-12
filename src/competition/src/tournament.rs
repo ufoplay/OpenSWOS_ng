@@ -19,9 +19,7 @@ mod state;
 pub use advance::{Advance, NextStageError, end_stage, next_stage};
 pub use own_draw::{BestPlaced, OwnDraw, OwnDraws, Ranking, StageDraw};
 pub use own_draw::{ORDER_PLACES, PATTERN_GROUPS};
-pub use record::{
-    PHASE_SEEDS, ROUND_RULES, RecordError, SEEDS, STAGES_BYTES, SeedRoom, TournamentRecord,
-};
+pub use record::{ROUND_RULES, RecordError, SEEDS, STAGES_BYTES, SeedRoom, TournamentRecord};
 pub use stage::{LoadError, StageRules};
 pub use start::{ResetNames, StartError, TournamentStart, start_tournament};
 pub use state::{STAGES, STATE_LEN, TEAMS, TournamentState};
@@ -69,11 +67,11 @@ mod defaults {
     /// The slot's cache key (`compSlot`; upstream writes it and `slotId` as the word 2).
     pub const COMP_SLOT: u8 = 2;
     /// The fewest substitutes (`roundIterator`, which a stage hands on as them).
-    pub const MIN_SUBSTITUTES: i16 = 3;
+    pub(crate) const MIN_SUBSTITUTES: i16 = 3;
     /// The most substitutes (`numTeamsInStage`, likewise).
-    pub const MAX_SUBSTITUTES: i16 = 5;
+    pub(crate) const MAX_SUBSTITUTES: i16 = 5;
     /// Each stage's legs, extra time and penalties.
-    pub const ROUND_RULE: u16 = 1;
+    pub(crate) const ROUND_RULE: u16 = 1;
     /// Each stage's points for a win.
     pub const POINTS_FOR_WIN: u16 = 2;
 }

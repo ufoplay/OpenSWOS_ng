@@ -116,7 +116,7 @@ openswos_common::byte_enum!(
 impl GameState {
     /// The state of word `code` (the state's registers are words), none for a code of no state.
     #[must_use]
-    pub fn of_word(code: u16) -> Option<Self> {
+    pub(crate) fn of_word(code: u16) -> Option<Self> {
         u8::try_from(code)
             .ok()
             .and_then(|code| Self::try_from(code).ok())
@@ -146,7 +146,7 @@ const WAITING_ON_PLAYER: u16 = 102;
 impl PlayState {
     /// The play state of word `code`, none for another code.
     #[must_use]
-    pub const fn of_word(code: u16) -> Option<Self> {
+    pub(crate) const fn of_word(code: u16) -> Option<Self> {
         match code {
             IN_PROGRESS => Some(Self::InProgress),
             STOPPED => Some(Self::Stopped),

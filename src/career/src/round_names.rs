@@ -13,7 +13,7 @@ use openswos_world::World;
 
 /// The name of a round of contest `comp_id`, the round and the contest's rounds: its index
 /// among the cup rounds' names, none for the engine's ([`round_name`] of a world's).
-pub type RoundNames<'a> = &'a dyn Fn(&CareerState, u8, (u16, u16)) -> Option<u8>;
+pub(crate) type RoundNames<'a> = &'a dyn Fn(&CareerState, u8, (u16, u16)) -> Option<u8>;
 
 /// The [`RoundNames`] of `world`'s contests ([`round_name`]).
 pub fn round_names(world: &World) -> impl Fn(&CareerState, u8, (u16, u16)) -> Option<u8> + '_ {

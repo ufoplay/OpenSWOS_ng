@@ -213,7 +213,7 @@ impl<'a> BTeamWorld<'a> {
 
     /// Club `parent`'s B team (`BTeam_Of`), none without one.
     #[must_use]
-    pub fn b_team_of(&self, parent: u16) -> Option<u16> {
+    pub(crate) fn b_team_of(&self, parent: u16) -> Option<u16> {
         self.row_of(parent).map(|(team, _)| team)
     }
 
@@ -259,7 +259,7 @@ pub type ReturnContext<'a> = (&'a CareerParams, &'a TeamNumbering);
 
 impl<X: TeamExtras> WorldSquads<'_, X> {
     /// A new career, or a save without the call-ups (`BTeam_Reset`): nobody called up.
-    pub fn reset_call_ups(&mut self, squads: &mut SquadsState) {
+    pub(crate) fn reset_call_ups(&mut self, squads: &mut SquadsState) {
         squads.b_team = BTeamCalls::default();
         self.changed();
     }

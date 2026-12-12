@@ -551,7 +551,7 @@ pub struct Prizes<'a> {
 
 /// The money a prize moves: the prizes paid, the career's scalars (the balance, the
 /// competition bonuses, the club, the season).
-pub type PrizeMoney<'a> = (&'a mut PrizeState, &'a mut CareerScalars);
+pub(crate) type PrizeMoney<'a> = (&'a mut PrizeState, &'a mut CareerScalars);
 
 impl Prizes<'_> {
     /// Whether they are paid (upstream `UefaPrize_On`): a career in a world of coefficients,

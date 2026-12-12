@@ -36,7 +36,7 @@ mod season_end;
 pub use contest::ContestGroups;
 pub use edition::main_round;
 pub use round::{game_month, game_round_byte};
-pub use season_end::{TOP_RECORDS, contest_id, record_strength};
+pub use season_end::{TOP_RECORDS, contest_id};
 
 use openswos_world_rules_resource::{Club, ContinentalCups, ContinentalRound, RoundKind, TieLevel};
 
@@ -85,24 +85,21 @@ pub const NO_CLUB: u16 = 0xFFFF;
 /// A club that reached no round (`CT_OUT.last`, `CT_NONE`).
 pub const NO_ROUND: u8 = 0xFF;
 
-/// An edition's rules: its season-1 block's (`CT_ED_S1`; none in ours, kept as read).
-pub const RULES_SEASON_ONE: u8 = 1;
-
 /// An edition's rules: the 4.0.6 goals model, half the goals (`CT_ED_G2`).
-pub const RULES_HALF_GOALS: u8 = 2;
+pub(crate) const RULES_HALF_GOALS: u8 = 2;
 
 /// An edition's rules: the Mod 4.1.1's draws, the club ranking first in the pots and a group
 /// stage drawn again while two clubs of one association meet (`CT_ED_R`).
-pub const RULES_RANKED: u8 = 4;
+pub(crate) const RULES_RANKED: u8 = 4;
 
 /// The association of a club of no association: the UEFA holder, or a team word of no
 /// association's file (`0xFD`).
-pub const NO_ASSOCIATION: u8 = 0xFD;
+pub(crate) const NO_ASSOCIATION: u8 = 0xFD;
 
 /// The years an edition's year is past the world's first: the first season end (in the first
 /// year + 1) builds the next calendar year's editions (upstream's `2028 + CT_ST.season`, World
 /// 2026-27's first year 2026).
-pub const EDITION_YEAR_OFFSET: u16 = 2;
+pub(crate) const EDITION_YEAR_OFFSET: u16 = 2;
 
 /// A club seen (`CT_IN.club`, `CT_ST.hold`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -311,7 +308,7 @@ pub struct Edition {
     pub manager: u16,
     /// The career club's results kept (`nf`).
     pub results_count: u8,
-    /// Its rules ([`RULES_HALF_GOALS`], [`RULES_RANKED`], [`RULES_SEASON_ONE`]; `pad`).
+    /// Its rules ([`RULES_HALF_GOALS`], [`RULES_RANKED`], upstream's season-1 block's bit kept as read; `pad`).
     pub rules: u8,
     /// The career club's results, the first [`Edition::results_count`] its own (`f`).
     pub results: [EditionResult; RESULTS],
@@ -346,7 +343,7 @@ pub struct Segment {
 }
 
 /// The game's round byte of two legs, extra time after the second (`0x94`).
-pub const LEGS_TWO_EXTRA_TIME: u8 = 0x94;
+pub(crate) const LEGS_TWO_EXTRA_TIME: u8 = 0x94;
 
 /// The game's round byte of two legs (`0x84`).
 pub const LEGS_TWO: u8 = 0x84;

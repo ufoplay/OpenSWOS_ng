@@ -19,7 +19,7 @@ use openswos_competition::tournament::TournamentState;
 
 /// `run` with the career's split leagues' state lent apart from `career`, put back after (the
 /// engine's league calls take both, the state lent to a host).
-pub fn with_split<T>(
+pub(crate) fn with_split<T>(
     career: &mut CareerState,
     run: impl FnOnce(&mut SplitState, &mut CareerState) -> T,
 ) -> T {
@@ -105,7 +105,7 @@ impl<H: CupHooks> CareerCupHooks for H {
 
 /// A world's knockout components lent the career's state for one of the engine's calls, the
 /// tournament under way's copy's id.
-pub struct StateHooks<'h> {
+pub(crate) struct StateHooks<'h> {
     /// The components.
     hooks: &'h mut dyn CareerCupHooks,
     /// The career's state.
@@ -304,7 +304,7 @@ impl<H: PhaseHost> CareerPhaseHost for H {
 }
 
 /// The world around a league phase lent the career's state for one of the engine's calls.
-pub struct StateHost<'h> {
+pub(crate) struct StateHost<'h> {
     /// The world around the phase.
     host: &'h mut dyn CareerPhaseHost,
     /// The career's state.

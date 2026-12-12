@@ -71,7 +71,7 @@ impl ItalianContest {
 /// `LeaguePlayoffs_SpecAt`), none
 /// for none (or a spec past its bytes before it).
 #[must_use]
-pub fn spec_of(leagues: &[PlayoffRules], country: u8, play_off: i32) -> Option<&[u8]> {
+pub(crate) fn spec_of(leagues: &[PlayoffRules], country: u8, play_off: i32) -> Option<&[u8]> {
     let rules = rules_of(leagues, TeamFileNumber(country))?;
     spec_at(rules.league(), play_off).ok().flatten()
 }

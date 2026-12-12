@@ -25,7 +25,7 @@ pub const ROUND_RULES: usize = 6;
 pub const SEEDS: usize = 32;
 
 /// The seeds a league-phase cup's record holds (`CompetitionLeaguePhase`'s `teamSeedList[36]`).
-pub const PHASE_SEEDS: usize = 36;
+pub(crate) const PHASE_SEEDS: usize = 36;
 
 /// The seeds' list of a record: a tournament's, a league-phase cup's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

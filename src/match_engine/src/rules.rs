@@ -200,7 +200,7 @@ pub struct SecondLeg {
 /// The match clock's step each frame by the game's length (3, 5, 7, 10 minutes): its
 /// accumulator loses this, an in-game second passing when it runs out (upstream
 /// `_gameLenSecondsTable`, `_timeDelta`).
-pub const CLOCK_STEPS: [u16; 4] = [30, 18, 12, 9];
+pub(crate) const CLOCK_STEPS: [u16; 4] = [30, 18, 12, 9];
 
 /// A pitch's surface (upstream's pitch types 0 to 6).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -270,7 +270,7 @@ impl PitchSurface {
 
     /// The ball's speed lost to a bounce, of 256 (`_ballSpeedBounceFactor`).
     #[must_use]
-    pub const fn speed_bounce(self) -> u16 {
+    pub(crate) const fn speed_bounce(self) -> u16 {
         SPEED_BOUNCE[self.index()]
     }
 
@@ -337,10 +337,10 @@ pub struct SimView {
 }
 
 /// The original's view: the Amiga's buffer's width (display.h `SCREEN_WIDTH`).
-pub const SCREEN_WIDTH: i16 = 336;
+pub(crate) const SCREEN_WIDTH: i16 = 336;
 
 /// Its height (`SCREEN_HEIGHT`).
-pub const SCREEN_HEIGHT: i16 = 272;
+pub(crate) const SCREEN_HEIGHT: i16 = 272;
 
 impl Default for SimView {
     fn default() -> Self {
@@ -360,7 +360,7 @@ impl SimView {
     /// `HUD_WIDTH`): its left from the view's left, its width (the view's, capped at a
     /// widescreen's and centred).
     #[must_use]
-    pub fn hud_box(&self) -> (i16, i16) {
+    pub(crate) fn hud_box(&self) -> (i16, i16) {
         let width = self.width.min(WIDESCREEN_WIDTH);
         (self.width.wrapping_sub(width) / 2, width)
     }
@@ -368,7 +368,7 @@ impl SimView {
     /// The original's view's left from this view's left (`WIDE_MARGIN`): the result panel's and
     /// the clock's 336 columns centred.
     #[must_use]
-    pub fn wide_margin(&self) -> i16 {
+    pub(crate) fn wide_margin(&self) -> i16 {
         self.width.wrapping_sub(SCREEN_WIDTH) / 2
     }
 }

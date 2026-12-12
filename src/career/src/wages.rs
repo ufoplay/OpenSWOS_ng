@@ -266,7 +266,7 @@ fn set_wage(state: &mut CareerState, slot: usize, wage: i32) -> Result<(), WageE
 ///
 /// [`WageError::Players`] past the order's places, [`WageError::LineUp`] when a place fields a
 /// record past the wages.
-pub fn total_wages(state: &CareerState, wages: &[i32]) -> Result<u32, WageError> {
+pub(crate) fn total_wages(state: &CareerState, wages: &[i32]) -> Result<u32, WageError> {
     let players = state.scalars.career_num_players;
     let line_up = state.club_order();
     let places = line_up

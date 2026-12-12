@@ -25,20 +25,17 @@ mod slot_record;
 mod spec;
 mod state;
 
-pub use self::build::{ClubContest, ContestCareer, SHORT_BYTES, career_season, contest_names};
+pub use self::build::{ClubContest, ContestCareer, career_season, contest_names};
 pub use self::cup_hooks::ContestHooks;
 pub use self::fixed_tiers::{EarlySeasons, lower_play_off, upper_play_off, upper_play_out};
-pub use self::group_contests::{
-    FinalPlaces, NAME_BYTES, group_placement, group_tie, level_name, round_flags,
-};
-pub use self::groups::{GroupsAt, GroupsRecord};
+pub use self::group_contests::{FinalPlaces, NAME_BYTES, group_placement, group_tie, level_name};
+pub use self::groups::GroupsRecord;
 pub use self::knockout::{
-    GAMES, GameRound, RESULT_FINALIST, RESULT_KNOCKED_OUT, RESULT_QUARTER_FINAL, RESULT_SEMI_FINAL,
-    RESULT_WINNERS, game_rule, games, round_rule,
+    GAMES, GameRound, RESULT_FINALIST, RESULT_KNOCKED_OUT, RESULT_SEMI_FINAL, RESULT_WINNERS, games,
 };
 pub use self::league_end::{LeagueEnd, LeagueEnded, LevelNames, final_table};
 pub use self::play::{EntriesChanged, EntryLabel, PlayOff, TitleDecided};
-pub use self::queries::{ContestWinner, ItalianContest, NO_TEAM, PlayedHost, spec_of, stage_title};
+pub use self::queries::{ContestWinner, ItalianContest, NO_TEAM, PlayedHost, stage_title};
 pub use self::record::{RecordLine, TitlesRead, is_title_line};
 pub use self::slot_record::{ContestRecord, RecordFacts};
 pub use self::spec::{first_tie, round_at, round_ties, rounds};

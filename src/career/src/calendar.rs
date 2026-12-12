@@ -25,8 +25,9 @@ mod later;
 mod progress;
 mod split;
 
-pub use later::{change_later, relabel_later, retire_later};
-pub use progress::{record_bracket, record_league, reset_progress};
+pub use later::change_later;
+pub(crate) use progress::record_bracket;
+pub use progress::{record_league, reset_progress};
 pub use split::{DayTeam, rewrite_split_days, split_days};
 
 use super::finances::{FinanceError, WorldMoney, deduct_weeks};
@@ -238,7 +239,7 @@ impl CalendarComponents for NoCalendarComponents {
 /// # Errors
 ///
 /// [`CalendarError::Past`] for a walk past the cache's bytes.
-pub fn season_keys(state: &CareerState) -> Result<(u8, u8), CalendarError> {
+pub(crate) fn season_keys(state: &CareerState) -> Result<(u8, u8), CalendarError> {
     let cache = &state.scalars.team_selection_key_cache;
     let first = byte(cache, SORT_KEY)?;
     let mut last = 0;

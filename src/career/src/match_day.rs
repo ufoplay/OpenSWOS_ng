@@ -27,15 +27,12 @@ pub(crate) mod fixtures {
     pub(crate) use super::slot::tests::{cup_career, flags, games};
 }
 
-pub use menus::{CupCommand, CupMenu, LeagueCommand, LeagueMenu, MenuFlow};
+pub use menus::{CupCommand, CupMenu, LeagueCommand, LeagueMenu};
 pub use sequence::{
-    Calendar, CalendarWorld, DayCalls, MenuDriver, PlayOffs, next_match, open_slot_menu,
-    play_career_match, play_match_menu_loop,
+    Calendar, DayCalls, MenuDriver, PlayOffs, next_match, play_career_match, play_match_menu_loop,
 };
-pub use slot::{
-    AfterMatch, DayFlags, DayPlay, advance_slot, current_slot, play_after_match,
-    simulate_until_club,
-};
+pub(crate) use slot::advance_slot;
+pub use slot::{AfterMatch, DayFlags, DayPlay, play_after_match, simulate_until_club};
 
 use super::auto_advance::{AdvanceError, CareerSquads, Running, follow_competition_phase};
 use super::board::BoardError;
@@ -205,7 +202,7 @@ fn selected(state: &CareerState, identity: i32) -> Result<[u8; RECORD_LEN], Matc
 /// # Errors
 ///
 /// A [`MatchDayError`]; the state is left part changed, as upstream's halts leave it.
-pub fn begin_negotiation<F, L, O, C, P, M>(
+pub(crate) fn begin_negotiation<F, L, O, C, P, M>(
     state: &mut CareerState,
     (competition, tournament): (&RunningCompetition, &TournamentState),
     sides: [i32; 2],

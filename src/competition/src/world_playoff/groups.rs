@@ -47,7 +47,7 @@ const LAST_WEEK: i32 = 255;
 
 /// What the contest of groups' build reads of the career's slots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct GroupsAt {
+pub(crate) struct GroupsAt {
     /// The European cups' slot holds a contest (`_quaternaryCompetitionPtr`): the season end
     /// decides the play-off.
     pub euro_slot_taken: bool,
@@ -80,7 +80,7 @@ impl PlayoffState {
     /// # Errors
     ///
     /// The career's, as an early season's or the library's (then the state reset).
-    pub fn groups_play_off<C>(
+    pub(crate) fn groups_play_off<C>(
         &mut self,
         career: &mut C,
         (country, division, own): (u8, u8, &[TableRow]),

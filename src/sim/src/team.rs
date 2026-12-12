@@ -172,7 +172,7 @@ impl MatchTeam {
     /// team is its file's record in its competitions, its players and their order the career
     /// team's): a selected team of that number.
     #[must_use]
-    pub fn plays_as_career(&self, copy: Option<u16>) -> bool {
+    pub(crate) fn plays_as_career(&self, copy: Option<u16>) -> bool {
         !self.is_career() && copy == Some(self.number())
     }
 

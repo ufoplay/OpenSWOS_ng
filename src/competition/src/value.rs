@@ -8,7 +8,7 @@
 pub const VALUED_PLAYERS: usize = 16;
 
 /// The highest strength tier (upstream `DIY_ComputeAverageTeamStrengthTier` clamps to it).
-pub const MAX_TIER: u8 = 7;
+pub(crate) const MAX_TIER: u8 = 7;
 
 /// How far the average price is shifted to give the tier: four prices a tier.
 const TIER_SHIFT: u16 = 2;

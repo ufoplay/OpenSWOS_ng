@@ -267,7 +267,7 @@ pub fn season_review(
 
 /// What the chairman says of a national team's season by its review (`ShowSeasonOpinion`).
 #[must_use]
-pub fn season_opinion(review: u16) -> ChairmanMessage {
+pub(crate) fn season_opinion(review: u16) -> ChairmanMessage {
     match review {
         0 => ChairmanMessage::ExcellentJobThisSeason,
         1 => ChairmanMessage::GoodSeason,

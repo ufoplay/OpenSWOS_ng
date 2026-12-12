@@ -30,7 +30,6 @@ use openswos_competition::slot_cups::SlotCupsState;
 use openswos_competition::states::StatesState;
 use openswos_competition::team_pool::TeamPools;
 use openswos_competition::uefa_coef::{Coefficients, Holders};
-use openswos_competition::value::Prices;
 use openswos_competition::world_playoff::{PlayoffState, StageTitles};
 use openswos_sim::{
     CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, KeeperDraws, MatchTeam, RECORD_LEN,
@@ -373,7 +372,7 @@ impl CareerState {
     /// # Errors
     ///
     /// [`CareerStateError::SeasonPast`] past the seasons' rows.
-    pub fn current_season(&self) -> Result<&SeasonInformation, CareerStateError> {
+    pub(crate) fn current_season(&self) -> Result<&SeasonInformation, CareerStateError> {
         let showing = self.scalars.current_season_showing;
         self.seasons
             .get(usize::from(showing))
@@ -469,16 +468,6 @@ impl CareerState {
         })
     }
 
-    /// The valued players' prices of the team of number `number` the cache holds
-    /// (`VerifyTeamLoaded`, which halts for another): what the money's and the board's units
-    /// take as their `prices`.
-    #[must_use]
-    pub fn cached_prices(&self, number: u16, auto_advance: bool) -> Option<Prices> {
-        let record = self.held_record(self.cached_team(number, auto_advance)?)?;
-        let team = MatchTeam::selected(record);
-        Some(std::array::from_fn(|slot| team.price(slot).cast_unsigned()))
-    }
-
     /// The record of `team`: a selected, a transfer market's or the team file's team's, or the
     /// first 684 bytes of the current team's or the club's buffer.
     #[must_use]
@@ -494,7 +483,7 @@ impl CareerState {
 
     /// The record of `team` to change, as [`Self::held_record`]'s.
     #[must_use]
-    pub fn held_record_mut(&mut self, team: HeldTeam) -> Option<&mut [u8; RECORD_LEN]> {
+    pub(crate) fn held_record_mut(&mut self, team: HeldTeam) -> Option<&mut [u8; RECORD_LEN]> {
         match team {
             HeldTeam::Current => self.teams.current.first_chunk_mut::<RECORD_LEN>(),
             HeldTeam::Club => self.club.first_chunk_mut::<RECORD_LEN>(),
@@ -580,7 +569,7 @@ impl CareerState {
     /// # Errors
     ///
     /// [`CareerStateError::RecordLength`] when `team` is not a career club's record.
-    pub fn set_club_players(&mut self, team: &MatchTeam) -> Result<(), CareerStateError> {
+    pub(crate) fn set_club_players(&mut self, team: &MatchTeam) -> Result<(), CareerStateError> {
         let record = Self::record_of(team)?;
         if self.club_players_in_current() {
             *self.teams.current = record;
@@ -844,10 +833,6 @@ mod tests {
             "the market's: not cached"
         );
         assert_eq!(state.held_team(0x0D04, false), Some(HeldTeam::Tmd(0)));
-        assert_eq!(
-            state.cached_prices(0x0A03, false).map(|prices| prices[0]),
-            Some(9)
-        );
         state.scalars.num_selected_teams_inner = 1;
         assert_eq!(state.cached_team(0x0A03, false), None, "past those counted");
         state.club[..2].copy_from_slice(&[0x0E, 0x05]);

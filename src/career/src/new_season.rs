@@ -840,7 +840,7 @@ pub fn primary_country(state: &CareerState, world: &World, country: u8) -> Optio
 
 /// The prices of the team of number `number` the career's cache holds (`VerifyTeamLoaded`'s:
 /// its first 16 players'), none for one it holds not.
-pub fn held_prices(state: &CareerState, number: u16) -> Option<Prices> {
+pub(crate) fn held_prices(state: &CareerState, number: u16) -> Option<Prices> {
     let held = state.cached_team(number, false)?;
     let record = state.held_record(held)?;
     let team = MatchTeam::selected(record);

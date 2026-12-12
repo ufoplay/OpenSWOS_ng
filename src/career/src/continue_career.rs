@@ -81,7 +81,7 @@ pub struct NextSeasonWorld<'a, N> {
 
 /// The world's components a career's next season goes through: the season's end's, the new
 /// season's, the career's.
-pub type NextSeasonComponents<'a> = (
+pub(crate) type NextSeasonComponents<'a> = (
     &'a mut dyn SeasonEndComponents,
     &'a mut dyn NewSeasonComponents,
     &'a mut dyn CareerComponents,

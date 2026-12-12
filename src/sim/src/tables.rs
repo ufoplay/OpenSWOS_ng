@@ -10,17 +10,17 @@ pub const AREAS: usize = 35;
 pub const GRID_ROWS: usize = 15;
 
 /// The spots of a row of the pitch grid (a spot's low nibble).
-pub const GRID_ROW_SPOTS: usize = 16;
+pub(crate) const GRID_ROW_SPOTS: usize = 16;
 
 /// The outfield positions (upstream's `positionAndFace` 1 to 7: the backs, the centre back, the
 /// wingers, the midfielder, the striker).
-pub const OUTFIELD_POSITIONS: usize = 7;
+pub(crate) const OUTFIELD_POSITIONS: usize = 7;
 
 /// The skills a player's value counts (the seven nibbles of his four skill bytes).
 pub const SKILLS: usize = 7;
 
 /// The skill ponders a ponder's nibble picks.
-pub const PONDERS: usize = 8;
+pub(crate) const PONDERS: usize = 8;
 
 /// The price steps a price can rise by (upstream `_plPricesIncreaseTable`).
 pub const PRICE_STEPS: usize = 50;
@@ -278,17 +278,17 @@ pub const PRICE_RISES: [u8; PRICE_STEPS] = [
 ];
 
 /// The entries of the form table (a byte's).
-pub const FORM_ENTRIES: usize = 256;
+pub(crate) const FORM_ENTRIES: usize = 256;
 
 /// The entries of the computer clubs' form biases.
-pub const FORM_BIAS_ENTRIES: usize = 64;
+pub(crate) const FORM_BIAS_ENTRIES: usize = 64;
 
 /// The status buckets a player can be given after a simulated match.
-pub const STATUS_BUCKETS: usize = 8;
+pub(crate) const STATUS_BUCKETS: usize = 8;
 
 /// A team's form on the day, by its draw (upstream `_kTeamViewOffsetBaseLUT`, read signed):
 /// the first half's at the draw, the second's seven on.
-pub const FORM_OFFSETS: [i8; FORM_ENTRIES] = [
+pub(crate) const FORM_OFFSETS: [i8; FORM_ENTRIES] = [
     0, 0, 1, 2, 1, 1, 3, 1, 0, 1, 5, 3, 1, 2, 4, 0, -1, -6, -2, 0, 1, 6, 2, 5, -1, -3, -1, 2, 4, 1,
     0, 0, 3, 5, -4, 0, 1, -3, 4, 6, 3, -1, 0, -3, 2, 0, 3, -4, 2, 3, 0, -2, -2, -1, -2, -2, 0, 1,
     1, 0, -3, 4, -2, 0, -1, -5, -3, -2, -4, -1, 0, -1, 2, 3, 0, 0, -1, -2, -1, 0, 2, 4, 1, 0, -2,
@@ -302,7 +302,7 @@ pub const FORM_OFFSETS: [i8; FORM_ENTRIES] = [
 ];
 
 /// What a computer club's form is biased by, by its draw (upstream `_kUserTeamOffsetBiasLUT`).
-pub const FORM_BIASES: [i8; FORM_BIAS_ENTRIES] = [
+pub(crate) const FORM_BIASES: [i8; FORM_BIAS_ENTRIES] = [
     -3, 0, 1, -1, -2, -2, -3, -2, -1, 0, 0, 2, 3, 3, 2, 1, -1, -3, -2, -2, 0, 1, 2, 3, 3, 2, 1, 1,
     0, -2, -1, 1, 2, 3, 1, 0, -1, -3, -2, -1, 0, -2, -3, -1, 0, 2, 1, 2, 2, 1, -1, 0, -2, -1, 0,
     -1, -2, 0, 2, 2, 2, 0, -1, -2,
@@ -310,61 +310,61 @@ pub const FORM_BIASES: [i8; FORM_BIAS_ENTRIES] = [
 
 /// The odds of each status bucket a player is given, from the first, out of 64 (upstream
 /// `_playerStatusBucketThresholds`).
-pub const STATUS_BUCKET_ODDS: [u8; STATUS_BUCKETS] = [32, 8, 6, 5, 4, 8, 1, 0];
+pub(crate) const STATUS_BUCKET_ODDS: [u8; STATUS_BUCKETS] = [32, 8, 6, 5, 4, 8, 1, 0];
 
 /// The rows of the goals' tables (each of four draws): a strength's difference up to 23 in the
 /// first, a form's up to 31 in the second.
-pub const GOAL_ROWS: usize = 32;
+pub(crate) const GOAL_ROWS: usize = 32;
 
 /// The draws of a goals' table's row.
 pub const GOAL_DRAWS: usize = 4;
 
 /// The goals a side's high draw may give (upstream `_simHighGoalFallbackValues`).
-pub const HIGH_GOAL_DRAWS: usize = 6;
+pub(crate) const HIGH_GOAL_DRAWS: usize = 6;
 
 /// The goal counts the odds of more goals are by (`_simGoalProbByTacticPtrs[18]`).
-pub const GOAL_COUNTS: usize = 18;
+pub(crate) const GOAL_COUNTS: usize = 18;
 
 /// The goal counts the odds of still more goals are by (`_simExtraGoalProbByTacticPtrs[16]`).
-pub const EXTRA_GOAL_COUNTS: usize = 16;
+pub(crate) const EXTRA_GOAL_COUNTS: usize = 16;
 
 /// The odds of each more goal, out of a draw's 256 (the first four counted).
-pub const GOAL_ODDS_LEN: usize = 5;
+pub(crate) const GOAL_ODDS_LEN: usize = 5;
 
 /// The odds of each still more goal (the first two counted).
-pub const EXTRA_GOAL_ODDS_LEN: usize = 3;
+pub(crate) const EXTRA_GOAL_ODDS_LEN: usize = 3;
 
 /// The shoot-outs' results drawn (upstream `_simGoalScorerPairTable[64]`).
-pub const SHOOT_OUTS: usize = 64;
+pub(crate) const SHOOT_OUTS: usize = 64;
 
 /// The ball-out-of-play tactics the line-ups' orders and the scorers' odds are by.
-pub const LINE_UP_TACTICS: usize = 18;
+pub(crate) const LINE_UP_TACTICS: usize = 18;
 
 /// The scorers' odds of a tactic: each of the eleven places, from the last, and a second draw's.
-pub const SCORER_ODDS_LEN: usize = 12;
+pub(crate) const SCORER_ODDS_LEN: usize = 12;
 
 /// The places of a line-up's order (its eleven).
 pub const ELEVEN: usize = 11;
 
 /// The substitutes a stand-ins' pick count is by (0 to 5).
-pub const PICK_ROWS: usize = 6;
+pub(crate) const PICK_ROWS: usize = 6;
 
 /// The draws of a pick count's row.
 pub const PICK_DRAWS: usize = 8;
 
 /// The bytes of the stand-ins' candidates (5 rows, by the substitutes from 1, of four draws of
 /// eight).
-pub const CANDIDATES_LEN: usize = 160;
+pub(crate) const CANDIDATES_LEN: usize = 160;
 
 /// The positions the slots a stand-in may take are by.
-pub const ROLES: usize = 8;
+pub(crate) const ROLES: usize = 8;
 
 /// The draws of a role's slots.
-pub const ROLE_DRAWS: usize = 8;
+pub(crate) const ROLE_DRAWS: usize = 8;
 
 /// A side's goals by the strengths' difference, four draws a row (upstream
 /// `_simGoalsByStrengthDiffTable`, read signed: below 0, a high draw).
-pub const GOALS_BY_STRENGTH: [[u8; GOAL_DRAWS]; GOAL_ROWS] = [
+pub(crate) const GOALS_BY_STRENGTH: [[u8; GOAL_DRAWS]; GOAL_ROWS] = [
     [0, 0, 0, 0],
     [0, 0, 0, 1],
     [0, 0, 1, 1],
@@ -400,11 +400,11 @@ pub const GOALS_BY_STRENGTH: [[u8; GOAL_DRAWS]; GOAL_ROWS] = [
 ];
 
 /// The goals a high draw gives (upstream `_simHighGoalFallbackValues`).
-pub const HIGH_GOALS: [u8; HIGH_GOAL_DRAWS] = [10, 11, 12, 13, 14, 15];
+pub(crate) const HIGH_GOALS: [u8; HIGH_GOAL_DRAWS] = [10, 11, 12, 13, 14, 15];
 
 /// The odds of each more goal for the other side, by the first side's goals (upstream
 /// `_simGoalProbByTacticPtrs`, `_simGoalProbThreshA` to `E`).
-pub const GOAL_ODDS: [[u8; GOAL_ODDS_LEN]; GOAL_COUNTS] = [
+pub(crate) const GOAL_ODDS: [[u8; GOAL_ODDS_LEN]; GOAL_COUNTS] = [
     [118, 100, 30, 7, 1],
     [118, 100, 30, 7, 1],
     [118, 100, 30, 7, 1],
@@ -427,7 +427,7 @@ pub const GOAL_ODDS: [[u8; GOAL_ODDS_LEN]; GOAL_COUNTS] = [
 
 /// The odds of each still more goal (upstream `_simExtraGoalProbByTacticPtrs`,
 /// `_simExtraGoalProbThreshA` to `E`).
-pub const EXTRA_GOAL_ODDS: [[u8; EXTRA_GOAL_ODDS_LEN]; EXTRA_GOAL_COUNTS] = [
+pub(crate) const EXTRA_GOAL_ODDS: [[u8; EXTRA_GOAL_ODDS_LEN]; EXTRA_GOAL_COUNTS] = [
     [160, 64, 32],
     [160, 64, 32],
     [160, 96, 0],
@@ -448,7 +448,7 @@ pub const EXTRA_GOAL_ODDS: [[u8; EXTRA_GOAL_ODDS_LEN]; EXTRA_GOAL_COUNTS] = [
 
 /// Extra time's goals by the forms' difference, four draws a row (upstream
 /// `_simGoalsByIndexDiffTable`).
-pub const GOALS_BY_FORM: [[u8; GOAL_DRAWS]; GOAL_ROWS] = [
+pub(crate) const GOALS_BY_FORM: [[u8; GOAL_DRAWS]; GOAL_ROWS] = [
     [0, 0, 0, 0],
     [0, 0, 0, 0],
     [0, 0, 0, 0],
@@ -484,13 +484,13 @@ pub const GOALS_BY_FORM: [[u8; GOAL_DRAWS]; GOAL_ROWS] = [
 ];
 
 /// The odds of extra time's first goals more (upstream `_simExtraGoalThresholdsA`).
-pub const EXTRA_TIME_ODDS: [u8; EXTRA_GOAL_ODDS_LEN] = [192, 48, 16];
+pub(crate) const EXTRA_TIME_ODDS: [u8; EXTRA_GOAL_ODDS_LEN] = [192, 48, 16];
 
 /// The odds of extra time's goals still more (upstream `_simExtraGoalThresholdsB`).
-pub const EXTRA_TIME_MORE_ODDS: [u8; EXTRA_GOAL_ODDS_LEN] = [192, 64, 0];
+pub(crate) const EXTRA_TIME_MORE_ODDS: [u8; EXTRA_GOAL_ODDS_LEN] = [192, 64, 0];
 
 /// A shoot-out's penalties, a nibble each side (upstream `_simGoalScorerPairTable`).
-pub const SHOOT_OUT_RESULTS: [u8; SHOOT_OUTS] = [
+pub(crate) const SHOOT_OUT_RESULTS: [u8; SHOOT_OUTS] = [
     84, 84, 84, 84, 84, 84, 84, 83, 83, 83, 83, 83, 83, 83, 83, 67, 67, 67, 67, 67, 67, 67, 67, 67,
     66, 66, 66, 66, 66, 66, 66, 66, 50, 50, 50, 50, 50, 50, 65, 65, 65, 65, 49, 49, 49, 49, 33, 33,
     48, 48, 32, 16, 101, 101, 101, 101, 118, 118, 118, 135, 135, 152, 169, 186,
@@ -499,7 +499,7 @@ pub const SHOOT_OUT_RESULTS: [u8; SHOOT_OUTS] = [
 /// The odds of each place of the eleven scoring, by the ball-out-of-play tactics (upstream
 /// `_goalScorerDistributionByBallOutTactic`, `_goalScorerDist442` and its siblings): from the
 /// eleventh place down, then a second draw's.
-pub const SCORER_ODDS: [[u8; SCORER_ODDS_LEN]; LINE_UP_TACTICS] = [
+pub(crate) const SCORER_ODDS: [[u8; SCORER_ODDS_LEN]; LINE_UP_TACTICS] = [
     [45, 40, 8, 15, 5, 8, 2, 1, 1, 2, 124, 4],
     [54, 12, 30, 12, 12, 2, 1, 1, 1, 2, 124, 4],
     [54, 10, 22, 22, 10, 3, 2, 1, 1, 2, 124, 4],
@@ -545,7 +545,7 @@ pub const LINE_UP_ORDERS: [[u8; ELEVEN]; LINE_UP_TACTICS] = [
 
 /// The stand-ins a team picks, by its fewest substitutes, eight draws a row (upstream
 /// `_availablePickCountByGoalsInTable`).
-pub const STAND_IN_PICKS: [[u8; PICK_DRAWS]; PICK_ROWS] = [
+pub(crate) const STAND_IN_PICKS: [[u8; PICK_DRAWS]; PICK_ROWS] = [
     [0, 0, 0, 0, 0, 0, 0, 0],
     [0, 0, 0, 0, 1, 1, 1, 1],
     [0, 0, 0, 1, 1, 1, 2, 2],
@@ -556,7 +556,7 @@ pub const STAND_IN_PICKS: [[u8; PICK_DRAWS]; PICK_ROWS] = [
 
 /// The stand-ins' candidates' line-up places, by the team's most substitutes from 1, four rows
 /// of eight a draw, each ended by 0 (upstream `_candidatePlayersByGoalsInTable`).
-pub const STAND_IN_CANDIDATES: [u8; CANDIDATES_LEN] = [
+pub(crate) const STAND_IN_CANDIDATES: [u8; CANDIDATES_LEN] = [
     11, 0, 0, 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0,
     0, 0, 11, 12, 0, 0, 0, 0, 0, 0, 12, 11, 0, 0, 0, 0, 0, 0, 12, 11, 0, 0, 0, 0, 0, 0, 12, 11, 0,
     0, 0, 0, 0, 0, 11, 12, 13, 0, 0, 0, 0, 0, 12, 11, 13, 0, 0, 0, 0, 0, 13, 12, 11, 0, 0, 0, 0, 0,
@@ -567,7 +567,7 @@ pub const STAND_IN_CANDIDATES: [u8; CANDIDATES_LEN] = [
 
 /// The tactics' slots a stand-in of each position may take, eight draws a position (upstream
 /// `_preferredTacticsSlotsByRole`).
-pub const ROLE_SLOTS: [[u8; ROLE_DRAWS]; ROLES] = [
+pub(crate) const ROLE_SLOTS: [[u8; ROLE_DRAWS]; ROLES] = [
     [0, 0, 0, 0, 0, 0, 0, 0],
     [1, 1, 2, 2, 3, 4, 5, 6],
     [1, 1, 2, 2, 3, 4, 5, 6],

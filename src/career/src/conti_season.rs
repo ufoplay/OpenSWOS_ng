@@ -27,8 +27,9 @@ use openswos_competition::conti::{Conti, EDITION_MARK, Edition, Holders, LIST_RO
 use openswos_sim::RECORD_LEN;
 
 pub use contests::{ContiContest, MainTemplates};
-pub use daily::{ContestRows, NextGame, SlotContest};
-pub use slot::{MainRecords, TemplateError, into_slot3, keep_leaving_line};
+pub use daily::SlotContest;
+pub use slot::{MainRecords, keep_leaving_line};
+pub(crate) use slot::{TemplateError, into_slot3};
 
 /// The European cups' slot's index of a tie of another confederation's cup (`CONTI_TIE_INDEX`;
 /// 0 to 2 the European cups, 3 the Copa, 4 to 6 UEFA qualifying ties).
@@ -135,7 +136,7 @@ pub struct ContiSeason {
 /// The season's seed of the qualified teams' first record `record` (its first four bytes,
 /// little-endian).
 #[must_use]
-pub fn season_seed(record: &[u8; RECORD_LEN]) -> u32 {
+pub(crate) fn season_seed(record: &[u8; RECORD_LEN]) -> u32 {
     u32::from_le_bytes([record[0], record[1], record[2], record[3]])
 }
 

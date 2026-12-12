@@ -107,7 +107,7 @@ pub fn add_pool_player(
 /// [`PoolError::Full`] when the one added lies past them, [`PoolError::Selected`] and
 /// [`PoolError::Tmd`] when the selected or the transfer market's teams are counted past those
 /// held; the state is left.
-pub fn write_team_player(
+pub(crate) fn write_team_player(
     state: &mut CareerState,
     params: &CareerParams,
     (team, slot): (u16, u16),

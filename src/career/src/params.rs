@@ -20,10 +20,10 @@ pub const SEASONS: (u16, u16) = (1, 40);
 const FOREIGN_POOL: (u16, u16) = (432, 50_000);
 
 /// The foreign players listed at once: the original's, the most.
-pub const FOREIGN_LISTING: (u16, u16) = (15, 45);
+pub(crate) const FOREIGN_LISTING: (u16, u16) = (15, 45);
 
 /// The club's players on the transfer list: the original's, the most.
-pub const TRANSFER_LIST: (u16, u16) = (5, 10);
+pub(crate) const TRANSFER_LIST: (u16, u16) = (5, 10);
 
 /// The job offers queued, new and old: the original's, the most.
 const JOB_OFFERS: (u16, u16) = (5, 20);
@@ -106,7 +106,7 @@ impl CareerParams {
     /// Whether a capacity is past the original's (`CareerParams_CapacitiesRaised`): the foreign
     /// pool's, the foreign listing's, the transfer list's, the job offers'.
     #[must_use]
-    pub fn capacities_raised(&self) -> bool {
+    pub(crate) fn capacities_raised(&self) -> bool {
         [
             (UnsignedKnob::ForeignPoolCapacity, FOREIGN_POOL),
             (UnsignedKnob::ForeignListingCapacity, FOREIGN_LISTING),

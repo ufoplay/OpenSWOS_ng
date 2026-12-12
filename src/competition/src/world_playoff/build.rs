@@ -21,7 +21,7 @@ use crate::rules_library::{
 };
 
 /// A contest's short name's bytes at most (`s_kShort`: 16 with its closing 0).
-pub const SHORT_BYTES: usize = 15;
+pub(crate) const SHORT_BYTES: usize = 15;
 
 /// The fewest entrants of a contest (`k_make_ex`).
 const FEWEST_ENTRANTS: usize = 2;

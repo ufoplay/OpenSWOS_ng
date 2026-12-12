@@ -12,7 +12,6 @@ use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 
 use super::european_entries::{Entrants, PRIMARY};
 use super::state::CareerState;
-use openswos_competition::league::PlayError;
 use openswos_competition::league_groups::Entering;
 use openswos_competition::league_playoffs::StageBanks;
 use openswos_competition::league_playoffs::season_end::{
@@ -20,8 +19,6 @@ use openswos_competition::league_playoffs::season_end::{
 };
 use openswos_competition::level_cup::{LevelCup, LevelCupSession};
 use openswos_competition::national_cups::{CupsState, keep_place, league_cup_winner};
-use openswos_competition::running::RunningCompetition;
-use openswos_competition::table::TableTeams;
 use openswos_competition::team_pool::{Identities, PoolSources, Refresh};
 use openswos_competition::world_playoff::{PlayedHost, PlayoffState, StageTitles};
 use openswos_sim::{MatchTeam, RECORD_LEN};
@@ -91,7 +88,7 @@ pub fn champions_first(
 /// (src/team_pool.c `refresh`, `TeamPool_SwapsDone`'s): the selected teams counted, the
 /// transfer market's, the selection parked; read from `sources` (none read: none refreshed). The
 /// team file loaded is read again.
-pub fn refresh_records(
+pub(crate) fn refresh_records(
     state: &mut CareerState,
     world: &World,
     refresh: &Refresh,
@@ -144,7 +141,7 @@ pub fn refresh_records(
 /// A country's season end's play-offs: the world, the career's play-offs, the final tables this
 /// season end gathers, the slots entering the groups, the world's cups' and level cup's states,
 /// the pools' sources, every play-off held whatever the points (a test's).
-pub struct PlayoffsEnd<'a, P> {
+pub(crate) struct PlayoffsEnd<'a, P> {
     /// The world.
     pub world: &'a World,
     /// The play-offs' state.
@@ -164,42 +161,6 @@ pub struct PlayoffsEnd<'a, P> {
 }
 
 impl<P: PoolSources> PlayoffsEnd<'_, P> {
-    /// The country's season end starts (`LeaguePlayoffs_Begin`): no table gathered.
-    pub fn begin(&mut self) {
-        self.finals.begin();
-    }
-
-    /// Division `division`'s table settled (`LeaguePlayoffs_KeepTable`).
-    ///
-    /// # Errors
-    ///
-    /// [`PlayError`] for a place past the order or a team of no numbers in `teams`.
-    pub fn keep_table(
-        &mut self,
-        competition: &RunningCompetition,
-        teams: &dyn TableTeams,
-        division: u16,
-    ) -> Result<(), PlayError> {
-        self.finals.keep_table(competition, teams, division)
-    }
-
-    /// Division `division` of the career's league advanced, not the career's: its early table
-    /// put back (`WorldPlayoff_RestoreEarlyTable`).
-    ///
-    /// # Errors
-    ///
-    /// [`PlayError::UnknownTeam`] for a row of a team of no numbers in `teams`.
-    pub fn restore_early_table(
-        &self,
-        competition: &mut RunningCompetition,
-        teams: &dyn TableTeams,
-        division: u16,
-    ) -> Result<(), PlayError> {
-        self.playoffs
-            .contest
-            .restore_early_table(division, competition, teams)
-    }
-
     /// `country`'s moves decided (`LeaguePlayoffs_Decide`): its season end of the final tables
     /// with the career club's own contest as its host, the career's season offsets and `scratch`
     /// (the moves, rewritten); its decision applied (`Self::apply`). Nothing for a country of
@@ -343,6 +304,8 @@ mod tests {
     use crate::european_entries::GRIDS;
     use crate::state::{Contests, Markets, SeasonTotals, Teams};
     use openswos_career_save_resource::CareerScalars;
+    use openswos_competition::running::RunningCompetition;
+    use openswos_competition::table::TableTeams;
     use openswos_sim::CAREER_RECORD_LEN;
 
     /// A career of no teams held.
@@ -523,8 +486,10 @@ mod tests {
         state.club[2..4].copy_from_slice(&14u16.to_le_bytes());
         let mut entrants = Entrants::fresh();
         let mut scratch = vec![0u8; 32];
-        end.begin();
-        end.keep_table(&division(0), &Clubs, 0).expect("a table");
+        end.finals.begin();
+        end.finals
+            .keep_table(&division(0), &Clubs, 0)
+            .expect("a table");
         end.decide(
             TeamFileNumber(0),
             (&mut state, &mut entrants),
@@ -533,11 +498,9 @@ mod tests {
         )
         .expect("decided");
         assert_eq!(scratch, vec![0u8; 32], "a division not kept: nothing");
-        end.keep_table(&division(4), &Clubs, 1).expect("a table");
-        let mut restored = division(4);
-        end.restore_early_table(&mut restored, &Clubs, 1)
-            .expect("no early table");
-        assert_eq!(restored, division(4));
+        end.finals
+            .keep_table(&division(4), &Clubs, 1)
+            .expect("a table");
         end.decide(
             TeamFileNumber(0),
             (&mut state, &mut entrants),

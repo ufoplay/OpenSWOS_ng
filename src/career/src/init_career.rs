@@ -57,11 +57,11 @@ const BEFORE_FIRST: u16 = u16::MAX;
 
 /// A first season's league-phase club its team file holds not (`Career_LoadWorldEuropeTmd`:
 /// upstream halts with 0x3445).
-pub const NO_FIRST_SEASON_CLUB: u16 = 0x3445;
+pub(crate) const NO_FIRST_SEASON_CLUB: u16 = 0x3445;
 
 /// A first season's knockout club its team file holds not (`Career_LoadWorldEuropeTmd`: upstream
 /// halts with 0x3446).
-pub const NO_KNOCKOUT_CLUB: u16 = 0x3446;
+pub(crate) const NO_KNOCKOUT_CLUB: u16 = 0x3446;
 
 /// A world's components of a career's start and seasons (src/world_nationals.c,
 /// src/team_pool.c, src/world_cups.c and the rest `InitCareer` resets; src/world_playoff.c's

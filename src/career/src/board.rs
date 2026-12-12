@@ -17,7 +17,7 @@ const REVIEW_PERCENTS: [i16; 5] = [50, 25, 0, -25, -50];
 
 /// The seasons the history keeps (`_boardConfidenceHistory[4]`): the last three counted, the
 /// fourth a national team's manager's while his season is under way.
-pub const HISTORY: usize = 4;
+pub(crate) const HISTORY: usize = 4;
 
 /// The history's season a national team's manager's confidence is while his season is under way.
 const NATIONAL_SEASON: usize = 3;
@@ -56,7 +56,7 @@ pub enum BoardError {
 /// # Errors
 ///
 /// A [`BoardError`].
-pub fn confidence_delta(
+pub(crate) fn confidence_delta(
     state: &CareerState,
     zones: Zones<'_>,
     prices: &impl Fn(u16) -> Option<Prices>,

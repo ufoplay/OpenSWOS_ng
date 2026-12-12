@@ -260,7 +260,7 @@ fn clamped(value: i16) -> i16 {
 
 /// A match's sides' squads ([`Pair`]), and the career team when it plays in neither (a side may
 /// be the copy of it a competition plays with: upstream `CareerTeam_Is`).
-pub type MatchSquads<'s> = (Pair<'s>, Option<&'s mut MatchTeam>);
+pub(crate) type MatchSquads<'s> = (Pair<'s>, Option<&'s mut MatchTeam>);
 
 /// The simulated result of `setup` between the sides in `competition` (upstream
 /// `CalculateViewResult`; one record both sides', each side's step on it in turn), drawn by

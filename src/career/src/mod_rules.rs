@@ -22,7 +22,7 @@ use openswos_sim::{MatchTeam, ModRules, RECORD_LEN, SimError, StatusRules, compu
 ///
 /// [`SimError`] when a club's line-up names no record of it; the clubs before it are counted
 /// down.
-pub fn computer_clubs_day(
+pub(crate) fn computer_clubs_day(
     state: &mut CareerState,
     (rules, status): (&ModRules, &StatusRules),
     rng: &mut Rng,

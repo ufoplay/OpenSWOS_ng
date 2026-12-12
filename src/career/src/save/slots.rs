@@ -327,7 +327,7 @@ fn cupfull(stage: &RunningCompetition, teams: i16) -> Vec<u8> {
 /// The primary's stage (`comp_slot_stage`, a tournament primary's only): its standings when
 /// the stage is of groups, else its knockout's scores.
 #[must_use]
-pub fn primary_stage(buffer: &SlotBuffer) -> Option<Stage<StageRow>> {
+pub(crate) fn primary_stage(buffer: &SlotBuffer) -> Option<Stage<StageRow>> {
     let view = buffer.competition();
     if view.kind() != Some(CompetitionType::Tournament) {
         return None;
@@ -374,7 +374,7 @@ pub fn primary_stage(buffer: &SlotBuffer) -> Option<Stage<StageRow>> {
 /// Faithful to the original: the row's index is taken for its team (`identity = selTeamsPtr team
 /// index i`), though the stage's table may have been sorted since, its rows then naming other
 /// teams than they did.
-pub fn load_primary_standings(buffer: &mut SlotBuffer, rows: &[StageRow]) -> bool {
+pub(crate) fn load_primary_standings(buffer: &mut SlotBuffer, rows: &[StageRow]) -> bool {
     let (view, state) = (buffer.competition(), buffer.tournament());
     if view.kind() != Some(CompetitionType::Tournament) || !stage_of_groups(&state) {
         return false;
@@ -412,7 +412,7 @@ pub fn load_primary_standings(buffer: &mut SlotBuffer, rows: &[StageRow]) -> boo
 /// Another slot's tournament's stage (`emit_ctx_stage`): its standings by their teams' places
 /// when the stage is of groups.
 #[must_use]
-pub fn context_stage(buffer: &SlotBuffer) -> Option<Stage<StageStandingsRow>> {
+pub(crate) fn context_stage(buffer: &SlotBuffer) -> Option<Stage<StageStandingsRow>> {
     let view = buffer.competition();
     if view.kind() != Some(CompetitionType::Tournament) {
         return None;

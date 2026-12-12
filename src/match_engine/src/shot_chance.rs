@@ -7,19 +7,16 @@
 use super::portable::ShotChance;
 
 /// A table's words.
-pub const SHOT_CHANCE_WORDS: usize = 30;
+pub(crate) const SHOT_CHANCE_WORDS: usize = 30;
 
 /// The words before the reach entries (`GoalieSkill.index`).
-pub const REACH_FIRST: usize = 5;
-
-/// The reach entries.
-pub const REACH_ENTRIES: usize = 16;
+pub(crate) const REACH_FIRST: usize = 5;
 
 /// The word a deflection's strong speed is measured against (`field_34`).
-pub const STRONG_DEFLECTION: usize = 26;
+pub(crate) const STRONG_DEFLECTION: usize = 26;
 
 /// The word its medium speed is measured against (`field_36`).
-pub const MEDIUM_DEFLECTION: usize = 27;
+pub(crate) const MEDIUM_DEFLECTION: usize = 27;
 
 /// The outfield players' table (`_teamPlOfs24Table`).
 const OUTFIELD: [i16; SHOT_CHANCE_WORDS] = [

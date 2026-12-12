@@ -86,7 +86,7 @@ pub fn groups_template(
 /// world's `template`, named by its long name (its short one kept), the league's country before
 /// it, its suspensions the league's track (no continental id).
 #[must_use]
-pub fn groups_contest(template: TournamentRef, groups: &GroupsRecord) -> BuiltContest {
+pub(crate) fn groups_contest(template: TournamentRef, groups: &GroupsRecord) -> BuiltContest {
     let [name, short] = &groups.names;
     BuiltContest::Tournament {
         record: groups.record.clone(),
@@ -110,7 +110,7 @@ pub fn groups_contest(template: TournamentRef, groups: &GroupsRecord) -> BuiltCo
 /// # Errors
 ///
 /// [`GroupsSlotError`]'s; the state is left part changed, as upstream's halts leave it.
-pub fn write_groups<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
+pub(crate) fn write_groups<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     state: &mut CareerState,
     playing: (&mut RunningCompetition, &mut TournamentState),
     placing: &mut Placing<'_, '_, '_, F, S>,
@@ -142,7 +142,7 @@ pub fn write_groups<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
 /// # Errors
 ///
 /// [`SlotCupError`]'s; the state is left part changed, as upstream's halts leave it.
-pub fn write_contest<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
+pub(crate) fn write_contest<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     state: &mut CareerState,
     (competition, tournament): (&mut RunningCompetition, &mut TournamentState),
     (world, pitch): (&World, Pitch),

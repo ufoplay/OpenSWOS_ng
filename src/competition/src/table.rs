@@ -41,7 +41,7 @@ impl Line {
 
     /// One more game (upstream `DIY_AdvanceLeagueProgressAfterMatch`, which counts it with
     /// the league's progress).
-    pub fn count_game(&mut self) {
+    pub(crate) fn count_game(&mut self) {
         self.played = self.played.wrapping_add(1);
     }
 }

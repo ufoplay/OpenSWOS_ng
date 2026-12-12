@@ -19,7 +19,7 @@ pub const GROUP_LEVELS: usize = 8;
 pub const GROUPS: usize = 9;
 
 /// The levels of groups whose areas a club carries (`SR_PG_PARALLEL`).
-pub const PARALLEL: usize = 4;
+pub(crate) const PARALLEL: usize = 4;
 
 /// No area at a level (an area byte), or no level of groups.
 const NONE: u8 = 0xFF;

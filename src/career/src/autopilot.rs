@@ -151,7 +151,10 @@ pub struct OfferRow {
 /// # Errors
 ///
 /// [`JobOfferError::Count`] when a queue counts past its records.
-pub fn offer_row(state: &CareerState, season_end: bool) -> Result<Option<OfferRow>, JobOfferError> {
+pub(crate) fn offer_row(
+    state: &CareerState,
+    season_end: bool,
+) -> Result<Option<OfferRow>, JobOfferError> {
     let new = listed(state, Queue::New)?;
     let shown = listed(state, Queue::Shown)?;
     let new_rows = new.len().min(OFFER_ROWS);

@@ -10,7 +10,7 @@ mod replay;
 
 use thiserror::Error;
 
-pub use replay::*;
+pub(crate) use replay::*;
 
 use super::portable::{GOAL_SCENE_BYTES, Pointer, RingByte};
 use super::rules::MatchRules;

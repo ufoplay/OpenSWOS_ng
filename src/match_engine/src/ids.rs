@@ -8,7 +8,7 @@
 pub const ANIM_TABLES: usize = 33;
 
 /// The frame-index arrays, in identity order.
-pub const FRAME_ARRAYS: usize = 268;
+pub(crate) const FRAME_ARRAYS: usize = 268;
 
 /// A standard animation table's frames (`AnimTable`).
 const STANDARD_FRAMES: u8 = 32;

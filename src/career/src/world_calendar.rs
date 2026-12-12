@@ -71,7 +71,7 @@ fn world(error: impl Into<WorldDayError>) -> CalendarError {
 /// world's settings', the statuses kept), the records' play its contests are written with, the
 /// session's pitch, how the career's teams are held and the game. A change of the contest the
 /// European cups' slot plays is kept in the session (`_quaternaryCompetitionPtr`).
-pub struct WorldCalendar<'w, 'a, 'p, F, S, X> {
+pub(crate) struct WorldCalendar<'w, 'a, 'p, F, S, X> {
     /// The world's components.
     pub components: WorldComponents<'w, X>,
     /// The computer clubs' rules.

@@ -15,12 +15,12 @@ mod engine;
 use thiserror::Error;
 
 pub use draw::{Drawn, Relaxation, draw};
+pub(crate) use engine::seed_knockouts;
 #[cfg(test)]
 pub(crate) use engine::testing;
 pub use engine::{
     Cards, CareerResult, NoPhaseHost, PhaseContests, PhaseError, PhaseHost, after_result,
-    all_played, final_table, knockout_drawn, pair, seed_knockouts, showing, sort, stage_days,
-    stage_start,
+    all_played, final_table, knockout_drawn, pair, showing, sort, stage_days, stage_start,
 };
 
 /// The clubs of a league phase (`LEAGUE_PHASE_CLUBS`).

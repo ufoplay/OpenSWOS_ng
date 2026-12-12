@@ -49,7 +49,7 @@ const NONE: u16 = u16::MAX;
 
 /// The qualified teams' indices a country's divisions gather at most
 /// (`_diyQualifiedTeamIndices[16]`).
-pub const QUALIFIED_INDICES: usize = 16;
+pub(crate) const QUALIFIED_INDICES: usize = 16;
 
 /// Upstream's halt for a competition of the wrong type, or a play-off of no list (`0x3003`).
 const WRONG_RECORD: u16 = 0x3003;
@@ -191,9 +191,11 @@ pub trait SeasonEndComponents {
 
 /// No world's components at a season's end (a world of none: World 1996-97's): each hook does
 /// nothing, a finished competition told to none.
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct NoSeasonEndComponents;
+pub(crate) struct NoSeasonEndComponents;
 
+#[cfg(test)]
 impl SeasonEndComponents for NoSeasonEndComponents {
     fn begin(&mut self, _: &mut CareerState) {}
 

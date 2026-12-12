@@ -16,8 +16,9 @@ use openswos_team_resource::PLAYERS_PER_TEAM;
 use openswos_world_package_resource::RULES_FOLDER;
 use openswos_world_rules_resource::{RulesFile, TeamFiles};
 
-pub use rosters::{Roster, RosterTeam, Rosters, TeamRef};
-pub use tactics::{CpuTactics, PresetTactics, TACTICS_FOLDER};
+pub use rosters::Roster;
+pub(crate) use rosters::Rosters;
+pub use tactics::{CpuTactics, PresetTactics};
 
 use crate::validation::{Field, Invalid, Location, Problem, Problems};
 use crate::{CompetitionRef, CupRef, Slot, TournamentRef, World};
@@ -301,7 +302,6 @@ mod tests {
         let found = rosters.get(second);
         assert_eq!(found.team.id, team(ALBANIA, 1));
         assert!(found.canonical);
-        assert_eq!(rosters.by_uuid(&found.uuid), Some(second));
         assert_eq!(rosters.by_id(team(ENGLAND, 1)), None);
         assert_eq!(rosters.roster("EUROPE.json"), None, "Europe has no roster");
         assert_eq!(data.pool().len(), 1);

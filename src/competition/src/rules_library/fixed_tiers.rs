@@ -147,7 +147,7 @@ pub fn play_off_held(third: u16, fourth: u16) -> bool {
 /// Whether place `at` (from 0) of a lower tier's group of `clubs` is relegated directly or a
 /// play-out place, `points` each place's (upstream `cup_out`: the Mod 4.1): the play-out places
 /// n-5 v n-2 and n-4 v n-3, each not played when 8 points or more apart.
-pub fn cup_out(clubs: usize, at: usize, points: impl Fn(usize) -> u16) -> bool {
+pub(crate) fn cup_out(clubs: usize, at: usize, points: impl Fn(usize) -> u16) -> bool {
     if clubs < PLAY_OUT_GROUP || at < clubs - PLAY_OUT_FIRST {
         return false;
     }

@@ -288,7 +288,7 @@ impl NationalData {
     /// tours', `_tourStringTable`, which only the tour's copy is given, as a national coach's
     /// season sets it up): a competition started from the tour's record, of its id.
     #[must_use]
-    pub fn is_tour(&self, competition: &RunningCompetition) -> bool {
+    pub(crate) fn is_tour(&self, competition: &RunningCompetition) -> bool {
         competition.comp_id() == self.tour_comp_id
     }
 

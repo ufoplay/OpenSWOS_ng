@@ -12,7 +12,7 @@ use crate::validation::{Invalid, Location, Problem, Problems};
 use openswos_sim::user_tactics::{USER_TACTICS, take_spots, user_tactics};
 
 /// The folder of the tactics files (upstream `bin/data_json/tactics/`).
-pub const TACTICS_FOLDER: &str = "tactics";
+pub(crate) const TACTICS_FOLDER: &str = "tactics";
 
 /// The built-in formations a session plays (upstream src/tactics_expert.c, SWOS.ini's
 /// `[gameplay] cpu_tactics`, off by default): the game's own, or SWOS 2020's improved set

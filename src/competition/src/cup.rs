@@ -85,17 +85,17 @@ mod defaults {
     /// The slot's cache key (`compSlot`; upstream writes it and `slotId` as the word 1).
     pub const COMP_SLOT: u8 = 1;
     /// The sub-round counter.
-    pub const SUB_ROUND_COUNTER: i16 = 1;
+    pub(crate) const SUB_ROUND_COUNTER: i16 = 1;
     /// The teams.
     pub const TEAMS: i16 = 16;
     /// The rounds.
     pub const ROUNDS: i16 = 4;
     /// The fewest substitutes.
-    pub const MIN_SUBSTITUTES: u16 = 3;
+    pub(crate) const MIN_SUBSTITUTES: u16 = 3;
     /// A win's points (where a cup's layout reads its bench's size).
     pub const POINTS_FOR_WIN: u16 = 5;
     /// Each round's legs, extra time and penalties.
-    pub const ROUND_RULE: u16 = 1;
+    pub(crate) const ROUND_RULE: u16 = 1;
 }
 
 /// What the engine reads of a knockout's record, in upstream's cup layout (`CompCupHeader`

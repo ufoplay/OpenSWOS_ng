@@ -15,7 +15,7 @@ use super::rules_library::{
 use super::team_pool::{POOL_SLOTS, TeamPools};
 
 /// The slots a season end lets enter from below (`s_enter[64]`).
-pub const ENTERING: usize = 64;
+pub(crate) const ENTERING: usize = 64;
 
 /// No area at a level (`LEAGUE_GROUPS_NO_AREA`).
 const NO_AREA: u8 = 0xFF;

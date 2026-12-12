@@ -231,7 +231,7 @@ fn blank_team_game() -> TeamGame {
 impl MatchState {
     /// A blank state of `shape`.
     #[must_use]
-    pub fn of_shape(shape: Shape) -> Self {
+    pub(crate) fn of_shape(shape: Shape) -> Self {
         Self {
             long_bench: shape.long_bench.then(LongBench::default),
             mod_words: shape.mod_words.then_some([0; MOD_MATCH_WORDS]),

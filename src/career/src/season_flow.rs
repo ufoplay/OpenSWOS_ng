@@ -238,7 +238,7 @@ where
 /// The job offers a match aims at (`Career_PostMatchUpdate`'s): one or two by the second
 /// generator; in the params' waves, nineteen or twenty when sacked or from the season's
 /// thirtieth week deducted, twelve from its twenty-fifth, six from its twentieth, none before.
-pub fn offers_wanted(state: &CareerState, params: &CareerParams, rng: &mut Rng) -> u16 {
+pub(crate) fn offers_wanted(state: &CareerState, params: &CareerParams, rng: &mut Rng) -> u16 {
     let drawn = |rng: &mut Rng| (rng.rand2() & 1) + FEWEST;
     if params.unsigned(UnsignedKnob::JobOfferWaves) != WAVES {
         return drawn(rng);

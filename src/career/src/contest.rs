@@ -59,7 +59,7 @@ pub enum PickError {
 ///
 /// [`PickError::Players`] past the line-up's places, [`PickError::Record`] for a place's record
 /// past the club's.
-pub fn price_range(state: &CareerState) -> Result<(u8, u8), PickError> {
+pub(crate) fn price_range(state: &CareerState) -> Result<(u8, u8), PickError> {
     let players = state.scalars.career_num_players;
     let line_up = state
         .scalars

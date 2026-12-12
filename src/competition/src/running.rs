@@ -79,10 +79,6 @@ const SPLIT_ROWS: usize = 32;
 /// leaves unused).
 const LEAGUE_SPLIT: usize = STANDINGS + SPLIT_ROWS * ROW_LEN;
 
-/// The bytes of a split's state (`LeagueSplitState`): its mark, table, stage, clubs and
-/// league, then its places' rows, its rows' groups and their points before rounding, 32 each.
-pub const LEAGUE_SPLIT_LEN: usize = 6 + 3 * SPLIT_ROWS;
-
 /// The standings rows a world's league phase plays in (`LEAGUE_PHASE_CLUBS`): its state after
 /// them.
 const PHASE_ROWS: usize = 36;

@@ -166,7 +166,7 @@ impl Pass {
 ///
 /// [`CalendarError::Halt`] when the calendar holds no entry of the round (upstream's 0x6666),
 /// [`CalendarError`]'s for a place of no team, a walk or a write past the cache.
-pub fn record_bracket(
+pub(crate) fn record_bracket(
     state: &mut CareerState,
     competition: &RunningCompetition,
     tournament: &TournamentState,

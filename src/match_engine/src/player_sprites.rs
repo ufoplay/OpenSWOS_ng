@@ -66,7 +66,7 @@ pub struct Faces {
 /// A team's goalkeepers' faces (upstream `DetermineGoalieFaces`' outputs): each face's set, and
 /// the sets' faces (the main goalkeeper's, the reserve's; none `0xFF`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct GoalieFaces {
+pub(crate) struct GoalieFaces {
     /// Each face's set (`gkFaceToIndex`).
     pub face_to_position: [u8; FACES],
     /// The sets' faces (`gkFaceIndices`).
@@ -84,7 +84,7 @@ pub struct GoalieFaces {
 ///
 /// [`FacesError::PastFaces`] when a player's face is past the faces' entries (upstream writes
 /// past them).
-pub fn determine_goalie_faces(team: &TeamGame) -> Result<GoalieFaces, FacesError> {
+pub(crate) fn determine_goalie_faces(team: &TeamGame) -> Result<GoalieFaces, FacesError> {
     let mut faces = GoalieFaces {
         face_to_position: [0; FACES],
         faces: [NO_FACE; SETS],

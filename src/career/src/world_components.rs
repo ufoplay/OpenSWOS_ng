@@ -237,7 +237,7 @@ fn super_cup_line<'a>(world: &'a World, state: &CareerState, uefa: bool) -> Opti
 impl<X> WorldComponents<'_, X> {
     /// What the season's record asks of the world's components now ([`RecordFacts`]).
     #[must_use]
-    pub fn record_facts(&self, state: &CareerState) -> RecordFacts {
+    pub(crate) fn record_facts(&self, state: &CareerState) -> RecordFacts {
         let world = self.world;
         RecordFacts {
             super_cups_won: [false, true].map(|uefa| super_cup_line(world, state, uefa).is_some()),

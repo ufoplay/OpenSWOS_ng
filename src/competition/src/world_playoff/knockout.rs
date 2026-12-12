@@ -76,7 +76,7 @@ pub const RESULT_FINALIST: i8 = -100;
 pub const RESULT_SEMI_FINAL: i8 = -101;
 
 /// Reached the quarter-final.
-pub const RESULT_QUARTER_FINAL: i8 = -102;
+pub(crate) const RESULT_QUARTER_FINAL: i8 = -102;
 
 /// Knocked out in round n: this less n.
 pub const RESULT_KNOCKED_OUT: i8 = -110;
@@ -115,7 +115,7 @@ pub fn games(spec: &[u8]) -> Option<Vec<GameRound>> {
 /// A round's rule byte for the cup record (`k_flags`, the Mod's `rbyte`): its legs, its level
 /// tie's rule.
 #[must_use]
-pub fn round_rule(legs: u8, level: u8) -> u8 {
+pub(crate) fn round_rule(legs: u8, level: u8) -> u8 {
     let level = LEVEL_FLAGS
         .get(usize::from(level))
         .copied()
@@ -484,7 +484,7 @@ impl PlayoffState {
 /// its legs (a best of three's games single) and its rule byte (`k_flags`), none past the
 /// bytes.
 #[must_use]
-pub fn game_rule(spec: &[u8], round: u8) -> Option<(u8, u8)> {
+pub(crate) fn game_rule(spec: &[u8], round: u8) -> Option<(u8, u8)> {
     let [_, legs, _, level, _, _] = header(spec, i32::from(round))?;
     let single = if legs == SERIES { 1 } else { legs };
     Some((legs, round_rule(single, level)))

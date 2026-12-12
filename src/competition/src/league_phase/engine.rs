@@ -698,7 +698,11 @@ pub fn final_table(
 /// first, then the round of 16's 8 seeded clubs, then places 25-36 (out), from `final_table`'s
 /// rows; then the draws from `rng`: which seeded club meets which, which half each seeded pair
 /// goes in.
-pub fn seed_knockouts(state: &mut TournamentState, final_table: &[u8; CLUBS], rng: &mut Rng) {
+pub(crate) fn seed_knockouts(
+    state: &mut TournamentState,
+    final_table: &[u8; CLUBS],
+    rng: &mut Rng,
+) {
     for (place, &at) in PLAYOFF_TIES.iter().enumerate() {
         state.set_team_index(place, final_table[at]);
     }

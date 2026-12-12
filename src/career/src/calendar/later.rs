@@ -48,7 +48,11 @@ fn byte_mut(cache: &mut [u8], at: usize) -> Result<&mut u8, CalendarError> {
 /// # Errors
 ///
 /// [`CalendarError::Past`] for a walk past the cache's bytes.
-pub fn retire_later(state: &mut CareerState, slot: u8, keep: usize) -> Result<(), CalendarError> {
+pub(crate) fn retire_later(
+    state: &mut CareerState,
+    slot: u8,
+    keep: usize,
+) -> Result<(), CalendarError> {
     let mut kept = 0;
     walk_later(state, slot, |cache, at| {
         if kept < keep {
@@ -67,7 +71,7 @@ pub fn retire_later(state: &mut CareerState, slot: u8, keep: usize) -> Result<()
 /// # Errors
 ///
 /// [`CalendarError::Past`] for a walk past the cache's bytes.
-pub fn relabel_later(
+pub(crate) fn relabel_later(
     state: &mut CareerState,
     slot: u8,
     labels: &[EntryLabel],

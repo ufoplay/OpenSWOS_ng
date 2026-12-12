@@ -46,7 +46,7 @@ pub enum NameForm {
 /// The names of the contests the career's slots hold, by slot: none for a slot of none, or of a
 /// record of the default names (upstream's held pointers: null, or `comp_name_table`'s null). Set
 /// as a slot takes a contest, again on a load; cleared at a new season. Never saved.
-pub type SlotNames = [Option<HeldNames>; SLOTS];
+pub(crate) type SlotNames = [Option<HeldNames>; SLOTS];
 
 /// A career's retired rows (`s_retired`), oldest first; none at a career's start
 /// (`RetiredRows_Reset`).
@@ -103,7 +103,7 @@ impl RetiredRows {
 
     /// Slot `slot`'s row of key `key` in season `season` kept with the names `names` of the
     /// contest the slot held ([`Self::add`]).
-    pub fn add_held(&mut self, (slot, season, key): (u8, u8, u8), names: &HeldNames) {
+    pub(crate) fn add_held(&mut self, (slot, season, key): (u8, u8, u8), names: &HeldNames) {
         self.add((slot, season, key), &names.long, names.short.as_deref());
     }
 

@@ -51,7 +51,7 @@ use openswos_sim::CAREER_LINE_UP;
 use openswos_sim::{MatchTeam, Simulation, Squads};
 
 /// No phase (`0xFF`): an advance plays to the end.
-pub const NO_PHASE: u8 = u8::MAX;
+pub(crate) const NO_PHASE: u8 = u8::MAX;
 
 /// A key cache entry's sort key's offset, its stride's (`TeamSelectionKeyCacheEntry`).
 const SORT_KEY_AT: usize = 1;

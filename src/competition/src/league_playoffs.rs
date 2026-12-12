@@ -202,7 +202,7 @@ impl StageBanks {
     ///
     /// [`PlayError`] when a place is past the order, its entry no row's, or its team has no
     /// numbers in `teams`.
-    pub fn stage_table(
+    pub(crate) fn stage_table(
         &mut self,
         competition: &RunningCompetition,
         teams: &(impl TableTeams + ?Sized),
@@ -271,7 +271,7 @@ impl StageBanks {
     ///
     /// [`PlayError`] when a place is past the order, its entry no row's, or its team has no
     /// numbers in `teams`.
-    pub fn keep_stage(
+    pub(crate) fn keep_stage(
         &mut self,
         competition: &RunningCompetition,
         teams: &(impl TableTeams + ?Sized),

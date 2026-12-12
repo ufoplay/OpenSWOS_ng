@@ -61,7 +61,7 @@ pub const CUPS: usize = 3;
 pub const ROUNDS: usize = 22;
 
 /// The career club's ties kept at most (`mt_round[6]`).
-pub const MANAGER_TIES: usize = 6;
+pub(crate) const MANAGER_TIES: usize = 6;
 
 /// A qualifying round, or a league phase (upstream's enum, `CL_LS` to `CO_Q1`): `Cl` the
 /// Champions League's, `El` the Europa League's, `Co` the Conference League's; `Nc` its league

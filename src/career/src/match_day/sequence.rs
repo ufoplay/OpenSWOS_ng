@@ -388,7 +388,7 @@ impl<R: CareerLoads> Day<'_, '_, R> {
 /// # Errors
 ///
 /// [`MatchDayError`]'s; the state is left part changed, as upstream's halts leave it.
-pub fn open_slot_menu<R: CareerLoads>(
+pub(crate) fn open_slot_menu<R: CareerLoads>(
     state: &mut CareerState,
     (competition, tournament): Playing<'_>,
     calls: &mut DayCalls<'_, '_, R>,

@@ -362,11 +362,10 @@ pub fn is_title_line(leagues: &[PlayoffRules], country: u8, line: &[u8]) -> bool
 mod tests {
     use openswos_world_rules_resource as rules_file;
 
+    use super::super::knockout::RESULT_QUARTER_FINAL;
     use super::super::knockout::tests::contest;
     use super::*;
-    use crate::world_playoff::{
-        RESULT_FINALIST, RESULT_QUARTER_FINAL, RESULT_SEMI_FINAL, TieResult,
-    };
+    use crate::world_playoff::{RESULT_FINALIST, RESULT_SEMI_FINAL, TieResult};
 
     /// The tests' league's country (team file 0).
     const COUNTRY: u8 = 0;

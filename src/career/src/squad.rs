@@ -16,7 +16,7 @@ use openswos_sim::CAREER_LINE_UP;
 use openswos_team_resource::layout::status_bits;
 
 /// The unavailable players the list holds.
-pub const UNAVAILABLE: usize = 4;
+pub(crate) const UNAVAILABLE: usize = 4;
 
 /// The bytes of an unavailable player's entry (two words).
 const ENTRY_LEN: usize = 4;

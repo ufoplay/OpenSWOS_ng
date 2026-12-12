@@ -55,8 +55,6 @@ pub struct Rosters {
     by_file: BTreeMap<String, usize>,
     /// The teams by identity.
     by_id: BTreeMap<TeamId, TeamRef>,
-    /// The teams by id.
-    by_uuid: BTreeMap<Uuid, TeamRef>,
 }
 
 impl Rosters {
@@ -84,12 +82,6 @@ impl Rosters {
     #[must_use]
     pub fn by_id(&self, id: TeamId) -> Option<TeamRef> {
         self.by_id.get(&id).copied()
-    }
-
-    /// The team whose id is `uuid`.
-    #[must_use]
-    pub fn by_uuid(&self, uuid: &Uuid) -> Option<TeamRef> {
-        self.by_uuid.get(uuid).copied()
     }
 
     /// The teams of `files`. A team that does not convert is reported and left out; so is
@@ -165,7 +157,6 @@ impl Rosters {
                     team: roster.teams.len(),
                 };
                 rosters.by_id.insert(team.id, team_ref);
-                rosters.by_uuid.insert(ids.team, team_ref);
                 roster.teams.push(RosterTeam {
                     canonical: team_checksum(&team) == ids.checksum,
                     team,

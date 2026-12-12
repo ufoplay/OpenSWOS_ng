@@ -265,7 +265,7 @@ impl PlayoffState {
 
     /// The priority of `team` among the entrants (`prio_of`), none for none of them.
     #[must_use]
-    pub fn priority_of(&self, team: u16) -> Option<u8> {
+    pub(crate) fn priority_of(&self, team: u16) -> Option<u8> {
         self.entrants[..usize::from(self.count).min(ENTRANTS)]
             .iter()
             .find(|entrant| entrant.team == team)

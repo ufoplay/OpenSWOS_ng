@@ -28,15 +28,14 @@ mod value;
 
 pub use club_form::{form_after_match, line_up_form};
 pub use countdown::countdown;
-pub use formation::{FORMATIONS, defensive_order, formation_orders};
+pub use formation::{FORMATIONS, formation_orders};
 pub use mod_rules::{
-    HeldOrder, KeeperDraws, KeeperRoll, ModRules, StoppageEra, computer_day, field_available,
-    keeper_after_sim, keeper_injury, restore_order,
+    KeeperDraws, KeeperRoll, ModRules, StoppageEra, computer_day, field_available, keeper_injury,
 };
-pub use pair::{MatchSide, Pair};
+pub use pair::Pair;
 pub use play::{Simulation, Squads};
-pub use result::{MatchSquads, Session, Simulated, extra_time, penalties, simulate};
-pub use stand_ins::{NONE, StandIns, stand_ins};
+pub use result::{Session, Simulated, extra_time, penalties, simulate};
+pub use stand_ins::{NONE, stand_ins};
 pub use standing::{Day, Form, form, price_rank};
 pub use status::{
     Availability, ComputerStatuses, GameType, SimRules, available_keepers, available_players,
@@ -46,6 +45,6 @@ pub use team::{
     CAREER_LINE_UP, CAREER_RECORD_LEN, CareerLineUp, MatchTeam, PLAYER_LEN, PLAYERS, RECORD_LEN,
 };
 pub use value::{
-    MatchValue, SimError, StatusRules, match_value, nearness, player_price, player_price_and_sum,
-    strength, strength_and_sum, unavailable,
+    SimError, StatusRules, match_value, nearness, player_price, player_price_and_sum, strength,
+    strength_and_sum, unavailable,
 };

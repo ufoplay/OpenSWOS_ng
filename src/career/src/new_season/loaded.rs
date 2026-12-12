@@ -199,7 +199,7 @@ pub fn after_load<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
 /// # Errors
 ///
 /// [`LoadError::Play`] when the table cannot be sorted or a qualifier read.
-pub fn restore_qualifiers<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
+pub(crate) fn restore_qualifiers<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     state: &CareerState,
     (competition, tournament): (&mut RunningCompetition, &TournamentState),
     play: &RecordPlay<'_, F, S>,
@@ -436,7 +436,7 @@ fn kind_of(competition: CompetitionRef) -> CompetitionType {
 /// # Errors
 ///
 /// [`LoadError::Past`] for a team read past the slot's image.
-pub fn holds_club(slot: &SlotBuffer, team: u16) -> Result<bool, LoadError> {
+pub(crate) fn holds_club(slot: &SlotBuffer, team: u16) -> Result<bool, LoadError> {
     let view = slot.competition();
     let teams = usize::from(view.num_teams().cast_unsigned());
     let wanted = Some(team.to_be_bytes());

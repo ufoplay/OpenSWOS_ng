@@ -141,7 +141,7 @@ pub fn keep_leaving_line(
 /// # Errors
 ///
 /// [`EuroSlotError`]'s: the state is left part changed, as upstream's halts leave it.
-pub fn into_slot3<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
+pub(crate) fn into_slot3<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     state: &mut CareerState,
     playing: (&mut RunningCompetition, &mut TournamentState),
     placing: &mut Placing<'_, '_, '_, F, S>,

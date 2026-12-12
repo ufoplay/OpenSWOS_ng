@@ -41,7 +41,7 @@ pub enum ReplayError {
 /// The camera's place before a replay (`_savedCameraX`, `_savedCameraY`): kept by its start,
 /// put back at its end, within the replay.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct SavedCamera(pub i16, pub i16);
+pub(crate) struct SavedCamera(pub i16, pub i16);
 
 /// A frame of the instant replay played back (upstream `DrawReplayFrame`): the vertical blanks
 /// it waits after (a running replay's two, unless paused). The replay ended at the ring's end.
@@ -50,7 +50,7 @@ pub struct SavedCamera(pub i16, pub i16);
 ///
 /// [`ReplayError`] when the ring's pointers point nowhere, the ring is read past its end, the
 /// crowd's patterns cannot be drawn, or the highlights' flag is set (their camera the view's).
-pub fn draw_replay_frame(
+pub(crate) fn draw_replay_frame(
     state: &mut MatchState,
     rules: &MatchRules,
     saved: &mut SavedCamera,
@@ -119,7 +119,11 @@ pub fn draw_replay_frame(
 
 /// The camera put back where it was before the replay, the replay over (upstream
 /// `RestoreCameraPosition`): the crowd's patterns reset.
-pub fn restore_camera_position(state: &mut MatchState, rules: &MatchRules, saved: SavedCamera) {
+pub(crate) fn restore_camera_position(
+    state: &mut MatchState,
+    rules: &MatchRules,
+    saved: SavedCamera,
+) {
     state.replay.replay_state = 0;
     reset_animated_patterns_for_both_teams(state, rules);
     update_camera(state, saved.0, saved.1);

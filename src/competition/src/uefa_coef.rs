@@ -303,7 +303,7 @@ impl Coefficients {
 
     /// [`Self::club_coefficient`] of a world of these `associations`.
     #[must_use]
-    pub fn coefficient_by(&self, associations: &Associations, team: u16) -> u32 {
+    pub(crate) fn coefficient_by(&self, associations: &Associations, team: u16) -> u32 {
         let [file, _] = team.to_be_bytes();
         let association = associations.0.get(usize::from(file)).copied();
         self.coefficient_in(association.map_or(0, usize::from), team)

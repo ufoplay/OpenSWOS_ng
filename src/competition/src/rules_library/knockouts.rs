@@ -36,9 +36,8 @@ mod promedio;
 mod shape;
 mod ties;
 
-pub use self::contests::{
-    CONTEST_CLUBS, ClubPlayOff, Contest, ContestDraw, ContestEntrant, ContestTable,
-};
+pub(crate) use self::contests::ContestEntrant;
+pub use self::contests::{CONTEST_CLUBS, ClubPlayOff, Contest, ContestDraw, ContestTable};
 pub use self::shape::{GroupShape, KnockoutStage, StageLegs, StageLevel, group_shape_of, spec_at};
 
 use self::play::{NONE, Play};

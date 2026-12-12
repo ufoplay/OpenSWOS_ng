@@ -16,10 +16,6 @@ const IDENTITY_NULL: u32 = 0;
 /// The -1 sentinel's identity (`IDENTITY_SENTINEL`).
 const IDENTITY_SENTINEL: u32 = u32::MAX;
 
-/// An identity upstream wrote for a pointer it could not identify (`IDENTITY_UNKNOWN`): never
-/// loaded.
-pub const IDENTITY_UNKNOWN: u32 = u32::MAX - 1;
-
 /// How far an identity's object is shifted above its element.
 const OBJECT_SHIFT: u32 = u16::BITS;
 
@@ -27,10 +23,10 @@ const OBJECT_SHIFT: u32 = u16::BITS;
 pub const TACTICS: u8 = 19;
 
 /// A tactics record's bytes (`sizeof(TeamTactics)`).
-pub const TACTICS_BYTES: u16 = 370;
+pub(crate) const TACTICS_BYTES: u16 = 370;
 
 /// The goalkeepers' skill tables (`GOALIE_SKILL_TABLES`), after the outfield players' table.
-pub const GOALIE_SKILL_TABLES: u8 = 8;
+pub(crate) const GOALIE_SKILL_TABLES: u8 = 8;
 
 /// A highlights scene's bytes (`GOAL_SCENE_BYTES`): a 4:3 replay's.
 pub const GOAL_SCENE_BYTES: u32 = 19_000;
@@ -39,7 +35,7 @@ pub const GOAL_SCENE_BYTES: u32 = 19_000;
 pub const GOAL_RING_BYTES: u32 = 2 * GOAL_SCENE_BYTES;
 
 /// The pitch's tiles (`PITCH_TILES`), a fan tile slot's identity among them.
-pub const PITCH_TILES: u32 = 2310;
+pub(crate) const PITCH_TILES: u32 = 2310;
 
 /// Why portable bytes do not decode.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -102,7 +98,7 @@ impl<T: Target> Pointer<T> {
     ///
     /// [`PortableError::Unresolved`] when it resolves to nothing (the unknown identity
     /// included).
-    pub fn from_identity(word: u32) -> Result<Self, PortableError> {
+    pub(crate) fn from_identity(word: u32) -> Result<Self, PortableError> {
         match word {
             IDENTITY_NULL => Ok(Self::Null),
             IDENTITY_SENTINEL => Ok(Self::Sentinel),
@@ -357,7 +353,7 @@ impl TileSlot {
 }
 
 /// A record of the match state in its portable layout.
-pub trait Portable: Sized {
+pub(crate) trait Portable: Sized {
     /// Written.
     fn encode(&self, out: &mut ByteWriter);
 
@@ -372,6 +368,10 @@ pub trait Portable: Sized {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An identity upstream wrote for a pointer it could not identify (`IDENTITY_UNKNOWN`): never
+    /// loaded.
+    const IDENTITY_UNKNOWN: u32 = u32::MAX - 1;
 
     /// The identity of `object`'s element `element`.
     fn word(object: u32, element: u32) -> u32 {

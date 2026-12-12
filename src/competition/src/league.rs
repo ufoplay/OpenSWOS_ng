@@ -14,12 +14,12 @@ pub mod split;
 
 use self::split::Split;
 
-pub use play::{
-    Begun, Components, Fixture, LeagueResult, LeagueRules, Moves, PlayError, advance,
-    advance_result, begin_fixture, begin_result, fixture, fixture_result, play_result,
-    record_result, season_moves, sort_table, update_qualifiers,
-};
 pub(super) use play::{CAREER_CLUB, keep_progress, place_row};
+pub use play::{
+    Components, Fixture, LeagueResult, LeagueRules, Moves, PlayError, advance, advance_result,
+    begin_fixture, begin_result, fixture, fixture_result, play_result, record_result, season_moves,
+    sort_table, update_qualifiers,
+};
 
 use crate::codes::Groups;
 use openswos_competitions_json_resource::{CompetitionType, Cup, League};
@@ -61,9 +61,9 @@ mod defaults {
     /// A win's points.
     pub const POINTS_FOR_WIN: u16 = 2;
     /// The fewest substitutes.
-    pub const MIN_SUBSTITUTES: u16 = 3;
+    pub(crate) const MIN_SUBSTITUTES: u16 = 3;
     /// The most substitutes.
-    pub const MAX_SUBSTITUTES: u16 = 5;
+    pub(crate) const MAX_SUBSTITUTES: u16 = 5;
 }
 
 /// What the engine reads of a league record, in upstream's league layout (`CompLeagueHeader`

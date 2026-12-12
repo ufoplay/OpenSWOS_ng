@@ -69,12 +69,14 @@ pub use resolved::{
     slot_header,
 };
 pub use rules::{SECOND_FILE_SLOTS, TEAM_FILES, TeamNumbering};
-pub use state_championships::StateContests;
+pub(crate) use state_championships::StateContests;
 pub use tables::{
-    Berths, BlockLeague, BlockRef, CareerContest, CountryTable, GroupEntry, GroupRef, LeagueBlock,
-    QualifyingGroup, SeedBucket, TableContent,
+    Berths, BlockLeague, CareerContest, GroupEntry, LeagueBlock, QualifyingGroup, SeedBucket,
+    TableContent,
 };
-pub use texts::{NameBytes, Texts};
+pub(crate) use tables::{BlockRef, CountryTable, GroupRef};
+pub use texts::NameBytes;
+pub(crate) use texts::Texts;
 pub use validation::{Invalid, Location, Problem, StateLimit, ValidationError};
 
 use self::classes::{Classes, SeasonClasses};
@@ -503,7 +505,7 @@ impl World {
     /// country's, unless it is a national teams' competition (upstream diy_competition.c
     /// `prependCountryNameIfClub`); none for a record of no country.
     #[must_use]
-    pub fn name_prefix(&self, competition: CompetitionRef, source: Source) -> Option<&[u8]> {
+    pub(crate) fn name_prefix(&self, competition: CompetitionRef, source: Source) -> Option<&[u8]> {
         if self.is_national_teams(competition, source) {
             return None;
         }
@@ -924,7 +926,7 @@ impl World {
     /// Whether `competition`, played from `source`, is a contest of the continental
     /// suspensions' track (`rules/competition_classes.json`).
     #[must_use]
-    pub fn is_continental(&self, competition: CompetitionRef, source: Source) -> bool {
+    pub(crate) fn is_continental(&self, competition: CompetitionRef, source: Source) -> bool {
         self.classes.continental.contains(&(competition, source))
     }
 

@@ -17,14 +17,14 @@ pub fn kicked_off(rules: MatchRules) -> Match {
 }
 
 /// As [`kicked_off`], the top team's shirt of colour `shirt`.
-pub fn kicked_off_in(rules: MatchRules, shirt: i16) -> Match {
+pub(crate) fn kicked_off_in(rules: MatchRules, shirt: i16) -> Match {
     kicked_off_from(rules, |state| {
         state.teams.top_team_in_game.primary_kit.shirt_colour = shirt;
     })
 }
 
 /// As [`kicked_off`], the state first `prepared`.
-pub fn kicked_off_from(rules: MatchRules, prepared: impl FnOnce(&mut MatchState)) -> Match {
+pub(crate) fn kicked_off_from(rules: MatchRules, prepared: impl FnOnce(&mut MatchState)) -> Match {
     let mut state = MatchState::at_start(Shape::default());
     prepared(&mut state);
     // The game played, as the menus set it before the set-up.

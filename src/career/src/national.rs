@@ -18,7 +18,7 @@ pub struct NationalTeam {
 
 /// The first national team of `nationality`'s number (`GetNationalTeamNumber`), none.
 #[must_use]
-pub fn of_nationality(teams: &[NationalTeam], nationality: u8) -> Option<u16> {
+pub(crate) fn of_nationality(teams: &[NationalTeam], nationality: u8) -> Option<u16> {
     teams
         .iter()
         .find(|team| team.nationality == nationality)
@@ -28,7 +28,7 @@ pub fn of_nationality(teams: &[NationalTeam], nationality: u8) -> Option<u16> {
 /// The first national team of the clubs of team file `file`'s number
 /// (`GetNationalTeamNumberFromTeamFileId`), none.
 #[must_use]
-pub fn of_club_file(teams: &[NationalTeam], file: u8) -> Option<u16> {
+pub(crate) fn of_club_file(teams: &[NationalTeam], file: u8) -> Option<u16> {
     teams
         .iter()
         .find(|team| team.club_file == file)

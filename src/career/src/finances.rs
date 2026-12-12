@@ -121,7 +121,7 @@ pub fn clear_overdraft_if_recovered(scalars: &mut CareerScalars) {
 /// # Errors
 ///
 /// [`FinanceError::KeyCache`] when the entry lies past the cache.
-pub fn current_week(scalars: &CareerScalars) -> Result<u8, FinanceError> {
+pub(crate) fn current_week(scalars: &CareerScalars) -> Result<u8, FinanceError> {
     let offset = scalars.team_selection_key_cache_offset;
     let cache = &scalars.team_selection_key_cache;
     cache

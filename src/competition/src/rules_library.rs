@@ -41,27 +41,25 @@ mod table;
 
 pub use check::{CheckCode, CheckError, league_check, spec_check};
 pub use cup_entrants::{CLUB_SLOTS, CUP_CLUBS, CupClubs, Quota, cup_entrants};
-pub use fixed_tiers::{
-    FixedTiersSeason, cup_out, fixed_tier_brackets, play_off_held, play_out_held,
-};
+pub(crate) use fixed_tiers::cup_out;
+pub use fixed_tiers::{FixedTiersSeason, fixed_tier_brackets, play_off_held, play_out_held};
 pub(crate) use generator::{below, below_wide};
-pub use grouped_cup::{
-    FIRST_ROUND_TIES, GroupedCup, GroupedCupEnd, GroupedCupRounds, PRELIMINARY_TIES, SIDES,
-    grouped_cup_rounds,
-};
+pub use grouped_cup::{GroupedCup, GroupedCupEnd, SIDES, grouped_cup_rounds};
+pub(crate) use knockouts::ContestEntrant;
 pub use knockouts::{
-    CONTEST_CLUBS, ClubPlayOff, Contest, ContestDraw, ContestEntrant, ContestTable, GroupFigures,
-    GroupShape, KnockoutStage, Knockouts, KnockoutsOutcome, StageLegs, StageLevel, group_shape_of,
-    spec_at,
+    CONTEST_CLUBS, ClubPlayOff, Contest, ContestDraw, ContestTable, GroupFigures, GroupShape,
+    KnockoutStage, Knockouts, StageLegs, StageLevel, group_shape_of, spec_at,
 };
 pub use league::{FixedTiers, League, SecondTeam, SecondTeams};
 pub use moves::{MOVES, Move, MoveRule, Wants, final_moves, second_team_moves};
+pub(crate) use parallel_groups::PARALLEL;
 pub use parallel_groups::{
-    GROUP_LEVELS, GROUPS, GroupClub, GroupLevel, GroupMoves, PARALLEL, parallel_groups,
+    GROUP_LEVELS, GROUPS, GroupClub, GroupLevel, GroupMoves, parallel_groups,
 };
+pub(crate) use season::ResultKind;
 pub use season::{
     KnockoutHost, KnockoutResult, KnockoutSeason, LAST_TIES, LEADER, NO_CLUB, PLAYED_IN,
-    PROMEDIO_CLUBS, PlayedTie, Promedio, PromedioClub, PromedioSeed, ResultKind, STAGE_TABLES,
-    StageBank, WINNER, WINNERS, Winners, WinnersEntry, season_check,
+    PROMEDIO_CLUBS, PlayedTie, Promedio, PromedioClub, PromedioSeed, STAGE_TABLES, StageBank,
+    WINNER, WINNERS, Winners, WinnersEntry, season_check,
 };
 pub use table::{CLUBS, DIVISIONS, Levels, Row, RulesError, Tables};

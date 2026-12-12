@@ -564,13 +564,13 @@ pub fn handle_kick_sample_and_crowd(state: &mut MatchState, wave: u16) -> bool {
 
 /// The DOS release's sound event `event` with its argument (upstream `DOS_SOUND`), for a caller
 /// outside this unit.
-pub fn dos_event(state: &mut MatchState, event: DosEvent, arg: bool) {
+pub(crate) fn dos_event(state: &mut MatchState, event: DosEvent, arg: bool) {
     state.cues.push(Cue::Dos(event, u16::from(arg)));
 }
 
 /// The DOS release's sound event `event` with the score as its argument: team 1's goals in its
 /// high byte, team 2's in its low (upstream `DOS_SOUND(event, team1 << 8 | team2)`).
-pub fn dos_score_event(state: &mut MatchState, event: DosEvent) {
+pub(crate) fn dos_score_event(state: &mut MatchState, event: DosEvent) {
     let [_, team1] = state.flow.stats_team1_goals.to_be_bytes();
     let [_, team2] = state.flow.stats_team2_goals.to_be_bytes();
     state

@@ -171,7 +171,7 @@ pub fn field_available(team: &mut MatchTeam, mode: i16, rules: &ModRules) -> Opt
 
 /// `team`'s line-up order put back as it was before its swaps (upstream
 /// `WorldRules_CpuLineupsEnd`).
-pub fn restore_order(team: &mut MatchTeam, held: HeldOrder) {
+pub(crate) fn restore_order(team: &mut MatchTeam, held: HeldOrder) {
     for (place, &number) in held.0.iter().enumerate() {
         team.set_player_number(place, number);
     }
@@ -251,7 +251,7 @@ pub fn keeper_injury(status: u8, computer: bool, roll: &mut KeeperRoll<'_>) -> u
 /// `team`'s first-choice keeper after a simulated result (upstream `WorldRules_GkAfterSim`):
 /// its line-up's first (the career club's match order), none past its 16 records; none in a
 /// training game.
-pub fn keeper_after_sim(team: &mut MatchTeam, training: bool, roll: &mut KeeperRoll<'_>) {
+pub(crate) fn keeper_after_sim(team: &mut MatchTeam, training: bool, roll: &mut KeeperRoll<'_>) {
     if training {
         return;
     }

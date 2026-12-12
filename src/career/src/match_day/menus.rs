@@ -49,7 +49,7 @@ const LAST_RESULT: u16 = u16::MAX;
 
 /// What a menu's entry chosen leaves: the menu on, or left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MenuFlow {
+pub(crate) enum MenuFlow {
     /// The menu on.
     Stay,
     /// The menu left.

@@ -40,7 +40,7 @@ pub struct CareerRules {
 
 impl CareerRules {
     /// Every rule on: a save without them (an older career's, as the Mod's).
-    pub const ALL_ON: Self = Self {
+    pub(crate) const ALL_ON: Self = Self {
         cpu_cards: true,
         cpu_injuries: true,
         keeper_injuries: true,

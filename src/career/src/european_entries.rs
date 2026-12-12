@@ -158,7 +158,7 @@ pub(crate) fn in_pool(state: &CareerState, team: u16) -> Option<usize> {
 /// # Errors
 ///
 /// The halts; the pool's records fewer than its count; the career pool's ([`PoolError`]).
-pub fn append_to_pool(
+pub(crate) fn append_to_pool(
     state: &mut CareerState,
     record: &[u8; RECORD_LEN],
 ) -> Result<(), EntrantsError> {
@@ -183,7 +183,7 @@ pub fn append_to_pool(
 
 /// Team `team` taken from the transfer market's pool (`Career_RemoveTeamFromTmdTeamPool`), the
 /// records after it moved up (the last left as it was); nothing when it is not in it.
-pub fn remove_from_pool(state: &mut CareerState, team: u16) {
+pub(crate) fn remove_from_pool(state: &mut CareerState, team: u16) {
     let Some(at) = in_pool(state, team) else {
         return;
     };
@@ -428,7 +428,7 @@ pub fn draw_holders<E>(
 ///
 /// The pool's halts, a list too short: the state is left part changed, as upstream's halts
 /// leave it.
-pub fn enter_qualified(
+pub(crate) fn enter_qualified(
     state: &mut CareerState,
     qualification: &mut Qualification,
     cups: [u8; CUPS],
@@ -451,7 +451,7 @@ pub fn enter_qualified(
 ///
 /// The pool's halts, a list too short: the state is left part changed, as upstream's halts
 /// leave it.
-pub fn enter_holders(
+pub(crate) fn enter_holders(
     state: &mut CareerState,
     (qualification, entrants): (&mut Qualification, &Entrants),
     cups: [u8; CUPS],
@@ -594,7 +594,7 @@ fn place_team(competition: &RunningCompetition, place: usize) -> Result<u16, Ent
 /// # Errors
 ///
 /// As [`Entrants::cache_primary`]'s.
-pub fn place_records(
+pub(crate) fn place_records(
     state: &CareerState,
     competition: &RunningCompetition,
     places: Range<usize>,

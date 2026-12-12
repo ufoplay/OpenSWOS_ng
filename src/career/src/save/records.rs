@@ -79,7 +79,7 @@ fn word(bytes: &[u8], at: usize) -> [u8; 2] {
 /// # Errors
 ///
 /// [`SaveRecordError::Team`] for a record of no team's codes.
-pub fn save_team(record: &[u8; RECORD_LEN]) -> Result<SaveTeam, SaveRecordError> {
+pub(crate) fn save_team(record: &[u8; RECORD_LEN]) -> Result<SaveTeam, SaveRecordError> {
     let mut written = *record;
     normalise_team(&mut written);
     let mut team = Team::read(&mut ByteReader::new(&written))?;
@@ -106,7 +106,7 @@ pub fn team_record(team: &SaveTeam) -> [u8; RECORD_LEN] {
 /// # Errors
 ///
 /// [`SaveRecordError::Player`] for a record of no player's codes.
-pub fn save_player(record: &[u8; PLAYER_RECORD_LEN]) -> Result<SavePlayer, SaveRecordError> {
+pub(crate) fn save_player(record: &[u8; PLAYER_RECORD_LEN]) -> Result<SavePlayer, SaveRecordError> {
     Ok(SavePlayer(Player::read(&mut ByteReader::new(record))?))
 }
 
@@ -127,7 +127,9 @@ pub fn player_record(player: &SavePlayer) -> [u8; PLAYER_RECORD_LEN] {
 /// # Errors
 ///
 /// [`SaveRecordError::Player`] for a player of no player's codes.
-pub fn market_player(record: &[u8; MARKET_PLAYER_LEN]) -> Result<MarketPlayer, SaveRecordError> {
+pub(crate) fn market_player(
+    record: &[u8; MARKET_PLAYER_LEN],
+) -> Result<MarketPlayer, SaveRecordError> {
     let (_, player) = record.split_at(MARKET_PLAYER_AT);
     let player: &[u8; PLAYER_RECORD_LEN] = player.try_into().expect("a player past the header");
     Ok(MarketPlayer {
@@ -140,7 +142,7 @@ pub fn market_player(record: &[u8; MARKET_PLAYER_LEN]) -> Result<MarketPlayer, S
 
 /// The record of saved market player `player`.
 #[must_use]
-pub fn market_record(player: &MarketPlayer) -> [u8; MARKET_PLAYER_LEN] {
+pub(crate) fn market_record(player: &MarketPlayer) -> [u8; MARKET_PLAYER_LEN] {
     let mut record = [0; MARKET_PLAYER_LEN];
     record[..2].copy_from_slice(&player.team_id.to_le_bytes());
     record[MARKET_ORDINAL_AT] = player.player_ordinal;
@@ -151,7 +153,7 @@ pub fn market_record(player: &MarketPlayer) -> [u8; MARKET_PLAYER_LEN] {
 
 /// Transfer offer `record` as the save writes it (`s_transfer_offer_fields`).
 #[must_use]
-pub fn transfer_offer(record: &[u8; TRANSFER_OFFER_LEN]) -> TransferOffer {
+pub(crate) fn transfer_offer(record: &[u8; TRANSFER_OFFER_LEN]) -> TransferOffer {
     let signed = |at: usize| record[at].cast_signed();
     TransferOffer {
         team_offering: u16::from_le_bytes(word(record, 0)),
@@ -169,7 +171,7 @@ pub fn transfer_offer(record: &[u8; TRANSFER_OFFER_LEN]) -> TransferOffer {
 
 /// The record of saved transfer offer `offer`.
 #[must_use]
-pub fn offer_record(offer: &TransferOffer) -> [u8; TRANSFER_OFFER_LEN] {
+pub(crate) fn offer_record(offer: &TransferOffer) -> [u8; TRANSFER_OFFER_LEN] {
     let mut record = [0; TRANSFER_OFFER_LEN];
     record[..2].copy_from_slice(&offer.team_offering.to_le_bytes());
     let players = [
@@ -210,7 +212,7 @@ pub fn job_offer(record: &[u8; JOB_OFFER_LEN]) -> JobOffer {
 
 /// The record of saved job offer `offer`.
 #[must_use]
-pub fn job_record(offer: &JobOffer) -> [u8; JOB_OFFER_LEN] {
+pub(crate) fn job_record(offer: &JobOffer) -> [u8; JOB_OFFER_LEN] {
     let mut record = [0; JOB_OFFER_LEN];
     record[..2].copy_from_slice(&offer.team_no.to_le_bytes());
     record[JOB_NAME_AT..JOB_AMOUNT_AT].copy_from_slice(&offer.team_name);

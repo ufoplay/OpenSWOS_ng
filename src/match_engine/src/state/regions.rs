@@ -14,76 +14,76 @@ use super::codes::{BenchMenu, BreakStep, CardShown, RefereeState};
 use super::{GOAL_RING_LEN, blank_ring, blank_team_game};
 
 /// `_gameTime`'s length.
-pub const GAME_TIME_LEN: usize = 4;
+pub(crate) const GAME_TIME_LEN: usize = 4;
 
 /// `g_stoppageB`'s length.
-pub const STOPPAGE_B_LEN: usize = 8;
+pub(crate) const STOPPAGE_B_LEN: usize = 8;
 
 /// `g_stoppageW`'s length.
-pub const STOPPAGE_W_LEN: usize = 2;
+pub(crate) const STOPPAGE_W_LEN: usize = 2;
 
 /// `g_stoppageL`'s length.
-pub const STOPPAGE_L_LEN: usize = 3;
+pub(crate) const STOPPAGE_L_LEN: usize = 3;
 
 /// `g_matchInputLatch`'s length.
-pub const MATCH_INPUT_LATCH_LEN: usize = 6;
+pub(crate) const MATCH_INPUT_LATCH_LEN: usize = 6;
 
 /// `_statsNumber`'s length.
-pub const STATS_NUMBER_LEN: usize = 6;
+pub(crate) const STATS_NUMBER_LEN: usize = 6;
 
 /// `_team1StatsData`'s length.
-pub const TEAM1_STATS_DATA_LEN: usize = 7;
+pub(crate) const TEAM1_STATS_DATA_LEN: usize = 7;
 
 /// `_team2StatsData`'s length.
-pub const TEAM2_STATS_DATA_LEN: usize = 7;
+pub(crate) const TEAM2_STATS_DATA_LEN: usize = 7;
 
 /// `_benchColors`'s length.
-pub const BENCH_COLORS_LEN: usize = 9;
+pub(crate) const BENCH_COLORS_LEN: usize = 9;
 
 /// `_plNamesLengthTableCopy`'s length.
-pub const PL_NAMES_LENGTH_TABLE_COPY_LEN: usize = 32;
+pub(crate) const PL_NAMES_LENGTH_TABLE_COPY_LEN: usize = 32;
 
 /// `_plOrdinalsTable`'s length.
 pub const PL_ORDINALS_TABLE_LEN: usize = 32;
 
 /// `g_lbExtra`'s length.
-pub const LB_EXTRA_LEN: usize = 1220;
+pub(crate) const LB_EXTRA_LEN: usize = 1220;
 
 /// `g_lbOrdinals`'s length.
-pub const LB_ORDINALS_LEN: usize = 20;
+pub(crate) const LB_ORDINALS_LEN: usize = 20;
 
 /// `g_lbNameLenCopy`'s length.
-pub const LB_NAME_LEN_COPY_LEN: usize = 20;
+pub(crate) const LB_NAME_LEN_COPY_LEN: usize = 20;
 
 /// `_animPatternsRandomTable`'s length.
-pub const ANIM_PATTERNS_RANDOM_TABLE_LEN: usize = 64;
+pub(crate) const ANIM_PATTERNS_RANDOM_TABLE_LEN: usize = 64;
 
 /// `_animatedPatterns`'s length.
-pub const ANIMATED_PATTERNS_LEN: usize = 8;
+pub(crate) const ANIMATED_PATTERNS_LEN: usize = 8;
 
 /// `_pitchDatBuffer:top_fans`'s length.
-pub const PITCH_DAT_BUFFER_TOP_FANS_LEN: usize = 126;
+pub(crate) const PITCH_DAT_BUFFER_TOP_FANS_LEN: usize = 126;
 
 /// `_pitchDatBuffer:bottom_fans`'s length.
-pub const PITCH_DAT_BUFFER_BOTTOM_FANS_LEN: usize = 126;
+pub(crate) const PITCH_DAT_BUFFER_BOTTOM_FANS_LEN: usize = 126;
 
 /// `_sortedSprites`'s length.
-pub const SORTED_SPRITES_LEN: usize = 78;
+pub(crate) const SORTED_SPRITES_LEN: usize = 78;
 
 /// `g_spriteAnimVisible`'s length.
-pub const SPRITE_ANIM_VISIBLE_LEN: usize = 128;
+pub(crate) const SPRITE_ANIM_VISIBLE_LEN: usize = 128;
 
 /// `_team1Scorers`'s length.
-pub const TEAM1_SCORERS_LEN: usize = 8;
+pub(crate) const TEAM1_SCORERS_LEN: usize = 8;
 
 /// `_team2Scorers`'s length.
-pub const TEAM2_SCORERS_LEN: usize = 8;
+pub(crate) const TEAM2_SCORERS_LEN: usize = 8;
 
 /// `_team1ScorerSpritesWidths`'s length.
-pub const TEAM1_SCORER_SPRITES_WIDTHS_LEN: usize = 8;
+pub(crate) const TEAM1_SCORER_SPRITES_WIDTHS_LEN: usize = 8;
 
 /// `_team2ScorerSpritesWidths`'s length.
-pub const TEAM2_SCORER_SPRITES_WIDTHS_LEN: usize = 8;
+pub(crate) const TEAM2_SCORER_SPRITES_WIDTHS_LEN: usize = 8;
 
 /// The clock: the ticks, the frame and in-game counters, the game's time, a world's stoppage time.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
@@ -356,7 +356,7 @@ impl Teams {
 
     /// The game's record of the team of `side`.
     #[must_use]
-    pub fn in_game(&self, side: TeamSide) -> &TeamGame {
+    pub(crate) fn in_game(&self, side: TeamSide) -> &TeamGame {
         match side {
             TeamSide::Top => &self.top_team_in_game,
             TeamSide::Bottom => &self.bottom_team_in_game,
@@ -890,7 +890,7 @@ impl Default for KeeperDive {
 
 impl KeeperDive {
     /// As the game starts (upstream's initializer).
-    pub const START: Self = Self {
+    pub(crate) const START: Self = Self {
         team: 0,
         manual: 0,
         dive: 0,
@@ -952,7 +952,7 @@ impl Default for LongBench {
 }
 
 /// The HUD's sprites.
-pub const HUD_SPRITE_COUNT: usize = 41;
+pub(crate) const HUD_SPRITE_COUNT: usize = 41;
 
 /// The HUD's sprites (`k_hudSpriteFields`): their `x` and `onScreen` this display's, 0 in the
 /// checksum.

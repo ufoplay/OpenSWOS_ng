@@ -170,7 +170,7 @@ pub const fn base(colour: u8) -> u8 {
 /// The original's colour of colour byte `colour` (upstream `KitColour_Legacy`): the legacy
 /// purple for it or its variant, else its base colour; within the original's tables.
 #[must_use]
-pub const fn legacy(colour: u8) -> u8 {
+pub(crate) const fn legacy(colour: u8) -> u8 {
     if is_purple(colour) {
         LEGACY_PURPLE
     } else {
@@ -225,7 +225,7 @@ pub fn normalise_team(record: &mut [u8]) {
 /// The original's pattern of shirt type `shirt_type` (upstream `KitPattern_Base`): its low nibble,
 /// plain past hoops.
 #[must_use]
-pub const fn pattern_base(shirt_type: u8) -> u8 {
+pub(crate) const fn pattern_base(shirt_type: u8) -> u8 {
     let pattern = shirt_type & LOW_NIBBLE;
     if pattern <= LAST_PATTERN { pattern } else { 0 }
 }
@@ -234,7 +234,7 @@ pub const fn pattern_base(shirt_type: u8) -> u8 {
 /// with no variant, a known variant's index after the base colours, an unknown variant's base
 /// colour; none for a low nibble past the base colours.
 #[must_use]
-pub fn colour_index(colour: u8) -> Option<usize> {
+pub(crate) fn colour_index(colour: u8) -> Option<usize> {
     let (base, variant) = if colour == LEGACY_PURPLE {
         PURPLE_VARIANT
     } else {
@@ -256,7 +256,7 @@ pub fn colour_index(colour: u8) -> Option<usize> {
 /// Whether colour bytes `one` and `two` look alike under the extended rule (upstream
 /// `KitVariants_Similar`): their colour indices' likeness, none for a colour of no index.
 #[must_use]
-pub fn similar(one: u8, two: u8) -> bool {
+pub(crate) fn similar(one: u8, two: u8) -> bool {
     match (colour_index(one), colour_index(two)) {
         (Some(one), Some(two)) => (SIMILAR[one] >> two) & 1 != 0,
         (None, _) | (_, None) => false,

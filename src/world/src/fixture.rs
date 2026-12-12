@@ -172,7 +172,7 @@ pub const EUROPE: TeamFileNumber = TeamFileNumber(80);
 pub const FIRST_YEAR: u16 = 1996;
 
 /// Each team file's first global team number: ten numbers a file.
-pub const NUMBERS_A_FILE: u16 = 10;
+pub(crate) const NUMBERS_A_FILE: u16 = 10;
 
 /// The small world's round robins, no world's: 2 clubs the away club first (the sizes it
 /// plays: Albania's league, the friendly), 3 clubs in real rounds; its friendly plays its own

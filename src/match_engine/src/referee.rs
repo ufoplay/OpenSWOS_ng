@@ -23,9 +23,6 @@ use super::tackle_foul::{CardError, send_player_away};
 /// A frame-index array's first word, where an animation starts.
 const FIRST_WORD: u16 = 0;
 
-/// Upstream's halt code for a referee's table of no frames for his direction (`0x1112`).
-pub const NO_FRAMES_PANIC: u16 = 0x1112;
-
 /// A sprite's frame index and switch counter before its first frame.
 const BEFORE_FIRST_FRAME: i16 = -1;
 

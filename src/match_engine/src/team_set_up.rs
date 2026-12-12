@@ -207,7 +207,7 @@ pub fn init_in_game_team(
 ///
 /// [`TeamSetUpError`] when the places are past a long bench's or the match has none, a seat's
 /// record is past the team's or his name has no end.
-pub fn init_long_bench(
+pub(crate) fn init_long_bench(
     state: &mut MatchState,
     side: TeamSide,
     (source, set_up): (&TeamSource<'_>, &TeamSetUp<'_>),

@@ -38,14 +38,14 @@ pub const FORM_DIVISORS: [u8; 50] = [
 
 /// A trialist's skill's draw: the chance in 100 of each step, from -90 % (src/swos_data_bulk_imports.c
 /// `_trialistSkillDistribution`, its last a stop).
-pub const TRIALIST_DISTRIBUTION: [u8; 20] = [
+pub(crate) const TRIALIST_DISTRIBUTION: [u8; 20] = [
     1, 1, 2, 2, 3, 4, 5, 8, 14, 20, 14, 8, 5, 4, 3, 2, 2, 1, 1, 0,
 ];
 
 /// A trialist's skills by his skill level (16) and position (8): four bytes each, his passing,
 /// velocity and heading, tackling and control, speed and finishing, a goalkeeper's last his price
 /// (`_trialistSkillTemplates`).
-pub const TRIALIST_TEMPLATES: [u8; 512] = [
+pub(crate) const TRIALIST_TEMPLATES: [u8; 512] = [
     0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 16, 0, 0, 1, 0,
     16, 0, 0, 0, 4, 0, 1, 17, 16, 1, 0, 32, 2, 0, 16, 33, 0, 0, 0, 16, 16, 1, 16, 16, 16, 2, 16,
     16, 0, 1, 2, 16, 1, 0, 0, 0, 6, 1, 1, 33, 17, 2, 16, 0, 16, 1, 18, 32, 16, 0, 1, 1, 65, 0, 0,
@@ -71,18 +71,18 @@ pub const TRIALIST_TEMPLATES: [u8; 512] = [
 
 /// The bits a trialist's skills take besides his template's, by his position, as the template
 /// (`_trialistSkillBitMasks`).
-pub const TRIALIST_MASKS: [u8; 32] = [
+pub(crate) const TRIALIST_MASKS: [u8; 32] = [
     0, 0, 0, 0, 0, 0, 128, 128, 0, 0, 128, 128, 0, 8, 128, 0, 0, 0, 8, 128, 0, 0, 8, 128, 8, 0,
     128, 0, 0, 8, 0, 8,
 ];
 
 /// A new trialist's position by a draw of 11 (src/career_status.c `trialPlayerPositionTable`:
 /// 0 the goalkeeper to 7 the striker; its last never drawn).
-pub const TRIAL_POSITIONS: [u8; 12] = [3, 3, 6, 6, 7, 7, 0, 1, 2, 4, 5, 0];
+pub(crate) const TRIAL_POSITIONS: [u8; 12] = [3, 3, 6, 6, 7, 7, 0, 1, 2, 4, 5, 0];
 
 /// The positions, in turn, whose players take a leaving player's place, by his position
 /// (src/teams.c `replPosSearchOrderTable`, each row's 0xFF end left out).
-pub const REPLACEMENT_ORDERS: [[u8; 8]; 8] = [
+pub(crate) const REPLACEMENT_ORDERS: [[u8; 8]; 8] = [
     [0, 3, 6, 7, 1, 2, 4, 5],
     [1, 3, 2, 4, 6, 5, 7, 0],
     [2, 3, 1, 5, 6, 4, 7, 0],
@@ -96,7 +96,7 @@ pub const REPLACEMENT_ORDERS: [[u8; 8]; 8] = [
 /// The positions, in turn, whose cheapest player of a buying club takes the place of the club's
 /// player it buys, by his position (src/player_data.c `_transferReplacementPriorityTable`, each
 /// row's 0xFF end left out).
-pub const TRANSFER_REPLACEMENT_ORDERS: [[u8; 8]; 8] = [
+pub(crate) const TRANSFER_REPLACEMENT_ORDERS: [[u8; 8]; 8] = [
     [0, 3, 6, 7, 1, 2, 4, 5],
     [1, 3, 6, 7, 4, 2, 5, 0],
     [2, 3, 6, 7, 5, 1, 4, 0],

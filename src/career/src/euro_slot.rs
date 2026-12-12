@@ -89,7 +89,7 @@ impl BuiltContest {
 
     /// Its record's competition id and type word (upstream's built records' `compId`, `type`).
     #[must_use]
-    pub fn record_id(&self) -> (u8, CompetitionType) {
+    pub(crate) fn record_id(&self) -> (u8, CompetitionType) {
         match self {
             Self::Cup(built) => (built.cup.comp_id, CompetitionType::Cup),
             Self::Tournament { record, .. } => (record.comp_id, CompetitionType::Tournament),
@@ -100,7 +100,7 @@ impl BuiltContest {
     /// Its record's names, long and short (upstream's built records' `name[0]`, `name[1]`),
     /// which the slot taking it holds.
     #[must_use]
-    pub fn held_names(&self) -> HeldNames {
+    pub(crate) fn held_names(&self) -> HeldNames {
         match self {
             Self::Cup(built) => {
                 let [long, short] = &built.cup.names;
@@ -199,7 +199,7 @@ fn ties_cleared(state: &mut CareerState, kept: Option<u8>) -> Result<(), EuroSlo
 /// # Errors
 ///
 /// [`EuroSlotError`]'s: the state is left part changed, as upstream's halts leave it.
-pub fn write_tie_step<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
+pub(crate) fn write_tie_step<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     state: &mut CareerState,
     playing: (&mut RunningCompetition, &mut TournamentState),
     placing: &mut Placing<'_, '_, '_, F, S>,

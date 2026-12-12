@@ -15,11 +15,11 @@ use openswos_world::GroupRules;
 
 /// The seasons of a cycle: its first cycle's seasons see the world's holder hold the World Cup
 /// (`_currentSeasonShowing < 4`).
-pub const CYCLE_SEASONS: u16 = 1 << CYCLE_SHIFT;
+pub(crate) const CYCLE_SEASONS: u16 = 1 << CYCLE_SHIFT;
 
 /// The qualifying groups' copies' rules the cycles set, by their career contests: upstream's
 /// copies' bytes, which a fill or a refresh writes and the session keeps (none: the record's).
-pub type GroupCopies = BTreeMap<usize, GroupRules>;
+pub(crate) type GroupCopies = BTreeMap<usize, GroupRules>;
 
 /// The finals a cycle's qualifying groups qualify for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,7 +43,10 @@ enum Listing {
 /// Season `season`'s cycle of `competitions` (`cycle`): the season's quarter's, the last one
 /// after; none of a world of no cycles (upstream reads before its table).
 #[must_use]
-pub fn season_cycle(competitions: &NationalCompetitions, season: u16) -> Option<&CompetitionCycle> {
+pub(crate) fn season_cycle(
+    competitions: &NationalCompetitions,
+    season: u16,
+) -> Option<&CompetitionCycle> {
     let cycles = &competitions.cycles;
     let last = cycles.len().checked_sub(1)?;
     cycles.get(usize::from(season >> CYCLE_SHIFT).min(last))

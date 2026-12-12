@@ -60,7 +60,7 @@ impl Countries {
 
     /// The country whose `CN_*` name is `define`.
     #[must_use]
-    pub fn by_define(&self, define: &str) -> Option<&Country> {
+    pub(crate) fn by_define(&self, define: &str) -> Option<&Country> {
         self.by_define
             .get(define)
             .and_then(|number| self.get(*number))

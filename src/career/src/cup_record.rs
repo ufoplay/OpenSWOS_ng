@@ -44,11 +44,11 @@ const ROUND_MASK: u8 = 0x0F;
 
 /// A kept match's flags (upstream's `CUPREC_*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct SummaryFlags;
+pub(crate) struct SummaryFlags;
 
 impl SummaryFlags {
     /// A tie's second leg (`CUPREC_LEG2`).
-    pub const SECOND_LEG: u8 = 0x01;
+    pub(crate) const SECOND_LEG: u8 = 0x01;
     /// Extra time played (`CUPREC_ET`).
     pub const EXTRA_TIME: u8 = 0x02;
     /// Penalties, the match's `penalties` (`CUPREC_PENS`).
@@ -105,11 +105,11 @@ pub struct HeardMatch {
 /// A match's side of no selected team (upstream reads past the selection).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Error)]
 #[error("a side {0} of no selected team")]
-pub struct UnknownSide(pub i32);
+pub(crate) struct UnknownSide(pub i32);
 
 /// A match a career's game played or simulated, its sides the career's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct CareerMatch {
+pub(crate) struct CareerMatch {
     /// Its sides' identities, the home side first (the career club's `-1`, a selected team's
     /// index).
     pub sides: [i32; 2],

@@ -117,7 +117,7 @@ impl FinalPlaces<'_> {
 /// A round's rules as the cup record's flag byte (`round_flags`): its legs and its level tie's
 /// rule.
 #[must_use]
-pub fn round_flags(legs: u8, level: u8) -> u8 {
+pub(crate) fn round_flags(legs: u8, level: u8) -> u8 {
     let mut flags = 0;
     if legs == TWO_LEGS {
         flags |= FLAG_TWO_LEGS;

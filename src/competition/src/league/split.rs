@@ -23,14 +23,14 @@ use crate::rules_library::STAGE_TABLES;
 use crate::running::RunningCompetition;
 
 /// A split division's clubs at most (`LEAGUE_SPLIT_MAX_CLUBS`: its state's arrays).
-pub const SPLIT_CLUBS: usize = 32;
+pub(crate) const SPLIT_CLUBS: usize = 32;
 
 /// A split division's days at most, before and after the split (`LEAGUE_SPLIT_MAX_DAYS`: the
 /// table of their weeks).
-pub const SPLIT_DAYS: usize = 48;
+pub(crate) const SPLIT_DAYS: usize = 48;
 
 /// A stage's groups at most (its record's four).
-pub const SPLIT_GROUPS: usize = 4;
+pub(crate) const SPLIT_GROUPS: usize = 4;
 
 /// The mark of a split league's state (`LEAGUE_SPLIT_MAGIC`: its low byte FEh, never a week).
 pub const SPLIT_MAGIC: u16 = 0x50FE;

@@ -64,7 +64,7 @@ pub enum HudError {
 /// The sprite of shirt number `number` in a match (upstream `ShirtNumber_Sprite`): the game's for
 /// 1 to 16, the made ones for 17 to 99 when the view made them, none otherwise.
 #[must_use]
-pub fn shirt_number_sprite(rules: &MatchRules, number: i8) -> i16 {
+pub(crate) fn shirt_number_sprite(rules: &MatchRules, number: i8) -> i16 {
     if (1..FIRST_MADE).contains(&number) {
         NUMBERS_BASE + i16::from(number)
     } else if (FIRST_MADE..=LAST_NUMBER).contains(&number) && rules.shirt_numbers_made {

@@ -27,7 +27,6 @@ use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_world_rules_resource::{LevelCup as LevelCupData, TieSide};
 use thiserror::Error;
 
-pub use self::slots::LevelCupRestore;
 use super::rules_library::{GroupedCup, GroupedCupEnd, RulesError, SIDES};
 use super::slot_cup::SlotCup;
 use super::team_pool::{POOL_SLOTS, TeamPools};
@@ -41,7 +40,7 @@ pub const TIES: usize = 168;
 pub const DRAWN_TIES: usize = 4;
 
 /// A side's word of no club known yet (`0xFFFF`).
-pub const UNDECIDED: u16 = 0xFFFF;
+pub(crate) const UNDECIDED: u16 = 0xFFFF;
 
 /// A side's word of a club outside the team files (0): it loses.
 const OUTSIDE: u16 = 0;

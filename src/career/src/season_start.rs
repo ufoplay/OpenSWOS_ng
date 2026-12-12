@@ -129,7 +129,7 @@ fn takes(slot: CareerSlot, kind: CompetitionType, (national, state_contest): (bo
 ///
 /// [`SeasonStartError::Slot`] for a slot not of a slot's bytes, [`SeasonStartError::Calendar`]
 /// for a walk past the calendar's bytes.
-pub fn retire_earlier(
+pub(crate) fn retire_earlier(
     state: &mut CareerState,
     slot: CareerSlot,
     (comp_id, kind): (u8, CompetitionType),

@@ -28,7 +28,7 @@ const PLAYERS: i16 = 2;
 /// The player (1 or 2) whose bench button reaches `team` (upstream `MatchStep_TeamOwner`): its
 /// coach's, else its player's; none (0) for no human.
 #[must_use]
-pub fn team_owner(team: &TeamInfo) -> i16 {
+pub(crate) fn team_owner(team: &TeamInfo) -> i16 {
     let owner = if team.player_coach_number != 0 {
         team.player_coach_number
     } else {

@@ -171,7 +171,7 @@ impl Replacements {
     /// Team `team`'s player `at` past its 16 used (`used_mask(team, 1)`, bit `at`: none past
     /// the mask's, as upstream's word): its record made when it has none, the oldest club's
     /// dropped once [`REPLACEMENT_CLUBS`] are held.
-    pub fn mark_used(&mut self, team: u16, at: u8) {
+    pub(crate) fn mark_used(&mut self, team: u16, at: u8) {
         let bit = 1_u16.checked_shl(u32::from(at)).unwrap_or(0);
         if let Some(used) = self.used.iter_mut().find(|used| used.team == team) {
             used.mask |= bit;

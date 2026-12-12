@@ -32,7 +32,7 @@ const BELOW_SCALE: u32 = 16;
 
 /// A club's strength: its players' price ids summed (`rstr`).
 #[must_use]
-pub fn record_strength(record: &[u8; RECORD_LEN]) -> u32 {
+pub(crate) fn record_strength(record: &[u8; RECORD_LEN]) -> u32 {
     (0..PLAYERS)
         .map(|player| u32::from(record[team_at::PLAYERS + PLAYER_LEN * player + player_at::PRICE]))
         .sum()

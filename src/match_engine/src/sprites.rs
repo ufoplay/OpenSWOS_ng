@@ -4,10 +4,10 @@
 //! drawn (`_allSpritesArray`, slot 22 on: the players again), its -1 sentinel after them.
 
 /// The sprites.
-pub const SPRITES: usize = 82;
+pub(crate) const SPRITES: usize = 82;
 
 /// `_teamSpritesTable`'s slots before its sentinel.
-pub const TEAM_SPRITE_SLOTS: usize = 104;
+pub(crate) const TEAM_SPRITE_SLOTS: usize = 104;
 
 /// A team's players on the pitch, its sprites' table's: its goalkeeper and 10.
 pub const TEAM_PLAYERS: u16 = 11;

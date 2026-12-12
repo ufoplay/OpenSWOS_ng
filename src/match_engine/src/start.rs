@@ -154,7 +154,7 @@ pub struct TeamsStart<'a> {
 
 /// What the teams' set-up answers: each team's players' appearance, percent (`_team1AppPercent`,
 /// `_team2AppPercent`), the game's first team's first.
-pub type Appearances = [u16; 2];
+pub(crate) type Appearances = [u16; 2];
 
 /// How the match's pitch is chosen (`_gamePitchTypeOrSeason`, `_gamePitchType`, `_gameSeason`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -362,7 +362,7 @@ pub fn start_sequence(
 ///
 /// [`StartError::PastMonths`] for a month past the season's odds, [`StartError::PastOdds`] for a
 /// draw past them.
-pub fn choose_pitch(
+pub(crate) fn choose_pitch(
     state: &mut MatchState,
     rules: &MatchRules,
     (choice, random_picture): (PitchChoice, bool),
@@ -438,7 +438,7 @@ const SURFACES_BY_INDEX: [PitchSurface; SURFACES] = [
 ///
 /// [`StartError::FireHeld`] when a player holds fire, [`StartError::Fade`] when the screen
 /// cannot be faded out.
-pub fn init_game_save_teams(
+pub(crate) fn init_game_save_teams(
     state: &mut MatchState,
     rules: &mut MatchRules,
     (fans, held, audio_flag): (&PitchFans, [Controls; 2], u8),

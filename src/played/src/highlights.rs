@@ -16,14 +16,14 @@ use openswos_match_engine::start::Pitch;
 use openswos_match_engine::state::MatchState;
 
 /// The highlights file's first long word (`K_HIL_FILE_SIG`).
-pub const HIL_SIGNATURE: u32 = 0x0000_000C;
+pub(crate) const HIL_SIGNATURE: u32 = 0x0000_000C;
 
 /// The highlights file's most bytes (`K_HIL_FILE_MAXSZ`: its header's 2254 and ten scenes of
 /// 19000).
-pub const HIL_MAX_SIZE: u32 = 192_254;
+pub(crate) const HIL_MAX_SIZE: u32 = 192_254;
 
 /// The bytes of the game's name and round the header copies (`SetHilFileHeader`'s 40).
-pub const GAME_NAME_COPIED: usize = 40;
+pub(crate) const GAME_NAME_COPIED: usize = 40;
 
 /// A slot's entry's bytes (a big-endian long).
 const ENTRY: usize = 4;
@@ -108,7 +108,7 @@ pub fn highlights(
 /// (before any start, a made-up frame's), up to the scene's end; the slot's bytes past the end
 /// kept as they are.
 #[must_use]
-pub fn json_scene(slot: &[u8; SCENE_LEN]) -> JsonScene {
+pub(crate) fn json_scene(slot: &[u8; SCENE_LEN]) -> JsonScene {
     let long = |at: usize| {
         slot.get(at..at + ENTRY)
             .and_then(|bytes| <[u8; ENTRY]>::try_from(bytes).ok())

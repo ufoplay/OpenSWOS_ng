@@ -116,7 +116,7 @@ pub fn use_match_team(state: &mut CareerState) -> Result<(), RosterError> {
 ///
 /// [`RosterError::Entries`] for an array not of the club's records, or no saved tactics; as the
 /// club's team's.
-pub fn save_team_selection(state: &mut CareerState) -> Result<(), RosterError> {
+pub(crate) fn save_team_selection(state: &mut CareerState) -> Result<(), RosterError> {
     checked(state)?;
     let tactics = state.club_team()?.tactics();
     let players = state.club_players()?;

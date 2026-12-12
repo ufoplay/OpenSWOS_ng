@@ -105,7 +105,7 @@ pub fn load_team_file<F: TeamFiles>(
 /// # Errors
 ///
 /// As [`load_team_file`]'s.
-pub fn load_team_file_as_is<F: TeamFiles>(
+pub(crate) fn load_team_file_as_is<F: TeamFiles>(
     state: &mut CareerState,
     reader: &TeamReader<'_, F>,
     number: u8,
@@ -229,7 +229,7 @@ pub fn team_pointer<F: TeamFiles>(
 /// # Errors
 ///
 /// A pool's, a file's global number past the season's table ([`TeamFileError::Global`]).
-pub fn peek_team<F: TeamFiles>(
+pub(crate) fn peek_team<F: TeamFiles>(
     state: &CareerState,
     reader: &TeamReader<'_, F>,
     team: u16,
@@ -250,7 +250,7 @@ pub fn peek_team<F: TeamFiles>(
 /// # Errors
 ///
 /// As [`peek_team`]'s.
-pub fn peek_file<F: TeamFiles>(
+pub(crate) fn peek_file<F: TeamFiles>(
     state: &CareerState,
     reader: &TeamReader<'_, F>,
     number: u8,
@@ -279,7 +279,7 @@ pub fn peek_file<F: TeamFiles>(
 /// # Errors
 ///
 /// A pool's.
-pub fn peek_in<F>(
+pub(crate) fn peek_in<F>(
     state: &CareerState,
     reader: &TeamReader<'_, F>,
     records: &[[u8; RECORD_LEN]],
@@ -325,7 +325,7 @@ pub fn player_record(state: &CareerState, player: PlayerRef) -> Option<&[u8; PLA
 
 /// The player record `player` reaches, to change, as [`player_record`]'s.
 #[must_use]
-pub fn player_record_mut(
+pub(crate) fn player_record_mut(
     state: &mut CareerState,
     player: PlayerRef,
 ) -> Option<&mut [u8; PLAYER_LEN]> {

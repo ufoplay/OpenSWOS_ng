@@ -50,7 +50,7 @@ const MOST_MATCHES: usize = 100_000;
 /// # Errors
 ///
 /// [`MatchDayError::Slot`] for a byte of no slot, [`MatchDayError::Calendar`] past the cache.
-pub fn current_slot(state: &CareerState) -> Result<CareerSlot, MatchDayError> {
+pub(crate) fn current_slot(state: &CareerState) -> Result<CareerSlot, MatchDayError> {
     let at = usize::from(state.scalars.team_selection_key_cache_offset);
     let byte = *state
         .scalars
@@ -527,7 +527,7 @@ pub fn simulate_until_club<R: CareerLoads>(
 /// # Errors
 ///
 /// [`MatchDayError`]'s; the state is left part changed, as upstream's halts leave it.
-pub fn advance_slot<R: CareerLoads>(
+pub(crate) fn advance_slot<R: CareerLoads>(
     state: &mut CareerState,
     (competition, tournament): Playing<'_>,
     (slot, play): (CareerSlot, &mut DayPlay<'_>),

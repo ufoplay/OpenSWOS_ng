@@ -297,7 +297,7 @@ pub fn resume<F: TeamFiles + TeamExtras>(
 /// # Errors
 ///
 /// [`SquadError`] of a major tournament's slot.
-pub fn ready_results(
+pub(crate) fn ready_results(
     state: &CareerState,
     results: &mut Simulation<'_, Loads>,
     played: &Played,

@@ -143,7 +143,7 @@ fn draw(rng: &mut Rng, count: u16) -> usize {
 /// # Errors
 ///
 /// [`TrialistError::Team`] when a draw is past the records held.
-pub fn pick_team(
+pub(crate) fn pick_team(
     state: &CareerState,
     numbering: &TeamNumbering,
     (avoid, country): (u16, u8),

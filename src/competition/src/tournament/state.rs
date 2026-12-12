@@ -217,7 +217,7 @@ impl TournamentState {
     /// Whether `stage`'s month `index` lies within the image (a stage's months run on into the
     /// next slot, as upstream's do).
     #[must_use]
-    pub fn has_month(stage: usize, index: usize) -> bool {
+    pub(crate) fn has_month(stage: usize, index: usize) -> bool {
         Self::month_offset(stage, index) < STATE_LEN
     }
 

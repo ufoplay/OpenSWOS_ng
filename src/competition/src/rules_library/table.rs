@@ -158,7 +158,7 @@ impl Levels {
     /// The level of division `division` (upstream `level_of`): the lowest level whose first
     /// division it is at or below, else the top; the division itself with no levels.
     #[must_use]
-    pub fn level_of(&self, division: i32) -> i32 {
+    pub(crate) fn level_of(&self, division: i32) -> i32 {
         if self.first.is_empty() {
             return division;
         }

@@ -68,7 +68,7 @@ pub enum CallUpError {
 
 /// Where a picked player went (`_careerAddIntlPlayerResult`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Picked {
+pub(crate) enum Picked {
     /// Into the squad (0).
     InSquad,
     /// Nowhere: the squad full or no empty place of his kind (1, for ADD PLAYER to keep him
@@ -84,7 +84,7 @@ pub enum Picked {
 /// # Errors
 ///
 /// A team read's; [`CallUpError::Table`] for a lookup or a list short of its entries.
-pub fn may_call_up<F: TeamFiles>(
+pub(crate) fn may_call_up<F: TeamFiles>(
     state: &CareerState,
     reader: &TeamReader<'_, F>,
     (team, slot): (u16, usize),
@@ -142,7 +142,7 @@ fn entries(bytes: &[u8], count: usize) -> Result<Vec<(u16, u16)>, CallUpError> {
 /// # Errors
 ///
 /// A [`CallUpError`]; the state is left.
-pub fn add_picked<F: TeamFiles>(
+pub(crate) fn add_picked<F: TeamFiles>(
     state: &mut CareerState,
     (reader, tactics): (&TeamReader<'_, F>, &[TeamTactics]),
     (team, slot): (u16, usize),

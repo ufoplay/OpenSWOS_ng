@@ -241,7 +241,7 @@ fn pitch_choice(
 
 /// A friendly's goals' column (`d7` -1): its players' goals kept nowhere (the match's end's
 /// none, [`MatchEnd`](openswos_match_engine::end::MatchEnd)'s `goals_column`).
-pub const FRIENDLY_COLUMN: u16 = u16::MAX;
+pub(crate) const FRIENDLY_COLUMN: u16 = u16::MAX;
 
 /// A friendly's menu's excluded entries (`SetupPlayers`' `excludeFlags` 1).
 const FRIENDLY_EXCLUDE: i16 = 1;

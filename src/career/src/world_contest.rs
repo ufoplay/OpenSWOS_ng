@@ -257,7 +257,7 @@ impl<'c, 'w, 'p, F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>
     /// # Errors
     ///
     /// [`PlayOffDayError`]'s; the state is left part changed, as upstream's halts leave it.
-    pub fn day_played(&mut self, key: u8) -> Result<(), PlayOffDayError> {
+    pub(crate) fn day_played(&mut self, key: u8) -> Result<(), PlayOffDayError> {
         if self.world.world.playoff_contests().is_none() {
             return Ok(());
         }
