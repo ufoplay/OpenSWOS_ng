@@ -11,11 +11,11 @@ use openswos_core::career::save::world_check::{UnnamedWorld, check_world, saved_
 use openswos_core::career::save::{SaveWorld, to_save};
 use openswos_core::sim::ModRules;
 
-use crate::career::Career;
+use crate::career::{Career, Saving};
 use crate::error::CliError;
 use crate::game::Game;
 
-/// Career `career`'s save, of `game`'s world, as bytes. Faithful to the original: writing it
+/// A career's save of `saving`, of `game`'s world, as bytes. Faithful to the original: writing it
 /// clears the career's strings' tails ([`to_save`]). It names the world's national teams' files'
 /// sizes where the world's saves name them ([`saved_national_files`]) and the match rules the
 /// career played.
@@ -23,12 +23,18 @@ use crate::game::Game;
 /// # Errors
 ///
 /// [`CliError::Save`] or [`CliError::SaveFormat`].
-pub fn save_bytes(career: &mut Career, game: &Game) -> Result<Vec<u8>, CliError> {
+pub fn save_bytes(saving: Saving<'_>, game: &Game) -> Result<Vec<u8>, CliError> {
+    let Saving {
+        state,
+        country,
+        rules,
+        exact,
+    } = saving;
     let world = SaveWorld {
-        exact: career.exact.as_ref(),
-        ..save_world(game, career.country, career.rules)
+        exact: exact.as_ref(),
+        ..save_world(game, country, rules)
     };
-    let save = to_save(&mut career.state, &world)?;
+    let save = to_save(state, &world)?;
     Ok(CareerSaveFormat::export(&save)?)
 }
 
@@ -81,7 +87,16 @@ pub fn read_save(game: &Game, path: &Path) -> Result<CareerSave, CliError> {
 ///
 /// As [`save_bytes`]; [`CliError::Write`].
 pub fn write_save(career: &mut Career, game: &Game, path: &Path) -> Result<(), CliError> {
-    let bytes = save_bytes(career, game)?;
+    write_saving(career.saving(), game, path)
+}
+
+/// A career's save of `saving` written to `path`.
+///
+/// # Errors
+///
+/// As [`write_save`].
+pub fn write_saving(saving: Saving<'_>, game: &Game, path: &Path) -> Result<(), CliError> {
+    let bytes = save_bytes(saving, game)?;
     std::fs::write(path, bytes).map_err(|source| CliError::Write {
         path: path.to_path_buf(),
         source,

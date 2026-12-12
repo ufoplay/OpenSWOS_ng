@@ -43,6 +43,7 @@ use openswos_core::sim::{
     Day, GameType, ModRules, Session, SimRules, Simulation, Squads, StatusRules, formation_orders,
 };
 use openswos_game_style::Release;
+use openswos_rng::Rng;
 use openswos_tac_resource::TeamTactics;
 
 use crate::error::CliError;
@@ -104,6 +105,24 @@ pub struct Said {
     pub message: ChairmanMessage,
 }
 
+/// What a career's save is written of ([`save_bytes`](crate::save::save_bytes)), at one of its
+/// hubs.
+#[derive(Debug)]
+pub struct Saving<'a> {
+    /// The career's state.
+    pub state: &'a mut CareerState,
+    /// The country of the competition its primary slot plays ([`Career::country`]).
+    pub country: Option<u8>,
+    /// The SWOS 96/97 Mod's rules it plays, which its save names.
+    pub rules: ModRules,
+    /// What its save keeps to go on exactly, when asked.
+    pub exact: Option<ExactContinuation>,
+}
+
+/// What is done at a season's end's hub, the career's save in hand: the seasons that ended
+/// before it in this run, the save's parts.
+pub type AtSeasonEnd<'a> = dyn FnMut(usize, Saving<'_>) -> Result<(), CliError> + 'a;
+
 /// How far a career went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ending {
@@ -139,6 +158,18 @@ pub struct Career {
     pub exact: Option<ExactContinuation>,
 }
 
+impl Career {
+    /// What its save is written of.
+    pub fn saving(&mut self) -> Saving<'_> {
+        Saving {
+            state: &mut self.state,
+            country: self.country,
+            rules: self.rules,
+            exact: self.exact.clone(),
+        }
+    }
+}
+
 /// The career `options` asks for, of `game`'s world, played.
 ///
 /// # Errors
@@ -146,6 +177,21 @@ pub struct Career {
 /// A [`CliError`]: a world whose team files change on load, no European cups' seed groups, a
 /// step refused, a hub that never ends its season.
 pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
+    play_saving(game, options, &mut |_, _| Ok(()))
+}
+
+/// The career `options` asks for, of `game`'s world, played ([`play`]), `at_end` called at each
+/// season's end's hub as upstream's golden careers write each season's save there
+/// (src/career_autopilot.c `at_hub`).
+///
+/// # Errors
+///
+/// As [`play`]; `at_end`'s own.
+pub fn play_saving(
+    game: &Game,
+    options: &CareerOptions,
+    at_end: &mut AtSeasonEnd<'_>,
+) -> Result<Career, CliError> {
     let files = game.files();
     let world = CareerWorld {
         world: game.data.world(),
@@ -248,7 +294,13 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
             rng: &mut rng,
             entrants: &mut entrants,
         };
-        hubs.play(&mut parts, &world, (options, tick, &mut seeds))?
+        let mut run = Run {
+            options,
+            tick,
+            seeds: &mut seeds,
+            at_end,
+        };
+        hubs.play(&mut parts, &world, &mut run)?
     };
     let Hubs {
         seasons,
@@ -264,10 +316,7 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
             message,
         }));
     }
-    keep_random_state(&mut state, &rng);
-    let exact = options
-        .exact
-        .then(|| exact_continuation(&rng, (tick, NO_GAME_CLOCK), &seeds));
+    let exact = kept(&mut state, &rng, (options, tick, &seeds));
     Ok(Career {
         state,
         seasons,
@@ -278,6 +327,33 @@ pub fn play(game: &Game, options: &CareerOptions) -> Result<Career, CliError> {
         rules: options.mod_rules,
         exact,
     })
+}
+
+/// The career's random state kept in `state` for its save; what the save keeps besides to go on
+/// exactly, when `options` asks for it, at the game's clock `tick` and the European cups'
+/// `seeds`.
+fn kept(
+    state: &mut CareerState,
+    rng: &Rng,
+    (options, tick, seeds): (&CareerOptions, u16, &EuropeanSeeds),
+) -> Option<ExactContinuation> {
+    keep_random_state(state, rng);
+    options
+        .exact
+        .then(|| exact_continuation(rng, (tick, NO_GAME_CLOCK), seeds))
+}
+
+/// What the hubs are played with: the options, the game's clock, the European cups' seeds, what
+/// is done at each season's end.
+struct Run<'a, 'f> {
+    /// The options.
+    options: &'a CareerOptions,
+    /// The game's clock.
+    tick: u16,
+    /// The European cups' seeds.
+    seeds: &'a mut EuropeanSeeds,
+    /// What is done at each season's end.
+    at_end: &'a mut AtSeasonEnd<'f>,
 }
 
 /// The career's hubs as the autopilot plays them: the season's competitions in play, the
@@ -302,14 +378,15 @@ struct Hubs {
 }
 
 impl Hubs {
-    /// The hubs' actions in turn, to the seasons `options` asks for or the career's end (the
+    /// The hubs' actions in turn, to the seasons `run`'s options ask for or the career's end (the
     /// manager's retirement the caller's: it needs the session's tactics).
     fn play<F: TeamFiles + TeamExtras + PoolSources>(
         &mut self,
         parts: &mut CareerParts<'_, '_>,
         world: &CareerWorld<'_, F>,
-        (options, tick, seeds): (&CareerOptions, u16, &mut EuropeanSeeds),
+        run: &mut Run<'_, '_>,
     ) -> Result<Ending, CliError> {
+        let (options, tick) = (run.options, run.tick);
         let last = world
             .params
             .unsigned(UnsignedKnob::NumSeasons)
@@ -341,7 +418,7 @@ impl Hubs {
                     session::season_flow(parts, world, (&played, &self.season), call)?;
                 }
                 HubAction::TakeJob => {
-                    if self.season_ended() && self.seasons >= options.seasons {
+                    if self.season_ended(parts, run)? && self.seasons >= options.seasons {
                         return Ok(Ending::Seasons);
                     }
                     let reader = TeamReader {
@@ -353,7 +430,7 @@ impl Hubs {
                     take_offer(parts.state, &reader)?;
                 }
                 HubAction::ContinueCareer => {
-                    let ended = self.season_ended();
+                    let ended = self.season_ended(parts, run)?;
                     if parts.state.scalars.current_season_showing == last {
                         return Ok(Ending::Retired);
                     }
@@ -369,7 +446,7 @@ impl Hubs {
                         parts,
                         world,
                         (&played, &self.season),
-                        (&mut *seeds, &mut season_end),
+                        (&mut *run.seeds, &mut season_end),
                         &mut show,
                     )?;
                     self.tell(parts.state, next.said);
@@ -383,13 +460,26 @@ impl Hubs {
         Err(CliError::Runaway(days))
     }
 
-    /// The season whose end's hub the career is at counted, once: whether it was now.
-    fn season_ended(&mut self) -> bool {
+    /// The season whose end's hub the career is at counted, once, `run`'s season's end done with
+    /// its save's parts: whether it was now.
+    fn season_ended(
+        &mut self,
+        parts: &mut CareerParts<'_, '_>,
+        run: &mut Run<'_, '_>,
+    ) -> Result<bool, CliError> {
         let now = !std::mem::replace(&mut self.counted, true);
         if now {
+            let exact = kept(parts.state, parts.rng, (run.options, run.tick, &*run.seeds));
+            let saving = Saving {
+                state: &mut *parts.state,
+                country: self.country,
+                rules: run.options.mod_rules,
+                exact,
+            };
+            (run.at_end)(self.seasons, saving)?;
             self.seasons += 1;
         }
-        now
+        Ok(now)
     }
 
     /// The chairman's `message`, when told, at the season `state` shows.

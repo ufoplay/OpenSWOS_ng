@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
-use openswos_cli::career::{CareerOptions, CareerStart, play};
+use openswos_cli::career::{CareerOptions, CareerStart, play_saving};
 use openswos_cli::error::CliError;
 use openswos_cli::friendly::{
     FriendlyPitch, MatchOptions, match_report, play_match, write_highlights,
@@ -17,7 +17,7 @@ use openswos_cli::friendly::{
 use openswos_cli::game::Game;
 use openswos_cli::manager::{DEFAULT_NAME, DEFAULT_SURNAME, Manager, Role, Title};
 use openswos_cli::report::report;
-use openswos_cli::save::{read_save, write_save};
+use openswos_cli::save::{read_save, write_save, write_saving};
 use openswos_cli::season::{SeasonOptions, play_season, season_report};
 use openswos_core::career::options::GameOptions;
 use openswos_core::career::save::world_career::{career_rules, loaded_rules};
@@ -128,6 +128,10 @@ struct CareerArgs {
     /// Where to write the career's save at its last hub.
     #[arg(long)]
     save: Option<PathBuf>,
+    /// An existing folder to write a save in at every season's end, SEASON00.CAR the first's,
+    /// as upstream's golden careers write theirs (--golden-out).
+    #[arg(long)]
+    save_seasons: Option<PathBuf>,
     /// A world's setting changed from its default: KEY=on or KEY=off (stoppage_time,
     /// cpu_red_cards, cpu_injuries, goalkeeper_injuries, uefa_prizes, financial_fair_play),
     /// or cpu_replacements=invented or cpu_replacements=from_squad; repeated for more.
@@ -287,13 +291,23 @@ fn career(args: &CareerArgs) -> Result<(), ArgsError> {
         settings: CareerSettings::changed(world, &args.settings).map_err(CliError::from)?,
         exact: args.exact,
     };
-    let mut career = play(&game, &options)?;
+    let mut career = play_saving(&game, &options, &mut |ended, saving| {
+        args.save_seasons.as_ref().map_or(Ok(()), |folder| {
+            write_saving(saving, &game, &folder.join(season_file(ended)))
+        })
+    })?;
     print!("{}", report(&career, game.data.world().first_year()));
     if let Some(path) = &args.save {
         write_save(&mut career, &game, path)?;
         println!("the career's save: {}", path.display());
     }
     Ok(())
+}
+
+/// The name of the save of the season's end after `ended` seasons of a run (upstream
+/// src/career_autopilot.c `at_hub`'s).
+fn season_file(ended: usize) -> String {
+    format!("SEASON{ended:02}.CAR")
 }
 
 /// `openswos season`.
@@ -482,7 +496,13 @@ mod tests {
         );
         assert_eq!(args.nationality, "ENGLAND");
         assert!(!args.ms && !args.coach);
-        assert_eq!(args.save, None);
+        assert_eq!((args.save, args.save_seasons), (None, None));
+    }
+
+    #[test]
+    fn a_season_s_save_is_named_as_upstream_s() {
+        assert_eq!(season_file(0), "SEASON00.CAR");
+        assert_eq!(season_file(12), "SEASON12.CAR");
     }
 
     #[test]

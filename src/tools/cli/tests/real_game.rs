@@ -6,7 +6,7 @@
 
 use openswos_career_params_json_resource::{CareerParamsDocument, Member, UnsignedKnob};
 use openswos_career_save_resource::CareerSaveFormat;
-use openswos_cli::career::{CareerOptions, CareerStart, Ending, play};
+use openswos_cli::career::{CareerOptions, CareerStart, Ending, play, play_saving};
 use openswos_cli::error::CliError;
 use openswos_cli::friendly::{FriendlyPitch, MatchOptions, play_match, write_highlights};
 use openswos_cli::game::Game;
@@ -109,7 +109,7 @@ fn a_club_s_season_is_played_reported_and_saved() {
     write_save(&mut career, &game, &path).expect("the save written");
     let bytes = std::fs::read(&path).expect("the save");
     assert_eq!(
-        save_bytes(&mut career, &game).expect("the save again"),
+        save_bytes(career.saving(), &game).expect("the save again"),
         bytes
     );
     let nowhere = saved.path().join("none").join("CAREER.json");
@@ -176,7 +176,12 @@ fn a_career_loaded_exactly_plays_on_as_it_would_have() {
         settings: CareerSettings::of_world(game.data.world()),
         exact: true,
     };
-    let mut straight = play(&game, &options).expect("two seasons played");
+    let mut ends = Vec::new();
+    let mut straight = play_saving(&game, &options, &mut |ended, saving| {
+        ends.push((ended, save_bytes(saving, &game)?));
+        Ok(())
+    })
+    .expect("two seasons played");
     let first = CareerOptions {
         seasons: 1,
         ..options.clone()
@@ -185,6 +190,17 @@ fn a_career_loaded_exactly_plays_on_as_it_would_have() {
     let saved = tempfile::tempdir().expect("a folder");
     let path = saved.path().join("CAREER.json");
     write_save(&mut halfway, &game, &path).expect("the save written");
+    let [(0, season), (1, last)] = ends.as_slice() else {
+        panic!("a save at each season's end");
+    };
+    assert!(
+        *season == std::fs::read(&path).expect("the save"),
+        "the first season's end's save a career's of one season"
+    );
+    assert!(
+        *last == save_bytes(straight.saving(), &game).expect("the last one's"),
+        "the last season's end's save the career's"
+    );
     let resumed = CareerOptions {
         start: CareerStart::Load(Box::new(read_save(&game, &path).expect("the save checked"))),
         seasons: 1,
@@ -192,8 +208,8 @@ fn a_career_loaded_exactly_plays_on_as_it_would_have() {
     };
     let mut next = play(&game, &resumed).expect("the second season played");
     assert_eq!(
-        save_bytes(&mut next, &game).expect("its save"),
-        save_bytes(&mut straight, &game).expect("the straight one's"),
+        save_bytes(next.saving(), &game).expect("its save"),
+        save_bytes(straight.saving(), &game).expect("the straight one's"),
         "the loaded career's save the straight one's"
     );
 }
