@@ -14,6 +14,7 @@ use super::new_season::{
 };
 use super::retired_rows::HeldNames;
 use super::season_end::Quaternary;
+use super::season_start::{CUP, TOURNAMENT, retire_earlier};
 use super::slots::CareerSlot;
 use super::state::CareerState;
 use super::team_file::TeamFiles;
@@ -85,6 +86,16 @@ impl BuiltContest {
         }
     }
 
+    /// Its record's competition id and type word (upstream's built records' `compId`, `type`).
+    #[must_use]
+    pub fn record_id(&self) -> (u8, i16) {
+        match self {
+            Self::Cup(built) => (built.cup.comp_id, CUP),
+            Self::Tournament { record, .. } => (record.comp_id, TOURNAMENT),
+            Self::Knockout { record, .. } => (record.comp_id, CUP),
+        }
+    }
+
     /// Its record's names, long and short (upstream's built records' `name[0]`, `name[1]`),
     /// which the slot taking it holds.
     #[must_use]
@@ -144,7 +155,14 @@ pub fn into_euro_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     (contest, index): (EuroContest<'_>, u16),
     rng: &mut Rng,
 ) -> Result<Option<Quaternary>, EuroSlotError> {
-    retire(state, CareerSlot::EuroCups.index())?;
+    match contest {
+        EuroContest::Copy(_) => retire(state, CareerSlot::EuroCups.index())?,
+        EuroContest::Built(built) => {
+            let names = built.held_names();
+            retire_earlier(state, CareerSlot::EuroCups, built.record_id(), &names)
+                .map_err(NewSeasonError::from)?;
+        }
+    }
     let selected = match contest {
         EuroContest::Copy(copy) => select_european(state, playing, placing, (copy, index), rng)?
             .then_some(Quaternary::Contest(copy)),
@@ -154,6 +172,21 @@ pub fn into_euro_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     };
     state.scalars.competition_slot_updated_flag = 1;
     Ok(selected)
+}
+
+/// The names of the contest the European cups' slot holds forgotten, but a contest's of
+/// competition id `kept`.
+///
+/// Faithful to the original: each of the three cups' ties has its own record, and all three are
+/// cleared before the next tie or the league phase is set into the slot (`UefaQual_Daily`'s
+/// `clear_tie`): the slot's rows of another cup's tie are retired without names.
+fn ties_cleared(state: &mut CareerState, kept: Option<u8>) -> Result<(), EuroSlotError> {
+    let slot = CareerSlot::EuroCups;
+    let held = slot.buffer(state).map_err(NewSeasonError::from)?;
+    if Some(held.competition().comp_id()) != kept {
+        state.world.session.slot_names[usize::from(slot.index())] = None;
+    }
+    Ok(())
 }
 
 /// The career club's day of a qualifying tie decided, `step` (`UefaQual_Daily`'s writes): its
@@ -175,6 +208,8 @@ pub fn write_tie_step<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     match step {
         TieStep::Next(tie) => {
             let built = BuiltContest::Cup(tie.record(contests));
+            let (comp_id, _) = built.record_id();
+            ties_cleared(state, Some(comp_id))?;
             into_euro_slot(
                 state,
                 playing,
@@ -204,6 +239,7 @@ pub fn write_tie_step<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 .get(cup.index())
                 .ok_or(EuroSlotError::Slot(NewSeasonError::Record))?;
             let index = u16::try_from(cup.index()).expect("three cups");
+            ties_cleared(state, None)?;
             into_euro_slot(
                 state,
                 playing,
@@ -223,9 +259,11 @@ pub(crate) mod tests {
     use crate::career::roster::tests::career;
     use crate::career::round_names::engine_names;
     use crate::career::season_start::StartPlay;
+    use crate::career::season_start::tests::empty_slots;
+    use crate::career::uefa_qualifying::SeasonTie;
     use crate::competition::slot_cup::SlotCup;
     use crate::competition::start::Pitch;
-    use crate::competition::uefa_access::Cup;
+    use crate::competition::uefa_access::{Cup, Round};
     use crate::fixture::package;
     use crate::world::World;
     use openswos_competitions_json_resource::SymbolId;
@@ -346,9 +384,62 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_next_tie_s_names_are_its_cup_s_earlier_tie_s_rows_another_s_rows_have_none() {
+        /// The slot's row's date key.
+        const KEY: u8 = 0x31;
+        /// A calendar entry's bytes in the case.
+        const STRIDE: u8 = 22;
+        let world = World::from_package(&package()).expect("a valid world");
+        let slot = usize::from(CareerSlot::EuroCups.index());
+        for (held, kept) in [(0, Some(&b"Q0"[..])), (1, None)] {
+            let mut state = empty_slots();
+            let mut competition = RunningCompetition::default();
+            competition.set_competition_type(CUP);
+            competition.set_comp_id(held);
+            let mut buffer = CareerSlot::EuroCups.buffer(&state).expect("the slot");
+            buffer.store(&competition, &TournamentState::default());
+            CareerSlot::EuroCups.store(&mut state, &buffer);
+            state.world.session.slot_names[slot] = Some(HeldNames::of_pair("HELD", "H."));
+            let scalars = &mut state.scalars;
+            scalars.team_selection_key_cache[..4].copy_from_slice(&[
+                CareerSlot::EuroCups.index(),
+                KEY,
+                STRIDE,
+                0,
+            ]);
+            scalars.team_selection_key_cache_count = 1;
+            scalars.team_selection_key_cache_index = 0;
+            let contests = [0, 1, 2].map(|cup: u8| TieContest {
+                competition: cup,
+                names: [format!("QUAL. {cup}"), format!("Q{cup}")],
+            });
+            let tie = SeasonTie {
+                club: 0x0101,
+                round: Round::ClQ2,
+                opponent: 0x0102,
+            };
+            placed(&world, |placing| {
+                write_tie_step(
+                    &mut state,
+                    (
+                        &mut RunningCompetition::default(),
+                        &mut TournamentState::default(),
+                    ),
+                    placing,
+                    (&contests, &TieStep::Next(tie)),
+                    &mut Rng::default(),
+                )
+            })
+            .expect("written");
+            let rows = state.world.retired_rows.rows();
+            assert_eq!(rows.first().map(|row| row.short.as_slice()), kept);
+        }
+    }
+
+    #[test]
     fn a_tie_without_the_club_leaves_the_slot_and_keeps_the_position() {
         let world = World::from_package(&package()).expect("a valid world");
-        let mut state = career();
+        let mut state = empty_slots();
         let club = state.scalars.sel_team_number;
         let scalars = &mut state.scalars;
         scalars.team_selection_key_cache_count = 0;

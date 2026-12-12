@@ -6,7 +6,7 @@
 use openswos_rng::Rng;
 use thiserror::Error;
 
-use super::calendar::{CalendarError, build};
+use super::calendar::{CalendarError, build, retire};
 use super::from_record::{FromRecord, Held, RecordPlay, RecordStart};
 use super::match_stats::Game;
 use super::play_offs::progress;
@@ -30,10 +30,10 @@ use crate::competition::tournament::{
 const LEAGUE: i16 = 0;
 
 /// See [`LEAGUE`].
-const CUP: i16 = 1;
+pub(super) const CUP: i16 = 1;
 
 /// See [`LEAGUE`].
-const TOURNAMENT: i16 = 2;
+pub(super) const TOURNAMENT: i16 = 2;
 
 /// Upstream's halt of a record of a type its slot takes not (`'DY'`).
 const WRONG_SLOT: u16 = 0x4459;
@@ -123,6 +123,35 @@ fn takes(slot: CareerSlot, kind: i16, (national, state_contest): (bool, bool)) -
                 || kind == CUP
         }
     }
+}
+
+/// Slot `slot`'s entries so far retired ([`retire`]) for the contest of competition id
+/// `comp_id`, of type word `kind`, named `names`, a world's part is to set into it.
+///
+/// Faithful to the original: a world's part writes each of its contests over its one record,
+/// which the slot still holds from its earlier one, before it retires the slot's entries. The
+/// rows of a contest of the same id and type so keep the names of the one that follows it (a
+/// closing season's play-offs' rows those of the opening one's).
+///
+/// # Errors
+///
+/// [`SeasonStartError::Slot`] for a slot not of a slot's bytes, [`SeasonStartError::Calendar`]
+/// for a walk past the calendar's bytes.
+pub fn retire_earlier(
+    state: &mut CareerState,
+    slot: CareerSlot,
+    (comp_id, kind): (u8, i16),
+    names: &HeldNames,
+) -> Result<(), SeasonStartError> {
+    let earlier = slot.buffer(state)?.competition();
+    let at = usize::from(slot.index());
+    if (earlier.comp_id(), earlier.competition_type()) == (comp_id, kind)
+        && let Some(Some(held)) = state.world.session.slot_names.get_mut(at)
+    {
+        names.clone_into(held);
+    }
+    retire(state, slot.index())?;
+    Ok(())
 }
 
 /// A competition set into a career's slot (`Career_SetCurrentCompetitionSlot`): the slot holds
@@ -366,7 +395,7 @@ pub(crate) mod tests {
     }
 
     /// The career of empty slots and an empty calendar.
-    fn empty_slots() -> CareerState {
+    pub(in crate::career) fn empty_slots() -> CareerState {
         let mut state = career();
         for slot in [
             CareerSlot::Primary,
@@ -499,6 +528,43 @@ pub(crate) mod tests {
             state.world.session.slot_names[diy], None,
             "a record of the default names holds none"
         );
+    }
+
+    #[test]
+    fn a_contest_of_the_record_the_slot_holds_renames_the_rows_before_it() {
+        let world = World::from_package(&package()).expect("a valid world");
+        let resolved = play_off(&world);
+        let start = resolved.start(Pitch::Seasonal);
+        let comp_id = start.record.comp_id;
+        let record = FromRecord {
+            start: RecordStart::Cup(&start),
+            spec: Spec::Listed(&[]),
+            comp_id,
+        };
+        let diy = usize::from(CareerSlot::Diy.index());
+        let opening = HeldNames::of_pair("APERTURA", "AP.");
+        let closing = HeldNames::of_pair("CLAUSURA", "CL.");
+        let named = |contest: (u8, i16), held: Option<HeldNames>| {
+            let mut state = empty_slots();
+            set(&mut state, CareerSlot::Diy, &record, false).expect("set");
+            state.world.session.slot_names[diy] = held;
+            retire_earlier(&mut state, CareerSlot::Diy, contest, &closing).expect("retired");
+            let rows = state.world.retired_rows.rows();
+            rows.first().map(|row| row.long.clone())
+        };
+        assert_eq!(
+            named((comp_id, CUP), Some(opening.clone())),
+            Some(b"CLAUSURA".to_vec()),
+            "the same record's"
+        );
+        for other in [(comp_id + 1, CUP), (comp_id, TOURNAMENT)] {
+            assert_eq!(
+                named(other, Some(opening.clone())),
+                Some(b"APERTURA".to_vec()),
+                "another record's"
+            );
+        }
+        assert_eq!(named((comp_id, CUP), None), None, "no contest held");
     }
 
     #[test]

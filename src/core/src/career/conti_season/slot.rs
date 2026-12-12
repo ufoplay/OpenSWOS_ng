@@ -174,7 +174,7 @@ mod tests {
     use crate::career::conti_season::{MAIN_INDEX, TIE_INDEX};
     use crate::career::euro_slot::tests::placed;
     use crate::career::params::SEASONS;
-    use crate::career::roster::tests::career;
+    use crate::career::season_start::tests::empty_slots;
     use crate::competition::conti::tests::cups;
     use crate::competition::slot_cup::{BuiltCup, SlotCup};
     use crate::fixture::package;
@@ -212,7 +212,7 @@ mod tests {
     /// The fixture's career of a career's most seasons' rows, its season's row's third name
     /// `leaving`.
     fn leaving(name: &[u8]) -> CareerState {
-        let mut state = career();
+        let mut state = empty_slots();
         state.seasons = vec![SeasonInformation::default(); usize::from(SEASONS.1)];
         state.current_season_mut().expect("a season").cup_3 = SaveString(name.to_vec());
         state

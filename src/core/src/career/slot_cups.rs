@@ -13,12 +13,12 @@ use openswos_save_json_resource::SaveString;
 use thiserror::Error;
 
 use super::auto_advance::Running;
-use super::calendar::{CalendarError, retire};
+use super::calendar::CalendarError;
 use super::from_record::{FromRecord, RecordStart};
 use super::match_stats::Game;
 use super::play_offs::{PlayOffsError, fill_play_offs};
 use super::retired_rows::HeldNames;
-use super::season_start::{SeasonStartError, SlotStart, StartPlay, set_slot};
+use super::season_start::{CUP, SeasonStartError, SlotStart, StartPlay, retire_earlier, set_slot};
 use super::selection::Spec;
 use super::slots::{CareerSlot, SlotError};
 use super::state::{CareerState, CareerStateError};
@@ -37,7 +37,7 @@ pub enum SlotCupError {
     /// The cup's record over the world's header play-off.
     #[error(transparent)]
     Record(#[from] RecordError),
-    /// The slot's retired entries.
+    /// The calendar.
     #[error(transparent)]
     Calendar(#[from] CalendarError),
     /// The record set into its slot.
@@ -81,8 +81,9 @@ pub fn write_slot_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     };
     let resolved = WorldKnockout::slot_cup(world, cup)?;
     let start = resolved.start(pitch);
-    retire(state, slot.index())?;
     let [long, short] = &cup.names;
+    let names = HeldNames::of_pair(long, short);
+    retire_earlier(state, slot, (cup.comp_id, CUP), &names)?;
     set_slot(
         state,
         (&mut *competition, &mut *tournament),
@@ -93,7 +94,7 @@ pub fn write_slot_cup<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 spec: Spec::Listed(&cup.teams),
                 comp_id: cup.comp_id,
             },
-            names: Some(&HeldNames::of_pair(long, short)),
+            names: Some(&names),
             division: 0,
             selected: false,
             state_contest: false,

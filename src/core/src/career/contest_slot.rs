@@ -18,7 +18,6 @@ use openswos_rng::Rng;
 use thiserror::Error;
 
 use super::auto_advance::Running;
-use super::calendar::retire;
 use super::euro_slot::{BuiltContest, EuroContest, EuroSlotError, into_euro_slot};
 use super::from_record::{FromRecord, RecordStart};
 use super::match_stats::Game;
@@ -26,7 +25,7 @@ use super::new_season::Placing;
 use super::play_offs::fill_play_offs;
 use super::retired_rows::HeldNames;
 use super::season_end::Quaternary;
-use super::season_start::{SlotStart, StartPlay, set_slot};
+use super::season_start::{CUP, SlotStart, StartPlay, retire_earlier, set_slot};
 use super::selection::Spec;
 use super::slot_cups::SlotCupError;
 use super::slots::CareerSlot;
@@ -152,8 +151,10 @@ pub fn write_contest<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
 ) -> Result<(), SlotCupError> {
     let resolved = WorldKnockout::contest(world, record);
     let start = resolved.start(pitch);
-    retire(state, CareerSlot::Diy.index())?;
     let [long, short] = &record.names;
+    let names = HeldNames::of_pair(long, short);
+    let contest = (record.record.comp_id, CUP);
+    retire_earlier(state, CareerSlot::Diy, contest, &names)?;
     set_slot(
         state,
         (&mut *competition, &mut *tournament),
@@ -164,7 +165,7 @@ pub fn write_contest<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 spec: Spec::Listed(&record.teams),
                 comp_id: record.record.comp_id,
             },
-            names: Some(&HeldNames::of_pair(long, short)),
+            names: Some(&names),
             division: 0,
             selected: false,
             state_contest: false,
