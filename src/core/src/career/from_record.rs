@@ -447,6 +447,10 @@ pub fn advance_from_record<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
                 )?;
             }
             RecordStart::Division(_) => {
+                // Faithful to the original: the division's start sets the view's phase its first
+                // month's, which a split's start leaves as it moves the division's own phase to
+                // its first day's week (LeagueSplit_Init): the first day's forms are the month's.
+                results.set_view_phase(Some(playing.0.start_month().cast_unsigned()));
                 advance_league(
                     state,
                     playing,
@@ -454,6 +458,7 @@ pub fn advance_from_record<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
                     (running, game, show),
                     rng,
                 )?;
+                results.set_view_phase(None);
             }
         }
     }

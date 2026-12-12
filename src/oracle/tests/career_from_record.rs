@@ -34,6 +34,7 @@ use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals,
 use openswos_core::career::team_file::{TeamFiles, TeamReader};
 use openswos_core::competition::cup::{CupPlayError, NoComponents, WorldKnockout};
 use openswos_core::competition::league::WorldDivision;
+use openswos_core::competition::league::split::Split;
 use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::start::Pitch;
@@ -49,7 +50,10 @@ use openswos_oracle::rng::RandState;
 use openswos_rng::{Generator, Rng};
 use openswos_test_utils::world_1996_97_path;
 use openswos_world_package_resource::{PackageFiles, WorldPackage};
-use openswos_world_rules_resource::RegionWeights;
+use openswos_world_rules_resource::league_splits::table;
+use openswos_world_rules_resource::{
+    LeagueSplit, PointsRule, RegionWeights, SplitGroup, SplitPair, SplitStage,
+};
 use phase_host::Quiet;
 use sim_setup::core_tactics;
 use simulated::{england, variant};
@@ -93,6 +97,9 @@ const ORDINAL_OFFSET: u8 = 7;
 
 /// The selected teams counted before the advance (its selection counts none again).
 const COUNTED_BEFORE: u16 = 3;
+
+/// A split's first day's week: no division's first month.
+const FIRST_WEEK: u8 = 50;
 
 /// The club's number: of no file the competitions list.
 const CLUB: u16 = 0xFE01;
@@ -246,6 +253,8 @@ struct Case<'a> {
     club: u16,
     /// Its name.
     id: String,
+    /// The world's split divisions.
+    splits: Vec<LeagueSplit>,
 }
 
 /// Whether ours refuses for a reason upstream draws or plays on forever for.
@@ -368,6 +377,11 @@ fn check(env: &mut Env<'_>, case: &Case<'_>) -> bool {
         second_file: |_: u8| None,
     };
     let schedule = |size: u8| world.schedules().of_size(size).cloned();
+    let splits: Vec<Split> = case
+        .splits
+        .iter()
+        .map(|split| Split::new(split.clone()).expect("a split"))
+        .collect();
     let mut host = Quiet;
     let mut hooks = NoComponents;
     let mut play = RecordPlay {
@@ -375,7 +389,7 @@ fn check(env: &mut Env<'_>, case: &Case<'_>) -> bool {
         selection: &selection,
         schedules: world.schedules(),
         schedule: &schedule,
-        splits: world.splits(),
+        splits: &splits,
         phases: NO_PHASES,
         host: &mut host,
         hooks: &mut hooks,
@@ -389,6 +403,15 @@ fn check(env: &mut Env<'_>, case: &Case<'_>) -> bool {
         variant.session(&tactics, &orders),
         england.loader(),
     );
+    let tables: Vec<(u8, u8, Vec<u8>)> = case
+        .splits
+        .iter()
+        .map(|split| {
+            let bytes = table::encode(split, 0).expect("a table");
+            (split.country, split.division, bytes)
+        })
+        .collect();
+    oracle.set_league_splits(&tables);
     let mut ours = state.clone();
     let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
     let mut tournament = TournamentState::from_image(&[0; STATE_LEN]);
@@ -563,6 +586,7 @@ fn world_1996_97s_cups_advance_from_their_records_as_upstream_s() {
                 .competition_id(compiled.competition)
                 .as_str()
                 .to_owned(),
+            splits: Vec::new(),
         };
         if check(&mut env, &case) {
             advanced += 1;
@@ -627,6 +651,7 @@ fn world_1996_97s_tournaments_advance_from_their_records_as_upstream_s() {
             index,
             club: CLUB,
             id: world.competition_id(competition).as_str().to_owned(),
+            splits: Vec::new(),
         };
         if check(&mut env, &case) {
             advanced += 1;
@@ -637,8 +662,63 @@ fn world_1996_97s_tournaments_advance_from_their_records_as_upstream_s() {
     assert!(advanced > 0, "{advanced} advanced, {refused} refused");
 }
 
+/// A split of `country`'s first division of `clubs` clubs, an even number: one meeting each,
+/// then a day of the final table's neighbours, its days from week `first_week` on.
+fn split_of(country: u8, clubs: u8, first_week: u8) -> LeagueSplit {
+    let days_before = clubs - 1;
+    LeagueSplit {
+        country,
+        division: 0,
+        clubs,
+        cycles: 2,
+        days_before,
+        days: vec![
+            (0..clubs / 2)
+                .map(|pair| SplitPair {
+                    home: pair * 2,
+                    away: pair * 2 + 1,
+                    matrix: false,
+                })
+                .collect(),
+        ],
+        weeks: Some((first_week..=first_week + days_before).collect()),
+        stages: vec![SplitStage {
+            first_day: 0,
+            groups: vec![SplitGroup {
+                first: 0,
+                size: clubs,
+                points: PointsRule::Kept,
+            }],
+            reset: false,
+            keep: false,
+            rows: false,
+            wins: false,
+            hosts: None,
+            places: None,
+            members: None,
+            stage_title: None,
+            table: None,
+            annual: false,
+        }],
+    }
+}
+
+#[test]
+fn split_divisions_advance_from_their_records_as_upstream_s() {
+    divisions_advance(&|country, division, clubs| {
+        (division == 0 && clubs.is_multiple_of(2) && clubs <= 24)
+            .then(|| split_of(country, clubs, FIRST_WEEK))
+    });
+}
+
 #[test]
 fn world_1996_97s_divisions_advance_from_their_records_as_upstream_s() {
+    divisions_advance(&|_, _, _| None);
+}
+
+/// Each division of World 1996-97's country leagues advanced on both sides, split as `split_of`
+/// a country's division of some clubs says.
+fn divisions_advance(split_of: &dyn Fn(u8, u8, u8) -> Option<LeagueSplit>) {
     let world = &*WORLD;
     let mut env = env(world);
     let (mut advanced, mut refused) = (0, 0);
@@ -667,6 +747,7 @@ fn world_1996_97s_divisions_advance_from_their_records_as_upstream_s() {
             let start = resolved.start(Pitch::Seasonal);
             let file = header.team_number.byte();
             let division_byte = u8::try_from(division).expect("few");
+            let split = split_of(file, division_byte, counts[division]);
             let case = Case {
                 record: CompiledRecord::CountryLeague(table.number.0),
                 call: FromRecordCall::International(u16::from(division_byte)),
@@ -681,13 +762,17 @@ fn world_1996_97s_divisions_advance_from_their_records_as_upstream_s() {
                 },
                 files: BTreeMap::from([(file, (0, Some(counts.clone())))]),
                 index,
-                // Now and then the career club the division's first club (playing in it).
-                club: if index.is_multiple_of(3) && division == 0 {
+                // Now and then the career club the division's first club (playing in it), but in
+                // a split one: its last match's flag, which upstream's season's update writes
+                // and ours does not, never read there (no career's club plays in a league
+                // advanced from its record).
+                club: if split.is_none() && index.is_multiple_of(3) && division == 0 {
                     u16::from_be_bytes([file, ORDINAL_OFFSET])
                 } else {
                     CLUB
                 },
                 id: format!("{} {division}", world.competition_id(competition).as_str()),
+                splits: split.into_iter().collect(),
             };
             if check(&mut env, &case) {
                 advanced += 1;
