@@ -556,10 +556,11 @@ pub(super) mod tests {
     use openswos_team_resource::TeamControls;
 
     use super::*;
+    use crate::career::auto_advance::Running;
     use crate::career::auto_advance::tests::started;
     use crate::career::auto_advance::tests::{HomeWins, NO_PHASES};
-    use crate::career::from_record::Held;
     use crate::career::from_record::Loads;
+    use crate::career::match_day::slot::ready;
     use crate::career::match_day::slot::tests::{
         CUP_TEAMS, LEAGUE_SELECTED, career_of, cup_career, flags, games, on_day_with,
     };
@@ -588,7 +589,7 @@ pub(super) mod tests {
         with_results(state, slot, &mut results, call)
     }
 
-    /// [`with_day`] of results `results`.
+    /// [`with_day`] of results `results`, the career's squads theirs.
     fn with_results<R: CareerLoads, T>(
         state: &mut CareerState,
         slot: CareerSlot,
@@ -599,7 +600,7 @@ pub(super) mod tests {
         let (mut competition, mut tournament) =
             (RunningCompetition::default(), TournamentState::default());
         buffer.load(&mut competition, &mut tournament);
-        let held = Held::new(state, false, NO_PHASES);
+        let held = ready(state, results, (Running::default(), NO_PHASES)).expect("ready");
         let mut rng = Rng::default();
         let (outcome, _) = on_day_with(results, |play, counted, results| {
             let mut day = Day {

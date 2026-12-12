@@ -7,10 +7,17 @@
 //! has no summary: upstream's `World_Current` checks, World 1996-97 records nothing.
 
 use openswos_world_rules_resource::ContinentalCups;
+use thiserror::Error;
 
+use super::state::CareerState;
+use super::state_hooks::CareerPhaseHost;
 use crate::competition::conti::{Conti, EDITION_MARK};
 use crate::competition::cup::ResultFlags;
 use crate::competition::league_phase::PhaseContests;
+use crate::sim::Squads;
+
+/// The career club's identity in a match (`&_careerTeam`).
+const CAREER_CLUB: i32 = -1;
 
 /// The league phase's final table's rows kept at most (`CUP_RECORD_TABLE`).
 pub const TABLE_ROWS: usize = 36;
@@ -93,6 +100,75 @@ pub struct HeardMatch {
     pub penalties: [u16; 2],
     /// A group or league match, not a tie's (`league`).
     pub league: bool,
+}
+
+/// A match's side of no selected team (upstream reads past the selection).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Error)]
+#[error("a side {0} of no selected team")]
+pub struct UnknownSide(pub i32);
+
+/// A match a career's game played or simulated, its sides the career's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CareerMatch {
+    /// Its sides' identities, the home side first (the career club's `-1`, a selected team's
+    /// index).
+    pub sides: [i32; 2],
+    /// Its goals, extra time's in.
+    pub goals: [u16; 2],
+    /// Its flags byte (a tie's [`ResultFlags`], a league match's).
+    pub flags: u8,
+    /// Its shoot-out's penalties (a league match's none).
+    pub penalties: [u8; 2],
+    /// A league match (a group's or a league phase's among them), not a tie's.
+    pub league: bool,
+}
+
+impl CareerMatch {
+    /// The match as the summary hears it: its sides' team words `{country, ordinal}`, the
+    /// club's record's or a selected team's of `squads`.
+    ///
+    /// # Errors
+    ///
+    /// [`UnknownSide`] for a side of no selected team.
+    pub fn heard(&self, state: &CareerState, squads: &Squads) -> Result<HeardMatch, UnknownSide> {
+        let word = |identity: i32| -> Result<u16, UnknownSide> {
+            if identity == CAREER_CLUB {
+                let [country, ordinal, ..] = &*state.club;
+                return Ok(u16::from_be_bytes([*country, *ordinal]));
+            }
+            let team = usize::try_from(identity)
+                .ok()
+                .and_then(|index| squads.selected.get(index))
+                .ok_or(UnknownSide(identity))?;
+            let record = team.image();
+            Ok(u16::from_be_bytes([record[0], record[1]]))
+        };
+        Ok(HeardMatch {
+            teams: [word(self.sides[0])?, word(self.sides[1])?],
+            goals: self.goals,
+            flags: self.flags,
+            penalties: self.penalties.map(u16::from),
+            league: self.league,
+        })
+    }
+
+    /// The match, played in contest `comp_id`, told the career's world `host`
+    /// ([`CareerPhaseHost::match_heard`]): upstream's `CupRecord_Match` of every result of a
+    /// career's game, the club's or not.
+    ///
+    /// # Errors
+    ///
+    /// [`UnknownSide`] for a side of no selected team.
+    pub fn tell(
+        &self,
+        host: &mut dyn CareerPhaseHost,
+        (state, squads): (&mut CareerState, &Squads),
+        comp_id: u8,
+    ) -> Result<(), UnknownSide> {
+        let heard = self.heard(state, squads)?;
+        host.match_heard(state, comp_id, &heard);
+        Ok(())
+    }
 }
 
 /// Where a match was played, as the summary reads it.
@@ -284,12 +360,106 @@ fn kept(heard: &HeardMatch, round: u8) -> SummaryMatch {
 }
 
 #[cfg(test)]
-mod tests {
+pub(in crate::career) mod tests {
     use super::*;
+    use crate::career::auto_advance::tests::squads;
+    use crate::career::roster::tests::career;
     use crate::competition::conti::Segment;
     use crate::competition::conti::tests::cups;
-    use crate::competition::league_phase::Format;
+    use crate::competition::league_phase::{CLUBS, Cards, CareerResult, Format, PhaseError};
+    use crate::competition::running::RunningCompetition;
+    use crate::competition::states::ContestHost;
+    use crate::competition::table::{Score, TableTeams};
+    use crate::competition::tournament::TournamentState;
     use openswos_world_rules_resource::{RoundKind, TieLevel};
+
+    /// A career's world that keeps the matches it hears, each with its contest's id, and
+    /// answers the rest as a world of no league phase.
+    #[derive(Debug, Default)]
+    pub(in crate::career) struct Hearing(pub(in crate::career) Vec<(u8, HeardMatch)>);
+
+    impl CareerPhaseHost for Hearing {
+        fn file_country(&self, _: &CareerState, file: u8) -> u8 {
+            file
+        }
+
+        fn season(&self, _: &CareerState) -> u8 {
+            0
+        }
+
+        fn pot_key(&mut self, _: &mut CareerState, _: u8, _: u16, value: u32) -> u32 {
+            value
+        }
+
+        fn stage_started(&mut self, _: &mut CareerState, _: u8, _: &[u16; CLUBS]) {}
+
+        fn played_cards(&mut self, _: &mut CareerState, _: u16, _: u16) -> Option<[Cards; 2]> {
+            None
+        }
+
+        fn result(&mut self, _: &mut CareerState, _: u8, _: (u16, u16), _: Score) {}
+
+        fn prized_club(&self, _: &CareerState) -> Option<u16> {
+            None
+        }
+
+        fn career_result(&mut self, _: &mut CareerState, _: CareerResult<'_>) {}
+
+        fn phase_ended(&mut self, _: &mut CareerState, _: u8, _: (&[u16; CLUBS], &[u16; CLUBS])) {}
+
+        fn knockout_drawn(&mut self, _: &mut CareerState, _: u8, _: i16, _: &[u16]) {}
+
+        fn match_heard(&mut self, _: &mut CareerState, competition: u8, heard: &HeardMatch) {
+            self.0.push((competition, *heard));
+        }
+
+        fn state_contest<'s>(&'s mut self, _: &'s mut CareerState) -> Option<ContestHost<'s>> {
+            None
+        }
+
+        fn groups_ending(
+            &mut self,
+            _: &mut CareerState,
+            _: &RunningCompetition,
+            _: &dyn TableTeams,
+        ) -> Result<(), PhaseError> {
+            Ok(())
+        }
+
+        fn groups_ended(&mut self, _: &mut CareerState, _: u8, _: &mut TournamentState) {}
+    }
+
+    #[test]
+    fn a_match_is_told_with_the_club_s_and_the_selected_teams_words() {
+        let (mut state, squads) = (career(), squads(None));
+        state.club[..2].copy_from_slice(&[0x0B, 0x01]);
+        let game = CareerMatch {
+            sides: [CAREER_CLUB, 2],
+            goals: [3, 1],
+            flags: 0x82,
+            penalties: [4, 5],
+            league: false,
+        };
+        let mut world = Hearing::default();
+        assert_eq!(game.tell(&mut world, (&mut state, &squads), PHASE), Ok(()));
+        let heard = HeardMatch {
+            teams: [0x0B01, 0x0002],
+            goals: [3, 1],
+            flags: 0x82,
+            penalties: [4, 5],
+            league: false,
+        };
+        assert_eq!(world.0, [(PHASE, heard)]);
+        let missing = CareerMatch {
+            sides: [9, CAREER_CLUB],
+            ..game
+        };
+        assert_eq!(
+            missing.tell(&mut world, (&mut state, &squads), PHASE),
+            Err(UnknownSide(9))
+        );
+        assert_eq!(world.0.len(), 1, "none told");
+    }
 
     /// The career club.
     const CLUB: u16 = 0x0B01;

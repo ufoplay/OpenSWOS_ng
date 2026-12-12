@@ -7,7 +7,8 @@
 
 use openswos_common::TeamFileNumber;
 
-use super::state::CareerState;
+use super::cup_record::{HeardMatch, MatchContest};
+use super::state::{CareerState, WorldParts};
 use super::state_hooks::CareerPhaseHost;
 use super::world_components::WorldComponents;
 use super::world_hooks::coef_world;
@@ -176,6 +177,20 @@ impl<X> CareerPhaseHost for WorldComponents<'_, X> {
         }
     }
 
+    /// Upstream `CupRecord_Match`.
+    fn match_heard(&mut self, career: &mut CareerState, competition: u8, heard: &HeardMatch) {
+        let WorldParts { conti, summary, .. } = &mut career.world;
+        let contest = MatchContest {
+            comp_id: competition,
+            phases: self.world.league_phases(),
+            continental: self
+                .world
+                .continental_cups()
+                .map(|cups| (cups, &conti.conti)),
+        };
+        summary.record_match(&contest, heard);
+    }
+
     /// The career's state contest (upstream src/states.c's globals, `career_states`: the
     /// career club's country's state championships, none for a national team's manager).
     fn state_contest<'s>(&'s mut self, career: &'s mut CareerState) -> Option<ContestHost<'s>> {
@@ -227,6 +242,8 @@ impl<X> CareerPhaseHost for WorldComponents<'_, X> {
 
 #[cfg(test)]
 mod tests {
+    use openswos_world_rules_resource::{LeaguePhases, PhaseContest};
+
     use super::*;
     use crate::career::params::CareerParams;
     use crate::career::roster::tests::career;
@@ -275,6 +292,47 @@ mod tests {
             PhaseHost::knockout_drawn(host, 0, 2, &teams[..16]);
         });
         assert_eq!(state, before);
+    }
+
+    #[test]
+    fn a_match_heard_is_kept_in_the_summary_of_its_contest() {
+        /// The league-phase cup's id.
+        const PHASE: u8 = 0;
+        let mut phased = package();
+        phased.rules.league_phases = Some(LeaguePhases {
+            contests: vec![PhaseContest {
+                competition: PHASE,
+                pots: 4,
+            }],
+            qualifying_ties: Vec::new(),
+        });
+        let heard = HeardMatch {
+            teams: [1, 2],
+            goals: [1, 0],
+            flags: 0x82,
+            penalties: [0, 0],
+            league: false,
+        };
+        let params = CareerParams::default();
+        let settings = CareerSettings {
+            finance: None,
+            replacements_from_squad: false,
+        };
+        let mut state = career();
+        state
+            .world
+            .summary
+            .league_phase_ended((PHASE, 0), (&[CLUB], &[0]), Some(CLUB));
+        for (package, kept) in [(package(), 0), (phased, 1)] {
+            let mut components = WorldComponents {
+                world: &World::from_package(&package).expect("a valid world"),
+                params: &params,
+                settings,
+                extras: &(),
+            };
+            components.match_heard(&mut state, PHASE, &heard);
+            assert_eq!(state.world.summary.euro.len(), kept);
+        }
     }
 
     #[test]

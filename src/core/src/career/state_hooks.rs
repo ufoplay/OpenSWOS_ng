@@ -7,6 +7,7 @@
 use openswos_rng::Rng;
 
 use super::calendar::split_days;
+use super::cup_record::HeardMatch;
 use super::state::CareerState;
 use crate::competition::cup::{CupHooks, DecidedTie, TieSide};
 use crate::competition::league::split::{SplitDays, SplitState};
@@ -204,6 +205,10 @@ pub trait CareerPhaseHost {
         stage: i16,
         teams: &[u16],
     );
+    /// A match of contest `competition` played or simulated, the club's or not, before the
+    /// club's records of it and the contest's progress (upstream `CupRecord_Match`: the cups'
+    /// summary, [`crate::career::cup_record`]).
+    fn match_heard(&mut self, career: &mut CareerState, competition: u8, heard: &HeardMatch);
     /// [`PhaseHost::state_contest`].
     fn state_contest<'s>(&'s mut self, career: &'s mut CareerState) -> Option<ContestHost<'s>>;
     /// [`PhaseHost::groups_ending`].
@@ -271,6 +276,9 @@ impl<H: PhaseHost> CareerPhaseHost for H {
     fn knockout_drawn(&mut self, _: &mut CareerState, competition: u8, stage: i16, teams: &[u16]) {
         PhaseHost::knockout_drawn(self, competition, stage, teams);
     }
+
+    /// A league phase's host of no career keeps no summary.
+    fn match_heard(&mut self, _: &mut CareerState, _: u8, _: &HeardMatch) {}
 
     fn state_contest<'s>(&'s mut self, _: &'s mut CareerState) -> Option<ContestHost<'s>> {
         PhaseHost::state_contest(self)

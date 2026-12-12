@@ -39,7 +39,7 @@ pub use slot::{
 use super::auto_advance::{AdvanceError, CareerSquads, Running, follow_competition_phase};
 use super::board::BoardError;
 use super::calendar::CalendarError;
-use super::cup_record::HeardMatch;
+use super::cup_record::{CareerMatch, UnknownSide};
 use super::finances::{WorldMoney, commit_balance};
 use super::form::{FormError, club_after_match};
 use super::from_record::Held;
@@ -186,6 +186,12 @@ pub enum MatchDayError {
     Identities(#[from] StartError),
 }
 
+impl From<UnknownSide> for MatchDayError {
+    fn from(UnknownSide(identity): UnknownSide) -> Self {
+        Self::Team(identity)
+    }
+}
+
 /// The record of the selected team of `identity`.
 fn selected(state: &CareerState, identity: i32) -> Result<[u8; RECORD_LEN], MatchDayError> {
     usize::try_from(identity)
@@ -254,67 +260,9 @@ where
     Ok(())
 }
 
-/// A match a match day played or simulated, as the career's records hear it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct DayMatch {
-    /// Its sides' identities, the home side first (the career club's `-1`, a selected team's
-    /// index).
-    pub sides: [i32; 2],
-    /// Its goals, extra time's in.
-    pub goals: [u16; 2],
-    /// Its flags byte (a tie's [`crate::competition::cup::ResultFlags`], a league match's).
-    pub flags: u8,
-    /// Its shoot-out's penalties (a league match's none).
-    pub penalties: [u8; 2],
-    /// A league match (a group's or a league phase's among them), not a tie's.
-    pub league: bool,
-}
-
-impl DayMatch {
-    /// The match as the cups' summary hears it: its sides' team words `{country, ordinal}`,
-    /// the career club's record's or a selected team's.
-    ///
-    /// # Errors
-    ///
-    /// [`MatchDayError::Team`] for a side of no selected team.
-    pub fn heard(&self, state: &CareerState) -> Result<HeardMatch, MatchDayError> {
-        let word = |identity: i32| -> Result<u16, MatchDayError> {
-            if identity == CAREER_CLUB {
-                let [country, ordinal, ..] = &*state.club;
-                return Ok(u16::from_be_bytes([*country, *ordinal]));
-            }
-            let [country, ordinal, ..] = selected(state, identity)?;
-            Ok(u16::from_be_bytes([country, ordinal]))
-        };
-        Ok(HeardMatch {
-            teams: [word(self.sides[0])?, word(self.sides[1])?],
-            goals: self.goals,
-            flags: self.flags,
-            penalties: self.penalties.map(u16::from),
-            league: self.league,
-        })
-    }
-}
-
 /// The career's records of a club's match ([`after_result`] in a world's): the world a match
 /// day's plays tell.
 pub trait ClubRecords {
-    /// A match played or simulated in `competition`, before the club's records (upstream's
-    /// `CupRecord_Match` before `updateCareerAfterResult`: a world's cups' summary,
-    /// [`crate::career::cup_record`]): nothing by default.
-    ///
-    /// # Errors
-    ///
-    /// The world's [`MatchDayError`].
-    fn match_heard(
-        &mut self,
-        _state: &CareerState,
-        _competition: &RunningCompetition,
-        _game: &DayMatch,
-    ) -> Result<(), MatchDayError> {
-        Ok(())
-    }
-
     /// The club's records after its match's result ([`after_result`]).
     ///
     /// # Errors
@@ -440,17 +388,18 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         (self.play.schedule)(competition)
     }
 
-    /// The career's records of `game`: heard ([`ClubRecords::match_heard`]), the club's record
+    /// The career's records of `game`: the world told it ([`CareerMatch::tell`]), the club's record
     /// the simulation's, its players' wages its match changed ([`club_after_match`]), its records ([`after_result`]), the simulation's copy the club's
     /// record after.
     fn records(
         &mut self,
         state: &mut CareerState,
         playing: (&RunningCompetition, &TournamentState),
-        game: &DayMatch,
+        game: &CareerMatch,
     ) -> Result<(), MatchDayError> {
-        self.records.match_heard(state, playing.0, game)?;
-        let DayMatch {
+        let squads = self.results.squads_mut();
+        game.tell(&mut *self.play.host, (state, squads), playing.0.comp_id())?;
+        let CareerMatch {
             sides,
             goals,
             flags,
@@ -551,7 +500,7 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         } else {
             PLAYED | DECIDED | if away > home { SECOND_WON } else { 0 }
         };
-        let game = DayMatch {
+        let game = CareerMatch {
             sides,
             goals,
             flags,
@@ -645,7 +594,7 @@ impl<R: CareerSquads> Day<'_, '_, R> {
         let sides = [played.fixture.home, played.fixture.away];
         let decision = played.decision;
         let [home, away] = decision.goals.to_be_bytes();
-        let game = DayMatch {
+        let game = CareerMatch {
             sides,
             goals: [u16::from(home), u16::from(away)],
             flags: decision.flags.0,
