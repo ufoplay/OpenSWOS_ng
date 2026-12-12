@@ -2,7 +2,8 @@
 //! tactics, each formation's defensive order (src/menus.c `InitializeTacticsPositions`) alike;
 //! from any league, any two sides (selected teams' records or the career club's, its line-up),
 //! any setup (venue, substitutes, goals' column), any tactics, status rules, game, computer
-//! statuses, career's answers, day and state of the second generator (pinned now and then), in
+//! statuses, career's answers, day, form modifiers of the career club's players (some on trial)
+//! and state of the generators (pinned now and then), in
 //! 1996-97's game or a world of the SWOS 96/97 Mod's rules (M8 #6b: src/world_rules.c's computer
 //! clubs' line-ups, its keepers' injuries), a simulated match (`CalculateViewResult`), its extra
 //! time (`ExtraTimeSecondPhaseScoring`) and its shoot-out (`PenaltyShootoutScorerPair`) alike:
@@ -22,9 +23,9 @@ use openswos_common::Importer;
 use openswos_core::competition::results::{MatchSetup, Venue};
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::sim::{
-    CAREER_RECORD_LEN, CareerLineUp, ComputerStatuses, Day, GameType, KeeperDraws, MatchTeam,
-    PLAYER_LEN, PLAYERS as PLAYERS_HELD, Pair, RECORD_LEN, Session, SimError, SimRules,
-    StatusRules, countdown, extra_time, formation_orders, penalties, simulate,
+    CAREER_RECORD_LEN, CareerLineUp, ComputerStatuses, Day, GameType, IN_FORM, KeeperDraws,
+    MatchTeam, PLAYER_LEN, PLAYERS as PLAYERS_HELD, Pair, RECORD_LEN, RESERVE, Session, SimError,
+    SimRules, StatusRules, TRIALIST, countdown, extra_time, formation_orders, penalties, simulate,
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::cup::SelectedTeam;
@@ -68,25 +69,33 @@ const FIRST_SUBSTITUTE: usize = 11;
 /// The offset of a player's position in his record.
 const POSITION: usize = 26;
 
+/// The offset of a player's form in his record.
+const FORM: usize = 37;
+
 /// A position byte's looks and flags (its position, bits 7-5, cleared: a goalkeeper).
 const NOT_POSITION: u8 = 0x1F;
 
 /// A record whose line-up names its records, whose tactics are a formation, whose prices are
-/// steps and whose players are mostly fit: `record`'s, cleaned; its first substitute a
+/// steps and whose players are mostly fit, some a trialist's or a reserve's form (`players`:
+/// their prices, cards and injuries, forms on trial): `record`'s, cleaned; its first substitute a
 /// goalkeeper when `bench_keeper` says so (the stand-ins' keeper odds then drawn).
 fn cleaned(
     mut record: Vec<u8>,
     places: &[u8],
     (tactics, bench_keeper): (u8, bool),
-    players: &[(u8, u8)],
+    players: &[(u8, u8, Option<u8>)],
 ) -> Vec<u8> {
     record[LINE_UP..LINE_UP + LINE_UP_LEN].copy_from_slice(places);
     record[TACTICS] = tactics;
-    for (slot, &(price, status)) in players.iter().enumerate() {
+    for (slot, &(price, status, trial)) in players.iter().enumerate() {
         let at = PLAYERS + slot * PLAYER_LEN;
         if at + PLAYER_LEN <= record.len() {
             record[at + PRICE] = price;
             record[at + CARDS_INJURIES] = status;
+            if let Some(form) = trial {
+                record[at + FORM] = form;
+                record[at + POSITION] &= !IN_FORM;
+            }
         }
     }
     if bench_keeper {
@@ -96,6 +105,11 @@ fn cleaned(
     record
 }
 
+/// A player's form on trial, a trialist's or a reserve's: now and then one.
+fn trial() -> impl Strategy<Value = Option<u8>> {
+    prop_oneof![2 => Just(None), 1 => Just(Some(TRIALIST)), 2 => Just(Some(RESERVE))]
+}
+
 /// A selected team's record: [`record`]'s, cleaned (its line-up's places its 16 records).
 fn clean_record() -> impl Strategy<Value = Vec<u8>> {
     let records = u8::try_from(PLAYERS_HELD).expect("16");
@@ -103,7 +117,10 @@ fn clean_record() -> impl Strategy<Value = Vec<u8>> {
         record(RECORD_LEN, records),
         vec(0..records, LINE_UP_LEN),
         (0..FORMATIONS, any::<bool>()),
-        vec((0..=MAX_PRICE, squad_status()), usize::from(records)),
+        vec(
+            (0..=MAX_PRICE, squad_status(), trial()),
+            usize::from(records),
+        ),
     )
         .prop_map(|(record, places, tactics, players)| cleaned(record, &places, tactics, &players))
 }
@@ -116,7 +133,7 @@ fn side() -> impl Strategy<Value = (Vec<u8>, Option<([u8; CAREER_LINE_UP], u16)>
         record(CAREER_RECORD_LEN, career_records),
         vec(0..career_records, LINE_UP_LEN),
         (0..FORMATIONS, any::<bool>()),
-        vec((0..=MAX_PRICE, squad_status()), CAREER_LINE_UP),
+        vec((0..=MAX_PRICE, squad_status(), trial()), CAREER_LINE_UP),
         vec(0..career_records, CAREER_LINE_UP),
         0..=u16::from(career_records),
     )
@@ -151,15 +168,19 @@ fn session_tactics() -> impl Strategy<Value = Vec<[u8; TACTICS_LEN]>> {
     prop_oneof![7 => clean, 1 => tactics()]
 }
 
-/// The core's team of a side.
-fn core_side(side: &Side) -> MatchTeam {
+/// The core's team of a side, a career club's form modifiers `form_modifiers`.
+fn core_side(side: &Side, form_modifiers: [u8; CAREER_LINE_UP]) -> MatchTeam {
     match side.career {
         Some((order, players)) => MatchTeam::career(
             side.record
                 .as_slice()
                 .try_into()
                 .expect("the career club's record"),
-            CareerLineUp { order, players },
+            CareerLineUp {
+                order,
+                players,
+                form_modifiers,
+            },
         ),
         None => MatchTeam::selected(side.record.as_slice().try_into().expect("a record")),
     }
@@ -227,7 +248,8 @@ fn ours(
     let mut keepers = KeeperDraws {
         seed: setup.world.map_or(0, |world| world.seed),
     };
-    let [mut home, mut away] = [core_side(&setup.sides[0]), core_side(&setup.sides[1])];
+    let [mut home, mut away] =
+        [0, 1].map(|side| core_side(&setup.sides[side], setup.form_modifiers));
     let (score, mut simulated) = simulate(
         &competition,
         &match_setup,
@@ -274,14 +296,14 @@ fn ours(
     ))
 }
 
-/// Upstream's outcome of `setup`, its generators set as `rand` and `fixed` say, and its second
-/// generator after.
+/// Upstream's outcome of `setup`, its generators set as `rand` and `fixed` say, and its
+/// generators after.
 fn theirs(
     oracle: &mut Oracle,
     setup: &ResultSetup,
     fixed: Option<u8>,
     rand: [(u8, u8, u8); 2],
-) -> (Result<Outcome, u16>, RandState) {
+) -> (Result<Outcome, u16>, [RandState; 2]) {
     let [primary, secondary] = rand.map(|(seed, xor_index, xor_key)| RandState {
         seed,
         xor_index,
@@ -292,13 +314,13 @@ fn theirs(
     oracle.set_fixed_random(fixed);
     let outcome = oracle.simulate(setup);
     oracle.set_fixed_random(None);
-    (outcome, oracle.rand2_state())
+    (outcome, [oracle.rand_state(), oracle.rand2_state()])
 }
 
 /// Both sides' outcomes alike.
 fn alike(
     (ours, rng): &(Outcome, Rng),
-    (theirs, state): &(Outcome, RandState),
+    (theirs, states): &(Outcome, [RandState; 2]),
     what: &str,
 ) -> Result<(), TestCaseError> {
     prop_assert_eq!(ours.goals, theirs.goals, "{}: the goals", what);
@@ -320,16 +342,15 @@ fn alike(
         "{}: the keepers' generator",
         what
     );
-    prop_assert_eq!(
-        (
-            rng.secondary.seed,
-            rng.secondary.xor_index,
-            rng.secondary.xor_key
-        ),
-        (state.seed, state.xor_index, state.xor_key),
-        "{}: the second generator",
-        what
-    );
+    for (index, (ours, theirs)) in [rng.primary, rng.secondary].iter().zip(states).enumerate() {
+        prop_assert_eq!(
+            (ours.seed, ours.xor_index, ours.xor_key),
+            (theirs.seed, theirs.xor_index, theirs.xor_key),
+            "{}: generator {}",
+            what,
+            index
+        );
+    }
     Ok(())
 }
 
@@ -366,7 +387,7 @@ proptest! {
                 side.record[CONTROLS] = 1;
             }
         }
-        let (mut home, mut away) = (core_side(&sides[0]), core_side(&sides[1]));
+        let (mut home, mut away) = (core_side(&sides[0], [0; CAREER_LINE_UP]), core_side(&sides[1], [0; CAREER_LINE_UP]));
         let rules = SimRules {
             status: StatusRules { mode: mode.cast_signed(), training, no_injuries_cards: false },
             game,
@@ -419,6 +440,7 @@ proptest! {
             prop_oneof![7 => Just(false), 1 => Just(true)],
         ),
         day in any::<(u16, u8, u8)>(),
+        form_modifiers in any::<[u8; CAREER_LINE_UP]>(),
         then in any::<(bool, bool)>(),
         rand in any::<[(u8, u8, u8); 2]>(),
         (fixed, world) in (
@@ -466,6 +488,7 @@ proptest! {
             computer,
             statuses_apply,
             national_selector,
+            form_modifiers,
             day: DayGlobals { season, seed, phase },
             then,
             world,
@@ -478,12 +501,12 @@ proptest! {
             ours.as_ref().err()
         );
         let mut oracle = Oracle::lock();
-        let (upstream, state) = theirs(&mut oracle, &setup, fixed, rand);
+        let (upstream, states) = theirs(&mut oracle, &setup, fixed, rand);
         match ours {
             Err(_) => prop_assert_eq!(upstream.err(), Some(NOT_IN_LEAGUE)),
             Ok(ours) => {
                 let upstream = upstream.map_err(|halt| TestCaseError::fail(format!("upstream halts: {halt:#06X}")))?;
-                alike(&ours, &(upstream, state), "the match")?;
+                alike(&ours, &(upstream, states), "the match")?;
             }
         }
     }
@@ -556,6 +579,7 @@ fn a_real_team_file_s_teams_play_their_simulated_matches_as_upstream_s() {
                 computer: (false, false),
                 statuses_apply: true,
                 national_selector: false,
+                form_modifiers: [0; CAREER_LINE_UP],
                 day: DayGlobals {
                     season: 1996,
                     seed,
@@ -567,11 +591,11 @@ fn a_real_team_file_s_teams_play_their_simulated_matches_as_upstream_s() {
             let rand = [(seed, seed.wrapping_mul(7), seed.wrapping_add(3)); 2];
             let ours = ours(&setup, None, rand)
                 .unwrap_or_else(|error| panic!("match {index}, seed {seed}: {error}"));
-            let (upstream, state) = theirs(&mut oracle, &setup, None, rand);
+            let (upstream, states) = theirs(&mut oracle, &setup, None, rand);
             let upstream = upstream.expect("upstream plays it");
             alike(
                 &ours,
-                &(upstream, state),
+                &(upstream, states),
                 &format!("match {index}, seed {seed}"),
             )
             .unwrap_or_else(|error| panic!("{error}"));

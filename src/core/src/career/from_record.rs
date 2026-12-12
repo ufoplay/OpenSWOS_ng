@@ -26,6 +26,7 @@ use super::selection::{SelectionError, SelectionWorld, Spec, select_teams};
 use super::state::{CareerState, CareerStateError, HeldTeam};
 use super::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost};
 use super::team_file::{TeamFiles, TeamReader};
+use super::wages::ClubWages;
 use crate::competition::cup::{CupStart, StartError as CupStartError, start_cup};
 use crate::competition::league::split::Split;
 use crate::competition::league::{DivisionStart, StartError as LeagueStartError, start_division};
@@ -166,6 +167,8 @@ pub struct RecordPlay<'a, F, S> {
     pub host: &'a mut dyn CareerPhaseHost,
     /// The world's knockout components.
     pub hooks: &'a mut dyn CareerCupHooks,
+    /// The career club's players' wages.
+    pub wages: &'a dyn ClubWages,
 }
 
 /// Why a record's competition cannot be advanced as upstream's.
@@ -421,6 +424,7 @@ pub fn advance_from_record<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads
             teams: &loader,
             hooks: &mut *play.hooks,
             stages,
+            wages: play.wages,
         };
         let playing = (&mut *competition, &mut *tournament);
         match record.start {

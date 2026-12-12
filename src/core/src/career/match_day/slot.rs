@@ -25,6 +25,7 @@ use crate::career::state::CareerState;
 use crate::career::state_hooks::{
     CareerCupHooks, CareerPhaseHost, StateHooks, StateHost, with_split,
 };
+use crate::career::wages::ClubWages;
 use crate::competition::cup::{cup_fixture, next_round};
 use crate::competition::league::split::{Split, day_left};
 use crate::competition::league::{Components, LeagueRules, fixture};
@@ -98,6 +99,8 @@ pub struct DayPlay<'a> {
     pub hooks: &'a mut dyn CareerCupHooks,
     /// The rules of a tournament's stages' loads.
     pub stages: StageRules<'a>,
+    /// The career club's players' wages.
+    pub wages: &'a dyn ClubWages,
     /// Whether a competition's name is the friendly's.
     pub friendly: &'a dyn Fn(&RunningCompetition) -> bool,
     /// Whether a competition's name is a tour's.
@@ -584,6 +587,7 @@ pub fn advance_slot<R: CareerLoads>(
             teams: &loader,
             hooks: &mut *play.hooks,
             stages: play.stages,
+            wages: play.wages,
         };
         let playing = (&mut *competition, &mut *tournament);
         let flags = (running, game, show);
@@ -700,6 +704,7 @@ pub(super) mod tests {
     use crate::career::cup_record::HeardMatch;
     use crate::career::from_record::Loads;
     use crate::career::match_form::Score as FormScore;
+    use crate::career::params::CareerParams;
     use crate::career::roster::tests::career;
     use crate::competition::cup::NoComponents;
     use crate::competition::cup::play_tests::{ONE_LEG, started as cup_of};
@@ -960,6 +965,7 @@ pub(super) mod tests {
                 splits: &[],
                 phases,
             },
+            wages: &CareerParams::default(),
             friendly: &none,
             tour: &none,
         };

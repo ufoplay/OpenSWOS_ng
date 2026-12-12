@@ -470,7 +470,14 @@ mod tests {
         let mut copy = squad(1);
         copy.set_values_dirty(1);
         let order = std::array::from_fn(|place| u8::try_from(place).expect("32"));
-        let club = MatchTeam::career(&[0; CAREER_RECORD_LEN], CareerLineUp { order, players: 16 });
+        let club = MatchTeam::career(
+            &[0; CAREER_RECORD_LEN],
+            CareerLineUp {
+                order,
+                players: 16,
+                form_modifiers: [0; CAREER_LINE_UP],
+            },
+        );
         let squads = Squads {
             selected: vec![squad(0), copy],
             career: Some(club.clone()),

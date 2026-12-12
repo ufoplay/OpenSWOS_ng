@@ -263,7 +263,7 @@ pub fn begin<F: TeamFiles + TeamExtras>(
 /// # Errors
 ///
 /// [`SessionError::Load`]; the state is left part changed, as upstream's halts leave it.
-pub fn resume<F: TeamFiles>(
+pub fn resume<F: TeamFiles + TeamExtras>(
     parts: &mut CareerParts<'_, '_>,
     world: &CareerWorld<'_, F>,
     country: u8,
@@ -359,6 +359,7 @@ pub fn next_match<F: TeamFiles + TeamExtras>(
         phases: world.world.league_phases(),
         host: &mut host,
         hooks: &mut hooks,
+        wages: &components,
     };
     let (mut start_host, mut start_hooks) = (components, components);
     let mut calendar_play = RecordPlay {
@@ -479,7 +480,7 @@ pub enum FlowCall {
 ///
 /// [`ready_results`]' and [`SessionError::Flow`]; the state is left part changed, as upstream's
 /// halts leave it.
-pub fn season_flow<F: TeamFiles>(
+pub fn season_flow<F: TeamFiles + TeamExtras>(
     parts: &mut CareerParts<'_, '_>,
     world: &CareerWorld<'_, F>,
     (played, season): (&Played, &Loaded),
@@ -653,7 +654,7 @@ fn selection_of<'a>(
 /// `run` with the records' play of `world` (its reader, its selection, its round robins, its
 /// splits and league phases; its components the league phases' host and the knockouts'
 /// hooks).
-fn with_record_play<F: TeamFiles, T>(
+fn with_record_play<F: TeamFiles + TeamExtras, T>(
     world: &CareerWorld<'_, F>,
     run: impl FnOnce(&mut RecordPlay<'_, F, SecondFile<'_>>) -> T,
 ) -> T {
@@ -672,6 +673,7 @@ fn with_record_play<F: TeamFiles, T>(
         phases: world.world.league_phases(),
         host: &mut host,
         hooks: &mut hooks,
+        wages: &components,
     };
     run(&mut play)
 }
@@ -679,7 +681,10 @@ fn with_record_play<F: TeamFiles, T>(
 /// `run` with a day's play of `world` (its round robins, its splits and league phases, its
 /// texts' reset names, its national teams' friendly and tour; its components the league phases'
 /// host and the knockouts' hooks).
-fn with_day_play<F, T>(world: &CareerWorld<'_, F>, run: impl FnOnce(&mut DayPlay<'_>) -> T) -> T {
+fn with_day_play<F: TeamExtras, T>(
+    world: &CareerWorld<'_, F>,
+    run: impl FnOnce(&mut DayPlay<'_>) -> T,
+) -> T {
     let schedule = |size: u8| world.world.schedules().of_size(size).cloned();
     let friendly = |competition: &RunningCompetition| world.national.is_friendly(competition);
     let tour = |competition: &RunningCompetition| world.national.is_tour(competition);
@@ -702,6 +707,7 @@ fn with_day_play<F, T>(world: &CareerWorld<'_, F>, run: impl FnOnce(&mut DayPlay
             splits: world.world.splits(),
             phases: world.world.league_phases(),
         },
+        wages: &components,
         friendly: &friendly,
         tour: &tour,
     };
@@ -845,8 +851,8 @@ mod tests {
     use crate::competition::team_pool::TeamPools;
     use crate::competition::tournament::STATE_LEN;
     use crate::sim::{
-        ComputerStatuses, Day, GameType, ModRules, RECORD_LEN, Session, SimRules, Squads,
-        StatusRules,
+        ComputerStatuses, Day, GameType, ModRules, PLAYER_LEN, RECORD_LEN, Session, SimRules,
+        Squads, StatusRules,
     };
     use crate::world::CompetitionRef;
     use openswos_competitions_json_resource::SymbolId;
@@ -997,6 +1003,16 @@ mod tests {
     /// No team file.
     pub(super) struct NoFiles;
 
+    impl TeamExtras for NoFiles {
+        fn extras(&self, _: u8, _: u8) -> Vec<[u8; PLAYER_LEN]> {
+            Vec::new()
+        }
+
+        fn born(&self, _: u8, _: u8) -> Vec<u16> {
+            Vec::new()
+        }
+    }
+
     impl TeamFiles for NoFiles {
         fn records(&self, _: u8) -> Option<Vec<[u8; RECORD_LEN]>> {
             None
@@ -1032,7 +1048,7 @@ mod tests {
 
     #[test]
     fn a_day_knows_the_national_teams_friendly_and_tour() {
-        with_world(&(), |career_world| {
+        with_world(&NoFiles, |career_world| {
             let world = career_world.world;
             let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
             for (id, friendly, tour) in [
@@ -1096,7 +1112,7 @@ mod tests {
 
     #[test]
     fn the_new_season_reads_the_world_s_national_teams_and_tables() {
-        with_world(&(), |career_world| {
+        with_world(&NoFiles, |career_world| {
             let national = career_world.national;
             let season = new_season_world(career_world, national_of(national));
             assert!((season.national)(EUROPE));

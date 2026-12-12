@@ -15,12 +15,14 @@ use super::national_season::TourName;
 use super::params::CareerParams;
 use super::record_lines::write_record_lines;
 use super::retired_rows::SlotNames;
+use super::roster::WorldSquad;
 use super::season_end::Quaternary;
 use super::season_flow::FlowComponents;
 use super::season_record::RecordComponents;
 use super::squads::extras::TeamExtras;
 use super::squads::{ExtrasCache, Replacements, WorldSquads};
 use super::state::{CareerState, CareerStateError};
+use super::wages::{ClubWages, WageError, update_wage};
 use super::world_hooks::WorldHookError;
 use super::world_money::{FairPlay, PrizeState};
 use crate::competition::league_groups::Entering;
@@ -75,11 +77,11 @@ pub struct WorldSession {
     /// The qualifying groups' copies' rules a world's national cycles set (upstream's copies'
     /// bytes a fill or a refresh writes: `WorldNationals_FillWorldCupGroups`, …).
     pub national_groups: GroupCopies,
-    /// The names of the contests the career's slots hold (upstream's held pointers'
-    /// `comp_name_table`), which a slot's retired calendar rows keep.
     /// The name the national coach's season gave its tour's copy, none before one
     /// (`_tourCopy`'s `name[0]`).
     pub tour: Option<TourName>,
+    /// The names of the contests the career's slots hold (upstream's held pointers'
+    /// `comp_name_table`), which a slot's retired calendar rows keep.
     pub slot_names: SlotNames,
 }
 
@@ -158,6 +160,14 @@ impl<X: TeamExtras> WorldComponents<'_, X> {
         let ran = run(&mut WorldSquads::new(self.extras, &mut cache), state);
         state.world.session.extras = cache;
         ran
+    }
+}
+
+/// The wages of the world's players: its squads of 30's and its B team's facts of each.
+impl<X: TeamExtras> ClubWages for WorldComponents<'_, X> {
+    fn reckon(&self, state: &mut CareerState, slot: usize) -> Result<(), WageError> {
+        let facts = self.with_squads(state, |squads, state| squads.wage_facts(state, slot));
+        update_wage(state, self.params, slot, facts)
     }
 }
 

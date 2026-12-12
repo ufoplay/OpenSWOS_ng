@@ -414,6 +414,7 @@ pub(crate) fn progress<F, S>(
 pub(crate) mod tests {
     use super::*;
     use crate::career::auto_advance::tests::{HomeWins, NO_PHASES, Quiet};
+    use crate::career::params::CareerParams;
     use crate::career::roster::tests::{career, numbering};
     use crate::career::season_end::tests::{england, playoff, world};
     use crate::career::selection::SelectionWorld;
@@ -519,6 +520,7 @@ pub(crate) mod tests {
             phases: NO_PHASES,
             host: &mut host,
             hooks: &mut hooks,
+            wages: &CareerParams::default(),
         };
         let none = |_: &RunningCompetition| false;
         let mut play_offs = PlayOffsWorld {

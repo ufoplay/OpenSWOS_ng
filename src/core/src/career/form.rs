@@ -1,51 +1,26 @@
-//! The career club's players' form after a match (docs/PLAN.md M7 #4b; upstream
+//! The career club's players' form after a match, in the career (docs/PLAN.md M7 #4b; upstream
 //! src/career_status.c `Career_UpdateSinglePlayerPostMatchStats`,
-//! `Career_ApplyPostMatchPlayerStatModsIfCareerTeam`): an in-form player's form up two (at most
-//! 100), a trialist kept on as a reserve, a reserve now and then back to his form; each of the
-//! line-up's first eleven, or now and then the player who stood in for him.
+//! `Career_ApplyPostMatchPlayerStatModsIfCareerTeam`): the rule is the simulation's
+//! ([`form_after_match`], [`line_up_form`](crate::sim::line_up_form)); here the club its match
+//! left is put back into the career, the wage of a trialist kept on or of a reserve back to his
+//! form reckoned again.
 
 use thiserror::Error;
 
 use openswos_rng::Rng;
 
-use super::params::CareerParams;
 use super::state::{CareerState, CareerStateError};
-use super::wages::{WageError, WageFacts, update_wage};
-use crate::sim::CAREER_LINE_UP;
-
-/// A trialist's form byte (`PLAYER_FORM_TRIALIST`).
-const TRIALIST: u8 = 0x9B;
-
-/// A reserve's form byte (`PLAYER_FORM_RESERVE`).
-const RESERVE: u8 = 0x9A;
-
-/// A player's position-and-face bit of being in form (`PF_INFORM`).
-const IN_FORM: u8 = 0x01;
-
-/// An in-form player's form's rise a match.
-const RISE: u8 = 2;
-
-/// The most a form is (`PLAYER_FORM_MAX`).
-const MOST_FORM: i8 = 100;
-
-/// The chance in 256 (`Rand()`) a reserve gets back to his form (`< 0x33`: a fifth).
-const BACK_TO_FORM: u16 = 0x33;
-
-/// The chance in 256 a stand-in's form is the one changed (`< 0x20`: an eighth).
-const STAND_IN: u16 = 0x20;
-
-/// The line-up's places a match's form changes (its first eleven).
-const ELEVEN: usize = 11;
+use super::wages::{ClubWages, WageError};
+use crate::sim::{
+    CAREER_LINE_UP, IN_FORM, MatchTeam, RESERVE, SimError, TRIALIST, form_after_match,
+};
 
 /// Why the form cannot change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum FormError {
-    /// A player's record past the club's (upstream writes past them).
-    #[error("the club's record {0} is past its records")]
-    Record(usize),
-    /// A stand-in's table past its entries (upstream reads past it).
-    #[error("the stand-ins hold no entry {0}")]
-    StandIn(usize),
+    /// The rule's: a player's record past the club's (upstream writes past them).
+    #[error(transparent)]
+    Form(#[from] SimError),
     /// The player's wage cannot be reckoned again.
     #[error(transparent)]
     Wage(#[from] WageError),
@@ -54,102 +29,58 @@ pub enum FormError {
     State(#[from] CareerStateError),
 }
 
+/// The career's club set to `club`, as its match left it, the wage of each player the match took
+/// out of a trialist's or a reserve's form as it was reckoned again by `wages`
+/// (`Career_UpdatePlayerWeeklyWageCache`, which upstream calls as it changes the form: a match
+/// changes a player's once, the line-up an order of the records and a stand-in one of its
+/// bench's).
+///
+/// # Errors
+///
+/// A [`FormError`]; the state is left part changed.
+pub fn club_after_match(
+    state: &mut CareerState,
+    club: &MatchTeam,
+    wages: &dyn ClubWages,
+) -> Result<(), FormError> {
+    let before = state.club_team()?;
+    state.set_club(club)?;
+    let looks = |club: &MatchTeam, slot: usize| {
+        (
+            club.position_and_face(slot) & IN_FORM,
+            club.form(slot).cast_unsigned(),
+        )
+    };
+    for slot in 0..CAREER_LINE_UP {
+        let held = looks(&before, slot);
+        let on_trial = matches!(held, (0, TRIALIST | RESERVE));
+        if on_trial && looks(club, slot) != held {
+            wages.reckon(state, slot)?;
+        }
+    }
+    Ok(())
+}
+
 /// The form of the club's player of record `slot` after a match
-/// (`Career_UpdateSinglePlayerPostMatchStats`): nothing for a national team's manager's; an
-/// in-form player's up two (no longer in form past 127, at most 100); a trialist's a reserve's,
-/// his wage again; a reserve's back to his form, in form, a fifth of the time (the first
-/// generator), his wage again. `facts` are the world's of the player's wage.
+/// (`Career_UpdateSinglePlayerPostMatchStats`, [`form_after_match`]): nothing for a national
+/// team's manager's; his wage reckoned again by `wages` when it changes ([`club_after_match`]).
 ///
 /// # Errors
 ///
 /// A [`FormError`]; the state is left.
 pub fn update_after_match(
     state: &mut CareerState,
-    (params, facts): (&CareerParams, WageFacts),
+    wages: &dyn ClubWages,
     slot: usize,
     rng: &mut Rng,
 ) -> Result<(), FormError> {
     if state.scalars.is_national_selector != 0 {
         return Ok(());
     }
-    if slot >= CAREER_LINE_UP {
-        return Err(FormError::Record(slot));
-    }
     let mut next = state.clone();
     let mut club = next.club_team()?;
-    let face = club.position_and_face(slot);
-    let form = club.form(slot).cast_unsigned();
-    if face & IN_FORM == 0 {
-        let wage = match form {
-            TRIALIST => {
-                club.set_form(slot, RESERVE.cast_signed());
-                true
-            }
-            RESERVE => {
-                if rng.rand() >= BACK_TO_FORM {
-                    false
-                } else {
-                    let modifier = next
-                        .scalars
-                        .player_form_modifiers
-                        .get(slot)
-                        .copied()
-                        .ok_or(FormError::Record(slot))?;
-                    club.set_form(slot, modifier.cast_signed());
-                    club.set_position_and_face(slot, face | IN_FORM);
-                    true
-                }
-            }
-            _ => false,
-        };
-        next.set_club(&club)?;
-        if wage {
-            update_wage(&mut next, params, slot, facts)?;
-        }
-    } else {
-        let risen = form.wrapping_add(RISE).cast_signed();
-        if risen < 0 {
-            club.set_position_and_face(slot, face & !IN_FORM);
-        }
-        club.set_form(slot, risen.min(MOST_FORM));
-        next.set_club(&club)?;
-    }
-    *state = next;
-    Ok(())
-}
-
-/// The club's players' form after a match (`Career_ApplyPostMatchPlayerStatModsIfCareerTeam`):
-/// the club's (upstream's caller passes each team, and it does nothing for another), nothing for
-/// a national team's manager's; each of the line-up's first eleven (from the eleventh), the
-/// player of its record, or, an eighth of the time (the first generator), the one `stand_ins`
-/// names for that record when it names one (the simulation's remap).
-///
-/// # Errors
-///
-/// A [`FormError`]; the state is left (the generator may have moved).
-pub fn apply_after_match(
-    state: &mut CareerState,
-    (params, facts): (&CareerParams, &impl Fn(usize) -> WageFacts),
-    stand_ins: &[u8],
-    rng: &mut Rng,
-) -> Result<(), FormError> {
-    if state.scalars.is_national_selector != 0 {
-        return Ok(());
-    }
-    let mut next = state.clone();
-    for place in (0..ELEVEN).rev() {
-        let record = next.scalars.current_match_players[place];
-        let stand_in = *stand_ins
-            .get(usize::from(record))
-            .ok_or(FormError::StandIn(usize::from(record)))?;
-        let slot = if stand_in.cast_signed() >= 0 && rng.rand() < STAND_IN {
-            stand_in
-        } else {
-            record
-        };
-        let slot = usize::from(slot);
-        update_after_match(&mut next, (params, facts(slot)), slot, rng)?;
-    }
+    form_after_match(&mut club, slot, rng)?;
+    club_after_match(&mut next, &club, wages)?;
     *state = next;
     Ok(())
 }
@@ -157,6 +88,7 @@ pub fn apply_after_match(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::career::params::CareerParams;
     use crate::career::state::{Contests, Markets, SeasonTotals, Teams};
     use crate::sim::{CAREER_RECORD_LEN, PLAYER_LEN, RECORD_LEN};
     use openswos_career_save_resource::CareerScalars;
@@ -203,8 +135,7 @@ mod tests {
     }
 
     fn update(state: &mut CareerState, slot: usize, rng: &mut Rng) -> Result<(), FormError> {
-        let params = CareerParams::default();
-        update_after_match(state, (&params, WageFacts::default()), slot, rng)
+        update_after_match(state, &CareerParams::default(), slot, rng)
     }
 
     #[test]
@@ -249,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn a_national_manager_s_squad_is_left_and_a_stand_in_past_the_table_refused() {
+    fn a_national_manager_s_squad_is_left_and_a_record_past_the_club_s_refused() {
         let mut state = state();
         state.scalars.is_national_selector = 1;
         set(&mut state, 0, (IN_FORM, 10));
@@ -258,12 +189,35 @@ mod tests {
         update(&mut state, 0, &mut rng).expect("left");
         assert_eq!(state, before);
         let mut state = self::state();
-        let params = CareerParams::default();
-        let facts = |_| WageFacts::default();
         assert_eq!(
-            apply_after_match(&mut state, (&params, &facts), &[0; 4], &mut rng),
-            Err(FormError::StandIn(10))
+            update(&mut state, 32, &mut rng),
+            Err(FormError::Form(SimError::RecordPastTeam(32)))
         );
-        assert_eq!(update(&mut state, 32, &mut rng), Err(FormError::Record(32)));
+    }
+
+    #[test]
+    fn a_match_s_club_is_put_back_its_changed_trials_wages_alone_reckoned() {
+        let mut state = state();
+        for (slot, looks) in [
+            (0, (0, TRIALIST)),
+            (1, (0, RESERVE)),
+            (2, (0, RESERVE)),
+            (3, (IN_FORM, 20)),
+        ] {
+            set(&mut state, slot, looks);
+        }
+        let mut club = state.club_team().expect("the club");
+        club.set_form(0, RESERVE.cast_signed());
+        club.set_position_and_face(1, IN_FORM);
+        club.set_form(3, 22);
+        // A form its match left: not a trial's end.
+        club.set_goals(2, 0, 4);
+        club_after_match(&mut state, &club, &CareerParams::default()).expect("put back");
+        assert_eq!(state.club_team().expect("the club"), club);
+        let wages = &state.scalars.weekly_wage_by_player_index;
+        let reckoned: Vec<usize> = (0..CAREER_LINE_UP)
+            .filter(|&slot| wages[slot] != 0)
+            .collect();
+        assert_eq!(reckoned, [0, 1]);
     }
 }

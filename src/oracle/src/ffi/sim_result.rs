@@ -212,6 +212,9 @@ pub(crate) fn simulate(setup: &ResultSetup) -> Result<Outcome, u16> {
         stubs::COMPUTER_STATUSES = setup.computer;
         stubs::STATUSES_APPLY = setup.statuses_apply;
         stubs::_isNationalSelector = u16::from(setup.national_selector);
+        super::engine::_playerFormModifiers = setup.form_modifiers;
+        // A match alone: a wage reckoned after it, never read, needs a divisor of some kind.
+        super::bindings::career_selector_state_c::_wageScalingDivisor = 1;
         stubs::_currentSeasonShowing = setup.day.season;
         stubs::_newRandomSeedCopy = setup.day.seed;
         stubs::_viewRandomPhase = setup.day.phase;

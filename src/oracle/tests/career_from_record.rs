@@ -28,6 +28,7 @@ use openswos_core::career::from_record::{
     FromRecord, FromRecordError, RecordPlay, RecordStart, advance_from_record,
 };
 use openswos_core::career::match_stats::Game;
+use openswos_core::career::params::CareerParams;
 use openswos_core::career::selection::{SELECTED_TEAMS, SelectionError, SelectionWorld, Spec};
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, TeamFile, Teams};
 use openswos_core::career::team_file::{TeamFiles, TeamReader};
@@ -378,6 +379,7 @@ fn check(env: &mut Env<'_>, case: &Case<'_>) -> bool {
         phases: NO_PHASES,
         host: &mut host,
         hooks: &mut hooks,
+        wages: &CareerParams::default(),
     };
     let mut simulation = Simulation::new(
         Squads {

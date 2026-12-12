@@ -23,6 +23,7 @@ use openswos_core::career::from_record::{
     FromRecord, Loads, RecordPlay, RecordStart, advance_from_record,
 };
 use openswos_core::career::match_stats::Game;
+use openswos_core::career::params::CareerParams;
 use openswos_core::career::season_scratch::GLOBAL_TEAM_NUMBERS;
 use openswos_core::career::season_start::{SlotStart, StartPlay, set_slot};
 use openswos_core::career::selection::{SELECTED_TEAMS, SelectionWorld, Spec};
@@ -699,6 +700,7 @@ fn play_with<T>(
         phases: NO_PHASES,
         host: &mut host,
         hooks: &mut hooks,
+        wages: &CareerParams::default(),
     };
     let simulation = || {
         Simulation::new(

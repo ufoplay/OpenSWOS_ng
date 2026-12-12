@@ -41,6 +41,7 @@ use super::board::BoardError;
 use super::calendar::CalendarError;
 use super::cup_record::HeardMatch;
 use super::finances::{WorldMoney, commit_balance};
+use super::form::{FormError, club_after_match};
 use super::from_record::Held;
 use super::gate::{GateError, Match, Side as GateSide, match_money};
 use super::job_offers::generate::{JobWorld, maybe_offer};
@@ -144,6 +145,9 @@ pub enum MatchDayError {
     /// The club's state.
     #[error(transparent)]
     State(#[from] CareerStateError),
+    /// The club's players' form and wages after its match.
+    #[error(transparent)]
+    ClubForm(#[from] FormError),
     /// A side of no selected team (upstream reads past the selection).
     #[error("a side {0} of no selected team")]
     Team(i32),
@@ -438,7 +442,7 @@ impl<R: CareerSquads> Day<'_, '_, R> {
     }
 
     /// The career's records of `game`: heard ([`ClubRecords::match_heard`]), the club's record
-    /// the simulation's, its records ([`after_result`]), the simulation's copy the club's
+    /// the simulation's, its players' wages its match changed ([`club_after_match`]), its records ([`after_result`]), the simulation's copy the club's
     /// record after.
     fn records(
         &mut self,
@@ -454,8 +458,8 @@ impl<R: CareerSquads> Day<'_, '_, R> {
             ..
         } = *game;
         let club = sides.contains(&CAREER_CLUB);
-        if club && let Some(squad) = self.results.squads_mut().career.clone() {
-            state.set_club(&squad)?;
+        if club && let Some(squad) = &self.results.squads_mut().career {
+            club_after_match(state, squad, self.play.wages)?;
         }
         let scorers = self.results.scorers();
         let score = FormScore {

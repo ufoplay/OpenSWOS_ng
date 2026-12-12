@@ -202,7 +202,11 @@ pub(crate) fn core_team(record: &[u8], career: Option<([u8; CAREER_LINE_UP], u16
     match career {
         Some((order, players)) => MatchTeam::career(
             record.try_into().expect("the career club's record"),
-            CareerLineUp { order, players },
+            CareerLineUp {
+                order,
+                players,
+                form_modifiers: [0; CAREER_LINE_UP],
+            },
         ),
         None => MatchTeam::selected(record.try_into().expect("a team's record")),
     }

@@ -336,6 +336,7 @@ fn day_on_ours(
             splits: WORLD.splits(),
             phases: NO_PHASES,
         },
+        wages: &params,
         friendly: &none,
         tour: &none,
     };
@@ -481,6 +482,7 @@ fn halt_of(error: &MatchDayError) -> Option<u16> {
             | CalendarError::Endless => None,
         },
         MatchDayError::Form(_)
+        | MatchDayError::ClubForm(_)
         | MatchDayError::Offer(_)
         | MatchDayError::JobOffer(_)
         | MatchDayError::Stats(_)
@@ -700,6 +702,7 @@ fn play_match_on_ours(
             splits: WORLD.splits(),
             phases: NO_PHASES,
         },
+        wages: &params,
         friendly: &none,
         tour: &none,
     };

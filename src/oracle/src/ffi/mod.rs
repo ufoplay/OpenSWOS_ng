@@ -272,6 +272,11 @@ mod bindings {
         include!(concat!(env!("OUT_DIR"), "/career_season_info_c.rs"));
     }
 
+    /// src/career_selector_state.c: the wages' divisor.
+    pub(crate) mod career_selector_state_c {
+        include!(concat!(env!("OUT_DIR"), "/career_selector_state_c.rs"));
+    }
+
     /// src/career_status_flags.c.
     pub(crate) mod career_status_flags_c {
         include!(concat!(env!("OUT_DIR"), "/career_status_flags_c.rs"));
@@ -828,7 +833,8 @@ pub(crate) fn reset() {
     black_box(stubs::WorldRules_CpuLineupsEnd as extern "C-unwind" fn(_));
     black_box(stubs::WorldRules_GkAfterSim as extern "C-unwind" fn(_, _));
     black_box(
-        stubs::Career_ApplyPostMatchPlayerStatModsIfCareerTeam as unsafe extern "C-unwind" fn(_, _),
+        bindings::career_status_c::Career_ApplyPostMatchPlayerStatModsIfCareerTeam
+            as unsafe extern "C-unwind" fn(_, _),
     );
     black_box(bindings::menus_c::InitializeTacticsPositions as unsafe extern "C-unwind" fn());
     black_box(stubs::LongBench_FrOrder as extern "C-unwind" fn(_, _) -> _);
@@ -836,7 +842,10 @@ pub(crate) fn reset() {
     black_box(stubs::GetTeamPointer as extern "C-unwind" fn(_) -> _);
     black_box(stubs::ShowMenu as extern "C-unwind" fn(_));
     black_box(stubs::Stadium_LongBenchPages as extern "C-unwind" fn(_));
-    black_box(stubs::Career_UpdateSinglePlayerPostMatchStats as unsafe extern "C-unwind" fn(_));
+    black_box(
+        bindings::career_status_c::Career_UpdateSinglePlayerPostMatchStats
+            as unsafe extern "C-unwind" fn(_),
+    );
     black_box(stubs::SquadExtras_BenchRecord as extern "C-unwind" fn(_, _) -> _);
     black_box(stubs::WorldRules_CpuOpen as extern "C-unwind" fn(_) -> _);
     black_box(stubs::WorldRules_CpuAny as extern "C-unwind" fn() -> _);

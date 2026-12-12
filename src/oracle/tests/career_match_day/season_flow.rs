@@ -148,6 +148,7 @@ fn flow_on_ours(ours: &mut Ours<'_, '_>, call: SeasonFlowCall) -> Result<(), Flo
             splits: WORLD.splits(),
             phases: NO_PHASES,
         },
+        wages: &params,
         friendly: &none,
         tour: &none,
     };

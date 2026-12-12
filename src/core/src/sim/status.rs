@@ -637,7 +637,11 @@ mod tests {
         order[0] = 31;
         let team = MatchTeam::career(
             &[0; crate::sim::team::CAREER_RECORD_LEN],
-            CareerLineUp { order, players: 1 },
+            CareerLineUp {
+                order,
+                players: 1,
+                form_modifiers: [0; CAREER_LINE_UP],
+            },
         );
         assert_eq!(
             available_players(&team, 0, &RULES.status),

@@ -704,6 +704,7 @@ mod tests {
         let line_up = CareerLineUp {
             order: [0; CAREER_LINE_UP],
             players: 32,
+            form_modifiers: [0; CAREER_LINE_UP],
         };
         let club = MatchTeam::career(&[0; CAREER_RECORD_LEN], line_up);
         player.player_index = 31;

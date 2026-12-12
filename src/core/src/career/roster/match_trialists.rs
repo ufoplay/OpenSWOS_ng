@@ -219,6 +219,7 @@ fn keepers_fit(
             let line_up = CareerLineUp {
                 order,
                 players: state.scalars.num_players,
+                form_modifiers: state.form_modifiers(),
             };
             MatchTeam::career(&state.teams.current, line_up)
         }

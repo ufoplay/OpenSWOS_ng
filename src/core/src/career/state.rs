@@ -596,7 +596,15 @@ impl CareerState {
         Ok(CareerLineUp {
             order,
             players: self.scalars.career_num_players,
+            form_modifiers: self.form_modifiers(),
         })
+    }
+
+    /// The club's records' form modifiers (`_playerFormModifiers`): a record the state holds
+    /// none for has 0, upstream's before any is set.
+    pub(super) fn form_modifiers(&self) -> [u8; CAREER_LINE_UP] {
+        let modifiers = &self.scalars.player_form_modifiers;
+        std::array::from_fn(|slot| modifiers.get(slot).copied().unwrap_or_default())
     }
 
     /// `team`'s image as a career club's record.
@@ -740,6 +748,7 @@ mod tests {
             CareerLineUp {
                 order: [0; CAREER_LINE_UP],
                 players: 1,
+                form_modifiers: [0; CAREER_LINE_UP],
             },
         );
         state.set_club(&team).expect("a career's record");

@@ -12,6 +12,7 @@ use crate::career::auto_advance::{Running, Show};
 use crate::career::from_record::{FromRecord, FromRecordError, RecordStart, advance_from_record};
 use crate::career::match_stats::Game;
 use crate::career::selection::Spec;
+use crate::career::squads::extras::TeamExtras;
 use crate::career::team_file::TeamFiles;
 use crate::career::world_contest::enter_world_cup;
 use crate::competition::cup::{RecordError as KnockoutError, WorldKnockout};
@@ -56,7 +57,7 @@ pub enum ThroughError {
 ///
 /// [`ThroughError`]: a play-off, a record or division the world does not resolve, the advance's
 /// errors (the state left part changed, as upstream's halts leave it).
-pub fn play_through<F: TeamFiles>(
+pub fn play_through<F: TeamFiles + TeamExtras>(
     parts: &mut CareerParts<'_, '_>,
     world: &CareerWorld<'_, F>,
     (competition, division): (CompetitionRef, u8),
@@ -188,7 +189,11 @@ mod tests {
 
     /// World 1996-97's competition `id` played through from a fresh career's storage, with the
     /// team files `files`: its error, if any.
-    fn played<F: TeamFiles>(files: &F, id: &str, division: u8) -> Result<(), ThroughError> {
+    fn played<F: TeamFiles + TeamExtras>(
+        files: &F,
+        id: &str,
+        division: u8,
+    ) -> Result<(), ThroughError> {
         with_world(files, |world| {
             let competition = world
                 .world

@@ -19,16 +19,7 @@ use openswos_career_params_json_resource::UnsignedKnob;
 use super::params::CareerParams;
 use super::state::{CareerState, CareerStateError};
 use super::tables::{FORM_DIVISORS, VALUE_BASES, VALUE_INDICES};
-use crate::sim::{CAREER_LINE_UP, MatchTeam};
-
-/// A trialist's form byte (`PLAYER_FORM_TRIALIST`): his form is the club's modifier's.
-const TRIALIST: u8 = 0x9B;
-
-/// A reserve's form byte (`PLAYER_FORM_RESERVE`).
-const RESERVE: u8 = 0x9A;
-
-/// A player's position-and-face bit of being in form (`PF_INFORM`): his form counts twice.
-const IN_FORM: u8 = 0x01;
+use crate::sim::{CAREER_LINE_UP, IN_FORM, MatchTeam, RESERVE, TRIALIST};
 
 /// The fewest a displayed value is.
 const FEWEST_VALUE: i16 = 1;
@@ -173,6 +164,24 @@ fn step(club: &MatchTeam, slot: usize) -> Result<u8, WageError> {
         return Err(WageError::Price { slot, price });
     }
     Ok(price)
+}
+
+/// What reckons the career club's players' wages again as their matches change them: the career's
+/// params, and what its world says of each ([`WageFacts`]).
+pub trait ClubWages {
+    /// The weekly wage of the club's player of record `slot` reckoned again ([`update_wage`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`update_wage`].
+    fn reckon(&self, state: &mut CareerState, slot: usize) -> Result<(), WageError>;
+}
+
+/// The wages of a world that says nothing of its players.
+impl ClubWages for CareerParams {
+    fn reckon(&self, state: &mut CareerState, slot: usize) -> Result<(), WageError> {
+        update_wage(state, self, slot, WageFacts::default())
+    }
 }
 
 /// The weekly wage of the club's player of record `slot` reckoned, kept in the club's wages,

@@ -167,6 +167,7 @@ pub(crate) fn england_numbered(numbers: &[[u8; 2]]) -> England {
             u8::try_from((place + CAREER_SHIFT) % CAREER_LINE_UP).expect("32")
         }),
         players: CAREER_PLAYERS,
+        form_modifiers: [0; CAREER_LINE_UP],
     };
     let career: [u8; CAREER_RECORD_LEN] = career.try_into().expect("the career club's record");
     England {

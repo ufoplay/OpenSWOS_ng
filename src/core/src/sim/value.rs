@@ -178,6 +178,9 @@ pub enum SimError {
     /// A player's goals past the team's record (upstream writes past it).
     #[error("goal column {0} is past the team's record")]
     ColumnPastTeam(u16),
+    /// A career club's player's form asked of another team.
+    #[error("another team than the career club")]
+    NotCareerClub,
     /// A side whose identity names no squad (upstream reads past its loaded teams).
     #[error("side {0} names no squad")]
     NoSquad(i32),
@@ -591,8 +594,14 @@ mod tests {
         let mut order: [u8; CAREER_LINE_UP] =
             std::array::from_fn(|place| u8::try_from(place).expect("32"));
         order[FIRST_SUBSTITUTE] = 20;
-        let mut club =
-            MatchTeam::career(&[0; CAREER_RECORD_LEN], CareerLineUp { order, players: 21 });
+        let mut club = MatchTeam::career(
+            &[0; CAREER_RECORD_LEN],
+            CareerLineUp {
+                order,
+                players: 21,
+                form_modifiers: [0; CAREER_LINE_UP],
+            },
+        );
         club.set_controls(COMPUTER);
         club.set_price(20, 9);
         let value = |copy: &mut MatchTeam, club: &mut MatchTeam| {

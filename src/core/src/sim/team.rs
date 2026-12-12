@@ -47,13 +47,16 @@ const GOAL_STATS: usize = 33;
 const PLAYER_NAME: usize = 3;
 
 /// The career club's line-up (upstream `_currentMatchPlayers`, `_careerNumPlayers`): each place
-/// the player record it fields, and how many it holds.
+/// the player record it fields, how many it holds, and what its reserves' form comes back to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CareerLineUp {
     /// Each place's player record.
     pub order: [u8; CAREER_LINE_UP],
     /// The players the club holds.
     pub players: u16,
+    /// Each record's form modifier (`_playerFormModifiers`): a trialist's or a reserve's form
+    /// once he is in form ([`form_after_match`](super::form_after_match)).
+    pub form_modifiers: [u8; CAREER_LINE_UP],
 }
 
 /// Generates an indexed getter and setter for each field of a player's record, by the record's
@@ -358,6 +361,7 @@ mod tests {
         let line_up = CareerLineUp {
             order: [0; CAREER_LINE_UP],
             players: 0,
+            form_modifiers: [0; CAREER_LINE_UP],
         };
         let mut career = MatchTeam::career(&[0; CAREER_RECORD_LEN], line_up);
         career.set_country(0x50);
@@ -434,6 +438,7 @@ mod tests {
             CareerLineUp {
                 order: [0; CAREER_LINE_UP],
                 players: 30,
+                form_modifiers: [0; CAREER_LINE_UP],
             },
         );
         assert!(!career.holds_extra(16), "the career club's are its own");
@@ -445,7 +450,11 @@ mod tests {
         order[0] = 20;
         let team = MatchTeam::career(
             &image::<CAREER_RECORD_LEN>(),
-            CareerLineUp { order, players: 21 },
+            CareerLineUp {
+                order,
+                players: 21,
+                form_modifiers: [0; CAREER_LINE_UP],
+            },
         );
         assert!(team.is_career());
         assert_eq!(team.records(), 2 * PLAYERS);

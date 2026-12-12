@@ -276,6 +276,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::career::auto_advance::tests::{NO_PHASES, Quiet};
     use crate::career::calendar::KEY_CACHE_LEN;
+    use crate::career::params::CareerParams;
     use crate::career::roster::tests::{career, numbering};
     use crate::career::selection::{SelectionWorld, WEIGHTS};
     use crate::career::team_file::TeamReader;
@@ -343,6 +344,7 @@ pub(crate) mod tests {
             phases: NO_PHASES,
             host: &mut host,
             hooks: &mut hooks,
+            wages: &CareerParams::default(),
         };
         let none = |_: &RunningCompetition| false;
         let mut start = StartPlay {

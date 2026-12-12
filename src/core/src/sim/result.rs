@@ -8,11 +8,12 @@
 //! world's computer clubs field available players for a result, and its keepers may be injured
 //! after one (`WorldRules_CpuLineupsBegin`, `WorldRules_CpuLineupsEnd`, `WorldRules_GkAfterSim`,
 //! the SWOS 96/97 Mod's rules in another world: [`ModRules`]). The career club's players' form
-//! after a match (`Career_ApplyPostMatchPlayerStatModsIfCareerTeam`) is the career's (M7).
+//! changes with each match ([`line_up_form`]), but a national team's manager's.
 
 use openswos_rng::Rng;
 use openswos_tac_resource::TeamTactics;
 
+use super::club_form::line_up_form;
 use super::mod_rules::{
     KeeperDraws, KeeperRoll, ModRules, field_available, keeper_after_sim, restore_order,
 };
@@ -269,7 +270,8 @@ pub type MatchSquads<'s> = (Pair<'s>, Option<&'s mut MatchTeam>);
 /// `CalculateViewResult`; one record both sides', each side's step on it in turn), drawn by
 /// `rng`: a computer club's unavailable starters out for the
 /// match ([`field_available`], its order back after it), each side's stand-ins ([`stand_ins`]),
-/// its players' status buckets ([`status_buckets`]), cards and injuries ([`after_match`]), its
+/// its players' status buckets ([`status_buckets`]), the career club's players' form
+/// ([`line_up_form`]), cards and injuries ([`after_match`]), its
 /// first-choice keeper's injury ([`keeper_after_sim`], drawn by `keepers`); each side's
 /// strength ([`strength`], the bench its most substitutes; the career team `career`'s players
 /// for a side that is the session's copy of it) moved by its rank by price
@@ -314,6 +316,10 @@ pub fn simulate(
     )?;
     status_buckets(pair.side(Home), Some(&home_stand_ins.table), &rules, rng)?;
     status_buckets(pair.side(Away), Some(&away_stand_ins.table), &rules, rng)?;
+    if !session.national_selector {
+        line_up_form(pair.side(Home), &home_stand_ins.table, rng)?;
+        line_up_form(pair.side(Away), &away_stand_ins.table, rng)?;
+    }
     after_match(
         pair.side(Home),
         &home_stand_ins.table,

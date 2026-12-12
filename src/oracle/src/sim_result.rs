@@ -63,6 +63,8 @@ pub struct ResultSetup {
     pub statuses_apply: bool,
     /// `_isNationalSelector`.
     pub national_selector: bool,
+    /// `_playerFormModifiers`.
+    pub form_modifiers: [u8; CAREER_LINE_UP],
     /// The day's globals.
     pub day: DayGlobals,
     /// Whether extra time is played after, and a shoot-out after that.

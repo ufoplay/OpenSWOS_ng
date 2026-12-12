@@ -1796,22 +1796,6 @@ pub(crate) extern "C-unwind" fn ShowMenu(_menu: *mut u8) {}
 #[unsafe(no_mangle)]
 pub(crate) extern "C-unwind" fn Stadium_LongBenchPages(_wait: i32) {}
 
-/// A career player's record after a match (src/career_status.c
-/// `Career_UpdateSinglePlayerPostMatchStats`): upstream's when a career test asks
-/// ([`CAREER_FORM`]), else never reached.
-///
-/// # Safety
-///
-/// `player` a club player's record, when upstream's run.
-#[unsafe(no_mangle)]
-pub(crate) unsafe extern "C-unwind" fn Career_UpdateSinglePlayerPostMatchStats(player: *mut u8) {
-    // SAFETY: the caller's; a plain read of a global the lock's holder owns.
-    unsafe {
-        assert!(CAREER_FORM, "a match's end");
-        super::bindings::career_status_c::upstream_Career_UpdateSinglePlayerPostMatchStats(player);
-    }
-}
-
 /// A world's goalkeepers' injuries after a match (src/world_rules.c `WorldRules_GkAfterMatch`):
 /// upstream's while a test plays a world ([`world_rules::playing`]), else never reached.
 #[unsafe(no_mangle)]
@@ -2125,32 +2109,6 @@ pub(crate) extern "C-unwind" fn ShouldApplyRandomPlayerStatusAfterSim() -> u16 {
         }
         let national = _gameType == super::career::CAREER_GAME && _isNationalSelector != 0;
         u16::from(!national || status::IsMajorTournamentAllowingRandomStatus() != 0)
-    }
-}
-
-/// Whether the career's post-match form changes are upstream's (a career test's), not none.
-pub(crate) static mut CAREER_FORM: bool = false;
-
-/// The career club's post-match form changes (src/career_status.c
-/// `Career_ApplyPostMatchPlayerStatModsIfCareerTeam`, M7): upstream's when a career test asks
-/// ([`CAREER_FORM`]), else none.
-///
-/// # Safety
-///
-/// `team` a team record, `mods` its 32 stand-ins, when upstream's run.
-#[unsafe(no_mangle)]
-pub(crate) unsafe extern "C-unwind" fn Career_ApplyPostMatchPlayerStatModsIfCareerTeam(
-    team: *mut u8,
-    mods: *mut u8,
-) {
-    // SAFETY: the caller's; a plain read of a global the lock's holder owns.
-    unsafe {
-        if CAREER_FORM {
-            super::bindings::career_status_c::upstream_Career_ApplyPostMatchPlayerStatModsIfCareerTeam(
-                team.cast(),
-                mods,
-            );
-        }
     }
 }
 

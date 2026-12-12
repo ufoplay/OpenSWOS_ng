@@ -483,6 +483,7 @@ fn a_season_game_begins_as_upstream_s() {
                     phases: ours.play.phases,
                     host: &mut *ours.play.host,
                     hooks: &mut *ours.play.hooks,
+                    wages: &params,
                 };
                 let none = |_: &RunningCompetition| false;
                 let mut play = StartPlay {

@@ -18,11 +18,13 @@ use thiserror::Error;
 use openswos_rng::Rng;
 
 use super::calendar::{CalendarError, record_bracket};
+use super::form::{FormError, club_after_match};
 use super::match_form::ClubSide;
 use super::match_stats::{Game, Played, Side, Sides as StatSides, StatsError, stats_after_match};
 use super::pool::{self, PoolError};
 use super::state::CareerState;
 use super::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost, with_split};
+use super::wages::ClubWages;
 use crate::competition::cup::{
     CupPlayError, decide_cup_match, end_cup_round, next_round, record_cup_match,
 };
@@ -129,6 +131,9 @@ pub enum AdvanceError {
     /// The career pool.
     #[error(transparent)]
     Pool(#[from] PoolError),
+    /// The club's players' form and wages after its match.
+    #[error(transparent)]
+    Form(#[from] FormError),
     /// More matches than an advance plays (upstream plays on forever).
     #[error("an advance that does not end")]
     Endless,
@@ -203,6 +208,8 @@ pub struct Play<'a, N> {
     pub hooks: &'a mut dyn CareerCupHooks,
     /// The rules of a tournament's stages' loads.
     pub stages: StageRules<'a>,
+    /// The career club's players' wages.
+    pub wages: &'a dyn ClubWages,
 }
 
 /// Where an advance's menus are shown: the caller's view, the competition its menu may change
@@ -277,6 +284,19 @@ fn put_pending<R: CareerSquads>(
     Ok(())
 }
 
+/// The club of `squads` back into the career after its match ([`club_after_match`]), none's
+/// nothing.
+fn club_back(
+    state: &mut CareerState,
+    squads: &Squads,
+    wages: &dyn ClubWages,
+) -> Result<(), FormError> {
+    squads
+        .career
+        .as_ref()
+        .map_or(Ok(()), |club| club_after_match(state, club, wages))
+}
+
 /// One match more, refused past [`MOST_MATCHES`].
 fn counted(matches: &mut usize) -> Result<(), AdvanceError> {
     *matches += 1;
@@ -289,8 +309,8 @@ fn counted(matches: &mut usize) -> Result<(), AdvanceError> {
 /// The league's next fixture played (upstream `DIY_PlayOrSimulateLeagueFixture`'s parts: its
 /// result [`begin_result`], its groups' round robin `play`'s; its progress [`advance_result`],
 /// the view's phase the competition's as a phase ends; the club's match noted
-/// (`_careerMatchSimulatedFlag`); the career's statistics of it ([`career_stats`]); its record in
-/// the table [`record_result`]). The career's records of a match (`updateCareerAfterResult`)
+/// (`_careerMatchSimulatedFlag`) and its squad put back ([`club_after_match`]); the career's
+/// statistics of it ([`career_stats`]); its record in the table [`record_result`]). The career's records of a match (`updateCareerAfterResult`)
 /// upstream skips while an advance of the career runs: none of these competitions is the club's
 /// otherwise.
 fn play_league<N: TableTeams, R: CareerSquads>(
@@ -332,6 +352,7 @@ fn play_league<N: TableTeams, R: CareerSquads>(
     let sides = [played.sides.home, played.sides.away];
     if sides.contains(&CAREER_CLUB) {
         state.scalars.career_match_simulated_flag = 1;
+        club_back(state, results.squads_mut(), play.wages)?;
     }
     let [home, away] = [played.score.home, played.score.away].map(|goals| goals.to_le_bytes()[0]);
     let flags = if home == away {
@@ -370,8 +391,8 @@ fn play_league<N: TableTeams, R: CareerSquads>(
 
 /// The cup's next match played (upstream `DIY_PlayCupMatchAndAdvance`'s parts: its tie decided
 /// [`decide_cup_match`], its result kept [`record_cup_match`], the view's phase the
-/// competition's as a round ends short of the cup's last month; the club's match noted; the
-/// career's statistics of it ([`career_stats`]); the round's end [`end_cup_round`]).
+/// competition's as a round ends short of the cup's last month; the club's match noted and its
+/// squad put back ([`club_after_match`]); the career's statistics of it ([`career_stats`]); the round's end [`end_cup_round`]).
 fn play_cup<N, R: CareerSquads>(
     state: &mut CareerState,
     (competition, tournament): Playing<'_>,
@@ -407,6 +428,7 @@ fn play_cup<N, R: CareerSquads>(
     }
     if sides.contains(&CAREER_CLUB) {
         state.scalars.career_match_simulated_flag = 1;
+        club_back(state, results.squads_mut(), play.wages)?;
     }
     let stats = Played {
         goals: decision.goals.to_be_bytes(),
@@ -831,6 +853,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::career::match_day::fixtures::cup_career;
+    use crate::career::params::CareerParams;
     use crate::career::roster::tests::career;
     use crate::career::slots::CareerSlot;
     use crate::competition::cup::NoComponents;
@@ -1180,6 +1203,7 @@ pub(crate) mod tests {
                 splits: &[],
                 phases: NO_PHASES,
             },
+            wages: &CareerParams::default(),
         };
         run(&mut play)
     }

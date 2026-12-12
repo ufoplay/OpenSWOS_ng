@@ -8,6 +8,7 @@
 //! competition's matches simulated, the squads kept ([`Simulation`], M5 #8d); the SWOS 96/97
 //! Mod's rules of a world's computer clubs and keepers ([`ModRules`], M8 #6b).
 
+mod club_form;
 mod countdown;
 mod formation;
 mod mod_rules;
@@ -21,6 +22,7 @@ pub mod tables;
 mod team;
 mod value;
 
+pub use club_form::{IN_FORM, RESERVE, TRIALIST, form_after_match, line_up_form};
 pub use countdown::countdown;
 pub use formation::{FORMATIONS, defensive_order, formation_orders};
 pub use mod_rules::{

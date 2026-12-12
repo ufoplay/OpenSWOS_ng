@@ -1624,27 +1624,24 @@ pub(crate) fn form(slot: u16, stand_ins: Option<[u8; 32]>, club: bool) -> Result
     const PLAYER: usize = 38;
     // SAFETY: the lock's holder's globals set, then upstream's function on the club's records.
     unsafe {
-        super::stubs::CAREER_FORM = true;
         let team = (&raw mut buffers::_careerTeam).cast::<u8>();
-        let halt = super::halting(|| match stand_ins {
+        super::halting(|| match stand_ins {
             Some(mut stand_ins) => {
                 let team = if club {
                     team
                 } else {
                     (&raw mut SIDES[0]).cast::<u8>()
                 };
-                super::stubs::Career_ApplyPostMatchPlayerStatModsIfCareerTeam(
-                    team,
+                status::Career_ApplyPostMatchPlayerStatModsIfCareerTeam(
+                    team.cast(),
                     stand_ins.as_mut_ptr(),
                 );
             }
             None => {
                 let player = team.wrapping_add(usize::from(slot) * PLAYER);
-                super::stubs::Career_UpdateSinglePlayerPostMatchStats(player);
+                status::Career_UpdateSinglePlayerPostMatchStats(player);
             }
-        });
-        super::stubs::CAREER_FORM = false;
-        halt
+        })
     }
 }
 
@@ -2615,17 +2612,17 @@ pub(crate) fn national_tables() -> crate::career::NationalTables {
             ids(data::_cupPickOceaniaOceaniaCupFinalist),
             ids(data::_cupPickOceaniaOceaniaCupNonFinalist),
             ids(data::_cupPickOceaniaOceaniaCupFriendly),
-        let names = data::_tourStringTable;
-        let tours = names.map(|name| CStr::from_ptr(name).to_string_lossy().into_owned());
             ids(data::_cupPickOceaniaInviteFriendly),
         ];
         let [drawn] = imports::_natTeamsRandLimit2;
+        let names = data::_tourStringTable;
+        let tours = names.map(|name| CStr::from_ptr(name).to_string_lossy().into_owned());
         crate::career::NationalTables {
             picks,
-            tours,
             world_groups: groups(data::_worldCupQualifyingGroupsTable),
             championship_groups: groups(data::_ecQualifyingGroupsTable),
             drawn,
+            tours,
         }
     }
 }

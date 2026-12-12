@@ -1579,8 +1579,6 @@ functions = [
 statics = ["kPlayerAgeToFormDivisorTable"]
 renamed = [
     "InitInGameTeams_WithMatchParam",
-    "Career_ApplyPostMatchPlayerStatModsIfCareerTeam",
-    "Career_UpdateSinglePlayerPostMatchStats",
     "UpdateCareerPlayersFormAfterMatch",
     "Career_UpdateStatsAfterMatch",
 ]
@@ -2483,6 +2481,8 @@ path = "src/career_match_state.c"
 
 [[data]]
 path = "src/career_selector_state.c"
+# The wages' divisor, which a match alone sets.
+variables = ["_wageScalingDivisor"]
 
 [[data]]
 path = "src/career_settings.c"

@@ -23,6 +23,7 @@ use openswos_core::career::auto_advance::{
     AdvanceError, Play, Running, Shown, advance_cup, advance_league, advance_stages,
 };
 use openswos_core::career::match_stats::Game;
+use openswos_core::career::params::CareerParams;
 use openswos_core::career::state::{
     CareerState, Contests, Markets, SeasonTotals, Teams as CareerTeams,
 };
@@ -353,6 +354,7 @@ fn world_1996_97s_leagues_auto_advance_as_upstream_s() {
                     splits: world.splits(),
                     phases: NO_PHASES,
                 },
+                wages: &CareerParams::default(),
             };
             let mut shown = Vec::new();
             let mut show = |_: &mut RunningCompetition, menu: Shown| shown.push(menu);
@@ -621,6 +623,7 @@ fn world_1996_97s_knockouts_auto_advance_as_upstream_s() {
                     splits: world.splits(),
                     phases: NO_PHASES,
                 },
+                wages: &CareerParams::default(),
             };
             let mut shown = Vec::new();
             let mut show = |_: &mut RunningCompetition, menu: Shown| shown.push(menu);
@@ -755,6 +758,7 @@ fn world_1996_97s_tournaments_auto_advance_as_upstream_s() {
                 teams: &*loader,
                 hooks: &mut hooks,
                 stages: start.stage_rules(),
+                wages: &CareerParams::default(),
             };
             let mut shown = Vec::new();
             let mut show = |_: &mut RunningCompetition, menu: Shown| shown.push(menu);

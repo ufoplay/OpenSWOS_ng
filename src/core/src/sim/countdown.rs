@@ -352,8 +352,14 @@ mod tests {
         let mut order = [0; CAREER_LINE_UP];
         order[0] = 20;
         order[1] = 20;
-        let mut career =
-            MatchTeam::career(&[0; CAREER_RECORD_LEN], CareerLineUp { order, players: 2 });
+        let mut career = MatchTeam::career(
+            &[0; CAREER_RECORD_LEN],
+            CareerLineUp {
+                order,
+                players: 2,
+                form_modifiers: [0; CAREER_LINE_UP],
+            },
+        );
         career.set_cards_injuries(20, 0x60 | 0x10);
         let mut away = team(0);
         countdown(
@@ -367,8 +373,14 @@ mod tests {
         // A place naming no record: refused.
         let mut order = [0; CAREER_LINE_UP];
         order[0] = 0x80;
-        let mut career =
-            MatchTeam::career(&[0; CAREER_RECORD_LEN], CareerLineUp { order, players: 1 });
+        let mut career = MatchTeam::career(
+            &[0; CAREER_RECORD_LEN],
+            CareerLineUp {
+                order,
+                players: 1,
+                form_modifiers: [0; CAREER_LINE_UP],
+            },
+        );
         assert_eq!(
             countdown(
                 &mut Pair::Two([&mut career, &mut away]),
