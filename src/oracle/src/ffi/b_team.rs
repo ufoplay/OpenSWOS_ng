@@ -113,10 +113,16 @@ pub(super) fn read_calls() -> Vec<CallRaw> {
 /// The world's `bteams.json` in the data folder `folder` (upstream's `load` reads it there): its
 /// bytes, none removed.
 fn write_b_teams(folder: &Path, bytes: Option<&[u8]>) {
-    // SAFETY: the stub's string.
-    let tag = unsafe { std::ffi::CStr::from_ptr(career::World_Tag()) }
-        .to_string_lossy()
-        .into_owned();
+    // SAFETY: the stub's string, of the world `run` plays in, put back after.
+    let tag = unsafe {
+        let before = stubs::WORLD;
+        stubs::WORLD = stubs::WORLD_2627;
+        let tag = std::ffi::CStr::from_ptr(career::World_Tag());
+        stubs::WORLD = before;
+        tag
+    }
+    .to_string_lossy()
+    .into_owned();
     let path = folder
         .join("data_json/worlds")
         .join(tag)

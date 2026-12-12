@@ -272,9 +272,11 @@ fn prepare_update(ours: &mut Ours<'_, '_>, index: usize, own_league: bool) {
     ours.state.teams.parked.records = vec![[0; RECORD_LEN]; SELECTED_TEAMS].into();
     let scalars = &mut ours.state.scalars;
     scalars.current_season_showing = showing;
-    // A national team's coach (the session's flag a club's), his finals' season.
-    scalars.is_national_selector =
-        u16::from(NATIONAL.contains(&scalars.sel_team_number.to_be_bytes()[0]));
+    // A national team's coach, his finals' season: his players' form is left by his matches.
+    let national = NATIONAL.contains(&scalars.sel_team_number.to_be_bytes()[0]);
+    scalars.is_national_selector = u16::from(national);
+    ours.simulation.session.national_selector = national;
+    ours.preparation.session.national_selector = national;
     match index {
         // Last season's animations due: the update clears them.
         0 => {
