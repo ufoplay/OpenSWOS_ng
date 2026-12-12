@@ -170,6 +170,9 @@ fn above(challenger: (&Line, &[u8]), holder: (&Line, &[u8])) -> bool {
     until_nul(name) < until_nul(other_name)
 }
 
+/// The bytes of a standings row (`DIYTeamStats`): a place's entry offset is its row's times this.
+pub(crate) const ROW_BYTES: u16 = 18;
+
 #[cfg(test)]
 mod tests {
     use super::*;

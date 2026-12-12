@@ -23,30 +23,16 @@ use super::{
     BallError, calculate_next_ball_position, reset_both_team_spin_timers,
     update_ball_with_controlling_goalkeeper,
 };
-
-/// No picture (`-1`).
-const NO_PICTURE: i16 = -1;
-
-/// No direction: the ball not moving (`-1`).
-const NO_DIRECTION: i16 = -1;
+use crate::ball_physics::HELD_HEIGHT;
+use crate::directions::{NO_DIRECTION, nearest_eighth};
+use crate::pitch::{GOAL_MOUTH, MIDDLE_X, MIDDLE_Y};
+use crate::sprites::NO_PICTURE;
 
 /// The ball's shadow's picture (`SPR_BALL_SHADOW`).
 const SHADOW_PICTURE: i16 = 1069;
 
 /// The shift of the ball's speed to the frames its animation skips.
 const ANIMATION_SHIFT: u32 = 9;
-
-/// Half an eighth of a turn, which rounds a full direction to the nearest eighth.
-const HALF_EIGHTH: u16 = 16;
-
-/// The shift of a full direction to its eighth.
-const EIGHTH_SHIFT: u32 = 5;
-
-/// A full direction's byte.
-const FULL_TURN_MASK: u16 = 0xFF;
-
-/// A held ball's height, in the goalkeeper's hands.
-const HELD_HEIGHT: i16 = 5;
 
 /// A held ball's lift each frame below [`HELD_HEIGHT`] (16.16), and its drop above it.
 const HELD_LIFT: i32 = 0x0002_0004;
@@ -97,9 +83,6 @@ const LOW_CROSSBAR: i16 = 10;
 /// The ball's x, one less, of the goal and its posts.
 const GOAL_FRAME: std::ops::RangeInclusive<i16> = 296..=372;
 
-/// The ball's x, one less, of the goal's mouth between the posts.
-const GOAL_MOUTH: std::ops::RangeInclusive<i16> = 302..=366;
-
 /// The ball's destination's run past a crossbar it is deflected off.
 const BAR_DEFLECTION: i16 = 1000;
 
@@ -138,12 +121,6 @@ const STRONG_STEP: i32 = 0x5000;
 
 /// A pixel, 16.16: the ball nudged along the pitch off the crossbar.
 const ONE_PIXEL: i32 = 0x1_0000;
-
-/// The pitch's middle: x.
-const MIDDLE_X: i16 = 336;
-
-/// See [`MIDDLE_X`]: y.
-const MIDDLE_Y: i16 = 449;
 
 /// The ball's x within which it is in play.
 const IN_PLAY_X: std::ops::RangeInclusive<i16> = 81..=590;
@@ -629,7 +606,7 @@ pub fn update_ball(
     ball.direction = match delta.direction {
         Some(full) => {
             ball.full_direction = i16::from(full);
-            ((u16::from(full) + HALF_EIGHTH) & FULL_TURN_MASK).cast_signed() >> EIGHTH_SHIFT
+            nearest_eighth(u16::from(full))
         }
         None => NO_DIRECTION,
     };

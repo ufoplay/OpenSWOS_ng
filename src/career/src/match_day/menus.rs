@@ -10,6 +10,7 @@
 
 use super::{Day, MatchDayError};
 use crate::from_record::CareerLoads;
+use crate::gate::TWO_LEGS;
 use crate::state::CareerState;
 use openswos_common::code_enum;
 use openswos_competition::codes::Activity;
@@ -31,9 +32,6 @@ code_enum! {
         Results = -1,
     }
 }
-
-/// A round of two legs (`roundFormat` 2).
-const TWO_LEGS: u16 = 2;
 
 /// A cup's menu's match's arguments' copy (`_diyCupMenuArg0Copy`): its matches' view, its
 /// current match's, its last result's (`0xFFFF`).

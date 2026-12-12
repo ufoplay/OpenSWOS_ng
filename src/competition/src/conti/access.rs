@@ -10,6 +10,7 @@ use super::{
     CLUBS, CUPS, Conti, EDITION_YEAR_OFFSET, ENTRANTS, LEAGUE_PLACES, NO_ASSOCIATION, Slot, points,
     record, round_spec, rounds_of, team_word,
 };
+use crate::conti::{FILE_MASK, NO_WORD};
 
 /// The guests a season numbers at most (`GI[256]`).
 const GUEST_SLOTS: usize = 256;
@@ -17,12 +18,6 @@ const GUEST_SLOTS: usize = 256;
 /// An access place's association byte for a guest's place (`0xFE`): an association of that
 /// index is in the cup.
 const GUEST_ASSOCIATION: u8 = 0xFE;
-
-/// No team word (a holder's id).
-const NO_WORD: u16 = 0xFFFF;
-
-/// A team word's file's bits (its low byte).
-const FILE_MASK: u16 = 0xFF;
 
 /// A route's side for another cup's club (`0x80`).
 const OTHER_CUP: u8 = 0x80;

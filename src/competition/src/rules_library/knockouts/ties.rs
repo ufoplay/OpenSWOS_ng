@@ -7,9 +7,10 @@
 //! module).
 
 use super::play::{Club, place, tier};
-use crate::rules_library::codes::{TieHost, TieLegs, TieLevel};
+use crate::rules_library::codes::{SERIES_WINS, TieHost, TieLegs, TieLevel};
 use crate::rules_library::generator::below;
 use crate::rules_library::table::{Row, Tables};
+use crate::rules_library::{LEVEL_LEGS, LEVEL_SINGLE};
 use openswos_math::PERCENT;
 
 /// A club's strength's base, its place's share and its tier's toll.
@@ -32,16 +33,8 @@ const COIN: u32 = 2;
 /// Extra time and penalties: each side's strength counts twice in its own odds.
 const OWN_WEIGHT: u32 = 2;
 
-/// The odds in 100 of a single match level, and of two legs.
-const LEVEL_SINGLE: u32 = 22;
-/// See [`LEVEL_SINGLE`].
-const LEVEL_LEGS: u32 = 12;
-
 /// A series' games: best of three.
 const SERIES_GAMES: usize = 3;
-/// The wins that take a series.
-const SERIES_WINS: u8 = 2;
-
 /// The tie model over a league's tables.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Ties<'t> {

@@ -12,13 +12,11 @@ use thiserror::Error;
 
 use super::state::CareerState;
 use super::state_hooks::CareerPhaseHost;
+use openswos_competition::codes::CAREER_CLUB;
 use openswos_competition::conti::{Conti, EDITION_MARK};
 use openswos_competition::cup::ResultFlags;
 use openswos_competition::league_phase::PhaseContests;
 use openswos_sim::Squads;
-
-/// The career club's identity in a match (`&_careerTeam`).
-const CAREER_CLUB: i32 = -1;
 
 /// The league phase's final table's rows kept at most (`CUP_RECORD_TABLE`).
 pub const TABLE_ROWS: usize = 36;

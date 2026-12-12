@@ -26,6 +26,7 @@ use openswos_world_rules_resource::{Confederation, ContinentalCups};
 use openswos_competition::conti::{Conti, EDITION_MARK, Edition, Holders, LIST_ROOM, TOP_RECORDS};
 use openswos_sim::RECORD_LEN;
 
+pub(crate) use contests::TIE_SUBSTITUTES;
 pub use contests::{ContiContest, MainTemplates};
 pub use daily::SlotContest;
 pub use slot::{MainRecords, keep_leaving_line};

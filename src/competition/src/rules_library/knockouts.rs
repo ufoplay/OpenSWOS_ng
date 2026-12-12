@@ -46,12 +46,7 @@ use super::league::League;
 use super::moves::Move;
 use super::season::{KnockoutResult, KnockoutSeason, StageBank, season_check};
 use super::table::{CLUBS, RulesError, Tables};
-
-/// The bytes of a play-off's header, and of a round's.
-const HEADER: usize = 6;
-
-/// The bytes of a play-off's entrant.
-const ENTRANT: usize = 4;
+use crate::rules_library::layout::{BEST_LOSER, ENTRANT, GROUP, HEADER, LOW_BITS};
 
 /// The play-off entrants a spec holds at most (`GN`), its ties and its groups' placings too.
 const ENTRANTS: usize = 64;
@@ -62,14 +57,8 @@ const TITLES: usize = 3;
 /// A tie's clubs; a knockout round's member bytes are as many per tie.
 const PAIR: usize = 2;
 
-/// A round's legs' flag of a group (its meetings in the low bits).
-const GROUP: u8 = 0x80;
-
 /// A play-off's flag of the drawn pot.
 const DRAWN_POT: u8 = 8;
-
-/// The bits under a flag's high bit (a round's host, a group's meetings, a draw's count).
-const LOW_BITS: u8 = 0x7F;
 
 /// A play-off's flags: the better record hosts (`by_rec`); the next season's supercup, not
 /// played now (`PO_SUPER`).
@@ -77,9 +66,6 @@ const BY_RECORD: u8 = 2;
 /// See [`BY_RECORD`].
 const SUPERCUP: u8 = 4;
 
-/// A member code: the previous round's best placed loser (`BEST_LOSER`); below it an entrant;
-/// from the next a group's placing, then a tie's winner (a tie's loser past them).
-const BEST_LOSER: u8 = 0x3F;
 /// See [`BEST_LOSER`].
 const PLACINGS: u8 = 0x40;
 /// See [`BEST_LOSER`].

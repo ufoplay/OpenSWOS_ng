@@ -33,6 +33,15 @@ pub(crate) fn step(state: &mut u32) {
     *state = state.wrapping_mul(MULTIPLIER).wrapping_add(INCREMENT);
 }
 
+/// The seed's multiplier over the tables, over the entrants' team words.
+pub(crate) const SEED_MULTIPLIER: u32 = 31;
+
+/// The odds in 100 of a single match level.
+pub(crate) const LEVEL_SINGLE: u32 = 22;
+
+/// The odds in 100 of two legs level.
+pub(crate) const LEVEL_LEGS: u32 = 12;
+
 #[cfg(test)]
 mod tests {
     use super::*;

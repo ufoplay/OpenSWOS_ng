@@ -37,10 +37,10 @@ use openswos_world::{CompetitionRef, Source, TableContent, World};
 
 /// The Copa Libertadores' European slot's index (`_euroCupSlotIndex` 3: the European cups' 0
 /// to 2).
-const COPA_INDEX: u16 = 3;
+pub(crate) const COPA_INDEX: u16 = 3;
 
 /// The table's entry of its first cup, past the primary's and the division's mark.
-const FIRST_CUP: usize = 2;
+pub(crate) const FIRST_CUP: usize = 2;
 
 /// A competition of the season's table: the world's record of one, a career contest's copy, the
 /// primary's division's mark, the table's end, none.

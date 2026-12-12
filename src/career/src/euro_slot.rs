@@ -20,15 +20,13 @@ use super::slots::CareerSlot;
 use super::state::CareerState;
 use super::team_file::TeamFiles;
 use super::uefa_qualifying::TieStep;
+use crate::european_entries::TEAM_BYTES;
 use openswos_competition::cup::CupRecord;
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::slot_cup::BuiltCup;
 use openswos_competition::tournament::{TournamentRecord, TournamentState};
 use openswos_competition::uefa_access::CUPS;
 use openswos_world::{CupRef, TournamentRef};
-
-/// A team's bytes in a contest's list (`{file, ordinal}`).
-const TEAM_BYTES: usize = 2;
 
 /// A contest a world's component builds for the European cups' slot, none of the world's
 /// (upstream's records `UefaQual_SeasonTie`, `UefaQual_RestoreTie`, `Conti_SeasonTie` and

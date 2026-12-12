@@ -16,15 +16,12 @@ use openswos_career_save_resource::{
 use openswos_save_json_resource::SaveString;
 use openswos_team_resource::PLAYER_NAME_LEN;
 
+use super::rows::NAME_BUFFER;
 use crate::squads::{
     BTeamCall, BTeamCalls, Departed, DepartedPlayer, Name, Replacements, SquadsState, UsedSquad,
 };
 use crate::world_money::{FairPlay, MoneyState, PrizeState, Switch};
 use openswos_sim::{KeeperDraws, ModRules};
-
-/// The bytes upstream's loader reads a name into (`char nm[32]`, its NUL's included): a longer
-/// name is none.
-const NAME_BUFFER: usize = 32;
 
 /// The match rules a career keeps (upstream `WorldRules_CareerLoaded`'s bits: CPU RED CARDS,
 /// CPU INJURIES, GOALKEEPER INJURIES), its world's settings once loaded.

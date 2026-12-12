@@ -14,6 +14,7 @@ use crate::gate::saturating_add;
 use crate::params::{CareerParams, DIVISIONS};
 use crate::roster::WorldSquad;
 use crate::state::CareerState;
+use crate::trophies::GROUP_CONTEST;
 use crate::wages::update_wage;
 use openswos_competition::value::average_price;
 
@@ -49,9 +50,6 @@ const SPONSOR_STEP_BITS: u16 = 0xF;
 /// another confederation's tie (`_euroCupSlotIndex` 7, 9, 8); a world's qualifying ties' first
 /// (4: 4 to 6 a qualifying tie into the cup of index 0 to 2).
 const OTHER_CUPS: u16 = 7;
-
-/// See [`OTHER_CUPS`].
-const GROUP_CONTEST: u16 = 9;
 
 /// See [`OTHER_CUPS`].
 const CONTI_TIE: u16 = 8;

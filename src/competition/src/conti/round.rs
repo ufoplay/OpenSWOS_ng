@@ -14,6 +14,7 @@ use super::{
     CLUBS, Conti, LIST_ROOM, NO_CLUB, RULES_HALF_GOALS, SEGMENT_CLUBS, Segment, points, record,
     round_spec, rounds_of, weight,
 };
+use crate::conti::MONTHS;
 use crate::round_rules::{ONE_MATCH_EXTRA_TIME, TWO_LEGS_EXTRA_TIME, TWO_LEGS_PENALTIES};
 use crate::rules_library::below;
 
@@ -67,9 +68,6 @@ const POINTS_WEIGHT: i32 = 10_000;
 
 /// The group places routed at most (`R[12..15]`).
 const ROUTED_PLACES: usize = 4;
-
-/// The months of a year.
-const MONTHS: u8 = 12;
 
 /// August: the first month of a run, its last earlier one in the year after (`R[9] < 8`).
 const AUGUST: u8 = 8;

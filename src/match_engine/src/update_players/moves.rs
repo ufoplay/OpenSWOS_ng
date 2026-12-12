@@ -17,6 +17,8 @@ use super::super::tackle_foul::{
     set_player_downtime_after_tackle,
 };
 use super::{Frame, Label, PlayersError, played_by};
+use crate::ball_physics::SPIN_OFF;
+use crate::pitch::PITCH_Y;
 use crate::state::TackleState;
 
 /// The speed a player loses each frame on the ground (upstream `_kPlayerGroundConstant`), and
@@ -34,9 +36,6 @@ const WEAK: i16 = -1;
 
 /// The pitch's x within which a player slides on, and a header lands on.
 const PITCH_X: std::ops::RangeInclusive<i16> = 73..=598;
-
-/// The pitch's y between the goal lines.
-const PITCH_Y: std::ops::RangeInclusive<i16> = 129..=769;
 
 /// The x of a goal's mouth, where a slide past the line stops dead.
 const GOAL_MOUTH: std::ops::RangeInclusive<i16> = 275..=396;
@@ -64,9 +63,6 @@ const HIT_KICK_FRAMES: i16 = 25;
 
 /// The frames the opponents' ball is lost to a slide.
 const WON_BALL_FRAMES: i16 = 12;
-
-/// The spin timer off.
-const SPIN_OFF: i16 = -1;
 
 /// A standing header's slowing each frame.
 const HEADER_SLOWING: i16 = 16;

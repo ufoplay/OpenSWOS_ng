@@ -21,13 +21,13 @@ use super::stoppage::goal_minute;
 const MOST_GOALS: u16 = 99;
 
 /// A score's digit's base.
-const DIGIT_BASE: u16 = 10;
+pub(crate) const DIGIT_BASE: u16 = 10;
 
 /// The game's second team, as a goal's scoring team names it (else the first).
-const SECOND_TEAM: i16 = 2;
+pub(crate) const SECOND_TEAM: i16 = 2;
 
-/// The game's first team.
-const FIRST_TEAM: i16 = 1;
+/// The game's first team, as a goal's scoring team names it.
+pub(crate) const FIRST_TEAM: i16 = 1;
 
 /// A goal's type: a goal (`GT_NORMAL`).
 const NORMAL_GOAL: i16 = 0;
@@ -42,7 +42,7 @@ const OWN_GOAL: i16 = 2;
 const OWN_GOAL_KEY: i16 = 100;
 
 /// A team's scorers' slots and rows.
-const ROWS: usize = 8;
+pub(crate) const ROWS: usize = 8;
 
 /// The most goals a scorer's slot holds.
 const MOST_SCORER_GOALS: i16 = 10;

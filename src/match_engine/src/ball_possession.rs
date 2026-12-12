@@ -14,18 +14,11 @@ use super::records::TeamInfo;
 use super::sprites::SpriteId;
 use super::state::MatchState;
 use super::team_control::nearest;
-
-/// The directions a ball's destination table lists.
-pub const DIRECTIONS: usize = 8;
-
-/// A restart's x on the pitch's right half: past its middle.
-const PITCH_MIDDLE_X: i16 = 336;
+use crate::directions::{DIRECTIONS, EIGHTH_SHIFT};
+use crate::pitch::MIDDLE_X;
 
 /// A corner's y on the pitch's lower half: past its middle.
 const PITCH_MIDDLE_Y: i16 = 449;
-
-/// A direction's eighth of a turn as a full direction's units (`<< 5`: 256 a turn).
-const EIGHTH_SHIFT: u32 = 5;
 
 /// How far a full direction may stray from the one asked for, either way.
 const FACING_SLACK: u8 = 16;
@@ -180,7 +173,7 @@ impl BallDestTable {
 pub fn ball_dest_table(state: &MatchState) -> BallDestTable {
     let foul_x = state.flow.foul_xcoordinate.cast_signed();
     let foul_y = state.flow.foul_ycoordinate.cast_signed();
-    let right = foul_x > PITCH_MIDDLE_X;
+    let right = foul_x > MIDDLE_X;
     let restart = GameState::of_word(state.flow.game_state);
     if matches!(
         restart,

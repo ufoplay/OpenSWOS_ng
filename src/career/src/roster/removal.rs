@@ -19,7 +19,7 @@ use super::{
 };
 use crate::market::transfer_list::{self, TransferListError};
 use crate::market::{prune_offers, remove_player_from_offers};
-use crate::state::CareerState;
+use crate::state::{CareerState, NONE};
 use crate::tables::REPLACEMENT_ORDERS;
 use crate::trialist::generate_trialist;
 use crate::wages::{remove_wage, update_wage};
@@ -36,9 +36,6 @@ const NO_REPLACEMENT: u16 = 0x2719;
 
 /// A player not among the training match's (`TrainingMatch_RemoveSavedPlayerId`).
 const NOT_SAVED: u16 = 0x1231;
-
-/// None (a selected player's place, the training match's kept player's: `0xFFFF`).
-const NONE: u16 = u16::MAX;
 
 /// The line-up's end past its players (`0xFF`), the training match's (`0xAA`).
 const LINE_UP_END: u8 = 0xFF;

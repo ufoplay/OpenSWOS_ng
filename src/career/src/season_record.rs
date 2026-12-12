@@ -97,7 +97,7 @@ const WORD_BITS: u8 = 16;
 
 /// The European cups' slot indices of a world's qualifying ties (4 to 6: their cups' tiers, the
 /// index less four).
-const QUALIFYING_TIES: std::ops::RangeInclusive<u16> = 4..=6;
+pub(crate) const QUALIFYING_TIES: std::ops::RangeInclusive<u16> = 4..=6;
 
 /// The European cups' tiers a league phase's cups swap the trophies of (the Europa League's,
 /// the Conference League's).
@@ -148,7 +148,7 @@ const FOURTH_PLACE: i16 = 4;
 const STAGE_TEAMS: [(u16, i16); 3] = [(2, RUNNER_UP), (4, SEMI_FINAL), (8, QUARTER_FINAL)];
 
 /// A player's goals' columns (`goalStats[4]`).
-const GOAL_COLUMNS: usize = 4;
+pub(crate) const GOAL_COLUMNS: usize = 4;
 
 /// What a world's own components add to the season's trophies (upstream World 2026-27's
 /// src/world_supercup.c, world_playoff.c, league_phase.c, conti_season.c): World 1996-97's none.

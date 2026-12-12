@@ -393,6 +393,12 @@ impl SpriteId {
     }
 }
 
+/// No picture (`-1`).
+pub(crate) const NO_PICTURE: i16 = -1;
+
+/// The goalkeeper's ordinal (`playerOrdinal`).
+pub(crate) const GOALKEEPER_ORDINAL: i16 = 1;
+
 #[cfg(test)]
 mod tests {
     use super::*;

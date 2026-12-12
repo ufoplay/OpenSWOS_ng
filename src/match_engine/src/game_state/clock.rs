@@ -24,6 +24,7 @@ use super::super::sprites::SpriteId;
 use super::super::state::MatchState;
 use super::super::stoppage;
 use super::{bump_players_at_half_end, bump_players_at_half_start};
+use crate::pitch::MIDDLE_Y;
 
 /// The seconds of a minute.
 const MINUTE: u16 = 60;
@@ -67,9 +68,6 @@ const UNDER_WAY: u16 = 0xFFFF;
 
 /// The ball's y within which an attack keeps the last minute going: between the penalty areas.
 const BETWEEN_THE_BOXES: std::ops::RangeInclusive<i16> = 217..=681;
-
-/// The pitch's middle's y.
-const MIDDLE_Y: i16 = 449;
 
 /// The clock's pictures: one digit's, two digits', three digits' (`SPR_LITTLE_PLAYER_GENERIC`,
 /// `SPR_PREMIERE_DIVISION_WINNER`, `SPR_INVITATION_TOURNAMENT`).

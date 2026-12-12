@@ -15,12 +15,12 @@ pub mod split;
 use self::split::Split;
 use crate::codes::Activity;
 
-pub(super) use play::{CAREER_CLUB, keep_progress, place_row};
 pub use play::{
     Components, Fixture, LeagueResult, LeagueRules, Moves, PlayError, advance, advance_result,
     begin_fixture, begin_result, fixture, fixture_result, play_result, record_result, season_moves,
     sort_table, update_qualifiers,
 };
+pub(super) use play::{keep_progress, place_row};
 
 use crate::codes::Groups;
 use openswos_competitions_json_resource::{CompetitionType, Cup, League};
@@ -37,19 +37,17 @@ use super::start::{
 };
 use super::table::Line;
 use super::value::strength;
+use crate::table::ROW_BYTES;
 
 /// The bytes of a division in a league record (upstream `Division`: its clubs, promoted,
 /// promoted through play-offs, relegated, relegated through play-offs, its qualifier link).
 const DIVISION_BYTES: usize = 6;
 
 /// The places the reset lays out in order (`shuffleAndPad[64]`, `teamEntryOffsets[64]`).
-const PLACES: usize = 64;
+pub(crate) const PLACES: usize = 64;
 
 /// The fewest clubs of a round robin: a pair.
 const FEWEST_CLUBS: usize = 2;
-
-/// The bytes of a standings row: a place's entry offset counts in them.
-const ROW_BYTES: u16 = 18;
 
 /// The most match days whose months the image holds: from the months' table to its end.
 const MAX_MATCH_DAYS: usize = super::running::IMAGE_LEN - super::running::PHASE_MONTHS;

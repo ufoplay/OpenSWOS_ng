@@ -17,13 +17,14 @@ use super::finances::{WorldMoney, clamp_balance, clear_overdraft_if_recovered};
 use super::params::CareerParams;
 use super::state::{CareerState, CareerStateError};
 use super::tables::{VALUE_BASES, VALUE_INDICES};
+use openswos_competition::place::ROW_LEN;
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::tournament::TournamentState;
 use openswos_competition::value::{Prices, average_price};
 use openswos_sim::MatchTeam;
 
 /// A stage's or a round's legs when it plays two.
-const TWO_LEGS: u16 = 2;
+pub(crate) const TWO_LEGS: u16 = 2;
 
 /// Upstream's halt for an unknown competition's type word, its low byte or'ed in.
 const UNKNOWN_TYPE_HALT: u16 = 0x9200;
@@ -60,10 +61,6 @@ const MOST_FACTOR: u32 = 0xFFFF;
 
 /// The divisor and the multiplier of a team's gate base (`divu.w #768`, `mulu.w #1536`).
 const GATE_BASE: (u32, u32) = (768, 1536);
-
-/// A standings row's bytes, which the league's places by standing count in
-/// (`teamEntryOffsets`).
-const ROW_LEN: u32 = 18;
 
 /// A team in the match, home or away: the career club (`&_careerTeam`) or another's record.
 #[derive(Debug, Clone, Copy)]

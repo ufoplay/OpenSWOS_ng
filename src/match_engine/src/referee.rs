@@ -19,12 +19,13 @@ use super::sound::{Cue, DosEvent};
 use super::sprites::SpriteId;
 use super::state::{CardShown, MatchState, RefereeState};
 use super::tackle_foul::{CardError, send_player_away};
+use crate::directions::nearest_eighth;
+use crate::pitch::MIDDLE_X;
+use crate::player_anim::{BEFORE_FIRST_FRAME, HOLD, JUMP_FROM, RESTART};
+use crate::sprites::NO_PICTURE;
 
 /// A frame-index array's first word, where an animation starts.
 const FIRST_WORD: u16 = 0;
-
-/// A sprite's frame index and switch counter before its first frame.
-const BEFORE_FIRST_FRAME: i16 = -1;
 
 /// Why the referee's animation cannot be set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -100,9 +101,6 @@ const FROM_FOUL_Y: i16 = 5;
 /// The shift of a draw to the referee's sideways start (`>> 3`).
 const START_SHIFT: u32 = 3;
 
-/// The foul's x from which he starts on the other side (the pitch's middle, 336).
-const PITCH_MIDDLE_X: u16 = 336;
-
 /// The foul's y from which he comes from the top (the pitch's middle, 449).
 const PITCH_MIDDLE_Y: u16 = 449;
 
@@ -127,21 +125,6 @@ const EXIT_TOP: i16 = 129;
 /// His direction while he waits.
 const WAITING_DIRECTION: i16 = 6;
 
-/// A direction's half eighth, which rounds a direction of 256 to the nearest of 8 (`+ 16`).
-const HALF_EIGHTH: u16 = 16;
-
-/// The shift of a direction of 256 to one of 8.
-const EIGHTH_SHIFT: u32 = 5;
-
-/// A frame-index word: back to the first frame (`-999`).
-const RESTART: i16 = -999;
-
-/// Hold on the frame before (`-101`).
-const HOLD: i16 = -101;
-
-/// The words up to which a word is a jump by itself plus 100.
-const JUMP_FROM: i16 = -100;
-
 /// The shift of the booking's timer to its card table's step (`>> 3`).
 const CARD_STEP_SHIFT: u32 = 3;
 
@@ -162,9 +145,6 @@ const RED_CARD_PICTURE: i16 = 1177;
 
 /// How high over the booked player the card or number is drawn.
 const ABOVE_BOOKED: i16 = 20;
-
-/// No picture.
-const NO_PICTURE: i16 = -1;
 
 /// What shows over a yellow-carded player by the booking's step: 0 nothing, a number his shirt
 /// number, a negative number the end (`_yellowCardTable`).
@@ -201,7 +181,7 @@ pub fn activate_referee(state: &mut MatchState, rules: &MatchRules) -> Result<()
     let dest_x = foul_x.cast_signed().wrapping_add(FROM_FOUL_X);
     let dest_y = foul_y.cast_signed().wrapping_add(FROM_FOUL_Y);
     let mut aside = (rand(state, rules) >> START_SHIFT).cast_signed();
-    if foul_x >= PITCH_MIDDLE_X {
+    if foul_x >= MIDDLE_X.cast_unsigned() {
         aside = aside.wrapping_neg();
     }
     let camera_y = state.camera.camera_y.whole();
@@ -301,7 +281,7 @@ fn next_referee_frame(state: &mut MatchState) -> Result<(), RefereeError> {
 fn walk_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(), RefereeError> {
     let referee = &mut state.sprites[SpriteId::Referee];
     referee.speed = REFEREE_SPEED;
-    let before = referee.direction.cast_unsigned();
+    let before = referee.direction;
     let here = Point {
         x: referee.x.whole(),
         y: referee.y.whole(),
@@ -313,10 +293,8 @@ fn walk_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(), Ref
     let delta = calculate_delta(here, there, referee.speed, style.delta_scale());
     referee.delta_x = Fixed::from_raw(delta.x);
     referee.delta_y = Fixed::from_raw(delta.y);
-    let direction =
-        (delta.raw_direction().wrapping_add(HALF_EIGHTH) & u16::from(u8::MAX)) >> EIGHTH_SHIFT;
-    referee.direction = direction.cast_signed();
-    if direction != before {
+    referee.direction = nearest_eighth(delta.raw_direction());
+    if referee.direction != before {
         init_referee_animation_table(state, AnimTable::RefComing)?;
     }
     let referee = &mut state.sprites[SpriteId::Referee];

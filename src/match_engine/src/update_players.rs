@@ -43,12 +43,8 @@ use super::shot_chance::SHOT_CHANCE_WORDS;
 use super::sprites::SpriteId;
 use super::state::MatchState;
 use super::tackle_foul::TackleError;
-
-/// The ball's x within which it is in a penalty area.
-const BOX_X: std::ops::RangeInclusive<i16> = 193..=478;
-
-/// The ball's y between the goal lines.
-const PITCH_Y: std::ops::RangeInclusive<i16> = 129..=769;
+use crate::ball_physics::SPIN_OFF;
+use crate::pitch::{BOX_X, PITCH_Y};
 
 /// The ball's y up to which it is in the upper penalty area.
 const UPPER_BOX_END: i16 = 216;
@@ -292,9 +288,6 @@ const DIRECTIONS: i16 = 8;
 
 /// The frames the pass's kick timer runs after a pass or a kick.
 const KICK_FRAMES: i16 = 25;
-
-/// The spin timer off.
-const SPIN_OFF: i16 = -1;
 
 /// Whether `flags` allow a turn to `direction` (upstream `(1 << direction) & flags`). Faithful
 /// to the original: the shift's count is its 5 low bits, as the x86 build shifts.
@@ -631,6 +624,15 @@ fn after_the_players(
         state.flow.nobodys_ball_timer = NOBODYS_BALL_FRAMES;
     }
 }
+
+/// The frames the controls stay with him after he takes the ball.
+pub(crate) const SWITCH_FRAMES: i16 = 25;
+
+/// The tick's bits of a skill's chance, and their shift.
+pub(crate) const SKILL_TICK_BITS: u16 = 0xF0;
+
+/// See [`SKILL_TICK_BITS`].
+pub(crate) const SKILL_TICK_SHIFT: u32 = 4;
 
 #[cfg(test)]
 mod tests {

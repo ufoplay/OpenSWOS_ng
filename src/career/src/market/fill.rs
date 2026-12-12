@@ -26,10 +26,10 @@ const CUT_MASK: u16 = 0x1F;
 const PAST_MOST_MASK: u16 = 7;
 
 /// The players an update's change counts in, rounded up (`+ 15 >> 4`).
-const CHANGE_ROUND: u16 = 15;
+pub(crate) const CHANGE_ROUND: u16 = 15;
 
 /// See [`CHANGE_ROUND`].
-const CHANGE_SHIFT: u16 = 4;
+pub(crate) const CHANGE_SHIFT: u16 = 4;
 
 /// The career contest filled (`FillCareerTeamPlayers`): emptied; none for a national team's
 /// manager; two fifths of the selected teams' sixteens, less a draw's cut, at most 25 (less a

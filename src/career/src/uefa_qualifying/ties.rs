@@ -16,7 +16,9 @@
 use openswos_world_rules_resource::TieContest;
 
 use super::{SeasonTie, UefaQualifying, swapped};
+use crate::conti_season::TIE_SUBSTITUTES;
 use openswos_competition::round_rules::TWO_LEGS_EXTRA_TIME;
+use openswos_competition::slot_cup::NO_COUNTRY;
 use openswos_competition::slot_cup::{BuiltCup, SlotCup};
 use openswos_competition::uefa_access::{
     ALL_CUPS, CUPS, Cup, LEAGUE_PHASE_CLUBS, MARK, Resolution, Round,
@@ -36,12 +38,6 @@ const PLAY_OFF_WEEK: u8 = 0x3C;
 
 /// The weeks from a tie's first leg to its second (`endMonth = w + 2`).
 const SECOND_LEG_WEEKS: u8 = 2;
-
-/// A tie's substitutes and a win's points (`subsAndPointsForWin` 0x35).
-const TIE_SUBSTITUTES: u8 = 0x35;
-
-/// A tie of no country (`teamNumber` -1): no adjective before its name.
-const NO_COUNTRY: i8 = -1;
 
 /// The European cups' slot's index of the Champions League's tie, the other cups' after it
 /// (`4 + c`; the European cups' own 0 to 2, the Copa's 3).

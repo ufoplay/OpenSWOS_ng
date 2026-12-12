@@ -12,7 +12,9 @@ use super::{
     BEST_LOSER, BY_RECORD, DRAWN_POT, ENTRANT, ENTRANTS, GROUP, HEADER, LOW_BITS, PAIR, PLACINGS,
     SUPERCUP, WINNERS_OF,
 };
+use crate::rules_library::SEED_MULTIPLIER;
 use crate::rules_library::codes::{PlayOffKind, TieHost, TieLegs, TieLevel};
+use crate::rules_library::layout::MEMBER_INDEX;
 use crate::rules_library::moves::MOVES;
 use crate::rules_library::season::{
     KnockoutResult, LAST_TIES, LEADER, NO_CLUB, PLAYED_IN, ResultKind, WINNER, WINNERS,
@@ -36,15 +38,9 @@ const DRAW: u8 = 0x80;
 
 /// A member code past a group's placings and a tie's winners: a tie's loser.
 const LOSERS_OF: u8 = 0xC0;
-/// The bits of a member code's index.
-const MEMBER_INDEX: u8 = 0x3F;
-
 /// The loser's division of the reserve (`RESERVE`): out of every division.
 const RESERVE: u8 = 0xFE;
 
-/// The seed's multiplier over the tables and over a play-off's entrants, and how far a club's
-/// points are shifted in each.
-const SEED_MULTIPLIER: u32 = 31;
 /// See [`SEED_MULTIPLIER`].
 const POINTS_SHIFT: u32 = 9;
 /// See [`SEED_MULTIPLIER`].

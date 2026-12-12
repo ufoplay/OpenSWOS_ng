@@ -14,6 +14,8 @@ use super::portable::{Pointer, TeamSide};
 use super::sprites::SpriteId;
 use super::state::MatchState;
 use super::team_control::nearest;
+use crate::directions::{DOWN_THE_PITCH, EIGHTH, FULL_HALF_TURN, eighth_of, nearest_eighth};
+use crate::sprites::GOALKEEPER_ORDINAL;
 
 /// The ball's x left of which an attack aims right of the goal.
 const AIM_LEFT_OF: i16 = 300;
@@ -30,30 +32,15 @@ const TOP_ATTACKS: u16 = 2;
 /// The bottom team's directions up the pitch: right of the goal, at it, left of it.
 const UP_THE_PITCH: [i16; 3] = [1, 0, 7];
 
-/// The top team's directions down the pitch: as [`UP_THE_PITCH`].
-const DOWN_THE_PITCH: [i16; 3] = [3, 4, 5];
-
 /// The ball distance (squared) within which a computer player tackles.
 const TACKLE_DISTANCE: i32 = 200;
 
 /// The ball distance (squared) within which he shoots: 18² + 18².
 const SHOT_DISTANCE: i32 = 648;
 
-/// A direction's eighth of a turn as a full direction's units (`* 32`).
-const EIGHTH: i16 = 32;
-
 /// The turn, in full direction's units, within which a computer player does not tackle: an
 /// eighth either way.
 const TACKLE_SLACK: i8 = 32;
-
-/// A full direction's half turn.
-const HALF_TURN: u16 = 128;
-
-/// Half an eighth of a turn, which rounds a full direction to the nearest eighth.
-const HALF_EIGHTH: u16 = 16;
-
-/// The shift of a full direction to its eighth.
-const EIGHTH_SHIFT: u32 = 5;
 
 /// The heights (whole) at which a falling ball is shot.
 const FALLING_SHOT: std::ops::RangeInclusive<i16> = 12..=20;
@@ -63,9 +50,6 @@ const RISING_SHOT: std::ops::RangeInclusive<i16> = 8..=14;
 
 /// The frames the computer keeps attacking after a shot (`_aiCounter`).
 const ATTACK_FRAMES: u16 = 15;
-
-/// The goalkeeper's ordinal.
-const GOALKEEPER_ORDINAL: i16 = 1;
 
 /// Why the computer's play cannot be decided.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -190,9 +174,8 @@ pub fn decide_whether_to_trigger_fire(
     let full = sprite
         .full_direction
         .cast_unsigned()
-        .wrapping_add(HALF_TURN);
-    let eighth = |full: u16| (u16::from(full.to_le_bytes()[0]) >> EIGHTH_SHIFT).cast_signed();
-    let (reverse, rounded) = (eighth(full), eighth(full.wrapping_add(HALF_EIGHTH)));
+        .wrapping_add(FULL_HALF_TURN);
+    let (reverse, rounded) = (eighth_of(full), nearest_eighth(full));
     let held = state.teams.info_mut(team);
     held.fire_this_frame = 1;
     held.current_allowed_direction = reverse;

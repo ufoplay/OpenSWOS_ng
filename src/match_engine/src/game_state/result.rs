@@ -11,6 +11,8 @@ use super::super::rules::MatchRules;
 use super::super::sprites::SpriteId;
 use super::super::state::MatchState;
 use super::super::stoppage;
+use crate::goal_scored::{DIGIT_BASE, ROWS};
+use crate::team_set_up::LONG_BENCH_PLACES;
 
 /// The clock's picture at the match's start (`SPR_8_MINS`).
 const CLOCK_START: i16 = 214;
@@ -18,14 +20,8 @@ const CLOCK_START: i16 = 214;
 /// The game's first team's name's picture (`0xC1`), and the second's.
 const TEAM_NAME_PICTURES: (i16, i16) = (0xC1, 0xC2);
 
-/// A team's scorers' rows.
-const ROWS: usize = 8;
-
 /// The game's players a team's names' tables hold.
 const GAME_PLAYERS: usize = 16;
-
-/// A long bench's places past the game's 16, each team's.
-const LONG_BENCH_PLACES: usize = 10;
 
 /// The result's timer's starts and what each counts down from: half time's (the style's),
 /// a break's (the style's), the game's end's (29000).
@@ -42,9 +38,6 @@ const GAME_RESULT_LENGTH: i16 = 29_000;
 
 /// The statistics' timer after a half's or the game's result (`0x7D00`).
 const STATISTICS_AFTER: u16 = 0x7D00;
-
-/// A digit's base.
-const DIGIT_BASE: u16 = 10;
 
 /// The rows the scorers add above the panel's base, each: 7 pixels, the panel raised by them.
 const ROW_HEIGHT: i16 = 7;

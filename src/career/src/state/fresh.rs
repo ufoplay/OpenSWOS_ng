@@ -33,7 +33,7 @@ const SEASON_SQUADS: usize = 24;
 const SAVED_TACTICS: usize = 2;
 
 /// The competitions' slots' last matches' bytes (`_careerLastMatchIndexByCompetitionSlot[256]`).
-const LAST_MATCHES: usize = 256;
+pub(crate) const LAST_MATCHES: usize = 256;
 
 /// The teams' budget ranks' bytes (`_teamBudgetRankTable[128]`).
 const BUDGET_RANKS: usize = 128;

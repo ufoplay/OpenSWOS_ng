@@ -47,6 +47,8 @@ use super::state::{
 };
 use super::uefa_qualifying::UefaQualifying;
 use super::world_components::WorldSession;
+use crate::market::foreign::MARKET_PLAYER_AT;
+use crate::match_stats::{AGGREGATE_AT, GOALS_AT, PENALTIES_AT};
 use openswos_competition::league::split::SplitState;
 use openswos_competition::league_playoffs::season_end::SeasonEndState;
 use openswos_competition::rules_library::Knockouts;
@@ -82,15 +84,6 @@ const GAMES_AT: usize = 0x0A;
 
 /// See [`CACHE_LEN`].
 const GAME_LEN: usize = 12;
-
-/// See [`CACHE_LEN`].
-const GOALS_AT: usize = 6;
-
-/// See [`CACHE_LEN`].
-const AGGREGATE_AT: usize = 8;
-
-/// See [`CACHE_LEN`].
-const PENALTIES_AT: usize = 10;
 
 /// An entry's strides the walk takes (`KEYCACHE_STRIDE_MIN`, `KEYCACHE_STRIDE_MAX`).
 const STRIDES: std::ops::RangeInclusive<u16> = 10..=298;
@@ -194,9 +187,6 @@ const COACH_NAME: std::ops::Range<usize> = 36..36 + COACH_NAME_LEN;
 /// A player record's name as the save writes it (`playerName` at 3, its 22 characters: byte 25
 /// is the name's end or a look).
 const PLAYER_NAME: std::ops::Range<usize> = 3..3 + PLAYER_NAME_LEN - 1;
-
-/// A foreign market's record's player (past its 4 bytes' header).
-const MARKET_PLAYER_AT: usize = 4;
 
 /// A string's bytes past its first NUL zeroed, as the writer's string emitter leaves them
 /// (`jb_key_str`).

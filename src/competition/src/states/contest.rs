@@ -10,16 +10,11 @@ use openswos_world_rules_resource::StateCountry;
 
 use super::{ENTRIES, POOLS, StatesState, ours};
 use crate::running::TeamBytes;
-use crate::tournament::{ROUND_RULES, SEEDS, STAGES_BYTES, TournamentRecord};
-
-/// The bytes of a stage in a record: its teams, its groups, its teams a group.
-const STAGE_BYTES: usize = 3;
+use crate::slot_cup::SEEDS_KEPT;
+use crate::tournament::{ROUND_RULES, SEEDS, STAGE_BYTES, STAGES_BYTES, TournamentRecord};
 
 /// The stages of a contest its record writes at most (`k < 5`).
 const CONTEST_STAGES: usize = 5;
-
-/// A contest's seeds order its first stage (`seedReorderFlag` 1: a fixed list).
-const SEEDS_KEPT: i8 = 1;
 
 impl StatesState {
     /// The state whose contest holds the career club `career_team` among `states`' (`States_SlotContest`: its

@@ -7,22 +7,11 @@ use super::state::{ContestKind, PlayoffState};
 use crate::codes::TWO_LEGS;
 use crate::round_rules;
 use crate::rules_library::codes::{EntrantSource, PlayOffKind, TieHost, TieLevel};
+use crate::rules_library::layout::{ENTRANT, ENTRANTS_AT, HEADER, HOST_MASK, LEGS_AT, ROUNDS_AT};
 use openswos_world_rules_resource::GroupLeague;
-
-/// The bytes of a play-off's header, and of a round's.
-const HEADER: usize = 6;
-
-/// The bytes of an entrant.
-const ENTRANT: usize = 4;
 
 /// The bytes of a tie among a round's members.
 const PAIR: usize = 2;
-
-/// The header's byte of the play-off's entrants.
-const ENTRANTS_AT: usize = 1;
-
-/// The header's byte of its rounds.
-const ROUNDS_AT: usize = 2;
 
 /// An entrant's byte of its source, 0 by place.
 const SOURCE_AT: usize = 0;
@@ -32,9 +21,6 @@ const DIVISION_AT: usize = 1;
 
 /// An entrant's byte of its place, from 1.
 const PLACE_AT: usize = 2;
-
-/// A round's byte of its legs.
-const LEGS_AT: usize = 1;
 
 /// A round's byte of its host.
 const HOST_AT: usize = 2;
@@ -53,9 +39,6 @@ const PLACEMENT_ROUNDS: u8 = 2;
 
 /// Its first round's ties.
 const PLACEMENT_TIES: u8 = 2;
-
-/// The host's bits of a round's host byte (bit 7 another flag).
-const HOST_MASK: u8 = 0x7F;
 
 /// A contest's name's bytes at most (`s_tieName`, `s_pName`: 24 with the closing 0).
 pub const NAME_BYTES: usize = 23;

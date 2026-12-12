@@ -14,10 +14,8 @@ pub use b_team::{SideNames, build_b_team};
 pub use game::{TrainingPlayer, play_training_game};
 
 use super::state::{CareerState, CareerStateError};
+use crate::roster::STARTERS;
 use openswos_sim::CAREER_LINE_UP;
-
-/// The starters a line-up's change is checked by (`CheckIfTeamIsChanged`: places 0 to 10).
-const STARTERS: usize = 11;
 
 /// Why a training game's line-ups cannot be kept or given back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

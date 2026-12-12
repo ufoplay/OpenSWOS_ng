@@ -16,10 +16,7 @@ use super::super::rules::MatchRules;
 use super::super::sprites::SpriteId;
 use super::super::state::{MatchState, SORTED_SPRITES_LEN, SPRITE_ANIM_VISIBLE_LEN};
 use super::{DisplayError, HUD_LAYER_Z_MIN, sort_sprites, sprite_walked_off};
-
-/// The game camera's window a sprite is on the view within (x, pixels): the original's width,
-/// whatever the view's (both releases cull to a 336-wide buffer).
-const SCREEN_WIDTH: i16 = 336;
+use crate::rules::SCREEN_WIDTH;
 
 /// A queued sprite: it, its picture, its place on the view.
 type Queued = (SpriteId, i16, i16, i16);

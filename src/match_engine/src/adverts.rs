@@ -14,6 +14,8 @@ use super::random::rand;
 use super::rules::MatchRules;
 use super::sprites::SpriteId;
 use super::state::{BenchMenu, MatchState};
+use crate::highlight::SCREEN_WIDTH;
+use crate::sprites::NO_PICTURE;
 use openswos_rng::scaled_word;
 
 /// The advert sprites, in their order.
@@ -89,12 +91,6 @@ const FLAG_PICTURE: i16 = 1070;
 
 /// The frame count's shift and bits of the flag's frame.
 const FLAG_FRAME_BITS: u16 = 0x1F;
-
-/// The Amiga's view's width: a wider simulated draw shows the other corner's flag too.
-const SCREEN_WIDTH: i32 = 336;
-
-/// No picture.
-const NO_PICTURE: i16 = -1;
 
 /// The spinning S's frames (64 steps, two a picture), its first picture
 /// (`BIG_S_FRAME_00`).

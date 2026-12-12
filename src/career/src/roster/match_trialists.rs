@@ -33,7 +33,7 @@ const GOALKEEPER: u8 = 0;
 const OUTFIELD_DRAWS: u32 = 7;
 
 /// The starters (`11`; a training game's sides 22).
-const STARTERS: u16 = 11;
+pub(crate) const STARTERS: u16 = 11;
 
 /// The bench past the eleven a match lets keep one goalkeeper only (`baseCount - 11 <= 2`).
 const SHORT_BENCH: u16 = 2;

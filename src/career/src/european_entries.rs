@@ -22,15 +22,14 @@ use openswos_rng::{Rng, scaled};
 use super::europe::{CUPS, Qualification};
 use super::pool::{PoolError, patch_pooled};
 use super::state::CareerState;
+use crate::state::NONE;
 use openswos_competition::cup::{CupPlayError, winners_first};
+use openswos_competition::place::ROW_LEN;
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::uefa_access::{ALL_CUPS, Cup, HOLDER_LISTS};
 use openswos_competition::uefa_coef::Holders;
 use openswos_sim::RECORD_LEN;
 use openswos_world::TeamNumbering;
-
-/// None (a title holder's, a tertiary's: `0xFFFF`).
-pub const NONE: u16 = u16::MAX;
 
 /// An eligible country's place once taken (`0xFE`).
 const TAKEN: u8 = 0xFE;
@@ -73,7 +72,7 @@ const POOL_FULL: u16 = 0x3444;
 const SWAP_COUNT: u16 = 0x8997;
 
 /// A team's number's bytes in a list.
-const TEAM_BYTES: usize = 2;
+pub(crate) const TEAM_BYTES: usize = 2;
 
 /// The season end's European entrants: the qualified teams' records by place and their numbers
 /// (the cups' title holders the career's world's: `WorldState::title_holders`).
@@ -565,9 +564,6 @@ pub fn enter_own_holders(
 /// has fewer teams).
 const PRIMARY_PLACES: u16 = 9;
 
-/// A standings row's bytes: the league's order's offsets count in them (`divu #$12`).
-const ROW_BYTES: u32 = 18;
-
 /// The team number at a league's place `place` (from 0): its order's offset a row's (`divu
 /// #18`), the league's team of that row.
 fn place_team(competition: &RunningCompetition, place: usize) -> Result<u16, EntrantsError> {
@@ -575,7 +571,7 @@ fn place_team(competition: &RunningCompetition, place: usize) -> Result<u16, Ent
         return Err(EntrantsError::PastLeague);
     }
     let offset = competition.team_entry_offset(place);
-    let row = i32::from(offset.cast_signed()).cast_unsigned() / ROW_BYTES;
+    let row = i32::from(offset.cast_signed()).cast_unsigned() / ROW_LEN;
     let row = usize::try_from(row).map_err(|_| EntrantsError::PastLeague)?;
     if !RunningCompetition::has_league_team(row) {
         return Err(EntrantsError::PastLeague);

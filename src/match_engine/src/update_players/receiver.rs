@@ -17,13 +17,8 @@ use super::super::player_anim::set_player_animation_table;
 use super::super::portable::{Pointer, TeamSide};
 use super::super::sprites::SpriteId;
 use super::super::tackle_foul::player_begin_tackling;
-use super::{DIRECTIONS, Frame, Label, PlayersError, played_by, throw_in_state};
-
-/// The pitch's x and y within which a receiver waits for the pass.
-const PITCH_X: std::ops::RangeInclusive<i16> = 81..=590;
-
-/// See [`PITCH_X`].
-const PITCH_Y: std::ops::RangeInclusive<i16> = 129..=769;
+use super::{DIRECTIONS, Frame, Label, PlayersError, SWITCH_FRAMES, played_by, throw_in_state};
+use crate::pitch::{PITCH_X, PITCH_Y};
 
 /// The ball's speed from which a human's pass is met ahead, and from which a close receiver
 /// takes it.
@@ -90,9 +85,6 @@ const MEETING_OFFSETS: [(i16, i16); 32] = [
     (-414, -1000),
     (-199, -1000),
 ];
-
-/// The frames the controls stay with him after he takes the ball.
-const SWITCH_FRAMES: i16 = 25;
 
 /// The ball distance (squared) within which a team-mate has the ball (`teammate_has_ball`), and
 /// within which a receiver supports from where he is.

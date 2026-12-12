@@ -12,18 +12,7 @@ use super::super::ids::AnimTable;
 use super::super::player_anim::set_player_animation_table;
 use super::super::sprites::SpriteId;
 use super::{Frame, PlayersError};
-
-/// A half turn of the full direction.
-const HALF_TURN: u16 = 128;
-
-/// A full direction's byte.
-const FULL_TURN_MASK: u16 = 0xFF;
-
-/// Half an eighth of a turn, which rounds a full direction to the nearest eighth.
-const HALF_EIGHTH: u16 = 16;
-
-/// The shift of a full direction to its eighth.
-const EIGHTH_SHIFT: u32 = 5;
+use crate::directions::{FULL_HALF_TURN, FULL_TURN_MASK, nearest_eighth};
 
 /// The speed the full direction is measured at (its step unused).
 const MEASURING_SPEED: i16 = 256;
@@ -65,8 +54,7 @@ pub(super) fn finalize(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
         None => Some(back_to(sprite.full_direction)),
     };
     if let Some(facing) = facing {
-        sprite.direction =
-            (((facing + HALF_EIGHTH) & FULL_TURN_MASK) >> EIGHTH_SHIFT).cast_signed();
+        sprite.direction = nearest_eighth(facing);
     }
     let to_ball = frame.state.in_play()
         || frame.state.flow.game_state.cast_signed()
@@ -109,5 +97,5 @@ pub(super) fn finalize(frame: &mut Frame<'_>) -> Result<(), PlayersError> {
 
 /// The full direction `full` turned about: the way back.
 fn back_to(full: i16) -> u16 {
-    full.cast_unsigned().wrapping_add(HALF_TURN) & FULL_TURN_MASK
+    full.cast_unsigned().wrapping_add(FULL_HALF_TURN) & FULL_TURN_MASK
 }

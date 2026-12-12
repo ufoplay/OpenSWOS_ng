@@ -15,8 +15,9 @@ use openswos_career_params_json_resource::UnsignedKnob;
 use openswos_rng::{Rng, scaled};
 use openswos_team_resource::layout::player_at;
 
+use super::fill::{CHANGE_ROUND, CHANGE_SHIFT};
 use super::{ENTRY_LEN, List, MarketError, add, find, remove};
-use crate::contest::{PickError, price_range};
+use crate::contest::{DEARER, MOST_DRAWS, PickError, price_range};
 use crate::match_stats::Game;
 use crate::params::CareerParams;
 use crate::state::{CareerState, MARKET_PLAYER_LEN, POOL_RECORD_LEN, POOL_RECORDS};
@@ -28,13 +29,10 @@ const POOL_ORDINAL_AT: usize = 2;
 const POOL_PLAYER_AT: usize = 20;
 
 /// A foreign pool record's offsets: his place in his team, his player record.
-const MARKET_ORDINAL_AT: usize = 2;
+pub(crate) const MARKET_ORDINAL_AT: usize = 2;
 
 /// See [`MARKET_ORDINAL_AT`].
-const MARKET_PLAYER_AT: usize = 4;
-
-/// The steps past the club's dearest a pick may be priced (`addq.w #3`, in a byte).
-const DEARER: u8 = 3;
+pub(crate) const MARKET_PLAYER_AT: usize = 4;
 
 /// The checked draws a pick makes (`0xB4`) unless its first draw is a quarter's (`& 3` none: one
 /// unchecked).
@@ -51,15 +49,6 @@ const FILL_MOST: u16 = 15;
 
 /// See [`FILL_MOST`].
 const FILL_CUT_MASK: u16 = 7;
-
-/// The players an update's change counts in, rounded up (`+ 15 >> 4`).
-const CHANGE_ROUND: u16 = 15;
-
-/// See [`CHANGE_ROUND`].
-const CHANGE_SHIFT: u16 = 4;
-
-/// The draws a pick makes at most before it is refused (upstream's never end).
-const MOST_DRAWS: u32 = 1 << 20;
 
 /// Why the foreign market cannot change as upstream's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

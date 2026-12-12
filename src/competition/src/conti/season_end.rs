@@ -7,18 +7,13 @@ use openswos_world_rules_resource::ContinentalCups;
 
 use super::edition::ranking_points;
 use super::{CLUBS, Conti, Input, LEAGUE_PLACES, SeenClub, record};
+use crate::conti::{FILE_MASK, NO_WORD};
 use openswos_team_resource::{
     PLAYER_RECORD_LEN as PLAYER_LEN, PLAYERS_PER_TEAM as PLAYERS, TEAM_RECORD_LEN as RECORD_LEN,
 };
 
 /// The records of a country's top division the season end gives, its first (`9`).
 pub const TOP_RECORDS: usize = 9;
-
-/// No team word (`0xFFFF`).
-const NO_WORD: u16 = 0xFFFF;
-
-/// A team word's file's bits, its low byte (`& 0xFF`).
-const FILE_MASK: u16 = 0xFF;
 
 /// The seed's mix of the holders' season (`7919`, a prime).
 const SEASON_MIX: u32 = 7919;

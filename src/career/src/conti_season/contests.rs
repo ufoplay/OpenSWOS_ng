@@ -8,14 +8,12 @@ use super::{ContiSeason, FINAL_NAME, MAIN_INDEX, TIE_INDEX, swapped};
 use openswos_competition::conti::{game_month, game_round_byte, main_round};
 use openswos_competition::cup::CupRecord;
 use openswos_competition::running::TeamBytes;
+use openswos_competition::slot_cup::NO_COUNTRY;
 use openswos_competition::slot_cup::{BuiltCup, SlotCup};
 use openswos_competition::tournament::{SEEDS, STAGES_BYTES, TournamentRecord};
 
 /// A tie's substitutes and a win's points (`subsAndPointsForWin` 0x35).
-const TIE_SUBSTITUTES: u8 = 0x35;
-
-/// A tie of no country (`teamNumber` -1): no adjective before its name.
-const NO_COUNTRY: i8 = -1;
+pub(crate) const TIE_SUBSTITUTES: u8 = 0x35;
 
 /// The weeks from a tie's first leg to its last (`endMonth = begin + 2`).
 const TIE_WEEKS: u8 = 2;

@@ -27,16 +27,13 @@ use super::{JobOfferError, Queue, add_new, holds};
 use crate::board::BoardError;
 use crate::national::NationalTeam;
 use crate::params::CareerParams;
-use crate::state::CareerState;
+use crate::state::{CareerState, NONE};
 use crate::tables::{VALUE_BASES, VALUE_INDICES};
 use crate::team_file::{TeamFiles, TeamReader, load_team_file, team_pointer};
 use openswos_competition::place::PlaceError;
 use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_competition::value::average_price;
 use openswos_sim::{MatchTeam, RECORD_LEN};
-
-/// No offer accepted (`_teamNoOfferAccepted`'s `0xFFFF`), no national call (`_lastNationalityCall`).
-const NONE: u16 = u16::MAX;
 
 /// The season after which offers stop when the params say (`_careerSeasonsCompleted == 7`).
 const LAST_SEASONS: u16 = 7;

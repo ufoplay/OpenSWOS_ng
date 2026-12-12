@@ -19,7 +19,7 @@ use crate::rules_library::{
     ClubPlayOff, ContestEntrant, ContestTable, GroupShape, Row, RulesError, group_shape_of, spec_at,
 };
 use crate::running::TeamBytes;
-use crate::tournament::{SEEDS, TournamentRecord};
+use crate::tournament::{RECORD_STAGES, SEEDS, STAGE_BYTES, TournamentRecord};
 
 /// The fewest entrants of a contest of groups (`groups_playoff`'s `ne < 2`).
 const FEWEST_ENTRANTS: usize = 2;
@@ -29,13 +29,6 @@ const MOST_ENTRANTS: usize = 32;
 
 /// The calendar key past which the contest starts in the last week (`now < 254`).
 const LAST_START_KEY: u8 = 254;
-
-/// The bytes of a stage in a tournament's record (`Round`: its teams, groups, teams a group).
-const STAGE_BYTES: usize = 3;
-
-/// The stages a tournament's record states (`rounds[6]`): their bytes, the reserved byte
-/// after them apart.
-const RECORD_STAGES: usize = 6;
 
 /// The days a two-legged knockout stage takes; a single leg takes one.
 const TWO_LEG_DAYS: i32 = 2;

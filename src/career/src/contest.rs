@@ -24,10 +24,10 @@ use openswos_world::TeamNumbering;
 const PLAYER_MASK: u16 = 0xF;
 
 /// The steps past the club's dearest a pick may be priced (`addq.w #3`, in a byte).
-const DEARER: u8 = 3;
+pub(crate) const DEARER: u8 = 3;
 
 /// The draws a pick makes at most before it is refused (upstream's never end).
-const MOST_DRAWS: u32 = 1 << 20;
+pub(crate) const MOST_DRAWS: u32 = 1 << 20;
 
 /// Why the pick cannot be made as upstream's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

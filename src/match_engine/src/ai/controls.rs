@@ -17,37 +17,21 @@ use super::super::rules::MatchRules;
 use super::super::sprites::SpriteId;
 use super::super::state::MatchState;
 use super::{
-    AiError, EIGHTH, EIGHTH_SHIFT, decide_whether_to_trigger_fire,
-    find_closest_player_to_ball_facing, low_byte, set_direction_toward_opponents_goal,
+    AiError, decide_whether_to_trigger_fire, find_closest_player_to_ball_facing, low_byte,
+    set_direction_toward_opponents_goal,
 };
-
-/// The goals' centre's x: the pitch's middle.
-const GOAL_X: i16 = 336;
-
-/// The upper goal line's y, which the bottom team attacks.
-const TOP_GOAL_Y: i16 = 129;
-
-/// The lower goal line's y, which the top team attacks.
-const BOTTOM_GOAL_Y: i16 = 769;
+use crate::directions::{DIRECTION_MASK, EIGHTH, NO_DIRECTION, full_of, nearest_eighth};
+use crate::pitch::{BOTTOM_GOAL_Y, MIDDLE_X, TOP_GOAL_Y};
 
 /// The speed the goal's direction is measured at (`CalculateDeltaXAndY`'s; only the direction is
 /// read).
 const ANGLE_SPEED: i16 = 256;
-
-/// No direction allowed: the controls left alone.
-const NO_DIRECTION: i16 = -1;
-
-/// Half an eighth of a turn in a full direction's units, which rounds it to the nearest eighth.
-const HALF_EIGHTH: u8 = 16;
 
 /// Half a turn in a full direction's units.
 const HALF_TURN: u8 = 128;
 
 /// The bits of the draw that spin a ball being sent on, out of a shoot-out: one in two.
 const SPIN_ODDS: u16 = 1;
-
-/// The directions of a turn, a direction's mask.
-const DIRECTION_MASK: i16 = 7;
 
 /// Facing up the pitch.
 const UP: i16 = 0;
@@ -340,7 +324,7 @@ struct Aim {
 
 /// The eighth of a turn full direction `full` rounds to.
 fn eighth(full: u8) -> i16 {
-    i16::from(full.wrapping_add(HALF_EIGHTH) >> EIGHTH_SHIFT)
+    nearest_eighth(u16::from(full))
 }
 
 /// The turn from full direction `angle` to direction `facing`, in a full direction's units.
@@ -353,11 +337,6 @@ fn turn(facing: i16, angle: u8) -> i8 {
 /// The spin against turn `turn`: right when it is anticlockwise, else left.
 const fn spin_against(turn: i8) -> i16 {
     if turn < 0 { 1 } else { -1 }
-}
-
-/// A full direction of direction `facing` (the nearest player's search's).
-const fn full_of(facing: i16) -> u16 {
-    facing.cast_unsigned() << EIGHTH_SHIFT
 }
 
 /// The frame's controls of computer side `team` (upstream `AI_SetControlsDirection`): none
@@ -422,11 +401,11 @@ fn aim(state: &MatchState, style: &dyn GameStyle, team: TeamSide, player: Option
         y: ball.y.whole(),
     };
     let (dx, dy) = (
-        i32::from(at.x.wrapping_sub(GOAL_X)),
+        i32::from(at.x.wrapping_sub(MIDDLE_X)),
         i32::from(at.y.wrapping_sub(goal_y)),
     );
     let goal = Point {
-        x: GOAL_X,
+        x: MIDDLE_X,
         y: goal_y,
     };
     Aim {
@@ -481,7 +460,7 @@ fn out_of_play(
     match moment {
         Moment::Penalty => penalty_kick(state, aim, moment),
         Moment::KeepersBall => {
-            let toward_middle = if state.sprites[SpriteId::Ball].x.whole() <= GOAL_X {
+            let toward_middle = if state.sprites[SpriteId::Ball].x.whole() <= MIDDLE_X {
                 aim.facing == UP_RIGHT || aim.facing == DOWN_RIGHT
             } else {
                 aim.facing == DOWN_LEFT || aim.facing == UP_LEFT
@@ -1227,7 +1206,7 @@ mod tests {
     fn within_the_grace_a_free_kick_faces_the_goal() {
         let mut state = restart(GameState::FreeKickCenter, UP);
         state.flow.stoppage_timer_active = GRACE - 1;
-        state.sprites[SpriteId::Ball].x = Fixed::from_parts(GOAL_X, 0);
+        state.sprites[SpriteId::Ball].x = Fixed::from_parts(MIDDLE_X, 0);
         state.sprites[SpriteId::Ball].y = Fixed::from_parts(BOTTOM_GOAL_Y - 100, 0);
         assert_eq!(controls(&mut state, &drawn(1)), Ok(()));
         assert_eq!(state.teams.top_team_data.current_allowed_direction, DOWN);
@@ -1319,7 +1298,7 @@ mod tests {
         state.teams.top_team_data.pl_close_to_ball = 1;
         state.sprites[SpriteId::Team1Player9].direction = DOWN;
         state.sprites[SpriteId::Team1Player9].ball_distance = i32::MAX;
-        state.sprites[SpriteId::Ball].x = Fixed::from_parts(GOAL_X, 0);
+        state.sprites[SpriteId::Ball].x = Fixed::from_parts(MIDDLE_X, 0);
         state.sprites[SpriteId::Ball].y = Fixed::from_parts(BOTTOM_GOAL_Y - 50, 0);
         assert_eq!(controls(&mut state, &drawn(0)), Ok(()));
         let team = &state.teams.top_team_data;
@@ -1355,7 +1334,7 @@ mod tests {
             let mut state = playing();
             state.teams.top_team_data.pass_to_player = Pointer::To(SpriteId::Team1Player10);
             let man = &mut state.sprites[SpriteId::Team1Player9];
-            man.x = Fixed::from_parts(GOAL_X, 0);
+            man.x = Fixed::from_parts(MIDDLE_X, 0);
             man.y = Fixed::from_parts(TOP_DEEP_Y, 0);
             man.direction = DOWN;
             state.clock.current_game_tick = KEEP_TICKS;

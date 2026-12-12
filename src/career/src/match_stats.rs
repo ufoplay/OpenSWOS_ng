@@ -46,13 +46,13 @@ const FLAGS_AT: usize = 1;
 const FIXTURE_AT: [usize; 2] = [2, 4];
 
 /// See [`SLOT_LEN`].
-const GOALS_AT: usize = 6;
+pub(crate) const GOALS_AT: usize = 6;
 
 /// See [`SLOT_LEN`].
-const AGGREGATE_AT: usize = 8;
+pub(crate) const AGGREGATE_AT: usize = 8;
 
 /// See [`SLOT_LEN`].
-const PENALTIES_AT: usize = 10;
+pub(crate) const PENALTIES_AT: usize = 10;
 
 /// A team of a match as the statistics read it: its number, its controls (`teamControls`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

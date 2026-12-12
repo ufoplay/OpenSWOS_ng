@@ -11,18 +11,13 @@
 use super::league::League;
 use super::table::{CLUBS, DIVISIONS};
 use crate::rules_library::codes::{EntrantSource, PlayOffKind};
+use crate::rules_library::layout::{BEST_LOSER, ENTRANT, GROUP, HEADER, LOW_BITS, MEMBER_INDEX};
 
 /// A play-off's entrants at most (gplay.c `GN`).
 const ENTRANTS: usize = 64;
 
 /// A play-off's rounds at most.
 const ROUNDS: u8 = 16;
-
-/// The bytes of a play-off's header, and of a round's.
-const HEADER: usize = 6;
-
-/// The bytes of an entrant.
-const ENTRANT: usize = 4;
 
 /// The kinds of play-off (1 to 8).
 const KINDS: std::ops::RangeInclusive<u8> = 1..=8;
@@ -43,12 +38,6 @@ const FIRST_STAGE_TABLE: u8 = 4;
 /// The stage tables the bank holds (`SR_STAGE_TABLES`).
 const STAGE_TABLES: u8 = 4;
 
-/// The flag of a round played as a group.
-const GROUP: u8 = 0x80;
-
-/// The bits of a round's legs or meetings, its host, its pairing.
-const LOW_BITS: u8 = 0x7F;
-
 /// A group round's meetings at most.
 const MEETINGS: u8 = 8;
 
@@ -61,17 +50,11 @@ const HOSTS: u8 = 3;
 /// A round's level at most.
 const LEVELS: u8 = 5;
 
-/// A member naming the best loser of the rounds so far.
-const BEST_LOSER: u8 = 0x3F;
-
 /// The members naming an entrant (below), a group's placing (below the next), a tie's winner.
 const ENTRANT_MEMBERS: u8 = 0x40;
 
 /// See [`ENTRANT_MEMBERS`].
 const PLACING_MEMBERS: u8 = 0x80;
-
-/// The bits of a member's index.
-const MEMBER_INDEX: u8 = 0x3F;
 
 /// What a check found wrong (`SR_CHECK_*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

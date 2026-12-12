@@ -15,7 +15,7 @@ use super::{CLUBS, Calendar, CalendarError, Format, PhaseRow, Progress, draw, po
 use crate::league::split::SplitDays;
 use crate::running::RunningCompetition;
 use crate::states::ContestHost;
-use crate::table::{Line, Score, TableTeams};
+use crate::table::{Line, ROW_BYTES, Score, TableTeams};
 use crate::tournament::TournamentState;
 use crate::uefa_coef::{Associations, Coefficients};
 
@@ -24,9 +24,6 @@ const STAGE_GROUPS: u16 = 2;
 
 /// The clubs of each of its groups.
 const GROUP_CLUBS: u16 = 18;
-
-/// The bytes of a standings row (`DIYTeamStats`): a place's entry offset is its row's times this.
-const ROW_BYTES: u16 = 18;
 
 /// The seed's multiplier of the competition id (`field_2E * 7919u`).
 const SEED_COMPETITION: u32 = 7919;

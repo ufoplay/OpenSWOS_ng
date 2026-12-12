@@ -9,16 +9,12 @@ use openswos_hil_resource::{DosPlayerGame, PLAYER_GAME_LEN};
 use super::super::portable::TeamSide;
 use super::super::state::MatchState;
 use super::{BenchError, side};
+use crate::rules::GAME_PLACES;
+use crate::team_set_up::LONG_BENCH_PLACES;
 use openswos_sim::tables::LINE_UP_ORDERS;
 
 /// The places the places' table holds (`_ingameTeamPlayerOffsets[26]`: a long bench's too).
 const PLACES: u16 = 26;
-
-/// The game's places of a team, in its game record (`LB_GAME_PLACES`).
-const GAME_PLACES: u16 = 16;
-
-/// A long bench's places past the game's, each team's (`LB_EXTRA_PLACES`).
-const LONG_BENCH_PLACES: usize = 10;
 
 /// The name tables' entries of a team: the game's places (`_plOrdinalsTable`'s 16 a team).
 const NAME_ENTRIES: i32 = 16;
@@ -237,6 +233,18 @@ pub(super) fn bench_player(
     let game = side(state.bench.bench_team_game)?;
     Ok((player(state, game, place)?, place))
 }
+
+/// The eleven's places (a substitute's place is the bench's index plus 10).
+pub(crate) const ELEVEN: u16 = 11;
+
+/// The reserve goalkeeper's place (the bench's first).
+pub(crate) const RESERVE_KEEPER: u16 = 11;
+
+/// No player marked (`-1`).
+pub(crate) const NO_MARK: i16 = -1;
+
+/// The bench's size over which its first place is the goalkeeper's only (`> 127`).
+pub(crate) const KEEPER_FIRST_PLACE: u16 = 127;
 
 #[cfg(test)]
 mod tests {

@@ -24,6 +24,7 @@ mod season;
 use openswos_common::{TeamFileNumber, TeamId};
 
 use crate::team_numbering::TeamNumbering;
+use crate::uefa_access::CUPS;
 
 pub use season::{CloseError, Holders, QualifyingPoints};
 
@@ -35,9 +36,6 @@ pub const ASSOCIATIONS: usize = 256;
 
 /// The clubs the state keeps at most (`UEFA_COEF_CLUBS`).
 pub const CLUBS: usize = 1024;
-
-/// The league-phase cups: competition ids 0 to 2.
-pub const CUPS: usize = 3;
 
 /// A knockout round's clubs kept at most (`prev[3][16]`).
 pub const KNOCKOUT_CLUBS: usize = 16;

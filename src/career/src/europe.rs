@@ -13,10 +13,8 @@ use openswos_common::TeamFileNumber;
 use openswos_rng::Rng;
 
 use super::state::CareerState;
+use crate::state::NONE;
 use openswos_world::{TeamNumbering, World};
-
-/// No offer accepted (`_teamNoOfferAccepted`'s `0xFFFF`).
-const NONE: u16 = u16::MAX;
 
 /// A draw's shift (`lsr.w #8`).
 const DRAW_SHIFT: u32 = 8;

@@ -42,7 +42,7 @@ use openswos_sim::{MatchTeam, Squads};
 const PROCESSING: u16 = 0x3490;
 
 /// The matches a match day plays at most (upstream plays on forever): past them, refused.
-const MOST_MATCHES: usize = 100_000;
+pub(crate) const MOST_MATCHES: usize = 100_000;
 
 /// The slot of the calendar's current entry (`TeamSelectionKeyCache_GetCurrentListPtr`'s first
 /// byte).

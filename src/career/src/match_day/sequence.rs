@@ -37,10 +37,10 @@ const REMAINING_AT: usize = 6;
 
 /// The header's identity bytes a slot's menu copies from the tournament to its stage
 /// (`DIY_EditCompetitionSlot`'s bytes 2 to 0x31, its name's pointer among them).
-const IDENTITY: std::ops::RangeInclusive<usize> = 2..=0x31;
+pub(crate) const IDENTITY: std::ops::RangeInclusive<usize> = 2..=0x31;
 
 /// A finished stage's flag's low byte (`competitionFinished`'s, as upstream writes a byte).
-const FINISHED: u8 = 0xFF;
+pub(crate) const FINISHED: u8 = 0xFF;
 
 /// A career's menu (`_diyTournamentType`, `_diyCupMenuArg0`: 1).
 const CAREER_MENU: u16 = 1;

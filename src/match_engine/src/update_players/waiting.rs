@@ -16,10 +16,10 @@ use super::super::shot_chance::SHOT_CHANCE_WORDS;
 use super::super::sound::{DosEvent, dos_event, play_miss_goal_sample};
 use super::super::sprites::SpriteId;
 use super::super::tackle_foul::STATS_GOAL_ATTEMPTS;
-use super::{Frame, Label, PlayersError, played_by, shot_chance};
-
-/// The ball's height in a goalkeeper's hands.
-const HELD_HEIGHT: i16 = 5;
+use super::{
+    Frame, Label, PlayersError, SKILL_TICK_BITS, SKILL_TICK_SHIFT, played_by, shot_chance,
+};
+use crate::ball_physics::HELD_HEIGHT;
 
 /// A diving keeper's frames left within which he holds a ball he had kept, and within which he
 /// gets up in play.
@@ -77,12 +77,6 @@ const KEPT_SPEED: i16 = 1792;
 
 /// See [`KEPT_SPEED`].
 const PUSHED_SPEED: i16 = 1536;
-
-/// The tick's bits of a skill's chance, and their shift.
-const SKILL_TICK_BITS: u16 = 0xF0;
-
-/// See [`SKILL_TICK_BITS`].
-const SKILL_TICK_SHIFT: u32 = 4;
 
 /// The tick's bits of a beaten keeper's ball's x, and their shift, less its middle.
 const SPREAD_BITS: u16 = 0xF;

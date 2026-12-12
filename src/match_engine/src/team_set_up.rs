@@ -26,7 +26,7 @@ use openswos_sim::tables::LINE_UP_ORDERS;
 use openswos_sim::{MatchTeam, StatusRules, unavailable};
 
 /// The places a team's record holds (`LB_GAME_PLACES`).
-const PLACES: usize = 16;
+pub(crate) const PLACES: usize = 16;
 
 /// A long bench's places past the game's 16, each team's (`LB_EXTRA_PLACES`).
 pub const LONG_BENCH_PLACES: usize = 10;
@@ -49,19 +49,19 @@ const BLOND_FACE: u8 = 3;
 /// See [`BLOND_FACE`].
 const BLOND_SKIN: i8 = 2;
 
-/// No position: the player may not play (`0xFF`).
-const NO_POSITION: i8 = -1;
+/// No position: the player may not play, a place of no player (`0xFF`).
+pub(crate) const NO_POSITION: i8 = -1;
 
 /// The cards' bits in `cardsInjuries`: a league's or friendly's (bits 4-2: their shift and their
 /// bits shifted down, upstream's `0x1C`), a cup's or career's (bits 1-0); the injuries' (bits
 /// 7-5).
-const LEAGUE_CARDS_SHIFT: u32 = 2;
+pub(crate) const LEAGUE_CARDS_SHIFT: u32 = 2;
 
 /// See [`LEAGUE_CARDS_SHIFT`].
 const LEAGUE_CARDS: u8 = 0x07;
 
-/// See [`LEAGUE_CARDS_SHIFT`].
-const CUP_CARDS: u8 = 0x03;
+/// A cup's or career's cards in `cardsInjuries` (bits 1-0).
+pub(crate) const CUP_CARDS: u8 = 0x03;
 
 /// A cup's or career's suspension counted as two yellow cards.
 const SUSPENDED_CARDS: i8 = 2;

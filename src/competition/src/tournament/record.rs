@@ -10,10 +10,10 @@ use crate::running::TeamBytes;
 use crate::start::NIBBLE_SHIFT;
 
 /// The stages a record states (`rounds[6]`).
-const RECORD_STAGES: usize = 6;
+pub(crate) const RECORD_STAGES: usize = 6;
 
 /// The bytes of a stage in the record (`Round`: its teams, its groups, its teams a group).
-const STAGE_BYTES: usize = 3;
+pub const STAGE_BYTES: usize = 3;
 
 /// The stages' bytes, and the record's reserved byte after them (`rounds[6]`, `reserved`).
 pub const STAGES_BYTES: usize = RECORD_STAGES * STAGE_BYTES + 1;

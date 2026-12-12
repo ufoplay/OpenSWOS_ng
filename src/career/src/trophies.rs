@@ -12,7 +12,7 @@ use thiserror::Error;
 
 use super::gate::{GateError, gate_base};
 use super::state::CareerState;
-use openswos_competition::place::{PlaceError, Searched, Zones, find_team};
+use openswos_competition::place::{PlaceError, ROW_LEN, Searched, Zones, find_team};
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_competition::value::{Prices, average_price};
@@ -41,7 +41,7 @@ pub struct Played {
 const CONTI_SLOTS: [u16; 2] = [7, 8];
 
 /// The European cups' slot index of a world's group contest (a title, not a cup).
-const GROUP_CONTEST: u16 = 9;
+pub(crate) const GROUP_CONTEST: u16 = 9;
 
 /// The European cups' slot indices of a world's qualifying ties (4 to 6: their cups' tiers).
 const QUALIFYING_TIES: u16 = 4;
@@ -58,9 +58,6 @@ const NATIONAL_REVIEW: [i16; 5] = [5, 2, 0, -2, -5];
 
 /// The most a national team's manager's reputation is.
 const MOST_NATIONAL: i16 = 49;
-
-/// A standings row's bytes.
-const ROW_LEN: u32 = 18;
 
 /// What the lead over the national teams, in percent, is divided by: a half of it.
 const RANK_DIVISOR: i32 = 200;

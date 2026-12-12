@@ -15,6 +15,7 @@ use crate::codes::TWO_LEGS;
 use crate::round_rules;
 use crate::rules_library::ContestDraw;
 use crate::rules_library::codes::{TieHost, TieLevel};
+use crate::rules_library::layout::{HEADER, HOST_MASK, LEGS_AT};
 
 /// The game rounds a contest has at most (`K_GAMES`).
 pub const GAMES: usize = 12;
@@ -22,20 +23,11 @@ pub const GAMES: usize = 12;
 /// A round's real ties at most that the contest plays (`2 * 16` members).
 const ROUND_TIES: u8 = 16;
 
-/// The bytes of a round's header.
-const HEADER: usize = 6;
-
-/// A round's byte of its legs.
-const LEGS_AT: usize = 1;
-
 /// A best of three.
 pub(super) const SERIES: u8 = 3;
 
 /// A group round's legs' bit (played at the season end, not here).
 pub(super) const GROUP_ROUND: u8 = 0x80;
-
-/// The host's bits of a round's host byte.
-const HOST_MASK: u8 = 0x7F;
 
 /// The better placed hosts every game (no neutral grounds).
 const HOST_NEUTRAL: u8 = 3;

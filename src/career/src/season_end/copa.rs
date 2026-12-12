@@ -14,7 +14,7 @@ use openswos_rng::Rng;
 use super::country::{Advancing, SeasonEndError, load_own};
 use super::menus::edit_slot;
 use crate::auto_advance::{Running, Show};
-use crate::european_entries::{Entrants, append_to_pool};
+use crate::european_entries::{Entrants, TEAM_BYTES, append_to_pool};
 use crate::from_record::{CareerLoads, FromRecord, RecordPlay, RecordStart};
 use crate::match_stats::Game;
 use crate::selection::Spec;
@@ -25,9 +25,6 @@ use openswos_competition::start::Pitch;
 use openswos_competition::tournament::TournamentState;
 use openswos_world::WorldTournament;
 use openswos_world::{CompetitionRef, Source, World};
-
-/// A team's number's bytes in a list.
-const TEAM_BYTES: usize = 2;
 
 /// The primary grid's places a country sends: its champion, its runner-up.
 const SENT: usize = 2;

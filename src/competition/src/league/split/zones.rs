@@ -9,8 +9,9 @@
 
 use super::play::{active, day_of, stage_of};
 use super::{Split, SplitState};
-use crate::league::play::{PlayError, ROW_BYTES};
+use crate::league::play::PlayError;
 use crate::running::{RunningCompetition, TeamBytes};
+use crate::table::ROW_BYTES;
 
 /// A club's place in its zone, as the last zone place found left it (upstream `s_zone`): its
 /// place in its zone (from 0), and that place scaled to the league.

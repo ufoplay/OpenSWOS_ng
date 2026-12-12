@@ -21,15 +21,13 @@ use super::params::CareerParams;
 use super::state::{CareerState, CareerStateError, SeasonTotals};
 use super::tables::{VALUE_BASES, VALUE_INDICES};
 use super::wages::WageError;
+use crate::gate::TWO_LEGS;
 use openswos_competition::league::split::Split;
 use openswos_competition::place::{PlaceError, Searched, Zones, dearer_teams, find_team};
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_competition::tournament::TournamentState;
 use openswos_competition::value::{Prices, average_price};
-
-/// A round's or a stage's legs when it plays two.
-const TWO_LEGS: u16 = 2;
 
 /// See [`THOUSAND`].
 const RUNNING_COSTS: (u32, u32, u32) = (207, 6144, 96);

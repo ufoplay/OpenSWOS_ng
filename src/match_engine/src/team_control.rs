@@ -12,9 +12,7 @@ use super::portable::{Pointer, TeamSide};
 use super::records::TeamInfo;
 use super::sprites::SpriteId;
 use super::state::MatchState;
-
-/// The goalkeeper's ordinal.
-const GOALKEEPER_ORDINAL: i16 = 1;
+use crate::sprites::GOALKEEPER_ORDINAL;
 
 /// Why a team's players cannot be scanned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

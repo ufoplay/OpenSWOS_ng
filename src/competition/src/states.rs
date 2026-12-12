@@ -47,10 +47,10 @@ pub const ENTRIES: usize = 16;
 pub const RANKING_BYTES: usize = 4 + 2 * CLUBS;
 
 /// A team word's ordinal past its file's (or country's) byte.
-const ORDINAL_SHIFT: u32 = 8;
+pub(crate) const ORDINAL_SHIFT: u32 = 8;
 
 /// A team word's file bits.
-const WORD_FILE: u16 = 0xFF;
+pub(crate) const WORD_FILE: u16 = 0xFF;
 
 /// The state pools' state (upstream `StatePoolState`, `RI_STATE`): each file's start, each
 /// pool's queue's length and its contest's overrides, the queues one after another, the slots'

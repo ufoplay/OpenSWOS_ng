@@ -28,13 +28,11 @@ use super::bench::place_player;
 use super::portable::TeamSide;
 use super::rules::{BenchPlaces, MatchRules};
 use super::state::MatchState;
+use crate::team_set_up::{CUP_CARDS, LEAGUE_CARDS_SHIFT, PLACES};
 use openswos_sim::{
     ComputerStatuses, GameType, KeeperDraws, KeeperRoll, MatchTeam, ModRules, Pair, SimError,
     SimRules, StatusRules, countdown, keeper_injury,
 };
-
-/// The places a team's record holds (`LB_GAME_PLACES`).
-const PLACES: usize = 16;
 
 /// A long bench's places past the 16 at most, each team's (`LB_EXTRA_PLACES`).
 const LONG_BENCH_PLACES: u16 = 10;
@@ -49,9 +47,6 @@ const CARDS_AND_INJURIES: u8 = 0x1F;
 /// 4-2, upstream's `0x1C`).
 const LEAGUE_CARD_BITS: u8 = 0x07;
 
-/// See [`LEAGUE_CARD_BITS`].
-const LEAGUE_CARDS_SHIFT: u32 = 2;
-
 /// See [`LEAGUE_CARD_BITS`]: the cards' bits in place.
 const LEAGUE_CARDS: u8 = LEAGUE_CARD_BITS << LEAGUE_CARDS_SHIFT;
 
@@ -60,9 +55,6 @@ const LONE_YELLOW: u8 = 0x04;
 
 /// Two yellow cards (their bits), which the cards not drawn become.
 const TWO_YELLOWS: u8 = 0x08;
-
-/// A cup's or career's cards in `cardsInjuries` (bits 1-0).
-const CUP_CARDS: u8 = 0x03;
 
 /// How the match ended and what its teams keep.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

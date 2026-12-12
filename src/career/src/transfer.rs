@@ -36,10 +36,8 @@ use super::team_file::{
 };
 use super::trialist::{TrialistError, convert_other_to_trialist};
 use super::wages::{WageError, update_wage};
+use crate::state::NONE;
 use openswos_sim::{MatchTeam, PLAYER_LEN, PLAYERS, RECORD_LEN};
-
-/// None (a selected player's place: `0xFFFF`).
-const NONE: u16 = u16::MAX;
 
 /// The bench's places, numbered past the starters (`SetBenchPlayersNumbers`: 11 to 15).
 const BENCH: std::ops::Range<u16> = 11..16;

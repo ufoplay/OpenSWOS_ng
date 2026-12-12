@@ -32,13 +32,11 @@ use super::slots::CareerSlot;
 use super::state::{CareerState, CareerStateError};
 use super::team_file::{TeamFiles, TeamReader};
 use super::trophies::{Played, TrophyError, update_modifiers, update_reputation};
+use crate::state::NONE;
 use crate::state_hooks::with_split;
 use openswos_competition::place::{PlaceError, Zones};
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::tournament::TournamentState;
-
-/// No club (`_selTeamNumber` `0xFFFF`).
-const NONE: u16 = u16::MAX;
 
 /// The job offers' waves of the params' (`job_offer_waves`): the original's one or two a match
 /// (any but this).

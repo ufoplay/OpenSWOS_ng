@@ -19,14 +19,12 @@ use super::national_season::{
 };
 use super::new_season::{CYCLES, KIND_SEASONS, NationalTables};
 use super::state::CupPick;
+use crate::state::NO_TEAM;
 use openswos_competition::running::RunningCompetition;
 use openswos_world::{CompetitionRef, World};
 
 /// A national team's clubs' file of none (`teamFileId` 0xFF).
 const NO_CLUB_FILE: u8 = 0xFF;
-
-/// A cycle's World Cup's qualifying team of none (upstream's -1).
-const NO_TEAM: u16 = u16::MAX;
 
 /// The regions' first file: the season kinds are by region from it (upstream
 /// `_careerTeamFlagsByRegionTable`, indexed by the file less 0x50).

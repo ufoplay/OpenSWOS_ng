@@ -13,13 +13,15 @@ use super::portable::{Pointer, TeamSide};
 use super::records::TeamInfo;
 use super::sprites::SpriteId;
 use super::state::MatchState;
+use crate::directions::{DIRECTION_MASK, DIRECTIONS, HALF_TURN};
+use crate::pitch::MIDDLE_X;
 
 mod update;
 
 pub use update::*;
 
 /// A team's spin timer off (`0xFFFF`).
-const SPIN_OFF: i16 = -1;
+pub(crate) const SPIN_OFF: i16 = -1;
 
 /// A team's game record's players.
 const RECORD_PLAYERS: usize = 16;
@@ -47,15 +49,6 @@ const PLAYER_AT_BALL: [(i16, i16); DIRECTIONS] = [
     (1, 0),
     (1, 1),
 ];
-
-/// The directions a sprite faces.
-const DIRECTIONS: usize = 8;
-
-/// The direction bits a turn is measured in (`& 7`).
-const DIRECTION_MASK: i16 = 7;
-
-/// A turn of half the compass: no spin, no lift.
-const HALF_TURN: i16 = 4;
 
 /// The turns that lift a kick or lengthen a pass: a quarter, either way.
 const QUARTER_TURNS: [i16; 2] = [2, 6];
@@ -113,9 +106,6 @@ const QUARTER: u32 = 2;
 
 /// The shift of a speed's eighth.
 const EIGHTH: u32 = 3;
-
-/// A throw-in on the pitch's left half: the ball's x below it (the pitch's middle).
-const PITCH_MIDDLE_X: u16 = 336;
 
 /// How far a throw-in's taker stands from the ball, sideways.
 const THROW_IN_OFFSET: i16 = 3;
@@ -299,7 +289,7 @@ pub fn update_player_with_ball(state: &mut MatchState, player: SpriteId) -> Resu
 pub fn set_throw_in_player_destination(state: &mut MatchState, player: SpriteId) {
     let ball = &state.sprites[SpriteId::Ball];
     let (ball_x, ball_y) = (ball.x.whole(), ball.y.whole());
-    let x = if ball_x.cast_unsigned() < PITCH_MIDDLE_X {
+    let x = if ball_x.cast_unsigned() < MIDDLE_X.cast_unsigned() {
         ball_x.wrapping_sub(THROW_IN_OFFSET)
     } else {
         ball_x.wrapping_add(THROW_IN_OFFSET)
@@ -773,6 +763,9 @@ pub fn apply_ball_after_touch(state: &mut MatchState, team: TeamSide) -> Result<
     };
     Ok(())
 }
+
+/// A held ball's height, in the goalkeeper's hands.
+pub(crate) const HELD_HEIGHT: i16 = 5;
 
 #[cfg(test)]
 mod tests {

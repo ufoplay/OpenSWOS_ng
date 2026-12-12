@@ -454,8 +454,8 @@ fn record(input: &Input, club: u16) -> SeenClub {
     input.clubs.get(index).copied().unwrap_or_default()
 }
 
-/// A club's strength's scale to its match weight (`str / 16`).
-const STRENGTH_SCALE: u32 = 16;
+/// A club's strength's scale to its match weight, to an entrant's (`str / 16`).
+pub(crate) const STRENGTH_SCALE: u32 = 16;
 
 /// A club's scaled strength's cap (`sq`'s 4000).
 const STRENGTH_CAP: u32 = 4000;
@@ -494,6 +494,15 @@ fn round_spec(cups: &ContinentalCups, cup: usize, round: usize) -> &ContinentalR
 
 #[cfg(any(test, feature = "testing"))]
 pub mod fixture;
+
+/// A team word's file's bits (its low byte).
+pub(crate) const FILE_MASK: u16 = 0xFF;
+
+/// No team word (a holder's id, `0xFFFF`).
+pub(crate) const NO_WORD: u16 = 0xFFFF;
+
+/// The months of a year.
+pub(crate) const MONTHS: u8 = 12;
 
 #[cfg(test)]
 mod tests {

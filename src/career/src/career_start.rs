@@ -24,11 +24,9 @@ use super::pool::{PoolError, add_pool_player};
 use super::roster::WorldSquad;
 use super::state::{CareerState, CareerStateError};
 use super::team_file::{TeamFileError, TeamFiles, TeamReader, load_team_file_as_is, team_pointer};
+use crate::state::NONE;
 use openswos_sim::user_tactics::{ShortTactics, USER_TACTICS, user_tactics};
 use openswos_sim::{MatchTeam, PLAYER_LEN, RECORD_LEN};
-
-/// No team (`0xFFFF`): no club, no menus' team, no offer accepted, a new club.
-const NONE: u16 = u16::MAX;
 
 /// A game's first season's year (`_seasonPlaying` 96).
 pub(crate) const FIRST_YEAR: u8 = 96;

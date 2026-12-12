@@ -23,6 +23,7 @@ use super::job_offers::{JobOfferError, Queue, accept, fill_names, listed, remove
 use super::params::CareerParams;
 use super::state::CareerState;
 use super::team_file::{TeamFiles, TeamReader, peek_file, peek_in, team_pointer};
+use crate::state::NO_OFFER;
 use openswos_competition::results::Played;
 use openswos_competition::running::RunningCompetition;
 use openswos_played::selector::{MatchAsked, MatchPlayer};
@@ -30,9 +31,6 @@ use openswos_rng::{Generator, Rng};
 use openswos_sim::Squads;
 use openswos_sim::{MatchTeam, PLAYERS};
 use openswos_world::{TableContent, World};
-
-/// No offer accepted (`_teamNoOfferAccepted` `0xFFFF`).
-const NO_OFFER: u16 = u16::MAX;
 
 /// A national squad's places (`_careerNumPlayers < 20`).
 const SQUAD: u16 = 20;

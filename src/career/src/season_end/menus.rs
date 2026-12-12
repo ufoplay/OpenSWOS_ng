@@ -6,6 +6,7 @@
 use super::country::{Advancing, SeasonEndError};
 use crate::auto_advance::Shown;
 use crate::from_record::{CareerLoads, Held};
+use crate::match_day::{FINISHED, IDENTITY};
 use crate::state::CareerState;
 use crate::state_hooks::StateHooks;
 use crate::team_file::TeamFiles;
@@ -14,13 +15,6 @@ use openswos_competition::cup::next_round;
 use openswos_competition::league::{LeagueRules, sort_table};
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::tournament::TournamentState;
-
-/// The header's identity bytes a slot's menu copies from the tournament to its stage
-/// (`DIY_EditCompetitionSlot`'s bytes 2 to 0x31, its name's pointer among them).
-const IDENTITY: std::ops::RangeInclusive<usize> = 2..=0x31;
-
-/// A finished stage's flag's low byte (`competitionFinished`'s, as upstream writes a byte).
-const FINISHED: u8 = 0xFF;
 
 /// The league's table's menu shown, view only (`ShowDiyLeaguesTournamentMenu(1, 1, 0)`): its
 /// table sorted first, as the menu sorts it.

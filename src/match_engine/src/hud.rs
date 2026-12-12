@@ -14,6 +14,7 @@ use super::portable::{Pointer, TeamSide};
 use super::rules::MatchRules;
 use super::sprites::SpriteId;
 use super::state::MatchState;
+use crate::sprites::NO_PICTURE;
 use openswos_hil_resource::TeamGame;
 
 /// The match's first shirt number sprite, less 1: numbers 1 to 16 are the game's own
@@ -28,9 +29,6 @@ const FIRST_MADE_SPRITE: i16 = 1310;
 
 /// The highest shirt number with a sprite.
 const LAST_NUMBER: i8 = 99;
-
-/// No picture (`-1`).
-const NO_PICTURE: i16 = -1;
 
 /// The player mark's picture.
 const MARK_PICTURE: i16 = 0x442;

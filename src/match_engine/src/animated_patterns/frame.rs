@@ -15,6 +15,7 @@ use super::super::random::rand;
 use super::super::rules::MatchRules;
 use super::super::state::{MatchState, PITCH_DAT_BUFFER_TOP_FANS_LEN, ReplayState};
 use super::{LAST_FAN_TILE, NO_PATTERN};
+use crate::highlight::SCREEN_WIDTH;
 use openswos_rng::scaled_word;
 
 /// The crowd's moods (`_animPatternsState`): none, out of play, the greatest cheers, the middle
@@ -120,9 +121,6 @@ const TOP_FANS_FIRST: i16 = 42;
 
 /// See [`TOP_FANS_FIRST`].
 const BOTTOM_FANS_FIRST: i16 = 2142;
-
-/// The Amiga's view's width: a wider simulated draw mirrors the stands' right half.
-const SCREEN_WIDTH: i32 = 336;
 
 /// Why the crowd's frame cannot be run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

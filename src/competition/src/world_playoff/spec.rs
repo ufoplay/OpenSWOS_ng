@@ -3,20 +3,10 @@
 //! (`LeaguePlayoffs_SpecAt`); past them none (upstream reads on: a checked spec never ends
 //! early).
 
-/// The bytes of a play-off's header, and of a round's.
-const HEADER: usize = 6;
-
-/// The bytes of an entrant.
-const ENTRANT: usize = 4;
+use crate::rules_library::layout::{ENTRANT, ENTRANTS_AT, HEADER, ROUNDS_AT};
 
 /// The bytes of a tie among a round's members.
 const PAIR: usize = 2;
-
-/// The header's byte of the play-off's entrants.
-const ENTRANTS_AT: usize = 1;
-
-/// The header's byte of its rounds.
-const ROUNDS_AT: usize = 2;
 
 /// The play-off's rounds (`s[2]`), none past its bytes.
 #[must_use]

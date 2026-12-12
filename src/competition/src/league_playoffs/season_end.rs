@@ -25,15 +25,7 @@ use super::super::running::RunningCompetition;
 use super::super::table::TableTeams;
 use super::super::team_pool::{POOL_SLOTS, Refresh, TeamPools};
 use super::{PlayoffRules, StageBanks};
-
-/// A play-off's entrants' count, its kind's byte past it.
-const ENTRANTS_AT: usize = 1;
-
-/// The bytes of a play-off's header.
-const HEADER: usize = 6;
-
-/// The bytes of a play-off's entrant: its kind, its division, two more.
-const ENTRANT: usize = 4;
+use crate::rules_library::layout::{ENTRANT, ENTRANTS_AT, HEADER};
 
 /// The entrants a title play-off is read for at most.
 const ENTRANTS: usize = 64;

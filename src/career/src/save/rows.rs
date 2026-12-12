@@ -13,7 +13,7 @@ use crate::season_extra::{LINES, SeasonExtras};
 
 /// The bytes upstream's loader reads a name into (`RETIRED_ROW_NAME`, `SEASON_EXTRA_NAME`: 32,
 /// its NUL's included): a longer name is none.
-const NAME_BUFFER: usize = 32;
+pub(crate) const NAME_BUFFER: usize = 32;
 
 /// The retired rows `rows` as the save's `retired_rows`, none without any.
 #[must_use]

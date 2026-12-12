@@ -15,7 +15,7 @@ use super::state::MatchState;
 const LAST_FAN_TILE: u16 = 22;
 
 /// No pattern animating (`_animatedPatterns`' -1).
-const NO_PATTERN: u16 = 0xFFFF;
+pub(crate) const NO_PATTERN: u16 = 0xFFFF;
 
 /// The fan tile of `slot` calmed: an animated (even) fan tile to its still one before it.
 fn calmed(slot: TileSlot) -> TileSlot {

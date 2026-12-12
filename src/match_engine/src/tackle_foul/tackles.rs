@@ -24,12 +24,8 @@ use super::super::sound::{
 use super::super::sprites::SpriteId;
 use super::super::state::{BreakStep, MatchState, TackleState};
 use super::{Card, CardError, try_booking_the_player, try_sending_off_the_player};
-
-/// The direction bits a turn is measured in.
-const DIRECTION_MASK: i16 = 7;
-
-/// A turn of half the compass: the tackle goes straight on.
-const HALF_TURN: i16 = 4;
+use crate::directions::{DIRECTION_MASK, HALF_TURN};
+use crate::pitch::{BOTTOM_GOAL_Y, MIDDLE_X, PITCH_X, PITCH_Y, TOP_GOAL_Y};
 
 /// The distance (squared) beyond which the ball's former holder is clear of the tackler.
 const CLEAR_DISTANCE: i32 = 32;
@@ -86,12 +82,6 @@ const TACKLED_DOWN: i8 = 0x32;
 /// The goalkeeper's ordinal.
 const GOALKEEPER_ORDINAL: u16 = 1;
 
-/// The pitch's area where a foul counts: x from 81 to 590, y from 129 to 769.
-const PITCH_X: std::ops::RangeInclusive<i16> = 81..=590;
-
-/// See [`PITCH_X`].
-const PITCH_Y: std::ops::RangeInclusive<i16> = 129..=769;
-
 /// The penalty areas' width: x from 193 to 478.
 const PENALTY_AREA_X: std::ops::RangeInclusive<i16> = 193..=478;
 
@@ -100,15 +90,6 @@ const TOP_PENALTY_Y: i16 = 216;
 
 /// The bottom penalty area's highest y.
 const BOTTOM_PENALTY_Y: i16 = 682;
-
-/// The goals' middle, across.
-const GOAL_X: i16 = 336;
-
-/// The top goal's line.
-const TOP_GOAL_Y: i16 = 129;
-
-/// The bottom goal's line.
-const BOTTOM_GOAL_Y: i16 = 769;
 
 /// A draw below which a card is red (`< 32`).
 const RED_DRAW: u16 = 32;
@@ -511,7 +492,7 @@ fn booking(
         };
     if !in_area {
         let goal = (
-            GOAL_X,
+            MIDDLE_X,
             match team {
                 TeamSide::Top => TOP_GOAL_Y,
                 TeamSide::Bottom => BOTTOM_GOAL_Y,

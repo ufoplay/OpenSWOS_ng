@@ -84,3 +84,7 @@ code_enum! {
         Run = 2,
     }
 }
+
+/// The career club's identity in a competition: a standings row's, a cup fixture's
+/// (`&_careerTeam`).
+pub const CAREER_CLUB: i32 = -1;

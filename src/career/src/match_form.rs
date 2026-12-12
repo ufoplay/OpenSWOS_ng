@@ -15,11 +15,9 @@ use openswos_team_resource::{Form, POSITION_SHIFT};
 
 use super::state::{CareerState, CareerStateError};
 use super::tables::FORM_DELTAS;
+use crate::roster::match_trialists::STARTERS;
 use openswos_competition::running::RunningCompetition;
 use openswos_sim::{CAREER_LINE_UP, StatusRules, unavailable};
-
-/// The starters (`11`): their first the goalkeeper.
-const STARTERS: u16 = 11;
 
 /// The chance in 256 (`Rand2() > 0x33` none) a goalkeeper's, a substitute's who played or an
 /// unavailable player's form changes; an unused substitute's (`> 0x55`).

@@ -60,7 +60,7 @@ const MODIFIER: (u32, u16) = (50, 40);
 const TRIAL_SHIRT: i8 = 0x10;
 
 /// The starters (`0x0B`).
-const STARTERS: usize = 11;
+pub(crate) const STARTERS: usize = 11;
 
 /// The squad numbers (`used[100]`): 0 none.
 const SQUAD_NUMBERS: usize = 100;

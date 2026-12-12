@@ -172,7 +172,7 @@ fn low_byte(word: u16) -> u8 {
 mod tests {
     use super::*;
     use openswos_competition::uefa_access::{CUPS, LEAGUE_PHASE_CLUBS, MARK};
-    use openswos_competition::uefa_coef::{ASSOCIATIONS, CUPS as COEF_CUPS, FINALISTS};
+    use openswos_competition::uefa_coef::{ASSOCIATIONS, FINALISTS};
 
     /// Coefficients made, a club and a cup's final kept.
     fn coefficients() -> Coefficients {
@@ -187,7 +187,7 @@ mod tests {
             seasons: [1, 2, 3, 4, 5],
         }];
         coefficients.previous_counts[1] = 2;
-        coefficients.finals[COEF_CUPS - 1] = [9, 8];
+        coefficients.finals[CUPS - 1] = [9, 8];
         coefficients
     }
 
@@ -231,7 +231,7 @@ mod tests {
             clubs: vec![[1, 2, 3, 4, 5, 6, 7]; CLUBS + 1],
             previous_counts: vec![40, 3],
             previous: vec![[5; KNOCKOUT_CLUBS]],
-            finals: vec![[6; FINALISTS]; COEF_CUPS + 1],
+            finals: vec![[6; FINALISTS]; CUPS + 1],
             phase_ended: Vec::new(),
         };
         let coefficients = load_uefa_coef(Some(&saved));
@@ -240,7 +240,7 @@ mod tests {
         assert_eq!(coefficients.clubs.len(), CLUBS);
         assert_eq!(coefficients.previous_counts, [16, 3, 0]);
         assert_eq!(coefficients.previous[1], [0; KNOCKOUT_CLUBS]);
-        assert_eq!(coefficients.finals, [[6; FINALISTS]; COEF_CUPS]);
+        assert_eq!(coefficients.finals, [[6; FINALISTS]; CUPS]);
     }
 
     #[test]

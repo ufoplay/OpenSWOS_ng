@@ -34,6 +34,7 @@ mod fixed_tiers;
 mod generator;
 mod grouped_cup;
 mod knockouts;
+pub(crate) mod layout;
 mod league;
 mod moves;
 mod parallel_groups;
@@ -44,7 +45,7 @@ pub use check::{CheckCode, CheckError, league_check, spec_check};
 pub use cup_entrants::{CLUB_SLOTS, CUP_CLUBS, CupClubs, Quota, cup_entrants};
 pub(crate) use fixed_tiers::cup_out;
 pub use fixed_tiers::{FixedTiersSeason, fixed_tier_brackets, play_off_held, play_out_held};
-pub(crate) use generator::{below, below_wide, step};
+pub(crate) use generator::{LEVEL_LEGS, LEVEL_SINGLE, SEED_MULTIPLIER, below, below_wide, step};
 pub use grouped_cup::{GroupedCup, GroupedCupEnd, SIDES, grouped_cup_rounds};
 pub(crate) use knockouts::ContestEntrant;
 pub use knockouts::{

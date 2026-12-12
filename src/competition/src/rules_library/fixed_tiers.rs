@@ -26,6 +26,8 @@ use super::generator::below;
 use super::league::League;
 use super::moves::{Move, MoveRule};
 use super::table::{Row, RulesError, Tables};
+use crate::codes::TWO_LEGS;
+use crate::rules_library::{LEVEL_LEGS, LEVEL_SINGLE, SEED_MULTIPLIER};
 use openswos_math::PERCENT;
 
 /// A tier's clubs the brackets hold (dplay.c `NT`).
@@ -90,22 +92,11 @@ const HOME_TENTHS: u32 = 11;
 /// A tenth's whole.
 const TENTHS: u32 = 10;
 
-/// The odds in 100 of a single match level, and of two legs.
-const LEVEL_SINGLE: u32 = 22;
-/// See [`LEVEL_SINGLE`].
-const LEVEL_LEGS: u32 = 12;
-
-/// The seed's multiplier over the tables.
-const SEED_MULTIPLIER: u32 = 31;
-
 /// How far the goals are shifted in the seed.
 const GOALS_SHIFT: u32 = 8;
 
 /// The lots' draws (a byte each).
 const LOT_DRAW: u32 = 256;
-
-/// The legs of a tie of two.
-const TWO_LEGS: u8 = 2;
 
 /// The groups the lower tier's national rounds hold at most (the C's tables of 5 seeds).
 const NATIONAL_SEEDS: usize = 5;

@@ -10,10 +10,10 @@ use openswos_core::career::save::uefa::{
     load_uefa_coef, load_uefa_qualifying, uefa_coef, uefa_qualifying,
 };
 use openswos_core::competition::uefa_access::{
-    ALL_CUPS, ALL_ROUNDS, LEAGUE_PHASE_CLUBS, MARK, QualifyingState, Tie,
+    ALL_CUPS, ALL_ROUNDS, CUPS, LEAGUE_PHASE_CLUBS, MARK, QualifyingState, Tie,
 };
 use openswos_core::competition::uefa_coef::{
-    ASSOCIATIONS, CUPS, ClubCoef, Coefficients, FINALISTS, KNOCKOUT_CLUBS, SEASONS,
+    ASSOCIATIONS, ClubCoef, Coefficients, FINALISTS, KNOCKOUT_CLUBS, SEASONS,
 };
 use openswos_oracle::Oracle;
 use openswos_oracle::uefa_access::QualState;

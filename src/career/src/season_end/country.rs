@@ -24,7 +24,7 @@ use crate::match_stats::Game;
 use crate::season_record::SeasonRecordError;
 use crate::season_scratch::{Scratch, ScratchError, gather_qualified};
 use crate::selection::Spec;
-use crate::state::{CareerState, CareerStateError};
+use crate::state::{CareerState, CareerStateError, NONE};
 use crate::team_file::TeamFiles;
 use crate::uefa_qualifying::{Filled, UefaQualifyingError};
 use crate::world_contest::enter_world_cup;
@@ -43,10 +43,6 @@ use openswos_world::WorldKnockout;
 use openswos_world::{
     CompetitionRef, Cup, CupRef, LeagueRef, PlayoffRef, Source, TableContent, World,
 };
-/// No team (`0xFFFF`): the tertiary's cached winner cleared, the club's number while a
-/// play-off plays.
-const NONE: u16 = u16::MAX;
-
 /// The qualified teams' indices a country's divisions gather at most
 /// (`_diyQualifiedTeamIndices[16]`).
 pub(crate) const QUALIFIED_INDICES: usize = 16;

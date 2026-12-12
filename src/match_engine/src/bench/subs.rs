@@ -16,24 +16,20 @@ use super::super::portable::{Pointer, TeamSide};
 use super::super::sound::{DosEvent, dos_event};
 use super::super::sprites::SpriteId;
 use super::menu::SENT_OFF_CARDS;
-use super::places::{bench_player, player, set_player, swap_names, swap_players};
+use super::places::{
+    KEEPER_FIRST_PLACE, NO_MARK, RESERVE_KEEPER, bench_player, player, set_player, swap_names,
+    swap_players,
+};
 use super::{Bench, BenchError, DOWN, LEFT, NO_DIRECTION, RIGHT, UP, side};
+use crate::rules::GAME_PLACES;
 use crate::state::BenchMenu;
+use crate::team_set_up::NO_POSITION;
 
 /// The eleven's line-up places: the goalkeeper's first, the last.
 const LAST_ORDINAL: u16 = 10;
 
 /// See [`LAST_ORDINAL`]: past the last.
 const PAST_ORDINALS: u16 = 11;
-
-/// The reserve goalkeeper's place.
-const RESERVE_KEEPER: u16 = 11;
-
-/// The bench's size over which its first place is the goalkeeper's only (`> 127`).
-const KEEPER_FIRST_PLACE: u16 = 127;
-
-/// The game's places of a team in its game record: a swap past them reaches past it.
-const GAME_PLACES: u16 = 16;
 
 /// A held fire's frames that mark the cursor's player (8), that select him (the first).
 const MARK_HOLD: u16 = 8;
@@ -47,17 +43,11 @@ const LAST_FORMATION: u16 = 0x11;
 /// See [`LAST_FORMATION`].
 const FIRST_LEFT: u16 = 7;
 
-/// No player marked (`-1`).
-const NO_MARK: i16 = -1;
-
 /// The frames the substitute takes to come on (`_waitForPlayerToGoInTimer`'s 100).
 const GOING_IN_FRAMES: u16 = 100;
 
 /// Where the man taken off is put (`_plSubstitutedX`, `_plSubstitutedY`).
 const SUBSTITUTED_PLACE: (u16, u16) = (39, 449);
-
-/// A position of no player (`-1`).
-const NO_POSITION: i8 = -1;
 
 /// The positions: the defenders', the midfielders' (`POS_*`).
 const DEFENDERS: [i8; 3] = [3, 1, 2];

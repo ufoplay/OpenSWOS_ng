@@ -5,12 +5,10 @@
 use thiserror::Error;
 
 use super::state::{CareerState, CareerStateError};
+use crate::roster::STARTERS;
 
 /// The squad's places a national coach fills (20).
-const SQUAD: usize = 20;
-
-/// The starters (11), the first substitute's place.
-const STARTERS: usize = 11;
+pub(crate) const SQUAD: usize = 20;
 
 /// The starters' default shirts (`_careerDefaultInternationalSquadSlotsTable`).
 const DEFAULT_SHIRTS: [u8; STARTERS] = [1, 2, 5, 6, 3, 9, 4, 7, 11, 10, 8];

@@ -52,8 +52,9 @@ const MARKER_TAIL: u32 = 2;
 /// A frame marker's bytes (its three longs).
 const MARKER_BYTES: u32 = 12;
 
-/// The original's view's width a replay is measured in (pixels).
-const SCREEN_WIDTH: i32 = 336;
+/// The original's view's width, the Amiga's (pixels): what a replay is measured in, and past which
+/// a wider simulated draw shows the other side's pictures too.
+pub(crate) const SCREEN_WIDTH: i32 = 336;
 
 /// A sprite's span left of its x a replay counts (pixels).
 const SPRITE_SPAN: i32 = 16;

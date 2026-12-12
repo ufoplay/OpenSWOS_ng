@@ -15,9 +15,7 @@ use super::super::rules::MatchRules;
 use super::super::state::MatchState;
 use super::super::update_players::{PlayersError, Tactics, update_players};
 use super::{ControlError, update_controlled_player, update_player_being_passed_to};
-
-/// No direction held.
-const NO_DIRECTION: i16 = -1;
+use crate::directions::NO_DIRECTION;
 
 /// A flag held (`-1`, upstream's `sne`).
 const HELD: i8 = -1;

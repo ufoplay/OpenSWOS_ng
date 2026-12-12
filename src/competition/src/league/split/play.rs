@@ -14,14 +14,15 @@ use openswos_competitions_json_resource::CompetitionType;
 use openswos_math::walked;
 use openswos_world_rules_resource::{PointsRule, SplitPair, SplitStage};
 
-use super::super::play::{CAREER_CLUB, PlayError, ROW_BYTES, entry_row, sort_split_table};
+use super::super::play::{PlayError, entry_row, sort_split_table};
 use super::calendar::{SplitDays, days};
 use super::zones::ZonePlace;
 use super::{SPLIT_CLUBS, SPLIT_MAGIC, Split};
+use crate::codes::CAREER_CLUB;
 use crate::league::place_row;
 use crate::league_playoffs::StageBanks;
 use crate::running::{RunningCompetition, STANDINGS_ROWS};
-use crate::table::{Line, Score, TableTeams};
+use crate::table::{Line, ROW_BYTES, Score, TableTeams};
 use crate::world_playoff::{StageKnockout, stage_ended};
 
 /// A split's head-to-head points, each pair of rows' (`row * clubs + other`): those of a split

@@ -13,12 +13,10 @@ use super::league_end::LevelNames;
 use super::play::PlayOff;
 use super::state::{ContestKind, ENTRANTS, PlayoffState};
 use crate::cup::CupRecord;
+use crate::slot_cup::SEEDS_KEPT;
 
 /// A cup record's rounds' rules (`roundRuleFlags[6]`): a part's game rounds' at most.
 const ROUND_RULES: usize = 6;
-
-/// The contest's draw: its clubs paired as listed (`seedReorderFlag` 1).
-const SEEDS_KEPT: i8 = 1;
 
 /// Its rounds' captions' base (`roundStringBase` 1).
 const ROUND_NAMES_FROM: i8 = 1;

@@ -56,14 +56,14 @@ const RULED_ROUNDS: usize = 6;
 
 /// The round results the bracket's start clears (upstream clears 32 bytes of
 /// `cupRoundResults[100]`).
-const CLEARED_RESULTS: usize = 32;
+pub(crate) const CLEARED_RESULTS: usize = 32;
 
 /// The legs code of a round played home and away (`roundLegs`).
 pub(crate) const TWO_LEGS: u16 = 2;
 
 /// The penalties code of a single-leg round a draw settles on penalties (`roundPenalties`):
 /// one without it keeps a date for a replay.
-const PENALTIES: u16 = 1;
+pub(crate) const PENALTIES: u16 = 1;
 
 /// How far a replay's month is past the last match's, in eighths of a month.
 const REPLAY_STEP: u8 = 2;

@@ -14,13 +14,13 @@ use super::sprites::{SpriteId, TEAM_PLAYERS};
 use super::state::{Arrival, BreakStep, MatchState};
 
 /// A frame-index word that sends the animation back to its first frame (`-999`).
-const RESTART: i16 = -999;
+pub(crate) const RESTART: i16 = -999;
 
 /// A word that holds the animation on the frame before (`-101`).
-const HOLD: i16 = -101;
+pub(crate) const HOLD: i16 = -101;
 
 /// The words up to which a word is a jump by itself plus 100 (`<= -100`).
-const JUMP_FROM: i16 = -100;
+pub(crate) const JUMP_FROM: i16 = -100;
 
 /// The celebration's pictures after a player's own (`+24`).
 const CELEBRATION: i16 = 24;
@@ -56,7 +56,7 @@ const GOALKEEPER_SLOTS: u16 = 2;
 const SLOT_MASK: u16 = u16::MAX >> 2;
 
 /// A frame index or counter before the first frame (`0xFFFF`).
-const BEFORE_FIRST_FRAME: i16 = -1;
+pub(crate) const BEFORE_FIRST_FRAME: i16 = -1;
 
 /// Why a player cannot be animated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

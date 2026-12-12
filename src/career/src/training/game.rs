@@ -11,7 +11,7 @@ use super::{
 };
 use crate::roster::season_trialists::save_team_selection;
 use crate::roster::{Roster, WorldSquad, adjust_for_trialists};
-use crate::state::{CareerState, HeldTeam};
+use crate::state::{CareerState, HeldTeam, NO_TEAM};
 use crate::team_file::{TeamFiles, TeamReader};
 use openswos_played::selector::LineUpAsked;
 use openswos_played::{FixtureGame, friendly_game, friendly_line_up};
@@ -28,9 +28,6 @@ const TRAINING_BENCH: u16 = 2;
 /// A training game's pitch: by type (`_pitchTypeOrSeason` 0), the season the eighth month's
 /// (`_friendlySeason` 8, unread), drawn (`_friendlyPitchType` 0xFFFF).
 const TRAINING_PITCH: (u16, u16, i16) = (0, 8, -1);
-
-/// The menus' current team none after it (`_currentTeamNumber` 0xFFFF).
-const NO_TEAM: u16 = u16::MAX;
 
 /// Who plays a training game's friendly (the line-up's menu, the match, its end kept in the
 /// club's record and the B team's): the view's player, or a driver's.

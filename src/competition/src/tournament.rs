@@ -19,13 +19,16 @@ mod state;
 pub use advance::{Advance, NextStageError, end_stage, next_stage};
 pub use own_draw::{BestPlaced, OwnDraw, OwnDraws, Ranking, StageDraw};
 pub use own_draw::{ORDER_PLACES, PATTERN_GROUPS};
-pub use record::{ROUND_RULES, RecordError, SEEDS, STAGES_BYTES, SeedRoom, TournamentRecord};
+pub(crate) use record::RECORD_STAGES;
+pub use record::{
+    ROUND_RULES, RecordError, SEEDS, STAGE_BYTES, STAGES_BYTES, SeedRoom, TournamentRecord,
+};
 pub use stage::{LoadError, StageRules};
 pub use start::{ResetNames, StartError, TournamentStart, start_tournament};
 pub use state::{STAGES, STATE_LEN, TEAMS, TournamentState};
 
 use crate::codes::Activity;
-use crate::cup::TWO_LEGS;
+use crate::cup::{PENALTIES, TWO_LEGS};
 use thiserror::Error;
 
 use super::league_phase::{self, PhaseContests, PhaseHost};
@@ -50,9 +53,6 @@ const DEFAULT_STAGES: [[u16; 4]; STAGES] = [
 
 /// The stages the reset plays (upstream `diyTournamentInitTable[0]`).
 const DEFAULT_STAGE_COUNT: i16 = 5;
-
-/// The penalties code of a single-leg round a draw settles on penalties.
-const PENALTIES: u16 = 1;
 
 /// The matches of a knockout stage: two legs, or a match and a replay's date.
 const KNOCKOUT_MATCHES: u16 = 2;

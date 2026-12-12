@@ -11,9 +11,10 @@ mod result;
 pub use clock::*;
 pub use result::*;
 
-use super::portable::{GOAL_SCENE_BYTES, Pointer, RingByte};
+use super::portable::{Pointer, RingByte};
 use super::sprites::SpriteId;
 use super::state::{GOAL_RING_LEN, MatchState, ReplayState};
+use crate::highlight::SCENE_LEN;
 
 /// The statistics' timer while they are shown (`AllowStatistics`: 32000 frames).
 pub(crate) const STATS_SHOWN: u16 = 32_000;
@@ -29,9 +30,6 @@ const FIRST_HALF: i8 = 1;
 
 /// A player's halves played: both.
 const BOTH_HALVES: i8 = 2;
-
-/// A highlights scene's bytes, as a length.
-const SCENE_LEN: usize = GOAL_SCENE_BYTES as usize;
 
 /// Why the highlight ring cannot be started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

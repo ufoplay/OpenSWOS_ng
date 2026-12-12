@@ -9,27 +9,18 @@ use super::super::game_state::init_current_goal_highlight;
 use super::super::game_types::GameState;
 use super::super::goalkeeper::check_if_goalkeeper_claimed_the_ball;
 use super::super::portable::TeamSide;
-use super::places::player;
+use super::places::{ELEVEN, KEEPER_FIRST_PLACE, RESERVE_KEEPER, player};
 use super::{Bench, BenchError, DOWN, LEFT, NO_DIRECTION, RIGHT, UP, side, word};
 use crate::state::BenchMenu;
 
-/// The places of the eleven (a substitute's place is the bench's index plus 10).
-const ELEVEN: u16 = 11;
-
 /// See [`ELEVEN`].
 const SUBSTITUTES_FROM: u16 = 10;
-
-/// The reserve goalkeeper's place.
-const RESERVE_KEEPER: u16 = 11;
 
 /// The bench's last index of the game's (its fifth substitute).
 const GAME_LAST: u16 = 5;
 
 /// A substitute's record's bytes: an unplaced one's answer is his place's offset.
 const RECORD_BYTES: u16 = 61;
-
-/// The bench's size over which its first place is the goalkeeper's only (`> 127`).
-const KEEPER_FIRST_PLACE: u16 = 127;
 
 /// The eleven's places a page of the opponent's squad shows.
 const PAGE_PLACES: i32 = 11;

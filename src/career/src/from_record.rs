@@ -29,6 +29,9 @@ use super::state::{CareerState, CareerStateError, HeldTeam};
 use super::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost};
 use super::team_file::{TeamFiles, TeamReader};
 use super::wages::ClubWages;
+use crate::season_record::GOAL_COLUMNS;
+use crate::state::NONE;
+use openswos_competition::codes::CAREER_CLUB;
 use openswos_competition::cup::{CupStart, StartError as CupStartError, start_cup};
 use openswos_competition::league::split::Split;
 use openswos_competition::league::{DivisionStart, StartError as LeagueStartError, start_division};
@@ -53,12 +56,6 @@ const CLUB_PLAYERS: usize = 32;
 
 /// A team's match flags' bit its readying clears (`andWith0xFE &= 0xFE`).
 const MATCH_FLAG: u8 = 0x01;
-
-/// A player's goals' columns (`goalStats[4]`).
-const GOAL_COLUMNS: usize = 4;
-
-/// None (`_selTeamNumber`'s 0xFFFF).
-const NONE: u16 = u16::MAX;
 
 /// `team` readied for a competition's matches (`teamInit`): its values to compute again, its
 /// own goals none, its match flag cleared; each of its first `players`' cards and injuries none,
@@ -113,9 +110,6 @@ pub fn init_teams(state: &mut CareerState, loaded: bool) -> Result<(), CareerSta
     }
     Ok(())
 }
-
-/// The career club's identity in a competition.
-const CAREER_CLUB: i32 = -1;
 
 /// The competition a record starts, as the world gives it.
 #[derive(Debug, Clone, Copy)]

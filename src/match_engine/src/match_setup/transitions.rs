@@ -22,18 +22,13 @@ use super::super::sound::{DosEvent, dos_score_event, play_penalty_sample};
 use super::super::sprites::{SpriteId, TEAM_PLAYERS};
 use super::super::state::{BreakStep, MatchState};
 use super::{
-    StopError, remove_referee, reset_both_teams_passing_kicking, set_ball_position,
+    NO_FRAME, StopError, remove_referee, reset_both_teams_passing_kicking, set_ball_position,
     stop_all_players,
 };
+use crate::pitch::{MIDDLE_X, MIDDLE_Y};
 
 /// Where the ball waits off the pitch at a break: x (past the pitch's right).
 const OFF_PITCH_X: i16 = 1672;
-
-/// The pitch's middle's y, where the ball waits at a break and is kicked off.
-pub(crate) const MIDDLE_Y: i16 = 449;
-
-/// The pitch's middle's x: the kick-off's spot.
-pub(crate) const MIDDLE_X: i16 = 336;
 
 /// The players' starting places, relative to [`STARTING_ORIGIN`]: the team playing up's 11, then
 /// the other's (upstream `kTeamsStartingCoordinates`).
@@ -67,9 +62,6 @@ const STARTING_ORIGIN: (i16, i16) = (591, MIDDLE_Y);
 
 /// The draw's bits added to a player's starting x.
 const STARTING_JITTER: u16 = 7;
-
-/// A sprite's frame and image before its first (`-1`).
-const NO_FRAME: i16 = -1;
 
 /// No camera direction (`0xFFFF`).
 const NONE: u16 = 0xFFFF;

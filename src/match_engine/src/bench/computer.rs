@@ -8,16 +8,11 @@ use super::super::player_sprites::initialize_player_sprite_frame_indices;
 use super::super::portable::{Pointer, TeamSide};
 use super::super::sound::{DosEvent, dos_event};
 use super::menu::SENT_OFF_CARDS;
-use super::places::{player, set_player, swap_names};
+use super::places::{ELEVEN, NO_MARK, RESERVE_KEEPER, player, set_player, swap_names};
 use super::{Bench, BenchError};
+use crate::team_set_up::NO_POSITION;
 use openswos_common::Position;
 use openswos_hil_resource::DosPlayerGame;
-
-/// The eleven's places.
-const ELEVEN: u16 = 11;
-
-/// The reserve goalkeeper's place (the bench's first).
-const RESERVE_KEEPER: u16 = 11;
 
 /// The costs of a position's change: a goalkeeper's, a side's, a line's, an attacker's from
 /// the midfield, any other.
@@ -40,12 +35,6 @@ const COST_WEIGHT: i32 = 100;
 
 /// A score above any candidate's.
 const NO_SCORE: i32 = 100_000;
-
-/// No player marked (`-1`).
-const NO_MARK: i16 = -1;
-
-/// A position of no player (`-1`).
-const NO_POSITION: i8 = -1;
 
 /// The position of `player`, none once he is off.
 fn placed(player: &DosPlayerGame) -> Option<Position> {

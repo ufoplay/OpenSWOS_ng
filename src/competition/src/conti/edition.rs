@@ -10,12 +10,10 @@ use super::{
     EntrantPlace, HOLDERS_MARK, NO_ASSOCIATION, NO_CLUB, NO_ROUND, RESULTS, RULES_HALF_GOALS,
     RULES_RANKED, SeenClub, record, round_spec, rounds_of, team_word,
 };
+use crate::conti::{MONTHS, STRENGTH_SCALE};
 
 /// An entrant's scaled strength's bits (12).
 const STRENGTH_BITS: u16 = 0x0FFF;
-
-/// A club's strength's scale to an entrant's (`str / 16`).
-const STRENGTH_SCALE: u32 = 16;
 
 /// An entrant's slot's bits (4).
 const SLOT_MASK: u8 = 0x0F;
@@ -25,9 +23,6 @@ const RESERVES: usize = 4;
 
 /// The group places a main round's result routes (`v >= 1 && v <= 4`).
 const ROUTED_PLACES: u8 = 4;
-
-/// The months of a year.
-const MONTHS: u8 = 12;
 
 /// A run's first month's offset: August first (`(mo + 7) % 12 + 1`).
 const FIRST_MONTH_OFFSET: u8 = 7;

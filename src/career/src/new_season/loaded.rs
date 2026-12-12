@@ -11,14 +11,14 @@
 use openswos_competition::codes::Activity;
 use thiserror::Error;
 
-use super::slots::{Entry, placed_of, table};
+use super::slots::{COPA_INDEX, Entry, FIRST_CUP, placed_of, table};
 use crate::euro_slot::BuiltContest;
 use crate::from_record::{Held, RecordPlay};
 use crate::play_offs::slot4_link;
 use crate::retired_rows::{HeldNames, SlotNames};
 use crate::season_end::{InPlay, Quaternary};
 use crate::slots::{CareerSlot, SlotError};
-use crate::state::CareerState;
+use crate::state::{CareerState, NONE};
 use crate::team_file::TeamFiles;
 use crate::world_load::WorldLoadError;
 use openswos_competition::league::{LeagueRules, PlayError, update_qualifiers};
@@ -29,19 +29,10 @@ use openswos_competition::tournament::TournamentState;
 use openswos_competitions_json_resource::CompetitionType;
 use openswos_world::{CompetitionRef, World};
 
-/// No club (`_selTeamNumber` `0xFFFF`).
-const NONE: u16 = u16::MAX;
-
-/// The table's entry of its first cup, past the primary's and the division's mark.
-const FIRST_CUP: usize = 2;
-
 /// The European cups' slot's indices (`_euroCupSlotIndex`): the European cups' (0 to 2), the
 /// Copa's, a world's ties' (4 to 9: its qualifying ties, another confederation's cups, its group
 /// contest).
 const EUROPEAN_CUPS: std::ops::Range<u16> = 0..3;
-
-/// See [`EUROPEAN_CUPS`].
-const COPA_INDEX: u16 = 3;
 
 /// See [`EUROPEAN_CUPS`].
 const WORLD_TIES: std::ops::RangeInclusive<u16> = 4..=9;

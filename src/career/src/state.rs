@@ -8,6 +8,8 @@
 
 mod fresh;
 
+pub(crate) use fresh::LAST_MATCHES;
+
 use openswos_sim::record_number;
 use thiserror::Error;
 
@@ -260,7 +262,7 @@ pub enum HeldTeam {
 }
 
 /// A selected team's number when none is (`_selTeamNumber` 0xFFFF).
-const NO_TEAM: u16 = u16::MAX;
+pub(crate) const NO_TEAM: u16 = u16::MAX;
 
 /// The bytes of a foreign market player's record (`sizeof(MarketPlayer)`: his team's number,
 /// his place in it, a pad byte, his player record).
@@ -609,6 +611,13 @@ impl CareerState {
             .map_err(|_| CareerStateError::RecordLength(image.len()))
     }
 }
+
+/// None, in a word (`0xFFFF`): no team, no selected player's place, no offer accepted, no
+/// national call, a title holder's and a tertiary's none.
+pub const NONE: u16 = u16::MAX;
+
+/// No offer accepted (`_teamNoOfferAccepted` `0xFFFF`).
+pub(crate) const NO_OFFER: u16 = u16::MAX;
 
 #[cfg(test)]
 mod tests {

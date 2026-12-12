@@ -5,6 +5,7 @@
 
 use super::state::Tie;
 use super::{Club, Input, Losers, MANAGER_TIES, ManagerTie, ROUNDS, Round};
+use crate::conti::STRENGTH_SCALE;
 use crate::rules_library::below;
 
 /// A round's clubs kept at most (`RL[NR][128]`).
@@ -15,9 +16,6 @@ const PAIRING_DRAWS: usize = 200;
 
 /// A tie's chances, in thousandths.
 const PER_MILLE: u32 = 1000;
-
-/// A club's strength's scale to its tie's weight (`str / 16`).
-const STRENGTH_SCALE: u32 = 16;
 
 /// The bracket's ties kept at most (`NBR`).
 pub const BRACKET_TIES: usize = 320;

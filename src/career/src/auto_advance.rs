@@ -13,6 +13,7 @@
 //! statistics of a match (`Career_UpdateStatsAfterMatch`, a career not loaded: the calendar's
 //! own competition) join with the calendar's play.
 
+use openswos_competition::codes::CAREER_CLUB;
 use openswos_competition::cup::ResultFlags;
 use openswos_sim::record_number;
 use thiserror::Error;
@@ -32,6 +33,7 @@ use super::pool::{self, PoolError};
 use super::state::CareerState;
 use super::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost, with_split};
 use super::wages::ClubWages;
+use crate::match_day::MOST_MATCHES;
 use openswos_competition::cup::{
     CupPlayError, decide_cup_match, end_cup_round, next_round, record_cup_match,
 };
@@ -60,12 +62,6 @@ const SORT_KEY_AT: usize = 1;
 
 /// See [`SORT_KEY_AT`].
 const STRIDE_AT: usize = 2;
-
-/// The career club's identity in a competition (a standings row's, a cup fixture's).
-const CAREER_CLUB: i32 = -1;
-
-/// The matches an advance plays at most (upstream plays on forever): past them, refused.
-const MOST_MATCHES: usize = 100_000;
 
 /// What runs while the competition advances (upstream's flags): an advance of the career
 /// (`_careerAutoAdvanceInProgress`), the season's update (`_seasonUpdateInProgress`), an

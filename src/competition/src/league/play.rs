@@ -11,30 +11,22 @@
 //! ([`league_phase`](crate::league_phase), `LeaguePhase_*`, M5 #9b6b). A world's
 //! state championships (`States_Pair`) join with their component (M5 #9).
 
-use crate::codes::Groups;
+use crate::codes::{CAREER_CLUB, Groups};
 use openswos_competitions_json_resource::CompetitionType;
 use openswos_math::walked;
 use openswos_rng::Rng;
 use thiserror::Error;
 
 use super::split::{self, Split, SplitState};
+use crate::league::PLACES;
 use crate::league_phase::{self, PhaseContests, PhaseError, PhaseHost};
 use crate::results::SimError;
 use crate::results::{MatchResults, MatchSetup, Sides, Venue};
 use crate::running::{IMAGE_LEN, PHASE_MONTHS, RunningCompetition, STANDINGS_ROWS};
 use crate::schedule::Schedule;
 use crate::states::ContestError;
-use crate::table::{Line, Score, TableTeams, record, sort_groups};
+use crate::table::{Line, ROW_BYTES, Score, TableTeams, record, sort_groups};
 use crate::tournament::TournamentState;
-
-/// The bytes of a standings row: the places' entries count in them.
-pub(super) const ROW_BYTES: u16 = 18;
-
-/// The places of the league's order (`teamEntryOffsets[64]`, `shuffleAndPad[64]`).
-const PLACES: usize = 64;
-
-/// The identity of the career club in a standings row.
-pub(crate) const CAREER_CLUB: i32 = -1;
 
 /// The league's rounds (`playEachTeam`) whose matches are played on neutral ground: once each
 /// way round.

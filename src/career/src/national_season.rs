@@ -24,6 +24,7 @@ use super::national::NationalTeam;
 use super::national_cycles::{NationalCycles, NationalFinals};
 use super::state::{CareerState, Contests, CupPick, PICK_LIST_LEN};
 use super::team_file::{TeamFileError, TeamFiles, TeamReader, load_team_file};
+use crate::european_entries::TEAM_BYTES;
 use openswos_competition::value::average_price;
 use openswos_sim::RECORD_LEN;
 
@@ -76,9 +77,6 @@ pub const GROUPS: usize = 8;
 
 /// The teams a team file's sort holds (`_teamSortBuffer[64]`).
 const SORT_BUFFER: usize = 64;
-
-/// A team's number's bytes in a team list.
-const TEAM_BYTES: usize = 2;
 
 /// The teams of a group's list a load's pick scans at most (`pickCareerGroup`'s `i < 64`).
 const PICK_SCANNED: usize = 64;

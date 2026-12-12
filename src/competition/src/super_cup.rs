@@ -24,7 +24,7 @@ use openswos_world_rules_resource::{
 
 pub use self::slots::LoadedSlot;
 use crate::round_rules::{ONE_MATCH_EXTRA_TIME, ONE_MATCH_PENALTIES};
-use crate::slot_cup::SlotCup;
+use crate::slot_cup::{NO_COUNTRY, SlotCup};
 
 /// The Super Cups a career keeps the season end's clubs of (`WORLD_SUPERCUPS_MAX`).
 pub const MAX: usize = 16;
@@ -45,9 +45,6 @@ const MOD_FIRST_SEASON: u32 = 126;
 
 /// A decision's seed's step per season (`gp_seas() * 7919`).
 const SEED_STEP: u32 = 7919;
-
-/// The country before the record's name: none, its names carry it (`teamNumber` -1).
-const NO_COUNTRY: i8 = -1;
 
 /// A tie's clubs: a final four's semi-finals are its first two's and its last two's.
 const PAIR: usize = 2;

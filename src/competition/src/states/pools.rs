@@ -13,20 +13,14 @@
 
 use openswos_world_rules_resource::{PoolClub, PoolSlot, StatePool, StatePoolFile};
 
-use super::POOL_MAP;
-use super::simulation::Rankings;
+use super::simulation::{BLOCK_HEADER, BYTE_MIX, Rankings, SEED};
 use super::{ENTRIES, FILES, POOLS, PoolsState, QUEUE};
+use super::{ORDINAL_SHIFT, POOL_MAP, WORD_FILE};
 use crate::codes::FileRun;
 use crate::rules_library::step;
 
 /// A draw's low bits dropped (`ri_rand`'s shift).
 const DRAW_SHIFT: u32 = 8;
-
-/// The seed before the season's offsets (`0x9E3779B9`).
-const SEED: u32 = 0x9E37_79B9;
-
-/// What the seed is multiplied by before each offset.
-const BYTE_MIX: u32 = 31;
 
 /// The season's offsets the seed reads (`slt`'s first 2,000).
 const SEED_BYTES: usize = 2000;
@@ -44,20 +38,11 @@ const LEAGUE_MARK: u16 = 0x8000;
 /// A marker's entry bits.
 const MARK_ENTRY: u16 = 0xFF;
 
-/// A team word's file bits; its ordinal is past them.
-const WORD_FILE: u16 = 0xFF;
-
-/// See [`WORD_FILE`].
-const ORDINAL_SHIFT: u32 = 8;
-
 /// The relegated a state's block gives at most (`rw[16]`).
 const RELEGATED: usize = 16;
 
 /// The clubs a state's pool sends out at most (`out[64]`).
 const OUTS: usize = 64;
-
-/// A ranking block's bytes before its words: its key, its clubs, a zero.
-const BLOCK_HEADER: usize = 4;
 
 /// Each file's slots swapped this season end (`RI_SWAPPED`): a bit a slot.
 pub(super) type Swapped = [[u8; SLOTS_BYTES]; FILES];

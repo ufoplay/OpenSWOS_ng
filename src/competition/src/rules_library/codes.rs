@@ -91,3 +91,6 @@ code_enum! {
         Series = 3,
     }
 }
+
+/// The wins that take a series (best of three).
+pub(crate) const SERIES_WINS: u8 = 2;

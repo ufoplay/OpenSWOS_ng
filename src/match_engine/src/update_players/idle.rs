@@ -16,6 +16,7 @@ use super::super::sound::play_game_state_whistle_sample;
 use super::super::sprites::SpriteId;
 use super::restarts::{BY_TACTICS, FROM_BALL, positions};
 use super::{Frame, Label, PlayersError, state_word};
+use crate::pitch::MIDDLE_X;
 use crate::state::{Arrival, CardShown, RefereeState};
 
 /// The highest draw of 256 for a still player's reaction at full time.
@@ -78,9 +79,6 @@ const FREE_KICK_DISTANCE: i32 = 4225;
 
 /// See [`FREE_KICK_DISTANCE`].
 const STEP_ASIDE: i16 = 70;
-
-/// See [`FREE_KICK_DISTANCE`].
-const MIDDLE_X: i16 = 336;
 
 /// The player standing still, or none of his team's players' turn: the round robin's, but the
 /// substitution's player; at full time a still outfield player's reaction by the draw (upstream

@@ -16,15 +16,13 @@ use super::national::{NationalTeam, of_club_file, of_nationality};
 use super::params::CareerParams;
 use super::state::CareerState;
 use super::trophies::{Class, Played};
+use crate::state::NONE;
 use openswos_competition::league::split::Split;
 use openswos_competition::league::split::zones::in_zones;
 use openswos_competition::place::{PlaceError, Searched, Zones, dearer_teams, find_team};
 use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_competition::value::Prices;
 use openswos_world::TeamNumbering;
-
-/// None (no national call, `0xFFFF`; no nationality, `0xFF`).
-const NONE: u16 = u16::MAX;
 
 /// See [`NONE`].
 const NO_NATIONALITY: u8 = 0xFF;

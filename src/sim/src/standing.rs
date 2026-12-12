@@ -15,6 +15,7 @@ use openswos_team_resource::TeamControls;
 use super::tables::{FORM_BIAS_ENTRIES, FORM_BIASES, FORM_OFFSETS};
 use super::team::MatchTeam;
 use super::value::SimError;
+use openswos_competition::place::ROW_LEN;
 use openswos_competition::running::{RunningCompetition, TeamBytes};
 use openswos_competition::start::LoadedTeam;
 use openswos_competition::value::average_price;
@@ -24,9 +25,6 @@ const COMPUTER_GAMES: u16 = 3;
 
 /// The games another club's league must have played.
 const HUMAN_GAMES: u16 = 10;
-
-/// The bytes of a standings row: an entry offset counts in them.
-const ROW_BYTES: u32 = 18;
 
 /// The most a rank moves a team's strength, in percent (then halved).
 const MAX_RANK_PERCENT: i16 = 50;
@@ -87,7 +85,7 @@ fn league_place(
         }
         // Faithful to the original: the entry sign-extended, then divided as unsigned.
         let entry = i32::from(competition.team_entry_offset(index).cast_signed()).cast_unsigned();
-        let [low, high, _, _] = (entry / ROW_BYTES).to_le_bytes();
+        let [low, high, _, _] = (entry / ROW_LEN).to_le_bytes();
         let row = u16::from_le_bytes([low, high]);
         if league_team(competition, usize::from(row))? == team {
             return Ok(place);

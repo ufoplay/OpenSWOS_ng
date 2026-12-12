@@ -27,6 +27,7 @@ use crate::selection::Spec;
 use crate::state::CareerState;
 use crate::state_hooks::StateHost;
 use crate::team_file::TeamFiles;
+use openswos_competition::place::ROW_LEN;
 use openswos_competition::running::{RunningCompetition, TeamBytes};
 use openswos_competition::slot::SlotBuffer;
 use openswos_competition::start::Pitch;
@@ -44,9 +45,6 @@ const NEITHER: u16 = 0x1992;
 
 /// See [`NEITHER`].
 const OWN_NEITHER: u16 = 0x1991;
-
-/// A standings row's bytes: an entry's offset by row.
-const ROW_BYTES: u32 = 18;
 
 /// A cycle's World Cup's host of none (upstream's `0xFFFF`).
 const NO_HOST: u16 = u16::MAX;
@@ -486,7 +484,7 @@ fn table_first<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
                 return Err(SeasonEndError::Past);
             }
             let entry = i32::from(competition.team_entry_offset(place).cast_signed());
-            let row = usize::try_from(entry.cast_unsigned() / ROW_BYTES)
+            let row = usize::try_from(entry.cast_unsigned() / ROW_LEN)
                 .map_err(|_| SeasonEndError::Past)?;
             if !RunningCompetition::has_league_team(row) {
                 return Err(SeasonEndError::Past);

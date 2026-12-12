@@ -20,16 +20,17 @@ use std::cmp::Ordering;
 
 use super::TWO_LEGS;
 use super::hooks::{CupHooks, DecidedTie, TieSide};
-use crate::codes::Groups;
+use crate::codes::{CAREER_CLUB, Groups};
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
 use thiserror::Error;
 
+use crate::cup::CLEARED_RESULTS;
 use crate::draw::shuffled_order;
 use crate::league::keep_progress;
 use crate::results::SimError;
 use crate::results::{MatchResults, MatchSetup, Sides, Venue};
-use crate::running::{CUP_ROUND_PENALTIES, IMAGE_LEN, RunningCompetition, TeamBytes};
+use crate::running::{CUP_ROUND_PENALTIES, IMAGE_LEN, PROG_TABLE, RunningCompetition, TeamBytes};
 use crate::start::LoadedTeam;
 use crate::table::Score;
 use crate::tournament::{STAGES, TournamentState};
@@ -44,17 +45,8 @@ const AWAY_GOALS_AFTER_NORMAL_TIME: u16 = 1;
 /// The ties the grid holds (`teamGridPairings[64]`: two places a tie).
 const MAX_TIES: usize = 32;
 
-/// The round results the next round clears (upstream clears 32 bytes of `cupRoundResults`).
-const CLEARED_RESULTS: usize = 32;
-
 /// The places of the shuffle order upstream searches (`teamShuffleOrder[698]`).
 const ORDER_PLACES: usize = 698;
-
-/// The offset of a cup bracket's months (bracket scratch `progTable`).
-const PROG_TABLE: usize = 832;
-
-/// The identity of the career club in the bracket.
-const CAREER_CLUB: i32 = -1;
 
 /// The teams' identities the bracket holds (`teamOffsetTable[64]`).
 const BRACKET_TEAMS: usize = 64;

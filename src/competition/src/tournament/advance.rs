@@ -25,7 +25,7 @@ use crate::league::{PlayError, place_row, sort_table};
 use crate::league_phase::{self, PhaseError, PhaseHost};
 use crate::running::{RunningCompetition, TeamBytes};
 use crate::start::LoadedTeam;
-use crate::table::TableTeams;
+use crate::table::{ROW_BYTES, TableTeams};
 
 /// The bonus of a group's winner, ranked by place (upstream's `0x7D00`): a group's next
 /// places 1000 less each, a group's 100 less than the one before.
@@ -70,9 +70,6 @@ const GROUP_GROUPS: i16 = 6;
 
 /// What each group before a best placed team's adds, ranked by group.
 const GROUP_GROUP_BONUS: i16 = 100;
-
-/// The bytes of a standings row: a place's entry offset counts in them.
-const ROW_BYTES: u16 = 18;
 
 /// The teams that go through on a stage of one: a final's (upstream compares the teams
 /// through with 1).

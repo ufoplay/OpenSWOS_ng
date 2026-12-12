@@ -9,7 +9,7 @@ use openswos_rng::{Rng, scaled};
 use openswos_world_rules_resource::{Club, FirstSeasonCup as FirstSeasonCupData};
 
 use crate::round_rules::ONE_MATCH_EXTRA_TIME;
-use crate::slot_cup::{SlotCup, SlotTie};
+use crate::slot_cup::{NO_COUNTRY, SlotCup, SlotTie};
 
 /// The rounds a first season's cup plays at most (`Ic2026State`'s three winners, the save's).
 pub const ROUNDS: usize = 3;
@@ -19,9 +19,6 @@ const WON: i8 = 1;
 
 /// The career club's line's result code for a round lost (upstream `decided`'s -100).
 const LOST: i8 = -100;
-
-/// The country before the record's name: none (`teamNumber` -1).
-const NO_COUNTRY: i8 = -1;
 
 /// The cup's state, the career's (`Ic2026State`, `g_ic2026`; the save's `ic2026`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]

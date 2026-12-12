@@ -13,6 +13,7 @@ use super::input::{Controls, Player, player_status};
 use super::portable::{Pointer, TeamSide};
 use super::sprites::SpriteId;
 use super::state::MatchState;
+use crate::pitch::MIDDLE_Y;
 
 /// A team's statistics' word of its possession (`TeamStatisticsData.ballPossession`), frames.
 const BALL_POSSESSION: usize = 0;
@@ -25,9 +26,6 @@ const ON_TARGET: usize = 6;
 
 /// The overlay's timer once it is up (`30000` frames).
 const STATS_UP: u16 = 30_000;
-
-/// The pitch's middle line (y): a goal attempt below it is towards the bottom goal.
-const MIDDLE_Y: i16 = 449;
 
 /// The strikes an attempt counts for, by where the ball would cross the goal line (x, inclusive):
 /// the goal area's width.

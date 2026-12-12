@@ -27,7 +27,7 @@ use openswos_common::{Shared, TeamFileNumber};
 use openswos_team_resource::PLAYERS_PER_TEAM;
 use thiserror::Error;
 
-use super::european_entries::NONE;
+use super::state::NONE;
 use openswos_competition::uefa_access::{
     CUPS, Club, LEAGUE_PLACES, QualifyingError, QualifyingState, RANK_SLOTS, RECORDED, Round,
     SeenClub, TOP_PLACES, play_off_reach,

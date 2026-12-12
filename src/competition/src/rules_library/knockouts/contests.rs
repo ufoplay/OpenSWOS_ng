@@ -13,6 +13,7 @@ use super::play::{Club, NONE, Play, club_at};
 use super::shape::{group_shape_of, playable, spec_at};
 use super::ties::Ties;
 use super::{BY_RECORD, ENTRANT, ENTRANTS, HEADER};
+use crate::rules_library::SEED_MULTIPLIER;
 use crate::rules_library::check::league_check;
 use crate::rules_library::codes::{EntrantSource, PlayOffKind, TieLegs, TieLevel};
 use crate::rules_library::league::League;
@@ -36,9 +37,6 @@ pub const CONTEST_CLUBS: usize = 32;
 
 /// The highest rank a club's number gives.
 const LAST_RANK: u8 = u8::MAX;
-
-/// The seed's multiplier over the entrants' team words.
-const SEED_MULTIPLIER: u32 = 31;
 
 /// A division's final table a contest is built from (`divs`, `tables`, `ns`): its division, its
 /// rows best first.

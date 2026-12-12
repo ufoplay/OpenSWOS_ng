@@ -21,10 +21,10 @@ use career_harness::{load, read};
 use openswos_career_save_resource::CareerScalars;
 use openswos_core::career::europe::{CUPS, Qualification};
 use openswos_core::career::european_entries::{
-    Entrants, EntrantsError, EntrantsWorld, GRIDS, NONE, PRIMARY, SECONDARY, TMD_POOL,
-    draw_holders, enter_own_holders, qualify_country, qualify_knockouts,
+    Entrants, EntrantsError, EntrantsWorld, GRIDS, PRIMARY, SECONDARY, TMD_POOL, draw_holders,
+    enter_own_holders, qualify_country, qualify_knockouts,
 };
-use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
+use openswos_core::career::state::{CareerState, Contests, Markets, NONE, SeasonTotals, Teams};
 use openswos_core::sim::{CAREER_RECORD_LEN, RECORD_LEN};
 use openswos_oracle::Oracle;
 use openswos_oracle::career::EntrantsCall;

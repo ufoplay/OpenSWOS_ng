@@ -33,8 +33,9 @@ pub use menus::{CupCommand, CupMenu, FixtureView, LeagueCommand, LeagueMenu};
 pub use sequence::{
     Calendar, DayCalls, MenuDriver, PlayOffs, next_match, play_career_match, play_match_menu_loop,
 };
-pub(crate) use slot::advance_slot;
+pub(crate) use sequence::{FINISHED, IDENTITY};
 pub use slot::{AfterMatch, DayFlags, DayPlay, play_after_match, simulate_until_club};
+pub(crate) use slot::{MOST_MATCHES, advance_slot};
 
 use super::auto_advance::{AdvanceError, CareerSquads, Running, follow_competition_phase};
 use super::board::BoardError;
@@ -58,6 +59,7 @@ use super::squad::SquadError;
 use super::state::{CareerState, CareerStateError};
 use super::state_hooks::{StateHooks, StateHost, with_split};
 use super::team_file::{TeamFiles, TeamReader};
+use openswos_competition::codes::CAREER_CLUB;
 use openswos_competition::cup::StartError;
 use openswos_competition::cup::{
     CupPlayError, begin_cup_match, decide_cup_match, end_cup_round, record_cup_match,
@@ -76,9 +78,6 @@ use openswos_played::{
     PlayedError, cup_game, cup_keeps_extra_parts, league_game, normal_time_alone,
 };
 use openswos_sim::{MatchTeam, RECORD_LEN, StatusRules};
-
-/// The career club's identity in a match (`&_careerTeam`).
-const CAREER_CLUB: i32 = -1;
 
 /// The contract negotiation's weeks (`_timeToNegotiate` 2).
 const NEGOTIATION_WEEKS: u16 = 2;

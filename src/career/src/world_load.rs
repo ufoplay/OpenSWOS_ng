@@ -22,6 +22,7 @@ use super::world_components::WorldComponents;
 use super::world_contest::{no_names, plays_world_cup};
 use super::world_hooks::slot_cups;
 use super::world_host::club_of;
+use crate::season_record::QUALIFYING_TIES;
 use openswos_competition::league_playoffs::PlayoffRules;
 use openswos_competition::national_cups::CupsError;
 use openswos_competition::rules_library::RulesError;
@@ -30,10 +31,6 @@ use openswos_competition::slot_cups::PlayOffsHolder;
 use openswos_competition::tournament::RecordError;
 use openswos_competition::world_playoff::{ContestKind, LevelNames, contest_names};
 use openswos_world::{CompetitionRef, ContestSlot};
-
-/// The European cups' slot's indices of a world's qualifying ties (`_euroCupSlotIndex` 4 to
-/// 6).
-const QUALIFYING_TIES: std::ops::RangeInclusive<u16> = 4..=6;
 
 /// Why a world's component of a loaded career's slots could not answer as upstream's.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]

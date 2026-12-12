@@ -18,14 +18,11 @@ use super::team_file::{
 };
 use super::transfer::{TransferError, set_bench_numbers};
 use crate::match_stats::Game;
+use crate::national_squad::SQUAD;
+use crate::roster::STARTERS;
+use crate::squad::UNAVAILABLE;
 use openswos_sim::tables::LINE_UP_ORDERS;
 use openswos_sim::{MatchTeam, PLAYER_LEN, PLAYERS, RECORD_LEN};
-
-/// A national squad's places (`_careerNumPlayers < 20`).
-const SQUAD: usize = 20;
-
-/// The starters, whose places the formation orders (`slot < 11`).
-const STARTERS: usize = 11;
 
 /// A player's name's first byte when his place is empty (`0xFF`).
 const EMPTY: u8 = 0xFF;
@@ -35,9 +32,6 @@ const NAME_ENTRY: usize = 17;
 
 /// A lookup's or a list's entry's bytes: a team's word, a player's.
 const ENTRY: usize = 4;
-
-/// The unavailable players' list's entries (`_careerUnavailablePlayerList`, 4).
-const UNAVAILABLE: usize = 4;
 
 /// Why a call-up cannot be made as upstream's.
 #[derive(Debug, Error)]

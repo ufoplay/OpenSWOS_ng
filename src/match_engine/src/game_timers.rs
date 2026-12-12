@@ -15,9 +15,7 @@ pub use frame::*;
 
 use super::game_types::{GameState, PlayState};
 use super::goal_scored::{GoalError, goal_scored};
-use super::match_setup::{
-    BOTTOM_KICK_OFF, MIDDLE_X, MIDDLE_Y, StopError, TOP_KICK_OFF, stop_all_players,
-};
+use super::match_setup::{BOTTOM_KICK_OFF, StopError, TOP_KICK_OFF, stop_all_players};
 use super::portable::{Pointer, TeamSide};
 use super::random::rand;
 use super::rules::MatchRules;
@@ -27,12 +25,11 @@ use super::sound::{
 };
 use super::sprites::SpriteId;
 use super::state::{BreakStep, MatchState};
+use crate::goal_scored::{FIRST_TEAM, SECOND_TEAM};
+use crate::pitch::{GOAL_MOUTH, MIDDLE_X, MIDDLE_Y};
 
 /// The ball's height up to which it is in the goal.
 const GOAL_HEIGHT: i16 = 15;
-
-/// The ball's x, one less, between the posts.
-const GOAL_MOUTH: std::ops::RangeInclusive<i16> = 302..=366;
 
 /// The upper goal line's y: the ball past it is out of play.
 const TOP_LINE: i16 = 129;
@@ -87,12 +84,6 @@ const TWO_GOALS: i16 = 2;
 
 /// A team's statistics' word of its corners won (`cornersWon`).
 const CORNERS_WON: usize = 1;
-
-/// The game's first team's number, as a goal's scoring team names it.
-const FIRST_TEAM: i16 = 1;
-
-/// The game's second team's.
-const SECOND_TEAM: i16 = 2;
 
 /// A restart's place, its taker's facing and the turns he may make.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

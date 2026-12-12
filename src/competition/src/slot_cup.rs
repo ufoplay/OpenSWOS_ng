@@ -57,3 +57,9 @@ pub struct BuiltCup {
     /// confederation's tie, upstream src/conti_season.c `make_tie`).
     pub away_goals: bool,
 }
+
+/// A tie of no country (`teamNumber` -1): no adjective before its name.
+pub const NO_COUNTRY: i8 = -1;
+
+/// A contest's clubs paired as listed: its seeds order its first stage (`seedReorderFlag` 1).
+pub(crate) const SEEDS_KEPT: i8 = 1;

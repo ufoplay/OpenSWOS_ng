@@ -17,7 +17,11 @@ use super::super::goalkeeper::{
 use super::super::portable::{Pointer, TeamSide};
 use super::super::sprites::SpriteId;
 use super::super::tackle_foul::goalkeeper_caught_the_ball;
-use super::{Frame, Label, PlayersError, played_by};
+use super::{
+    Frame, Label, PlayersError, SKILL_TICK_BITS, SKILL_TICK_SHIFT, SWITCH_FRAMES, played_by,
+};
+use crate::ball_physics::SPIN_OFF;
+use crate::pitch::BOX_X;
 
 /// His speed in a match, stopped or in play (upstream `_kGoalkeeperSpeedWhenGameStopped`,
 /// `_kGoalkeeperGameSpeed`: both 1024).
@@ -37,9 +41,6 @@ const MIDDLE: (i16, i16) = (336, 449);
 
 /// The goal lines' y, the upper and the lower.
 const GOAL_LINES: (i16, i16) = (129, 769);
-
-/// The ball's next landing's x within which it is his box's, and each box's y.
-const BOX_X: std::ops::RangeInclusive<i16> = 193..=478;
 
 /// See [`BOX_X`]: the upper box.
 const UPPER_BOX_Y: std::ops::RangeInclusive<i16> = 137..=216;
@@ -112,9 +113,6 @@ const BEATEN_VARIANT: i16 = 2;
 /// The ball's speed a beaten keeper's dive caps.
 const BEATEN_BALL_SPEED: i16 = 1536;
 
-/// The spin timer off.
-const SPIN_OFF: i16 = -1;
-
 /// A dive's directions: right, left.
 const DIVE_RIGHT: i16 = 2;
 
@@ -127,17 +125,8 @@ const GUESS_RIGHT: u16 = 6;
 /// See [`GUESS_RIGHT`].
 const GUESS_LEFT: u16 = 0xC;
 
-/// The tick's bits of a skill's chance, and their shift.
-const SKILL_TICK_BITS: u16 = 0xF0;
-
-/// See [`SKILL_TICK_BITS`].
-const SKILL_TICK_SHIFT: u32 = 4;
-
 /// The frame count's bits that keep him where he is (`& 0xE`).
 const STAY_FRAMES: u16 = 0xE;
-
-/// The frames the controls stay with him after he takes the ball.
-const SWITCH_FRAMES: i16 = 25;
 
 /// The shot-chance table's words: his step's speed, his run's, his catch's chance.
 const STEP_SPEED_WORD: usize = 3;

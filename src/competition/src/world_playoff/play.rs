@@ -16,7 +16,8 @@ use super::spec::{first_tie, round_ties, rounds};
 use super::state::{ContestKind, ENTRANTS, Entrant, NO_ENTRANT, PlayoffState, StageTitles};
 use crate::cup::{TieSide, round_name};
 use crate::league_playoffs::PlayoffRules;
-use crate::rules_library::{RulesError, below, spec_at};
+use crate::rules_library::codes::SERIES_WINS;
+use crate::rules_library::{RulesError, SEED_MULTIPLIER, below, spec_at};
 use crate::running::RunningCompetition;
 
 /// A team not among the entrants (`prio_of`'s 0xFF): an entrant of that priority neither.
@@ -39,9 +40,6 @@ pub(super) const ROUND_NAMES: usize = 12;
 const BETTER_WIN: u8 = 0x01;
 /// See [`BETTER_WIN`].
 const WORSE_WIN: u8 = 0x10;
-
-/// The wins that decide a series.
-const SERIES_WINS: u8 = 2;
 
 /// A series' wins' nibble.
 const NIBBLE: u8 = 0x0F;
@@ -91,9 +89,6 @@ const NATIONAL_SECOND_WINNERS: usize = 5;
 
 /// The lot's multiplier of a team word (`sbetter`).
 const LOT: u16 = 37;
-
-/// The seed's multiplier over the entrants' team words (`c_next_round`).
-const SEED_MULTIPLIER: u32 = 31;
 
 /// The upper tier's play-off: its first round's winners (entrants 0 or 1 W(5v8), 2 or 3 W(6v7)),
 /// the 3rd and the 4th.

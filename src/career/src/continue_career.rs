@@ -37,13 +37,11 @@ use super::squads::BTeamError;
 use super::state::CareerState;
 use super::team_file::TeamFiles;
 use super::trophies::Played;
+use crate::state::NO_OFFER;
 use crate::state_hooks::with_split;
 use openswos_competition::place::Zones;
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::tournament::TournamentState;
-
-/// No offer accepted (`_teamNoOfferAccepted` `0xFFFF`).
-const NO_OFFER: u16 = u16::MAX;
 
 /// Why a career's next season is refused.
 #[derive(Debug, Error, PartialEq, Eq)]

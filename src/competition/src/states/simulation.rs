@@ -17,14 +17,14 @@ use super::{CLUBS, STATES};
 use super::{ENTRIES, POOLS, RANKING_BYTES};
 use crate::rules_library::below_wide;
 
-/// The generator's seed before the season's word (`0x9E3779B9`).
-const SEED: u32 = 0x9E37_79B9;
+/// The generator's seed before the season's word or offsets (`0x9E3779B9`).
+pub(crate) const SEED: u32 = 0x9E37_79B9;
 
 /// What the season's word is multiplied by into the seed.
 const SEASON_MIX: u32 = 2_654_435_761;
 
-/// What the seed is multiplied by before each byte of the played ranking.
-const BYTE_MIX: u32 = 31;
+/// What the seed is multiplied by before each byte of the played ranking, each offset.
+pub(crate) const BYTE_MIX: u32 = 31;
 
 /// A club's strength read at least and at most (the squares and their sums stay in 32 bits).
 const STRENGTH_MIN: u32 = 5;
@@ -70,7 +70,7 @@ const OUTSIDE_SCALE: u32 = 4;
 const RELEGATION_LEGS: u8 = 2;
 
 /// A ranking block's bytes before its words: its key, its clubs, a zero.
-const BLOCK_HEADER: usize = 4;
+pub(crate) const BLOCK_HEADER: usize = 4;
 
 /// The rankings' bytes upstream keeps (`STATE_SIM_RANK` + 16): every block and the end's 0.
 pub(super) const RANKINGS_BYTES: usize = STATES * RANKING_BYTES + 2 + CLUBS;

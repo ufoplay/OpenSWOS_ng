@@ -15,6 +15,8 @@ use super::super::sound::{DosEvent, dos_event, play_good_pass_sample, play_kick_
 use super::super::sprites::SpriteId;
 use super::super::state::MatchState;
 use super::{BallDestTable, PossessionError, ball_dest_table, closest_non_controlled_in_direction};
+use crate::directions::{DOWN_THE_PITCH, EIGHTH, FULL_HALF_TURN};
+use crate::sprites::GOALKEEPER_ORDINAL;
 
 /// The pitch's width: a pass's destination is pushed out to it.
 const PITCH_WIDTH: i16 = 672;
@@ -77,9 +79,6 @@ const TOP_SHOT_Y: i16 = 556;
 /// The ball's y up to which the bottom team's is.
 const BOTTOM_SHOT_Y: i16 = 342;
 
-/// The kicks towards the bottom goal, and towards the top one.
-const DOWN_THE_PITCH: [i16; 3] = [3, 4, 5];
-
 /// See [`DOWN_THE_PITCH`].
 const UP_THE_PITCH: [i16; 3] = [7, 0, 1];
 
@@ -88,9 +87,6 @@ const SHOOTING_X: std::ops::RangeInclusive<i16> = 241..=431;
 
 /// The ball's y between which a shot is a long one (from 204, below 694).
 const LONG_SHOT_Y: std::ops::Range<i16> = 204..694;
-
-/// The goalkeeper's ordinal.
-const GOALKEEPER_ORDINAL: i16 = 1;
 
 /// The goalkeeper's sideways kicks, which keep his team's spin timer.
 const SIDEWAYS: [i16; 2] = [2, 6];
@@ -123,12 +119,6 @@ const CONTROL_SPEED: [i16; 8] = [130, 116, 102, 88, 74, 60, 46, 32];
 /// The turns of the ball's way from a player's full direction that speed it, half way round:
 /// from 64 to 192 of 256.
 const SPEEDING_TURN: std::ops::RangeInclusive<u8> = 64..=192;
-
-/// A full direction's half turn.
-const HALF_TURN: u16 = 128;
-
-/// A direction's eighth of a turn as a full direction's units (`* 32`).
-const EIGHTH: i16 = 32;
 
 /// The ball's speed a turned-round player gives it.
 const TURNED_ROUND_SPEED: i16 = 256;
@@ -514,7 +504,7 @@ pub fn calculate_if_player_wins_ball(
     }
     ball.dest_x = player_x.wrapping_add(dx);
     ball.dest_y = player_y.wrapping_add(dy);
-    let turned_round = full.wrapping_add(HALF_TURN).to_le_bytes()[0]
+    let turned_round = full.wrapping_add(FULL_HALF_TURN).to_le_bytes()[0]
         .wrapping_sub(facing.wrapping_mul(EIGHTH).to_le_bytes()[0]);
     let ball = &mut state.sprites[SpriteId::Ball];
     ball.speed = control_speed.wrapping_add(speed);

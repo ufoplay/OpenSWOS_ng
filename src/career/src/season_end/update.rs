@@ -33,7 +33,7 @@ use super::national::{Finals, NationalEnd, Qualifier, update_championship, updat
 use crate::auto_advance::{Running, Show};
 use crate::europe::{CUPS, EuropeWorld, EuropeanSeeds, prepare_qualification};
 use crate::european_entries::{
-    Entrants, EntrantsWorld, NONE, append_to_pool, draw_holders, enter_holders, enter_own_holders,
+    Entrants, EntrantsWorld, append_to_pool, draw_holders, enter_holders, enter_own_holders,
     enter_qualified, qualify_country, qualify_knockouts,
 };
 use crate::from_record::{CareerLoads, RecordPlay};
@@ -41,7 +41,7 @@ use crate::match_stats::Game;
 use crate::national_cycles::NationalCycles;
 use crate::season_record::store_promotion;
 use crate::season_scratch::Scratch;
-use crate::state::CareerState;
+use crate::state::{CareerState, NONE};
 use crate::team_file::TeamFiles;
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::start::Pitch;

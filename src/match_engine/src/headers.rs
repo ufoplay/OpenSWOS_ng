@@ -18,6 +18,7 @@ use super::portable::{Pointer, TeamSide};
 use super::sound::{DosEvent, dos_event, play_kick_sample};
 use super::sprites::SpriteId;
 use super::state::MatchState;
+use crate::directions::{DIRECTION_MASK, HALF_TURN};
 
 /// A jumping header's lift given the ball (`_kBallJumpHeaderDeltaZ`).
 const JUMP_HEADER_DELTA_Z: i32 = 0xA000;
@@ -45,12 +46,6 @@ const HIT_TICK_BIT: u16 = 0x02;
 
 /// A static header's down timer up to which it aims.
 const AIM_DOWN_TIMER: u8 = 18;
-
-/// The direction bits a turn is measured in.
-const DIRECTION_MASK: i16 = 7;
-
-/// A turn of half the compass.
-const HALF_TURN: i16 = 4;
 
 /// The ball's speed off a static header (`_kStaticHeaderBaseBallSpeed`).
 const STATIC_HEADER_BALL_SPEED: i16 = 0x0700;

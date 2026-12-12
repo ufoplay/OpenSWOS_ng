@@ -13,19 +13,13 @@ use openswos_common::{ByteReader, ByteWriter, ReadError};
 use openswos_team_resource::layout::team_at;
 use openswos_team_resource::{GlobalTeamNumber, PLAYER_RECORD_LEN, Player, RecordError, Team};
 
+use crate::market::foreign::{MARKET_ORDINAL_AT, MARKET_PLAYER_AT};
 use crate::state::{JOB_OFFER_LEN, MARKET_PLAYER_LEN, TRANSFER_OFFER_LEN};
 use openswos_match_engine::kit_variants::normalise_team;
 use openswos_sim::RECORD_LEN;
 
-/// A foreign market's record's fields' offsets: past its team (`teamId`), the player's place
-/// in it (`playerOrdinal`), the header's last byte (`padding`), the player.
-const MARKET_ORDINAL_AT: usize = 2;
-
 /// See [`MARKET_ORDINAL_AT`].
 const MARKET_PADDING_AT: usize = 3;
-
-/// See [`MARKET_ORDINAL_AT`].
-const MARKET_PLAYER_AT: usize = 4;
 
 /// A transfer offer's fields' offsets (`TransferOfferEntry`): the team offering, the players
 /// (four signed bytes), the amount, the two improved amounts, the lifespan, the seen flag.

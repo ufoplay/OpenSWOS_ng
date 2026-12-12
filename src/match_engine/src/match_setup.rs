@@ -20,6 +20,7 @@ use super::records::TeamInfo;
 use super::referee::{RefereeError, init_referee_animation_table};
 use super::sprites::SpriteId;
 use super::state::{ANIMATED_PATTERNS_LEN, MatchState, RefereeState};
+use crate::animated_patterns::NO_PATTERN;
 
 /// Where the referee waits off the pitch (`RemoveReferee`): x.
 const REFEREE_AWAY_X: i16 = 276;
@@ -28,10 +29,7 @@ const REFEREE_AWAY_X: i16 = 276;
 const REFEREE_AWAY_Y: i16 = 439;
 
 /// A sprite's frame and image before its first (`-1`).
-const NO_FRAME: i16 = -1;
-
-/// A crowd animation's slot unused (`0xFFFF`).
-const NO_PATTERN: u16 = 0xFFFF;
+pub(crate) const NO_FRAME: i16 = -1;
 
 /// Why the players cannot be stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

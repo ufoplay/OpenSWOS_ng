@@ -52,6 +52,9 @@ use super::slots::SlotError;
 use super::state::{CareerState, CareerStateError, POOL_RECORD_LEN};
 use super::team_file::TeamFiles;
 use super::world_new_season::WorldStartError;
+use crate::squad::UNAVAILABLE;
+use crate::state::LAST_MATCHES;
+use crate::state::NONE;
 use openswos_common::TeamFileNumber;
 use openswos_competition::league::split::Split;
 use openswos_competition::running::RunningCompetition;
@@ -79,17 +82,8 @@ const FIRST_REGION: u8 = 80;
 /// The season playing's wrap (`_seasonPlaying` 100: the year's two digits).
 const SEASON_YEARS: u8 = 100;
 
-/// The unavailable players' list's entries emptied (4), each's bytes (a team's word, a player's).
-const UNAVAILABLE: usize = 4;
-
 /// See [`UNAVAILABLE`].
 const UNAVAILABLE_ENTRY: usize = 4;
-
-/// An empty entry's team (`0xFFFF`); no selected player's place.
-const NONE: u16 = u16::MAX;
-
-/// The competitions' last matches' indices reset (256, each `0xFF`).
-const LAST_MATCHES: usize = 256;
 
 /// No last match (`0xFF`).
 const NO_MATCH: u8 = u8::MAX;

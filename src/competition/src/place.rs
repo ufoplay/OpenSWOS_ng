@@ -18,7 +18,7 @@ use openswos_competitions_json_resource::CompetitionType;
 use openswos_math::low_word;
 
 /// A standings row's bytes, which a league's places by standing count in.
-const ROW_LEN: u32 = 18;
+pub const ROW_LEN: u32 = 18;
 
 /// The place a national team's manager's lookup gives a team not in the competition.
 pub const NOT_FOUND: u16 = 0xFFFF;
