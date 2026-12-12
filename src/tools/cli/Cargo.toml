@@ -29,7 +29,10 @@ openswos_world_package_resource = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+openswos_team_json_resource = { workspace = true }
+openswos_team_resource = { workspace = true }
 openswos_test_utils = { workspace = true }
+openswos_tmd_resource = { workspace = true }
 openswos_world_extract = { path = "../world_extract" }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

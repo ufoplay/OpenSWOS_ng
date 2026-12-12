@@ -213,7 +213,9 @@ let outcome = career.apply(CareerCommand::PlaceBid { player, amount })?;
   There, `unsafe` is confined to its FFI module behind safe wrappers.
 - `thiserror` errors. No `.unwrap()`; `.expect("why")` only when the case is truly
   impossible.
-- `TryFrom` for every raw → typed conversion. Never a lossy `From`.
+- `TryFrom` for every raw → typed conversion. Never a lossy `From`. A code the C keeps as an
+  integer and may leave outside its named values is a `code_enum!` (its other codes kept in
+  `Other(code)`, so `From` is total both ways); a byte of a closed set is a `byte_enum!`.
 - **No `_` arm on enums.** Every variant is spelled out (`clippy::wildcard_enum_match_arm`).
 - Match on slices instead of indexing. Destructure in impls. No `..Default::default()` in
   struct literals.
@@ -229,12 +231,18 @@ overrides `unsafe_code` only):
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+unreachable_pub = "warn"
 [workspace.lints.clippy]
 unwrap_used = "deny"
 wildcard_enum_match_arm = "deny"
 cast_possible_truncation = "deny"
 cast_sign_loss = "deny"
 cast_possible_wrap = "deny"
+fallible_impl_from = "deny"
+fn_params_excessive_bools = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+# … and the warnings of the root Cargo.toml (large stack frames, large types by value,
+# `let … else`, `#[must_use]`, …): `check_code` refuses any.
 ```
 
 On top of those: the game logic's crates add `#![deny(clippy::float_arithmetic)]`, and
@@ -363,6 +371,9 @@ World 2026-27 play. Proof: its three golden careers.
   (upstream file + function, and the `SWOS2.s` line when upstream cites one).
 - Values that differ per game style live in the `GameStyle` impls (§5.3). Values that
   differ per world live in world packages (§5.2). Neither is a `const` in engine code.
+- A value has one definition, in the lowest module or crate that means it (a pitch
+  measure in `match_engine::pitch`, a round's rules in `competition::round_rules`); the
+  others import it.
 - Data tables (random table, sine table…) are documented `const`/`static` arrays.
 - Checked during code review (no automated lint): a numeric literal other than `0`/`1`
   outside a documented `const`/`static` item, or a `const` without a doc comment, is a
@@ -525,6 +536,10 @@ rules library submodule). The oracle contains no handwritten C.
   the rules library's contract tests and rule tests (swos-competition-engine at `87b6527`:
   upstream no longer carries them), turned into Rust test tables with their provenance
   noted.
+- **Whole careers without game data:** `src/tools/cli/tests/made_up_world.rs` fills the
+  committed World 1996-97 with made-up clubs: a season in every country, careers saved and
+  loaded between their seasons, a national coach's, every league and cup, a friendly. It
+  runs everywhere, in seconds.
 - **Generic invariants (proptest over generated valid world packages).** Examples: every
   pair in a round robin meets `legs` times; pyramid moves keep division sizes; every
   knockout has exactly one winner; package → load → write is the identity; save → load →

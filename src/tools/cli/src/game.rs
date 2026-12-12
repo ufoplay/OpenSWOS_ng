@@ -46,11 +46,19 @@ impl Game {
     /// A [`CliError`]: a package that does not open, a world or game data not valid, a world
     /// of no pool, a world whose national teams' data or career opening does not hold.
     pub fn open(world: &Path, tactics: &Path) -> Result<Self, CliError> {
-        let package = WorldPackage::open_dir(world)?.package;
+        Self::of_package(&WorldPackage::open_dir(world)?.package, tactics)
+    }
+
+    /// The game of the world package `package`, with the built-in tactics of folder `tactics`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Game::open`], but for the package, which is open.
+    pub fn of_package(package: &WorldPackage, tactics: &Path) -> Result<Self, CliError> {
         let pool = package.pool.clone().ok_or(CliError::NoPool)?;
         let records = pool_records(&pool)?;
         let params = CareerParams::of(package.career_params.as_ref());
-        let world = World::from_package(&package)?;
+        let world = World::from_package(package)?;
         let data = GameData::new(world, &package.teams, pool, read_folder(tactics)?)?;
         let national = NationalData::of_world(data.world())?;
         let opening = OpeningData::of_world(data.world())?;

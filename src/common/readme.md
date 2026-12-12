@@ -12,7 +12,13 @@ Types and traits shared by the other OpenSWOS_ng crates:
   teams', managers'), `Position` and `Tactics` (the engine's 18 tactic slots, named by
   team records and tactics files).
 - `Nibble`: half a byte, as records pack two values into one.
-- `byte_enum!`: the conversions between a fieldless enum and its byte code.
+- `byte_enum!`: the conversions between a fieldless enum and its byte code; another byte is
+  refused.
+- `code_enum!`: an enum over an integer the original keeps, whose codes without a name are
+  kept as they are (`Other`).
+- `image::Field`: a typed field of a byte image, a record kept as upstream's build lays it out;
+  `code_field!` implements it for a `code_enum!`.
+- `Shared<T>`: a value shared until one of its holders changes it (copy on write).
 - `json`: what upstream's JSON files share. `to_text` lays a value out as Python's
   `json.dump(indent=…)` does (one or two spaces), with or without `ensure_ascii`; `JsonByte` / `JsonWord` keep
   a byte or word as written (signed or unsigned); `code` writes an enum as its number;
