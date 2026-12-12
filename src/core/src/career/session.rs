@@ -202,7 +202,8 @@ type CareerJobs<'a> = JobWorld<'a, Outside<'a>, Confidence<'a>, Place<'a>>;
 /// as the state's slots play them now ([`Loaded::now`]; upstream's `_currentCompetitionPtr`,
 /// `_secondaryCompetitionPtr`, … that `Career_SetCurrentCompetitionSlot` sets): each slot's
 /// competition's by its record's id in `world` ([`World::class_of`]), the primary's always, the
-/// others' when in play.
+/// others' when in play; the trophy tier of another confederation's cup in the European cups'
+/// slot (`Conti_TrophyTier`).
 ///
 /// # Errors
 ///
@@ -218,7 +219,11 @@ pub fn played_of(state: &CareerState, world: &World, season: &Loaded) -> Result<
         secondary: in_play(season.cups[0], CareerSlot::Secondary)?,
         tertiary: in_play(season.cups[1], CareerSlot::Tertiary)?,
         european: in_play(season.in_play.quaternary.is_some(), CareerSlot::EuroCups)?,
-        conti_tier: None,
+        conti_tier: state
+            .world
+            .conti
+            .trophy_tier(state.scalars.euro_cup_slot_index)
+            .map(u16::from),
     })
 }
 
@@ -846,6 +851,7 @@ impl<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads> PlayOffs<R>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::career::conti_season::MAIN_INDEX;
     use crate::career::national_data::tests::{package_1996_97, world_1996_97};
     use crate::career::roster::tests::career;
     use crate::career::season_end::InPlay;
@@ -974,6 +980,19 @@ mod tests {
         // The league cup's slot joined since its start.
         state.world.session.holders.league_cup = LeagueCupHolder::LevelCup;
         assert!(played_of(&state, &world, &none).is_err(), "no slot");
+    }
+
+    #[test]
+    fn another_confederation_s_cup_s_tier_is_its_season_s() {
+        let world = world_1996_97();
+        let mut state = slotted();
+        state.scalars.euro_cup_slot_index = MAIN_INDEX;
+        let played = played_of(&state, &world, &begun()).expect("its slots");
+        assert_eq!(
+            played.conti_tier,
+            state.world.conti.trophy_tier(MAIN_INDEX).map(u16::from)
+        );
+        assert_eq!(played.conti_tier, Some(0), "its first cup's");
     }
 
     #[test]
