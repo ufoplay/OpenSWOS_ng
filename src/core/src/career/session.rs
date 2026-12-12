@@ -198,10 +198,11 @@ type Place<'a> = Box<dyn Fn(&CareerState, u16) -> Result<u16, PlaceError> + 'a>;
 /// The job offers' world of a career.
 type CareerJobs<'a> = JobWorld<'a, Outside<'a>, Confidence<'a>, Place<'a>>;
 
-/// The classes of a career's season's competitions in play, `season`, as its start set them in
-/// the state's slots (upstream's `_currentCompetitionPtr`, `_secondaryCompetitionPtr`, … that
-/// `Career_SetCurrentCompetitionSlot` sets): each slot's competition's by its record's id in
-/// `world` ([`World::class_of`]), the primary's always, the others' when in play.
+/// The classes of a career's season's competitions in play, `season` its start's or its load's,
+/// as the state's slots play them now ([`Loaded::now`]; upstream's `_currentCompetitionPtr`,
+/// `_secondaryCompetitionPtr`, … that `Career_SetCurrentCompetitionSlot` sets): each slot's
+/// competition's by its record's id in `world` ([`World::class_of`]), the primary's always, the
+/// others' when in play.
 ///
 /// # Errors
 ///
@@ -210,6 +211,7 @@ pub fn played_of(state: &CareerState, world: &World, season: &Loaded) -> Result<
     let class = |slot: CareerSlot| -> Result<Class, SlotError> {
         Ok(world.class_of(slot.buffer(state)?.competition().comp_id()))
     };
+    let season = season.now(state);
     let in_play = |playing: bool, slot: CareerSlot| playing.then(|| class(slot)).transpose();
     Ok(Played {
         current: class(CareerSlot::Primary)?,
@@ -473,7 +475,7 @@ pub enum FlowCall {
 }
 
 /// The season's flow `call`, its competitions' classes `played`, its competitions in play
-/// `season`, its menus shown by `show`, the results ready first ([`ready_results`]): how the
+/// `season` (its start's, read as they are now: [`Loaded::now`]), its menus shown by `show`, the results ready first ([`ready_results`]): how the
 /// season ended when finished.
 ///
 /// # Errors
@@ -492,12 +494,13 @@ pub fn season_flow<F: TeamFiles + TeamExtras>(
     let mut components = world.components();
     // Its record's facts before it is filled: the record changes none of them.
     let facts = components.record_facts(parts.state);
+    let season = season.now(parts.state);
     let flow = FlowWorld {
         params: world.params,
         reader: &reader,
         jobs: &jobs,
         played,
-        loaded: season,
+        loaded: &season,
         records: &facts,
         several: world.several,
     };
@@ -532,7 +535,8 @@ pub fn season_flow<F: TeamFiles + TeamExtras>(
 }
 
 /// The career's next season (`ContinueCareerNextSeason`), its season's competitions' classes
-/// `played`, its competitions in play `season`, the European cups' seed groups `seeds`, the
+/// `played`, its competitions in play `season` (its start's, read as they are now:
+/// [`Loaded::now`]), the European cups' seed groups `seeds`, the
 /// season's end's components `season_end` (told of the competitions finished), its menus shown
 /// by `show`, the results ready first ([`ready_results`]).
 ///
@@ -554,7 +558,7 @@ pub fn next_season<F: TeamFiles + TeamExtras>(
         world: world.world,
         national,
         pitch: world.pitch,
-        in_play: in_season.in_play,
+        in_play: in_season.now(parts.state).in_play,
         cycles: world.national.cycles(),
     };
     let next_world = NextSeasonWorld {
@@ -945,6 +949,7 @@ mod tests {
     fn a_season_s_classes_are_its_slots_competitions_in_play() {
         let world = world_1996_97();
         let mut state = slotted();
+        state.world.session.quaternary = begun().in_play.quaternary;
         // A club's league: no class of the world's.
         let played = played_of(&state, &world, &begun()).expect("its slots");
         assert_eq!(played.current, Class::Other);
@@ -957,7 +962,8 @@ mod tests {
         state.scalars.competition_context[COMP_ID_AT] = 20;
         let mut none = begun();
         none.cups = [true, false];
-        none.in_play.quaternary = None;
+        // Its European cup's slot left since its start.
+        state.world.session.quaternary = None;
         let played = played_of(&state, &world, &none).expect("its slots");
         assert_eq!(played.current, Class::ChampionshipQualifier(1));
         assert_eq!(played.secondary, Some(Class::Friendly));

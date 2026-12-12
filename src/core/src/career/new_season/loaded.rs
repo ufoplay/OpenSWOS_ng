@@ -133,6 +133,17 @@ pub struct Loaded {
     pub cups: [bool; 2],
 }
 
+impl Loaded {
+    /// These competitions, a season's start's or a load's, as `state`'s season plays them now:
+    /// the contest of the European cups' slot the one a world's season has moved it on to
+    /// since (the session's, upstream's `_quaternaryCompetitionPtr`).
+    #[must_use]
+    pub fn now(mut self, state: &CareerState) -> Self {
+        self.in_play.quaternary = state.world.session.quaternary;
+        self
+    }
+}
+
 /// Why a loaded career's slots cannot be derived as upstream's.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum LoadError {
@@ -729,6 +740,28 @@ mod tests {
         let mut cups = state;
         cups.scalars.euro_cup_slot_index = 0;
         assert_eq!(quaternary(&cups), None, "the world's European cups none");
+    }
+
+    #[test]
+    fn the_european_slot_s_contest_is_the_one_the_season_moved_on_to() {
+        let begun = Loaded {
+            in_play: InPlay {
+                primary: Some(FRIENDLY),
+                quaternary: Some(Quaternary::Built),
+                ..InPlay::default()
+            },
+            cups: [true, false],
+        };
+        let mut state = career();
+        state.world.session.quaternary = Some(Quaternary::Contest(EURO_CUP));
+        let now = begun.now(&state);
+        assert_eq!(now.in_play.quaternary, Some(Quaternary::Contest(EURO_CUP)));
+        assert_eq!(
+            (now.in_play.primary, now.cups),
+            (Some(FRIENDLY), begun.cups)
+        );
+        state.world.session.quaternary = None;
+        assert_eq!(begun.now(&state).in_play.quaternary, None);
     }
 
     #[test]
