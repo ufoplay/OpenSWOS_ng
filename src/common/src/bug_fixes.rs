@@ -37,6 +37,11 @@ bitflags! {
         const TOUR_TROPHIES = 1 << 7;
         /// The world's corrections of its leagues are played (its `rules/corrections.json`).
         const LEAGUES = 1 << 8;
+        /// A goalkeeper's skill for a match is 7 at most in every match. The original caps it
+        /// only with a player and his coach against him or on his side against the computer:
+        /// elsewhere the best goalkeepers' reaches 8 or 9, of which the skill tables' lookup
+        /// keeps three bits, and they play as the worst, at 0 or 1.
+        const KEEPER_SKILL = 1 << 9;
     }
 }
 

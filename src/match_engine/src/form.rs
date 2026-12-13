@@ -11,6 +11,7 @@
 
 use thiserror::Error;
 
+use openswos_common::BugFixes;
 use openswos_math::{PERCENT, low_word};
 use openswos_rng::{Generator, random_byte, scaled, scaled_word};
 use openswos_team_resource::{POSITION_SHIFT, TeamControls};
@@ -162,7 +163,7 @@ pub fn apply_team_tactics(
         let rolled = roll(
             (own, other, &record),
             (slot, place, team),
-            (form, tactics, seed),
+            (form, tactics, seed, rules.fixes),
             &mut draws,
         )?;
         let player = &mut state.teams.in_game_mut(team).players[place];
@@ -217,7 +218,7 @@ type Rolled = ([u16; SKILLS], i16, Option<u16>);
 fn roll(
     (own, other, record): (&GameTeam, &GameTeam, &MatchTeam),
     (slot, place, team): (usize, usize, TeamSide),
-    (form, tactics, seed): (&FormRoll, &TacticsTable, u16),
+    (form, tactics, seed, fixes): (&FormRoll, &TacticsTable, u16, BugFixes),
     draws: &mut Draws,
 ) -> Result<Rolled, FormError> {
     let file_price = i16::from(record.price(slot));
@@ -258,7 +259,7 @@ fn roll(
     }
     let position = record.position_and_face(slot) >> POSITION_SHIFT;
     let keeper = if position == 0 {
-        keeper_skill(file_price, team, form.game_draw, controls)
+        keeper_skill(file_price, team, form.game_draw, (controls, fixes))
     } else {
         0
     };
@@ -281,9 +282,16 @@ fn scale_skill(skill: u16, factor: i16, appearance: u16, draws: &mut Draws) -> u
 }
 
 /// A goalkeeper's own skill (upstream `AdjustPlayerSkills`' end): his price's sevenths, the
-/// game's draw's bit of his side, one more; lifted and clamped against a player and his coach,
-/// clamped for a player and his coach against the computer.
-fn keeper_skill(price: i16, team: TeamSide, game_draw: u16, controls: (u8, u8)) -> i16 {
+/// game's draw's bit of his side, one more; lifted against a player and his coach; clamped to
+/// the skill tables' range. The original clamps it only against a player and his coach, or for
+/// one against the computer: elsewhere an 8 or a 9 is looked up as a 0 or a 1
+/// ([`BugFixes::KEEPER_SKILL`]).
+fn keeper_skill(
+    price: i16,
+    team: TeamSide,
+    game_draw: u16,
+    (controls, fixes): ((u8, u8), BugFixes),
+) -> i16 {
     // Faithful to the original: a negative price is divided as a long's unsigned value.
     let sevenths =
         u32::from_ne_bytes(i32::from(price + KEEPER_PRICE_ROUND).to_ne_bytes()) / KEEPER_PRICE_STEP;
@@ -301,8 +309,9 @@ fn keeper_skill(price: i16, team: TeamSide, game_draw: u16, controls: (u8, u8)) 
     }
     // Faithful to the original: its third case, the computer facing a player and his coach, is
     // the first's.
-    let clamped =
-        controls.1 == keeper || (controls.0 == keeper && controls.1 == TeamControls::Computer);
+    let clamped = fixes.contains(BugFixes::KEEPER_SKILL)
+        || controls.1 == keeper
+        || (controls.0 == keeper && controls.1 == TeamControls::Computer);
     if clamped {
         skill = skill.clamp(*KEEPER_RANGE.start(), *KEEPER_RANGE.end());
     }
@@ -361,46 +370,82 @@ mod tests {
 
     #[test]
     fn a_goalkeeper_s_own_skill_by_his_price_and_the_controls() {
+        let original = |price, team, game_draw, controls| {
+            keeper_skill(price, team, game_draw, (controls, BugFixes::empty()))
+        };
+        let (computer, player) = (
+            TeamControls::Computer.into(),
+            TeamControls::PlayerCoach.into(),
+        );
         // (25 + 3) / 7 = 4, the top's bit 1, one more: 6.
-        assert_eq!(keeper_skill(25, TeamSide::Top, 0b01, (0, 0)), 6);
-        assert_eq!(keeper_skill(25, TeamSide::Bottom, 0b01, (0, 0)), 5);
+        assert_eq!(original(25, TeamSide::Top, 0b01, (0, 0)), 6);
+        assert_eq!(original(25, TeamSide::Bottom, 0b01, (0, 0)), 5);
         // Against a player and his coach: lifted, then clamped.
-        assert_eq!(
-            keeper_skill(
-                25,
-                TeamSide::Top,
-                0b01,
-                (0, TeamControls::PlayerCoach.into())
-            ),
-            7
-        );
-        assert_eq!(keeper_skill(60, TeamSide::Top, 0, (0, 0)), 10);
-        assert_eq!(
-            keeper_skill(
-                60,
-                TeamSide::Top,
-                0,
-                (
-                    TeamControls::PlayerCoach.into(),
-                    TeamControls::Computer.into()
-                )
-            ),
-            7
-        );
-        assert_eq!(
-            keeper_skill(
-                60,
-                TeamSide::Top,
-                0,
-                (
-                    TeamControls::Computer.into(),
-                    TeamControls::PlayerCoach.into()
-                )
-            ),
-            7
-        );
+        assert_eq!(original(25, TeamSide::Top, 0b01, (0, player)), 7);
+        assert_eq!(original(60, TeamSide::Top, 0, (0, 0)), 10);
+        assert_eq!(original(60, TeamSide::Top, 0, (player, computer)), 7);
+        assert_eq!(original(60, TeamSide::Top, 0, (computer, player)), 7);
         // A negative price: its long's unsigned sevenths.
-        assert_eq!(keeper_skill(-10, TeamSide::Top, 0, (0, 0)), 18_724);
+        assert_eq!(original(-10, TeamSide::Top, 0, (0, 0)), 18_724);
+    }
+
+    #[test]
+    fn the_best_goalkeepers_skill_is_the_tables_best_in_every_match() {
+        let fixed = BugFixes::KEEPER_SKILL;
+        let codes: [u8; 3] = [
+            TeamControls::Computer.into(),
+            TeamControls::PlayerCoach.into(),
+            TeamControls::Coach.into(),
+        ];
+        // A price of the sixth level (39 to 45) and of the seventh (46 on), the draw's bit off
+        // and on: the original's between computers, and as fixed.
+        for (price, draw, skill) in [(42, 0, 7), (42, 1, 8), (49, 0, 8), (49, 1, 9)] {
+            let between = (codes[0], codes[0]);
+            let at = |fixes| keeper_skill(price, TeamSide::Top, draw, (between, fixes));
+            assert_eq!(at(BugFixes::all().difference(fixed)), skill, "{price}");
+            assert_eq!(at(fixed), 7, "{price}");
+        }
+        // Whoever plays, a better goalkeeper is never a worse one, and a skill in the tables'
+        // range is the original's.
+        for controls in codes
+            .into_iter()
+            .flat_map(|own| codes.map(|other| (own, other)))
+        {
+            for draw in [0, 1] {
+                let skills: Vec<i16> = (0..50)
+                    .map(|price| keeper_skill(price, TeamSide::Top, draw, (controls, fixed)))
+                    .collect();
+                assert!(skills.is_sorted(), "{controls:?}");
+                for (price, &skill) in (0..50).zip(&skills) {
+                    let original =
+                        keeper_skill(price, TeamSide::Top, draw, (controls, BugFixes::empty()));
+                    assert_eq!(skill, original.min(7), "{controls:?} {price}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_match_s_fixes_reach_its_goalkeepers() {
+        // The best goalkeeper's record, the computer's on both sides, the top's draw's bit on.
+        let mut image = [0; RECORD_LEN];
+        image[76 + 32] = 49;
+        let mut roll = form([team(&image, 0), team(&image, 0)]);
+        roll.game_draw = KEEPER_DRAW_BITS.0;
+        for (fixes, skill) in [
+            (BugFixes::default(), 7),
+            (BugFixes::all().difference(BugFixes::KEEPER_SKILL), 9),
+        ] {
+            let mut state = MatchState::default();
+            let rules = MatchRules {
+                fixes,
+                ..MatchRules::default()
+            };
+            apply_team_tactics(&mut state, (&rules, &blank_tactics()), &roll, TeamSide::Top)
+                .expect("rolled");
+            let keeper = &state.teams.top_team_in_game.players[GOALKEEPER];
+            assert_eq!(keeper.goalie_skill, skill, "{fixes:?}");
+        }
     }
 
     #[test]
@@ -470,7 +515,7 @@ mod tests {
             roll(
                 (&teams[0], &teams[1], &record),
                 (0, GOALKEEPER, TeamSide::Top),
-                (&form, &tactics, 0),
+                (&form, &tactics, 0, BugFixes::empty()),
                 &mut draws(DRAW),
             )
             .expect("rolled")

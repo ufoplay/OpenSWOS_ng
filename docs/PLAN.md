@@ -415,6 +415,7 @@ pub const LEFT_TOUCHLINE_X: GameUnits = GameUnits(81);
   | `SECOND_YELLOW` | DOS: the second yellow card is read past its table's end | kept |
   | `TOUR_TROPHIES` | A career's trophies: the wrong competition is tested for being a tour | kept |
   | `CONTEST_RATINGS` | A contested ball rates one side by the opponent's place in its record | fixed off line only (`[tweaks] contest_own_ratings`) |
+  | `KEEPER_SKILL` | The best goalkeepers' skill passes 7 where the original does not cap it (between computers, with a side only coached) and wraps to 0 or 1 | kept |
   | `FIRE_HOLD` | The computer's header or tackle spends the player's fire button | fixed (`[gameplay] fire_hold_lockout`) |
   | `FORMATIONS` | The players of four preset formations change sides | fixed on the Amiga's styles, always |
   | `LEAGUES` | Three leagues' rounds and relegation (the world's `rules/corrections.json`) | fixed (`[tweaks] league_rules_2020`) |
