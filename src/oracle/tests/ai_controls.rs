@@ -3,13 +3,13 @@
 //! opponents and numbers the game's): out of play every restart (its grace, the breaks' results
 //! with both sides the computer's, the turns, the kicks' aftertouch and spin), in play the
 //! shots, the kicks on, the looks for a team-mate by the opponents' marking, the man alone, the
-//! spun ball, apart for a man near the ball and a man alone; the ball at the goal's distances'
-//! edges and one past them, the bands', the ends' and the fouls' edges, the man aimed at the goal
-//! or off it, both releases, fixed draws at the masks' edges. Cases ours refuses (upstream reads
-//! through a sentinel or past its tables) are left out. A goal's distance (squared) one past
-//! 3200 or 28800 is no sum of two squares: those edges' next are never met. The sprites' and the
-//! ball's places are kept within a span, no two a word's range apart (upstream's difference is
-//! undefined there).
+//! spun ball, apart for a man near the ball and a man alone, the ball moving or lying still; the
+//! ball at the goal's distances' edges and one past them, the bands', the ends' and the fouls'
+//! edges, the man aimed at the goal or off it, both releases, fixed draws at the masks' edges.
+//! Cases ours refuses (upstream reads through a sentinel or past its tables) are left out. A
+//! goal's distance (squared) one past 3200 or 28800 is no sum of two squares: those edges' next
+//! are never met. The sprites' and the ball's places are kept within a span, no two a word's
+//! range apart (upstream's difference is undefined there).
 #![cfg(not(oracle_unavailable))]
 
 mod match_harness;
@@ -595,6 +595,10 @@ fn check(case: Case) -> Result<(), TestCaseError> {
     sprite.x = Fixed::from_parts(ball_x, 0);
     sprite.y = Fixed::from_parts(ball_y, 0);
     sprite.delta_y = Fixed::from_raw(ball_moving);
+    if ball_moving == 0 {
+        // Lying still: the Amiga's man in front of a goal goes to it (a correction of ours).
+        sprite.speed = 0;
+    }
     if !shooting || near || alone {
         sprite.z = Fixed::from_parts(0, 0);
     }

@@ -120,6 +120,21 @@ struct Unit {
     /// and size ([`statics_file`]).
     #[serde(default)]
     statics: Vec<String>,
+    /// The original's bugs corrected in it, those our port fixes with no switch
+    /// (docs/PLAN.md §5.5): the unit is compiled from a copy of its file with them made
+    /// ([`corrected_file`]).
+    #[serde(default)]
+    corrections: Vec<Correction>,
+}
+
+/// A correction of a unit's file.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Correction {
+    /// The file's text corrected: there once.
+    from: String,
+    /// What takes its place.
+    to: String,
 }
 
 /// What a renamed function's name begins with.
@@ -137,15 +152,34 @@ const STATIC_SIZE_PREFIX: &str = "oracle_static_size_";
 /// this, in `OUT_DIR`.
 const STATICS_SUFFIX: &str = "_statics.c";
 
+/// What a unit's file with its corrections made is called after: the unit's file stem, then
+/// this, in `OUT_DIR`.
+const CORRECTED_SUFFIX: &str = "_corrected.c";
+
 impl Unit {
-    /// The file compiled for it, of the checkout in `upstream`: its own, or with statics the one
-    /// [`statics_file`] writes into `out`.
+    /// The file compiled for it, of the checkout in `upstream`: its own, or with corrections
+    /// the one [`corrected_file`] writes into `out`; with statics, the one [`statics_file`]
+    /// writes there around it.
     fn source(&self, upstream: &Path, out: &Path) -> PathBuf {
-        if self.statics.is_empty() {
-            upstream.join(&self.path)
+        let own = upstream.join(&self.path);
+        let source = if self.corrections.is_empty() {
+            own
         } else {
-            statics_file(upstream, out, self)
+            corrected_file(&own, out, self)
+        };
+        if self.statics.is_empty() {
+            source
+        } else {
+            statics_file(&source, out, self)
         }
+    }
+
+    /// Its file's name without the extension.
+    fn stem(&self) -> &str {
+        Path::new(&self.path)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .expect("a unit's file name")
     }
 
     /// The defines that rename its functions.
@@ -309,16 +343,30 @@ fn main() {
     library.compile(LIBRARY);
 }
 
-/// Writes into `out` the file `unit` is compiled through when it has statics, and returns it: the
-/// unit's file of the checkout in `upstream` included unchanged, then for each static a function
-/// giving its address ([`STATIC_PREFIX`], the file stem, the name) and one its size
-/// ([`STATIC_SIZE_PREFIX`]).
-fn statics_file(upstream: &Path, out: &Path, unit: &Unit) -> PathBuf {
-    let source = upstream.join(&unit.path);
-    let stem = source
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .expect("a unit's file name");
+/// Writes into `out` a copy of `unit`'s file, `own`, with its corrections made, and returns it.
+/// Fails when the checkout's file does not hold a text corrected once: upstream changed it, and
+/// the correction is to be made anew.
+fn corrected_file(own: &Path, out: &Path, unit: &Unit) -> PathBuf {
+    let mut text = fs::read_to_string(own).expect("the unit's file read");
+    for Correction { from, to } in &unit.corrections {
+        assert_eq!(
+            text.matches(from.as_str()).count(),
+            1,
+            "{}: the text a correction of {UNITS_FILE} replaces is not there once:\n{from}",
+            unit.path
+        );
+        text = text.replace(from.as_str(), to);
+    }
+    let file = out.join(format!("{}{CORRECTED_SUFFIX}", unit.stem()));
+    fs::write(&file, text).expect("the corrected file written");
+    file
+}
+
+/// Writes into `out` the file `unit` is compiled through when it has statics, and returns it:
+/// `source` included unchanged, then for each static a function giving its address
+/// ([`STATIC_PREFIX`], the file stem, the name) and one its size ([`STATIC_SIZE_PREFIX`]).
+fn statics_file(source: &Path, out: &Path, unit: &Unit) -> PathBuf {
+    let stem = unit.stem();
     let mut text = format!(
         "/* The oracle's way to {}'s statics (src/oracle/build.rs): the file, unchanged, then each\n \
          * static's address and size. */\n#include \"{}\"\n",

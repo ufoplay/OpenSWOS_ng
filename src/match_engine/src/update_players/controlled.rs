@@ -18,14 +18,7 @@ use super::{
     Frame, Label, PlayersError, SPIN_OFF, break_fire_gate, face_allowed, played_by, restart_taken,
     turn_allowed,
 };
-
-/// The pitch's edges past which the held direction does not take him further: the x of the
-/// left and right touchlines, the y of the upper and lower goal lines.
-const EDGES: (i16, i16, i16, i16) = (79, 592, 127, 771);
-
-/// The directions blocked at each edge: left (down left, left, up left), right (up right,
-/// right, down right), up (up left, up, up right), down (down right, down, down left).
-const EDGE_BLOCKS: (u8, u8, u8, u8) = (0xE0, 0x0E, 0x83, 0x38);
+use crate::pitch::edge_blocks;
 
 /// The controlled player's section (upstream `its_controlled_player`).
 pub(super) fn its_controlled_player(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
@@ -263,18 +256,7 @@ fn edge_blocked(frame: &mut Frame<'_>) -> Result<Label, PlayersError> {
     let direction = frame.info().current_allowed_direction;
     let sprite = &mut frame.state.sprites[frame.player];
     let (x, y) = (sprite.x.whole(), sprite.y.whole());
-    let (left, right, top, bottom) = EDGES;
-    let blocks = [
-        (x < left, EDGE_BLOCKS.0),
-        (x > right, EDGE_BLOCKS.1),
-        (y < top, EDGE_BLOCKS.2),
-        (y > bottom, EDGE_BLOCKS.3),
-    ];
-    let mask = blocks
-        .into_iter()
-        .filter(|&(at, _)| at)
-        .fold(0, |mask, (_, block)| mask | block);
-    if turn_allowed(mask, direction) {
+    if turn_allowed(edge_blocks(x, y), direction) {
         sprite.dest_x = x;
         sprite.dest_y = y;
         return Ok(Label::Finalize);

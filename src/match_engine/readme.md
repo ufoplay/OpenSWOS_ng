@@ -195,7 +195,9 @@ Today the state's records and their encoding:
   both sides are the computer's: `MatchRules`' computer teams), in play its man near the ball
   shooting or kicking at the goal, a look for a team-mate by the opponents' marking, the man
   alone (the Amiga's box corridor), a spun ball's turn; refused where upstream reads through a
-  sentinel or before its spin tables.
+  sentinel or before its spin tables. A man the pitch's edge holds turns back to the ball, and
+  one in the corridor goes to a ball lying still, always (docs/PLAN.md §5.5: the original's
+  stand for ever).
   `ball_possession` (upstream's ball_possession.c), today its leaves: the ball's destinations by
   the restart (`BallDestTable`), a team's nearest player facing a direction. The nearest
   player's scans share `team_control`'s (upstream's unsigned compare, the first of equal ones).
@@ -219,7 +221,8 @@ Today the state's records and their encoding:
   value).
 - `referee`: the referee (upstream's referee.c): his animation table, his coming to a foul and
   leaving, each frame his animation, walk and booking, the card or number over the booked
-  player. `hud`: the HUD sprites the match decides (game_hud.c's numbers over the controlled
+  player. Leaving, he is gone once where he leaves to, always (docs/PLAN.md §5.5: the original
+  may wait for him for ever). `hud`: the HUD sprites the match decides (game_hud.c's numbers over the controlled
   players and the player mark; the shirt number sprites, `ShirtNumber_Sprite`).
 - `game_state`: the match's flow's small steps (upstream's game_state.c): the goal attempt,
   the statistics' overlay, the goals' save flags, the players' halves played, the highlight

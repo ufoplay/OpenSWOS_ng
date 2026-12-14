@@ -134,7 +134,12 @@ proptest! {
     #[test]
     fn the_referee_s_frame_is_upstream_s(
         seed in 1..u64::MAX,
-        (ref_state, which_card, style) in (prop_oneof![REF_STATES, any::<u16>()], CARDS, style()),
+        (ref_state, which_card, style) in (
+            // Leaving as well: in view where he leaves to, he is gone (a correction of ours).
+            prop_oneof![REF_STATES, any::<u16>(), Just(u16::from(RefereeState::Leaving))],
+            CARDS,
+            style(),
+        ),
         (referee_shown, on_screen, play) in (
             prop::bool::weighted(0.9),
             prop::bool::weighted(0.7),
@@ -148,7 +153,12 @@ proptest! {
         ),
         (walk, dest) in (
             (prop_oneof![Just(0i32), -0x30000i32..=0x30000], prop_oneof![Just(0i32), -0x30000i32..=0x30000]),
-            prop_oneof![(-40i16..=40, -40i16..=40), (-4i16..=4, -4i16..=4)],
+            prop_oneof![
+                (-40i16..=40, -40i16..=40),
+                (-4i16..=4, -4i16..=4),
+                // A step away at the most.
+                (-1i16..=1, -1i16..=1),
+            ],
         ),
         visible in prop::collection::vec(any::<bool>(), SpriteId::ALL.len()),
     ) {

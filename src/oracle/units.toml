@@ -1,5 +1,6 @@
 # The upstream C the oracle compiles (docs/PLAN.md §7.3): files of the pinned checkout,
-# unchanged, built as upstream's SDL build builds them (its Makefile's `CFLAGS` and defaults,
+# unchanged but for the corrections a unit lists (the original's bugs our port fixes with no
+# switch, §5.5), built as upstream's SDL build builds them (its Makefile's `CFLAGS` and defaults,
 # 64-bit as its `X86_64=1`, macOS and aarch64 builds).
 
 [build]
@@ -1143,6 +1144,21 @@ functions = [
     "UpdateBookedPlayerNumberSprite",
 ]
 variables = []
+# A referee leaving who is in view where he leaves to is gone. The original has him wait there:
+# the next break waits for him to leave, and the match never ends.
+[[unit.corrections]]
+from = """
+    _refState      = REF_WAITING_PLAYER;
+"""
+to = """
+    if (_refState == REF_LEAVING) {
+        _refState   = 0;
+        a0->visible = 0;
+        InitDisplaySprites();
+        return;
+    }
+    _refState      = REF_WAITING_PLAYER;
+"""
 
 # Tackles, fouls and cards (M6 #3c): run on a loaded match state; the competition's
 # suspensions' track and the team last booked set and read.
@@ -2043,6 +2059,41 @@ functions = [
     "AI_SetControlsDirection",
 ]
 variables = []
+# A man near the ball whom the pitch's edge holds (src/update_players.c's test of it) turns back
+# to the ball. The original has him run on against the edge: with a man of each side held so,
+# neither moves again and the match never ends.
+[[unit.corrections]]
+from = """
+copy_current_direction_as_allowed:
+    team->currentAllowedDirection = a5->direction;
+"""
+to = """
+copy_current_direction_as_allowed:
+    {
+        unsigned blocked = 0;
+        if (a5->x.s.i < 79)  blocked |= 0xE0;
+        if (a5->x.s.i > 592) blocked |= 0x0E;
+        if (a5->y.s.i < 127) blocked |= 0x83;
+        if (a5->y.s.i > 771) blocked |= 0x38;
+        if (blocked & (1u << (a5->direction & 31))) {
+            team->currentAllowedDirection =
+                (int16_t)((((uint8_t)(a5->fullDirection + 128) + 16) & 0xFF) >> 5);
+            return;
+        }
+    }
+    team->currentAllowedDirection = a5->direction;
+"""
+# The Amiga's man in front of a goal goes to a ball lying still. The original has him stand: with
+# the nearest man to the ball off the pitch, nobody plays it and the match never ends.
+[[unit.corrections]]
+from = """
+            /* loc_118040: leave the direction unforced */
+"""
+to = """
+            if (_ballSprite.speed == 0)
+                goto derive_allowed_dir_from_full_angle;
+            /* loc_118040: leave the direction unforced */
+"""
 
 # The adverts, the corner flags and the spinning S (M6 #3y): run on a loaded match state.
 [[unit]]

@@ -84,7 +84,8 @@ the file (the baseline): a setting the same there keeps the file's value, even o
 ignored. `Settings::fresh_file` is the file the game writes when there is none.
 
 **This port's own setting**: `[gameplay] fix_original_bugs` (docs/PLAN.md D13). Optional:
-without it, or `true`, the original's bugs are fixed; `false` plays them all. It is no row of
+without it, or `true`, the original's bugs are fixed; `false` plays them all, but for those
+that leave a match without an end, always fixed (docs/PLAN.md §5.5). It is no row of
 upstream's table, so a file holds it only once it is set; upstream ignores it and leaves it in
 the file. `Settings::bug_fixes` gives the bugs fixed, a flag each: all of them but those
 upstream's own settings bring back one by one (`[gameplay] fire_hold_lockout=true`, `[tweaks]

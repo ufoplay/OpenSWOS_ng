@@ -46,9 +46,25 @@ pub(crate) const fn full_of(facing: i16) -> u16 {
     facing.cast_unsigned() << EIGHTH_SHIFT
 }
 
+/// Whether `flags`, a bit a direction, hold `direction` (upstream `(1 << direction) & flags`).
+/// Faithful to the original: the shift's count is its 5 low bits, as the x86 build shifts.
+pub(crate) fn turn_allowed(flags: u8, direction: i16) -> bool {
+    1_i32.wrapping_shl(u32::from(direction.cast_unsigned())) & i32::from(flags) != 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_flags_hold_a_direction_by_its_bit() {
+        for direction in 0..=DIRECTION_MASK {
+            let only = 1 << direction;
+            assert!(turn_allowed(only, direction));
+            assert!(!turn_allowed(!only, direction));
+        }
+        assert!(!turn_allowed(u8::MAX, NO_DIRECTION), "the 32nd bit");
+    }
 
     #[test]
     fn a_full_direction_is_in_one_eighth_and_rounds_to_the_nearest() {

@@ -277,8 +277,20 @@ fn next_referee_frame(state: &mut MatchState) -> Result<(), RefereeError> {
     Err(AnimError::FrameLoop.into())
 }
 
+/// The referee off the pitch, hidden.
+fn referee_gone(state: &mut MatchState) -> Result<(), RefereeError> {
+    state.referee.ref_state = RefereeState::Off;
+    state.sprites[SpriteId::Referee].visible = 0;
+    init_display_sprites(state)?;
+    Ok(())
+}
+
 /// The referee walked towards his destination at his speed, his coming animation set again
-/// when his direction changes; waiting there once arrived.
+/// when his direction changes; once arrived waiting there, or gone when he was leaving.
+///
+/// Not the original's: its referee leaving waits there too when he is in view, for a player
+/// nobody booked, the next break waits for him to leave, and the match never ends
+/// (docs/PLAN.md §5.5; the oracle's C is corrected alike).
 fn walk_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(), RefereeError> {
     let referee = &mut state.sprites[SpriteId::Referee];
     referee.speed = REFEREE_SPEED;
@@ -304,7 +316,10 @@ fn walk_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(), Ref
     if referee.delta_x.raw() != 0 || referee.delta_y.raw() != 0 {
         return Ok(());
     }
-    referee.direction = WAITING_DIRECTION;
+    if state.referee.ref_state == RefereeState::Leaving {
+        return referee_gone(state);
+    }
+    state.sprites[SpriteId::Referee].direction = WAITING_DIRECTION;
     state.referee.ref_state = RefereeState::WaitingPlayer;
     init_referee_animation_table(state, AnimTable::RefWaiting)
 }
@@ -347,14 +362,10 @@ pub fn update_referee(state: &mut MatchState, style: &dyn GameStyle) -> Result<(
             state.cues.push(Cue::Dos(event, 0));
             Ok(())
         }
-        RefereeState::Incoming => walk_referee(state, style),
         RefereeState::Leaving if state.sprites[SpriteId::Referee].on_screen == 0 => {
-            state.referee.ref_state = RefereeState::Off;
-            state.sprites[SpriteId::Referee].visible = 0;
-            init_display_sprites(state)?;
-            Ok(())
+            referee_gone(state)
         }
-        RefereeState::Leaving => walk_referee(state, style),
+        RefereeState::Incoming | RefereeState::Leaving => walk_referee(state, style),
         RefereeState::Off
         | RefereeState::WaitingPlayer
         | RefereeState::Booking
@@ -563,6 +574,25 @@ mod tests {
             (128 + 2 - 32, EXIT_BOTTOM)
         );
         assert_eq!(state.referee.ref_state, RefereeState::Leaving);
+    }
+
+    #[test]
+    fn a_leaving_referee_is_gone_where_he_leaves_to() {
+        // In view, a step from where he leaves to.
+        let mut state = MatchState::default();
+        let rules = MatchRules::default();
+        assert_eq!(set_referee_to_leaving_state(&mut state, &rules), Ok(()));
+        let referee = &mut state.sprites[SpriteId::Referee];
+        referee.x = Fixed::from_parts(referee.dest_x, 0);
+        referee.y = Fixed::from_parts(referee.dest_y - 1, 0);
+        referee.visible = 1;
+        referee.on_screen = 1;
+        assert_eq!(
+            update_referee(&mut state, &openswos_game_style::Amiga50Hz),
+            Ok(())
+        );
+        assert_eq!(state.referee.ref_state, RefereeState::Off);
+        assert_eq!(state.sprites[SpriteId::Referee].visible, 0);
     }
 
     #[test]

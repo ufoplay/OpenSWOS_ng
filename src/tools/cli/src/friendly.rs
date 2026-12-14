@@ -29,8 +29,8 @@ use crate::game::{Game, team_name};
 const FRIENDLY: (&[u8], &[u8]) = (b"FRIENDLY", b"");
 
 /// The most frames a match takes: past the longest game's (ten minutes), its extra time and
-/// shoot-out at the DOS release's 70 frames a second. Past them, a restart nobody takes:
-/// upstream's loop never ends.
+/// shoot-out at the DOS release's 70 frames a second. No match of the game's clubs is known to
+/// pass them: the original's bugs that leave one without an end are fixed (docs/PLAN.md §5.5).
 const MOST_FRAMES: usize = 400_000;
 
 /// A friendly's pitch's globals when chosen by the season (`_pitchTypeOrSeason` 1).

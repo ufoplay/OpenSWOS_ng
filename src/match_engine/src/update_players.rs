@@ -44,6 +44,7 @@ use super::sprites::SpriteId;
 use super::state::MatchState;
 use super::tackle_foul::TackleError;
 use crate::ball_physics::SPIN_OFF;
+use crate::directions::turn_allowed;
 use crate::pitch::{BOX_X, PITCH_Y};
 
 /// The ball's y up to which it is in the upper penalty area.
@@ -288,12 +289,6 @@ const DIRECTIONS: i16 = 8;
 
 /// The frames the pass's kick timer runs after a pass or a kick.
 const KICK_FRAMES: i16 = 25;
-
-/// Whether `flags` allow a turn to `direction` (upstream `(1 << direction) & flags`). Faithful
-/// to the original: the shift's count is its 5 low bits, as the x86 build shifts.
-fn turn_allowed(flags: u8, direction: i16) -> bool {
-    1_i32.wrapping_shl(u32::from(direction.cast_unsigned())) & i32::from(flags) != 0
-}
 
 /// The player turned, out of play, to a direction the turn flags allow: the camera's, else the
 /// last one allowed (the camera's too), 0 when none is.

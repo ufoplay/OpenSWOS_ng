@@ -1,9 +1,10 @@
 # openswos_oracle
 
-Test-only: upstream OpenSWOS's C, compiled unchanged from the pinned checkout, behind a safe
-API, so a ported function can be checked against the C it ports (docs/PLAN.md §7.3). The only
-crate with `unsafe` (D3), and only in its FFI module. No shipped crate depends on it: the
-differential tests live in its own `tests/`, which depend on the port.
+Test-only: upstream OpenSWOS's C, compiled from the pinned checkout, unchanged but for three
+corrections (`corrections`, below), behind a safe API, so a ported function can be checked
+against the C it ports (docs/PLAN.md §7.3). The only crate with `unsafe` (D3), and only in its
+FFI module. No shipped crate depends on it: the differential tests live in its own `tests/`,
+which depend on the port.
 
 ## How it builds
 
@@ -29,6 +30,11 @@ differential tests live in its own `tests/`, which depend on the port.
   `upstream_*` and bound so, so a stub of the name may call upstream's (the competitions'
   tests get their set results and no countdown, or upstream's simulation when a test asks:
   `ffi::stubs::UPSTREAM_SIMULATION`, armed for a call by `ffi::sim_play`);
+- a unit's `corrections`: the original's bugs the port fixes with no switch, those that leave a
+  match without an end (docs/PLAN.md §5.5; src/ai.c's two, src/referee.c's one). Each is a text
+  of the file, there once, and what takes its place: the unit is compiled from a copy in
+  `OUT_DIR` with them made, the checkout left as it is, and the build fails when upstream
+  changed the text;
 - the functions the stubs replace (`replaced`: the team loader `VerifyTeamLoaded`, which
   src/career_teams.c defines; the career's updates after a match; the tactics' release): a generated
   header force-included in every unit makes upstream's definitions weak (`#pragma weak`), so
