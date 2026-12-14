@@ -24,8 +24,7 @@ use super::{
 use crate::directions::{
     DIRECTION_MASK, EIGHTH, NO_DIRECTION, full_of, nearest_eighth, turn_allowed,
 };
-use crate::pitch::{BOTTOM_GOAL_Y, MIDDLE_X, TOP_GOAL_Y, edge_blocks};
-use crate::records::Sprite;
+use crate::pitch::{BOTTOM_GOAL_Y, MIDDLE_X, PITCH_X, PITCH_Y, TOP_GOAL_Y, edge_blocks};
 
 /// A step anticlockwise, as a difference of two directions: -1 within their mask, its bits all
 /// set.
@@ -915,26 +914,27 @@ fn start_looking(state: &mut MatchState, aim: Aim, player: SpriteId) {
 /// Not the original's: it keeps his direction there too, and with a man of each side held so,
 /// both with the ball, neither moves again, and a half's last minute, played on with the ball
 /// near a goal, has no end (docs/PLAN.md §5.5; the oracle's C is corrected alike).
-fn run_on(state: &MatchState, player: SpriteId) -> i16 {
+fn run_on(state: &mut MatchState, aim: Aim, player: SpriteId) {
     let sprite = &state.sprites[player];
+    let direction = sprite.direction;
     let blocked = edge_blocks(sprite.x.whole(), sprite.y.whole());
-    if turn_allowed(blocked, sprite.direction) {
-        toward_the_ball(sprite)
+    if turn_allowed(blocked, direction) {
+        by_full_direction(state, aim, player);
     } else {
-        sprite.direction
+        state.teams.info_mut(aim.team).current_allowed_direction = direction;
     }
 }
 
 /// A turn while looking (`closest_facing_player_not_ours`): very near the ball, a step clockwise
 /// or anticlockwise by the tick; else his run on ([`run_on`]).
 fn turn_off_the_ball(state: &mut MatchState, aim: Aim, player: SpriteId) {
+    if state.teams.info(aim.team).pl_very_close_to_ball == 0 {
+        run_on(state, aim, player);
+        return;
+    }
     let direction = state.sprites[player].direction;
-    let onward = run_on(state, player);
     let clockwise = state.clock.current_game_tick & CLOCKWISE_TICK != 0;
-    let held = state.teams.info_mut(aim.team);
-    held.current_allowed_direction = if held.pl_very_close_to_ball == 0 {
-        onward
-    } else if clockwise {
+    state.teams.info_mut(aim.team).current_allowed_direction = if clockwise {
         direction.wrapping_add(1) & DIRECTION_MASK
     } else {
         direction.wrapping_sub(1) & DIRECTION_MASK
@@ -944,13 +944,11 @@ fn turn_off_the_ball(state: &mut MatchState, aim: Aim, player: SpriteId) {
 /// A turn to the goal (`choose_dir_when_not_very_close`): very near the ball, its direction;
 /// else his run on ([`run_on`]).
 fn turn_to_goal(state: &mut MatchState, aim: Aim, player: SpriteId) {
-    let onward = run_on(state, player);
-    let held = state.teams.info_mut(aim.team);
-    held.current_allowed_direction = if held.pl_very_close_to_ball == 0 {
-        onward
-    } else {
-        eighth(aim.goal_angle)
-    };
+    if state.teams.info(aim.team).pl_very_close_to_ball == 0 {
+        run_on(state, aim, player);
+        return;
+    }
+    state.teams.info_mut(aim.team).current_allowed_direction = eighth(aim.goal_angle);
 }
 
 /// A kick on at once (`decide_immediate_turn_or_gate`) when the goal is at his facing or a step
@@ -1020,11 +1018,11 @@ fn kick_on(state: &mut MatchState, aim: Aim) {
 /// ahead of him, given the controls; with none passed to or a human's side in the match, his
 /// direction by his full direction; both sides the computer's, left unforced in a box's
 /// corridor (the Amiga's), his direction kept, or now and then turned. In the corridor with the
-/// ball lying still, his direction by his full direction.
+/// ball lying still and the man passed to off the pitch, his direction by his full direction.
 ///
-/// Not the original's: its man stands there then too, and when the man at the ball is off the
-/// pitch, where he cannot take it, nobody plays it again (docs/PLAN.md §5.5; the oracle's C is
-/// corrected alike).
+/// Not the original's: its man stands there then too, and off the pitch the man passed to stands
+/// as well, at the ball or not (`update_players::receiver`): with both sides so, nobody plays the
+/// ball again (docs/PLAN.md §5.5; the oracle's C is corrected alike).
 fn no_one_near(
     state: &mut MatchState,
     style: &dyn GameStyle,
@@ -1064,7 +1062,9 @@ fn no_one_near(
         Release::Dos => false,
     };
     let still = state.sprites[SpriteId::Ball].speed == 0;
-    if unforced && still {
+    let mate = &state.sprites[mate];
+    let mate_off = !PITCH_X.contains(&mate.x.whole()) || !PITCH_Y.contains(&mate.y.whole());
+    if unforced && still && mate_off {
         by_full_direction(state, aim, player);
         return Ok(());
     }
@@ -1081,18 +1081,12 @@ fn no_one_near(
     Ok(())
 }
 
-/// The direction from `sprite` to the ball: the half turn from his full direction, which is the
-/// ball's to him, rounded.
-fn toward_the_ball(sprite: &Sprite) -> i16 {
-    eighth(low_byte(sprite.full_direction).wrapping_add(HALF_TURN))
-}
-
 /// His direction by his full direction (`derive_allowed_dir_from_full_angle`): turned the half
 /// turn and rounded; his own kept when that differs, away from the ball, on the ticks that hold
 /// a turn.
 fn by_full_direction(state: &mut MatchState, aim: Aim, player: SpriteId) {
     let sprite = &state.sprites[player];
-    let rounded = toward_the_ball(sprite);
+    let rounded = eighth(low_byte(sprite.full_direction).wrapping_add(HALF_TURN));
     let keeps = rounded != sprite.direction
         && sprite.ball_distance >= CLOSE_MARKING
         && state.clock.current_game_tick & TURN_TICKS != 0;
@@ -1416,9 +1410,10 @@ mod tests {
     }
 
     #[test]
-    fn the_amiga_s_man_in_a_box_goes_to_a_ball_lying_still() {
-        // The direction of the man in the lower box's corridor, the ball left of him at `speed`.
-        let held = |speed: i16| {
+    fn the_amiga_s_man_in_a_box_goes_to_a_still_ball_his_mate_off_the_pitch_leaves() {
+        // The direction of the man in the lower box's corridor, the ball left of him at `speed`,
+        // the man passed to at `mate_y` on the middle line.
+        let held = |speed: i16, mate_y: i16| {
             let mut state = playing();
             state.teams.top_team_data.pass_to_player = Pointer::To(SpriteId::Team1Player10);
             let man = &mut state.sprites[SpriteId::Team1Player9];
@@ -1426,12 +1421,21 @@ mod tests {
             man.y = Fixed::from_parts(TOP_DEEP_Y, 0);
             man.direction = DOWN;
             man.full_direction = RIGHT * EIGHTH;
+            let mate = &mut state.sprites[SpriteId::Team1Player10];
+            mate.x = Fixed::from_parts(MIDDLE_X, 0);
+            mate.y = Fixed::from_parts(mate_y, 0);
             state.sprites[SpriteId::Ball].speed = speed;
             assert_eq!(controls(&mut state, &drawn(0)), Ok(()));
             state.teams.top_team_data.current_allowed_direction
         };
-        assert_eq!(held(0), LEFT);
-        assert_eq!(held(1), NO_DIRECTION, "the ball moving");
+        let (last, past) = (*PITCH_Y.end(), *PITCH_Y.end() + 1);
+        assert_eq!(held(0, past), LEFT);
+        assert_eq!(held(1, past), NO_DIRECTION, "the ball moving");
+        assert_eq!(
+            held(0, last),
+            NO_DIRECTION,
+            "the man passed to on the pitch"
+        );
     }
 
     #[test]

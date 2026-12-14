@@ -2070,27 +2070,26 @@ copy_current_direction_as_allowed:
 to = """
 copy_current_direction_as_allowed:
     {
-        unsigned blocked = 0;
-        if (a5->x.s.i < 79)  blocked |= 0xE0;
-        if (a5->x.s.i > 592) blocked |= 0x0E;
-        if (a5->y.s.i < 127) blocked |= 0x83;
-        if (a5->y.s.i > 771) blocked |= 0x38;
-        if (blocked & (1u << (a5->direction & 31))) {
-            team->currentAllowedDirection =
-                (int16_t)((((uint8_t)(a5->fullDirection + 128) + 16) & 0xFF) >> 5);
-            return;
-        }
+        uint8_t mask = 0;
+        if (a5->x.s.i < 79)  mask |= 0xE0;
+        if (a5->x.s.i > 592) mask |= 0x0E;
+        if (a5->y.s.i < 127) mask |= 0x83;
+        if (a5->y.s.i > 771) mask |= 0x38;
+        if ((1 << a5->direction) & mask)
+            goto derive_allowed_dir_from_full_angle;
     }
     team->currentAllowedDirection = a5->direction;
 """
-# The Amiga's man in front of a goal goes to a ball lying still. The original has him stand: with
-# the nearest man to the ball off the pitch, nobody plays it and the match never ends.
+# The Amiga's man in front of a goal goes to a ball lying still when the man passed to is off the
+# pitch, where src/update_players.c has him stand (`clear_pass_state_oob`). The original has both
+# stand: with both teams so, nobody plays the ball and the match never ends.
 [[unit.corrections]]
 from = """
             /* loc_118040: leave the direction unforced */
 """
 to = """
-            if (_ballSprite.speed == 0)
+            if (_ballSprite.speed == 0 &&
+                (a4->x.s.i < 81 || a4->x.s.i > 590 || a4->y.s.i < 129 || a4->y.s.i > 769))
                 goto derive_allowed_dir_from_full_angle;
             /* loc_118040: leave the direction unforced */
 """

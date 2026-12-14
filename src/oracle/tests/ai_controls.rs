@@ -67,6 +67,10 @@ const CORRIDOR_XS: [i16; 5] = [272, 273, 336, 398, 399];
 /// A man's y at the boxes' edges.
 const BOX_YS: [i16; 6] = [157, 158, 159, 739, 740, 741];
 
+/// The man passed to's x and y at the pitch's edges, the last on it and the first off it.
+const MATE_XS: [i16; 5] = [80, 81, 336, 590, 591];
+const MATE_YS: [i16; 5] = [128, 129, 449, 769, 770];
+
 /// Offsets across and along from the goal at which the goal's distance (squared) is one past an
 /// edge: 48401, 115601, 180001 (the other edges' next are no sums of two squares).
 const PAST_EDGE_OFFSETS: [(i16, i16); 3] = [(1, 220), (1, 340), (15, 424)];
@@ -376,7 +380,7 @@ type Case = (
     (Who, Who, Man, Fields),
     (Who, Who, (i32, i32), bool),
     ((bool, bool), Vec<Scanned>, Option<u8>),
-    (bool, Focus),
+    (bool, Focus, (i16, i16)),
 );
 
 /// The balls near the controls' edges: the goal's distances' and the bands', the ends', the
@@ -421,8 +425,8 @@ enum Focus {
     Free,
     /// A man of the side near the ball, its ball not spun, the computer not waiting, no shot.
     Near,
-    /// No man of the side near the ball, its ball not spun, a team-mate passed to, the sides
-    /// the computer's.
+    /// No man of the side near the ball, its ball not spun, a team-mate passed to about the
+    /// pitch's edges, the sides the computer's.
     Alone,
 }
 
@@ -491,7 +495,14 @@ fn case(
             prop::collection::vec(scanned(), usize::from(PLAYERS)),
             prop_oneof![3 => prop::sample::select(DRAWS.to_vec()).prop_map(Some), 1 => any::<u8>().prop_map(Some), 1 => Just(None)],
         ),
-        (prop::bool::weighted(0.1), Just(focus)),
+        (
+            prop::bool::weighted(0.1),
+            Just(focus),
+            (
+                prop::sample::select(MATE_XS.to_vec()),
+                prop::sample::select(MATE_YS.to_vec()),
+            ),
+        ),
     )
 }
 
@@ -506,7 +517,7 @@ fn check(case: Case) -> Result<(), TestCaseError> {
         (controlled, passed_to, man, fields),
         (their_controlled, their_passed_to, their_distances, opponents_kept),
         (humans, players, fixed),
-        (shooting, focus),
+        (shooting, focus, mate_at),
     ) = case;
     let mut oracle = Oracle::lock();
     let mut state = random_state(&mut oracle, seed, Shape::default());
@@ -596,7 +607,8 @@ fn check(case: Case) -> Result<(), TestCaseError> {
     sprite.y = Fixed::from_parts(ball_y, 0);
     sprite.delta_y = Fixed::from_raw(ball_moving);
     if ball_moving == 0 {
-        // Lying still: the Amiga's man in front of a goal goes to it (a correction of ours).
+        // Lying still: the Amiga's man in front of a goal goes to it when the man passed to is
+        // off the pitch (a correction of ours).
         sprite.speed = 0;
     }
     if !shooting || near || alone {
@@ -647,7 +659,12 @@ fn check(case: Case) -> Result<(), TestCaseError> {
         if let Pointer::To(mate) = mate
             && mate != player
         {
-            state.sprites[mate].ball_distance = distance.wrapping_add(lead);
+            let mate = &mut state.sprites[mate];
+            mate.ball_distance = distance.wrapping_add(lead);
+            if alone {
+                mate.x = Fixed::from_parts(mate_at.0, 0);
+                mate.y = Fixed::from_parts(mate_at.1, 0);
+            }
         }
     }
     let them = info(&mut state, opponents);

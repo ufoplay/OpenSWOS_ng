@@ -196,8 +196,8 @@ Today the state's records and their encoding:
   shooting or kicking at the goal, a look for a team-mate by the opponents' marking, the man
   alone (the Amiga's box corridor), a spun ball's turn; refused where upstream reads through a
   sentinel or before its spin tables. A man the pitch's edge holds turns back to the ball, and
-  one in the corridor goes to a ball lying still, always (docs/PLAN.md §5.5: the original's
-  stand for ever).
+  one in the corridor goes to a still ball his mate off the pitch leaves, always (docs/PLAN.md
+  §5.5: the original's stand for ever).
   `ball_possession` (upstream's ball_possession.c), today its leaves: the ball's destinations by
   the restart (`BallDestTable`), a team's nearest player facing a direction. The nearest
   player's scans share `team_control`'s (upstream's unsigned compare, the first of equal ones).

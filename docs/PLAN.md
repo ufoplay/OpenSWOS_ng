@@ -426,13 +426,13 @@ pub const LEFT_TOUCHLINE_X: GameUnits = GameUnits(81);
   match running for ever, about one in 13,000 of the Amiga's between computers. They have no
   switch: the code fixes them always, commented `Not the original's:`, and the oracle corrects
   its copy of upstream's C alike (`corrections` in its `units.toml`, §7.3), so the port is
-  still compared with it bit for bit, the corrected places too. Of 800,000 matches played
-  between computers since, half on each release, all ended.
+  still compared with it bit for bit, the corrected places too. Of 1,200,000 matches
+  played between computers since, 800,000 of them the Amiga's, all ended.
 
   | Where | The bug | The fix |
   |---|---|---|
   | `ai::controls`, `run_on` (src/ai.c) | The computer's man past the pitch's edge, the ball a step behind him, runs on against the edge: with a man of each side held so, neither moves again | He turns back to the ball |
-  | `ai::controls`, `no_one_near` (src/ai.c) | Amiga, the computer on both sides: its man in front of a goal stands though the ball lies still; with the nearest man to it off the pitch, nobody plays it | He goes to the ball |
+  | `ai::controls`, `no_one_near` (src/ai.c) | Amiga, the computer on both sides: its man in front of a goal stands though the ball lies still and the man passed to, off the pitch, stands too; with both sides so, nobody plays it | He goes to the ball |
   | `referee`, `walk_referee` (src/referee.c) | A referee leaving after a booking waits where he leaves to when he is in view there: the next restart waits for him to leave | He is gone once there |
 
 ### 5.6 Lossless resources
