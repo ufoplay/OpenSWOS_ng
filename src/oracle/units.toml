@@ -395,6 +395,63 @@ types = [
     "CompetitionTournament",
     "MenuEntry",
 ]
+# A league of three clubs is played, a match a day: refused with the other odd sizes, a national
+# coach's qualifying group of four without the holder or the host halted the career. (Not in
+# `FixtureRounds_Real`, which `world_extract` reads.)
+[[unit.corrections]]
+from = """
+    if (!FixtureRounds_Real(divisions[idx].teams)) {
+"""
+to = """
+    if (divisions[idx].teams != 3 && !FixtureRounds_Real(divisions[idx].teams)) {
+"""
+# The clubs a world's state contest's draw has wait do not play, and the clubs a draw puts in a
+# stage are first in the tournament's order. The original's bracket counts the waiting clubs' tie
+# again, and the order's first places hold clubs knocked out: the stage's end writes the drawn over
+# them, one club there twice and another no more, and the season's record halts when that one is the
+# career's.
+[[unit.corrections]]
+from = """
+        States_KnockoutStart();         /* (a world's state championship: its fixed draw, states.c) */
+
+        /* Start month */
+        a4s->startMonth = (int8_t)s->progressionTable[0];
+
+        /* Init cup bracket state */
+        DIY_InitCupBracketState();
+"""
+to = """
+        a4s->matchPairsPerRound = 0;
+        States_KnockoutStart();         /* (a world's state championship: its fixed draw, states.c) */
+        const int16_t drawnTies = a4s->matchPairsPerRound;
+        {
+            const uint8_t *drawn = (const uint8_t *)((DIYCompetitionEx *)a4)->teamGridPairings;
+            uint8_t *order = (uint8_t *)_diyFileBufferCopy.teamIndexOrder;
+            const int32_t teams = (int16_t)s->numTeams;
+            int32_t from = teams;
+            for (int32_t place = 0; place < teams; place++) {
+                if (memchr(drawn, order[place], (size_t)teams))
+                    continue;
+                while (from < a2s->numTeams && from < 64 && !memchr(drawn, order[from], (size_t)teams))
+                    from++;
+                if (from >= a2s->numTeams || from >= 64)
+                    break;
+                const uint8_t out = order[place];
+                order[place] = order[from];
+                order[from++] = out;
+            }
+        }
+
+        /* Start month */
+        a4s->startMonth = (int8_t)s->progressionTable[0];
+
+        /* Init cup bracket state */
+        DIY_InitCupBracketState();
+        if (drawnTies != 0) {
+            a4s->matchPairsPerRound = drawnTies;
+            a4s->totalMatchesInRound = drawnTies;
+        }
+"""
 
 # A world league division's mid-season split (M5 #9b2): its start, its days, its freeze, its
 # order, called by `diy_competition.c`'s league; the world's tables are the ones a test sets
@@ -543,6 +600,15 @@ functions = [
 variables = []
 # The golden careers' national coach's offer made (`SWOS_TEST_NATIONAL_JOB`'s).
 statics = ["s_testNationalOffered"]
+# The place of an offering club in the manager's league, which nothing reads, is not looked for.
+# The original halts when the club is not in it: its record in the transfer market keeps an
+# earlier season's division.
+[[unit.corrections]]
+from = """
+            FindTeamInDIY(teamId, (DIYCompetition *)&_primaryCompetitionBuf);
+            uint16_t minDiv"""
+to = """
+            uint16_t minDiv"""
 
 # The golden careers' autopilot's national call-ups (`national_callups`, static: a national
 # coach's squad called up by value through the mods' `ModApi_CallUpPlayer` and the game's add,
@@ -2632,6 +2698,72 @@ functions = [
     "Career_BuildForeignMarketPoolFromSelectedTeam",
 ]
 variables = []
+# A pick's checks end at its second unchecked draw. The original checks for ever: its generator
+# comes back to where it was after the 65,536 draws between two unchecked ones, so with no
+# player in the club's price range the pick never ends.
+[[unit.corrections]]
+from = """
+    uint16_t playerOrd;
+
+    highestPrice += 3;                                      /* addq.w #3,d5 */
+"""
+to = """
+    uint16_t playerOrd;
+    uint32_t unchecked = 0;
+
+    highestPrice += 3;                                      /* addq.w #3,d5 */
+"""
+[[unit.corrections]]
+from = """
+        _homeMarketRandomPickRetries++;
+    }
+
+    /* Pick a random team from selected teams */
+"""
+to = """
+        _homeMarketRandomPickRetries++;
+        unchecked++;
+    }
+
+    /* Pick a random team from selected teams */
+"""
+[[unit.corrections]]
+from = """
+    if (attemptsLeft != 0) {
+        TeamFileEx *teamEx"""
+to = """
+    if (attemptsLeft != 0 && unchecked < 2) {
+        TeamFileEx *teamEx"""
+[[unit.corrections]]
+from = """
+    uint8_t playerOrd;
+
+    highestPrice += 3;                                      /* addq.w #3,d5 */
+"""
+to = """
+    uint8_t playerOrd;
+    uint32_t unchecked = 0;
+
+    highestPrice += 3;                                      /* addq.w #3,d5 */
+"""
+[[unit.corrections]]
+from = """
+    if (attemptsLeft == 0)                                  /* tst.w d6; bne skip */
+        _foreignMarketRandomPickRetries++;
+"""
+to = """
+    if (attemptsLeft == 0) {                                /* tst.w d6; bne skip */
+        _foreignMarketRandomPickRetries++;
+        unchecked++;
+    }
+"""
+[[unit.corrections]]
+from = """
+    if (attemptsLeft != 0) {
+        uint8_t price"""
+to = """
+    if (attemptsLeft != 0 && unchecked < 2) {
+        uint8_t price"""
 
 # The save writer's I/O helpers (M7 #10a): its printf and its buffer's allocation; the
 # oracle's own allocator and data path stand in for the rest (renamed `upstream_*`).

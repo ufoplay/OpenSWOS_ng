@@ -31,7 +31,6 @@ use openswos_core::career::season_end::{
 use openswos_core::career::selection::SelectionError;
 use openswos_core::career::selection::Spec;
 use openswos_core::career::state::Contests;
-use openswos_core::competition::league::StartError;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::SLOT_LEN;
 use openswos_core::competition::slot::SlotBuffer;
@@ -215,9 +214,6 @@ const QUALIFIED: [u16; 2] = [0x5030, 0x5031];
 /// the case's holder, a European), by the case's turn of [`FLAGS`].
 const CLASSIC: [(u16, u16); 4] = [(0, 0x5308), (4, 0xFFFF), (9, 0x5031), (14, 0x5017)];
 
-/// Upstream's halt for a league of no real rounds.
-const NOT_ROUNDS: u16 = 0x1313;
-
 /// A club's team, the holder now and then in a classic world's case (a coach hired in a World
 /// Cup's season took his primary competition's winner).
 const CLUB_HOLDER: u16 = 0x0A05;
@@ -255,16 +251,6 @@ fn adjust_classic(scalars: &mut CareerScalars, index: usize) {
     if turn % 2 == 1 {
         scalars.world_cup_host_team = CLUB_HOLDER;
     }
-}
-
-/// Upstream's halt that ours' refusal `error` stands for: a group of a size whose round robin
-/// plays no real rounds (a cycle's group of four the holder or the host is listed in).
-fn halt_of(error: &SeasonEndError) -> Option<u16> {
-    matches!(
-        error,
-        SeasonEndError::Advance(FromRecordError::DivisionStart(StartError::NotRounds(_)))
-    )
-    .then_some(NOT_ROUNDS)
 }
 
 /// The contests' lists of case `index`: each qualifier's its own national teams (turned by the
@@ -459,17 +445,6 @@ fn check(
         own.map(|qualifier| qualifier.contest)
     );
     if let Err(error) = outcome {
-        if let Some(code) = halt_of(&error) {
-            oracle.play_classic_nationals(classic.is_some());
-            let halted = oracle.update_national(
-                call,
-                (session_flags(season_harness::running(index)), SEASONAL),
-                own.map(|qualifier| qualifier.contest),
-            );
-            oracle.play_classic_nationals(false);
-            assert_eq!(halted.err(), Some(code), "{id}: upstream's halt");
-            return false;
-        }
         assert!(legitimate(&error), "{id}: refused: {error}");
         return false;
     }
@@ -529,6 +504,7 @@ fn a_classic_world_s_cycle_qualifies_as_upstream_s() {
         let updated = (0..CLASSIC.len() * FLAGS.len())
             .filter(|&index| check((&mut oracle, &world), call, (index, None, Some(&classic))))
             .count();
-        assert!(updated > FLAGS.len(), "call {call}: {updated} updated");
+        // Every case, those of a group of four the holder or the host leaves three in too.
+        assert_eq!(updated, CLASSIC.len() * FLAGS.len(), "call {call}");
     }
 }

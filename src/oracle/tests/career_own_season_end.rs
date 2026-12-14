@@ -19,7 +19,7 @@ mod squad_names;
 use std::collections::BTreeMap;
 
 use openswos_career_save_resource::CareerScalars;
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_core::career::european_entries::EntrantsError;
 use openswos_core::career::from_record::{FromRecord, RecordStart};
 use openswos_core::career::match_stats::Game;
@@ -274,6 +274,7 @@ fn check(
             league_cup: own.league_cup,
             playoff,
         },
+        fixes: BugFixes::UPSTREAM_RIGS,
     };
     let mut scratch = Scratch {
         moves: vec![0; GLOBAL_TEAM_NUMBERS],

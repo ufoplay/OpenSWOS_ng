@@ -17,7 +17,7 @@ use openswos_team_resource::layout::player_at;
 
 use super::fill::{CHANGE_ROUND, CHANGE_SHIFT};
 use super::{ENTRY_LEN, List, MarketError, add, find, remove};
-use crate::contest::{DEARER, MOST_DRAWS, PickError, price_range};
+use crate::contest::{Checks, DEARER, MOST_DRAWS, PickError, price_range};
 use crate::match_stats::Game;
 use crate::params::CareerParams;
 use crate::state::{CareerState, MARKET_PLAYER_LEN, POOL_RECORD_LEN, POOL_RECORDS};
@@ -59,8 +59,8 @@ pub enum ForeignError {
     /// The foreign pool's players counted past its records (`_numForeignMarketPlayers2`).
     #[error("{0} foreign pool players past its records")]
     ForeignPool(u16),
-    /// No player could be picked (upstream draws for ever).
-    #[error("no player picked")]
+    /// The transfer pool has no player to pick (upstream draws for ever).
+    #[error("no player to pick")]
     NoPick,
     /// The club's price range.
     #[error(transparent)]
@@ -141,7 +141,7 @@ pub fn find_pool_player(state: &CareerState, (team, ordinal): (u16, u8)) -> Opti
 /// the checks last, not in the market already.
 ///
 /// Faithful to the original: past the unchecked draw the draws left count down from 65,535,
-/// checked again.
+/// checked again (until the next: [`Checks`]).
 ///
 /// # Errors
 ///
@@ -159,13 +159,13 @@ pub fn add_foreign_market_player(
         return Err(ForeignError::Pool(pool.len()));
     }
     let records = u32::try_from(POOL_RECORDS).expect("900");
-    let mut left = if rng.rand2() & QUARTER_MASK != 0 {
+    let mut checks = Checks::new(if rng.rand2() & QUARTER_MASK != 0 {
         CHECKED_DRAWS
     } else {
         1
-    };
+    });
     for _ in 0..MOST_DRAWS {
-        left = left.wrapping_sub(1);
+        let checked = checks.next();
         let at = usize::try_from((u32::from(rng.random_word()) * records) >> WORD_SHIFT)
             .expect("a word");
         let record = &state.markets.transfer_pool[at];
@@ -174,7 +174,7 @@ pub fn add_foreign_market_player(
         }
         let player = (record_number(record), record[POOL_ORDINAL_AT]);
         let price = record[POOL_PLAYER_AT + player_at::PRICE];
-        if left != 0 && !(lowest..=highest).contains(&price) {
+        if checked && !(lowest..=highest).contains(&price) {
             continue;
         }
         if find(state, List::Foreign, player)?.is_some() {
@@ -378,6 +378,20 @@ mod tests {
             add_foreign_market_player(&mut home, &params, &mut fixed(0)),
             Err(ForeignError::NoPick)
         );
+    }
+
+    #[test]
+    fn a_second_player_is_picked_though_none_is_in_the_club_s_range() {
+        // The pool's players priced 5, the club's worth nothing: at most 3 in its range. The
+        // same draws twice: the second pick's unchecked one finds the first's player.
+        let mut state = state();
+        state.scalars.current_match_players[..].fill(0);
+        let params = CareerParams::default();
+        load_pool(&mut state, &pool(), Game::Career).expect("loaded");
+        for picked in 1..=2 {
+            add_foreign_market_player(&mut state, &params, &mut seeded(7)).expect("picked");
+            assert_eq!(state.scalars.num_foreign_market_players, picked);
+        }
     }
 
     #[test]

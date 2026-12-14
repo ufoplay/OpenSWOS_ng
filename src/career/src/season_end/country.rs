@@ -6,7 +6,7 @@
 //! divisions, their promotion play-offs, its cups, each advanced from its record; the qualified
 //! teams cached, the divisions' moves in the scratch, the world's components told.
 
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_competitions_json_resource::CompetitionType;
 use openswos_rng::Rng;
 use openswos_team_resource::TeamControls;
@@ -283,6 +283,8 @@ pub struct CountryEnd<'a> {
     pub pitch: Pitch,
     /// The career's own competitions of the country.
     pub own: Own,
+    /// The original's bugs fixed.
+    pub fixes: BugFixes,
 }
 
 /// The career's own competitions of a country, each played in its slot (upstream's
@@ -659,7 +661,8 @@ pub(super) fn load_own<F, S, R>(
 }
 
 /// A country's competitions at the season's end, none of them the career's own
-/// (`Career_ProcessCompetitionForNextSeason`): the tertiary's cached winner none; its league's
+/// (`Career_ProcessCompetitionForNextSeason`): the tertiary's cached winner none, nor any club of
+/// the country before at its league's places ([`BugFixes::SHORT_LEAGUES`]); its league's
 /// divisions each advanced from its record (`Career_AutoAdvanceInternationalCompetitionFixtures`),
 /// the top's qualified teams cached, its finish told, its moves counted in the scratch, its
 /// table kept, its qualified teams' indices gathered; each division's promotion play-off played
@@ -689,6 +692,9 @@ pub fn end_country<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     let world = end.world;
     let auto_advance = running.career;
     entrants.tertiary = NONE;
+    if end.fixes.contains(BugFixes::SHORT_LEAGUES) {
+        entrants.clear_primary();
+    }
     let (league, cups) = own_competitions(world, end.country)?;
     let mut advancing = Advancing {
         competition,

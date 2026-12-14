@@ -177,6 +177,7 @@ mod tests {
     use crate::state::{Contests, Markets, SeasonTotals, Teams};
     use openswos_career_save_resource::CareerScalars;
     use openswos_competition::league::split::SplitState;
+    use openswos_competition::league_phase::PhaseContests;
     use openswos_competition::running::{IMAGE_LEN, RunningCompetition};
     use openswos_sim::CAREER_RECORD_LEN;
 
@@ -226,12 +227,14 @@ mod tests {
         let zones = Zones {
             splits: &[],
             state: &mut split,
+            phases: &PhaseContests::none(),
         };
         assert_eq!(confidence_delta(&state, zones, &prices), Ok(30), "3 of 10");
         let mut split = SplitState::default();
         let zones = Zones {
             splits: &[],
             state: &mut split,
+            phases: &PhaseContests::none(),
         };
         assert_eq!(
             confidence_score(&state, zones, &prices),
@@ -249,6 +252,7 @@ mod tests {
             Zones {
                 splits: &[],
                 state: &mut split,
+                phases: &PhaseContests::none(),
             },
             &prices,
         );
@@ -261,6 +265,7 @@ mod tests {
             Zones {
                 splits: &[],
                 state: &mut split,
+                phases: &PhaseContests::none(),
             },
             &prices,
         );
@@ -272,6 +277,7 @@ mod tests {
             Zones {
                 splits: &[],
                 state: &mut split,
+                phases: &PhaseContests::none(),
             },
             &prices,
         );
@@ -295,6 +301,7 @@ mod tests {
         let zones = Zones {
             splits: &[],
             state: &mut split,
+            phases: &PhaseContests::none(),
         };
         assert_eq!(push_confidence_history(&mut state, zones, &prices), Ok(30));
         assert_eq!(state.scalars.board_confidence_history, vec![30, 10, 20, 30]);

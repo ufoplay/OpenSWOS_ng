@@ -246,6 +246,7 @@ fn on_ours(
         national_tables: None,
         pool: &[],
         splits: WORLD.splits(),
+        phases: WORLD.league_phases(),
     };
     let mut play = StartPlay {
         play: &mut *ours.play,

@@ -111,6 +111,7 @@ mod tests {
             seasons: 1,
             super_cups: 0,
             level_cup: false,
+            splits: &[],
             rules: ModRules::NONE,
             exact: None,
         }

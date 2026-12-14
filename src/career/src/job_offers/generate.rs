@@ -11,8 +11,10 @@
 //! [`TestNationalJob`] the caller gives; its debugging hook (`SWOS_INJECT_WC`) is not kept.
 //! Faithful to the original: its job offer mode (`_careerJobOfferMode`: a search of the
 //! national teams by reputation, the own nation's alone) is never set, nor saved: always none,
-//! its modes' paths are not kept. Its search's place lookup writes `_diyFoundTeamIndex`, which only that lookup's
-//! callers read: not kept.
+//! its modes' paths are not kept. Its search looks for the place of the offering club of the
+//! manager's division in his league and leaves it: not kept, nor in the oracle's copy of the C.
+//! A club's record in the transfer market keeps the division of the season it was loaded in, so
+//! the club may play in another league now: upstream finds no place there and halts.
 
 use openswos_sim::record_number;
 use std::cell::Cell;
@@ -115,7 +117,7 @@ impl TestNationalJob {
 /// drawn among the first `picks`, `_nat_teams_rand_limit1`), the seasons its national teams hire
 /// in (`_nationalSelectorSeasonMaskA`, of file 0x50's, and `…MaskB`), whether a club of a country
 /// plays outside its league (`Team_IsOutsideLeague`), the board's confidence
-/// (`GetBoardConfidenceScore`) and a team's place in the club's league (`FindTeamInDIY` on the
+/// (`GetBoardConfidenceScore`) and the club's place in its league (`FindTeamInDIY` on the
 /// primary slot), each asked only when upstream asks.
 pub struct JobWorld<'a, O, C, P> {
     /// The national teams.
@@ -128,7 +130,7 @@ pub struct JobWorld<'a, O, C, P> {
     pub outside_league: O,
     /// The board's confidence.
     pub confidence: C,
-    /// A team's place in the club's league.
+    /// A team's place in the club's league: the club's alone asked.
     pub place: P,
     /// The golden careers' national coach, when the career plays with it.
     pub test_national: Option<&'a TestNationalJob>,
@@ -480,8 +482,6 @@ where
             .try_into()
             .map_err(|_| JobOfferError::Slot(bytes.len()))?;
         let league = SlotBuffer::from_image(image).competition();
-        // Faithful to the original: the team's place is looked for, and left.
-        (world.place)(state, team)?;
         let least = league
             .round_complete()
             .cast_unsigned()
@@ -737,8 +737,11 @@ mod tests {
         fn(&CareerState, u16) -> Result<u16, PlaceError>,
     >;
 
+    /// Upstream's halt for a team not in the competition its place is looked for in.
+    const NOT_FOUND: u16 = 0x6006;
+
     /// The world's national teams hiring every season, a board of `confidence`, every club in
-    /// its league, its place first.
+    /// its league, the club's place first, no other's known.
     fn world(confidence: i16) -> TestWorld {
         JobWorld {
             national: &JOBS,
@@ -746,7 +749,13 @@ mod tests {
             hiring: (u32::MAX, u32::MAX),
             outside_league: |_, _| false,
             confidence: Box::new(move |_: &CareerState| Ok(confidence)),
-            place: |_: &CareerState, _| Ok(0),
+            place: |state: &CareerState, team| {
+                if team == state.scalars.sel_team_number {
+                    Ok(0)
+                } else {
+                    Err(PlaceError::Halt(NOT_FOUND))
+                }
+            },
             test_national: None,
         }
     }
@@ -827,7 +836,13 @@ mod tests {
 
     #[test]
     fn a_club_of_his_league_s_country_within_his_window_offers_its_funds() {
+        // Of his division by its record, though not in his league: its place is not asked.
         let mut state = open();
+        let record = &state.teams.selected[0];
+        assert_eq!(
+            u16::from(record[team_at::LEAGUE]),
+            state.scalars.current_division_index
+        );
         offer(&mut state, &world(0), 0x20).expect("offered");
         assert_eq!(state.scalars.num_new_job_offers, 1);
         let (team, funds) = first(&state);

@@ -6,7 +6,8 @@
 //! round robin), ended (its merit order, the played ranking), its knockouts drawn by its fixed
 //! draws (labels, merit positions, its ties' winners and byes; the better placed at home) and
 //! played to the final; at every step both images alike, the second generators alike, and the
-//! contest's lists alike. Without upstream's checkout the oracle is not built and these tests
+//! contest's lists alike, each club once in the tournament's order after every stage. Without
+//! upstream's checkout the oracle is not built and these tests
 //! are not either.
 #![cfg(not(oracle_unavailable))]
 
@@ -592,6 +593,17 @@ fn plays_through(case: &Case) -> Result<(), TestCaseError> {
             (&rng, &host),
             &format!("stage {current}'s end"),
         )?;
+        let clubs_listed = usize::try_from(sides.state.num_teams()).expect("a contest's clubs");
+        let mut listed: Vec<usize> = (0..clubs_listed)
+            .map(|place| usize::from(sides.state.team_index(place)))
+            .collect();
+        listed.sort_unstable();
+        prop_assert!(
+            listed.iter().copied().eq(0..clubs_listed),
+            "stage {}'s end: each club once in the order: {:?}",
+            current,
+            listed
+        );
         match advanced {
             Advance::Ended => return Ok(()),
             Advance::Loaded => {}

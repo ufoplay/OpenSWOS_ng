@@ -493,6 +493,7 @@ mod tests {
     use crate::state::{Contests, Markets, SeasonTotals, Teams};
     use openswos_career_save_resource::CareerScalars;
     use openswos_competition::league::split::SplitState;
+    use openswos_competition::league_phase::PhaseContests;
     use openswos_competition::running::{IMAGE_LEN, RunningCompetition};
     use openswos_sim::CAREER_RECORD_LEN;
 
@@ -549,6 +550,7 @@ mod tests {
         let zones = Zones {
             splits: &[],
             state: &mut split,
+            phases: &PhaseContests::none(),
         };
         warnings_after_match(state, (Others::default(), 0), rng, zones, &|_| {
             Some([0; 16])

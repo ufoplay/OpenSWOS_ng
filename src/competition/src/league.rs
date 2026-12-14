@@ -344,16 +344,17 @@ fn play_off_places(places: i8) -> i16 {
     i16::from(byte)
 }
 
-/// The fields derived from the league's teams and size (upstream
-/// `DIY_RecomputeCompetitionDerivedFields`): each team's identity in its row, the section's
-/// counts, the season's matches and its months, the teams' strength.
-pub(super) fn derive(
+/// Each team's identity in its row (upstream `DIY_CacheSelectedTeamPointers`): the row its place
+/// draws, its team by its number from `teams`.
+///
+/// # Errors
+///
+/// [`StartError::UnknownTeam`] for a number `teams` has none of.
+pub fn identify_rows(
     competition: &mut RunningCompetition,
     teams: &impl Fn(TeamBytes) -> Option<LoadedTeam>,
 ) -> Result<(), StartError> {
-    let num_teams = competition.num_teams();
-    let count = usize::from(num_teams.cast_unsigned());
-    // Each team's identity in its row (upstream `DIY_CacheSelectedTeamPointers`).
+    let count = usize::from(competition.num_teams().cast_unsigned());
     for place in (0..count).rev() {
         let index = usize::from(
             i16::from(competition.shuffle_and_pad(place).cast_signed()).cast_unsigned(),
@@ -369,6 +370,19 @@ pub(super) fn derive(
             },
         );
     }
+    Ok(())
+}
+
+/// The fields derived from the league's teams and size (upstream
+/// `DIY_RecomputeCompetitionDerivedFields`): each team's identity in its row, the section's
+/// counts, the season's matches and its months, the teams' strength.
+pub(super) fn derive(
+    competition: &mut RunningCompetition,
+    teams: &impl Fn(TeamBytes) -> Option<LoadedTeam>,
+) -> Result<(), StartError> {
+    let num_teams = competition.num_teams();
+    let count = usize::from(num_teams.cast_unsigned());
+    identify_rows(competition, teams)?;
     let pairs = competition.match_pairs_per_round().cast_unsigned();
     // Faithful to the original: the teams are sign-extended before the division.
     let groups = low_word(
@@ -476,8 +490,9 @@ mod tests {
             pair(1, 2),
         ];
         let four = Schedule::new(4, true, pairs);
+        let five = Schedule::new(5, false, vec![pair(0, 1), pair(2, 3), pair(4, 0)]);
         Schedules::new(
-            BTreeMap::from([(2, two), (3, three), (4, four)]),
+            BTreeMap::from([(2, two), (3, three), (4, four), (5, five)]),
             BTreeMap::new(),
         )
     }
@@ -578,6 +593,32 @@ mod tests {
     }
 
     #[test]
+    fn a_league_of_three_plays_a_match_a_day() {
+        // A national coach's group of four without the holder: the original halts (0x1313), and
+        // the career ends there.
+        let record = record(3);
+        let mut competition = competition();
+        start_division(
+            &mut competition,
+            &start(&record),
+            &schedules(),
+            &[],
+            teams,
+            &mut Rng::default(),
+        )
+        .expect("started");
+        // 3 matches a cycle, 2 cycles.
+        assert_eq!(
+            (
+                competition.num_teams(),
+                competition.league_total_matches(),
+                competition.activity()
+            ),
+            (3, 6, Activity::InPlay)
+        );
+    }
+
+    #[test]
     fn a_division_starts_with_its_record_s_fields() {
         let record = record(4);
         let mut competition = competition();
@@ -629,6 +670,44 @@ mod tests {
         let teams: Vec<i32> = (0..4).map(|row| competition.row(row).team).collect();
         assert_eq!(teams, [0, 1, 2, 3]);
         assert_eq!(competition.pitch_type_or_season(), 1, "the season's");
+    }
+
+    #[test]
+    fn each_row_a_place_draws_takes_its_own_team() {
+        let mut competition = competition();
+        competition.set_num_teams(3);
+        for (place, row) in [2, 0, 3].into_iter().enumerate() {
+            competition.set_shuffle_and_pad(place, row);
+        }
+        for row in 0..4 {
+            let line = Line {
+                points: 10 + u16::try_from(row).expect("few"),
+                ..Line::default()
+            };
+            competition.set_row(row, StandingsRow { team: 9, line });
+        }
+        let known = |team: TeamBytes| {
+            let [_, ordinal] = team;
+            Some(LoadedTeam {
+                identity: i32::from(ordinal) * 100,
+                ..teams(team)?
+            })
+        };
+        assert_eq!(identify_rows(&mut competition, &known), Ok(()));
+        let rows: Vec<(i32, u16)> = (0..4)
+            .map(|row| competition.row(row))
+            .map(|row| (row.team, row.line.points))
+            .collect();
+        assert_eq!(
+            rows,
+            [(0, 10), (9, 11), (200, 12), (300, 13)],
+            "the row no place draws as it was, the lines kept"
+        );
+        assert_eq!(
+            identify_rows(&mut competition, &|_| None),
+            Err(StartError::UnknownTeam([0, 3])),
+            "the last place's first"
+        );
     }
 
     #[test]
@@ -771,11 +850,12 @@ mod tests {
         };
         assert_eq!(refused(4, 1), StartError::NoDivision(1));
         // No round robin: an odd size, or one past the table's 64 rows (or below 2).
-        assert_eq!(refused(5, 0), StartError::NoSchedule(5));
+        assert_eq!(refused(7, 0), StartError::NoSchedule(7));
         assert_eq!(refused(66, 0), StartError::NoSchedule(66));
         assert_eq!(refused(0, 0), StartError::NoSchedule(0));
         assert_eq!(refused(-2, 0), StartError::NoSchedule(-2));
-        assert_eq!(refused(3, 0), StartError::NotRounds(3));
+        // The original's odd tables: two matches a day for some clubs.
+        assert_eq!(refused(5, 0), StartError::NotRounds(5));
         let record = record(4);
         let error = start_division(
             &mut competition,

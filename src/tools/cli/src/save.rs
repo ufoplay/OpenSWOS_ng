@@ -51,6 +51,7 @@ fn save_world(game: &Game, country: Option<u8>, rules: ModRules) -> SaveWorld<'_
         level_cup: world
             .simulated_cups()
             .is_some_and(|cups| cups.level_cup.is_some()),
+        splits: world.splits(),
         rules,
         exact: None,
     }

@@ -19,7 +19,7 @@
 //! world's other confederations' cups first (`SeasonEndComponents::continental_country`), their
 //! next editions after the last country (`continental_season_end`).
 
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_competitions_json_resource::Continent;
 use openswos_rng::Rng;
 
@@ -98,6 +98,8 @@ pub struct SeasonUpdate<'a, N> {
     pub in_play: InPlay,
     /// The world's own national competitions' cycles (none: the finals' qualifiers').
     pub cycles: Option<NationalCycles<'a>>,
+    /// The original's bugs fixed.
+    pub fixes: BugFixes,
 }
 
 /// What the season update keeps between seasons: the European cups' seed groups (their order
@@ -371,6 +373,7 @@ pub fn update_season<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads, N: F
             country,
             pitch: update.pitch,
             own,
+            fixes: update.fixes,
         };
         end_country(
             state,

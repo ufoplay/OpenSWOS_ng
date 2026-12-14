@@ -11,6 +11,7 @@ use super::play::{EntriesChanged, PlayOff, TitleDecided};
 use super::state::PlayoffState;
 use crate::cup::{CupHooks, DecidedTie, TieSide};
 use crate::running::RunningCompetition;
+use openswos_common::BugFixes;
 
 /// The career club's contest in the cup engine ([`CupHooks`]).
 #[derive(Debug)]
@@ -28,6 +29,8 @@ pub struct ContestHooks<'a> {
     pub pairs: &'a mut i32,
     /// The calendar's changes the arrangements made, in turn, for the career to apply.
     pub changed: Vec<EntriesChanged>,
+    /// Which of the original's bugs are fixed.
+    pub fixes: BugFixes,
 }
 
 impl CupHooks for ContestHooks<'_> {
@@ -57,9 +60,13 @@ impl CupHooks for ContestHooks<'_> {
 
     /// Upstream `WorldPlayoff_ArrangeNextRound`, its calendar's changes kept when it makes any.
     fn round_arranged(&mut self, competition: &mut RunningCompetition) {
-        let changed =
-            self.state
-                .arrange_next_round(competition, &self.play_off, &mut self.title, self.pairs);
+        let changed = self.state.arrange_next_round(
+            competition,
+            &self.play_off,
+            &mut self.title,
+            self.pairs,
+            self.fixes,
+        );
         if changed.retire.is_some() || !changed.labels.is_empty() {
             self.changed.push(changed);
         }
@@ -99,6 +106,7 @@ mod tests {
             copy_id: 0,
             pairs: &mut pairs,
             changed: Vec::new(),
+            fixes: BugFixes::default(),
         };
         let competition = running(KNOCKOUT, 2, 0);
         assert_eq!(
@@ -138,6 +146,7 @@ mod tests {
             copy_id: 0,
             pairs: &mut pairs,
             changed: Vec::new(),
+            fixes: BugFixes::default(),
         };
         hooks.tie_decided(
             &running(KNOCKOUT, 2, 1),
@@ -173,6 +182,7 @@ mod tests {
             copy_id: 0,
             pairs: &mut pairs,
             changed: Vec::new(),
+            fixes: BugFixes::default(),
         };
         hooks.round_arranged(&mut competition);
         assert_eq!(grid(&competition, 1), [1, 3], "at the better placed's");
@@ -208,6 +218,7 @@ mod tests {
             copy_id: 0,
             pairs: &mut pairs,
             changed: Vec::new(),
+            fixes: BugFixes::default(),
         };
         // Game 1 won by the better placed, then game 2: the series won, its third game skipped.
         gathered(&mut competition, &[1]);

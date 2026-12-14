@@ -31,6 +31,7 @@ use openswos_core::career::state::{
 };
 use openswos_core::career::trophies::{Class, Played, TrophyError};
 use openswos_core::competition::league::split::SplitState;
+use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::place::{PlaceError, Zones};
 use openswos_core::competition::super_cup::TieKind;
 use openswos_core::sim::CAREER_RECORD_LEN;
@@ -422,7 +423,7 @@ proptest! {
             &mut ours,
             (game, &CareerParams::default(), &played),
             (&Hooks(hooks), SEVERAL),
-            Zones { splits: &[], state: &mut split },
+            Zones { splits: &[], state: &mut split, phases: &PhaseContests::none() },
             &prices,
         );
         let halt = match outcome {

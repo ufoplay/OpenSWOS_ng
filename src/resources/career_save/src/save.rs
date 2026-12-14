@@ -290,6 +290,12 @@ pub struct CareerSave {
     /// The confederation cups' edition being played.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conti_edition: Option<ContiEdition>,
+    /// The head-to-head points of the career's league, each pair of its rows' (`row * clubs +
+    /// other`), that its split is still to take. **This port's own** (docs/PLAN.md §5.5):
+    /// upstream's writer leaves them out, so that a career saved before such a split goes on
+    /// without them; its loader passes over them. Only while such a league is to split.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split_head_to_head: Option<Vec<u8>>,
     /// The foreign transfer market's player pool: 432 entries at least (the original's),
     /// the unused ones zero.
     pub career_foreign_market_players: Vec<MarketPlayer>,
@@ -507,6 +513,7 @@ mod tests {
             promedio: None,
             conti_holders: None,
             conti_edition: None,
+            split_head_to_head: None,
             career_foreign_market_players: Vec::new(),
             transfer_offer_table: vec![TransferOffer::default()],
             new_job_offers: Vec::new(),
@@ -580,6 +587,7 @@ mod tests {
             gk_seed: -2,
         });
         save.cup_pick_list = Some([-1, -2, -3, 4, 47]);
+        save.split_head_to_head = Some(vec![0, 3, 1, 0]);
         let bytes = CareerSaveFormat::export(&save).expect("writes");
         let lines = lines(&bytes);
         assert_eq!(lines[4], "  \"num_selected_teams\": 1,");
@@ -593,7 +601,9 @@ mod tests {
         let position = |key: &str| keys.iter().position(|k| *k == key).expect(key);
         assert!(position("euro_title_holders") < position("world_rules"));
         assert!(position("world_rules") < position("cup_pick_list"));
-        assert!(position("cup_pick_list") < position("career_foreign_market_players"));
+        assert!(position("cup_pick_list") < position("split_head_to_head"));
+        assert!(position("split_head_to_head") < position("career_foreign_market_players"));
+        assert!(lines.contains(&"  \"split_head_to_head\":[0,3,1,0],".to_owned()));
         assert_eq!(CareerSaveFormat::import(&bytes).expect("reads back"), save);
     }
 

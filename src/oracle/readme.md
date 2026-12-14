@@ -31,7 +31,8 @@ which depend on the port.
   tests get their set results and no countdown, or upstream's simulation when a test asks:
   `ffi::stubs::UPSTREAM_SIMULATION`, armed for a call by `ffi::sim_play`);
 - a unit's `corrections`: the original's bugs the port fixes with no switch, those that leave a
-  match without an end (docs/PLAN.md §5.5; src/ai.c's two, src/referee.c's one). Each is a text
+  match or a career without an end (docs/PLAN.md §5.5; src/ai.c's two, src/referee.c's one,
+  src/transfer_market.c's picks, src/job_offers.c's one, src/diy_competition.c's two). Each is a text
   of the file, there once, and what takes its place: the unit is compiled from a copy in
   `OUT_DIR` with them made, the checkout left as it is, and the build fails when upstream
   changed the text;

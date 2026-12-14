@@ -28,6 +28,7 @@ use openswos_core::career::season_record::{RecordComponents, fill_current_season
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::trophies::{Class, Played};
 use openswos_core::competition::league::split::SplitState;
+use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::place::Zones;
 use openswos_core::competition::running::{IMAGE_LEN, RunningCompetition};
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
@@ -329,7 +330,7 @@ proptest! {
                         state,
                         (game, &params, &played),
                         (&Base, SEVERAL),
-                        Zones { splits: &[], state: &mut split },
+                        Zones { splits: &[], state: &mut split, phases: &PhaseContests::none() },
                         &|_| None,
                     )
                 };

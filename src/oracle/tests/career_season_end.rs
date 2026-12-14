@@ -18,7 +18,8 @@ mod squad_names;
 
 use std::collections::BTreeMap;
 
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
+use openswos_core::career::european_entries::{Entrants, PRIMARY};
 use openswos_core::career::from_record::FromRecordError;
 use openswos_core::career::match_stats::Game;
 use openswos_core::career::season_end::{
@@ -27,13 +28,13 @@ use openswos_core::career::season_end::{
 };
 use openswos_core::career::season_scratch::{GLOBAL_TEAM_NUMBERS, Scratch, ScratchError};
 use openswos_core::career::selection::SelectionError;
-use openswos_core::career::state::Contests;
+use openswos_core::career::state::{Contests, NONE};
 use openswos_core::career::uefa_qualifying::{Filled, UefaQualifyingError};
 use openswos_core::competition::league::PlayError;
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::start::Pitch;
 use openswos_core::competition::table::TableTeams;
-use openswos_core::sim::RECORD_LEN;
+use openswos_core::sim::{RECORD_LEN, record_number};
 use openswos_oracle::Oracle;
 use season_harness::{
     CLUB, FileClubs, ORDINAL_OFFSET, SEASONAL, Setting, WORLD, compare, files_of, no_adjust,
@@ -237,6 +238,7 @@ fn check(oracle: &mut Oracle, (country, index): (TeamFileNumber, usize), moves: 
         country,
         pitch: Pitch::Seasonal,
         own: Own::default(),
+        fixes: BugFixes::UPSTREAM_RIGS,
     };
     let (outcome, played) = play_case(oracle, &setting, |ours| {
         let shown = &mut ours.shown;
@@ -341,4 +343,85 @@ fn every_countrys_season_ends_as_upstreams() {
             .is_some_and(|alike| alike.len() > WORLD.season_end().countries.len() / 2),
         "{ended:?}"
     );
+}
+
+/// India's team file: a league of six clubs, without a cup.
+const INDIA: TeamFileNumber = TeamFileNumber(75);
+
+/// India's clubs.
+const INDIANS: usize = 6;
+
+/// India ended on our side with the original's bugs `fixes` fixed: the qualified teams' caches
+/// before and after.
+fn india_ended(oracle: &mut Oracle, fixes: BugFixes) -> [Entrants; 2] {
+    let world = &*WORLD;
+    let files = files_of(world, INDIA);
+    let setting = Setting {
+        club: club_of(&files, 0),
+        files,
+        index: 0,
+        contests: Contests::default(),
+        adjust: no_adjust,
+    };
+    let mut scratch = Scratch {
+        moves: vec![0; GLOBAL_TEAM_NUMBERS],
+    };
+    let end = CountryEnd {
+        world,
+        country: INDIA,
+        pitch: Pitch::Seasonal,
+        own: Own::default(),
+        fixes,
+    };
+    let mut ended = None;
+    let (outcome, _) = play_case(oracle, &setting, |ours| {
+        // The country before left a club at every place.
+        ours.entrants.primary = std::array::from_fn(|_| CLUB);
+        let before = ours.entrants.clone();
+        let outcome = end_country(
+            &mut ours.state,
+            (&mut ours.competition, &mut ours.tournament),
+            (
+                &end,
+                EndRecords {
+                    entrants: &mut ours.entrants,
+                    scratch: &mut scratch,
+                },
+            ),
+            (
+                &mut *ours.play,
+                &mut *ours.simulation,
+                &mut Recorded::default(),
+            ),
+            (ours.running, Game::Career),
+            &mut |_, _| {},
+            &mut ours.rng,
+        );
+        ended = Some([before, ours.entrants.clone()]);
+        outcome
+    });
+    outcome.expect("India's season ends");
+    ended.expect("ended")
+}
+
+#[test]
+fn a_short_league_keeps_the_places_past_its_clubs_for_none() {
+    let mut oracle = Oracle::lock();
+    let [before, original] = india_ended(&mut oracle, BugFixes::UPSTREAM_RIGS);
+    let [_, fixed] = india_ended(
+        &mut oracle,
+        BugFixes::UPSTREAM_RIGS | BugFixes::SHORT_LEAGUES,
+    );
+    let [file, _] = original.primary[0].to_be_bytes();
+    assert_eq!(file, INDIA.0, "its own champion");
+    let past = INDIANS..PRIMARY;
+    assert_eq!(original.primary[past.clone()], before.primary[past.clone()]);
+    assert_eq!(original.records[past.clone()], before.records[past.clone()]);
+    assert_eq!(fixed.primary[past.clone()], [NONE; PRIMARY - INDIANS]);
+    for record in &fixed.records[past] {
+        assert_eq!(record_number(record), NONE);
+    }
+    assert_eq!(fixed.primary[..INDIANS], original.primary[..INDIANS]);
+    assert_eq!(fixed.records[..INDIANS], original.records[..INDIANS]);
+    assert_eq!(fixed.records[PRIMARY..], original.records[PRIMARY..]);
 }

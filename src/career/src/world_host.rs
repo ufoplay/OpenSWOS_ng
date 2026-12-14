@@ -47,6 +47,26 @@ pub(crate) fn club_of(career: &CareerState) -> Option<u16> {
     (career.scalars.is_national_selector == 0).then_some(career.scalars.sel_team_number)
 }
 
+/// The state contest of `career` in `world` (upstream src/states.c's globals, `career_states`:
+/// the career club's country's state championships, none for a national team's manager); none
+/// in a world without them.
+pub(crate) fn state_contest<'s>(
+    world: &'s World,
+    career: &'s mut CareerState,
+) -> Option<ContestHost<'s>> {
+    let contests = world.state_contests()?;
+    let states = club_of(career).and_then(|club| {
+        let [file, _] = club.to_be_bytes();
+        let country = world.team_numbering().file_country(TeamFileNumber(file));
+        world.state_championships(country.0)
+    });
+    Some(ContestHost {
+        comp_id: contests.comp_id,
+        states,
+        career: &mut career.world.states,
+    })
+}
+
 impl<X> CareerPhaseHost for WorldComponents<'_, X> {
     /// Upstream `World_FileCountry`.
     fn file_country(&self, _: &CareerState, file: u8) -> u8 {
@@ -193,20 +213,9 @@ impl<X> CareerPhaseHost for WorldComponents<'_, X> {
         summary.record_match(&contest, heard);
     }
 
-    /// The career's state contest (upstream src/states.c's globals, `career_states`: the
-    /// career club's country's state championships, none for a national team's manager).
+    /// The career's state contest ([`state_contest`]).
     fn state_contest<'s>(&'s mut self, career: &'s mut CareerState) -> Option<ContestHost<'s>> {
-        let contests = self.world.state_contests()?;
-        let states = club_of(career).and_then(|club| {
-            let [file, _] = club.to_be_bytes();
-            self.world
-                .state_championships(self.file_country(career, file))
-        });
-        Some(ContestHost {
-            comp_id: contests.comp_id,
-            states,
-            career: &mut career.world.states,
-        })
+        state_contest(self.world, career)
     }
 
     /// Upstream `Conti_GroupsEnd(diy, 0)`.
@@ -244,6 +253,7 @@ impl<X> CareerPhaseHost for WorldComponents<'_, X> {
 
 #[cfg(test)]
 mod tests {
+    use openswos_common::BugFixes;
     use openswos_world_rules_resource::{LeaguePhases, PhaseContest};
 
     use super::*;
@@ -271,6 +281,7 @@ mod tests {
                 finance: None,
                 replacements_from_squad: false,
             },
+            fixes: BugFixes::default(),
             extras: &(),
         };
         run(&mut StateHost::new(&mut components, state))
@@ -330,6 +341,7 @@ mod tests {
                 world: &World::from_package(&package).expect("a valid world"),
                 params: &params,
                 settings,
+                fixes: BugFixes::default(),
                 extras: &(),
             };
             components.match_heard(&mut state, PHASE, &heard);

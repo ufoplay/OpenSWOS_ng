@@ -29,6 +29,7 @@ use openswos_core::career::season_review::{
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::career::trophies::{Class, Played};
 use openswos_core::competition::league::split::SplitState;
+use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::place::{PlaceError, Zones};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
@@ -162,7 +163,7 @@ proptest! {
         let numbering = squad_names::WORLD.team_numbering().clone();
         let mut ours = state.clone();
         let mut split = SplitState::default();
-        let zones = Zones { splits: &[], state: &mut split };
+        let zones = Zones { splits: &[], state: &mut split, phases: &PhaseContests::none() };
         let (call, outcome) = match call {
             0 => (ReviewCall::Review, season_review(&mut ours, &played, zones, &prices).map(|_| (None, Vec::new()))),
             1 => (

@@ -1,6 +1,7 @@
 //! A package's files, by path: what a folder or a zip holds, before anything is parsed.
 
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 
@@ -100,26 +101,21 @@ impl PackageFiles {
     pub fn read_zip(reader: impl Read + Seek) -> Result<Self, FilesError> {
         let mut archive = zip::ZipArchive::new(reader)?;
         let mut entries = Vec::new();
-        let mut total = 0u64;
+        let mut total = 0;
         for index in 0..archive.len() {
-            let entry = archive.by_index(index)?;
+            let mut entry = archive.by_index(index)?;
             if entry.is_dir() {
                 continue;
             }
             let path = entry.name()?.into_owned();
             check_path(&path)?;
-            total = total.saturating_add(entry.size());
-            if total > MAX_PACKAGE_BYTES {
-                return Err(FilesError::TooLarge);
-            }
-            let mut bytes = Vec::new();
-            entry
-                .take(MAX_PACKAGE_BYTES)
-                .read_to_end(&mut bytes)
+            // By what it unpacks to, whatever size it states.
+            let bytes = read_within(&mut entry, &mut total)
                 .map_err(|source| FilesError::Io {
                     path: PathBuf::from(&path),
                     source,
-                })?;
+                })?
+                .ok_or(FilesError::TooLarge)?;
             entries.push((path, bytes));
         }
         let top = single_top_folder(entries.iter().map(|(path, _)| path.as_str()));
@@ -184,15 +180,25 @@ fn read_into(
         if kind.is_dir() {
             read_into(&path, &format!("{relative}{SEPARATOR}"), files, total)?;
         } else if kind.is_file() {
-            let bytes = std::fs::read(&path).map_err(io(&path))?;
-            *total = total.saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
-            if *total > MAX_PACKAGE_BYTES {
-                return Err(FilesError::TooLarge);
-            }
+            let bytes = File::open(&path)
+                .and_then(|mut file| read_within(&mut file, total))
+                .map_err(io(&path))?
+                .ok_or(FilesError::TooLarge)?;
             files.insert(&relative, bytes)?;
         }
     }
     Ok(())
+}
+
+/// The bytes of `reader`, `total` the package's read so far, these added: none past
+/// [`MAX_PACKAGE_BYTES`], of which no more than one byte over is read.
+fn read_within(reader: &mut impl Read, total: &mut u64) -> std::io::Result<Option<Vec<u8>>> {
+    let room = MAX_PACKAGE_BYTES.saturating_sub(*total);
+    let mut bytes = Vec::new();
+    let read = reader.take(room + 1).read_to_end(&mut bytes)?;
+    let read = u64::try_from(read).unwrap_or(u64::MAX);
+    *total = total.saturating_add(read);
+    Ok((read <= room).then_some(bytes))
 }
 
 /// The folder every path is in, if there is a single one.
@@ -292,6 +298,17 @@ mod tests {
             PackageFiles::read_zip(Cursor::new(bytes)),
             Err(FilesError::UnsafePath(_))
         ));
+    }
+
+    #[test]
+    fn a_package_s_files_are_read_up_to_its_room() {
+        let mut total = MAX_PACKAGE_BYTES - 3;
+        let mut read = |bytes: &[u8]| read_within(&mut &*bytes, &mut total).expect("read");
+        assert_eq!(read(b"ab"), Some(b"ab".to_vec()));
+        assert_eq!(read(b"c"), Some(b"c".to_vec()), "to its last byte");
+        assert_eq!(read(b""), Some(Vec::new()));
+        assert_eq!(read(b"def"), None);
+        assert_eq!(total, MAX_PACKAGE_BYTES + 1, "one byte over, not all");
     }
 
     #[test]

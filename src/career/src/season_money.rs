@@ -450,6 +450,7 @@ mod tests {
     use crate::state::{Contests, Markets, Teams};
     use openswos_career_save_resource::CareerScalars;
     use openswos_competition::league::split::SplitState;
+    use openswos_competition::league_phase::PhaseContests;
     use openswos_competition::running::IMAGE_LEN;
     use openswos_sim::CAREER_RECORD_LEN;
 
@@ -570,6 +571,7 @@ mod tests {
         let zones = Zones {
             splits: &[],
             state: &mut split,
+            phases: &PhaseContests::none(),
         };
         starting_balance(&mut state, &mut rng, zones, &prices).expect("set");
         // The base 25 (the gate base's step 0); 2 places ahead of the club's: (0 × 100 / 4) >>
@@ -581,6 +583,7 @@ mod tests {
         let zones = Zones {
             splits: &[],
             state: &mut split,
+            phases: &PhaseContests::none(),
         };
         assert_eq!(
             starting_balance(&mut state, &mut rng, zones, &prices),

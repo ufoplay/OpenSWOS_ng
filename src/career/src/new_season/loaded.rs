@@ -390,15 +390,26 @@ fn european(
         return Ok(None);
     };
     let slot = CareerSlot::EuroCups.buffer(state)?;
-    let view = slot.competition();
+    let in_play = slot.competition().kind() == Some(kind) && played_this_season(state, &slot)?;
+    Ok(in_play.then_some((quaternary, names)))
+}
+
+/// Whether the European cups' slot `slot` holds a contest of this season's the club is in: it
+/// is active, the season's row names its cup (`strPtr3`), the club is among its teams.
+///
+/// # Errors
+///
+/// [`LoadError::Past`] for a team read past the slot's image.
+pub(super) fn played_this_season(
+    state: &CareerState,
+    slot: &SlotBuffer,
+) -> Result<bool, LoadError> {
     let named = state
         .current_season()
         .is_ok_and(|row| row.cup_3.0.first().is_some_and(|&byte| byte != 0));
-    let in_play = view.activity() != Activity::Idle
+    Ok(slot.competition().activity() != Activity::Idle
         && named
-        && view.kind() == Some(kind)
-        && holds_club(&slot, state.scalars.sel_team_number)?;
-    Ok(in_play.then_some((quaternary, names)))
+        && holds_club(slot, state.scalars.sel_team_number)?)
 }
 
 /// A European contest found for the slot: its record's type, the contest, its record's names.

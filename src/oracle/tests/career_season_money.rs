@@ -23,6 +23,7 @@ use openswos_core::career::season_money::{
 };
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::competition::league::split::SplitState;
+use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::place::{PlaceError, Zones};
 use openswos_core::competition::value::Prices;
 use openswos_core::sim::CAREER_RECORD_LEN;
@@ -242,7 +243,7 @@ proptest! {
         rng.secondary = Generator { seed, xor_index, xor_key };
         let outcome = if starting {
             let mut split = SplitState::default();
-            starting_balance(&mut ours, &mut rng, Zones { splits: &[], state: &mut split }, &prices)
+            starting_balance(&mut ours, &mut rng, Zones { splits: &[], state: &mut split, phases: &PhaseContests::none() }, &prices)
         } else {
             let [secondary, tertiary, european] = in_play;
             season_finances(&mut ours, &params, (InPlay { secondary, tertiary, european }, &[]), &prices)

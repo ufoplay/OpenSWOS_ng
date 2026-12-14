@@ -85,9 +85,9 @@ pub struct WorldParts {
     /// The stage titles its division decided mid-season (`g_worldStageTitle`).
     pub stage_titles: StageTitles,
     /// Its split leagues' state: the leagues' stage tables (`g_leagueStages`, the only part
-    /// saved), the head-to-head points, the stage due, the career league's stage knockout due
-    /// (`s_pendStage`). A session's step lends it to the play apart
-    /// ([`state_hooks`](super::state_hooks)), the state's own then empty.
+    /// upstream saves), the head-to-head points (saved until their split), the stage due, the
+    /// career league's stage knockout due (`s_pendStage`). A session's step lends it to the
+    /// play apart ([`state_hooks`](super::state_hooks)), the state's own then empty.
     pub split: SplitState,
     /// The season end's knockouts, the promedio's history and the SEASON WINNERS page's
     /// record (`s_rules`, `g_promedio`, `g_leagueWinners`).

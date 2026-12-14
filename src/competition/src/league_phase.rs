@@ -20,7 +20,8 @@ pub(crate) use engine::seed_knockouts;
 pub(crate) use engine::testing;
 pub use engine::{
     Cards, CareerResult, NoPhaseHost, PhaseContests, PhaseError, PhaseHost, after_result,
-    all_played, final_table, knockout_drawn, pair, showing, sort, stage_days, stage_start,
+    all_played, awaits_round_of_16, final_table, knockout_drawn, pair, showing, sort, stage_days,
+    stage_start,
 };
 
 /// The clubs of a league phase (`LEAGUE_PHASE_CLUBS`).

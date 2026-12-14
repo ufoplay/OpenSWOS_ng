@@ -49,7 +49,7 @@ use super::uefa_qualifying::UefaQualifying;
 use super::world_components::WorldSession;
 use crate::market::foreign::MARKET_PLAYER_AT;
 use crate::match_stats::{AGGREGATE_AT, GOALS_AT, PENALTIES_AT};
-use openswos_competition::league::split::SplitState;
+use openswos_competition::league::split::{HEAD_TO_HEAD, Split, SplitState};
 use openswos_competition::league_playoffs::season_end::SeasonEndState;
 use openswos_competition::rules_library::Knockouts;
 use openswos_competition::running::{NAME_LEN, NAME_POINTER, NAMED};
@@ -273,6 +273,9 @@ pub struct SaveWorld<'a> {
     pub super_cups: usize,
     /// The world has a level's cup (its data's; it writes `world_cupd`).
     pub level_cup: bool,
+    /// The world's split leagues (its data's): the head-to-head points one still to come takes
+    /// are kept, `split_head_to_head`, which upstream's writer leaves out.
+    pub splits: &'a [Split],
     /// The match rules the world plays now (each while the world plays it and its setting is
     /// on: `world_rules`'s).
     pub rules: ModRules,
@@ -556,6 +559,11 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
         promedio: play_offs::promedio(&state.world.season_end.promedio),
         conti_holders,
         conti_edition,
+        split_head_to_head: state
+            .world
+            .split
+            .head_to_head_to_come(world.splits, &primary.competition())
+            .map(<[u8]>::to_vec),
         career_foreign_market_players: markets
             .foreign_pool
             .iter()
@@ -644,6 +652,22 @@ fn grown<T: Default + Clone>(list: &mut Vec<T>, len: usize) {
     if list.len() < len {
         list.resize(len, T::default());
     }
+}
+
+/// The career league's head-to-head points of a save's `saved`, the rest zero; all zero when it
+/// holds none (a save of upstream's, or of no split to come).
+///
+/// # Errors
+///
+/// [`LoadError::TooMany`] for more than a split's.
+fn head_to_head(saved: Option<&[u8]>) -> Result<[u8; HEAD_TO_HEAD], LoadError> {
+    let saved = saved.unwrap_or_default();
+    let mut points = [0; HEAD_TO_HEAD];
+    points
+        .get_mut(..saved.len())
+        .ok_or(LoadError::TooMany("split_head_to_head"))?
+        .copy_from_slice(saved);
+    Ok(points)
 }
 
 /// `records`, padded with zeroed ones to `len`.
@@ -803,6 +827,7 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
             play_off: play_offs::load_play_off(save.world_playoff.as_ref())?,
             stage_titles: play_offs::load_stage_titles(save.stage_titles.as_ref()),
             split: SplitState {
+                career: head_to_head(save.split_head_to_head.as_deref())?,
                 stages: play_offs::load_league_stages(save.league_stages.as_deref()),
                 ..SplitState::default()
             },
@@ -854,7 +879,16 @@ mod tests {
     use super::*;
     use crate::calendar::KEY_CACHE_LEN;
     use crate::roster::tests::career;
+    use openswos_competition::codes::CAREER_CLUB;
+    use openswos_competition::league::split::SPLIT_MAGIC;
+    use openswos_competition::running::{RunningCompetition, StandingsRow};
     use openswos_competition::slot::{SLOT_LEN, SlotBuffer};
+    use openswos_competition::table::Line;
+    use openswos_competition::tournament::TournamentState;
+    use openswos_competitions_json_resource::CompetitionType;
+    use openswos_world_rules_resource::{
+        LeagueSplit, PointsRule, SplitGroup, SplitPair, SplitStage,
+    };
 
     /// The fixtures' world: World 1996-97's tag, a country, the original's seasons.
     const TAG: &[u8] = b"9697";
@@ -1011,6 +1045,7 @@ mod tests {
             seasons: ORIGINAL_SEASONS,
             super_cups: 0,
             level_cup: false,
+            splits: &[],
             rules: ModRules::NONE,
             exact: None,
         }
@@ -1051,6 +1086,85 @@ mod tests {
         let mut loaded = from_save(&save, state.contests.clone()).expect("a career");
         assert_eq!(loaded, state, "the saved parts alike");
         assert_eq!(to_save(&mut loaded, &world()).expect("again"), save);
+    }
+
+    /// A split of two clubs, their first stage's points half those won against each other.
+    fn split_of_two() -> Split {
+        Split::new(LeagueSplit {
+            country: COUNTRY,
+            division: 0,
+            clubs: 2,
+            cycles: 2,
+            days_before: 2,
+            days: vec![vec![SplitPair {
+                home: 0,
+                away: 1,
+                matrix: false,
+            }]],
+            weeks: None,
+            stages: vec![SplitStage {
+                first_day: 0,
+                groups: vec![SplitGroup {
+                    first: 0,
+                    size: 2,
+                    points: PointsRule::HeadToHeadHalf,
+                }],
+                reset: false,
+                keep: false,
+                rows: false,
+                wins: false,
+                hosts: None,
+                places: None,
+                members: None,
+                stage_title: None,
+                table: None,
+                annual: false,
+            }],
+        })
+        .expect("a split")
+    }
+
+    #[test]
+    fn a_split_to_come_s_head_to_head_points_are_saved_and_loaded() {
+        let splits = [split_of_two()];
+        let world = SaveWorld {
+            splits: &splits,
+            ..world()
+        };
+        let mut state = saved_career();
+        let mut league = RunningCompetition::default();
+        league.set_kind(CompetitionType::League);
+        league.set_num_teams(2);
+        league.set_split_magic(SPLIT_MAGIC);
+        league.set_split_entry(1);
+        league.set_split_clubs(2);
+        league.set_matches_played_count(1);
+        let line = Line::default();
+        for (row, team) in [CAREER_CLUB, 0].into_iter().enumerate() {
+            league.set_row(row, StandingsRow { team, line });
+        }
+        let mut slot = SlotBuffer::from_image(&[0; SLOT_LEN]);
+        slot.store(&league, &TournamentState::default());
+        CareerSlot::Primary.store(&mut state, &slot);
+        state.world.split.career[..4].copy_from_slice(&[0, 3, 1, 0]);
+
+        let save = to_save(&mut state, &world).expect("a save");
+        assert_eq!(save.split_head_to_head, Some(vec![0, 3, 1, 0]));
+        let loaded = from_save(&save, state.contests.clone()).expect("a career");
+        assert_eq!(loaded.world.split, state.world.split);
+        // A world without the split, as upstream's saves: none, and none loaded.
+        let without = to_save(&mut state, &self::world()).expect("a save");
+        assert_eq!(without.split_head_to_head, None);
+        let loaded = from_save(&without, state.contests.clone()).expect("a career");
+        assert_eq!(loaded.world.split.career, [0; HEAD_TO_HEAD]);
+        let long = CareerSave {
+            split_head_to_head: Some(vec![0; HEAD_TO_HEAD + 1]),
+            ..save
+        };
+        assert_eq!(
+            from_save(&long, state.contests.clone()),
+            Err(LoadError::TooMany("split_head_to_head"))
+        );
     }
 
     #[test]

@@ -7,6 +7,7 @@
 //! season's money; the chairman's message; a new club's trialists or a national coach's squad.
 
 pub mod loaded;
+pub mod restored;
 mod slots;
 
 pub use slots::Placing;
@@ -57,6 +58,7 @@ use crate::state::LAST_MATCHES;
 use crate::state::NONE;
 use openswos_common::TeamFileNumber;
 use openswos_competition::league::split::Split;
+use openswos_competition::league_phase::PhaseContests;
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::slot_cups::{LeagueCupHolder, PlayOffsHolder, SlotBuild, SlotHolders};
 use openswos_competition::start::Pitch;
@@ -135,6 +137,8 @@ pub struct NewSeasonWorld<'a, N> {
     pub pool: &'a [[u8; POOL_RECORD_LEN]],
     /// The career league's zones.
     pub splits: &'a [Split],
+    /// The contests the world plays as league phases.
+    pub phases: &'a PhaseContests,
 }
 
 /// A world's components of the season's start (src/world_playoff.c, src/league_groups.c,

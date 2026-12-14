@@ -9,6 +9,7 @@
 //! compared.
 
 use openswos_career_save_resource::CareerScalars;
+use openswos_common::BugFixes;
 use openswos_competitions_json_resource::SymbolId;
 use openswos_core::career::calendar::change_later;
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
@@ -343,7 +344,13 @@ fn ours(
             (0, None)
         }
         PlayOp::ArrangeNextRound => {
-            let changed = state.arrange_next_round(competition, &play_off, &mut title, pairs);
+            let changed = state.arrange_next_round(
+                competition,
+                &play_off,
+                &mut title,
+                pairs,
+                BugFixes::UPSTREAM_RIGS,
+            );
             change_later(career, &changed).ok()?;
             (0, None)
         }
@@ -653,7 +660,7 @@ fn spec_case() -> impl Strategy<Value = SpecCase> {
         prop::bool::weighted(0.3),
         prop_oneof![12 => Just(None), 1 => any::<u8>().prop_map(Some)],
         // 5: the MLS's best of three laid out in its places exactly, no fillers (whose first
-        // tie's first club counts as its winner), so a sweep's third game is skipped.
+        // tie's first club upstream takes for its winner), so a sweep's third game is skipped.
         prop_oneof![3 => Just(0u8), 1 => 1..8u8, 1 => Just(5u8)],
     )
         .prop_map(|(pick, series, past, part_end)| SpecCase {

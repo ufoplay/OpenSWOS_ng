@@ -42,6 +42,24 @@ bitflags! {
         /// elsewhere the best goalkeepers' reaches 8 or 9, of which the skill tables' lookup
         /// keeps three bits, and they play as the worst, at 0 or 1.
         const KEEPER_SKILL = 1 << 9;
+        /// A tie decided counts for a contest of groups, or for another confederation's cup's
+        /// main round, when it is played in it. The original counts any tie while that contest
+        /// is the last tournament played: two of its clubs meeting in a domestic cup after its
+        /// final changed its champion, and the career club losing a domestic cup's tie was out
+        /// of its continental cup.
+        const CONTEST_TIES = 1 << 10;
+        /// The first tie of a play-off's round is won by the club that wins it. The original
+        /// fills the places of a round's bracket past its ties and byes with the first tie's
+        /// first club against itself, then takes that club for the tie's winner, as it is among
+        /// the round's: it went through whatever the result, and won each game of a best of
+        /// three it was first in.
+        const PLAY_OFF_WINNERS = 1 << 11;
+        /// A league of fewer than nine clubs sends its own to the European cups. The original
+        /// leaves the rest of the season's end's nine places to the clubs of the country before
+        /// it, which the qualifying rounds take for its own: a foreign club ranked among them,
+        /// and each club drawn by it. The career's own country comes first, after the last one
+        /// of the season before: none after a load, and the cups' draws were others.
+        const SHORT_LEAGUES = 1 << 12;
     }
 }
 

@@ -269,6 +269,8 @@ pub fn assert_saved((oracle, played): (&mut Oracle, &World), id: &str, state: &C
         level_cup: played
             .simulated_cups()
             .is_some_and(|cups| cups.level_cup.is_some()),
+        // Upstream keeps no split's head-to-head points.
+        splits: &[],
         rules: ModRules::NONE,
         exact: None,
     };

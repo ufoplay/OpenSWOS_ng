@@ -313,12 +313,12 @@ fn its_rules_are_upstreams_compiled_tables() {
         &[TeamFileNumber(0), TeamFileNumber(1), TeamFileNumber(76)]
     );
     assert!(end.own_country_first);
-    // The original's round robins of 2 to 24 clubs, real rounds the even ones
-    // (`_fixtureSchedulePtrTable`); the European Championships' groups their own.
+    // The original's round robins of 2 to 24 clubs, real rounds the even ones and, a match a
+    // day, 3 clubs' (`_fixtureSchedulePtrTable`); the European Championships' groups their own.
     let schedules = world.schedules();
     for teams in FIRST_SCHEDULE..=LAST_SCHEDULE {
         let schedule = schedules.of_size(teams).expect("a round robin");
-        assert_eq!(schedule.rounds(), teams % 2 == 0, "{teams}");
+        assert_eq!(schedule.rounds(), teams % 2 == 0 || teams == 3, "{teams}");
     }
     assert!(schedules.of_size(LAST_SCHEDULE + 1).is_none());
     let euro = world

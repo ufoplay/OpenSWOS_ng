@@ -44,6 +44,7 @@ use super::match_day::{
 use super::match_stats::Game;
 use super::national_data::NationalData;
 use super::new_season::loaded::{LoadError, Loaded, after_load};
+use super::new_season::restored::restore;
 use super::new_season::{NewSeason, NewSeasonWorld, held_prices};
 use super::offers::OfferWorld;
 use super::params::CareerParams;
@@ -112,6 +113,7 @@ impl<'a, F> CareerWorld<'a, F> {
             world: self.world,
             params: self.params,
             settings: self.settings,
+            fixes: self.fixes,
             extras: self.files,
         }
     }
@@ -272,7 +274,8 @@ pub fn begin<F: TeamFiles + TeamExtras>(
 
 /// A loaded career resumed (`RebuildPointersAfterLoad`): its slots as the season's start left
 /// them, with the world's components ([`after_load`]; the club's country `country` when it has
-/// no club, the save's `primary_country_code`): its season's competitions in play.
+/// no club, the save's `primary_country_code`), then what its save leaves out again
+/// ([`restore`]): its season's competitions in play.
 ///
 /// # Errors
 ///
@@ -292,7 +295,14 @@ pub fn resume<F: TeamFiles + TeamExtras>(
             &mut components,
         )
     });
-    checked(parts.state, outcome)
+    let mut loaded = checked(parts.state, outcome)?;
+    restore(
+        parts.state,
+        (parts.competition, parts.tournament),
+        world.world,
+        &mut loaded,
+    )?;
+    Ok(loaded)
 }
 
 /// The results ready for a day of the career: the session's day, national selector and copy of
@@ -453,6 +463,7 @@ pub fn after_match<F, W: WorldSquad>(
         let zones = Zones {
             splits: world.world.splits(),
             state: split,
+            phases: world.world.league_phases(),
         };
         update_after_match(
             state,
@@ -570,6 +581,7 @@ pub fn next_season<F: TeamFiles + TeamExtras>(
         pitch: world.pitch,
         in_play: in_season.now(parts.state).in_play,
         cycles: world.national.cycles(),
+        fixes: world.fixes,
     };
     let next_world = NextSeasonWorld {
         update: &update,
@@ -627,6 +639,7 @@ fn new_season_world<'a, F, N>(world: &CareerWorld<'a, F>, national: N) -> NewSea
         national_tables: Some(world.national.tables()),
         pool: world.pool,
         splits: world.world.splits(),
+        phases: world.world.league_phases(),
     }
 }
 
@@ -738,6 +751,7 @@ fn fill_record<F>(
         let zones = Zones {
             splits: world.world.splits(),
             state: split,
+            phases: world.world.league_phases(),
         };
         fill_current_season(
             state,
@@ -769,6 +783,7 @@ fn jobs_of<'a, F>(career: &CareerWorld<'a, F>) -> CareerJobs<'a> {
             let zones = Zones {
                 splits: world.splits(),
                 state: &mut split,
+                phases: world.league_phases(),
             };
             confidence_score(state, zones, &|number| held_prices(state, number))
         }),
@@ -777,6 +792,7 @@ fn jobs_of<'a, F>(career: &CareerWorld<'a, F>) -> CareerJobs<'a> {
             let zones = Zones {
                 splits: world.splits(),
                 state: &mut split,
+                phases: world.league_phases(),
             };
             let primary = CareerSlot::Primary
                 .buffer(state)

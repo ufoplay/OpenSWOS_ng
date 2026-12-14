@@ -8,12 +8,15 @@
 
 use crate::codes::TWO_LEGS;
 use crate::round_rules::RoundWords;
+use openswos_common::BugFixes;
 use openswos_world_rules_resource::PlayoffContests;
 
 use super::StageKnockout;
 use super::knockout::{SERIES, game_rule, games, header};
 use super::spec::{first_tie, round_ties, rounds};
-use super::state::{ContestKind, ENTRANTS, Entrant, NO_ENTRANT, PlayoffState, StageTitles};
+use super::state::{
+    ContestKind, ENTRANTS, Entrant, NO_ENTRANT, PlayoffState, RoundTie, StageTitles,
+};
 use crate::cup::{TieSide, round_name};
 use crate::league_playoffs::PlayoffRules;
 use crate::rules_library::codes::SERIES_WINS;
@@ -188,6 +191,24 @@ pub struct EntriesChanged {
     pub retire: Option<usize>,
     /// The entries' new rounds, in turn.
     pub labels: Vec<EntryLabel>,
+}
+
+/// The winner of `tie` of the round just played, the engine's winners gathered first in
+/// `competition`'s grid: the one of its clubs among them. The engine gathers an unplayed place's
+/// club too, the first tie's first where the round has no byes ([`write_grid`]): `fixes` without
+/// [`PLAY_OFF_WINNERS`](BugFixes::PLAY_OFF_WINNERS), that club wins its tie whatever the result.
+///
+/// [`write_grid`]: PlayoffState::write_grid
+fn gathered_winner(competition: &RunningCompetition, tie: RoundTie, fixes: BugFixes) -> u8 {
+    let played = usize::try_from(competition.match_pairs_per_round()).unwrap_or(0);
+    let gathered = |club: u8| (0..played).any(|place| competition.grid_pairing(place) == club);
+    let RoundTie { first, second, .. } = tie;
+    let first_won = if fixes.contains(BugFixes::PLAY_OFF_WINNERS) {
+        !gathered(second)
+    } else {
+        gathered(first)
+    };
+    if first_won { first } else { second }
 }
 
 impl PlayoffState {
@@ -716,27 +737,20 @@ impl PlayoffState {
         play_off: &PlayOff<'_>,
         title: &mut TitleDecided<'_>,
         pairs: &mut i32,
+        fixes: BugFixes,
     ) -> EntriesChanged {
         if !self.ours(competition, play_off) {
             return EntriesChanged::default();
         }
         match self.kind {
-            Some(ContestKind::Spec) => self.arrange_spec(competition, play_off, title, pairs),
+            Some(ContestKind::Spec) => {
+                self.arrange_spec(competition, play_off, title, (pairs, fixes))
+            }
             Some(ContestKind::LowerPlayOff) => {
                 let played = competition.match_pairs_per_round();
-                let gathered = |competition: &RunningCompetition, entrant: u8| {
-                    (0..usize::try_from(played).unwrap_or(0))
-                        .any(|at| competition.grid_pairing(at) == entrant)
-                };
                 let winners: Vec<u8> = self.round[..usize::from(self.ties).min(self.round.len())]
                     .iter()
-                    .map(|tie| {
-                        if gathered(competition, tie.first) {
-                            tie.first
-                        } else {
-                            tie.second
-                        }
-                    })
+                    .map(|&tie| gathered_winner(competition, tie, fixes))
                     .collect();
                 let next = i32::from(competition.current_round_index()) + 1;
                 if next < i32::from(competition.num_rounds()) {
@@ -824,7 +838,7 @@ impl PlayoffState {
         competition: &mut RunningCompetition,
         play_off: &PlayOff<'_>,
         title: &mut TitleDecided<'_>,
-        pairs: &mut i32,
+        (pairs, fixes): (&mut i32, BugFixes),
     ) -> EntriesChanged {
         let Some(spec) = play_off.spec else {
             return EntriesChanged::default();
@@ -833,7 +847,6 @@ impl PlayoffState {
             return EntriesChanged::default();
         };
         let all = i32::try_from(games.len()).expect("12 game rounds");
-        let played = usize::try_from(competition.match_pairs_per_round()).unwrap_or(0);
         let current = i32::from(competition.current_round_index());
         let game = self.current_game(competition);
         let game_at = |game: i32| usize::try_from(game).ok().and_then(|at| games.get(at));
@@ -843,17 +856,10 @@ impl PlayoffState {
                 .map_or(0, |header| header[1])
         };
         let series = game < all && legs_of(game) == SERIES;
-        // Faithful to the original: a tie's winner is whichever of its clubs the gathered
-        // winners hold; the engine gathers an unplayed place's first club too, so where the
-        // round has no byes its fillers (the first tie's first club) win the first tie.
         for at in 0..usize::from(self.ties).min(self.round.len()) {
             let tie = self.round[at];
             let (a, b) = (tie.first, tie.second);
-            let won = if (0..played).any(|place| competition.grid_pairing(place) == a) {
-                a
-            } else {
-                b
-            };
+            let won = gathered_winner(competition, tie, fixes);
             if series {
                 let better = if self.better(a, b) { a } else { b };
                 let wins = if won == better { BETTER_WIN } else { WORSE_WIN };
@@ -987,7 +993,7 @@ impl PlayoffState {
 pub(super) mod tests {
     use super::super::knockout::tests::{contest, spec};
     use super::*;
-    use crate::world_playoff::{RoundTie, StageTitle, TieResult};
+    use crate::world_playoff::{StageTitle, TieResult};
 
     /// The knockout's competition id, the groups' (World 2026-27's).
     pub(in crate::world_playoff) const KNOCKOUT: u8 = 200;
@@ -1470,6 +1476,7 @@ pub(super) mod tests {
                 pending: None,
             },
             &mut pairs,
+            BugFixes::default(),
         );
         assert_eq!(changed, EntriesChanged::default());
         assert_eq!(state.ties, 6);
@@ -1567,6 +1574,7 @@ pub(super) mod tests {
                 pending: None,
             },
             &mut pairs,
+            BugFixes::default(),
         );
         assert_eq!(state, before);
     }
@@ -1584,10 +1592,22 @@ pub(super) mod tests {
             pending: None,
         };
         gathered(&mut competition, &[3, 1]);
-        state.arrange_next_round(&mut competition, &play_off, &mut title, &mut pairs);
+        state.arrange_next_round(
+            &mut competition,
+            &play_off,
+            &mut title,
+            &mut pairs,
+            BugFixes::default(),
+        );
         assert_eq!(grid(&competition, 1), [1, 3]);
         state.final_rules = 0x80;
-        state.arrange_next_round(&mut competition, &play_off, &mut title, &mut pairs);
+        state.arrange_next_round(
+            &mut competition,
+            &play_off,
+            &mut title,
+            &mut pairs,
+            BugFixes::default(),
+        );
         assert_eq!(grid(&competition, 1), [3, 1]);
     }
 
@@ -1605,15 +1625,33 @@ pub(super) mod tests {
         };
         // Not both first round's winners gathered: left.
         gathered(&mut competition, &[1, 0, 4, 6]);
-        state.arrange_next_round(&mut competition, &play_off, &mut title, &mut pairs);
+        state.arrange_next_round(
+            &mut competition,
+            &play_off,
+            &mut title,
+            &mut pairs,
+            BugFixes::default(),
+        );
         assert_eq!(grid(&competition, 2), [1, 0, 4, 6]);
         gathered(&mut competition, &[3, 0, 4, 6]);
-        state.arrange_next_round(&mut competition, &play_off, &mut title, &mut pairs);
+        state.arrange_next_round(
+            &mut competition,
+            &play_off,
+            &mut title,
+            &mut pairs,
+            BugFixes::default(),
+        );
         assert_eq!(grid(&competition, 2), [3, 4, 0, 6]);
         // The final: at the worse placed's first; level on points, extra time and penalties.
         competition.set_current_round_index(1);
         gathered(&mut competition, &[4, 3]);
-        state.arrange_next_round(&mut competition, &play_off, &mut title, &mut pairs);
+        state.arrange_next_round(
+            &mut competition,
+            &play_off,
+            &mut title,
+            &mut pairs,
+            BugFixes::default(),
+        );
         assert_eq!(grid(&competition, 1), [4, 3]);
         assert_eq!(state.penalties, 0);
         assert_eq!(
@@ -1626,7 +1664,13 @@ pub(super) mod tests {
         );
         state.entrants[4].points = state.entrants[3].points;
         gathered(&mut competition, &[3, 4]);
-        state.arrange_next_round(&mut competition, &play_off, &mut title, &mut pairs);
+        state.arrange_next_round(
+            &mut competition,
+            &play_off,
+            &mut title,
+            &mut pairs,
+            BugFixes::default(),
+        );
         assert_eq!(grid(&competition, 1), [4, 3]);
         assert_eq!(state.penalties, 1);
         assert_eq!(
@@ -1639,7 +1683,13 @@ pub(super) mod tests {
         // After the final, another competition: nothing.
         competition.set_current_round_index(2);
         let before = competition.clone();
-        state.arrange_next_round(&mut competition, &play_off, &mut title, &mut pairs);
+        state.arrange_next_round(
+            &mut competition,
+            &play_off,
+            &mut title,
+            &mut pairs,
+            BugFixes::default(),
+        );
         assert_eq!(competition, before);
     }
 
@@ -1662,6 +1712,7 @@ pub(super) mod tests {
                 pending: None,
             },
             &mut pairs,
+            BugFixes::default(),
         );
         assert_eq!(
             changed,
@@ -1685,8 +1736,9 @@ pub(super) mod tests {
             (0, 1, 1),
             "level: extra time and penalties"
         );
-        // The final played: its result kept, nothing built.
+        // The final played, its winner gathered: its result kept, nothing built.
         competition.set_current_round_index(1);
+        competition.set_match_pairs_per_round(1);
         let before = state.clone();
         state.arrange_next_round(
             &mut competition,
@@ -1697,6 +1749,7 @@ pub(super) mod tests {
                 pending: None,
             },
             &mut pairs,
+            BugFixes::default(),
         );
         assert_eq!(state.results, {
             let mut results = before.results;
@@ -1712,6 +1765,49 @@ pub(super) mod tests {
     /// A best of three (1 v 2), its winner then at 0's.
     pub(in crate::world_playoff) fn series() -> Vec<u8> {
         spec(3, &[(&[1, 2], 3, 1, 0, 0, 0), (&[0, 0x80], 1, 1, 0, 0, 0)])
+    }
+
+    #[test]
+    fn a_round_s_first_tie_is_won_by_its_winner_whatever_fills_the_places() {
+        let spec = semi_finals(0);
+        let play_off = play_off(Some(&spec), None);
+        for (fixes, winner) in [
+            (BugFixes::PLAY_OFF_WINNERS, 3),
+            (BugFixes::UPSTREAM_RIGS, 0),
+        ] {
+            let mut state = contest(4);
+            let mut competition = running(KNOCKOUT, 3, 0);
+            competition.set_match_pairs_per_round(4);
+            assert_eq!(state.build_game(&spec, 0, None), Some(2));
+            let mut pairs = 0;
+            state.lay_out_game(&mut competition, &spec, 0, 0, &mut pairs);
+            assert_eq!(
+                grid(&competition, 4),
+                [0, 3, 1, 2, 0, 0, 0, 0],
+                "two fillers"
+            );
+            // The winners gathered: 3 and 2 of the ties, the fillers' 0.
+            gathered(&mut competition, &[3, 2, 0, 0]);
+            state.arrange_next_round(
+                &mut competition,
+                &play_off,
+                &mut TitleDecided {
+                    club: 0,
+                    titles: &mut titles(),
+                    pending: None,
+                },
+                &mut pairs,
+                fixes,
+            );
+            let winners: Vec<u8> = state.results[..2].iter().map(|tie| tie.winner).collect();
+            assert_eq!(winners, [winner, 2], "{fixes:?}");
+            let final_tie = [winner.min(2), winner.max(2)];
+            assert_eq!(
+                grid(&competition, 1),
+                final_tie,
+                "the better placed at home"
+            );
+        }
     }
 
     #[test]
@@ -1732,7 +1828,13 @@ pub(super) mod tests {
         };
         assert_eq!(state.build_game(&spec, 0, None), Some(1));
         gathered(&mut competition, &[1]);
-        let changed = state.arrange_next_round(&mut competition, &play_off, &mut title, &mut pairs);
+        let changed = state.arrange_next_round(
+            &mut competition,
+            &play_off,
+            &mut title,
+            &mut pairs,
+            BugFixes::default(),
+        );
         assert_eq!(changed.retire, None);
         assert_eq!(state.results[0].series, BETTER_WIN);
         assert_eq!(state.results[0].winner, NO_ENTRANT, "one win of two");
@@ -1743,7 +1845,13 @@ pub(super) mod tests {
         );
         competition.set_current_round_index(1);
         gathered(&mut competition, &[1]);
-        let changed = state.arrange_next_round(&mut competition, &play_off, &mut title, &mut pairs);
+        let changed = state.arrange_next_round(
+            &mut competition,
+            &play_off,
+            &mut title,
+            &mut pairs,
+            BugFixes::default(),
+        );
         assert_eq!((state.results[0].winner, state.results[0].loser), (1, 2));
         assert_eq!(state.skipped, 1);
         assert_eq!(competition.num_rounds(), 3);
@@ -1779,6 +1887,7 @@ pub(super) mod tests {
                 pending: None,
             },
             &mut pairs,
+            BugFixes::default(),
         );
         assert_eq!(
             changed.labels,
@@ -1812,6 +1921,7 @@ pub(super) mod tests {
                 pending: None,
             },
             &mut pairs,
+            BugFixes::default(),
         );
         assert_eq!(changed.retire, Some(0));
         assert_eq!(state.winner, team(0));
@@ -1842,6 +1952,7 @@ pub(super) mod tests {
                 pending: None,
             },
             &mut pairs,
+            BugFixes::default(),
         );
         assert_eq!(changed, EntriesChanged::default());
         assert_eq!(state.ties, 2, "the round under way kept");
@@ -1865,6 +1976,7 @@ pub(super) mod tests {
                 pending: None,
             },
             &mut pairs,
+            BugFixes::default(),
         );
         assert_eq!(changed, EntriesChanged::default());
         assert_eq!(state, before);

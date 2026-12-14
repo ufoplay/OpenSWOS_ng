@@ -257,7 +257,7 @@ pub enum SrpError {
         /// Its offset.
         offset: u32,
     },
-    /// A chunk inflates to another size than its entry says.
+    /// A chunk inflates to another size than its entry says (to more: read a byte over).
     #[error("{fourcc:?}: inflates to {inflated} bytes, its entry says {raw}")]
     RawSize {
         /// The chunk.
@@ -323,13 +323,18 @@ impl Importer for SrpFormat {
             if start != next {
                 return Err(layout);
             }
-            let held = bytes.get(start..start + len).ok_or(layout)?;
-            next = start + len;
+            let end = start.checked_add(len).ok_or(SrpError::TooBig)?;
+            let held = bytes.get(start..end).ok_or(layout)?;
+            next = end;
             let chunk = if stored == raw {
                 SrpChunk::new(fourcc, held.to_vec(), false)
             } else {
+                // Its stated size and no more than a byte over: a chunk that inflates to more
+                // than it says is refused, not held whole.
                 let mut data = Vec::new();
-                DeflateDecoder::new(held).read_to_end(&mut data)?;
+                DeflateDecoder::new(held)
+                    .take(u64::from(raw) + 1)
+                    .read_to_end(&mut data)?;
                 if usize::try_from(raw).ok() != Some(data.len()) {
                     return Err(SrpError::RawSize {
                         fourcc,
@@ -484,6 +489,30 @@ mod tests {
             SrpFormat::import(&version),
             Err(SrpError::Version(2))
         ));
+    }
+
+    #[test]
+    fn a_chunk_inflating_past_its_stated_size_is_not_read_whole() {
+        const DATA: usize = 100_000;
+        /// The first chunk's entry's raw size's place: after the header, its name, its offset
+        /// and its stored size.
+        const RAW_AT: usize = SWRP_HEADER_LEN + 12;
+        /// The size the entry states instead.
+        const STATED: u32 = 7;
+        /// The CRC's place in the header.
+        const CRC_AT: usize = 24;
+        let model = file(vec![SrpChunk::new(FourCc::FRMS, vec![1; DATA], true)]);
+        let mut bytes = SrpFormat::export(&model).expect("writes");
+        bytes[RAW_AT..RAW_AT + 4].copy_from_slice(&STATED.to_be_bytes());
+        let crc = crc32(&bytes[SWRP_HEADER_LEN..]);
+        bytes[CRC_AT..CRC_AT + 4].copy_from_slice(&crc.to_be_bytes());
+        match SrpFormat::import(&bytes) {
+            Err(SrpError::RawSize { raw, inflated, .. }) => {
+                assert_eq!(raw, STATED);
+                assert_eq!(inflated, 8, "a byte over, not all");
+            }
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

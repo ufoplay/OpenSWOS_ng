@@ -268,6 +268,7 @@ impl<F: TeamFiles, S: Fn(u8) -> Option<u8>, X: TeamExtras> CalendarComponents
 
 #[cfg(test)]
 mod tests {
+    use openswos_common::BugFixes;
     use openswos_world_rules_resource as rules_file;
 
     use super::*;
@@ -321,6 +322,7 @@ mod tests {
                         finance: None,
                         replacements_from_squad: false,
                     },
+                    fixes: BugFixes::default(),
                     extras: &NoExtras,
                 },
                 rules: (&ModRules::NONE, &status),

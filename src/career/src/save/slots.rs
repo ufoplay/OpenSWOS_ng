@@ -301,7 +301,7 @@ pub struct Stage<R> {
 
 /// Whether the tournament's current stage (`roundComplete`, the stage's index) is one of groups
 /// (`diy_stage_is_league_master`): an index outside the six slots is.
-fn stage_of_groups(state: &TournamentState) -> bool {
+pub(crate) fn stage_of_groups(state: &TournamentState) -> bool {
     match usize::try_from(state.round_complete()) {
         Ok(stage) if stage < STAGES => state.slot_is_league_format(stage) != 0,
         Ok(_) | Err(_) => true,

@@ -266,6 +266,7 @@ mod tests {
     use crate::params::CareerParams;
     use crate::roster::tests::career;
     use crate::world_components::CareerSettings;
+    use openswos_common::BugFixes;
     use openswos_competition::slot_cups::{LeagueCupHolder, SlotHolders};
     use openswos_world::fixture::package;
     use openswos_world::{CupRef, World};
@@ -283,6 +284,7 @@ mod tests {
                 finance: None,
                 replacements_from_squad: false,
             },
+            fixes: BugFixes::default(),
             extras: &(),
         };
         run(&mut components)

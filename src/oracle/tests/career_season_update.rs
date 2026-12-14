@@ -25,7 +25,7 @@ mod squad_names;
 use std::collections::BTreeMap;
 
 use openswos_career_save_resource::SeasonInformation;
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_competitions_json_resource::Continent;
 use openswos_core::career::europe::EuropeanSeeds;
 use openswos_core::career::european_entries::{EntrantsError, TMD_POOL};
@@ -339,6 +339,7 @@ fn check(oracle: &mut Oracle, index: usize) -> Ended {
             ..InPlay::default()
         },
         cycles: None,
+        fixes: BugFixes::UPSTREAM_RIGS,
     };
     let prepare = |ours: &mut Ours<'_, '_>| prepare_update(ours, index, own_league);
     let (outcome, played) = play_prepared(oracle, &setting, prepare, |ours| {

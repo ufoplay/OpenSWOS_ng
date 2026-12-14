@@ -8,6 +8,7 @@
 //! over its ties' winners and its byes), the better placed of the first stage at home when the
 //! draw says so.
 
+use openswos_competitions_json_resource::CompetitionType;
 use openswos_world_rules_resource::{
     ContestCalendar, ContestDraw, DrawKind, StateContest, StateCountry,
 };
@@ -264,9 +265,9 @@ impl StatesState {
     /// A knockout stage's start (`States_KnockoutStart`, after the game's draw): the first of
     /// the contest's fixed draws of `competition`'s teams written over the round's grid and
     /// kept as the round's list, its ties' winners none yet; of labels with byes, the ties
-    /// alone played. Nothing unless the contest is the tournament under way and has a draw of
-    /// as many, or the draw names a club not known (the game's draw then; of labels, the
-    /// round's list cleared).
+    /// alone played: their count, for the stage to set again once its bracket is made. Nothing
+    /// unless the contest is the tournament under way and has a draw of as many, or the draw
+    /// names a club not known (the game's draw then; of labels, the round's list cleared).
     ///
     /// # Panics
     ///
@@ -275,22 +276,15 @@ impl StatesState {
         &mut self,
         world: &ContestWorld<'_>,
         competition: &mut RunningCompetition,
-    ) {
-        let Some(played) = self.playing(world) else {
-            return;
-        };
+    ) -> Option<i16> {
+        let played = self.playing(world)?;
         let teams = competition.num_teams();
-        let Some(draw) = played
+        let draw = played
             .contest
             .draws
             .iter()
-            .find(|draw| i16::try_from(draw.codes.len()).ok() == Some(teams))
-        else {
-            return;
-        };
-        let Some(mut drawn) = self.drawn(draw) else {
-            return;
-        };
+            .find(|draw| i16::try_from(draw.codes.len()).ok() == Some(teams))?;
+        let mut drawn = self.drawn(draw)?;
         if draw.host {
             self.host(played, draw, &mut drawn);
         }
@@ -306,7 +300,33 @@ impl StatesState {
             let played_ties = i16::try_from(played_ties).expect("a draw's 32 clubs at most");
             competition.set_match_pairs_per_round(played_ties);
             competition.set_total_matches_in_round(played_ties);
+            return Some(played_ties);
         }
+        None
+    }
+
+    /// The lists of a loaded career's contest again, its stage under way `competition`: a
+    /// knockout stage's drawn round its grid's, its ties' winners none yet, as its start left
+    /// them ([`StatesState::knockout_start`]). The original never saves them: a round drawn
+    /// over the last one's winners and byes was the game's own draw after a load. Nothing
+    /// unless the contest is the tournament under way and has a draw of as many teams.
+    pub fn restore_lists(&mut self, world: &ContestWorld<'_>, competition: &RunningCompetition) {
+        let teams = competition.num_teams();
+        let drawn = self.playing(world).is_some_and(|played| {
+            played
+                .contest
+                .draws
+                .iter()
+                .any(|draw| i16::try_from(draw.codes.len()).ok() == Some(teams))
+        });
+        if !drawn || competition.kind() != Some(CompetitionType::Cup) {
+            return;
+        }
+        let teams = usize::try_from(teams).unwrap_or_default().min(WINNERS);
+        for (place, row) in self.lists.round.iter_mut().enumerate().take(teams) {
+            *row = competition.grid_pairing(place);
+        }
+        self.lists.round[WINNERS..WINNERS + TIES].fill(NONE);
     }
 
     /// The rows of `draw`, its codes read (none when one names a club not known): of pairs, a
@@ -712,7 +732,11 @@ mod tests {
         career.lists.merit_count = 4;
         career.lists.round[WINNERS] = 7;
         let mut competition = stage(4, 0, 0);
-        career.knockout_start(&world(&states), &mut competition);
+        assert_eq!(
+            career.knockout_start(&world(&states), &mut competition),
+            None,
+            "every tie played"
+        );
         let grid: Vec<u8> = (0..4).map(|at| competition.grid_pairing(at)).collect();
         assert_eq!(
             grid,
@@ -725,7 +749,10 @@ mod tests {
         // Two groups of two (a row's group: the row over 2), the 2nd of group 1 waiting.
         states.states[0].contest.draws = vec![draw(DrawKind::Labels(2), 2, 2, &[0, 1, 2, 3])];
         let mut competition = stage(4, 0, 0);
-        career.knockout_start(&world(&states), &mut competition);
+        assert_eq!(
+            career.knockout_start(&world(&states), &mut competition),
+            Some(1)
+        );
         let grid: Vec<u8> = (0..4).map(|at| competition.grid_pairing(at)).collect();
         assert_eq!(grid, [0, 2, 1, 3]);
         assert_eq!(
@@ -734,6 +761,35 @@ mod tests {
             "the tie before the byes"
         );
         assert_eq!(competition.total_matches_in_round(), 1);
+    }
+
+    #[test]
+    fn a_loaded_career_s_round_is_its_grid_s_its_winners_none_yet() {
+        let states = country();
+        let mut started = career();
+        started.lists.merit[..4].copy_from_slice(&[2, 0, 3, 1]);
+        started.lists.merit_count = 4;
+        let mut competition = stage(4, 0, 0);
+        started.knockout_start(&world(&states), &mut competition);
+        competition.set_kind(CompetitionType::Cup);
+        let mut loaded = career();
+        loaded.restore_lists(&world(&states), &competition);
+        assert_eq!(loaded.lists.round, started.lists.round);
+        // Not a group stage's, not a round of no draw's, not another tournament's.
+        let mut other = career();
+        let before = other.clone();
+        competition.set_kind(CompetitionType::League);
+        other.restore_lists(&world(&states), &competition);
+        competition.set_kind(CompetitionType::Cup);
+        competition.set_num_teams(3);
+        other.restore_lists(&world(&states), &competition);
+        competition.set_num_teams(4);
+        let elsewhere = ContestWorld {
+            tournament: CONTEST - 1,
+            ..world(&states)
+        };
+        other.restore_lists(&elsewhere, &competition);
+        assert_eq!(other, before);
     }
 
     #[test]

@@ -38,6 +38,7 @@ The layout is the writer's (`CareerSave::layout`): one member a line, the header
 | `cup_pick_list` | a national coach's season's competitions, as career contests' indices (`CUP_PICK_LIST_LEN`) |
 | `world_playoff`, `stage_titles`, `season_winners`, `league_stages`, `promedio` | `WorldPlayoff`, `StageTitles`, `SeasonWinners`, `LeagueStage`, `Promedio`: a world's league contests |
 | `competition_overrides`, `secondary_league_rows`…`euro_league_rows` | `CompetitionOverrides`, `LeagueRow`: the slots' league tables by team identity, a world league's split |
+| `split_head_to_head` | byte list: the points won between each two clubs before their league's split, only while it is to come; ours alone (upstream's writer has no such member, its loader passes over it) |
 | `comp_copy_dynamic`, `comp_copy_teamlists` | `CompCopyDynamic`, byte lists: what the competition copies change from their templates |
 | `cache_strides`, `cache_scores` | the team selection key cache's strides and its games' scores (`[packed, aggregate, penalties]`) |
 | `comp_slots` | `CompSlots`: the five competition slots, each a `CompetitionSlot` |

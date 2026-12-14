@@ -30,6 +30,7 @@ use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals,
 use openswos_core::career::trialist::TrialistError;
 use openswos_core::career::wages::WageError;
 use openswos_core::competition::league::split::SplitState;
+use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::place::{PlaceError, Zones};
 use openswos_core::competition::value::Prices;
 use openswos_core::sim::{CAREER_LINE_UP, CAREER_RECORD_LEN, MatchTeam, PLAYER_LEN, PLAYERS};
@@ -317,7 +318,7 @@ proptest! {
         let numbering = WORLD.team_numbering();
         let mut roster = Roster { params: &params, numbering, world: &mut told };
         let mut split = SplitState::default();
-        let zones = Zones { splits: &[], state: &mut split };
+        let zones = Zones { splits: &[], state: &mut split, phases: &PhaseContests::none() };
         let in_play = Others { secondary: others.0, tertiary: others.1 };
         let outcome = after_match(&mut ours, &mut roster, (in_play, tick), (zones, &prices), &mut rng);
         let in_play = ([others.0, others.1], tick);

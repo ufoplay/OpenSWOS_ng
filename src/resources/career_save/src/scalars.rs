@@ -86,7 +86,8 @@ pub struct CareerScalars {
     pub retired: u16,
     /// Upstream `_competitionSlotUpdatedFlag`.
     pub competition_slot_updated_flag: u16,
-    /// Upstream `_careerTeamLostMatch`.
+    /// Upstream `_careerTeamLostMatch`: in spite of its name, set when the club won its last
+    /// match.
     pub career_team_lost_match: u16,
     /// Upstream `_clubBusinessActive`.
     pub club_business_active: u16,

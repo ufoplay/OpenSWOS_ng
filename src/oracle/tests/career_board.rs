@@ -19,6 +19,7 @@ use openswos_core::career::board::{
 };
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::competition::league::split::SplitState;
+use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::place::{PlaceError, Zones};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
@@ -142,7 +143,7 @@ proptest! {
         };
         let mut ours = state.clone();
         let mut split = SplitState::default();
-        let zones = Zones { splits: &[], state: &mut split };
+        let zones = Zones { splits: &[], state: &mut split, phases: &PhaseContests::none() };
         let outcome = match function {
             BoardFn::Score => confidence_score(&ours, zones, &prices),
             BoardFn::UpdateScore => Ok(update_confidence_score(&mut ours)),

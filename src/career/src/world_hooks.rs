@@ -7,7 +7,7 @@
 //! where the world's data has it, and a classic world's European knockouts' draws
 //! (`WorldEurope_`: no tie of one country's clubs).
 
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_competition::codes::GameKind;
 use openswos_rng::Rng;
 use thiserror::Error;
@@ -142,6 +142,7 @@ impl<X> WorldComponents<'_, X> {
             copy_id,
             pairs: &mut parts.session.pairs,
             changed: Vec::new(),
+            fixes: self.fixes,
         };
         Some(run(&mut hooks))
     }
@@ -228,6 +229,12 @@ impl<X> CareerCupHooks for WorldComponents<'_, X> {
         (competition, copy_id): (&RunningCompetition, u8),
         tie: DecidedTie,
     ) {
+        let copy_id = if self.fixes.contains(BugFixes::CONTEST_TIES) {
+            // A stage has its tournament's own id: the copy's is another's, played before.
+            competition.comp_id()
+        } else {
+            copy_id
+        };
         self.contest(career, copy_id, |hooks| {
             CupHooks::tie_decided(hooks, competition, tie);
         });
@@ -304,10 +311,14 @@ mod tests {
     use openswos_world_rules_resource as rules_file;
 
     use super::*;
+    use crate::conti_season::MainTie;
     use crate::params::CareerParams;
     use crate::roster::tests::career;
     use crate::state_hooks::StateHooks;
     use crate::world_components::CareerSettings;
+    use openswos_competition::conti::fixture::cups;
+    use openswos_competition::world_playoff::ContestKind;
+    use openswos_competitions_json_resource::SymbolId;
     use openswos_world::fixture::package;
 
     /// The career club's team word in these tests.
@@ -323,10 +334,21 @@ mod tests {
         state
     }
 
-    /// The hooks of `world`'s components lent `state`.
+    /// The hooks of `world`'s components lent `state`, every bug fixed, no tournament played.
     fn with_hooks<T>(
         world: &World,
         state: &mut CareerState,
+        run: impl FnOnce(&mut StateHooks<'_>) -> T,
+    ) -> T {
+        hooks_after(world, state, (BugFixes::default(), 0), run)
+    }
+
+    /// The hooks of `world`'s components lent `state`, of the bugs `fixes` fixed, the last
+    /// tournament played of id `played`.
+    fn hooks_after<T>(
+        world: &World,
+        state: &mut CareerState,
+        (fixes, played): (BugFixes, u8),
         run: impl FnOnce(&mut StateHooks<'_>) -> T,
     ) -> T {
         let params = CareerParams::default();
@@ -337,9 +359,10 @@ mod tests {
                 finance: None,
                 replacements_from_squad: false,
             },
+            fixes,
             extras: &(),
         };
-        run(&mut StateHooks::new(&mut components, state, 0))
+        run(&mut StateHooks::new(&mut components, state, played))
     }
 
     /// A tie of the club against another, the second winning or not.
@@ -404,5 +427,98 @@ mod tests {
         });
         assert_ne!(state.world.qualifying, before.world.qualifying);
         assert_eq!(state.world.session.failed, None);
+    }
+    /// The id of the tests' world's contest of groups.
+    const GROUPS: u8 = 248;
+
+    /// A domestic cup's id.
+    const DOMESTIC: u8 = 12;
+
+    /// The fixture's world with a contest of groups and the fixture's continental cups.
+    fn contests_world() -> World {
+        let names = || rules_file::ContestNames {
+            name: "PLAY-OFF".to_owned(),
+            short: "PLAY-OFF".to_owned(),
+        };
+        let mut package = package();
+        package.rules.continental_cups = Some(cups());
+        package.rules.league_playoffs = Some(rules_file::LeaguePlayoffs {
+            leagues: Vec::new(),
+            contests: Some(rules_file::PlayoffContests {
+                knockout_id: 200,
+                groups_id: GROUPS,
+                groups_template: SymbolId("_euroCup".to_owned()),
+                default_names: names(),
+                group_play_out: names(),
+                group_placement: names(),
+                upper_play_out: names(),
+                upper_play_off: names(),
+                lower_play_off: names(),
+                preliminary_round: "PRELIMINARY ROUND".to_owned(),
+            }),
+        });
+        World::from_package(&package).expect("a valid world")
+    }
+
+    /// `state` after `sides`' tie of competition `comp_id`, the last tournament played `played`.
+    fn decided(
+        state: &CareerState,
+        (comp_id, played): (u8, u8),
+        fixes: BugFixes,
+        sides: DecidedTie,
+    ) -> CareerState {
+        let mut state = state.clone();
+        let mut competition = RunningCompetition::default();
+        competition.set_comp_id(comp_id);
+        hooks_after(&contests_world(), &mut state, (fixes, played), |hooks| {
+            CupHooks::tie_decided(hooks, &competition, sides);
+        });
+        assert_eq!(state.world.session.failed, None);
+        state
+    }
+
+    #[test]
+    fn a_contest_of_groups_keeps_its_champion_when_its_clubs_meet_in_a_cup() {
+        let mut state = club_career();
+        let play_off = &mut state.world.play_off;
+        (play_off.kind, play_off.count) = (Some(ContestKind::Groups), 3);
+        for (entrant, team) in play_off.entrants.iter_mut().zip([CLUB, 1, 2]) {
+            (entrant.team, entrant.priority) = (team, 1);
+        }
+        let original = BugFixes::all() - BugFixes::CONTEST_TIES;
+        let result = |state: &CareerState| {
+            let first = state.world.play_off.results[0];
+            (first.winner, first.loser)
+        };
+        for fixes in [BugFixes::default(), original] {
+            let ended = decided(&state, (GROUPS, GROUPS), fixes, tie(1, CLUB));
+            assert_eq!(result(&ended), (0, 1), "its final");
+            let after = decided(&ended, (DOMESTIC, GROUPS), fixes, tie(CLUB, 2));
+            let kept = if fixes == original { (2, 0) } else { (0, 1) };
+            assert_eq!(result(&after), kept, "a domestic cup's tie");
+            let other = decided(&ended, (DOMESTIC, DOMESTIC), fixes, tie(CLUB, 2));
+            assert_eq!(result(&other), (0, 1), "after another tournament");
+        }
+    }
+
+    #[test]
+    fn a_domestic_cup_s_tie_lost_leaves_the_club_in_its_continental_cup() {
+        let state = club_career();
+        let main = cups().main_comp_id;
+        let original = BugFixes::all() - BugFixes::CONTEST_TIES;
+        for (fixes, domestic) in [
+            (BugFixes::default(), MainTie::None),
+            (original, MainTie::Lost),
+        ] {
+            let lost = |ids: (u8, u8)| {
+                decided(&state, ids, fixes, tie(CLUB, 2))
+                    .world
+                    .conti
+                    .main_tie
+            };
+            assert_eq!(lost((main, main)), MainTie::Lost, "its own tie");
+            assert_eq!(lost((DOMESTIC, main)), domestic);
+            assert_eq!(lost((DOMESTIC, DOMESTIC)), MainTie::None);
+        }
     }
 }

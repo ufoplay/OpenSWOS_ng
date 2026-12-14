@@ -234,6 +234,7 @@ fn check_next(oracle: &mut Oracle, index: usize, national: &[NationalTeam]) -> E
             ..InPlay::default()
         },
         cycles: None,
+        fixes: BugFixes::UPSTREAM_RIGS,
     };
     let params = CareerParams::default();
     let season = NewSeasonWorld {
@@ -245,6 +246,7 @@ fn check_next(oracle: &mut Oracle, index: usize, national: &[NationalTeam]) -> E
         national_tables: None,
         pool: &[],
         splits: world.splits(),
+        phases: world.league_phases(),
     };
     // The career's league its only competition in play.
     let played_classes = Played {

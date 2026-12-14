@@ -418,7 +418,7 @@ impl Hubs {
             .unsigned(UnsignedKnob::NumSeasons)
             .wrapping_sub(1);
         let mut show = |_: &mut RunningCompetition, _: Shown| {};
-        let days = MOST_DAYS * options.seasons.max(1);
+        let days = MOST_DAYS.saturating_mul(options.seasons.max(1));
         for _ in 0..days {
             club_simulated(parts.state);
             let played = session::played_of(parts.state, (world.world, world.fixes), &self.season)

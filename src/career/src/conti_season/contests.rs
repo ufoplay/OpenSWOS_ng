@@ -2,7 +2,9 @@
 //! `make_tie`, `round_byte`, `month`, `main_round`, `make_main`, `make_game`,
 //! `Conti_SeasonTie`, `Conti_RestoreTie`): a tie of one cup's round, or its cup's main round.
 
-use openswos_world_rules_resource::{Confederation, ContinentalCups, RoundKind, TieLevel};
+use openswos_world_rules_resource::{
+    Confederation, ContinentalCup, ContinentalCups, RoundKind, TieLevel,
+};
 
 use super::{ContiSeason, FINAL_NAME, MAIN_INDEX, TIE_INDEX, swapped};
 use openswos_competition::conti::{game_month, game_round_byte, main_round};
@@ -86,6 +88,16 @@ const fn team_bytes(team: u16) -> TeamBytes {
     team.to_be_bytes()
 }
 
+/// What is kept of a tie of `cup`'s round `round` made: its cup's final or not, its cup's rank,
+/// FIFA's or not (`s_final`, `s_tieRank`, `s_tieFifa`).
+fn tie_facts(cup: &ContinentalCup, round: u8) -> (bool, u8, bool) {
+    (
+        cup.round_names.get(usize::from(round)) == Some(&FINAL_NAME),
+        cup.rank,
+        cup.confederation == Confederation::Fifa,
+    )
+}
+
 impl ContiSeason {
     /// The segment's tie as its contest (`make_tie`, the Mod's `ct_prep`), none when it is
     /// none: two legs or one under its cup's names, its clubs in draw order, the career's
@@ -102,9 +114,7 @@ impl ContiSeason {
             return None;
         }
         let cup = cups.cups.get(usize::from(segment.cup))?;
-        self.final_tie = cup.round_names.get(usize::from(segment.round)) == Some(&FINAL_NAME);
-        self.tie_rank = cup.rank;
-        self.tie_fifa = cup.confederation == Confederation::Fifa;
+        (self.final_tie, self.tie_rank, self.tie_fifa) = tie_facts(cup, segment.round);
         let begin = if now != 0 && segment.month <= now {
             now.wrapping_add(1)
         } else {
@@ -339,14 +349,34 @@ impl ContiSeason {
             (_, _) => None,
         }
     }
+
+    /// A loaded career's tie decided in the European cups' slot, the club `club`'s last result's,
+    /// as the one made last again: its cup's names. None without a result or for another
+    /// career's edition. The original's load looks for the next tie only
+    /// ([`restore_tie`](Self::restore_tie)).
+    pub fn restore_decided(
+        &mut self,
+        cups: &ContinentalCups,
+        club: Option<u16>,
+    ) -> Option<[String; 2]> {
+        if !self.ours(club) {
+            return None;
+        }
+        let edition = &self.conti.edition;
+        let last = usize::from(edition.results_count).checked_sub(1)?;
+        let result = edition.results.get(last)?;
+        let cup = cups.cups.get(usize::from(result.cup))?;
+        (self.final_tie, self.tie_rank, self.tie_fifa) = tie_facts(cup, result.round);
+        Some(cup.names.clone())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::conti_season::tests::{CLUB, groups_template, knockout_template, ours, segment};
-    use openswos_competition::conti::LIST_ROOM;
     use openswos_competition::conti::fixture::cups;
+    use openswos_competition::conti::{EditionResult, LIST_ROOM};
     use openswos_competition::round_rules::{ONE_MATCH_EXTRA_TIME, TWO_LEGS_PENALTIES};
 
     /// The Mod's words of the tie's clubs.
@@ -642,5 +672,35 @@ mod tests {
         assert_eq!(season.restore_tie(&cups, unknown, 0, templates), None);
         let theirs = (MAIN_INDEX, Some(0x0A01), cups.main_comp_id);
         assert_eq!(season.restore_tie(&cups, theirs, 0, templates), None);
+    }
+
+    #[test]
+    fn a_loaded_career_s_decided_tie_is_its_last_result_s() {
+        let mut cups = cups();
+        cups.cups[1].round_names[1] = FINAL_NAME;
+        cups.cups[1].rank = 2;
+        cups.cups[1].confederation = Confederation::Fifa;
+        let mut season = ours();
+        assert_eq!(season.restore_decided(&cups, Some(CLUB)), None, "no result");
+        season.conti.edition.results[1] = EditionResult {
+            cup: 1,
+            round: 1,
+            value: 1,
+        };
+        season.conti.edition.results_count = 2;
+        let names = cups.cups[1].names.clone();
+        assert_eq!(season.restore_decided(&cups, Some(CLUB)), Some(names));
+        assert_eq!(
+            (season.final_tie, season.tie_rank, season.tie_fifa),
+            (true, 2, true)
+        );
+        assert_eq!(season.restore_decided(&cups, None), None, "no club");
+        season.conti.edition.results_count = 1;
+        season.restore_decided(&cups, Some(CLUB));
+        assert_eq!(
+            (season.final_tie, season.tie_rank, season.tie_fifa),
+            (false, 0, false),
+            "cup A's first round's"
+        );
     }
 }

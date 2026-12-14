@@ -252,13 +252,13 @@ fn world_2627_completes_into_a_valid_world() {
         ]
     );
     assert_eq!(world.season_end().countries.len(), SEASON_COUNTRIES);
-    // Its odd round robins are real rounds (`FixtureRounds_Install`), 3 clubs' the original's;
-    // the European Championships play their own, as in 96/97.
+    // Its odd round robins are real rounds (`FixtureRounds_Install`), 3 clubs' the original's, a
+    // match a day; the European Championships play their own, as in 96/97.
     let schedules = world.schedules();
     let rounds = |teams| schedules.of_size(teams).map(|schedule| schedule.rounds());
     assert_eq!(
         (rounds(3), rounds(5), rounds(23), rounds(24)),
-        (Some(false), Some(true), Some(true), Some(true))
+        (Some(true), Some(true), Some(true), Some(true))
     );
     let euro = world
         .competition(&SymbolId("_europeanChampionships".to_owned()))

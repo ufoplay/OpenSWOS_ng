@@ -245,6 +245,7 @@ pub fn fill_current_season<C: RecordComponents>(
     let Zones {
         splits,
         state: split,
+        phases,
     } = zones;
     let mut next = state.clone();
     update_modifiers(
@@ -253,6 +254,7 @@ pub fn fill_current_season<C: RecordComponents>(
         Zones {
             splits,
             state: &mut *split,
+            phases,
         },
         prices,
     )?;
@@ -273,6 +275,7 @@ pub fn fill_current_season<C: RecordComponents>(
         Some(Zones {
             splits,
             state: &mut *split,
+            phases,
         }),
         prices,
     )?;
@@ -303,7 +306,11 @@ pub fn fill_current_season<C: RecordComponents>(
             Searched::Slot(&other),
             club,
             (selector, false),
-            None,
+            Some(Zones {
+                splits,
+                state: &mut *split,
+                phases,
+            }),
             prices,
         )?;
         let code = encode(
@@ -675,6 +682,7 @@ fn tournament_code(
 #[cfg(test)]
 mod tests {
     use openswos_career_save_resource::SeasonInformation;
+    use openswos_competition::league_phase::PhaseContests;
 
     use super::*;
     use crate::roster::tests::career;
@@ -939,6 +947,7 @@ mod tests {
             Zones {
                 splits: &[],
                 state: &mut split,
+                phases: &PhaseContests::none(),
             },
             &|_| None,
         )
@@ -1089,6 +1098,7 @@ mod tests {
             Zones {
                 splits: &[],
                 state: &mut split,
+                phases: &PhaseContests::none(),
             },
             &|_| None,
         )

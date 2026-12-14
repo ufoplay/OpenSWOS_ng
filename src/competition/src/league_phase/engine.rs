@@ -73,6 +73,9 @@ const TIE_PAIR_GAP: usize = 8;
 /// The round of 16's teams, and the knockout stage it is.
 const ROUND_OF_16: u16 = 16;
 
+/// The play-offs' stage, after the league phase.
+const PLAY_OFF_STAGE: i16 = 1;
+
 /// See [`ROUND_OF_16`]: its stage (after the league phase and the play-offs).
 const ROUND_OF_16_STAGE: i16 = 2;
 
@@ -728,6 +731,24 @@ pub(crate) fn seed_knockouts(
     }
 }
 
+/// Whether the tournament of `state` is a league-phase contest of `contests`: one of theirs,
+/// its first stage 2 groups of 18.
+fn of_league_phase(state: &TournamentState, contests: &PhaseContests) -> bool {
+    contests.format(state.comp_id()).is_some()
+        && state.slot_groups(0) == STAGE_GROUPS
+        && state.slot_teams_per_group(0) == GROUP_CLUBS
+}
+
+/// Whether the club of place `place` in `state`'s order is a seed awaiting the round of 16 of
+/// a league-phase contest of `contests`, whose play-offs are played (upstream
+/// `LeaguePhase_SeedAwaitingR16`): still in the cup, though past the 16 clubs that play.
+#[must_use]
+pub fn awaits_round_of_16(state: &TournamentState, contests: &PhaseContests, place: u16) -> bool {
+    of_league_phase(state, contests)
+        && state.round_complete() == PLAY_OFF_STAGE
+        && (PLAY_OFF_PLACES..SEEDED_PLACES).contains(&usize::from(place))
+}
+
 /// A knockout stage after a league phase drawn (upstream `LeaguePhase_KnockoutDraw`, the Mod's
 /// `lp_draw`): the stage keeps its order (no shuffle); the round of 16 its play-off winners
 /// against the seeds, the play-off's losers taking the seeds' places (the list stays the 36
@@ -740,11 +761,7 @@ pub fn knockout_drawn(
     host: &mut dyn PhaseHost,
 ) -> bool {
     let id = state.comp_id();
-    if contests.format(id).is_none()
-        || state.slot_groups(0) != STAGE_GROUPS
-        || state.slot_teams_per_group(0) != GROUP_CLUBS
-        || state.round_complete() == 0
-    {
+    if !of_league_phase(state, contests) || state.round_complete() == 0 {
         return false;
     }
     if teams_count == ROUND_OF_16 && state.round_complete() == ROUND_OF_16_STAGE {

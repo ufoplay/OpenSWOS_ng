@@ -6,7 +6,7 @@
 //! never save is the session's ([`WorldSession`]); the settings a career begins with are the
 //! player's ([`CareerSettings`]).
 
-use openswos_common::TeamFileNumber;
+use openswos_common::{BugFixes, TeamFileNumber};
 use openswos_competition::codes::GameKind;
 use openswos_world_rules_resource::{ContestNames, FinanceSettings};
 
@@ -126,7 +126,7 @@ impl CareerSettings {
 }
 
 /// A world's components in a career's session: the world, the career's params, the player's
-/// settings, the world's team files' players past their 16.
+/// settings, the original's bugs fixed, the world's team files' players past their 16.
 pub struct WorldComponents<'a, X> {
     /// The world.
     pub world: &'a World,
@@ -134,6 +134,8 @@ pub struct WorldComponents<'a, X> {
     pub params: &'a CareerParams,
     /// The player's settings.
     pub settings: CareerSettings,
+    /// The original's bugs the career is played without.
+    pub fixes: BugFixes,
     /// The team files' players past their 16.
     pub extras: &'a X,
 }
@@ -392,6 +394,7 @@ mod tests {
                 uefa_prizes: false,
                 financial_fair_play: true,
             })),
+            fixes: BugFixes::default(),
             extras: &NoExtras,
         };
         components.career_started(&mut state);
@@ -465,6 +468,7 @@ mod tests {
             world: &world,
             params: &params,
             settings: settings(None),
+            fixes: BugFixes::default(),
             extras: &NoExtras,
         }
         .career_started(&mut state);
@@ -493,6 +497,7 @@ mod tests {
                 world: &world,
                 params: &params,
                 settings: settings(None),
+                fixes: BugFixes::default(),
                 extras: &NoExtras,
             }
             .career_started(&mut state);
@@ -509,6 +514,7 @@ mod tests {
             world: &world,
             params: &params,
             settings: settings(None),
+            fixes: BugFixes::default(),
             extras: &NoExtras,
         };
         assert_eq!(components.stage_titles(&state), 0);
@@ -523,6 +529,7 @@ mod tests {
             world: &world,
             params: &params,
             settings: settings(None),
+            fixes: BugFixes::default(),
             extras: &NoExtras,
         };
         assert_eq!(components.record_facts(&state), RecordFacts::default());
@@ -549,6 +556,7 @@ mod tests {
             world: &world,
             params: &params,
             settings: settings(None),
+            fixes: BugFixes::default(),
             extras: &NoExtras,
         };
         state.scalars.game_type = GameKind::Season.into();

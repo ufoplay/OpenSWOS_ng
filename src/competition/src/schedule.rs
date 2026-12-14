@@ -24,7 +24,7 @@ pub struct Pair {
 pub struct Schedule {
     /// Its clubs.
     teams: u8,
-    /// Whether every club plays at most once a match day.
+    /// Whether every club plays at most once a match day, as its world says.
     rounds: bool,
     /// Its pairs.
     pairs: Vec<Pair>,
@@ -52,9 +52,14 @@ impl Schedule {
     /// [`Schedule::match_day_pairs`] pairs: a career league of this size can be played
     /// (upstream `FixtureRounds_Real`; the original's odd tables are not, and its career
     /// league refuses them, panic 0x1313).
+    ///
+    /// Three clubs' always does, a match a day and the third at rest, whatever its world says.
+    /// The original refuses it with the other odd sizes and stops there: a national coach's
+    /// qualifying group of four, the holder or the host taken out of it, ended the career. Fixed
+    /// always, in the oracle's C too (docs/PLAN.md §5.5).
     #[must_use]
     pub fn rounds(&self) -> bool {
-        self.rounds
+        self.rounds || self.match_day_pairs() == 1
     }
 
     /// Its pairs, in playing order.
@@ -127,10 +132,11 @@ mod tests {
 
     fn schedules() -> Schedules {
         let three = Schedule::new(3, false, vec![pair(0, 1), pair(2, 0), pair(1, 2)]);
+        let five = Schedule::new(5, false, vec![pair(0, 1)]);
         let own = Schedule::new(2, true, vec![pair(1, 0)]);
         let two = Schedule::new(2, true, vec![pair(0, 1)]);
         Schedules::new(
-            BTreeMap::from([(2, two), (3, three)]),
+            BTreeMap::from([(2, two), (3, three), (5, five)]),
             BTreeMap::from([(CompetitionRef::Cup(CupRef(0)), own)]),
         )
     }
@@ -141,8 +147,11 @@ mod tests {
         let three = schedules.of_size(3).expect("three");
         assert_eq!(
             (three.teams(), three.rounds(), three.match_day_pairs()),
-            (3, false, 1)
+            (3, true, 1),
+            "a match a day, real rounds whatever the world says"
         );
+        let five = schedules.of_size(5).expect("five");
+        assert_eq!((five.rounds(), five.match_day_pairs()), (false, 2));
         assert_eq!(three.pairs().get(1), Some(&pair(2, 0)));
         assert!(schedules.of_size(4).is_none());
     }
@@ -164,6 +173,6 @@ mod tests {
         );
         assert!(schedules.of(cup, 3).is_none(), "its own is of 2 clubs");
         assert_eq!(schedules.own().collect::<Vec<_>>(), [cup]);
-        assert!(schedules.of(league, 5).is_none(), "no size of 5");
+        assert!(schedules.of(league, 7).is_none(), "no size of 7");
     }
 }

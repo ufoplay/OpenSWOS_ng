@@ -218,6 +218,7 @@ pub fn season_review(
     let Zones {
         splits,
         state: split,
+        phases,
     } = zones;
     let scalars = &state.scalars;
     let mut slots = vec![(slot(&scalars.primary_competition_context)?, played.current)];
@@ -229,6 +230,7 @@ pub fn season_review(
         let zones = Zones {
             splits,
             state: &mut *split,
+            phases,
         };
         if let Some(category) = review_category(state, slot, zones, prices)? {
             let (weight, weighted) = weighted(*class, category);
@@ -295,6 +297,7 @@ pub fn chairman_opinion(
     let Zones {
         splits,
         state: split,
+        phases,
     } = zones;
     let primary = slot(&scalars.primary_competition_context)?;
     let signed = |knob| params.signed(knob);
@@ -307,6 +310,7 @@ pub fn chairman_opinion(
     let zone = Zones {
         splits,
         state: &mut *split,
+        phases,
     };
     let place = place_in(state, &primary, (zone, false), prices)?;
     let (lead, percentile) = lead_of(state, &primary, (place, splits), prices)?;
@@ -343,6 +347,7 @@ pub fn chairman_opinion(
         let zone = Zones {
             splits,
             state: &mut *split,
+            phases,
         };
         let club = scalars.sel_team_number;
         let found = find_team(

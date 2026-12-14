@@ -21,6 +21,7 @@ use super::{SPLIT_CLUBS, SPLIT_MAGIC, Split};
 use crate::codes::CAREER_CLUB;
 use crate::league::place_row;
 use crate::league_playoffs::StageBanks;
+use crate::rules_library::{CLUBS, STAGE_TABLES};
 use crate::running::{RunningCompetition, STANDINGS_ROWS};
 use crate::table::{Line, ROW_BYTES, Score, TableTeams};
 use crate::world_playoff::{StageKnockout, stage_ended};
@@ -46,7 +47,9 @@ const DAY_BEFORE_SPLIT: i32 = -1;
 /// club's last zone place found; the career calendar's days a career league's freeze told again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SplitState {
-    /// The career league's head-to-head points (`g_leagueSplitH2H`, saved with the career).
+    /// The career league's head-to-head points (`g_leagueSplitH2H`). The original keeps them in
+    /// no save: a career loaded before its split had none of those won before, and half of too
+    /// few after it. Ours does while the split is to come ([`Self::head_to_head_to_come`]).
     pub career: [u8; HEAD_TO_HEAD],
     /// A simulated league's (`s_simH2H`).
     pub simulated: [u8; HEAD_TO_HEAD],
@@ -88,6 +91,70 @@ impl Default for SplitState {
     }
 }
 
+impl SplitState {
+    /// The career league `competition`'s head-to-head points, each pair of its rows', while the
+    /// split they count for is to come: what a career saved then is played on with. None for a
+    /// league no split of `splits` takes them in, one with no result yet (the first starts them
+    /// from 0), one already split, nor one the career club is not in.
+    #[must_use]
+    pub fn head_to_head_to_come(
+        &self,
+        splits: &[Split],
+        competition: &RunningCompetition,
+    ) -> Option<&[u8]> {
+        let split = active(competition, splits)?;
+        let to_come = matches!(counts_head_to_head(split), Ok(true))
+            && competition.split_frozen() == 0
+            && competition.matches_played_count() != 0
+            && matches!(career_league(competition), Ok(true));
+        let clubs = usize::from(split.clubs());
+        self.career.get(..clubs * clubs).filter(|_| to_come)
+    }
+
+    /// A loaded career's stage knockout under way, play-off `play_off` of country `country`'s
+    /// league, as its stage's end left it once built: the league `competition`'s, its stage's
+    /// table the one its end kept ([`stages`](Self::stages), saved with the career). The
+    /// original does not save it: the play-off that is built when this one ends ('then_build')
+    /// never was after a load. Nothing for a play-off no stage of `splits` ends with, nor for
+    /// a stage that keeps no table.
+    pub fn restore_stage_knockout(
+        &mut self,
+        splits: &[Split],
+        competition: &RunningCompetition,
+        (country, play_off): (u8, u8),
+    ) {
+        let ends_with = |stage: &SplitStage| stage.stage_title == Some(play_off);
+        let Some((split, at)) = splits
+            .iter()
+            .filter(|split| split.country().0 == country)
+            .find_map(|split| Some((split, split.stages().iter().position(ends_with)?)))
+        else {
+            return;
+        };
+        let Some((bank, table)) = self
+            .stages
+            .bank(country)
+            .zip(split.stages()[at].table.map(usize::from))
+            .filter(|&(_, table)| table < STAGE_TABLES)
+        else {
+            return;
+        };
+        let after = split
+            .stages()
+            .get(at + 1)
+            .map_or_else(|| split.days().len(), |next| usize::from(next.first_day));
+        let last_day = (usize::from(split.days_before()) + after).saturating_sub(1);
+        self.stage_knockout = Some(StageKnockout {
+            due: false,
+            country,
+            division: split.division(),
+            play_off,
+            week: competition.phase_start_month(last_day),
+            table: bank.tables[table][..usize::from(bank.counts[table]).min(CLUBS)].to_vec(),
+        });
+    }
+}
+
 /// The split `competition` plays now, of `splits` (upstream `active_of`): a league's, its state
 /// marked, its number one of `splits`, its league's id and clubs the competition's.
 pub(super) fn active<'a>(
@@ -126,6 +193,15 @@ fn stage(split: &Split, stage: usize) -> Result<&SplitStage, PlayError> {
         .stages()
         .get(stage)
         .ok_or(PlayError::SplitStage(stage))
+}
+
+/// Whether `split` takes the points its clubs won against each other before it: a group of its
+/// first stage starts from half of them.
+fn counts_head_to_head(split: &Split) -> Result<bool, PlayError> {
+    Ok(stage(split, 0)?
+        .groups
+        .iter()
+        .any(|group| group.points == PointsRule::HeadToHeadHalf))
 }
 
 /// Whether the competition is the career league: the career club in one of its rows
@@ -505,11 +581,7 @@ pub(in crate::league) fn after_result(
     let clubs = usize::from(split.clubs());
     // (Upstream's check that `clubs * clubs` points fit in theirs: a split of head-to-head
     // points has 8 clubs at most, `Split::new`.)
-    let head_to_head = stage(split, 0)?
-        .groups
-        .iter()
-        .any(|group| group.points == PointsRule::HeadToHeadHalf);
-    if head_to_head && competition.split_frozen() == 0 && !state.walking {
+    if counts_head_to_head(split)? && competition.split_frozen() == 0 && !state.walking {
         let points = if career_league(competition)? {
             &mut state.career
         } else {
@@ -1277,6 +1349,49 @@ mod tests {
     }
 
     #[test]
+    fn head_to_head_points_are_kept_while_their_split_is_to_come() {
+        let mut split = four();
+        split.stages[0].groups = vec![group(0, 4, PointsRule::HeadToHeadHalf)];
+        let splits = [checked(split)];
+        let mut state = SplitState::default();
+        state.career[1] = 3;
+        let mut competition = league(&four());
+        let seat = |competition: &mut RunningCompetition, team| {
+            let line = Line::default();
+            competition.set_row(3, StandingsRow { team, line });
+        };
+        seat(&mut competition, CAREER_CLUB);
+        assert_eq!(
+            state.head_to_head_to_come(&splits, &competition),
+            None,
+            "no result yet: the first starts them from 0"
+        );
+        competition.set_matches_played_count(1);
+        let mut points = [0; 16];
+        points[1] = 3;
+        assert_eq!(
+            state.head_to_head_to_come(&splits, &competition),
+            Some(&points[..]),
+            "each pair of the four clubs'"
+        );
+        // Another split's points, another league, a league the career club is not in: none.
+        assert_eq!(
+            state.head_to_head_to_come(&[checked(four())], &competition),
+            None
+        );
+        assert_eq!(state.head_to_head_to_come(&[], &competition), None);
+        seat(&mut competition, 3);
+        assert_eq!(state.head_to_head_to_come(&splits, &competition), None);
+        seat(&mut competition, CAREER_CLUB);
+        competition.set_split_frozen(1);
+        assert_eq!(
+            state.head_to_head_to_come(&splits, &competition),
+            None,
+            "already taken"
+        );
+    }
+
+    #[test]
     fn head_to_head_points_count_before_the_split() {
         let mut split = four();
         split.stages[0].groups = vec![group(0, 4, PointsRule::HeadToHeadHalf)];
@@ -1484,6 +1599,67 @@ mod tests {
             ),
             Err(PlayError::SplitStage(0))
         );
+    }
+
+    #[test]
+    fn a_loaded_career_s_stage_knockout_is_its_stage_s_kept_table_s() {
+        let mut split = four();
+        split.stages[0].stage_title = Some(5);
+        split.stages[0].table = Some(1);
+        split
+            .stages
+            .push(stage_of_groups(2, vec![group(0, 4, PointsRule::Kept)]));
+        split.division = 2;
+        let splits = [checked(split)];
+        let mut competition = league(&four());
+        let career_row = competition.row(1);
+        competition.set_row(
+            1,
+            StandingsRow {
+                team: CAREER_CLUB,
+                ..career_row
+            },
+        );
+        set_points(&mut competition, 3, 3);
+        // The split's second day, its stage's last, just played: in its week.
+        competition.set_league_match_progress(4);
+        competition.set_phase_start_month(3, 0x47);
+        let mut played = SplitState {
+            ended: 2,
+            ..SplitState::default()
+        };
+        after_result(
+            &mut competition,
+            &splits,
+            &mut played,
+            (0, 1),
+            Score { home: 0, away: 0 },
+            &Numbered,
+        )
+        .expect("noted");
+        let mut built = played.stage_knockout.clone().expect("due");
+        built.due = false;
+        let mut loaded = SplitState {
+            stages: played.stages.clone(),
+            ..SplitState::default()
+        };
+        for other in [(31, 4), (30, 5)] {
+            loaded.restore_stage_knockout(&splits, &competition, other);
+            assert_eq!(loaded.stage_knockout, None, "no stage's: {other:?}");
+        }
+        loaded.restore_stage_knockout(&splits, &competition, (31, 5));
+        assert_eq!(loaded.stage_knockout, Some(built));
+        // A league of no tables kept.
+        let mut bare = SplitState::default();
+        bare.restore_stage_knockout(&splits, &competition, (31, 5));
+        assert_eq!(bare.stage_knockout, None);
+        // The last stage's: the week of the split's last day.
+        let mut last = four();
+        (last.stages[0].stage_title, last.stages[0].table) = (Some(5), Some(1));
+        competition.set_phase_start_month(4, 0x49);
+        loaded.restore_stage_knockout(&[checked(last)], &competition, (31, 5));
+        let week = loaded.stage_knockout.map(|knockout| knockout.week);
+        assert_eq!(week, Some(0x49));
     }
 
     #[test]

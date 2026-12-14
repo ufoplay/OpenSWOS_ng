@@ -321,7 +321,8 @@ where
     if flags & ResultFlags::DECIDED == 0 {
         return Ok(());
     }
-    // Faithful to the original: the flag is set when the club won the match, not lost it.
+    // Upstream's name (`_careerTeamLostMatch`) is wrong: the flag is set when the club won, and
+    // a chairman about to sack the manager waits after a win.
     let second_won = flags & ResultFlags::AWAY_WON != 0;
     let club_won = match side {
         ClubSide::First => !second_won,

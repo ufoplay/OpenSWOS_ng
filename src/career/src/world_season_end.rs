@@ -337,6 +337,7 @@ mod tests {
     use crate::params::CareerParams;
     use crate::roster::tests::career;
     use crate::world_components::CareerSettings;
+    use openswos_common::BugFixes;
     use openswos_competition::running::IMAGE_LEN;
     use openswos_world::World;
     use openswos_world::fixture::package;
@@ -385,6 +386,7 @@ mod tests {
                     finance: None,
                     replacements_from_squad: false,
                 },
+                fixes: BugFixes::default(),
                 extras: &(),
             },
             sources: &NoSources,

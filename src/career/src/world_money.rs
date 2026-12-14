@@ -288,12 +288,7 @@ impl WorldFinance<'_> {
 
     /// The wage bill of `charges` charges, saturating (upstream `wage_bill`).
     fn wage_bill(scalars: &CareerScalars, charges: u16) -> i32 {
-        let wages = weekly_wages(scalars);
-        let charges = i32::from(charges);
-        if charges != 0 && wages > i32::MAX / charges {
-            return i32::MAX;
-        }
-        wages * charges
+        weekly_wages(scalars).saturating_mul(i32::from(charges))
     }
 
     /// Financial fair play's limit on the wage bill (upstream `over_by`'s): its share of last
@@ -1135,6 +1130,20 @@ mod tests {
         assert!(!season.gate_saturates());
         season.count_gate(&mut state, WAGES);
         assert_eq!(state.world.money.fair_play.income, WAGES, "not counted");
+    }
+
+    #[test]
+    fn a_wage_bill_stops_at_the_most_money() {
+        let bill = |wages: i32, charges: u16| {
+            let scalars = CareerScalars {
+                weekly_player_wages: wages.cast_unsigned(),
+                ..CareerScalars::default()
+            };
+            WorldFinance::wage_bill(&scalars, charges)
+        };
+        assert_eq!(bill(WAGES, CHARGES), WAGES * i32::from(CHARGES));
+        assert_eq!(bill(i32::MAX / 2, CHARGES), i32::MAX);
+        assert_eq!(bill(-WAGES, CHARGES), 0, "no wages below none");
     }
 
     #[test]

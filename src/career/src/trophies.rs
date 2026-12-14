@@ -137,11 +137,13 @@ pub fn update_modifiers(
         let Zones {
             splits,
             state: split,
+            phases,
         } = zones;
         let mut qualifying = |hosts: &[u16], world: bool| {
             let zones = Zones {
                 splits,
                 state: &mut *split,
+                phases,
             };
             qualified(
                 &primary,
@@ -419,6 +421,7 @@ mod tests {
     use crate::state::{Contests, Markets, SeasonTotals, Teams};
     use openswos_career_save_resource::CareerScalars;
     use openswos_competition::league::split::SplitState;
+    use openswos_competition::league_phase::PhaseContests;
     use openswos_competition::running::IMAGE_LEN;
     use openswos_sim::CAREER_RECORD_LEN;
 
@@ -481,6 +484,7 @@ mod tests {
         let zones = Zones {
             splits: &[],
             state: &mut split,
+            phases: &PhaseContests::none(),
         };
         update_modifiers(state, played, zones, &|_| Some([0; 16]))
     }

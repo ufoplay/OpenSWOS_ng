@@ -35,6 +35,7 @@ use openswos_core::career::state::{
 };
 use openswos_core::career::team_file::{TeamFileError, TeamFiles, TeamReader};
 use openswos_core::competition::league::split::SplitState;
+use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::place::{PlaceError, Searched, Zones, find_team};
 use openswos_core::competition::slot::SlotBuffer;
 use openswos_core::competition::team_pool::TeamPools;
@@ -371,11 +372,11 @@ proptest! {
             },
             confidence: |state: &CareerState| {
                 let mut split = SplitState::default();
-                confidence_score(state, Zones { splits: &[], state: &mut split }, &prices)
+                confidence_score(state, Zones { splits: &[], state: &mut split, phases: &PhaseContests::none() }, &prices)
             },
             place: |_: &CareerState, team: u16| {
                 let mut split = SplitState::default();
-                let zones = Zones { splits: &[], state: &mut split };
+                let zones = Zones { splits: &[], state: &mut split, phases: &PhaseContests::none() };
                 find_team(Searched::Slot(&primary), team, (false, false), Some(zones), &prices).map(|found| found.place)
             },
             test_national: (switch != NationalSwitch::Off).then_some(&test),

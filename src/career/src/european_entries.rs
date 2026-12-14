@@ -266,7 +266,8 @@ const UEFA: usize = 2;
 /// the first not the league's champion nor the champions' cup's holder; for each UEFA Cup place
 /// it has, from the tertiary's record (when it qualified one) or the league's second on, wrapping
 /// before the holders' to the league's second, the next not the league's nor the cup's champion,
-/// nor the first two cups' holders, nor in the cup winners' or the UEFA Cup's list.
+/// nor the first two cups' holders, nor in the cup winners' or the UEFA Cup's list, a place
+/// of no club ([`Entrants::clear_primary`]) passed over.
 ///
 /// # Errors
 ///
@@ -329,7 +330,8 @@ pub fn qualify_country<E: Fn(u8) -> bool>(
                     .get(usize::from(contest))
                     .map_or(&[][..], Vec::as_slice)
             };
-            if team == entrants.primary[0]
+            if team == NONE
+                || team == entrants.primary[0]
                 || team == entrants.secondary[0]
                 || team == state.world.title_holders[CHAMPIONS]
                 || team == state.world.title_holders[CUP_WINNERS]
@@ -482,7 +484,8 @@ fn taken(state: &CareerState, qualification: &Qualification, cups: [u8; CUPS], t
             })
 }
 
-/// The first of the `count` records from `first` whose club is not taken (`koNext`), none.
+/// The first of the `count` records from `first` whose club is not taken (`koNext`), a place
+/// of no club ([`Entrants::clear_primary`]) passed over, none.
 fn next_free(
     state: &CareerState,
     (qualification, entrants): (&Qualification, &Entrants),
@@ -491,7 +494,8 @@ fn next_free(
 ) -> Result<Option<[u8; RECORD_LEN]>, EntrantsError> {
     for at in first..first + count {
         let record = *entrants.record(at)?;
-        if !taken(state, qualification, cups, record_number(record)) {
+        let team = record_number(record);
+        if team != NONE && !taken(state, qualification, cups, team) {
             return Ok(Some(record));
         }
     }
@@ -612,7 +616,28 @@ fn held(
         .ok_or(EntrantsError::NotHeld(team))
 }
 
+/// The record of a place no club has: no team's number, the rest cleared.
+const NO_CLUB: [u8; RECORD_LEN] = {
+    let mut record = [0; RECORD_LEN];
+    let [file, ordinal] = NONE.to_be_bytes();
+    record[0] = file;
+    record[1] = ordinal;
+    record
+};
+
 impl Entrants {
+    /// The league's places each no club's, before a country's are cached: the places past the
+    /// clubs of a league of fewer than nine stay so
+    /// ([`SHORT_LEAGUES`](openswos_common::BugFixes::SHORT_LEAGUES); the original's keep the
+    /// clubs of the country before).
+    pub(crate) fn clear_primary(&mut self) {
+        self.primary = [NONE; PRIMARY];
+        self.records
+            .iter_mut()
+            .take(PRIMARY)
+            .for_each(|record| *record = NO_CLUB);
+    }
+
     /// The league's qualified teams cached (`DIY_CachePrimaryQualifiedTeamsGrid`): from its
     /// order's first places (nine, or as many as it has teams), each's team (its order's offset a
     /// row's, `divu #18`, the league's team of that row) its number and the record the career
@@ -803,6 +828,67 @@ mod tests {
             eligible: [Vec::new(), Vec::new(), Vec::new()],
             qualified: [0; CUPS],
         }
+    }
+
+    /// [`italy`]'s with a league of three clubs only, the places past them cleared.
+    fn short_italy() -> Entrants {
+        let mut entrants = italy();
+        let league = entrants.records[..3].to_vec();
+        entrants.clear_primary();
+        for (at, record) in league.into_iter().enumerate() {
+            entrants.primary[at] = record_number(record);
+            entrants.records[at] = record;
+        }
+        entrants
+    }
+
+    #[test]
+    fn the_league_s_places_are_cleared_the_cups_kept() {
+        let mut entrants = italy();
+        entrants.clear_primary();
+        assert_eq!(entrants.primary, [NONE; PRIMARY]);
+        assert!(
+            entrants.records[..PRIMARY]
+                .iter()
+                .all(|record| record_number(record) == NONE)
+        );
+        assert_eq!(entrants.secondary, italy().secondary);
+        assert_eq!(entrants.records[PRIMARY..], italy().records[PRIMARY..]);
+    }
+
+    #[test]
+    fn a_short_league_s_places_past_its_clubs_enter_nobody() {
+        let mut state = pool_state();
+        let mut qualification = places_of([1, 1, 3]);
+        with_world(|world| {
+            qualify_country(
+                &mut state,
+                (&mut qualification, &mut short_italy()),
+                ITALY,
+                world,
+            )
+        })
+        .expect("qualified");
+        // Past the league's third the walk comes to the cup's, whose winner is in already.
+        assert_eq!(
+            list(&state, UEFA, 3),
+            [of(ITALY, 1), of(ITALY, 2), of(ITALY, 10)]
+        );
+        let mut knockouts = pool_state();
+        let mut qualification = knockout_qualification();
+        qualify_knockouts(
+            &mut knockouts,
+            (&mut qualification, &short_italy()),
+            (&[1, 0, 3], 18),
+            [0, 1, 2],
+        )
+        .expect("qualified");
+        assert_eq!(
+            qualification.qualified,
+            [1, 0, 2],
+            "a place nobody is left for"
+        );
+        assert_eq!(list(&knockouts, UEFA, 2), [of(ITALY, 1), of(ITALY, 2)]);
     }
 
     #[test]

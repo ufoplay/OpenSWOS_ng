@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use openswos_common::BugFixes;
 use openswos_core::career::national_data::NationalData;
 use openswos_core::career::round_names::engine_names;
 use openswos_core::career::season_start::SeasonStartError;
@@ -123,6 +124,7 @@ fn on_ours_national(
         world,
         params: &params,
         settings: CareerSettings::of_world(world),
+        fixes: BugFixes::UPSTREAM_RIGS,
         extras: &(),
     };
     let world = NewSeasonWorld {
@@ -134,6 +136,7 @@ fn on_ours_national(
         national_tables: Some(data.tables()),
         pool: &[],
         splits: world.splits(),
+        phases: world.league_phases(),
     };
     let mut play = StartPlay {
         play: &mut *ours.play,

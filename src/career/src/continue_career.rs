@@ -156,6 +156,7 @@ where
             let zones = Zones {
                 splits: world.season.splits,
                 state: split,
+                phases: world.season.phases,
             };
             chairman_opinion(
                 state,
@@ -185,6 +186,7 @@ where
             let zones = Zones {
                 splits: world.season.splits,
                 state: split,
+                phases: world.season.phases,
             };
             starting_balance(state, rng, zones, &prices)
         })?;

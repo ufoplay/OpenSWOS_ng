@@ -14,7 +14,7 @@ later.
 | D1 | The game styles are ported: the Amiga's 50 Hz and the DOS game's 70 Hz, and the three SWOS 2020 styles upstream plays (XBOX and Amiga at 60 Hz, Moon). They are modelled as a **`GameStyle` trait with an implementation each**, not as constant tables, so new styles can be added later (§5.3). |
 | D2 | A **small, curated set of original game files** may be committed under `assets/` for tests (§6). |
 | D3 | The test-only `oracle` crate is the **only** crate allowed to contain `unsafe` (FFI to upstream C). Every other crate is `forbid(unsafe_code)`. |
-| D4 | Saves are **compatible with OpenSWOS's JSON saves**: we read them, and we write them byte-identically, so upstream's golden careers become an oracle (§7.4). |
+| D4 | Saves are **compatible with OpenSWOS's JSON saves**: we read them, and we write them byte-identically, so upstream's golden careers become an oracle (§7.4). One member is our own, `split_head_to_head`, which upstream's loader passes over: a save has it only while it is needed (§5.5). |
 | D5 | Crate prefix `openswos_` (e.g. `openswos_team_resource`). |
 | D6 | **Rules are data from day one.** The original game is just another world. There is one logic and no `if original … else …`. Anything the original hardcodes (e.g. Italy has 2 divisions) becomes data in the World 1996-97 package (§5.2). |
 | D7 | **"World 1996-97" is a world package with the same file structure as World 2026-27** (OpenSWOS's world package). It is in effect a mod that reproduces the original 96/97 game exactly, with no hardcoded logic (§5.2). |
@@ -23,7 +23,7 @@ later.
 | D10 | **Europe 1984-85 is in scope** (2026-11-21): upstream's third world, the SWOS 96/97 Mod's classic world, is a third downloaded package, fetched, verified and completed as World 2026-27 is, once World 1996-97 and World 2026-27 play (docs/WORLD_INVENTORY.md §3.1). |
 | D11 | **World 1996-97 reproduces upstream's 96/97 path**, OpenSWOS's Copa Libertadores included (2026-11-21). The Copa is data (its record and its qualification rule), so a package without it is the pure original (docs/WORLD_INVENTORY.md §3.2). |
 | D12 | **The career params are a world's** (2026-11-21): each package carries `rules/career_params.json` in upstream's schema; World 1996-97's is upstream's file, and the completed worlds carry the same (docs/WORLD_INVENTORY.md §3.3). |
-| D13 | **The original's bugs are fixed by default** (2026-12-12), whether or not upstream fixes them, each behind a switch of its own (`openswos_common::BugFixes`). One optional line of the settings file, `[gameplay] fix_original_bugs=false`, plays them all again. Upstream's own settings of three of them are read too (§5.5). The bugs that leave a match without an end have no switch (2026-12-14): they are always fixed, and the oracle's C is corrected alike (§7.3). |
+| D13 | **The original's bugs are fixed by default** (2026-12-12), whether or not upstream fixes them, each behind a switch of its own (`openswos_common::BugFixes`). One optional line of the settings file, `[gameplay] fix_original_bugs=false`, plays them all again. Upstream's own settings of three of them are read too (§5.5). The bugs that leave a match or a career without an end have no switch (2026-12-14): they are always fixed, and the oracle's C is corrected alike (§7.3). |
 
 ---
 
@@ -393,8 +393,8 @@ pub const LEFT_TOUCHLINE_X: GameUnits = GameUnits(81);
 - No global state, no `static mut`, no `thread_local` in `core`. Every function gets its
   state explicitly. The RNG is part of the state.
 - Integer widths mirror the C. Values wrap only where the original wraps, and only through
-  explicit `wrapping_*` calls or a `Word` newtype. Any other overflow is a bug: debug
-  builds panic on it, and the oracle catches the difference.
+  explicit `wrapping_*` calls or a `Word` newtype. Any other overflow is a bug: every build
+  panics on it, the shipped one too, and the oracle catches the difference.
 - 68k semantics (DIVS truncation, ASR, sign extension, SWAP…) live in `openswos_math`,
   with tests.
 - RNG call order is behaviour, including the crowd, advert and animation consumers (§3).
@@ -419,6 +419,9 @@ pub const LEFT_TOUCHLINE_X: GameUnits = GameUnits(81);
   | `FIRE_HOLD` | The computer's header or tackle spends the player's fire button | fixed (`[gameplay] fire_hold_lockout`) |
   | `FORMATIONS` | The players of four preset formations change sides | fixed on the Amiga's styles, always |
   | `LEAGUES` | Three leagues' rounds and relegation (the world's `rules/corrections.json`) | fixed (`[tweaks] league_rules_2020`) |
+  | `CONTEST_TIES` | A domestic cup's tie decided counts for a world's contest of groups or continental cup no longer played: its champion changes, the career's club is out of its cup | kept |
+  | `PLAY_OFF_WINNERS` | The first tie of a play-off's round goes to its first club whatever the result, when the round's bracket has places to fill (Costa Rica's semi-finals, MLS' best of three) | kept |
+  | `SHORT_LEAGUES` | A league of fewer than nine clubs (World 2026-27's Moldova, Liechtenstein) keeps the clubs of the country before it at the rest of its nine places: one ranks among its own in the European cups' qualifying, and every draw of the cups comes from them | kept |
 
   The port is compared with upstream under what its rigs play: `BugFixes::UPSTREAM_RIGS`
   (they turn every tweak off), and so are the golden careers.
@@ -434,6 +437,27 @@ pub const LEFT_TOUCHLINE_X: GameUnits = GameUnits(81);
   | `ai::controls`, `run_on` (src/ai.c) | The computer's man past the pitch's edge, the ball a step behind him, runs on against the edge: with a man of each side held so, neither moves again | He turns back to the ball |
   | `ai::controls`, `no_one_near` (src/ai.c) | Amiga, the computer on both sides: its man in front of a goal stands though the ball lies still and the man passed to, off the pitch, stands too; with both sides so, nobody plays it | He goes to the ball |
   | `referee`, `walk_referee` (src/referee.c) | A referee leaving after a booking waits where he leaves to when he is in view there: the next restart waits for him to leave | He is gone once there |
+- **A career always goes on (D13).** Four more, kept by upstream too, stop a career: the game
+  freezes or halts. Always fixed, the oracle's C alike.
+
+  | Where | The bug | The fix |
+  |---|---|---|
+  | `contest`, `market::foreign` (src/transfer_market.c) | A pick among the market's players checks for ever when none is in the club's price range: the generator is back where it was after the draws between two unchecked ones | The checks end at the second unchecked draw |
+  | `job_offers::generate` (src/job_offers.c) | An offer's club is looked for in the manager's league for a place nothing reads: the game halts (0x6006) when the club is not there, its market record of an earlier season | It is not looked for |
+  | `states::stages`, `tournament::stage` (src/diy_competition.c) | A state championship's stage of drawn and waiting clubs writes the drawn over clubs not knocked out: one club is in it twice, another no more, and the season's record halts when that is the career's | The order holds each club once |
+  | `Schedule::rounds` (src/diy_competition.c) | A league of three clubs halts (0x1313) like the original's other odd leagues, though its round robin is real rounds, a match a day: a national coach's qualifying group of four without the holder or the host | It is played |
+
+- **A load changes no career.** The original keeps some of what it plays on with outside its
+  save, so a career loaded went on otherwise than the same one played through. The save's
+  format is upstream's, byte for byte; what it leaves out is worked out again from what it
+  holds (`new_season::restored`), always: the teams of a national coach's group's table, the
+  clubs of a league cup under way, a state championship's drawn round, a play-off's places and
+  its stage's table, the club's last continental tie. One thing cannot be: the points won
+  between each two clubs before a split whose small groups start from them (World 2026-27's
+  Moldova alone). The save keeps them in a member of our own, `split_head_to_head`, written
+  from the season's first result to that split and at no other time; upstream's loader passes
+  over it. `SHORT_LEAGUES` above was the last such loss: the places past a short league's clubs
+  were none's after a load.
 
 ### 5.6 Lossless resources
 

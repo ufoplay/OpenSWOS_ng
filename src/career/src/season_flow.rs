@@ -174,6 +174,7 @@ where
             let zones = Zones {
                 splits: play.splits,
                 state: split,
+                phases: play.phases,
             };
             season_review(state, world.played, zones, &prices)
         })?;
@@ -217,6 +218,7 @@ where
         let zones = Zones {
             splits: play.splits,
             state: split,
+            phases: play.phases,
         };
         update_modifiers(state, world.played, zones, &prices)
     })?;
@@ -227,6 +229,7 @@ where
         let zones = Zones {
             splits: play.splits,
             state: split,
+            phases: play.phases,
         };
         push_confidence_history(state, zones, &prices)
     })?;
@@ -287,6 +290,7 @@ where
         let zones = Zones {
             splits: play.splits,
             state: split,
+            phases: play.phases,
         };
         fill_current_season(
             state,

@@ -174,6 +174,28 @@ impl CupsState {
         self.seasons == 0
     }
 
+    /// The clubs of the world's cup under way in a loaded career, `competition`, its record's
+    /// again: its own, as it was started from them ([`enter`]). The original never saves them:
+    /// a league cup won after a load had no winner, and its European place none, unless both
+    /// finalists were in its real list. Nothing for a competition none of `cups`.
+    pub fn restore_listed(&mut self, cups: &[NationalCup], competition: &RunningCompetition) {
+        let Some((index, cup)) = under_way(cups, competition.comp_id()) else {
+            return;
+        };
+        let clubs = (0..usize::from(cup.clubs))
+            .map(|place| u16::from_be_bytes(competition.cup_team(place)))
+            .collect();
+        self.keep_listed(cups, index, clubs);
+    }
+
+    /// Cup `index`'s list now `clubs`.
+    fn keep_listed(&mut self, cups: &[NationalCup], index: usize, clubs: Vec<u16>) {
+        if self.listed.len() < cups.len() {
+            self.listed.resize(cups.len(), None);
+        }
+        self.listed[index] = Some(clubs);
+    }
+
     /// Cup `index`'s list now (its record's): this season's clubs once entered, else its real
     /// list.
     fn listed<'a>(&'a self, cups: &'a [NationalCup], index: usize) -> &'a [u16] {
@@ -512,10 +534,7 @@ pub fn enter(
 ) -> Result<Vec<u16>, CupsError> {
     let mut list = entrants((cups, state), index, clubs, season, career)?;
     list.truncate(usize::from(cups[index].clubs));
-    if state.listed.len() < cups.len() {
-        state.listed.resize(cups.len(), None);
-    }
-    state.listed[index] = Some(list.clone());
+    state.keep_listed(cups, index, list.clone());
     Ok(list)
 }
 
@@ -1271,6 +1290,31 @@ mod tests {
             !plays((&long, &state), 0, clubs, &season, career(6, 3)).expect("listed"),
             "listed past the clubs, its level not open"
         );
+    }
+
+    #[test]
+    fn a_loaded_career_s_cup_lists_the_clubs_it_is_played_by() {
+        let cups = [
+            NationalCup {
+                comp_id: COMP_ID + 1,
+                ..cup(CupSlot::National)
+            },
+            cup(CupSlot::League),
+        ];
+        let entered: Vec<u16> = (3..9).map(word).collect();
+        let mut competition = running(1);
+        for (place, club) in entered.iter().enumerate() {
+            competition.set_cup_team(place, club.to_be_bytes());
+        }
+        competition.set_cup_team(entered.len(), word(9).to_be_bytes());
+        let mut state = second_season();
+        state.restore_listed(&cups, &competition);
+        assert_eq!(state.listed(&cups, 1), entered, "its clubs alone");
+        assert_eq!(state.listed(&cups, 0), cups[0].real, "the other cup's");
+        let before = state.clone();
+        competition.set_comp_id(COMP_ID + 2);
+        state.restore_listed(&cups, &competition);
+        assert_eq!(state, before, "no cup of the world's");
     }
 
     #[test]

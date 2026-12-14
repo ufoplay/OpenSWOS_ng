@@ -83,6 +83,7 @@ mod tests {
     use crate::roster::NoWorldSquad;
     use crate::roster::tests::{career, fixed, numbering};
     use openswos_competition::league::split::SplitState;
+    use openswos_competition::league_phase::PhaseContests;
 
     /// The career after a match for a national team's manager: no warning nor news, the
     /// balance clamped, a player into the contest for an offer's.
@@ -109,6 +110,7 @@ mod tests {
         let zones = Zones {
             splits: &[],
             state: &mut split,
+            phases: &PhaseContests::none(),
         };
         let outcome = after_match(
             &mut state,

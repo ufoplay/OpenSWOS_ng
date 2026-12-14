@@ -288,12 +288,20 @@ fn knockout_stage(
         competition.set_cup_team(team, state.team(team));
     }
     knockout_draw(state, competition, stage, rules, teams, host, rng)?;
+    let mut ties = None;
     if let Some(contest) = host.state_contest() {
         let world = contest.world(state.comp_id());
-        contest.career.knockout_start(&world, competition);
+        ties = contest.career.knockout_start(&world, competition);
+        seat_drawn(state, competition, usize::from(stage_teams));
     }
     competition.set_start_month(state.slot_month(stage, 0).cast_signed());
     cup::bracket(competition, teams)?;
+    // The bracket counts a tie for every two teams. The original leaves it so: the clubs the
+    // state contest's draw has wait played each other, a match of no effect.
+    if let Some(ties) = ties {
+        competition.set_match_pairs_per_round(ties);
+        competition.set_total_matches_in_round(ties);
+    }
     competition.set_round_iterator(state.managed_teams());
     copy_settings(state, competition);
     competition.set_play_each_team(state.stage_meetings());
@@ -306,6 +314,35 @@ fn knockout_stage(
     competition.set_comp_id(state.comp_id());
     competition.set_num_teams_in_stage(state.num_teams());
     Ok(())
+}
+
+/// The `teams` teams a fixed draw put in `competition`'s grid first in the tournament's order,
+/// each not among its first taking the place of one of these not drawn; the others stay.
+///
+/// The original leaves the order. After a round some clubs waited in, its first places hold
+/// clubs knocked out; the stage's end then writes the drawn over them, one club there twice and
+/// another no more: a career whose club was that one halted at the season's record. Corrected
+/// alike in the oracle's copy of the C.
+fn seat_drawn(state: &mut TournamentState, competition: &RunningCompetition, teams: usize) {
+    let drawn: Vec<u8> = (0..teams)
+        .map(|place| competition.grid_pairing(place))
+        .collect();
+    let listed = stored_teams(state).min(TEAMS);
+    let mut waiting = (teams..listed)
+        .filter(|&place| drawn.contains(&state.team_index(place)))
+        .collect::<Vec<_>>()
+        .into_iter();
+    for place in 0..teams.min(listed) {
+        let out = state.team_index(place);
+        if drawn.contains(&out) {
+            continue;
+        }
+        let Some(from) = waiting.next() else {
+            return;
+        };
+        state.set_team_index(place, state.team_index(from));
+        state.set_team_index(from, out);
+    }
 }
 
 /// The teams the state holds, as upstream counts them to copy (`numTeams`; none below 0).
@@ -627,6 +664,27 @@ mod tests {
         let mut tails = Rng::default();
         tails.fixed = Some(0);
         assert_eq!(home_and_away(&[0, 1, 2, 3], &mut tails), [0, 3, 1, 2]);
+    }
+
+    #[test]
+    fn a_fixed_draw_s_teams_come_first_in_the_order_each_once() {
+        // A round of 6, two of them waiting: its winners 3 and 4, then 0 its loser.
+        let mut state = TournamentState::default();
+        state.set_num_teams(8);
+        set_order(&mut state, &[3, 4, 1, 6, 7, 0, 5, 2]);
+        let mut competition = RunningCompetition::default();
+        for (place, team) in [3, 0, 4, 7].into_iter().enumerate() {
+            competition.set_grid_pairing(place, team);
+        }
+        seat_drawn(&mut state, &competition, 4);
+        assert_eq!(order(&state, 8), [3, 4, 7, 0, 1, 6, 5, 2]);
+        // Its teams first already: left as it is.
+        seat_drawn(&mut state, &competition, 4);
+        assert_eq!(order(&state, 8), [3, 4, 7, 0, 1, 6, 5, 2]);
+        // A team drawn the order has none of: the places past it left.
+        competition.set_grid_pairing(0, 9);
+        seat_drawn(&mut state, &competition, 4);
+        assert_eq!(order(&state, 8), [3, 4, 7, 0, 1, 6, 5, 2]);
     }
 
     #[test]

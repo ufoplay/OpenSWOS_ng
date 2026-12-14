@@ -132,7 +132,10 @@ opt-level = 0
 [profile.dev.build-override]
 opt-level = 2
 
-# The shipped build: the whole program optimised as one.
+# The shipped build: the whole program optimised as one. A value wraps only where the original's
+# does, by a `wrapping_*` call: any other overflow is a bug, and stops the program rather than
+# spoil a match or a career (docs/PLAN.md §5.5; it costs 2% of a match's time).
 [profile.release]
 codegen-units = 1
 lto = "fat"
+overflow-checks = true

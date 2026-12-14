@@ -23,6 +23,7 @@ use openswos_core::career::chairman::{
 use openswos_core::career::job_offers::generate::TestNationalJob;
 use openswos_core::career::state::{CareerState, Contests, Markets, SeasonTotals, Teams};
 use openswos_core::competition::league::split::SplitState;
+use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::place::{PlaceError, Zones};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
@@ -161,7 +162,7 @@ proptest! {
         } else {
             let mut split = SplitState::default();
             let others = Others { secondary: others.0, tertiary: others.1 };
-            warnings_after_match(&mut ours, (others, tick), &mut rng, Zones { splits: &[], state: &mut split }, &prices)
+            warnings_after_match(&mut ours, (others, tick), &mut rng, Zones { splits: &[], state: &mut split, phases: &PhaseContests::none() }, &prices)
         };
         let expected = match outcome {
             Ok(message) => Ok(message.map(|message| message.code()).into_iter().collect::<Vec<_>>()),

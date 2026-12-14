@@ -10,6 +10,7 @@ use thiserror::Error;
 use super::league::PlayError;
 use super::league::split::zones::{zone_find, zone_of_team, zone_scale};
 use super::league::split::{Split, SplitState};
+use super::league_phase::{PhaseContests, awaits_round_of_16};
 use super::running::{RunningCompetition, TeamBytes};
 use super::slot::SlotBuffer;
 use super::tournament::TournamentState;
@@ -81,14 +82,17 @@ pub enum PlaceError {
     Zones(#[from] PlayError),
 }
 
-/// The world's zones of the career league's slot, and their state: given for that slot only
-/// (upstream's `comp == &_primaryCompetitionBuf`).
+/// What of a world a career's slots' places are found by: its zones of the career league (a
+/// league searched in a slot is its: upstream's `comp == &_primaryCompetitionBuf`) and their
+/// state, its league phases.
 #[derive(Debug)]
 pub struct Zones<'a> {
     /// The world's split leagues.
     pub splits: &'a [Split],
     /// The splits' state.
     pub state: &'a mut SplitState,
+    /// The contests the world plays as league phases.
+    pub phases: &'a PhaseContests,
 }
 
 /// `team`'s place in `searched` (`FindTeamInDIY`): a league's its first place by standing
@@ -96,9 +100,9 @@ pub struct Zones<'a> {
 /// cup's in its bracket (a finished cup's first two its winner 0, the other 1; before the
 /// knockout its pairs less one; in it by its round); a tournament's by its stage (in a group
 /// stage of the current stage, searched in that stage's competition; before it, its first
-/// stage's half less one; past it, by the stages its index passes, its rank by price when
-/// `ranked` and within them). A team not found is [`NOT_FOUND`] for a national team's
-/// manager.
+/// stage's half less one, a league phase's seed awaiting the round of 16 alike; past it, by the
+/// stages its index passes, its rank by price when `ranked` and within them). A team not found
+/// is [`NOT_FOUND`] for a national team's manager.
 ///
 /// # Errors
 ///
@@ -137,7 +141,8 @@ pub fn find_team(
         }
         Some(CompetitionType::Tournament) => {
             found.group_stage = round != 0;
-            tournament_search(searched, team, ranked, &mut found, prices)?
+            let phases = zones.map(|zones| zones.phases);
+            tournament_search(searched, (team, ranked), phases, &mut found, prices)?
         }
         Some(CompetitionType::League) | None => {
             let competition = competition_view(searched)?;
@@ -171,7 +176,7 @@ fn league_search(
     for place in 0..competition.num_teams().cast_unsigned() {
         if league_row_team(competition, usize::from(place))? == team.to_be_bytes() {
             return Ok(Some(match zones {
-                Some(Zones { splits, state }) => zone_find(competition, splits, state, place)?,
+                Some(Zones { splits, state, .. }) => zone_find(competition, splits, state, place)?,
                 None => place,
             }));
         }
@@ -250,11 +255,11 @@ fn cup_team(competition: &RunningCompetition, index: i8) -> Result<TeamBytes, Pl
 }
 
 /// A tournament's search: its order's places (`teamIndexOrder`, signed) in turn, the first whose
-/// team (`teamIds`) is `team`, then its place by its stage.
+/// team (`teamIds`) is `team`, then its place by its stage, `phases` the world's league phases.
 fn tournament_search(
     searched: Searched<'_>,
-    team: u16,
-    ranked: bool,
+    (team, ranked): (u16, bool),
+    phases: Option<&PhaseContests>,
     found: &mut Found,
     prices: &impl Fn(u16) -> Option<Prices>,
 ) -> Result<Option<u16>, PlaceError> {
@@ -295,7 +300,9 @@ fn tournament_search(
             league_search(&stage_competition, team, None)
         };
     }
-    if place < threshold {
+    if place < threshold
+        || phases.is_some_and(|phases| awaits_round_of_16(&tournament, phases, place))
+    {
         return Ok(Some((threshold / 2).wrapping_sub(1)));
     }
     found.found_index = true;
@@ -415,6 +422,7 @@ impl Teams {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::league_phase::Format;
     use crate::slot::SLOT_LEN;
     use crate::tournament::STATE_LEN;
 
@@ -521,5 +529,50 @@ mod tests {
         };
         let found = find_team(working, 1, (false, false), None, &prices).expect("found");
         assert_eq!(found.place, 0, "the first stage's half less one");
+    }
+
+    #[test]
+    fn a_league_phase_s_seeds_are_in_while_the_play_offs_are_played() {
+        /// The clubs of a league phase, then of its knockout rounds.
+        const STAGE_TEAMS: [u16; 3] = [36, 16, 16];
+        let phases = PhaseContests::new(vec![(2, Format::SixPots)]);
+        let mut tournament = TournamentState::from_image(&[0; STATE_LEN]);
+        tournament.set_kind(CompetitionType::Tournament);
+        tournament.set_comp_id(2);
+        tournament.set_num_teams(STAGE_TEAMS[0].cast_signed());
+        for (at, place) in (0..u8::try_from(STAGE_TEAMS[0]).expect("36")).enumerate() {
+            tournament.set_team(at, [0, place]);
+            tournament.set_team_index(at, place);
+        }
+        for (stage, teams) in STAGE_TEAMS.into_iter().enumerate() {
+            tournament.set_slot_num_teams(stage, teams);
+        }
+        tournament.set_slot_groups(0, 2);
+        tournament.set_slot_teams_per_group(0, 18);
+        let found = |tournament: &TournamentState, team, phases: &PhaseContests| {
+            let searched = Searched::Working {
+                tournament,
+                stage: &RunningCompetition::default(),
+            };
+            let zones = Zones {
+                splits: &[],
+                state: &mut SplitState::default(),
+                phases,
+            };
+            let found = find_team(searched, team, (false, false), Some(zones), &prices);
+            let found = found.expect("found");
+            (found.place, found.found_index)
+        };
+        tournament.set_round_complete(1);
+        for (team, place) in [(15, (7, false)), (16, (7, false)), (23, (7, false))] {
+            assert_eq!(found(&tournament, team, &phases), place, "club {team}");
+        }
+        let (_, out) = found(&tournament, 24, &phases);
+        assert!(out, "past the seeds: out");
+        let (_, out) = found(&tournament, 16, &PhaseContests::none());
+        assert!(out, "no league phase's");
+        tournament.set_round_complete(2);
+        let (_, out) = found(&tournament, 16, &phases);
+        assert!(out, "out of the round of 16");
     }
 }

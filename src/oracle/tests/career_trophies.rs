@@ -24,6 +24,7 @@ use openswos_core::career::trophies::{
     Class, Played, TrophyError, update_modifiers, update_reputation,
 };
 use openswos_core::competition::league::split::SplitState;
+use openswos_core::competition::league_phase::PhaseContests;
 use openswos_core::competition::place::{PlaceError, Zones};
 use openswos_core::sim::CAREER_RECORD_LEN;
 use openswos_oracle::Oracle;
@@ -204,7 +205,7 @@ proptest! {
             update_reputation(&mut ours, &played)
         } else {
             let mut split = SplitState::default();
-            update_modifiers(&mut ours, &played, Zones { splits: &[], state: &mut split }, &prices)
+            update_modifiers(&mut ours, &played, Zones { splits: &[], state: &mut split, phases: &PhaseContests::none() }, &prices)
         };
         let halt = match outcome {
             Ok(()) => None,
@@ -262,7 +263,7 @@ proptest! {
         let played = Played { current: class_of(id), secondary: None, tertiary: None, european: None, conti_tier: None, fixes: BugFixes::UPSTREAM_RIGS };
         let mut ours = state.clone();
         let mut split = SplitState::default();
-        update_modifiers(&mut ours, &played, Zones { splits: &[], state: &mut split }, &prices).map_err(|error| TestCaseError::fail(error.to_string()))?;
+        update_modifiers(&mut ours, &played, Zones { splits: &[], state: &mut split, phases: &PhaseContests::none() }, &prices).map_err(|error| TestCaseError::fail(error.to_string()))?;
         prop_assert_eq!(oracle.career_trophies(false, ([Some(id), None, None, None], -1), &teams), Ok(()));
         prop_assert_eq!(read(&mut oracle, &fields).map_err(TestCaseError::fail)?, ours);
     }

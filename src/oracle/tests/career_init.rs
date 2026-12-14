@@ -307,6 +307,7 @@ fn a_new_career_begins_as_upstream_s() {
                     national_tables: None,
                     pool: &pool,
                     splits: WORLD.splits(),
+                    phases: WORLD.league_phases(),
                 };
                 let mut play = StartPlay {
                     play: &mut *ours.play,
@@ -467,6 +468,7 @@ fn a_season_game_begins_as_upstream_s() {
                     national_tables: None,
                     pool: &[],
                     splits: WORLD.splits(),
+                    phases: WORLD.league_phases(),
                 };
                 let reader = TeamReader {
                     game: Game::Season,
