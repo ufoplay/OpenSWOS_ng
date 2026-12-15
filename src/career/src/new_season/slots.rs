@@ -662,6 +662,40 @@ pub(crate) fn select_european<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     Ok(true)
 }
 
+/// The teams the career keeps for contest `contest`, a finals' qualifier's whose count the
+/// world's season end names (`counted`), none for another: upstream's copy's division byte,
+/// which the season's draw sets (`setupWorldCupQualifyingGroups`: the hosts counted) and its
+/// slot's start reads (`Career_InitCompetitionTeamSelectionFromTableEntrySpec`), as the season's
+/// end does.
+///
+/// # Errors
+///
+/// [`NewSeasonError::Entries`] for a count past the career's.
+fn kept_teams(
+    world: &World,
+    state: &CareerState,
+    contest: usize,
+) -> Result<Option<i8>, NewSeasonError> {
+    let end = world.season_end();
+    let counted = [&end.championship, &end.world_cup]
+        .into_iter()
+        .flatten()
+        .flat_map(|finals| &finals.qualifiers)
+        .filter(|qualifier| world.career_contest(&qualifier.competition) == Some(contest))
+        .find_map(|qualifier| qualifier.counted);
+    counted
+        .map(|counted| {
+            let counted = usize::from(counted);
+            state
+                .contests
+                .dynamic
+                .get(counted)
+                .map(|&teams| teams.cast_signed())
+                .ok_or(NewSeasonError::Entries(counted))
+        })
+        .transpose()
+}
+
 /// Whether a contest's copy holds the club among its teams (`Career_TeamInEuroCup`): its list's
 /// first as many as its record counts (a cup's teams, a tournament's first round's, a league's
 /// first division's; a signed byte), the club's number one of them.
@@ -923,6 +957,10 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
                 .and_then(|contest| state.world.session.national_groups.get(&contest));
             if let Some(&rules) = filled {
                 resolved = resolved.with_group(rules);
+            } else if let Some(contest) = placed.contest
+                && let Some(teams) = kept_teams(world, state, contest)?
+            {
+                resolved = resolved.with_teams(teams);
             }
             if let Some(name) = tour_name {
                 resolved = resolved.with_name(name);
@@ -970,8 +1008,10 @@ fn into_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
 mod tests {
     use super::*;
     use crate::roster::tests::career;
+    use openswos_competitions_json_resource::SymbolId;
     use openswos_world::World;
     use openswos_world::fixture::package;
+    use openswos_world_rules_resource::{FinalsQualifier, FinalsQualifying};
 
     /// The fixture world's Cup Winners' Cup's contest, its record's teams.
     fn cup_winners(world: &World) -> (CompetitionRef, usize, usize) {
@@ -1014,6 +1054,39 @@ mod tests {
             holds_club(&state, &world, (competition, contest)),
             Ok(false),
             "past those it counts"
+        );
+    }
+
+    #[test]
+    fn a_qualifier_s_teams_are_those_the_career_keeps() {
+        let id = |name: &str| SymbolId(name.to_owned());
+        let mut package = package();
+        let season = package.rules.season.as_mut().expect("the season");
+        season.end.world_cup = Some(FinalsQualifying {
+            file: None,
+            finals: id("_euroCup"),
+            qualifiers: vec![FinalsQualifier {
+                competition: id("_friendly"),
+                places: 2,
+                counted: Some(1),
+            }],
+        });
+        let world = World::from_package(&package).expect("a valid world");
+        let (finals, qualifier) = (0, 1);
+        assert_eq!(world.career_contest(&id("_friendly")), Some(qualifier));
+        let mut state = career();
+        state.contests.dynamic = [6, 4];
+        assert_eq!(
+            kept_teams(&world, &state, qualifier),
+            Ok(Some(4)),
+            "the hosts counted"
+        );
+        assert_eq!(kept_teams(&world, &state, finals), Ok(None), "its record's");
+        let plain = World::from_package(&self::package()).expect("a valid world");
+        assert_eq!(
+            kept_teams(&plain, &state, qualifier),
+            Ok(None),
+            "none counted"
         );
     }
 

@@ -171,8 +171,8 @@ impl Scene {
     ///
     /// # Errors
     ///
-    /// When a value does not fit its bits, or a score or animation state would read as
-    /// the end word.
+    /// When a value does not fit its bits, or a camera, score or animation state would read
+    /// as the end word.
     pub fn encode(&self) -> Result<Vec<u8>, SceneError> {
         let mut words = Vec::new();
         for frame in &self.frames {
@@ -187,9 +187,14 @@ impl Scene {
             if *camera_y > CAMERA_Y_MAX {
                 return Err(SceneError::OutOfRange("camera Y"));
             }
-            words.push(CAMERA_MARKER | (u32::from(*camera_y) << HIGH_HALF) | u32::from(*camera_x));
+            // The camera's highest Y and X make the end word, which upstream reads first.
+            let camera = CAMERA_MARKER | (u32::from(*camera_y) << HIGH_HALF) | u32::from(*camera_x);
             let score = (u32::from(*team2_goals) << HIGH_HALF) | u32::from(*team1_goals);
-            for (word, what) in [(score, "score"), (*animation, "animation state")] {
+            for (word, what) in [
+                (camera, "camera"),
+                (score, "score"),
+                (*animation, "animation state"),
+            ] {
                 if word == SCENE_END {
                     return Err(SceneError::OutOfRange(what));
                 }
@@ -331,6 +336,12 @@ mod tests {
             scene.encode(),
             Err(SceneError::OutOfRange("animation state"))
         );
+        scene.frames[0].animation = 0;
+        scene.frames[0].camera_y = CAMERA_Y_MAX;
+        scene.frames[0].camera_x = u16::MAX - 1;
+        assert!(scene.encode().is_ok(), "a camera short of the end word");
+        scene.frames[0].camera_x = u16::MAX;
+        assert_eq!(scene.encode(), Err(SceneError::OutOfRange("camera")));
     }
 
     #[test]

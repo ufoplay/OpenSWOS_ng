@@ -825,7 +825,9 @@ pub fn next_round(
     competition.set_cup_current_match_index(0);
     let round = round_index(competition)?;
     let mut format = competition.cup_round_legs(round);
-    if half == 1 && format != TWO_LEGS {
+    // The round's ties as the components size them (upstream reads them after
+    // `WorldPlayoff_RoundSize`).
+    if competition.match_pairs_per_round() == 1 && format != TWO_LEGS {
         format = 0;
     }
     competition.set_round_format(format);
@@ -1381,6 +1383,46 @@ mod tests {
                 "won 0000",
             ]
         );
+    }
+
+    /// Components that size each next round to one tie (as a world's play-off can).
+    struct OneTie;
+
+    impl CupHooks for OneTie {
+        fn round_sized(&mut self, competition: &mut RunningCompetition) {
+            competition.set_match_pairs_per_round(1);
+            competition.set_total_matches_in_round(1);
+        }
+    }
+
+    #[test]
+    fn a_round_its_components_size_to_one_tie_is_one_match() {
+        // A single leg's code but neutral ground's (0).
+        let single = 1;
+        let next = |hooks: &mut dyn CupHooks| {
+            let mut competition = started(8, [ONE_LEG; 6]);
+            let mut script = Script::of(&[((1, 0), (0, 0), (0, 0))]);
+            let (mut tournament, mut rng) = (TournamentState::default(), Rng::default());
+            while competition.round_complete() == 0 {
+                play_cup_match(
+                    &mut competition,
+                    &mut tournament,
+                    &mut script,
+                    teams,
+                    &mut NoComponents,
+                    &mut rng,
+                )
+                .expect("played");
+            }
+            competition.set_cup_round_legs(1, single);
+            next_round(&mut competition, hooks).expect("the next round");
+            (
+                competition.match_pairs_per_round(),
+                competition.round_format(),
+            )
+        };
+        assert_eq!(next(&mut NoComponents), (2, single), "two ties: its legs'");
+        assert_eq!(next(&mut OneTie), (1, 0), "one tie: the final's");
     }
 
     #[test]

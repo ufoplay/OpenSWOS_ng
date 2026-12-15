@@ -125,9 +125,41 @@ fn fired(game: &mut Match, controls: [Controls; 2]) -> Result<bool, FrameError> 
         Pointer::Null => return Ok(false),
         Pointer::Sentinel => return Err(FrameError::NoScoringTeam),
     };
-    Ok(match (team.player_number, team.player_coach_number) {
-        (1, _) | (_, 1) => fire(state, Player::One),
-        (2, _) | (_, 2) => fire(state, Player::Two),
+    // Upstream tests the player's number, then the coach's.
+    let human = match team.player_number {
+        1 | 2 => team.player_number,
+        _ => team.player_coach_number,
+    };
+    Ok(match human {
+        1 => fire(state, Player::One),
+        2 => fire(state, Player::Two),
         _ => both(state),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::fixture::kicked_off;
+    use super::*;
+    use crate::rules::MatchRules;
+
+    /// Whether fire cuts the replay short, the top team the scoring one of `numbers` (its
+    /// player's, its coach's), the sticks `controls`.
+    fn fired_by(numbers: (i16, i16), controls: [Controls; 2]) -> bool {
+        let mut game = kicked_off(MatchRules::default());
+        game.state.ball.team_scored_data_ptr = Pointer::To(TeamSide::Top);
+        let team = &mut game.state.teams.top_team_data;
+        (team.player_number, team.player_coach_number) = numbers;
+        fired(&mut game, controls).expect("a scoring team")
+    }
+
+    #[test]
+    fn the_scoring_team_s_player_s_fire_is_read_before_its_coach_s() {
+        let (idle, fire) = (Controls(0), Controls(Controls::FIRE));
+        assert!(fired_by((2, 1), [idle, fire]), "its player's stick");
+        assert!(!fired_by((2, 1), [fire, idle]), "not its coach's");
+        assert!(fired_by((0, 1), [fire, idle]), "its coach's, of no player");
+        assert!(!fired_by((0, 1), [idle, fire]));
+        assert!(fired_by((0, 0), [idle, fire]), "either, of neither");
+    }
 }

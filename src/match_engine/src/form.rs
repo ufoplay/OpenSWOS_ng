@@ -238,7 +238,7 @@ fn roll(
     }
     let spared = controls.0 == TeamControls::Computer && controls.1 == TeamControls::PlayerCoach;
     if !form.random_pitch && team == TeamSide::Bottom && !spared {
-        factor = (factor - AWAY_HANDICAP).max(0);
+        factor = away_handicapped(factor);
     }
     if !form.friendly && controls.0 != TeamControls::PlayerCoach {
         // Faithful to the original: the player's seed is added to his factor.
@@ -264,6 +264,12 @@ fn roll(
         0
     };
     Ok((skills, keeper, sum))
+}
+
+/// A factor less the away handicap, none below 0 (upstream `AdjustPlayerSkills`'s
+/// `d4 -= 12; if (d4 < 0) d4 = 0;`): a word, wrapping as the C's does.
+fn away_handicapped(factor: i16) -> i16 {
+    factor.wrapping_sub(AWAY_HANDICAP).max(0)
 }
 
 /// A skill scaled by the factor and the appearance, a draw rounding its fraction (upstream
@@ -496,6 +502,14 @@ mod tests {
         TacticsTable(std::array::from_fn(|_| {
             TeamTactics::read(&mut ByteReader::new(&blank)).expect("a tactics record")
         }))
+    }
+
+    #[test]
+    fn the_away_handicap_wraps_as_a_word() {
+        assert_eq!(away_handicapped(AWAY_HANDICAP + 1), 1);
+        assert_eq!(away_handicapped(AWAY_HANDICAP - 1), 0, "none below 0");
+        // A price's percentage past a word's sign wraps to the top, as the C's word does.
+        assert_eq!(away_handicapped(i16::MIN), i16::MAX - (AWAY_HANDICAP - 1));
     }
 
     #[test]

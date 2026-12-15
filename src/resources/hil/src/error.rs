@@ -23,7 +23,8 @@ pub enum DosReplayError {
         /// Why.
         error: SceneError,
     },
-    /// A `.HIL` with no scenes, or whose scenes do not divide its bytes.
+    /// A `.HIL` with no scenes or no bytes after its header, or whose scenes do not divide
+    /// its bytes.
     #[error("{scenes} scenes do not divide the {bytes} bytes after the header")]
     Slots {
         /// The header's scenes.

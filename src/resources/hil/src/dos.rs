@@ -57,7 +57,8 @@ impl Importer for DosHilFormat {
             scenes: header.num_scenes,
             bytes: stream.len(),
         };
-        if scenes == 0 || stream.len() % scenes != 0 {
+        // Upstream refuses a header without scenes' bytes too (`stride == 0`).
+        if scenes == 0 || stream.is_empty() || stream.len() % scenes != 0 {
             return Err(slots_error);
         }
         let slot_len = stream.len() / scenes;
@@ -122,5 +123,26 @@ impl Exporter for DosRplFormat {
         let mut writer = header_bytes(&model.header, scene.len())?;
         writer.write_bytes(&scene);
         Ok(writer.into_bytes())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openswos_test_utils::assets_path;
+
+    #[test]
+    fn a_highlight_s_header_without_its_scenes_does_not_read() {
+        let bytes = std::fs::read(assets_path().join("HIL").join("26-1111-1654-1-0.HIL"))
+            .expect("a fixture");
+        let header = bytes.get(..DOS_HEADER_LEN).expect("its header");
+        assert_eq!(
+            DosHilFormat::import(header),
+            Err(DosReplayError::Slots {
+                scenes: 1,
+                bytes: 0
+            })
+        );
+        assert!(DosHilFormat::import(&bytes).is_ok(), "with its scene");
     }
 }
