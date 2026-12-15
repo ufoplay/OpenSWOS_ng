@@ -6,12 +6,10 @@
 use super::country::{Advancing, SeasonEndError};
 use crate::auto_advance::Shown;
 use crate::from_record::{CareerLoads, Held};
-use crate::match_day::{FINISHED, IDENTITY};
+use crate::match_day::{FINISHED, IDENTITY, update_progress};
 use crate::state::CareerState;
-use crate::state_hooks::StateHooks;
 use crate::team_file::TeamFiles;
 use openswos_competition::codes::Groups;
-use openswos_competition::cup::next_round;
 use openswos_competition::league::{LeagueRules, sort_table};
 use openswos_competition::running::RunningCompetition;
 use openswos_competition::tournament::TournamentState;
@@ -55,7 +53,8 @@ pub(super) fn sort<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
 /// stage, the last) and its states the tournament's; a knockout stage its iterator the
 /// tournament's, its cup's menu shown, the tournament's iterator the stage's, its result, match
 /// and states the stage's, its finished flag's byte the stage's finish's, the stage's next round
-/// arranged once a round is played (`DIY_UpdateCompetitionProgress`); a stage of groups its
+/// arranged once a round is played ([`update_progress`]: the calendar's too, the career not
+/// loaded); a stage of groups its
 /// table's menu shown, its finished flag's byte its matches' end (`minSubstitutes` none).
 pub(super) fn edit_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
     state: &mut CareerState,
@@ -111,10 +110,10 @@ pub(super) fn edit_slot<F: TeamFiles, S: Fn(u8) -> Option<u8>, R: CareerLoads>(
         high,
     ]));
     if knockout && stage.round_complete() != 0 {
-        let copy_id = tournament.comp_id();
-        next_round(
-            advancing.competition,
-            &mut StateHooks::new(&mut *advancing.play.hooks, state, copy_id),
+        update_progress::<SeasonEndError>(
+            state,
+            (advancing.competition, advancing.tournament),
+            &mut *advancing.play.hooks,
         )?;
     }
     Ok(())

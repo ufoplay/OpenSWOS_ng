@@ -442,7 +442,7 @@ pub fn to_save(state: &mut CareerState, world: &SaveWorld<'_>) -> Result<CareerS
             .ok_or(SaveError::Counted("job_offers"))
     };
     let national = scalars.is_national_selector != 0;
-    let cup_pick_list = national.then(|| state.contests.pick_list.map(CupPick::id));
+    let cup_pick_list = national.then(|| state.contests.pick_list.map(CupPick::id).to_vec());
     let dynamic = state.contests.dynamic;
     let split = |stage: Option<slots::Stage<_>>| match stage {
         Some(stage) => (Some(stage.slot), Some(stage.cupfull), stage.standings),
@@ -591,9 +591,6 @@ pub enum LoadError {
     /// Not the transfer offers' five records.
     #[error("{0} transfer offers, not the table's {TRANSFER_OFFERS}")]
     Offers(usize),
-    /// A pick list's id of no contest's copy nor mark.
-    #[error("the pick list's id {0}: no contest's copy")]
-    Pick(i32),
     /// A slot's image.
     #[error(transparent)]
     Slot(#[from] SlotError),
@@ -724,6 +721,48 @@ pub fn career_years(save: &CareerSave) -> u16 {
     years.max(current.saturating_add(1)).min(SEASONS.1)
 }
 
+/// The career contests' table's entries upstream's loader takes a pick list's index below
+/// (`CAREER_CONTESTS_CAP`, include/competition_data.h).
+const CAREER_CONTESTS_CAP: i32 = 48;
+
+/// Whether a save keeps a national coach's pick list as upstream's loader takes it (its
+/// `s_cupPickLoaded`): a national coach's load that keeps none restores his
+/// ([`after_load`](crate::new_season::loaded::after_load)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SavedPicks {
+    /// It keeps one ([`saved_pick_list`]).
+    Kept,
+    /// It keeps none, or one upstream's loader does not take.
+    Lost,
+}
+
+impl SavedPicks {
+    /// Whether `save` keeps its pick list ([`saved_pick_list`]).
+    #[must_use]
+    pub fn of(save: &CareerSave) -> Self {
+        if saved_pick_list(save).is_some() {
+            Self::Kept
+        } else {
+            Self::Lost
+        }
+    }
+}
+
+/// The pick list `save` keeps, as upstream's loader takes it (`SaveJson_LoadCareer`'s
+/// `cup_pick_list`): its first [`PICK_LIST_LEN`] ids, each none (-3), a mark or a career
+/// contest's index below [`CAREER_CONTESTS_CAP`]; none when it keeps none, a shorter list or
+/// another id (upstream's -4, a pointer of no contest's copy, among them).
+#[must_use]
+pub fn saved_pick_list(save: &CareerSave) -> Option<[CupPick; PICK_LIST_LEN]> {
+    let ids = save.cup_pick_list.as_ref()?.get(..PICK_LIST_LEN)?;
+    let taken = CupPick::Empty.id()..CAREER_CONTESTS_CAP;
+    let mut picks = [CupPick::Empty; PICK_LIST_LEN];
+    for (pick, &id) in picks.iter_mut().zip(ids) {
+        *pick = CupPick::of_id(id).filter(|_| taken.contains(&id))?;
+    }
+    Some(picks)
+}
+
 /// The save `save` as the career's state (`SaveJson_LoadCareer`, a save of upstream's own
 /// layout): its scalars (the lists a bigger build grows to their storage, the rest zero), its
 /// seasons' rows (to the most a career holds), its teams' records (the selection and the
@@ -732,7 +771,8 @@ pub fn career_years(save: &CareerSave) -> u16 {
 /// (`reconstruct_comp_copy_region_from_templates`, the world's
 /// [`template_contests`](super::opening::template_contests)), each list overlaid by the save's
 /// as far as it reaches within its template's room, the save's dynamic bytes and a national
-/// coach's pick list (none otherwise: a club's career draws none); the season's running totals,
+/// coach's pick list ([`saved_pick_list`]; none otherwise: a club's career draws none, and a
+/// national coach's lost is restored after); the season's running totals,
 /// which the save leaves, zero; no team file loaded, no transfer pool. A tournament primary's
 /// stage of groups takes the save's standings as upstream's loader lays them
 /// ([`load_primary_standings`]).
@@ -775,16 +815,8 @@ pub fn from_save(save: &CareerSave, templates: Contests) -> Result<CareerState, 
         .collect::<Vec<_>>()
         .try_into()
         .map_err(|offers: Vec<_>| LoadError::Offers(offers.len()))?;
-    let pick_list = match save.cup_pick_list {
-        Some(ids) => {
-            let mut picks = [CupPick::Empty; PICK_LIST_LEN];
-            for (pick, id) in picks.iter_mut().zip(ids) {
-                *pick = CupPick::of_id(id).ok_or(LoadError::Pick(id))?;
-            }
-            picks
-        }
-        None => [CupPick::Empty; PICK_LIST_LEN],
-    };
+    // A list upstream's loader does not take is none: a national coach's load restores it.
+    let pick_list = saved_pick_list(save).unwrap_or([CupPick::Empty; PICK_LIST_LEN]);
     let mut contests = templates;
     for (list, saved) in contests
         .team_lists
@@ -1228,18 +1260,48 @@ mod tests {
             from_save(&too_many, Contests::default()),
             Err(LoadError::TooMany("selected_teams"))
         );
-        let mut offers = save.clone();
+        let mut offers = save;
         offers.transfer_offer_table.pop();
         assert_eq!(
             from_save(&offers, Contests::default()),
             Err(LoadError::Offers(TRANSFER_OFFERS - 1))
         );
-        let mut picks = save;
-        picks.cup_pick_list = Some([-4; PICK_LIST_LEN]);
-        assert_eq!(
-            from_save(&picks, Contests::default()),
-            Err(LoadError::Pick(-4))
-        );
+    }
+
+    #[test]
+    fn a_pick_list_upstream_s_loader_does_not_take_is_lost() {
+        let mut save = to_save(&mut saved_career(), &world()).expect("a save");
+        let kept = vec![-1, -2, -3, 0, CAREER_CONTESTS_CAP - 1];
+        save.cup_pick_list = Some(kept.clone());
+        let picks = [
+            CupPick::End,
+            CupPick::Division,
+            CupPick::Empty,
+            CupPick::Contest(0),
+            CupPick::Contest(u8::try_from(CAREER_CONTESTS_CAP - 1).expect("an index")),
+        ];
+        assert_eq!(saved_pick_list(&save), Some(picks));
+        assert_eq!(SavedPicks::of(&save), SavedPicks::Kept);
+        let loaded = from_save(&save, Contests::default()).expect("a career");
+        assert_eq!(loaded.contests.pick_list, picks);
+        save.cup_pick_list = Some([kept.as_slice(), &[-4]].concat());
+        assert_eq!(saved_pick_list(&save), Some(picks), "the first five read");
+        for lost in [
+            None,
+            Some(kept[..PICK_LIST_LEN - 1].to_vec()),
+            Some(vec![-4; PICK_LIST_LEN]),
+            Some([&kept[..PICK_LIST_LEN - 1], &[CAREER_CONTESTS_CAP]].concat()),
+        ] {
+            save.cup_pick_list = lost.clone();
+            assert_eq!(saved_pick_list(&save), None, "{lost:?}");
+            assert_eq!(SavedPicks::of(&save), SavedPicks::Lost, "{lost:?}");
+            let loaded = from_save(&save, Contests::default()).expect("a career");
+            assert_eq!(
+                loaded.contests.pick_list,
+                [CupPick::Empty; PICK_LIST_LEN],
+                "{lost:?}"
+            );
+        }
     }
 
     #[test]

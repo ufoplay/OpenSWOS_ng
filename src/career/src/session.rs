@@ -51,6 +51,7 @@ use super::params::CareerParams;
 use super::play_offs::{PlayOffsError, PlayOffsWorld};
 use super::roster::{Roster, WorldSquad};
 use super::round_names::round_names;
+use super::save::SavedPicks;
 use super::season_end::{SeasonEndComponents, SeasonUpdate, UpdateRecords};
 use super::season_flow::{
     Finished, FlowError, FlowWorld, handle_retirement, post_match_update, season_finished,
@@ -274,8 +275,9 @@ pub fn begin<F: TeamFiles + TeamExtras>(
 
 /// A loaded career resumed (`RebuildPointersAfterLoad`): its slots as the season's start left
 /// them, with the world's components ([`after_load`]; the club's country `country` when it has
-/// no club, the save's `primary_country_code`), then what its save leaves out again
-/// ([`restore`]): its season's competitions in play.
+/// no club, the save's `primary_country_code`; a national coach's pick list restored when the
+/// save lost it, `picks`), then what its save leaves out again ([`restore`]): its season's
+/// competitions in play.
 ///
 /// # Errors
 ///
@@ -283,16 +285,22 @@ pub fn begin<F: TeamFiles + TeamExtras>(
 pub fn resume<F: TeamFiles + TeamExtras>(
     parts: &mut CareerParts<'_, '_>,
     world: &CareerWorld<'_, F>,
-    country: u8,
+    (country, picks): (u8, SavedPicks),
 ) -> Result<Loaded, SessionError> {
     let mut components = world.components();
+    let national = world.national.world();
     let outcome = with_record_play(world, |play| {
+        let lost = match picks {
+            SavedPicks::Kept => None,
+            SavedPicks::Lost => Some((&national, &mut *parts.rng)),
+        };
         after_load(
             parts.state,
             (parts.competition, parts.tournament),
             (world.world, country),
             play,
             &mut components,
+            lost,
         )
     });
     let mut loaded = checked(parts.state, outcome)?;

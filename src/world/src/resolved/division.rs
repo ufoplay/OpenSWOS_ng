@@ -260,6 +260,12 @@ mod tests {
                               {"teams": 2, "promoted": 0, "promoted_po": 0, "relegated": 0, "relegated_po": 0, "qualifier_link_offset": 0}],
              "reserved1": 0, "name": ["_aDivision1", "D1", null, "D2"]},"#,
             ),
+            // Albania's, the first league's: its three counted.
+            (
+                "leagues.json",
+                r#""divisions_count": 1"#,
+                r#""divisions_count": 3"#,
+            ),
         ]))
         .expect("a valid world");
         let name = |division| {
@@ -320,12 +326,20 @@ mod tests {
 
     #[test]
     fn a_division_past_the_default_names_is_refused() {
-        let mut package = package_with(&[(
-            "leagues.json",
-            r#""divisions": [{"teams": 2, "promoted": 0, "promoted_po": 0, "relegated": 0, "relegated_po": 0, "qualifier_link_offset": 0}],"#,
-            r#""divisions": [{"teams": 2, "promoted": 0, "promoted_po": 0, "relegated": 0, "relegated_po": 0, "qualifier_link_offset": 0},
+        let mut package = package_with(&[
+            (
+                "leagues.json",
+                r#""divisions": [{"teams": 2, "promoted": 0, "promoted_po": 0, "relegated": 0, "relegated_po": 0, "qualifier_link_offset": 0}],"#,
+                r#""divisions": [{"teams": 2, "promoted": 0, "promoted_po": 0, "relegated": 0, "relegated_po": 0, "qualifier_link_offset": 0},
                           {"teams": 2, "promoted": 0, "promoted_po": 0, "relegated": 0, "relegated_po": 0, "qualifier_link_offset": 0}],"#,
-        )]);
+            ),
+            // Albania's, the first league's: its two counted.
+            (
+                "leagues.json",
+                r#""divisions_count": 1"#,
+                r#""divisions_count": 2"#,
+            ),
+        ]);
         let strings = package.rules.strings.as_mut().expect("the strings");
         strings.division_names.truncate(1);
         let world = World::from_package(&package).expect("a valid world");

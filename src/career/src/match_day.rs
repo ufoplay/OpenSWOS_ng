@@ -35,7 +35,7 @@ pub use sequence::{
 };
 pub(crate) use sequence::{FINISHED, IDENTITY};
 pub use slot::{AfterMatch, DayFlags, DayPlay, play_after_match, simulate_until_club};
-pub(crate) use slot::{MOST_MATCHES, advance_slot};
+pub(crate) use slot::{MOST_MATCHES, advance_slot, update_progress};
 
 use super::auto_advance::{AdvanceError, CareerSquads, Running, follow_competition_phase};
 use super::board::BoardError;

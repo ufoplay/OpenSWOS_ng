@@ -205,6 +205,15 @@ pub enum Problem {
         /// The league's divisions.
         count: usize,
     },
+    /// A league whose division count is not its divisions' (the career reads the count, the
+    /// world's leagues their divisions).
+    #[error("{count} divisions counted, {listed} listed")]
+    DivisionsCount {
+        /// The league's `divisions_count`.
+        count: u8,
+        /// Its divisions.
+        listed: usize,
+    },
     /// A country number the world does not have.
     #[error("country {} is not a country of the world", .0.0)]
     UnknownCountry(TeamFileNumber),
@@ -540,8 +549,10 @@ pub enum ContinentalLimit {
     /// all).
     #[error("continental cup {0}'s round {1}: more groups or clubs than 16 each, 64 in all")]
     Groups(usize, usize),
-    /// A cup's round routing its clubs to a round past a cup's table (8).
-    #[error("continental cup {0}'s round {1}: a route to a round past the 8th")]
+    /// A cup's round routing its clubs to a cup past the table (16) or a round past a cup's (8).
+    #[error(
+        "continental cup {0}'s round {1}: a route to a cup past the 16th or a round past the 8th"
+    )]
     Route(usize, usize),
     /// An access place of an association past the table or of no cup.
     #[error("access place {0}: of an association past the 128th, or of no cup")]

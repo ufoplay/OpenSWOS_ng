@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use openswos_career_params_json_resource::{CareerParamsDocument, Member, UnsignedKnob};
 use openswos_cli::career::{Career, CareerOptions, CareerStart, Ending, Said, play};
 use openswos_cli::friendly::{FriendlyPitch, MatchOptions, play_match};
 use openswos_cli::game::Game;
@@ -13,10 +14,12 @@ use openswos_cli::manager::Manager;
 use openswos_cli::report::report;
 use openswos_cli::save::{read_save, save_bytes, write_save};
 use openswos_cli::season::{Outcome, SeasonOptions, play_season};
+use openswos_common::json::TrailingNewline;
 use openswos_common::{BugFixes, Importer, TeamFileNumber, TeamId};
 use openswos_core::World;
 use openswos_core::career::chairman::ChairmanMessage;
 use openswos_core::career::options::GameOptions;
+use openswos_core::career::params::CareerParams;
 use openswos_core::career::world_components::CareerSettings;
 use openswos_core::data::CpuTactics;
 use openswos_core::match_engine::rules::PitchSurface;
@@ -313,6 +316,27 @@ fn a_career_saved_between_its_seasons_plays_on_as_it_would_have() {
     let options = options(&game, CareerStart::New(CLUB), SEASONS);
     let career = saved_or_not(&game, &options, 1);
     assert_eq!(career.seasons, SEASONS);
+}
+
+#[test]
+fn a_career_of_one_season_retires_its_manager_unless_the_run_ends_there() {
+    let mut game = game();
+    let one_season = CareerParamsDocument {
+        members: vec![Member::Unsigned(UnsignedKnob::NumSeasons, 1)],
+        trailing_newline: TrailingNewline::Absent,
+    };
+    game.params = CareerParams::of(Some(&one_season));
+    let retired = |said: &Said| matches!(said.message, ChairmanMessage::Retirement { .. });
+    // More seasons asked than the career has: CONTINUE CAREER at its last hub retires him.
+    let career = play(&game, &options(&game, CareerStart::New(CLUB), 2)).expect("played");
+    assert_eq!(career.ending, Ending::Retired);
+    assert_eq!(career.seasons, 1);
+    assert!(career.said.last().is_some_and(retired), "{:?}", career.said);
+    // As many as it has: done at that hub, as upstream's autopilot is, before he retires.
+    let career = play(&game, &options(&game, CareerStart::New(CLUB), 1)).expect("played");
+    assert_eq!(career.ending, Ending::Seasons);
+    assert_eq!(career.seasons, 1);
+    assert!(!career.said.iter().any(retired), "{:?}", career.said);
 }
 
 #[test]

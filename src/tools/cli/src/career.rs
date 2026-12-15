@@ -29,7 +29,7 @@ use openswos_core::career::options::GameOptions;
 use openswos_core::career::save::continuation::{
     continue_exactly, exact_continuation, keep_random_state, load_random_state,
 };
-use openswos_core::career::save::from_save;
+use openswos_core::career::save::{SavedPicks, from_save};
 use openswos_core::career::session::{self, CareerParts, CareerWorld, FlowCall, SessionError};
 use openswos_core::career::squads::extras::TeamExtras;
 use openswos_core::career::state::CareerState;
@@ -273,7 +273,11 @@ pub fn play_saving(
             }
             CareerStart::Load(save) => {
                 let country = save.primary_country_code;
-                (session::resume(&mut parts, &world, country)?, country)
+                let picks = SavedPicks::of(save);
+                (
+                    session::resume(&mut parts, &world, (country, picks))?,
+                    country,
+                )
             }
         }
     };
@@ -457,11 +461,14 @@ impl Hubs {
                 }
                 HubAction::ContinueCareer => {
                     let ended = self.season_ended(parts, run)?;
-                    if parts.state.scalars.current_season_showing == last {
-                        return Ok(Ending::Retired);
-                    }
+                    // Upstream's autopilot (career_autopilot.c `at_hub`) is done at the hub once
+                    // the seasons asked are played, before the last season's CONTINUE CAREER
+                    // retires the manager.
                     if ended && self.seasons >= options.seasons {
                         return Ok(Ending::Seasons);
+                    }
+                    if parts.state.scalars.current_season_showing == last {
+                        return Ok(Ending::Retired);
                     }
                     if self.national_offer != NationalOffer::Accepted
                         && national_job_offered(parts.state, world)

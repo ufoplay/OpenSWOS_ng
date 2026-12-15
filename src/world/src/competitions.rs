@@ -267,8 +267,21 @@ pub(crate) fn leagues(
             None => Some(None),
         };
         let names = resolver.names(&record.name, &path, &field.then("name"));
+        // The career reads a league's count, the world its divisions: one number for both.
+        let count = record.divisions_count.byte();
+        let listed = record.divisions.len();
+        let divisions = if usize::from(count) == listed {
+            Some(())
+        } else {
+            resolver.problems.push(
+                Location::field(&path, &field.then("divisions_count")),
+                Problem::DivisionsCount { count, listed },
+            );
+            None
+        };
         kind?;
         new_country?;
+        divisions?;
         Some(League {
             record: record.clone(),
             names: names?,

@@ -14,8 +14,11 @@ use thiserror::Error;
 use super::slots::{COPA_INDEX, Entry, FIRST_CUP, placed_of, table};
 use crate::euro_slot::BuiltContest;
 use crate::from_record::{Held, RecordPlay};
+use crate::national_season::{NationalSeasonError, NationalWorld, restore_pick_list};
 use crate::play_offs::slot4_link;
 use crate::retired_rows::{HeldNames, SlotNames};
+#[cfg(doc)]
+use crate::save::SavedPicks;
 use crate::season_end::{InPlay, Quaternary};
 use crate::slots::{CareerSlot, SlotError};
 use crate::state::{CareerState, NONE};
@@ -27,6 +30,7 @@ use openswos_competition::slot::SlotBuffer;
 use openswos_competition::slot_cups::{LeagueCupHolder, PlayOffsHolder, SlotHolders};
 use openswos_competition::tournament::TournamentState;
 use openswos_competitions_json_resource::CompetitionType;
+use openswos_rng::Rng;
 use openswos_world::{CompetitionRef, World};
 
 /// The European cups' slot's indices (`_euroCupSlotIndex`): the European cups' (0 to 2), the
@@ -149,6 +153,9 @@ pub enum LoadError {
     /// A world's component.
     #[error(transparent)]
     World(Box<WorldLoadError>),
+    /// A national coach's pick list restored.
+    #[error(transparent)]
+    Picks(#[from] NationalSeasonError),
 }
 
 impl From<WorldLoadError> for LoadError {
@@ -161,8 +168,8 @@ impl From<WorldLoadError> for LoadError {
 /// competition under way and the tournament's state; a league with a result its qualifiers again
 /// ([`restore_qualifiers`]), the slot stored back; the competitions in play ([`in_play`]). The
 /// club's country is `country` when the career has no club (the save's `primary_country_code`).
-/// A national coach's save that keeps no pick list has it restored first
-/// ([`restore_pick_list`](crate::national_season::restore_pick_list), as
+/// A national coach's save that keeps no pick list ([`SavedPicks::Lost`]) has it restored
+/// before ([`restore_pick_list`] on `lost`'s national world and first generator, as
 /// `Rebuild_CompetitionSlotPointers` restores it).
 ///
 /// # Errors
@@ -174,12 +181,18 @@ pub fn after_load<F: TeamFiles, S: Fn(u8) -> Option<u8>>(
     (world, country): (&World, u8),
     play: &RecordPlay<'_, F, S>,
     components: &mut dyn LoadComponents,
+    lost: Option<(&NationalWorld<'_>, &mut Rng)>,
 ) -> Result<Loaded, LoadError> {
     let mut primary = CareerSlot::Primary.buffer(state)?;
     primary.load(competition, tournament);
     if restore_qualifiers(state, (competition, tournament), play)? {
         primary.store(competition, tournament);
         CareerSlot::Primary.store(state, &primary);
+    }
+    if let Some((national, rng)) = lost
+        && state.scalars.is_national_selector != 0
+    {
+        restore_pick_list(state, national, rng)?;
     }
     in_play(state, (world, country), components)
 }
@@ -486,6 +499,7 @@ mod tests {
     use openswos_save_json_resource::SaveString;
 
     use super::*;
+    use crate::national_season::{DrawnContest, Friendlies, GROUPS, Groups, WorldCupQualifying};
     use crate::roster::tests::career;
     use crate::season_start::tests::with_play;
     use crate::state::CupPick;
@@ -697,6 +711,66 @@ mod tests {
             Err(LoadError::Record),
             "a mark read as a competition"
         );
+    }
+
+    #[test]
+    fn a_national_coach_s_lost_pick_list_is_restored_before_his_competitions() {
+        // A national world of no region: a restore halts there (upstream's `NO_REGION`).
+        let none = DrawnContest { index: 0, teams: 0 };
+        let national = NationalWorld {
+            national: &[],
+            regions: &[],
+            world_cup: WorldCupQualifying {
+                file: 0,
+                groups: Groups {
+                    contests: [0; GROUPS],
+                    size: 0,
+                    last: 0,
+                },
+                regions: &[],
+            },
+            friendlies: Friendlies {
+                friendly: none,
+                invitation: none,
+                tour: none,
+                tours: &[],
+            },
+            cycles: None,
+        };
+        let world = world();
+        let loaded = |national_coach: bool, lost: bool| {
+            let mut state = career_of(ENGLISH_CLUB, false);
+            CareerSlot::Primary.store(&mut state, &SlotBuffer::from_image(&[0; SLOT_LEN]));
+            state.scalars.is_national_selector = u16::from(national_coach);
+            state.contests.pick_list[0] =
+                CupPick::Contest(u8::try_from(FRIENDLY).expect("a contest"));
+            let mut competition = RunningCompetition::from_image(&[0; IMAGE_LEN]);
+            let mut tournament = TournamentState::from_image(&[0; STATE_LEN]);
+            let mut rng = Rng::default();
+            let outcome = with_play(|play| {
+                after_load(
+                    &mut state,
+                    (&mut competition, &mut tournament),
+                    (&world, 0),
+                    &*play.play,
+                    &mut NoLoadComponents,
+                    lost.then_some((&national, &mut rng)),
+                )
+            });
+            assert_eq!(rng, Rng::default(), "a halt leaves the generator");
+            outcome
+        };
+        let restored = |outcome: &Result<Loaded, LoadError>| {
+            matches!(outcome, Err(LoadError::Picks(NationalSeasonError::Halt(_))))
+        };
+        assert!(
+            restored(&loaded(true, true)),
+            "a national coach's lost list"
+        );
+        for (national_coach, lost) in [(true, false), (false, true), (false, false)] {
+            let outcome = loaded(national_coach, lost);
+            assert!(outcome.is_ok(), "{national_coach} {lost}: {outcome:?}");
+        }
     }
 
     #[test]

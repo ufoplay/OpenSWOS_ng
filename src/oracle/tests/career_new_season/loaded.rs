@@ -126,6 +126,7 @@ fn a_loaded_career_s_slots_are_upstream_s() {
                     (&WORLD, ENGLAND),
                     &*ours.play,
                     &mut NoLoadComponents,
+                    None,
                 )
                 .map_err(|error| error.to_string())?;
                 Ok::<_, String>((begun, loaded))
@@ -214,6 +215,7 @@ fn a_loaded_league_s_qualifiers_are_upstream_s() {
                     (&WORLD, ENGLAND),
                     &*ours.play,
                     &mut NoLoadComponents,
+                    None,
                 )
             },
         );

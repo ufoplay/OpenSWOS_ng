@@ -16,6 +16,7 @@ use thiserror::Error;
 use super::menus::{show_cup, show_table};
 use super::{DivisionPlayoff, division_playoff};
 use crate::auto_advance::{Running, Show};
+use crate::calendar::CalendarError;
 use crate::european_entries::{Entrants, EntrantsError};
 use crate::from_record::{
     CareerLoads, FromRecord, FromRecordError, Held, RecordPlay, RecordStart, advance_from_record,
@@ -365,6 +366,9 @@ pub enum SeasonEndError {
     /// A knockout's next round.
     #[error(transparent)]
     Knockout(#[from] CupPlayError),
+    /// A knockout's next round in the calendar.
+    #[error(transparent)]
+    Calendar(#[from] CalendarError),
     /// The manager's record of the season.
     #[error(transparent)]
     SeasonRecord(#[from] SeasonRecordError),

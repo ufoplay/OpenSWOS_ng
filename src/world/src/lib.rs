@@ -3106,6 +3106,23 @@ mod tests {
     }
 
     #[test]
+    fn a_league_counting_other_divisions_than_it_lists_is_reported() {
+        // The first league, Albania's, counts two divisions and lists one.
+        let package = package_with(&[(
+            "leagues.json",
+            r#""divisions_count": 1"#,
+            r#""divisions_count": 2"#,
+        )]);
+        assert_eq!(
+            problems(&package),
+            [
+                "competitions/leagues.json: leagues[0] (_albanianLeague).divisions_count: 2 \
+             divisions counted, 1 listed"
+            ]
+        );
+    }
+
+    #[test]
     fn a_table_slot_listed_twice_is_reported() {
         let package = package_with(&[(
             "country_competitions.json",

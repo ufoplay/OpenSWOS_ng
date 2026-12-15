@@ -2,7 +2,7 @@
 //! as upstream's engine reads them (src/world_conti.c, its tables' sizes `CT_NCUP`, `CT_NRD`,
 //! `CT_NA`, `CT_NE`): no more cups, rounds or associations than it keeps, a group stage of no
 //! more groups, clubs a group or places than its tables hold and none of no group or no clubs,
-//! no route to a round past a cup's table, no access place of an association past the table or
+//! no route to a cup or a round past the tables, no access place of an association past the table or
 //! of no cup, no holder's place of no cup's holder, into no cup's round, no forced place of no
 //! cup or past its table.
 
@@ -133,7 +133,8 @@ pub(crate) fn templates(
 }
 
 /// What of round `round` of cup `cup` is past the engine's tables: its groups or their clubs,
-/// its places, a route's round.
+/// its places, a route's cup or round (upstream's route byte, `cup << 4 | round`, holds no cup
+/// past its table).
 fn round_limit(cup: usize, round: usize, spec: &ContinentalRound) -> Option<ContinentalLimit> {
     let groups = usize::from(spec.groups);
     let size = usize::from(spec.group_size);
@@ -146,10 +147,10 @@ fn round_limit(cup: usize, round: usize, spec: &ContinentalRound) -> Option<Cont
         .chain(spec.places);
     let past = routes
         .filter_map(|route| match route {
-            Route::Round { round, .. } => Some(round),
+            Route::Round { cup, round } => Some((cup, round)),
             Route::Out | Route::Champion => None,
         })
-        .any(|round| usize::from(round) >= ROUNDS);
+        .any(|(cup, round)| usize::from(cup) >= CUPS || usize::from(round) >= ROUNDS);
     past.then_some(ContinentalLimit::Route(cup, round))
 }
 
@@ -279,6 +280,16 @@ mod tests {
         let mut route = cups();
         route.cups[0].rounds[0].places[2] = Route::Round { cup: 0, round: 8 };
         assert_eq!(problems_of(&route), limit(ContinentalLimit::Route(0, 0)));
+        route = cups();
+        route.cups[0].rounds[0].winners = Route::Round {
+            cup: u8::try_from(CUPS).expect("16 cups"),
+            round: 0,
+        };
+        assert_eq!(
+            problems_of(&route),
+            limit(ContinentalLimit::Route(0, 0)),
+            "a route to a cup past the table"
+        );
         let mut access = cups();
         access.access[0].cup = 1;
         assert_eq!(problems_of(&access), limit(ContinentalLimit::Access(0)));

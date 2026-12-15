@@ -269,9 +269,11 @@ pub struct CareerSave {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exact_continuation: Option<ExactContinuation>,
     /// A national coach's season's competitions, as career contests' indices (-1 / -2 the
-    /// table's ends, -3 none, -4 unknown): only for a national coach.
+    /// table's ends, -3 none, -4 unknown): only for a national coach. Upstream writes
+    /// [`CUP_PICK_LIST_LEN`] and its loader reads that many, the rest of a longer list left; a
+    /// shorter one is read as none, so it is kept as written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cup_pick_list: Option<[i32; CUP_PICK_LIST_LEN]>,
+    pub cup_pick_list: Option<Vec<i32>>,
     /// The qualifying rounds: while the coefficients' world plays them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uefa_qualifying: Option<UefaQualifying>,
@@ -586,7 +588,7 @@ mod tests {
             goalkeeper_injuries: 0,
             gk_seed: -2,
         });
-        save.cup_pick_list = Some([-1, -2, -3, 4, 47]);
+        save.cup_pick_list = Some(vec![-1, -2, -3, 4, 47]);
         save.split_head_to_head = Some(vec![0, 3, 1, 0]);
         let bytes = CareerSaveFormat::export(&save).expect("writes");
         let lines = lines(&bytes);

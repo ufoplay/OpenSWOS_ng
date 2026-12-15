@@ -537,14 +537,8 @@ impl PlayoffState {
             self.waiting(spec, i32::from(spec_round))
                 .unwrap_or_default()
         };
-        let mut places = u32::try_from(left)
-            .ok()
-            .and_then(|left| 1i32.checked_shl(left))
-            .unwrap_or(1);
         let needed = i32::from(self.ties) + i32::try_from(byes.len()).expect("16 byes");
-        while places < needed && places < GRID_TIES {
-            places <<= 1;
-        }
+        let places = grid_places(left, needed);
         *pairs = places;
         self.write_grid(competition, places, &byes);
     }
@@ -987,6 +981,23 @@ impl PlayoffState {
         }
         labels
     }
+}
+
+/// The places of a round's grid with `left` rounds after it and `needed` ties and byes
+/// (`k_lay_out`'s `pairs`): the halving bracket's, `1 << left` (1 for no round after it), doubled
+/// while short of `needed`, up to the grid's widest ([`GRID_TIES`]).
+fn grid_places(left: i32, needed: i32) -> i32 {
+    // Upstream's `1 << left` is undefined from 31 rounds left (a corrupt image's): ours saturates
+    // there, where a shift into the sign bit would double on to 0, and stay there for ever.
+    let mut places = u32::try_from(left).map_or(1, |left| {
+        1i32.checked_shl(left)
+            .filter(|&places| places > 0)
+            .unwrap_or(i32::MAX)
+    });
+    while places < needed && places < GRID_TIES {
+        places <<= 1;
+    }
+    places
 }
 
 #[cfg(test)]
@@ -1765,6 +1776,22 @@ pub(super) mod tests {
     /// A best of three (1 v 2), its winner then at 0's.
     pub(in crate::world_playoff) fn series() -> Vec<u8> {
         spec(3, &[(&[1, 2], 3, 1, 0, 0, 0), (&[0, 0x80], 1, 1, 0, 0, 0)])
+    }
+
+    #[test]
+    fn a_grid_is_the_halving_bracket_s_widened_to_its_ties_and_saturates() {
+        assert_eq!(grid_places(2, 3), 4, "the bracket's");
+        assert_eq!(grid_places(1, 3), 4, "widened to the ties");
+        assert_eq!(
+            grid_places(0, GRID_TIES + 1),
+            GRID_TIES,
+            "up to the grid's widest"
+        );
+        assert_eq!(grid_places(-1, 1), 1, "no round after it");
+        assert_eq!(grid_places(30, 1), 1 << 30);
+        for left in [31, 32, i32::MAX] {
+            assert_eq!(grid_places(left, GRID_TIES), i32::MAX, "{left} rounds left");
+        }
     }
 
     #[test]

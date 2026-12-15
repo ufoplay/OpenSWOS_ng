@@ -25,7 +25,7 @@ use crate::slots::CareerSlot;
 use crate::state::CareerState;
 use crate::state_hooks::{CareerCupHooks, CareerPhaseHost, StateHooks, StateHost, with_split};
 use crate::wages::ClubWages;
-use openswos_competition::cup::{cup_fixture, next_round};
+use openswos_competition::cup::{CupPlayError, cup_fixture, next_round};
 use openswos_competition::league::split::{Split, day_left};
 use openswos_competition::league::{Components, LeagueRules, fixture};
 use openswos_competition::league_phase::CLUBS as PHASE_CLUBS;
@@ -371,26 +371,13 @@ impl<R: CareerLoads> Day<'_, '_, R> {
         self.next_round(state, (competition, tournament))
     }
 
-    /// The cup's next round arranged in a career (`DIY_UpdateCompetitionProgress`): nothing once
-    /// it is finished; [`next_round`], then, the career not loaded, its round to come in the
-    /// calendar ([`record_bracket`]).
+    /// The cup's next round arranged in a career ([`update_progress`]).
     pub(super) fn next_round(
         &mut self,
         state: &mut CareerState,
-        (competition, tournament): (&mut RunningCompetition, &TournamentState),
+        playing: (&mut RunningCompetition, &TournamentState),
     ) -> Result<(), MatchDayError> {
-        if competition.competition_finished() != 0 {
-            return Ok(());
-        }
-        let copy_id = tournament.comp_id();
-        next_round(
-            competition,
-            &mut StateHooks::new(&mut *self.play.hooks, state, copy_id),
-        )?;
-        if state.scalars.career_loaded_flag == 0 {
-            record_bracket(state, competition, tournament)?;
-        }
-        Ok(())
+        update_progress(state, playing, &mut *self.play.hooks)
     }
 
     /// A tournament's stage after the club's match
@@ -665,6 +652,33 @@ pub fn play_after_match<R: CareerLoads>(
     } else {
         AfterMatch::Played
     })
+}
+
+/// A cup's next round arranged in a career (`DIY_UpdateCompetitionProgress`, a career's game):
+/// nothing once it is finished; [`next_round`] (`hooks` the world's knockout components), then,
+/// the career not loaded, its round to come in the calendar ([`record_bracket`], its
+/// `final_check`).
+///
+/// # Errors
+///
+/// The round's ([`CupPlayError`]) or the calendar's ([`CalendarError`]).
+pub(crate) fn update_progress<E>(
+    state: &mut CareerState,
+    (competition, tournament): (&mut RunningCompetition, &TournamentState),
+    hooks: &mut dyn CareerCupHooks,
+) -> Result<(), E>
+where
+    E: From<CupPlayError> + From<CalendarError>,
+{
+    if competition.competition_finished() != 0 {
+        return Ok(());
+    }
+    let copy_id = tournament.comp_id();
+    next_round(competition, &mut StateHooks::new(hooks, state, copy_id))?;
+    if state.scalars.career_loaded_flag == 0 {
+        record_bracket(state, competition, tournament)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
