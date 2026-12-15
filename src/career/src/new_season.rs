@@ -46,7 +46,7 @@ use super::season_money::budget::budget_ranks;
 use super::season_money::new_season::{EuropeanTerm, new_season_finances};
 use super::season_money::{InPlay as MoneyInPlay, SeasonMoneyError, season_finances};
 use super::season_review::update_nationality_call;
-use super::season_scratch::Scratch;
+use super::season_scratch::{Scratch, ScratchError};
 use super::season_start::{SeasonStartError, StartPlay};
 use super::slot_cups::write_slot_cup;
 use super::slots::SlotError;
@@ -307,6 +307,9 @@ pub enum NewSeasonError {
     /// The club's state.
     #[error(transparent)]
     State(#[from] CareerStateError),
+    /// The divisions' moves.
+    #[error(transparent)]
+    Scratch(#[from] ScratchError),
     /// A slot.
     #[error(transparent)]
     Slot(#[from] SlotError),
@@ -349,7 +352,8 @@ impl From<WorldStartError> for NewSeasonError {
 }
 
 /// The career's new season (`InitializeNewSeason`), in upstream's order: the season's resets
-/// (`reset_season`); the divisions' moves `scratch` kept, a world's leagues with groups first;
+/// (`reset_season`); the divisions' moves `scratch` kept, a world's leagues with groups first,
+/// the transfer market's teams moved alike;
 /// the board's confidence's season cleared; the season's row begun (`begin_row`); the club's
 /// division (`club_division`); the markets' season; the season's flags; a national coach's
 /// season (`national_season`); the national team that may call the manager; the slots'
@@ -387,6 +391,7 @@ where
     let params = world.params;
     reset_season(state, params)?;
     components.league_groups(state, scratch)?;
+    scratch.move_pooled(state)?;
     scratch.save(state);
     clear_board(state);
     begin_row(state)?;

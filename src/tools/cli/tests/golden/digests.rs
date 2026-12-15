@@ -2,7 +2,8 @@
 //! SHA-256 of each season's end's, its coefficients' block left out while untouched
 //! ([`digest`]). Upstream's own recorded hashes (tests/career_golden.txt) are of runs whose clock
 //! ticks a menu frame, which no port reproduces: these are of runs with the clock pinned
-//! (`assets/UPSTREAM_SAVES/pins.patch`).
+//! (`assets/UPSTREAM_SAVES/pins.patch`), the program's C corrected as the oracle's
+//! (docs/PLAN.md §5.5).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

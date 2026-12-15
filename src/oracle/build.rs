@@ -120,7 +120,7 @@ struct Unit {
     /// and size ([`statics_file`]).
     #[serde(default)]
     statics: Vec<String>,
-    /// The original's bugs corrected in it, those our port fixes with no switch
+    /// What is corrected in it, as our port fixes it with no switch
     /// (docs/PLAN.md §5.5): the unit is compiled from a copy of its file with them made
     /// ([`corrected_file`]).
     #[serde(default)]

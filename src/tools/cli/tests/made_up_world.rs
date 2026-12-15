@@ -246,9 +246,9 @@ const CLUB: u16 = 0x0800;
 /// The seasons played straight on.
 const SEASONS: usize = 3;
 
-/// An English club whose manager does well enough to be offered a national team's job, and the
-/// seasons that takes with one more.
-const COACH_CLUB: u16 = 0x0801;
+/// An English club whose manager is offered a national team's job and still has it at the end
+/// of every season after, and the seasons played with him.
+const COACH_CLUB: u16 = 0x0807;
 
 /// See [`COACH_CLUB`].
 const COACH_SEASONS: usize = 6;
@@ -286,6 +286,10 @@ fn saved_or_not(game: &Game, options: &CareerOptions, before: usize) -> Career {
         ..options.clone()
     };
     let mut first = play(game, &first).expect("the first seasons played");
+    // The golden coach's offer (`national_job`) is the test's, in no save: one not made yet, or
+    // whose job he has left, is made anew after a load.
+    let job = |career: &Career| career.state.scalars.is_national_selector;
+    assert_eq!(job(&first), job(&straight), "the job at the save and after");
     let folder = tempfile::tempdir().expect("a folder");
     let path = folder.path().join("CAREER.json");
     write_save(&mut first, game, &path).expect("the save written");

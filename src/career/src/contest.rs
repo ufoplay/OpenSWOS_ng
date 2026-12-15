@@ -26,41 +26,41 @@ const PLAYER_MASK: u16 = 0xF;
 /// The steps past the club's dearest a pick may be priced (`addq.w #3`, in a byte).
 pub(crate) const DEARER: u8 = 3;
 
-/// The draws a pick makes at most before it is refused: with the checks ended ([`Checks`]),
-/// no player is left to pick (upstream's never end).
+/// The draws a pick makes at most before it is refused: no player is left to pick (the
+/// original's never end).
 pub(crate) const MOST_DRAWS: u32 = 1 << 20;
 
-/// The unchecked draw a pick's checks end at: its second, 65,536 draws after its first.
-const LAST_UNCHECKED: u32 = 2;
-
-/// The checks of a pick's draws: each draw's within the club's price range but the one its
-/// draws left reach 0 at; they count down from 65,535 past it, checked again, until they reach
-/// 0 once more.
+/// The checks of a pick's draws: within the club's price range while its attempts last, then
+/// none until a player is picked. Only a player refused for what he is worth (or a trialist)
+/// takes an attempt; one of a club that cannot be picked from, or in the list already, is drawn
+/// again without one.
 ///
-/// The original checks for ever. Its second generator comes back to where it was after 65,536
-/// draws, so an unchecked draw that finds no player can be the same each time: with no player
-/// in the range either (a club whose players are worth nothing), the pick never ended. Corrected
-/// alike in the oracle's copy of the C.
+/// Not upstream's: there each draw takes an attempt, so the attempts left count down past 0 from
+/// 65,535, checked again; its second generator comes back to where it was after 65,536 draws, so
+/// with no player in the range the pick never ended. Corrected alike in the oracle's copy of
+/// the C.
 pub(crate) struct Checks {
-    /// The draws left before an unchecked one.
+    /// The attempts left before the unchecked draws.
     left: u16,
-    /// The unchecked draws made.
-    unchecked: u32,
 }
 
 impl Checks {
-    /// The checks of a pick of `left` draws.
-    pub(crate) fn new(left: u16) -> Self {
-        Self { left, unchecked: 0 }
+    /// The checks of a pick of `attempts`, the last unchecked. Faithful to the original: of none,
+    /// a word's 65,535 are checked.
+    pub(crate) fn new(attempts: u16) -> Self {
+        Self {
+            left: attempts.wrapping_sub(1),
+        }
     }
 
-    /// Whether the next draw is checked.
-    pub(crate) fn next(&mut self) -> bool {
-        self.left = self.left.wrapping_sub(1);
-        if self.left == 0 {
-            self.unchecked += 1;
-        }
-        self.left != 0 && self.unchecked < LAST_UNCHECKED
+    /// Whether the draw is checked.
+    pub(crate) fn checked(&self) -> bool {
+        self.left != 0
+    }
+
+    /// A checked draw's player refused: an attempt is taken.
+    pub(crate) fn refused(&mut self) {
+        self.left -= 1;
     }
 }
 
@@ -76,7 +76,7 @@ pub enum PickError {
     /// A team drawn past the selected teams held (upstream reads past them).
     #[error("team {0} past the selected teams held")]
     Team(usize),
-    /// No selected team has a player to pick (upstream draws for ever).
+    /// No selected team has a player to pick (the original draws for ever).
     #[error("no player to pick")]
     NoPick,
     /// The contest's list.
@@ -116,14 +116,13 @@ pub(crate) fn price_range(state: &CareerState) -> Result<(u8, u8), PickError> {
 }
 
 /// A selected team's player into the career contest (`AddCareerTeamPlayer`): the club's price
-/// range (its dearest three steps more, in a byte); a draw without the range's check, or (an
-/// even first draw) half the selected teams' draws, the last without it; each draw a selected
-/// team of the club's file country, not the club, and one of its 16 (or a world club's own
-/// player past them), within the range and not a trialist while the checks last, not in the
-/// contest already.
+/// range (its dearest three steps more, in a byte); no attempt with the range's check, or (an
+/// odd first draw) half the selected teams' but one ([`Checks`]); each draw a selected team of
+/// the club's file country, not the club, and one of its 16 (or a world club's own player past
+/// them), within the range and not a trialist while the checks last, not in the contest already.
 ///
-/// Faithful to the original: past the unchecked draw the draws left count down from 65,535,
-/// checked again (until the next: [`Checks`]).
+/// Not upstream's: its even first draw is the checked one. Corrected alike in the oracle's copy
+/// of the C.
 ///
 /// # Errors
 ///
@@ -140,9 +139,8 @@ pub fn pick_contest_player<W: WorldSquad>(
     let [country, _] = club.to_be_bytes();
     let home = numbering.file_country(TeamFileNumber(country));
     let teams = state.scalars.num_selected_teams_inner;
-    let mut checks = Checks::new(if rng.rand2() & 1 == 0 { teams >> 1 } else { 1 });
+    let mut checks = Checks::new(if rng.rand2() & 1 == 0 { 1 } else { teams >> 1 });
     for _ in 0..MOST_DRAWS {
-        let checked = checks.next();
         let at = usize::try_from(scaled(rng.rand2(), u32::from(teams))).expect("a word");
         let record = state.teams.selected.get(at).ok_or(PickError::Team(at))?;
         if numbering.file_country(TeamFileNumber(record[0])) != home {
@@ -153,7 +151,7 @@ pub fn pick_contest_player<W: WorldSquad>(
             continue;
         }
         let pick = world.market_pick(state, team, rng.rand2() & PLAYER_MASK, rng);
-        if checked {
+        if checks.checked() {
             let player = if usize::from(pick) < PLAYERS {
                 let drawn = MatchTeam::selected(record);
                 let slot = usize::from(pick);
@@ -164,11 +162,12 @@ pub fn pick_contest_player<W: WorldSquad>(
             } else {
                 world.extra_player(state, team, pick)
             };
-            let Some(player) = player else {
-                continue;
-            };
-            let priced = (lowest..=highest).contains(&player.price);
-            if !priced || player.position_and_face & PlayerFlags::TRIALIST.bits() != 0 {
+            let taken = player.is_some_and(|player| {
+                (lowest..=highest).contains(&player.price)
+                    && player.position_and_face & PlayerFlags::TRIALIST.bits() == 0
+            });
+            if !taken {
+                checks.refused();
                 continue;
             }
         }
@@ -264,10 +263,10 @@ mod tests {
 
     #[test]
     fn a_player_of_another_club_of_the_country_is_picked() {
-        // An odd draw: one unchecked draw (a team's player priced past the range taken).
+        // An even draw: no check (a team's player priced past the range taken).
         let mut state = with_teams(vec![team(COUNTRY, 2, 40)]);
-        picked(&mut state, 1).expect("picked");
-        assert_eq!(contest(&state), [(u16::from_be_bytes([COUNTRY, 2]), 1)]);
+        picked(&mut state, 2).expect("picked");
+        assert_eq!(contest(&state), [(u16::from_be_bytes([COUNTRY, 2]), 2)]);
     }
 
     #[test]
@@ -293,37 +292,69 @@ mod tests {
         assert_eq!(contest(&state).len(), 1);
     }
 
-    #[test]
-    fn a_checked_draw_leaves_trialists_and_the_last_is_unchecked() {
-        // An even draw (0), two teams: one draw, unchecked.
-        let mut state = with_teams(vec![team(COUNTRY, 2, 5), team(COUNTRY, 3, 5)]);
-        picked(&mut state, 0).expect("picked");
-        assert_eq!(contest(&state), [(u16::from_be_bytes([COUNTRY, 2]), 0)]);
-        // Four teams: a checked draw (the trialist left), then the unchecked one takes him.
-        let mut trialist = with_teams(vec![team(COUNTRY, 2, 5); 4]);
-        let mut drawn = MatchTeam::selected(&trialist.teams.selected[0]);
-        drawn.set_position_and_face(0, PlayerFlags::TRIALIST.bits());
-        trialist.teams.selected[0] = drawn.image().try_into().expect("a record");
-        picked(&mut trialist, 0).expect("picked");
-        assert_eq!(contest(&trialist), [(u16::from_be_bytes([COUNTRY, 2]), 0)]);
+    /// A selected team's record of trialists alone: no checked draw takes one.
+    fn trialists() -> [u8; RECORD_LEN] {
+        let mut record = MatchTeam::selected(&team(COUNTRY, 2, 5));
+        for slot in 0..PLAYERS {
+            record.set_position_and_face(slot, PlayerFlags::TRIALIST.bits());
+        }
+        record.image().try_into().expect("a record")
     }
 
     #[test]
-    fn the_checks_end_at_the_second_unchecked_draw() {
+    fn the_attempts_are_the_trialists_refused_and_no_other_draw() {
+        // Eight selected teams, the first `others` trialists', the rest the club's own record.
+        for others in [8, 2, 1] {
+            for seed in 1..=u8::MAX {
+                let own = team(COUNTRY, 1, 5);
+                let selected = (0..8)
+                    .map(|at| if at < others { trialists() } else { own })
+                    .collect();
+                let mut state = with_teams(selected);
+                let mut rng = seeded(seed);
+                let mut expected = rng.clone();
+                let params = CareerParams::default();
+                pick_contest_player(
+                    &mut state,
+                    (&params, &numbering(false)),
+                    &mut NoWorldSquad,
+                    &mut rng,
+                )
+                .expect("picked");
+                // An odd first draw: half the teams' attempts, three checked; an even one: one.
+                let mut attempts = if expected.rand2() & 1 == 0 { 1 } else { 4 };
+                while attempts > 0 {
+                    if scaled(expected.rand2(), 8) < others {
+                        expected.rand2();
+                        attempts -= 1;
+                    }
+                }
+                assert_eq!(rng, expected, "{others} clubs, seed {seed}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_checks_end_with_the_attempts_for_good() {
         let mut checks = Checks::new(3);
-        let first = (1..)
-            .find(|_| !checks.next())
-            .expect("the first unchecked draw");
-        assert_eq!(first, 3);
-        let period = usize::from(u16::MAX);
-        assert!((0..period).all(|_| checks.next()), "checked again");
-        assert!((0..2 * period).all(|_| !checks.next()), "checked no more");
+        for _ in 0..2 {
+            assert!(checks.checked());
+            checks.refused();
+        }
+        assert!(!checks.checked());
+        assert!(!Checks::new(1).checked());
+        // Half of one team: a word's attempts.
+        let mut none = Checks::new(0);
+        for _ in 0..u16::MAX {
+            assert!(none.checked());
+            none.refused();
+        }
+        assert!(!none.checked());
     }
 
     #[test]
-    fn a_player_out_of_the_range_is_picked_when_the_unchecked_draw_finds_none() {
-        // The club's players worth nothing, another's 40 each: all of them picked in turn, the
-        // unchecked draws' ones in the contest already in the end.
+    fn a_player_out_of_the_range_is_picked_once_the_attempts_are_used_up() {
+        // The club's players worth nothing, another's 40 each: all of them picked in turn.
         let mut state = with_teams(vec![team(COUNTRY, 2, 40)]);
         state.scalars.current_match_players[..].fill(0);
         let params = CareerParams::default();

@@ -86,6 +86,38 @@ impl Scratch {
         table[..self.moves.len()].copy_from_slice(&self.moves);
     }
 
+    /// The transfer market's teams moved to the divisions the scratch gives them, each by its
+    /// global number's move past the career's table's (a byte's, wrapping): before the scratch
+    /// is saved.
+    ///
+    /// Not the original's, nor upstream's: the season's end pools its teams with the ended
+    /// season's divisions, and the season after selects its teams from the pool first, so a
+    /// club gone up or down played on under its old division; a job offer looked for it in a
+    /// league it had left, and the game halted. Corrected alike in the oracle's copy of the C
+    /// (src/career_init.c `InitializeNewSeason`).
+    ///
+    /// # Errors
+    ///
+    /// [`ScratchError::PastScratch`] for a global number past the scratch; the state is left.
+    pub(crate) fn move_pooled(&self, state: &mut CareerState) -> Result<(), ScratchError> {
+        let before = Self::load(state);
+        let counted = usize::from(state.scalars.tmd_team_count);
+        let mut pooled = state.teams.tmd.clone();
+        for record in pooled.iter_mut().take(counted) {
+            let mut team = MatchTeam::selected(record);
+            let global = team.global_number().cast_unsigned();
+            let at = usize::from(global);
+            let (Some(after), Some(before)) = (self.moves.get(at), before.moves.get(at)) else {
+                return Err(ScratchError::PastScratch(global));
+            };
+            let moved = after.wrapping_sub(*before);
+            team.set_league(team.league().wrapping_add(moved));
+            *record = team.image().try_into().expect("a record");
+        }
+        state.teams.tmd = pooled;
+        Ok(())
+    }
+
     /// The move of the team of global number `global` by `delta` (a byte's, wrapping).
     fn moved(&mut self, global: u16, delta: u8) -> Result<(), ScratchError> {
         let slot = self
@@ -284,6 +316,7 @@ mod tests {
     use openswos_competition::cup::ResultFlags;
     use openswos_competition::running::{IMAGE_LEN, StandingsRow};
     use openswos_competitions_json_resource::CompetitionType;
+    use openswos_sim::RECORD_LEN;
     use openswos_world_rules_resource::SecondFile;
 
     /// The selected team's global number, the club's.
@@ -383,6 +416,42 @@ mod tests {
             (vec![1, 2, 3], 7)
         );
         assert_eq!(Scratch::load(&state), scratch);
+    }
+
+    #[test]
+    fn the_pooled_teams_move_as_the_scratch_past_the_table() {
+        let pooled = |global: i16, league: u8| {
+            let mut team = MatchTeam::selected(&[0; RECORD_LEN]);
+            team.set_global_number(global);
+            team.set_league(league);
+            team.image().try_into().expect("a record")
+        };
+        let mut state = state();
+        // The table: the second team down one before. The scratch: the first up one, the second
+        // down one more, the third as it was.
+        state.scalars.diy_league_season_state_table = vec![0, 1, 1];
+        let mut scratch = Scratch::load(&state);
+        scratch.moves[0] = u8::MAX;
+        scratch.moves[1] = 2;
+        state.teams.tmd = vec![pooled(0, 1), pooled(1, 1), pooled(2, 1), pooled(0, 1)].into();
+        state.scalars.tmd_team_count = 3;
+        scratch.move_pooled(&mut state).expect("moved");
+        let leagues: Vec<u8> = state
+            .teams
+            .tmd
+            .iter()
+            .map(|record| MatchTeam::selected(record).league())
+            .collect();
+        assert_eq!(leagues, [0, 2, 1, 1], "the fourth not counted");
+        let past = i16::try_from(GLOBAL_TEAM_NUMBERS).expect("small");
+        state.teams.tmd = vec![pooled(0, 1), pooled(past, 1)].into();
+        state.scalars.tmd_team_count = 2;
+        let before = state.clone();
+        assert_eq!(
+            scratch.move_pooled(&mut state),
+            Err(ScratchError::PastScratch(past.cast_unsigned()))
+        );
+        assert_eq!(state, before);
     }
 
     #[test]

@@ -34,11 +34,11 @@ pub(crate) const MARKET_ORDINAL_AT: usize = 2;
 /// See [`MARKET_ORDINAL_AT`].
 pub(crate) const MARKET_PLAYER_AT: usize = 4;
 
-/// The checked draws a pick makes (`0xB4`) unless its first draw is a quarter's (`& 3` none: one
-/// unchecked).
-const CHECKED_DRAWS: u16 = 0xB4;
+/// A pick's attempts (`0xB4`), the last unchecked, when its first draw is a quarter's (`& 3`
+/// none), else the one unchecked.
+const ATTEMPTS: u16 = 0xB4;
 
-/// See [`CHECKED_DRAWS`].
+/// See [`ATTEMPTS`].
 const QUARTER_MASK: u16 = 3;
 
 /// A word's draw's shift (`mulu #900; lsr.l #16`).
@@ -59,7 +59,7 @@ pub enum ForeignError {
     /// The foreign pool's players counted past its records (`_numForeignMarketPlayers2`).
     #[error("{0} foreign pool players past its records")]
     ForeignPool(u16),
-    /// The transfer pool has no player to pick (upstream draws for ever).
+    /// The transfer pool has no player to pick (the original draws for ever).
     #[error("no player to pick")]
     NoPick,
     /// The club's price range.
@@ -135,13 +135,13 @@ pub fn find_pool_player(state: &CareerState, (team, ordinal): (u16, u8)) -> Opti
 }
 
 /// A transfer pool's player into the foreign market (`AddRandomForeignMarketPlayer`): the
-/// club's price range (its dearest three steps more, in a byte); a draw without the range's
-/// check, or (a first draw not a quarter's) 180 checked ones less one; each draw a pool record by
-/// a word's draw, of another country than the club's (its first byte), within the range while
-/// the checks last, not in the market already.
+/// club's price range (its dearest three steps more, in a byte); no attempt with the range's
+/// check, or (a quarter's first draw) 179 ([`Checks`]); each draw a pool record by a word's draw,
+/// of another country than the club's (its first byte), within the range while the checks last,
+/// not in the market already.
 ///
-/// Faithful to the original: past the unchecked draw the draws left count down from 65,535,
-/// checked again (until the next: [`Checks`]).
+/// Not upstream's: its quarter's first draw is the unchecked one. Corrected alike in the oracle's
+/// copy of the C.
 ///
 /// # Errors
 ///
@@ -159,13 +159,12 @@ pub fn add_foreign_market_player(
         return Err(ForeignError::Pool(pool.len()));
     }
     let records = u32::try_from(POOL_RECORDS).expect("900");
-    let mut checks = Checks::new(if rng.rand2() & QUARTER_MASK != 0 {
-        CHECKED_DRAWS
+    let mut checks = Checks::new(if rng.rand2() & QUARTER_MASK == 0 {
+        ATTEMPTS
     } else {
         1
     });
     for _ in 0..MOST_DRAWS {
-        let checked = checks.next();
         let at = usize::try_from((u32::from(rng.random_word()) * records) >> WORD_SHIFT)
             .expect("a word");
         let record = &state.markets.transfer_pool[at];
@@ -174,7 +173,8 @@ pub fn add_foreign_market_player(
         }
         let player = (record_number(record), record[POOL_ORDINAL_AT]);
         let price = record[POOL_PLAYER_AT + player_at::PRICE];
-        if checked && !(lowest..=highest).contains(&price) {
+        if checks.checked() && !(lowest..=highest).contains(&price) {
+            checks.refused();
             continue;
         }
         if find(state, List::Foreign, player)?.is_some() {
@@ -381,16 +381,31 @@ mod tests {
     }
 
     #[test]
-    fn a_second_player_is_picked_though_none_is_in_the_club_s_range() {
-        // The pool's players priced 5, the club's worth nothing: at most 3 in its range. The
-        // same draws twice: the second pick's unchecked one finds the first's player.
+    fn a_player_out_of_the_range_is_picked_once_the_attempts_are_used_up() {
+        // Every other pool player of the club's country, the rest priced 5, the club's worth
+        // nothing: at most 3 in its range.
         let mut state = state();
         state.scalars.current_match_players[..].fill(0);
         let params = CareerParams::default();
-        load_pool(&mut state, &pool(), Game::Career).expect("loaded");
-        for picked in 1..=2 {
-            add_foreign_market_player(&mut state, &params, &mut seeded(7)).expect("picked");
-            assert_eq!(state.scalars.num_foreign_market_players, picked);
+        let mut players = pool();
+        for record in players.iter_mut().step_by(2) {
+            record[0] = COUNTRY;
+        }
+        load_pool(&mut state, &players, Game::Career).expect("loaded");
+        for seed in 1..=u8::MAX {
+            let mut state = state.clone();
+            let mut rng = seeded(seed);
+            let mut expected = rng.clone();
+            add_foreign_market_player(&mut state, &params, &mut rng).expect("picked");
+            assert_eq!(state.scalars.num_foreign_market_players, 1);
+            // A quarter's first draw: 180 attempts; else one. The club's country's take none.
+            let quarter = expected.rand2() & QUARTER_MASK == 0;
+            let mut attempts = if quarter { ATTEMPTS } else { 1 };
+            while attempts > 0 {
+                let at = (u32::from(expected.random_word()) * 900) >> WORD_SHIFT;
+                attempts -= u16::from(at % 2 == 1);
+            }
+            assert_eq!(rng, expected, "seed {seed}");
         }
     }
 

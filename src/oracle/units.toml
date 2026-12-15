@@ -1,6 +1,5 @@
 # The upstream C the oracle compiles (docs/PLAN.md §7.3): files of the pinned checkout,
-# unchanged but for the corrections a unit lists (the original's bugs our port fixes with no
-# switch, §5.5), built as upstream's SDL build builds them (its Makefile's `CFLAGS` and defaults,
+# unchanged but for the corrections a unit lists (what our port fixes with no switch, §5.5), built as upstream's SDL build builds them (its Makefile's `CFLAGS` and defaults,
 # 64-bit as its `X86_64=1`, macOS and aarch64 builds).
 
 [build]
@@ -406,7 +405,7 @@ to = """
     if (divisions[idx].teams != 3 && !FixtureRounds_Real(divisions[idx].teams)) {
 """
 # The clubs a world's state contest's draw has wait do not play, and the clubs a draw puts in a
-# stage are first in the tournament's order. The original's bracket counts the waiting clubs' tie
+# stage are first in the tournament's order. Upstream's bracket counts the waiting clubs' tie
 # again, and the order's first places hold clubs knocked out: the stage's end writes the drawn over
 # them, one club there twice and another no more, and the season's record halts when that one is the
 # career's.
@@ -544,6 +543,27 @@ functions = ["Career_RandomizeInvitationTournamentCup", "Career_InitTransferMark
 # stub, which leaves it to `after_load`'s own check.
 renamed = ["RebuildPointersAfterLoad"]
 variables = []
+# The transfer market's teams move to their new divisions with the table. The original leaves them
+# in the ended season's, and selects the new season's teams from them first.
+[[unit.corrections]]
+from = """
+    DIY_SaveLeagueScratchToTable();
+
+    _boardConfidenceMod0 = 0;
+"""
+to = """
+    {
+        extern uint8_t _tmdFileBuffer[];
+        TeamFileEx *pool = (TeamFileEx *)_tmdFileBuffer;
+        for (uint16_t i = 0; i < _careerFileBuffer; i++) {
+            uint16_t globalNo = pool[i].team.globalTeamNumber;
+            pool[i].team.league += (uint8_t)(_diyLeagueScratchBuffer[globalNo] - _diyLeagueSeasonStateTable[globalNo]);
+        }
+    }
+    DIY_SaveLeagueScratchToTable();
+
+    _boardConfidenceMod0 = 0;
+"""
 
 # The European cups' entrants at a season's end (M7 #8e): a country's qualified clubs, the title
 # holders' swaps (a world's league phases, knockouts and other confederations' cups their
@@ -600,14 +620,25 @@ functions = [
 variables = []
 # The golden careers' national coach's offer made (`SWOS_TEST_NATIONAL_JOB`'s).
 statics = ["s_testNationalOffered"]
-# The place of an offering club in the manager's league, which nothing reads, is not looked for.
-# The original halts when the club is not in it: its record in the transfer market keeps an
-# earlier season's division.
+# An offering club of the manager's division is compared by its place in his league, as the
+# original compares it: upstream compares the division's index.
+[[unit.corrections]]
+from = """
+            if ((uint16_t)divIdx < minDiv)
+"""
+to = """
+            if (place < minDiv)
+"""
+# One not in his league (pooled in an earlier season, in a save of upstream's) has no place, as a
+# national team's manager's lookup answers: the original halts.
 [[unit.corrections]]
 from = """
             FindTeamInDIY(teamId, (DIYCompetition *)&_primaryCompetitionBuf);
             uint16_t minDiv"""
 to = """
+            _isNationalSelector = 1;
+            uint16_t place = FindTeamInDIY(teamId, (DIYCompetition *)&_primaryCompetitionBuf);
+            _isNationalSelector = 0;
             uint16_t minDiv"""
 
 # The golden careers' autopilot's national call-ups (`national_callups`, static: a national
@@ -2698,72 +2729,83 @@ functions = [
     "Career_BuildForeignMarketPoolFromSelectedTeam",
 ]
 variables = []
-# A pick's checks end at its second unchecked draw. The original checks for ever: its generator
-# comes back to where it was after the 65,536 draws between two unchecked ones, so with no
-# player in the club's price range the pick never ends.
+# A pick as the original makes it, where upstream's differs twice. Only a player refused for his
+# price takes an attempt: upstream's takes one at each draw, so the attempts left count down past
+# 0, checked again, and with no player in the club's price range its pick never ends (its
+# generator comes back to where it was after 65,536 draws).
 [[unit.corrections]]
 from = """
-    uint16_t playerOrd;
-
-    highestPrice += 3;                                      /* addq.w #3,d5 */
-"""
-to = """
-    uint16_t playerOrd;
-    uint32_t unchecked = 0;
-
-    highestPrice += 3;                                      /* addq.w #3,d5 */
-"""
-[[unit.corrections]]
-from = """
-        _homeMarketRandomPickRetries++;
-    }
 
     /* Pick a random team from selected teams */
 """
 to = """
-        _homeMarketRandomPickRetries++;
-        unchecked++;
-    }
 
+next_pick:
     /* Pick a random team from selected teams */
 """
 [[unit.corrections]]
 from = """
-    if (attemptsLeft != 0) {
-        TeamFileEx *teamEx"""
+                                                             * team file's clubs: their country's, include/world.h) */
+        goto retry;
+"""
 to = """
-    if (attemptsLeft != 0 && unchecked < 2) {
-        TeamFileEx *teamEx"""
+                                                             * team file's clubs: their country's, include/world.h) */
+        goto next_pick;
+"""
 [[unit.corrections]]
 from = """
-    uint8_t playerOrd;
+    if (teamNum == _selTeamNumber)                            /* cmp.w (selTeamNumber).l,d1 */
+        goto retry;
+"""
+to = """
+    if (teamNum == _selTeamNumber)                            /* cmp.w (selTeamNumber).l,d1 */
+        goto next_pick;
+"""
+[[unit.corrections]]
+from = """
+    if (IsPlayerInCareerContest(teamNum, playerOrd) >= 0)
+        goto retry; """
+to = """
+    if (IsPlayerInCareerContest(teamNum, playerOrd) >= 0)
+        goto next_pick; """
+[[unit.corrections]]
+from = """
 
-    highestPrice += 3;                                      /* addq.w #3,d5 */
+    /* Pick random pool entry using GetRandomWord for full 16-bit random */
 """
 to = """
-    uint8_t playerOrd;
-    uint32_t unchecked = 0;
 
-    highestPrice += 3;                                      /* addq.w #3,d5 */
+next_pick:
+    /* Pick random pool entry using GetRandomWord for full 16-bit random */
 """
 [[unit.corrections]]
 from = """
-    if (attemptsLeft == 0)                                  /* tst.w d6; bne skip */
-        _foreignMarketRandomPickRetries++;
+    if (*(uint8_t *)&poolEntry->teamId == homeCountry)      /* cmp.b (a0),d3 */
+        goto retry;
 """
 to = """
-    if (attemptsLeft == 0) {                                /* tst.w d6; bne skip */
-        _foreignMarketRandomPickRetries++;
-        unchecked++;
-    }
+    if (*(uint8_t *)&poolEntry->teamId == homeCountry)      /* cmp.b (a0),d3 */
+        goto next_pick;
 """
 [[unit.corrections]]
 from = """
-    if (attemptsLeft != 0) {
-        uint8_t price"""
+    if (FindForeignMarketPlayer(teamId, playerOrd) >= 0)
+        goto retry; """
 to = """
-    if (attemptsLeft != 0 && unchecked < 2) {
-        uint8_t price"""
+    if (FindForeignMarketPlayer(teamId, playerOrd) >= 0)
+        goto next_pick; """
+# And its first draw's chance the other way round: checked one time in two at home, one in four
+# abroad (upstream's: one in two, three in four).
+[[unit.corrections]]
+from = """
+    if ((rand & 1) == 0) { """
+to = """
+    if ((rand & 1) != 0) { """
+[[unit.corrections]]
+from = """
+    if ((rand & 3) != 0) """
+to = """
+    if ((rand & 3) == 0) """
 
 # The save writer's I/O helpers (M7 #10a): its printf and its buffer's allocation; the
 # oracle's own allocator and data path stand in for the rest (renamed `upstream_*`).

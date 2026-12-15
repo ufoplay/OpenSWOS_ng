@@ -3,8 +3,10 @@
 //!
 //! To write those saves, in a copy of the upstream checkout at the pinned commit: apply
 //! `assets/UPSTREAM_SAVES/pins.patch` (the clock no career reproduces pinned: the autopilot's
-//! tick, the manager's default name, the chairman's warning's chance, under `SWOS_PIN_TICK`),
-//! build it, then for each career of tests/career_golden_careers.txt, its saves in a folder of
+//! tick, the manager's default name, the chairman's warning's chance, under `SWOS_PIN_TICK`);
+//! put over its `src/<file>.c` each `<file>_corrected.c` the oracle's build writes in its
+//! `OUT_DIR` (`target/debug/build/openswos_oracle/*/out`, the newest: upstream's file with
+//! `src/oracle/units.toml`'s corrections made, docs/PLAN.md §5.5); build it, then for each career of tests/career_golden_careers.txt, its saves in a folder of
 //! its name:
 //!
 //! ```sh

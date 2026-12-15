@@ -2,8 +2,9 @@
 //! `InitializeNewSeason`: a club of England's top division (a synthetic team file's) at the
 //! start of a season, a new club's or its own still, its league's top division or the second's,
 //! its move of the season's scratch none or down; its slots empty, its calendar none, the
-//! transfer pool loaded, now and then the Cup Winners' Cup's or the UEFA Cup's copy holding it:
-//! the competition, the tournament's state, the career (its slots, its calendar, its season's
+//! transfer pool loaded, two clubs of the second division pooled (the one promoted now and then
+//! among them), now and then the Cup Winners' Cup's or the UEFA Cup's copy holding it: the
+//! competition, the tournament's state, the career (its slots, its calendar, its season's
 //! row, its markets, its money, its trialists), the chairman's message and both generators after
 //! alike.
 #![cfg(not(oracle_unavailable))]
@@ -20,7 +21,7 @@ mod simulated;
 mod squad_names;
 
 use openswos_career_save_resource::SeasonInformation;
-use openswos_common::TeamFileNumber;
+use openswos_common::{TeamFileNumber, TeamId, TeamOrdinal};
 use openswos_core::career::european_entries::TMD_POOL;
 use openswos_core::career::finances::NoWorldMoney;
 use openswos_core::career::match_stats::Game;
@@ -35,11 +36,11 @@ use openswos_core::career::season_scratch::{GLOBAL_TEAM_NUMBERS, Scratch};
 use openswos_core::career::season_start::StartPlay;
 use openswos_core::career::selection::SELECTED_TEAMS;
 use openswos_core::career::slots::CareerSlot;
-use openswos_core::career::state::{Contests, POOL_RECORD_LEN, POOL_RECORDS};
+use openswos_core::career::state::{CareerState, Contests, POOL_RECORD_LEN, POOL_RECORDS};
 use openswos_core::competition::running::RunningCompetition;
 use openswos_core::competition::slot::{SLOT_LEN, SlotBuffer};
 use openswos_core::competition::start::Pitch;
-use openswos_core::sim::RECORD_LEN;
+use openswos_core::sim::{MatchTeam, RECORD_LEN};
 use openswos_oracle::Oracle;
 use openswos_oracle::rng::RandState;
 use openswos_rng::Generator;
@@ -62,6 +63,12 @@ const CASES: usize = 6;
 
 /// The clubs of the top division the cases' clubs are among.
 const CLUBS: usize = 20;
+
+/// The clubs pooled, their division.
+const POOLED: usize = 2;
+
+/// See [`POOLED`].
+const SECOND_DIVISION: u8 = 1;
 
 /// A new club (`_stayingInOldClub` the season's start takes to 0), one staying.
 const NEW_CLUB: u16 = u16::MAX;
@@ -184,6 +191,29 @@ fn scratch_of(index: usize, (club, up): (u16, u16)) -> Vec<u8> {
     scratch
 }
 
+/// The second division's first two clubs (the first [`scratch_of`]'s `up`) in the transfer
+/// market's teams, of the club's players.
+fn pool_clubs(state: &mut CareerState) {
+    let numbering = squad_names::WORLD.team_numbering();
+    let first = ORDINAL_OFFSET + u8::try_from(CLUBS).expect("few");
+    let players = state.club.first_chunk().expect("a record");
+    let club = MatchTeam::selected(players);
+    for (at, ordinal) in (first..).take(POOLED).enumerate() {
+        let mut team = club.clone();
+        let id = TeamId {
+            file: TeamFileNumber(ENGLAND),
+            ordinal: TeamOrdinal(ordinal),
+        };
+        team.set_ordinal(ordinal);
+        team.set_global_number(numbering.global_number(id).cast_signed());
+        team.set_league(SECOND_DIVISION);
+        let mut record: [u8; RECORD_LEN] = team.image().try_into().expect("a record");
+        record[..2].copy_from_slice(&[ENGLAND, ordinal]);
+        state.teams.tmd[at] = record;
+    }
+    state.scalars.tmd_team_count = u16::try_from(POOLED).expect("few");
+}
+
 /// The career of case `index` prepared on ours for the season's start.
 fn prepare(ours: &mut Ours<'_, '_>, index: usize) {
     let showing = u16::try_from(index).expect("a season");
@@ -193,6 +223,7 @@ fn prepare(ours: &mut Ours<'_, '_>, index: usize) {
     ours.state.teams.file = None;
     let club = *ours.state.club;
     ours.state.teams.selected[0].copy_from_slice(&club[..RECORD_LEN]);
+    pool_clubs(&mut ours.state);
     ours.state.markets.transfer_pool = pool_of(index);
     let scalars = &mut ours.state.scalars;
     scalars.current_season_showing = showing;
@@ -328,6 +359,20 @@ fn a_new_season_begins_as_upstream_s() {
             shown,
             vec![(begun.message.code(), Vec::new())],
             "{id}: the chairman's message"
+        );
+        let divisions = played.state.teams.tmd.iter().take(POOLED);
+        let divisions: Vec<u8> = divisions
+            .map(|record| MatchTeam::selected(record).league())
+            .collect();
+        let moved = if scratch.iter().all(|&moved| moved == 0) {
+            SECOND_DIVISION
+        } else {
+            0
+        };
+        assert_eq!(
+            divisions,
+            [moved, SECOND_DIVISION],
+            "{id}: the pooled clubs'"
         );
         let primary = played.rng.primary;
         compare(&mut oracle, &id, played, advanced);
