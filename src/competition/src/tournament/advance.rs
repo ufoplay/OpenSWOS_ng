@@ -25,6 +25,7 @@ use crate::league::{PlayError, place_row, sort_table};
 use crate::league_phase::{self, PhaseError, PhaseHost};
 use crate::running::{RunningCompetition, TeamBytes};
 use crate::start::LoadedTeam;
+use crate::states::ContestError;
 use crate::table::{ROW_BYTES, TableTeams};
 
 /// The bonus of a group's winner, ranked by place (upstream's `0x7D00`): a group's next
@@ -111,6 +112,9 @@ pub enum NextStageError {
     /// A league phase's final table cannot be ranked.
     #[error(transparent)]
     Phase(#[from] PhaseError),
+    /// The state contest's first stage's order cannot be its ranking.
+    #[error(transparent)]
+    Contest(#[from] ContestError),
 }
 
 /// The tournament of `state` moved on after its current stage (upstream
@@ -186,7 +190,7 @@ pub fn end_stage(
         host.groups_ended(competition.comp_id(), state);
         if let Some(contest) = host.state_contest() {
             let world = contest.world(state.comp_id());
-            contest.career.groups_end(&world, state, competition);
+            contest.career.groups_end(&world, state, competition)?;
         }
     } else {
         if let Some(contest) = host.state_contest() {

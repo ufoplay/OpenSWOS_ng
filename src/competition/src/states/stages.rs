@@ -110,6 +110,9 @@ pub enum ContestError {
     /// A match before the calendar's first (upstream reads before its rows).
     #[error("match {0} is before the state contest's calendar")]
     MatchBeforeCalendar(i32),
+    /// A row of the first stage's order past the contest's clubs (upstream reads past its list).
+    #[error("row {0} is past the state contest's clubs")]
+    RowPastClubs(u8),
 }
 
 /// The contest the career club plays, the tournament under way.
@@ -213,17 +216,18 @@ impl StatesState {
     /// its clubs and their words as the tables have them. Nothing unless the contest is the
     /// tournament under way.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// When the first stage's order holds a row past the contest's clubs.
+    /// [`ContestError::RowPastClubs`] when the first stage's order (a save's) holds a row past
+    /// the contest's clubs: its merit order kept, the played ranking left.
     pub fn groups_end(
         &mut self,
         world: &ContestWorld<'_>,
         order: &TournamentState,
         competition: &RunningCompetition,
-    ) {
+    ) -> Result<(), ContestError> {
         let Some(played) = self.playing(world) else {
-            return;
+            return Ok(());
         };
         let [count, _] = competition.num_teams().to_le_bytes();
         self.lists.merit_count = count;
@@ -239,27 +243,33 @@ impl StatesState {
         let clubs = played.contest.teams.len();
         if i16::try_from(clubs).ok() != Some(competition.num_teams()) {
             // A later group stage's: not the first's order.
-            return;
+            return Ok(());
         }
+        let teams = self
+            .lists
+            .merit
+            .iter()
+            .take(clubs.min(CLUBS))
+            .map(|&row| {
+                entry_team(
+                    played.states,
+                    &self.pools.overrides,
+                    played.state,
+                    usize::from(row),
+                )
+                .ok_or(ContestError::RowPastClubs(row))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         // Faithful to the original: written over the last, its words past the clubs kept.
         let ranking = &mut self.played_ranking;
         ranking[..RANKING_CLUBS].copy_from_slice(&played.key.to_le_bytes());
         ranking[RANKING_CLUBS] = u8::try_from(clubs).expect("32 clubs at most");
         ranking[RANKING_CLUBS + 1] = 0;
         let (words, _) = ranking[RANKING_HEADER..].as_chunks_mut::<2>();
-        for (word, &row) in words
-            .iter_mut()
-            .zip(&self.lists.merit)
-            .take(clubs.min(CLUBS))
-        {
-            let team = entry_team(
-                played.states,
-                &self.pools.overrides,
-                played.state,
-                usize::from(row),
-            );
+        for (word, team) in words.iter_mut().zip(teams) {
             *word = mod_word(played.states, team).to_le_bytes();
         }
+        Ok(())
     }
 
     /// A knockout stage's start (`States_KnockoutStart`, after the game's draw): the first of
@@ -267,11 +277,8 @@ impl StatesState {
     /// kept as the round's list, its ties' winners none yet; of labels with byes, the ties
     /// alone played: their count, for the stage to set again once its bracket is made. Nothing
     /// unless the contest is the tournament under way and has a draw of as many, or the draw
-    /// names a club not known (the game's draw then; of labels, the round's list cleared).
-    ///
-    /// # Panics
-    ///
-    /// When a host's ranking reads a row past the contest's clubs.
+    /// names a club not known (the game's draw then; of labels, the round's list cleared). A
+    /// host's row past the contest's clubs (a save's) is of no place.
     pub fn knockout_start(
         &mut self,
         world: &ContestWorld<'_>,
@@ -396,14 +403,17 @@ impl StatesState {
         }
     }
 
-    /// Row `row`'s place in the played ranking, 255 none (`rank0`).
+    /// Row `row`'s place in the played ranking, 255 none (`rank0`): none for a row past the
+    /// contest's clubs (a save's: upstream reads past its list).
     fn rank(&self, played: Played<'_>, row: u8) -> u8 {
-        let team = entry_team(
+        let Some(team) = entry_team(
             played.states,
             &self.pools.overrides,
             played.state,
             usize::from(row),
-        );
+        ) else {
+            return NONE;
+        };
         let word = mod_word(played.states, team);
         let clubs = usize::from(self.played_ranking[RANKING_CLUBS]).min(CLUBS);
         let (words, _) = self.played_ranking[RANKING_HEADER..].as_chunks::<2>();
@@ -696,7 +706,9 @@ mod tests {
         // A spare (the states' file's 5th) in the second entry's place.
         career.pools.overrides[0][1] = u16::from(FILE) | 5 << 8;
         career.played_ranking[20] = 0xAA;
-        career.groups_end(&world(&states), &ordered(&[2, 0, 3, 1]), &stage(4, 1, 4));
+        career
+            .groups_end(&world(&states), &ordered(&[2, 0, 3, 1]), &stage(4, 1, 4))
+            .expect("ended");
         assert_eq!(career.lists.merit_count, 4);
         assert_eq!(career.lists.merit[..5], [2, 0, 3, 1, 0]);
         let mut ranking = [0; RANKING_BYTES];
@@ -712,15 +724,44 @@ mod tests {
     }
 
     #[test]
+    fn a_first_stage_s_row_past_the_contest_s_clubs_is_refused() {
+        let states = country();
+        let mut career = career();
+        assert_eq!(
+            career.groups_end(&world(&states), &ordered(&[2, 0, 9, 1]), &stage(4, 1, 4)),
+            Err(ContestError::RowPastClubs(9))
+        );
+        assert_eq!(
+            career.lists.merit[..4],
+            [2, 0, 9, 1],
+            "its merit order kept"
+        );
+        assert_eq!(
+            career.played_ranking, [0; RANKING_BYTES],
+            "the ranking left"
+        );
+        let played = career.playing(&world(&states)).expect("played");
+        assert_eq!(
+            career.rank(played, 9),
+            NONE,
+            "a row of no club has no place"
+        );
+    }
+
+    #[test]
     fn a_later_group_stage_keeps_its_merit_order_only() {
         let states = country();
         let mut career = career();
-        career.groups_end(&world(&states), &ordered(&[1, 0, 2]), &stage(3, 1, 3));
+        career
+            .groups_end(&world(&states), &ordered(&[1, 0, 2]), &stage(3, 1, 3))
+            .expect("ended");
         assert_eq!(career.lists.merit_count, 3);
         assert_eq!(career.lists.merit[..3], [1, 0, 2]);
         assert_eq!(career.played_ranking, [0; RANKING_BYTES]);
         let mut other = StatesState::default();
-        other.groups_end(&world(&states), &ordered(&[1, 0, 2]), &stage(3, 1, 3));
+        other
+            .groups_end(&world(&states), &ordered(&[1, 0, 2]), &stage(3, 1, 3))
+            .expect("not played");
         assert_eq!(other.lists, ContestLists::default(), "not played");
     }
 
@@ -811,7 +852,9 @@ mod tests {
         let mut states = country();
         states.states[0].contest.draws[0].host = true;
         let mut career = career();
-        career.groups_end(&world(&states), &ordered(&[2, 0, 3, 1]), &stage(4, 1, 4));
+        career
+            .groups_end(&world(&states), &ordered(&[2, 0, 3, 1]), &stage(4, 1, 4))
+            .expect("ended");
         // The semi-finals as drawn, the worse placed first.
         career.lists.merit[..4].copy_from_slice(&[1, 3, 0, 2]);
         let mut competition = stage(4, 0, 0);

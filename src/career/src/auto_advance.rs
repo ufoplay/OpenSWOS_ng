@@ -765,7 +765,9 @@ fn arranged(
 ///
 /// # Errors
 ///
-/// [`AdvanceError`]'s; the state is left part changed, as upstream's halts leave it.
+/// [`AdvanceError`]'s (a current stage past the tournament's state, a save's, is
+/// [`NextStageError::StagePastState`]); the state is left part changed, as upstream's halts leave
+/// it.
 pub fn advance_stages<N: TableTeams, R: CareerSquads>(
     state: &mut CareerState,
     (competition, tournament): Playing<'_>,
@@ -781,6 +783,9 @@ pub fn advance_stages<N: TableTeams, R: CareerSquads>(
         } else {
             Groups::Stage
         };
+        if !TournamentState::has_slot(usize::from(stage)) {
+            return Err(NextStageError::StagePastState(stage).into());
+        }
         let league = tournament.slot_is_league_format(usize::from(stage)) != 0;
         competition.set_has_groups(groups);
         if league {
@@ -1592,6 +1597,34 @@ pub(crate) mod tests {
         // Each stage one round, its last month's: the second stage's load the only phase set.
         assert_eq!(results.phases, [state.scalars.view_random_phase]);
         assert_ne!(state.scalars.view_random_phase, STALE_PHASE);
+    }
+
+    #[test]
+    fn a_stage_past_the_tournament_s_state_is_refused() {
+        let (mut tournament, mut competition) = two_knockouts();
+        tournament.set_round_complete(i16::MAX);
+        let mut state = state();
+        let mut results = Followed {
+            wins: HomeWins(squads_of(TWO_KNOCKOUTS_TEAMS, None)),
+            phases: Vec::new(),
+        };
+        let advanced = with_play(|play| {
+            advance_stages(
+                &mut state,
+                (&mut competition, &mut tournament),
+                (play, &mut results),
+                (Running::default(), Game::Career, &mut |_, _| {}),
+                &mut Rng::default(),
+            )
+        });
+        assert!(
+            matches!(
+                advanced,
+                Err(AdvanceError::Stage(NextStageError::StagePastState(stage)))
+                    if stage == i16::MAX.cast_unsigned()
+            ),
+            "{advanced:?}"
+        );
     }
 
     /// The key cache after the match day's fixture's cup (its teams all the player's, its first

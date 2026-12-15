@@ -170,7 +170,14 @@ pub fn evaluate_bid(
     let (swap, extra) = bid.offered;
     let joining = 1 + u16::from(second.is_some());
     let leaving = u16::from(swap.is_some()) + u16::from(extra.is_some());
-    if (state.scalars.career_num_players + joining).wrapping_sub(leaving) > MOST_PLAYERS {
+    // Faithful to the original: a word (`int16_t newTotal`), compared unsigned.
+    if state
+        .scalars
+        .career_num_players
+        .wrapping_add(joining)
+        .wrapping_sub(leaving)
+        > MOST_PLAYERS
+    {
         return Ok(Verdict::TooManyPlayers);
     }
     rng.save_rand2_state()?;
@@ -404,6 +411,18 @@ mod tests {
         assert_eq!(verdict, Ok(Verdict::TooManyPlayers));
         assert_eq!((state, rng), (before, seeded(1)));
         assert_eq!(Verdict::TooManyPlayers.willing(), None);
+        let mut state = career();
+        state.scalars.career_num_players = u16::MAX;
+        let verdict = evaluate_bid(
+            &mut state,
+            (&CareerParams::default(), &bid(0)),
+            &mut seeded(1),
+        );
+        assert_ne!(
+            verdict,
+            Ok(Verdict::TooManyPlayers),
+            "a word's count wraps to 0"
+        );
     }
 
     #[test]

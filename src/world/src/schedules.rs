@@ -12,10 +12,15 @@ use openswos_world_rules_resource::{Fixtures, Schedule as ScheduleFile};
 use super::competitions::{CompetitionRef, Cup, League, Resolver, Tournament};
 use super::rules::at;
 use crate::validation::{Field, Location, Problem, Problems};
+use openswos_competition::running::STANDINGS_ROWS;
 use openswos_competition::schedule::{Pair, Schedule, Schedules};
 
 /// The fewest clubs a round robin takes.
 const MIN_CLUBS: u8 = 2;
+
+/// The most clubs a round robin takes: a league's standings' rows (`leagueStandings[64]`), past
+/// which its start reads and writes.
+const MOST_CLUBS: usize = STANDINGS_ROWS;
 
 /// The records of a world's competitions, which state the sizes they play.
 pub(super) struct Records<'a> {
@@ -116,14 +121,14 @@ fn own(
     valid.then_some(own)
 }
 
-/// `file` checked, at `field` of `fixtures.json`: two clubs or more, every pair of them once,
-/// real rounds where it says so.
+/// `file` checked, at `field` of `fixtures.json`: two clubs to a league's rows, every pair of them
+/// once, real rounds where it says so.
 fn schedule(file: &ScheduleFile, field: &Field, problems: &mut Problems) -> Option<Schedule> {
     let teams = file.teams;
-    if teams < MIN_CLUBS {
+    if teams < MIN_CLUBS || usize::from(teams) > MOST_CLUBS {
         problems.push(
             at::<Fixtures>(&field.then("teams")),
-            Problem::TooFewClubs(teams),
+            Problem::ScheduleClubs(teams),
         );
         return None;
     }
@@ -271,7 +276,13 @@ mod tests {
     fn a_round_robin_is_every_pair_once() {
         assert_eq!(
             problems(|fixtures| fixtures.schedules.push(schedule(1, false, Vec::new()))),
-            "rules/fixtures.json: schedules[2].teams: a round robin of 1 clubs: it takes two or more"
+            "rules/fixtures.json: schedules[2].teams: a round robin of 1 clubs: it takes 2 to 64"
+        );
+        let most = u8::try_from(MOST_CLUBS + 1).expect("a byte");
+        assert_eq!(
+            problems(|fixtures| fixtures.schedules.push(schedule(most, false, Vec::new()))),
+            "rules/fixtures.json: schedules[2].teams: a round robin of 65 clubs: it takes 2 to 64",
+            "more than a league's rows"
         );
         assert_eq!(
             problems(|fixtures| fixtures.schedules[1].pairs = vec![[1, 1], [0, 3], [0, 1]]),

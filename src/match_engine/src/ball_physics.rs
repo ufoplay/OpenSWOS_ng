@@ -755,7 +755,8 @@ pub fn apply_ball_after_touch(state: &mut MatchState, team: TeamSide) -> Result<
             speed
         };
     }
-    let next = timer + 1;
+    // Faithful to the original: a word, which a timer out of its frames (a state's) wraps.
+    let next = timer.wrapping_add(1);
     held.spin_timer = if usize::try_from(next) == Ok(SPIN_FRAMES) {
         SPIN_OFF
     } else {
@@ -995,6 +996,13 @@ mod tests {
         let mut state = kicked(9, -1, 0);
         assert_eq!(apply_ball_after_touch(&mut state, TeamSide::Top), Ok(()));
         assert_eq!(state.teams.top_team_data.spin_timer, SPIN_OFF, "run out");
+        let mut state = kicked(i16::MAX, 0, 0);
+        assert_eq!(apply_ball_after_touch(&mut state, TeamSide::Top), Ok(()));
+        assert_eq!(
+            state.teams.top_team_data.spin_timer,
+            i16::MIN,
+            "a timer past its frames, unturned, wraps"
+        );
     }
 
     #[test]

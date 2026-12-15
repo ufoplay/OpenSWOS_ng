@@ -16,8 +16,9 @@ use crate::cup_record::{
     CONTI_MATCHES, CupSummary, EURO_MATCHES, SummaryMatch, SummaryRow, TABLE_ROWS,
 };
 use openswos_competition::first_season_cup::FirstSeasonCupState;
-use openswos_competition::level_cup::{LevelCupState, Side};
+use openswos_competition::level_cup::{LevelCupState, Side, TIES};
 use openswos_competition::national_cups::{CupsState, SLOTS};
+use openswos_competition::rules_library::PRELIMINARY_TIES;
 use openswos_competition::super_cup::{
     KeptClubs, MAX as SUPER_CUPS, NONE, NationalRound, SuperCupState, TABLE, TieKind, UefaRound,
 };
@@ -118,7 +119,9 @@ pub fn level_cup(cup: &LevelCupState) -> WorldCupD {
 ///
 /// # Errors
 ///
-/// [`LoadError::Code`] for a result, a host or a flag of no code.
+/// [`LoadError::Code`] for a result, a host or a flag of no code; for the career club's tie
+/// built past the cup's ties, or more preliminary ties than a cup draws (upstream's step reads
+/// and writes past its ties).
 pub fn load_level_cup(saved: Option<&WorldCupD>) -> Result<LevelCupState, LoadError> {
     let mut cup = LevelCupState::default();
     let Some(saved) = saved else {
@@ -145,11 +148,23 @@ pub fn load_level_cup(saved: Option<&WorldCupD>) -> Result<LevelCupState, LoadEr
         *host = Side::of(flag(code, "world_cupd hosts")?);
     }
     cup.built = flag(saved.built, "world_cupd built")?;
+    if cup.built && usize::from(saved.tie) >= TIES {
+        return Err(LoadError::Code {
+            what: "world_cupd tie",
+            code: saved.tie,
+        });
+    }
     cup.built_tie = saved.tie;
     cup.weeks = [saved.week1, saved.week2];
     cup.legs = saved.legs;
     cup.teams = [saved.team_a, saved.team_b];
     cup.generated = flag(saved.generated, "world_cupd generated")?;
+    if usize::from(saved.preliminary_ties) > PRELIMINARY_TIES {
+        return Err(LoadError::Code {
+            what: "world_cupd preliminary ties",
+            code: saved.preliminary_ties,
+        });
+    }
     cup.preliminary = saved.preliminary_ties;
     for (side, &saved) in cup.sides.iter_mut().zip(&saved.sides) {
         *side = saved;
@@ -456,10 +471,41 @@ mod tests {
                 code: 3
             })
         );
-        let mut wrong = saved;
+        let mut wrong = saved.clone();
         wrong.built = 2;
         assert!(load_level_cup(Some(&wrong)).is_err());
         assert_eq!(load_level_cup(None), Ok(LevelCupState::default()));
+        let past = u8::try_from(TIES).expect("a byte");
+        let mut wrong = saved.clone();
+        wrong.tie = past;
+        assert_eq!(
+            load_level_cup(Some(&wrong)),
+            Err(LoadError::Code {
+                what: "world_cupd tie",
+                code: past
+            })
+        );
+        wrong.built = 0;
+        assert_eq!(
+            load_level_cup(Some(&wrong)).map(|cup| cup.built_tie),
+            Ok(past),
+            "a tie not built, kept as saved"
+        );
+        let most = u8::try_from(PRELIMINARY_TIES).expect("a byte");
+        let mut wrong = saved;
+        wrong.preliminary_ties = most;
+        assert_eq!(
+            load_level_cup(Some(&wrong)).map(|cup| cup.preliminary),
+            Ok(most)
+        );
+        wrong.preliminary_ties = most + 1;
+        assert_eq!(
+            load_level_cup(Some(&wrong)),
+            Err(LoadError::Code {
+                what: "world_cupd preliminary ties",
+                code: most + 1
+            })
+        );
     }
 
     #[test]

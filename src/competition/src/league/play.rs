@@ -182,8 +182,9 @@ fn split_days(components: &mut Components<'_>) -> Result<(), PlayError> {
 /// # Errors
 ///
 /// [`PlayError`] when a split's stage cannot freeze or its match is past its pairs or the
-/// table; when the round robin is none or not of the league's groups' size, the season is
-/// over, or a place is past the order or names no row (nothing written then).
+/// table; when a league phase's or the state contest's side (a save's) is past the table; when
+/// the round robin is none or not of the league's groups' size, the season is over, or a place
+/// is past the order or names no row (nothing written then).
 pub fn fixture(
     competition: &mut RunningCompetition,
     (rules, tournament): (&LeagueRules<'_>, u8),
@@ -196,12 +197,12 @@ pub fn fixture(
         return Ok(Fixture { home, away });
     }
     if let Some((home, away)) = league_phase::pair(competition, rules.phases)? {
-        return Ok(Fixture { home, away });
+        return within_table(home, away);
     }
     if let Some(contest) = components.phase.state_contest() {
         let world = contest.world(tournament);
         if let Some((home, away)) = contest.career.pair(&world, competition)? {
-            return Ok(Fixture { home, away });
+            return within_table(home, away);
         }
     }
     let groups = competition.total_matches_in_round();
@@ -247,6 +248,18 @@ pub fn fixture(
             away: second,
         }
     })
+}
+
+/// The fixture of the rows `home` and `away`, a draw's or a calendar's.
+///
+/// # Errors
+///
+/// [`PlayError::RowPastTable`] for a row past the table (upstream reads past the competition).
+fn within_table(home: usize, away: usize) -> Result<Fixture, PlayError> {
+    match [home, away].into_iter().find(|&row| row >= STANDINGS_ROWS) {
+        Some(row) => Err(PlayError::RowPastTable(row)),
+        None => Ok(Fixture { home, away }),
+    }
 }
 
 /// The league's progress after `fixture` (upstream `DIY_AdvanceLeagueProgressAfterMatch`): its
@@ -779,6 +792,26 @@ mod tests {
         split_days(&mut components).expect("none");
         assert_eq!(told.0, [days]);
         assert_eq!(split.calendar, None);
+    }
+
+    #[test]
+    fn a_drawn_side_past_the_table_is_refused() {
+        let last = STANDINGS_ROWS - 1;
+        assert_eq!(
+            within_table(0, last),
+            Ok(Fixture {
+                home: 0,
+                away: last
+            })
+        );
+        assert_eq!(
+            within_table(STANDINGS_ROWS, 0),
+            Err(PlayError::RowPastTable(STANDINGS_ROWS))
+        );
+        assert_eq!(
+            within_table(0, usize::MAX),
+            Err(PlayError::RowPastTable(usize::MAX))
+        );
     }
 
     /// The round robin of 4 clubs, in real rounds: three days of two pairs.

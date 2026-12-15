@@ -47,6 +47,10 @@ pub const SWRP_DIR_LEN: usize = 16;
 /// The bytes a chunk must exceed for upstream to try deflating it (`chunk_make`).
 const DEFLATE_MIN: usize = 256;
 
+/// The most raw bytes a chunk's entry may state, 256 MiB (upstream replay_v2.c's chunk reader
+/// refuses more).
+const MOST_RAW: u32 = 256 << 20;
+
 bitflags! {
     /// What a recording holds (upstream `SWRP_FLAG_*`).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -270,6 +274,14 @@ pub enum SrpError {
     /// More chunks, or a bigger file, than the header's fields hold.
     #[error("too big for the header's fields")]
     TooBig,
+    /// A chunk whose entry states more raw bytes than a recording's chunk holds.
+    #[error("{fourcc:?}: {raw} raw bytes, past a chunk's {MOST_RAW}")]
+    RawTooBig {
+        /// The chunk.
+        fourcc: FourCc,
+        /// Its entry's raw size.
+        raw: u32,
+    },
 }
 
 /// The `.SRP` format.
@@ -317,6 +329,9 @@ impl Importer for SrpFormat {
             let offset = reader.read_u32_be()?;
             let stored = reader.read_u32_be()?;
             let raw = reader.read_u32_be()?;
+            if raw > MOST_RAW {
+                return Err(SrpError::RawTooBig { fourcc, raw });
+            }
             let layout = SrpError::Layout { index, offset };
             let start = usize::try_from(offset).map_err(|_| SrpError::TooBig)?;
             let len = usize::try_from(stored).map_err(|_| SrpError::TooBig)?;
@@ -510,6 +525,26 @@ mod tests {
             Err(SrpError::RawSize { raw, inflated, .. }) => {
                 assert_eq!(raw, STATED);
                 assert_eq!(inflated, 8, "a byte over, not all");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_chunk_stating_past_a_chunk_s_most_is_refused() {
+        /// The first chunk's entry's raw size's place: after the header, its name, its offset
+        /// and its stored size.
+        const RAW_AT: usize = SWRP_HEADER_LEN + 12;
+        /// The CRC's place in the header.
+        const CRC_AT: usize = 24;
+        let model = file(vec![SrpChunk::new(FourCc::FRMS, vec![1; 1000], true)]);
+        let mut bytes = SrpFormat::export(&model).expect("writes");
+        bytes[RAW_AT..RAW_AT + 4].copy_from_slice(&(MOST_RAW + 1).to_be_bytes());
+        let crc = crc32(&bytes[SWRP_HEADER_LEN..]);
+        bytes[CRC_AT..CRC_AT + 4].copy_from_slice(&crc.to_be_bytes());
+        match SrpFormat::import(&bytes) {
+            Err(SrpError::RawTooBig { fourcc, raw }) => {
+                assert_eq!((fourcc, raw), (FourCc::FRMS, MOST_RAW + 1));
             }
             other => panic!("{other:?}"),
         }

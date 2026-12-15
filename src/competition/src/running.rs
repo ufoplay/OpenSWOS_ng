@@ -37,6 +37,9 @@ const CUP_TEAMS: usize = 598;
 /// The offset of a cup's grid (`teamGridPairings`).
 const GRID_PAIRINGS: usize = 726;
 
+/// The league's shuffle indices and their pad (`shuffleAndPad[64]`).
+const SHUFFLE_AND_PAD: usize = 246;
+
 /// The offset of a cup's rounds' legs (`roundLegs`).
 pub const CUP_ROUND_LEGS: usize = 110;
 
@@ -334,6 +337,12 @@ impl RunningCompetition {
         GRID_PAIRINGS + place < IMAGE_LEN
     }
 
+    /// Whether a league's shuffle index `place` (`shuffleAndPad`) lies within the image.
+    #[must_use]
+    pub fn has_shuffle_and_pad(place: usize) -> bool {
+        SHUFFLE_AND_PAD + place < IMAGE_LEN
+    }
+
     /// A cup's team `index` (`cupTeamIds`), signed as upstream's indices are (below zero, the
     /// bytes before the cup's teams): none outside the image.
     #[must_use]
@@ -526,7 +535,7 @@ impl RunningCompetition {
         /// standings row's offset, 18 a row.
         team_entry_offset, set_team_entry_offset: u16 = TEAM_ENTRY_OFFSETS;
         /// The league's shuffle indices and their pad (`shuffleAndPad[64]`).
-        shuffle_and_pad, set_shuffle_and_pad: u8 = 246;
+        shuffle_and_pad, set_shuffle_and_pad: u8 = SHUFFLE_AND_PAD;
         /// The league's teams (`leagueTeamIds[14]`, both views; a league of more than 14 runs
         /// on into `competitionFormat` and past the match data, as upstream's does).
         league_team, set_league_team: TeamBytes = LEAGUE_TEAMS;

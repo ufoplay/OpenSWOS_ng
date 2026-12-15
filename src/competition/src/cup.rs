@@ -254,6 +254,9 @@ pub enum StartError {
     /// A team of the cup that is not loaded.
     #[error("team {0:?} is not loaded")]
     UnknownTeam(TeamBytes),
+    /// A team's place past the image (upstream reads past it).
+    #[error("a team's place past the cup's")]
+    Past,
 }
 
 /// Starts `start`'s cup in `competition` (upstream `InitDIYCupFromRecord`): the reset, the
@@ -421,14 +424,23 @@ pub(super) fn bracket(
 
 /// Each team's identity, by its place (upstream `DIY_BuildTeamSelectionPointerCache`), and
 /// the teams the computer does not control, counted in the round iterator. The pairings are
-/// the reset's places in order, so each place's team is the cup's team of its index.
+/// the reset's places in order, so each place's team is the cup's team of its index. None for
+/// a count below zero, as upstream's loop runs none.
+///
+/// # Errors
+///
+/// [`StartError::UnknownTeam`] for a team not loaded, [`StartError::Past`] for a place past the
+/// image (upstream reads past it).
 pub fn identities(
     competition: &mut RunningCompetition,
     teams: &impl Fn(TeamBytes) -> Option<LoadedTeam>,
 ) -> Result<(), StartError> {
-    let count = usize::from(competition.num_teams().cast_unsigned());
+    let count = usize::try_from(competition.num_teams()).unwrap_or(0);
     let mut not_computer: i16 = 0;
     for place in 0..count {
+        if !RunningCompetition::has_grid_pairing(place) {
+            return Err(StartError::Past);
+        }
         let index = usize::from(competition.grid_pairing(place));
         let team = competition.cup_team(index);
         let loaded = teams(team).ok_or(StartError::UnknownTeam(team))?;
@@ -843,6 +855,17 @@ mod tests {
         )
         .expect_err("no teams");
         assert_eq!(error, StartError::UnknownTeam([0, 0]));
+    }
+
+    #[test]
+    fn a_count_below_zero_has_no_identities_and_a_place_past_the_image_is_refused() {
+        let mut competition = competition();
+        competition.set_num_teams(-1);
+        let before = competition.clone();
+        assert_eq!(identities(&mut competition, &|_| None), Ok(()));
+        assert_eq!(competition, before, "upstream's loop runs none");
+        competition.set_num_teams(i16::MAX);
+        assert_eq!(identities(&mut competition, &teams), Err(StartError::Past));
     }
 
     #[test]

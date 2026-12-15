@@ -201,6 +201,12 @@ impl TournamentState {
         (offset + 2 <= STATE_LEN).then(|| self.get(offset))
     }
 
+    /// Whether team `index` (`teamIds`) lies within the image.
+    #[must_use]
+    pub fn has_team(index: usize) -> bool {
+        TEAMS_AT + (index + 1) * <TeamBytes as Field>::LEN <= STATE_LEN
+    }
+
     /// Whether place `place` of the team order lies within the image.
     #[must_use]
     pub fn has_team_index(place: usize) -> bool {
@@ -252,6 +258,14 @@ mod tests {
         let state = TournamentState::from_image(&image);
         assert_eq!(state.image(), &image);
         assert_eq!(TournamentState::default().image(), &[0; STATE_LEN]);
+    }
+
+    #[test]
+    fn a_team_past_the_image_is_none_of_the_state_s() {
+        let last = (STATE_LEN - TEAMS_AT) / <TeamBytes as Field>::LEN - 1;
+        assert!(TournamentState::has_team(0));
+        assert!(TournamentState::has_team(last));
+        assert!(!TournamentState::has_team(last + 1));
     }
 
     #[test]

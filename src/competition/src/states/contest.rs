@@ -22,8 +22,9 @@ impl StatesState {
     /// holds it.
     pub fn slot_contest(&mut self, states: &StateCountry, career_team: u16) -> Option<u8> {
         let played = states.states.iter().enumerate().position(|(state, held)| {
-            (0..held.contest.teams.len())
-                .any(|entry| entry_team(states, &self.pools.overrides, state, entry) == career_team)
+            (0..held.contest.teams.len()).any(|entry| {
+                entry_team(states, &self.pools.overrides, state, entry) == Some(career_team)
+            })
         })?;
         let played = u8::try_from(played).expect("13 states at most");
         self.played = Some(played);
@@ -79,7 +80,8 @@ impl StatesState {
         let seeds: Vec<TeamBytes> = (0..SEEDS)
             .map(|entry| {
                 if entry < contest.teams.len() {
-                    entry_team(states, &self.pools.overrides, index, entry).to_be_bytes()
+                    entry_team(states, &self.pools.overrides, index, entry)
+                        .map_or([0; 2], u16::to_be_bytes)
                 } else {
                     [0; 2]
                 }
@@ -104,16 +106,17 @@ impl StatesState {
 }
 
 /// The contest of state `state`'s club `entry` now (`entry_team`): the override of a spare that
-/// came in for it (ours), else its own.
+/// came in for it (ours), else its own; none past the contest's clubs (a save's row: upstream
+/// reads past its list).
 pub(super) fn entry_team(
     states: &StateCountry,
     overrides: &[[u16; ENTRIES]; POOLS],
     state: usize,
     entry: usize,
-) -> u16 {
+) -> Option<u16> {
     match overrides.get(state).and_then(|row| row.get(entry)) {
-        Some(&over) if over != 0 => ours(states, over),
-        Some(_) | None => states.states[state].contest.teams[entry],
+        Some(&over) if over != 0 => Some(ours(states, over)),
+        Some(_) | None => states.states[state].contest.teams.get(entry).copied(),
     }
 }
 

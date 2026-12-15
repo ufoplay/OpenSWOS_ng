@@ -80,7 +80,7 @@ impl Side {
 
 /// The cup's state this season (`WorldCupDState`, `g_worldCupD`: saved with the career). A save
 /// read back holds a valid one: at most [`PRELIMINARY_TIES`](super::rules_library::PRELIMINARY_TIES)
-/// preliminary ties.
+/// preliminary ties, a built tie one of its [`TIES`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LevelCupState {
     /// The world's seasons ended plus 1 it is of, 0 not started.

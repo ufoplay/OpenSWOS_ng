@@ -15,8 +15,8 @@ use super::super::animated_patterns::{
 use super::super::camera::{PITCH_HEIGHT, PITCH_WIDTH, SCREEN_PAN, set_camera_coordinates};
 use super::super::portable::{Pointer, RingByte};
 use super::super::rules::{MatchRules, SimView};
-use super::super::state::{MatchState, ReplayState};
-use super::{END_OF_FRAME, FRAME_LONG_BIT, LONG, Ring, RingError, byte, read};
+use super::super::state::{GOAL_RING_LEN, MatchState, ReplayState};
+use super::{END_OF_FRAME, FRAME_LONG_BIT, LONG, LONG_LEN, Ring, RingError, byte, read};
 
 /// The vertical blanks a running replay waits more each frame (its slow motion).
 const SLOWED_BLANKS: u8 = 2;
@@ -33,6 +33,9 @@ pub enum ReplayError {
     /// The highlights' flag set: their camera's, the view's reconstruction of it.
     #[error("an instant replay with the highlights' flag set")]
     HighlightsFlag,
+    /// The ring's sprites loop without a frame's marker or its end (upstream never returns).
+    #[error("the replay's sprites loop without a frame's end")]
+    SpriteLoop,
 }
 
 /// The camera's place before a replay (`_savedCameraX`, `_savedCameraY`): kept by its start,
@@ -46,7 +49,8 @@ pub(crate) struct SavedCamera(pub i16, pub i16);
 /// # Errors
 ///
 /// [`ReplayError`] when the ring's pointers point nowhere, the ring is read past its end, the
-/// crowd's patterns cannot be drawn, or the highlights' flag is set (their camera the view's).
+/// crowd's patterns cannot be drawn, the highlights' flag is set (their camera the view's), or
+/// the ring's sprites loop without a frame's end.
 pub(crate) fn draw_replay_frame(
     state: &mut MatchState,
     rules: &MatchRules,
@@ -90,7 +94,14 @@ pub(crate) fn draw_replay_frame(
         }
         sprite = entry & FRAME_LONG_BIT == 0;
     }
+    // Upstream loops forever on a ring of sprites alone: more steps than the ring's longs is a
+    // loop.
+    let mut steps = 0;
     while sprite {
+        if steps > GOAL_RING_LEN / LONG_LEN {
+            return Err(ReplayError::SpriteLoop);
+        }
+        steps += 1;
         // The sprite drawn at its recorded place: the view's.
         at = forward(at);
         entry = long(state, at)?;
@@ -306,6 +317,27 @@ mod tests {
         );
         assert_eq!(state.highlights.current_goal_ptr, Pointer::To(RingByte(0)));
         assert_eq!(state.replay.replay_state, ReplayState::Paused, "not ended");
+    }
+
+    #[test]
+    fn a_ring_of_sprites_alone_is_a_loop() {
+        let mut state = MatchState::default();
+        let highlights = &mut state.highlights;
+        highlights.goal_base_ptr = Pointer::To(RingByte(0));
+        highlights.next_goal_ptr = Pointer::To(RingByte(24));
+        highlights.current_goal_ptr = Pointer::To(RingByte(0));
+        for at in (0..24).step_by(LONG_LEN) {
+            highlights.goal_base[at..at + LONG_LEN].copy_from_slice(&1_u32.to_be_bytes());
+        }
+        state.replay.replay_state = ReplayState::Paused;
+        assert_eq!(
+            draw_replay_frame(
+                &mut state,
+                &MatchRules::default(),
+                &mut SavedCamera::default()
+            ),
+            Err(ReplayError::SpriteLoop)
+        );
     }
 
     #[test]

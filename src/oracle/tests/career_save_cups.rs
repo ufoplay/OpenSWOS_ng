@@ -21,7 +21,7 @@ use openswos_core::career::save::cups::{
 use openswos_core::competition::first_season_cup::FirstSeasonCupState;
 use openswos_core::competition::level_cup::{LevelCupState, Side, TIES};
 use openswos_core::competition::national_cups::{CupsState, SLOTS};
-use openswos_core::competition::rules_library::SIDES;
+use openswos_core::competition::rules_library::{PRELIMINARY_TIES, SIDES};
 use openswos_core::competition::super_cup::{
     KeptClubs, MAX, NationalRound, SuperCupState, TABLE, TieKind, UefaRound,
 };
@@ -452,7 +452,9 @@ fn cups_section() -> impl Strategy<Value = WorldCups> {
         )
 }
 
-/// A level's cup's section: its lists of any length, their codes.
+/// A level's cup's section: its lists of any length, their codes; a tie built one of the
+/// cup's, its preliminary ties at most a cup's (ours refuses others, which upstream's step reads
+/// past).
 fn level_section() -> impl Strategy<Value = WorldCupD> {
     (
         any::<[u8; 9]>(),
@@ -490,14 +492,19 @@ fn level_section() -> impl Strategy<Value = WorldCupD> {
                 results,
                 hosts,
                 built,
-                tie,
+                tie: if built == 1 {
+                    tie % u8::try_from(TIES).expect("a byte")
+                } else {
+                    tie
+                },
                 week1,
                 week2,
                 legs,
                 team_a,
                 team_b,
                 generated,
-                preliminary_ties,
+                preliminary_ties: preliminary_ties
+                    % u8::try_from(PRELIMINARY_TIES + 1).expect("a byte"),
                 sides,
                 slot2,
             },

@@ -46,7 +46,7 @@ pub use cup_entrants::{CLUB_SLOTS, CUP_CLUBS, CupClubs, Quota, cup_entrants};
 pub(crate) use fixed_tiers::cup_out;
 pub use fixed_tiers::{FixedTiersSeason, fixed_tier_brackets, play_off_held, play_out_held};
 pub(crate) use generator::{LEVEL_LEGS, LEVEL_SINGLE, SEED_MULTIPLIER, below, below_wide, step};
-pub use grouped_cup::{GroupedCup, GroupedCupEnd, SIDES, grouped_cup_rounds};
+pub use grouped_cup::{GroupedCup, GroupedCupEnd, PRELIMINARY_TIES, SIDES, grouped_cup_rounds};
 pub(crate) use knockouts::ContestEntrant;
 pub use knockouts::{
     CONTEST_CLUBS, ClubPlayOff, Contest, ContestDraw, ContestTable, GroupFigures, GroupShape,

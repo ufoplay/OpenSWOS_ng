@@ -7,7 +7,7 @@ use openswos_tac_resource::TeamTactics;
 use openswos_team_resource::layout::{player_at, team_at};
 use openswos_team_resource::{Form, POSITION_SHIFT, TEAM_NAME_LEN, TeamControls};
 
-use super::TrainingError;
+use super::{TrainingError, places};
 use crate::state::CareerState;
 use crate::team_file::{TeamFiles, TeamReader, player_at, player_record};
 use openswos_sim::{PLAYER_LEN, StatusMode, StatusRules, unavailable};
@@ -102,13 +102,15 @@ pub type SideNames = [[u8; TEAM_NAME_LEN]; 2];
 ///
 /// [`TrainingError::Halt`] for a position order run out (fewer players than the places, as
 /// upstream halts); [`TrainingError::Tactics`] for tactics past the session's table, or a
-/// position map past the maps; [`TrainingError::Player`] for a player past the records. The
-/// state is left then.
+/// position map past the maps; [`TrainingError::Player`] for a player past the records;
+/// [`TrainingError::Entries`] for the players' places (a save's) not the club's. The state is
+/// left then.
 pub fn build_b_team<F: TeamFiles>(
     state: &mut CareerState,
     (reader, tactics): (&TeamReader<'_, F>, &[TeamTactics]),
     rules: &StatusRules,
 ) -> Result<SideNames, TrainingError> {
+    places(state.scalars.player_positions.len())?;
     let mut next = state.clone();
     reserves(&mut next, reader, rules)?;
     let scalars = &mut next.scalars;
@@ -325,6 +327,12 @@ mod tests {
     /// the sides' names.
     fn built(preset: Tactics) -> (CareerState, SideNames) {
         let mut state = career();
+        let names = build(&mut state, preset).expect("built");
+        (state, names)
+    }
+
+    /// The B team of `state`'s club, of all its places, placed by `preset`'s map.
+    fn build(state: &mut CareerState, preset: Tactics) -> Result<SideNames, TrainingError> {
         state.scalars.career_num_players = u16::try_from(CAREER_LINE_UP).expect("32");
         let numbering = numbering(false);
         let reader = TeamReader {
@@ -338,8 +346,23 @@ mod tests {
             training: true,
             no_injuries_cards: false,
         };
-        let names = build_b_team(&mut state, (&reader, &table(preset)), &rules).expect("built");
-        (state, names)
+        build_b_team(state, (&reader, &table(preset)), &rules)
+    }
+
+    #[test]
+    fn a_save_s_places_not_the_club_s_build_no_b_team() {
+        let mut state = career();
+        state
+            .scalars
+            .player_positions
+            .truncate(usize::from(FIRST_RESERVE));
+        let before = state.clone();
+        assert_eq!(
+            build(&mut state, Tactics::FourFourTwo),
+            Err(TrainingError::Entries(usize::from(FIRST_RESERVE)))
+        );
+        state.scalars.career_num_players = before.scalars.career_num_players;
+        assert_eq!(state, before, "left");
     }
 
     #[test]

@@ -211,6 +211,10 @@ pub enum StartError {
     /// past the competition, into its buffer's scratch).
     #[error("a season of {0} match days")]
     TooManyMatchDays(u16),
+    /// A team's place past the image, or its row past the standings' (upstream reads and
+    /// writes past them).
+    #[error("a team's place or row past the competition's")]
+    Past,
 }
 
 /// Starts `start`'s division in `competition` (upstream `InitDIYCompetitionFromTableEntry`):
@@ -345,20 +349,27 @@ fn play_off_places(places: i8) -> i16 {
 }
 
 /// Each team's identity in its row (upstream `DIY_CacheSelectedTeamPointers`): the row its place
-/// draws, its team by its number from `teams`.
+/// draws, its team by its number from `teams`; none for a count below zero, as upstream's loop
+/// runs none.
 ///
 /// # Errors
 ///
-/// [`StartError::UnknownTeam`] for a number `teams` has none of.
+/// [`StartError::UnknownTeam`] for a number `teams` has none of, [`StartError::Past`] for a
+/// place past the image or a row (its byte signed) outside the standings' (upstream reads and
+/// writes past them).
 pub fn identify_rows(
     competition: &mut RunningCompetition,
     teams: &impl Fn(TeamBytes) -> Option<LoadedTeam>,
 ) -> Result<(), StartError> {
-    let count = usize::from(competition.num_teams().cast_unsigned());
+    let count = usize::try_from(competition.num_teams()).unwrap_or(0);
     for place in (0..count).rev() {
-        let index = usize::from(
-            i16::from(competition.shuffle_and_pad(place).cast_signed()).cast_unsigned(),
-        );
+        if !RunningCompetition::has_shuffle_and_pad(place) {
+            return Err(StartError::Past);
+        }
+        let index = usize::try_from(competition.shuffle_and_pad(place).cast_signed())
+            .ok()
+            .filter(|&index| index < STANDINGS_ROWS)
+            .ok_or(StartError::Past)?;
         let team = competition.league_team(index);
         let loaded = teams(team).ok_or(StartError::UnknownTeam(team))?;
         let line = competition.row(index).line;
@@ -707,6 +718,31 @@ mod tests {
             identify_rows(&mut competition, &|_| None),
             Err(StartError::UnknownTeam([0, 3])),
             "the last place's first"
+        );
+    }
+
+    #[test]
+    fn a_count_below_zero_identifies_none_and_a_row_past_the_standings_is_refused() {
+        let mut competition = competition();
+        competition.set_num_teams(-1);
+        let before = competition.clone();
+        assert_eq!(identify_rows(&mut competition, &|_| None), Ok(()));
+        assert_eq!(competition, before, "upstream's loop runs none");
+        competition.set_num_teams(1);
+        for byte in [u8::try_from(STANDINGS_ROWS).expect("a byte"), u8::MAX] {
+            competition.set_shuffle_and_pad(0, byte);
+            assert_eq!(
+                identify_rows(&mut competition, &teams),
+                Err(StartError::Past),
+                "row {byte}"
+            );
+        }
+        competition.set_num_teams(i16::MAX);
+        competition.set_shuffle_and_pad(0, 0);
+        assert_eq!(
+            identify_rows(&mut competition, &teams),
+            Err(StartError::Past),
+            "a place past the image"
         );
     }
 

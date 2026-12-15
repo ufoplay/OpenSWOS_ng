@@ -186,11 +186,7 @@ impl StatesState {
                 0 => own,
                 mapped => mapped - 1,
             };
-            let identity = if identity < pools::SLOTS {
-                first + identity
-            } else {
-                identity - pools::SLOTS + u16::try_from(POOL_SLOTS).expect("512 slots")
-            };
+            let identity = pool_slot(first, identity);
             refreshes.extend(pools.assign(end.team_pools, states.country, first + own, identity));
             assigned = true;
         }
@@ -225,6 +221,21 @@ fn mod_word(states: &StateCountry, team: u16) -> u16 {
         None => (file, ordinal),
     };
     u16::from(file) | u16::from(ordinal) << ORDINAL_SHIFT
+}
+
+/// The country's team pool's slot of a state pool's identity `identity`, its states' first slot
+/// `first` (states.c's `id < 256 ? firstState + id : id - 256 + TEAM_POOL_SLOTS`): a state's own
+/// slot, else the Mod's pool's.
+fn pool_slot(first: u16, identity: u16) -> u16 {
+    if identity < pools::SLOTS {
+        first + identity
+    } else {
+        // Faithful to the original: a word (`(uint16_t)`), which a save's identity past the
+        // pools' wraps.
+        identity
+            .wrapping_sub(pools::SLOTS)
+            .wrapping_add(u16::try_from(POOL_SLOTS).expect("512 slots"))
+    }
 }
 
 #[cfg(test)]
@@ -446,12 +457,10 @@ mod tests {
                 continue;
             };
             let first = usize::from(FIRST);
-            let ours = if identity < super::pools::SLOTS {
-                u16::from(FIRST) + identity
-            } else {
-                identity - super::pools::SLOTS + u16::try_from(POOL_SLOTS).expect("512")
-            };
-            assert_eq!(map[first + slot], Some(ours));
+            assert_eq!(
+                map[first + slot],
+                Some(pool_slot(u16::from(FIRST), identity))
+            );
             slots.push(u16::try_from(first + slot).expect("a slot"));
         }
         assert_eq!(slots.len(), 2, "the pool's two clubs came in");
@@ -461,6 +470,21 @@ mod tests {
                 country: COUNTRY,
                 slots
             }]
+        );
+    }
+
+    #[test]
+    fn a_pool_identity_is_a_state_s_slot_else_the_mod_s_pool_s_a_word() {
+        let first = u16::from(FIRST);
+        let pool = u16::try_from(POOL_SLOTS).expect("512 slots");
+        assert_eq!(pool_slot(first, 3), first + 3);
+        assert_eq!(pool_slot(first, super::pools::SLOTS), pool);
+        assert_eq!(
+            pool_slot(first, u16::MAX),
+            u16::MAX
+                .wrapping_sub(super::pools::SLOTS)
+                .wrapping_add(pool),
+            "a save's identity past the pools' wraps"
         );
     }
 

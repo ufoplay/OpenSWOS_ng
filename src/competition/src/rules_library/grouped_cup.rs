@@ -14,7 +14,7 @@ use super::generator::below;
 use super::table::{DIVISIONS, RulesError};
 
 /// A generated preliminary round's ties at most (`SR_CUPD_PRE`).
-pub(crate) const PRELIMINARY_TIES: usize = 41;
+pub const PRELIMINARY_TIES: usize = 41;
 
 /// A generated first round's ties at most (`SR_CUPD_R1`).
 pub(crate) const FIRST_ROUND_TIES: usize = 64;

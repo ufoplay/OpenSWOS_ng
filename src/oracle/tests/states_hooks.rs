@@ -432,7 +432,9 @@ proptest! {
                     (i32::from(rows.is_some()), rows)
                 }
                 ContestHook::GroupsEnd => {
-                    career.groups_end(&world, &tournament, &competition);
+                    career
+                        .groups_end(&world, &tournament, &competition)
+                        .expect("its rows the contest's clubs");
                     (0, None)
                 }
                 ContestHook::KnockoutStart => {

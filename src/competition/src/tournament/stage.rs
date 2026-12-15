@@ -37,6 +37,9 @@ const FIRST: usize = 0;
 /// The bytes of a standings row: a place's entry offset counts in them.
 const ROW_BYTES: i16 = 18;
 
+/// The team indices of the order, a byte's (upstream values the team of any, `teamIds[idx]`).
+const INDICES: usize = 1 << u8::BITS;
+
 /// The fewest teams a knockout stage plays (upstream's months run on past its memory for
 /// fewer).
 const MIN_KNOCKOUT_TEAMS: u16 = 2;
@@ -135,6 +138,12 @@ pub enum LoadError {
     /// A league phase's club whose record is unknown.
     #[error(transparent)]
     Phase(#[from] PhaseError),
+    /// More teams than the tournament's state holds (upstream copies past it).
+    #[error("{0} teams, more than the tournament's state holds")]
+    TeamsPastState(i16),
+    /// A team index, a signed byte, before the tournament's state (upstream reads before it).
+    #[error("team index {0} is before the tournament's state")]
+    TeamIndexPastState(u8),
 }
 
 /// Loads the current stage of `state` (its `roundComplete`) into `competition` (upstream
@@ -229,7 +238,7 @@ fn group_stage(
     if through % u32::from(groups) != 0 {
         competition.set_competition_finished(1);
     }
-    for team in 0..stored_teams(state) {
+    for team in 0..copied_teams(state)? {
         competition.set_league_team(team, state.team(team));
     }
     let own_draw = rules.own_draws.of(state.comp_id());
@@ -284,7 +293,7 @@ fn knockout_stage(
     competition.set_cup_round_legs(0, state.slot_legs(stage));
     competition.set_cup_round_extra_time(0, state.slot_extra_time(stage));
     competition.set_cup_round_penalties(0, state.slot_penalties(stage));
-    for team in 0..stored_teams(state) {
+    for team in 0..copied_teams(state)? {
         competition.set_cup_team(team, state.team(team));
     }
     knockout_draw(state, competition, stage, rules, teams, host, rng)?;
@@ -350,6 +359,17 @@ fn stored_teams(state: &TournamentState) -> usize {
     usize::try_from(state.num_teams()).unwrap_or_default()
 }
 
+/// The teams the state holds, as upstream copies them into the competition ([`stored_teams`]),
+/// checked within the state.
+fn copied_teams(state: &TournamentState) -> Result<usize, LoadError> {
+    let count = stored_teams(state);
+    if count == 0 || TournamentState::has_team(count - 1) {
+        Ok(count)
+    } else {
+        Err(LoadError::TeamsPastState(state.num_teams()))
+    }
+}
+
 /// `stage`'s months, from its table (none for a count below 0 as a word).
 fn stage_months(state: &TournamentState, stage: usize) -> Result<Vec<u8>, LoadError> {
     let matches = state.slot_matches(stage);
@@ -388,14 +408,25 @@ fn set_order(state: &mut TournamentState, order: &[u8]) {
 
 /// Each team's value, by its index, for the teams `order` names (upstream
 /// `GetAveragePlayerPrice` of the team `VerifyTeamLoaded` gives).
+///
+/// Faithful to the original: an index is a signed byte (`(int8_t)p[0]`), and one past the
+/// tournament's teams (a save's) is valued by the state's bytes there, before its teams below
+/// zero.
+///
+/// # Errors
+///
+/// [`LoadError::TeamIndexPastState`] for an index before the state (upstream reads before it),
+/// [`LoadError::UnknownTeam`] for a team not loaded.
 fn values(
     state: &TournamentState,
     order: &[u8],
     teams: &impl Fn(TeamBytes) -> Option<LoadedTeam>,
 ) -> Result<Vec<u16>, LoadError> {
-    let mut values = vec![0; TEAMS];
+    let mut values = vec![0; INDICES];
     for &index in order {
-        let team = state.team(usize::from(index));
+        let team = state
+            .team_signed(i16::from(index.cast_signed()))
+            .ok_or(LoadError::TeamIndexPastState(index))?;
         let loaded = teams(team).ok_or(LoadError::UnknownTeam(team))?;
         values[usize::from(index)] = average_price(&loaded.prices);
     }
@@ -691,5 +722,51 @@ mod tests {
     fn a_stage_past_the_state_is_refused() {
         assert_eq!(slot(6), Ok(6));
         assert_eq!(slot(7), Err(LoadError::StagePastState(7)));
+    }
+
+    #[test]
+    fn a_team_index_is_a_signed_byte_valued_by_the_state_s_bytes_there() {
+        let mut state = TournamentState::default();
+        let past = TEAMS + 1;
+        state.set_team(past, [0, 7]);
+        let teams = |team: TeamBytes| {
+            Some(LoadedTeam {
+                identity: 0,
+                controls: TeamControls::Computer,
+                prices: [team[1]; 16],
+            })
+        };
+        let index = u8::try_from(past).expect("a byte");
+        let values = values(&state, &[0, index, u8::MAX], &teams).expect("valued");
+        assert_eq!(values.len(), INDICES);
+        assert_eq!(values[past], average_price(&[7; 16]), "past the teams");
+        let [_, before] = state.team_signed(-1).expect("the bytes before the teams");
+        assert_eq!(
+            values[usize::from(u8::MAX)],
+            average_price(&[before; 16]),
+            "below zero"
+        );
+        let below = i8::MIN.cast_unsigned();
+        assert_eq!(
+            super::values(&state, &[below], &teams),
+            Err(LoadError::TeamIndexPastState(below))
+        );
+    }
+
+    #[test]
+    fn the_teams_copied_are_the_state_s_none_below_zero_none_past_it() {
+        let mut state = TournamentState::default();
+        state.set_num_teams(-1);
+        assert_eq!(copied_teams(&state), Ok(0));
+        let most = (0..)
+            .take_while(|&team| TournamentState::has_team(team))
+            .count();
+        state.set_num_teams(i16::try_from(most).expect("a count"));
+        assert_eq!(copied_teams(&state), Ok(most));
+        state.set_num_teams(i16::try_from(most + 1).expect("a count"));
+        assert_eq!(
+            copied_teams(&state),
+            Err(LoadError::TeamsPastState(state.num_teams()))
+        );
     }
 }

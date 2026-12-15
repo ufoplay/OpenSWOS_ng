@@ -357,9 +357,9 @@ pub enum Problem {
     /// A second team file numbered as a country's own.
     #[error("file {} is a country's own", .0.0)]
     FileTaken(TeamFileNumber),
-    /// A round robin of fewer than two clubs.
-    #[error("a round robin of {0} clubs: it takes two or more")]
-    TooFewClubs(u8),
+    /// A round robin of fewer than two clubs, or more than a league's 64 standings' rows.
+    #[error("a round robin of {0} clubs: it takes 2 to 64")]
+    ScheduleClubs(u8),
     /// A round robin of a size given again.
     #[error("a round robin of {teams} clubs again (first at {first})")]
     RepeatedSchedule {
